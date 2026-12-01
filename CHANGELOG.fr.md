@@ -14,6 +14,11 @@ par l'application, gardez-le tel quel.
 
 ## [Unreleased]
 ### Ajouté
+- [Windows, macOS, Linux] Une option « port source stable » pour les règles de redirection UDP,
+  désactivée par défaut, qui permet aux applications pair-à-pair de se joindre directement. Ce qui
+  utilise ce port peut être reconnu comme le même par chaque destination avec laquelle il
+  communique. Enregistrer les réglages de redirection depuis une ancienne version de l'app ou de la
+  CLI désactive à nouveau l'option, que ces versions ne connaissent pas.
 - [iOS] Un thème clair pour l'écran de connexion, et un réglage Thème : Système, Sombre ou Clair.
   Système suit l'apparence de l'appareil, et reste sombre quand l'appareil n'en indique aucune.
 - [iOS] Afficher les avertissements enregistrés sur votre compte quand un port redirigé est fermé
