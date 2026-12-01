@@ -874,6 +874,15 @@ impl NatPmpConfig {
     /// possible interval between renewals (renewal every 30 min).
     pub const DEFAULT_LIFETIME_SECS: u32 = 3600;
 
+    /// Lifetime a rule with a stable source port asks for, renewed at half
+    /// of it. A consenting mapping the exit never heard deleted (a lost
+    /// delete, a daemon killed) then ends by itself within five minutes
+    /// instead of an hour. Not shorter: past the first minute every renewal
+    /// re-presents the rule's entitlement to the API (warren-exit
+    /// `RESPEND_AFTER_SECS`), so this costs one API call per rule every
+    /// 150 s, where a plain rule costs one every 30 min.
+    pub const CONSENTING_LIFETIME_SECS: u32 = 300;
+
     /// Default disabled configuration; the daemon treats this as
     /// equivalent to `None` (no refresh loop spawned). Provided so
     /// callers can produce a `Some(NatPmpConfig::default_disabled())`
@@ -922,9 +931,14 @@ impl NatPmpConfig {
     /// and carries no nested `rules` (a manager only ever maps one port).
     #[must_use]
     pub fn for_rule(&self, rule: &NatPmpRule) -> Self {
+        let lifetime_secs = if rule.consents() {
+            self.lifetime_secs.min(Self::CONSENTING_LIFETIME_SECS)
+        } else {
+            self.lifetime_secs
+        };
         Self {
             enabled: self.enabled,
-            lifetime_secs: self.lifetime_secs,
+            lifetime_secs,
             rules: Vec::new(),
             protocol: rule.protocol,
             suggested_external_port: rule.suggested_external_port,

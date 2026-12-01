@@ -834,6 +834,33 @@ fn with_sticky_ports_never_carries_a_stable_source_rules_port() {
     );
 }
 
+// A consenting mapping left behind (a lost delete, a toggle the exit did
+// not hear, a daemon killed) ends by itself within a short lifetime; a plain
+// rule keeps the configured one, and turning the option off restores it.
+#[test]
+fn a_stable_source_rule_asks_for_a_short_lifetime_and_a_plain_one_for_the_configured() {
+    let rule = |stable_source| NatPmpRule {
+        protocol: NatPmpProto::Both,
+        suggested_external_port: 0,
+        internal_port: 51820,
+        sticky_suggestion: false,
+        stable_source,
+    };
+    let mut cfg = natpmp_cfg(3600);
+    cfg.rules = vec![rule(true)];
+    assert_eq!(
+        cfg.for_rule(&rule(true)).lifetime_secs,
+        NatPmpConfig::CONSENTING_LIFETIME_SECS
+    );
+    assert_eq!(cfg.for_rule(&rule(false)).lifetime_secs, 3600);
+    cfg.lifetime_secs = 120;
+    assert_eq!(
+        cfg.for_rule(&rule(true)).lifetime_secs,
+        120,
+        "never longer than the user asked"
+    );
+}
+
 #[test]
 fn a_tcp_rule_never_consents_whatever_its_setting() {
     let rule = |protocol| NatPmpRule {

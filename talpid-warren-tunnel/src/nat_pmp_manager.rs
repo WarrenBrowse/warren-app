@@ -501,6 +501,46 @@ mod tests {
         None
     }
 
+    // The loop renews a consenting mapping at half its short lifetime.
+    #[tokio::test(start_paused = true)]
+    async fn a_stable_source_rule_renews_at_half_its_short_lifetime() {
+        let gateway = ConsentGateway {
+            external_port: 55_557,
+            ..Default::default()
+        };
+        let (observer, _log) = collector();
+        let consenting = crate::NatPmpRule {
+            protocol: crate::NatPmpProto::Udp,
+            suggested_external_port: 0,
+            internal_port: 47_030,
+            sticky_suggestion: false,
+            stable_source: true,
+        };
+        let mut config = cfg(47_030);
+        config.lifetime_secs = 3600;
+        let _manager = NatPmpManager::start_with_consent(
+            &tokio::runtime::Handle::current(),
+            "127.0.0.1:9".parse().expect("addr"),
+            &config.for_rule(&consenting),
+            observer,
+            None,
+            None,
+            Some(Arc::new(gateway.clone())),
+        );
+        let half = u64::from(crate::NatPmpConfig::CONSENTING_LIFETIME_SECS / 2);
+        tokio::time::sleep(Duration::from_secs(half - 1)).await;
+        assert_eq!(
+            *gateway.lifetimes.lock().expect("lifetimes"),
+            vec![crate::NatPmpConfig::CONSENTING_LIFETIME_SECS]
+        );
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        assert_eq!(
+            gateway.lifetimes.lock().expect("lifetimes").len(),
+            2,
+            "renewed at half the lifetime"
+        );
+    }
+
     // A teardown past its bound aborts the controller, which drops its
     // managers. A delete still waiting for its answer then stops with the
     // manager rather than outliving the tunnel it was meant for: the task
