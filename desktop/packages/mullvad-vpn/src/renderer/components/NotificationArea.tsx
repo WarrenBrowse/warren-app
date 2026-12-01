@@ -45,6 +45,7 @@ import {
   WarrenLowerEnvActiveNotificationProvider,
   WarrenMaintenanceNotificationProvider,
   WarrenNoticeNotificationProvider,
+  WarrenPinFallbackNotificationProvider,
   WarrenPortMigrationNotificationProvider,
   WarrenRevocationUnconfirmedNotificationProvider,
   WarrenUncleanRestoreNotificationProvider,
@@ -296,6 +297,12 @@ export default function NotificationArea(props: IProps) {
       failoverCount: warrenStatus?.failoverCount ?? 0,
       acknowledgedCount: warrenFailoverAcknowledged,
       close: acknowledgeWarrenFailover,
+    }),
+    // Ahead of the maintenance banner, which says the same move happened but
+    // expires after five minutes while the connection may stay elsewhere.
+    new WarrenPinFallbackNotificationProvider({
+      pinFallbackActive: warrenStatus?.pinFallbackActive ?? false,
+      tunnelState,
     }),
     new WarrenMaintenanceNotificationProvider({
       maintenanceMigrationActive: warrenStatus?.maintenanceMigrationActive ?? false,

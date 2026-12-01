@@ -13,6 +13,7 @@ export * from './warren-host-offline';
 export * from './warren-clock-skew';
 export * from './warren-revocation-unconfirmed';
 export * from './warren-maintenance';
+export * from './warren-pin-fallback';
 export * from './warren-notice';
 export * from './warren-port-migration';
 export * from './warren-unclean-restore';

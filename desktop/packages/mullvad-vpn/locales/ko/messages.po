@@ -4708,3 +4708,7 @@ msgstr "이 보고서는 다른 지갑으로 보내졌으므로 여기에서 로
 msgctxt "report-problem"
 msgid "Your reports"
 msgstr "내 보고서"
+
+msgctxt "in-app-notifications"
+msgid "The servers of the location you chose are under maintenance. You are connected through another country until they are back."
+msgstr "선택한 위치의 서버가 점검 중입니다. 서버가 복구될 때까지 다른 국가를 통해 연결됩니다."

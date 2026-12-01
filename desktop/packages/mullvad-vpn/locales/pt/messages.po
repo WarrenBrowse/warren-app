@@ -4720,3 +4720,7 @@ msgstr "Este relatório foi enviado com outra carteira, por isso os seus registo
 msgctxt "report-problem"
 msgid "Your reports"
 msgstr "Os teus relatórios"
+
+msgctxt "in-app-notifications"
+msgid "The servers of the location you chose are under maintenance. You are connected through another country until they are back."
+msgstr "Os servidores da localização que escolheu estão em manutenção. Está ligado através de outro país até que voltem."

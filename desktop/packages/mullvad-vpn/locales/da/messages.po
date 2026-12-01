@@ -4720,3 +4720,7 @@ msgstr "Denne rapport blev sendt med en anden wallet, så dens logfiler kan ikke
 msgctxt "report-problem"
 msgid "Your reports"
 msgstr "Dine rapporter"
+
+msgctxt "in-app-notifications"
+msgid "The servers of the location you chose are under maintenance. You are connected through another country until they are back."
+msgstr "Serverne på den placering, du har valgt, er under vedligeholdelse. Du er forbundet via et andet land, indtil de er tilbage."

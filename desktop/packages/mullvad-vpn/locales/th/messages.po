@@ -4708,3 +4708,7 @@ msgstr "รายงานนี้ส่งด้วยกระเป๋าเ
 msgctxt "report-problem"
 msgid "Your reports"
 msgstr "รายงานของคุณ"
+
+msgctxt "in-app-notifications"
+msgid "The servers of the location you chose are under maintenance. You are connected through another country until they are back."
+msgstr "เซิร์ฟเวอร์ของตำแหน่งที่คุณเลือกอยู่ระหว่างการบำรุงรักษา คุณเชื่อมต่อผ่านประเทศอื่นจนกว่าเซิร์ฟเวอร์จะกลับมา"

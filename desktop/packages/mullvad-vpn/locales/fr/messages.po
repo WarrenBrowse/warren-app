@@ -4716,3 +4716,7 @@ msgstr "Ce rapport a été envoyé avec un autre portefeuille : ses journaux ne 
 msgctxt "report-problem"
 msgid "Your reports"
 msgstr "Vos rapports"
+
+msgctxt "in-app-notifications"
+msgid "The servers of the location you chose are under maintenance. You are connected through another country until they are back."
+msgstr "Les serveurs de l'emplacement que vous avez choisi sont en maintenance. Vous êtes connecté(e) par un autre pays jusqu'à leur retour."

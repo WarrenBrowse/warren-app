@@ -4720,3 +4720,7 @@ msgstr "Este informe se envió con otra cartera, así que sus registros no se pu
 msgctxt "report-problem"
 msgid "Your reports"
 msgstr "Tus informes"
+
+msgctxt "in-app-notifications"
+msgid "The servers of the location you chose are under maintenance. You are connected through another country until they are back."
+msgstr "Los servidores de la ubicación que eligió están en mantenimiento. Está conectado a través de otro país hasta que vuelvan a estar disponibles."

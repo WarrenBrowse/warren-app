@@ -4708,3 +4708,7 @@ msgstr "このレポートは別のウォレットで送信されたため、こ
 msgctxt "report-problem"
 msgid "Your reports"
 msgstr "あなたのレポート"
+
+msgctxt "in-app-notifications"
+msgid "The servers of the location you chose are under maintenance. You are connected through another country until they are back."
+msgstr "選択した場所のサーバーはメンテナンス中です。復旧するまで、別の国を経由して接続しています。"

@@ -2127,6 +2127,10 @@ msgctxt "in-app-notifications"
 msgid "The server stopped forwarding your traffic. Warren will switch or reconnect automatically."
 msgstr ""
 
+msgctxt "in-app-notifications"
+msgid "The servers of the location you chose are under maintenance. You are connected through another country until they are back."
+msgstr ""
+
 #. Banner shown while the servers refuse to hand out
 #. connection tokens because the device clock is wrong.
 #. Available placeholders:

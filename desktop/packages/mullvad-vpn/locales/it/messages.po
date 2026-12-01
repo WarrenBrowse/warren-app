@@ -4720,3 +4720,7 @@ msgstr "Questo rapporto è stato inviato con un altro wallet, quindi i suoi log 
 msgctxt "report-problem"
 msgid "Your reports"
 msgstr "I tuoi rapporti"
+
+msgctxt "in-app-notifications"
+msgid "The servers of the location you chose are under maintenance. You are connected through another country until they are back."
+msgstr "I server della posizione che hai scelto sono in manutenzione. Sei connesso tramite un altro paese finché non tornano disponibili."

@@ -881,6 +881,10 @@ export interface WarrenStatus {
   // account's signature over that: the daemon disconnected and kept the
   // identity. Drives the unconfirmed disconnection banner.
   deviceRevocationUnconfirmed: boolean;
+  // True while the connection runs outside the location the user chose,
+  // because the signed exit roster withdrew every server there for
+  // maintenance. Cleared when the connection is back there.
+  pinFallbackActive: boolean;
 }
 
 // Category of the abuse report behind a strike.

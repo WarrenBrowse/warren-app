@@ -4720,3 +4720,7 @@ msgstr "Denne rapporten ble sendt med en annen lommebok, så loggene kan ikke se
 msgctxt "report-problem"
 msgid "Your reports"
 msgstr "Rapportene dine"
+
+msgctxt "in-app-notifications"
+msgid "The servers of the location you chose are under maintenance. You are connected through another country until they are back."
+msgstr "Serverne på stedet du valgte, er under vedlikehold. Du er koblet til gjennom et annet land til de er tilbake."

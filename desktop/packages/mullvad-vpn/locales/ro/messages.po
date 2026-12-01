@@ -4748,3 +4748,7 @@ msgstr "Acest raport a fost trimis cu alt portofel, așa că jurnalele lui nu po
 msgctxt "report-problem"
 msgid "Your reports"
 msgstr "Rapoartele tale"
+
+msgctxt "in-app-notifications"
+msgid "The servers of the location you chose are under maintenance. You are connected through another country until they are back."
+msgstr "Serverele locației pe care ați ales-o sunt în mentenanță. Sunteți conectat prin altă țară până când revin."

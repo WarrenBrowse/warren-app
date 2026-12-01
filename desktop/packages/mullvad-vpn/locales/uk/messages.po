@@ -4744,3 +4744,7 @@ msgstr "Цей звіт надіслано з іншого гаманця, то�
 msgctxt "report-problem"
 msgid "Your reports"
 msgstr "Ваші звіти"
+
+msgctxt "in-app-notifications"
+msgid "The servers of the location you chose are under maintenance. You are connected through another country until they are back."
+msgstr "Сервери вибраного вами розташування на обслуговуванні. Доки вони не повернуться, ви підключені через іншу країну."

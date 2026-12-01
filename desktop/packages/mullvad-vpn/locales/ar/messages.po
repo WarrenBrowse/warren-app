@@ -4768,3 +4768,7 @@ msgstr "أُرسل هذا التقرير بمحفظة أخرى، لذا لا ي�
 msgctxt "report-problem"
 msgid "Your reports"
 msgstr "تقاريرك"
+
+msgctxt "in-app-notifications"
+msgid "The servers of the location you chose are under maintenance. You are connected through another country until they are back."
+msgstr "خوادم الموقع الذي اخترته قيد الصيانة. أنت متصل عبر بلد آخر إلى أن تعود."

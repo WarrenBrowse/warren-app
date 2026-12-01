@@ -4744,3 +4744,7 @@ msgstr "Этот отчёт отправлен с другого кошельк�
 msgctxt "report-problem"
 msgid "Your reports"
 msgstr "Ваши отчёты"
+
+msgctxt "in-app-notifications"
+msgid "The servers of the location you chose are under maintenance. You are connected through another country until they are back."
+msgstr "Серверы выбранного вами местоположения находятся на обслуживании. Пока они не вернутся, вы подключены через другую страну."

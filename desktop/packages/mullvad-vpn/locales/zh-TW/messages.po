@@ -4708,3 +4708,7 @@ msgstr "此報告是以另一個錢包送出的，因此無法從這裡傳送其
 msgctxt "report-problem"
 msgid "Your reports"
 msgstr "您的報告"
+
+msgctxt "in-app-notifications"
+msgid "The servers of the location you chose are under maintenance. You are connected through another country until they are back."
+msgstr "您所選位置的伺服器正在維護。在其恢復之前，您將透過另一個國家/地區連線。"

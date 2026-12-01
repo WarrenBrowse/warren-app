@@ -4720,3 +4720,7 @@ msgstr "Bu rapor başka bir cüzdanla gönderildi, bu yüzden günlükleri burad
 msgctxt "report-problem"
 msgid "Your reports"
 msgstr "Raporlarınız"
+
+msgctxt "in-app-notifications"
+msgid "The servers of the location you chose are under maintenance. You are connected through another country until they are back."
+msgstr "Seçtiğiniz konumun sunucuları bakımda. Geri gelene kadar başka bir ülke üzerinden bağlısınız."

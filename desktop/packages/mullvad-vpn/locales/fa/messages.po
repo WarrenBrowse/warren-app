@@ -4720,3 +4720,7 @@ msgstr "این گزارش با کیف پول دیگری فرستاده شده ا
 msgctxt "report-problem"
 msgid "Your reports"
 msgstr "گزارش‌های شما"
+
+msgctxt "in-app-notifications"
+msgid "The servers of the location you chose are under maintenance. You are connected through another country until they are back."
+msgstr "سرورهای مکانی که انتخاب کرده‌اید در حال تعمیر و نگهداری هستند. تا بازگشت آن‌ها از طریق کشور دیگری متصل هستید."
