@@ -692,7 +692,13 @@ mod warren_nat_pmp_conversion_tests {
             protocol: WarrenNatPmpProto::Udp,
             suggested_external_port: 0,
             internal_port: 0,
-            direct_p2p_apps: vec!["/usr/bin/sendme".to_owned()],
+            // Absolute on the platform the test runs on: the list refuses
+            // anything else.
+            direct_p2p_apps: vec![if cfg!(windows) {
+                r"C:\Program Files\iroh\sendme.exe".to_owned()
+            } else {
+                "/usr/bin/sendme".to_owned()
+            }],
         };
         let proto = proto::NatPmpSettings::from(&original);
         assert_eq!(proto.rules.len(), 3);
