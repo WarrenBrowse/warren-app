@@ -367,12 +367,28 @@ jobs:
         if: success() || failure()
         run: cargo deny --manifest-path warren-ios/Cargo.toml --log-level error check licenses
 
-      - name: Did the commits under test change the dependency set?
+      # One probe per scanned ecosystem: a push owns the advisories of the
+      # lockfiles it moved, not those of an npm lock it never touched.
+      - name: Did the commits under test change the Rust or Ruby dependencies?
         id: deps
         if: success() || failure()
         env:
           BASE: ${{ github.event.before || github.event.pull_request.base.sha }}
-        run: bash scripts/ci/deps_changed.sh "$BASE" | tee -a "$GITHUB_OUTPUT"
+        run: >-
+          bash scripts/ci/deps_changed.sh "$BASE"
+          ':(glob)**/Cargo.lock' ':(glob)**/Cargo.toml' ':(glob)**/deny.toml'
+          ':(glob)**/.cargo/audit.toml' osv-scanner.toml ios/Gemfile.lock
+          | tee -a "$GITHUB_OUTPUT"
+
+      - name: Did the commits under test change the desktop dependencies?
+        id: desktop-deps
+        if: success() || failure()
+        env:
+          BASE: ${{ github.event.before || github.event.pull_request.base.sha }}
+        run: >-
+          bash scripts/ci/deps_changed.sh "$BASE"
+          desktop/package-lock.json desktop/osv-scanner.toml
+          | tee -a "$GITHUB_OUTPUT"
 
       - name: cargo deny (advisories)
         if: (success() || failure()) && steps.deps.outputs.changed == 'true'
@@ -388,7 +404,7 @@ jobs:
             --lockfile=ios/Gemfile.lock
 
       - name: osv-scanner on the desktop lockfile
-        if: (success() || failure()) && steps.deps.outputs.changed == 'true'
+        if: (success() || failure()) && steps.desktop-deps.outputs.changed == 'true'
         uses: google/osv-scanner-action/osv-scanner-action@2a387edfbe02a11d856b89172f6e978100177eb4  # v2.3.2
         with:
           scan-args: |-
