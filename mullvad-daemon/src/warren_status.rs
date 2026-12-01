@@ -100,6 +100,18 @@ pub struct NatPmpMappingSnapshot {
     pub protocol: NatPmpProto,
     /// Lifecycle state of this rule's mapping.
     pub state: NatPmpStateSnapshot,
+    /// Whether a rule or an application on the direct peer-to-peer list
+    /// holds the mapping.
+    pub origin: NatPmpMappingOrigin,
+}
+
+/// Who holds a NAT-PMP mapping.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NatPmpMappingOrigin {
+    /// A port-forward rule of the user's.
+    Rule,
+    /// An application on the direct peer-to-peer list, on the port it bound.
+    Application,
 }
 
 /// Why the daemon is reconciling the NAT-PMP rule list, which decides
@@ -393,6 +405,9 @@ struct InternalState {
     /// Per-rule NAT-PMP mappings keyed by rule identity. Materialised
     /// into a sorted `Vec` in [`WarrenStatusCache::snapshot_of`].
     nat_pmp: HashMap<NatPmpRuleId, NatPmpStateSnapshot>,
+    /// The direct peer-to-peer applications' mappings, by the UDP port each
+    /// application bound. Only granted mappings are kept.
+    nat_pmp_apps: HashMap<NatPmpRuleId, NatPmpStateSnapshot>,
     failover_count: u32,
     last_failover_at: Option<Instant>,
     pubkey_mismatch_pending: Option<PubkeyMismatchPending>,
@@ -421,6 +436,7 @@ impl Default for InternalState {
             last_reconnect_at: None,
             obfuscation_active: true,
             nat_pmp: HashMap::new(),
+            nat_pmp_apps: HashMap::new(),
             failover_count: 0,
             last_failover_at: None,
             pubkey_mismatch_pending: None,
@@ -513,7 +529,7 @@ impl WarrenStatusCache {
             reconnect_count: inner.reconnect_count,
             last_reconnect_age: inner.last_reconnect_at.map(|t| t.elapsed()),
             obfuscation_active: inner.obfuscation_active,
-            nat_pmp_mappings: Self::nat_pmp_mappings_of(&inner.nat_pmp),
+            nat_pmp_mappings: Self::nat_pmp_mappings_of(&inner.nat_pmp, &inner.nat_pmp_apps),
             failover_count: inner.failover_count,
             last_failover_age: inner.last_failover_at.map(|t| t.elapsed()),
             pubkey_mismatch_pending: inner.pubkey_mismatch_pending.clone(),
@@ -546,16 +562,21 @@ impl WarrenStatusCache {
     /// `(internal_port, protocol)` so the UI sees a stable row order
     /// regardless of `HashMap` iteration order.
     fn nat_pmp_mappings_of(
-        map: &HashMap<NatPmpRuleId, NatPmpStateSnapshot>,
+        rules: &HashMap<NatPmpRuleId, NatPmpStateSnapshot>,
+        apps: &HashMap<NatPmpRuleId, NatPmpStateSnapshot>,
     ) -> Vec<NatPmpMappingSnapshot> {
-        let mut v: Vec<NatPmpMappingSnapshot> = map
-            .iter()
-            .map(|(id, state)| NatPmpMappingSnapshot {
-                internal_port: id.internal_port,
-                protocol: id.protocol,
-                state: state.clone(),
-            })
-            .collect();
+        let tagged = |map: &HashMap<NatPmpRuleId, NatPmpStateSnapshot>, origin| {
+            map.iter()
+                .map(|(id, state)| NatPmpMappingSnapshot {
+                    internal_port: id.internal_port,
+                    protocol: id.protocol,
+                    state: state.clone(),
+                    origin,
+                })
+                .collect::<Vec<_>>()
+        };
+        let mut v = tagged(rules, NatPmpMappingOrigin::Rule);
+        v.extend(tagged(apps, NatPmpMappingOrigin::Application));
         v.sort_by_key(|m| {
             let proto_rank = match m.protocol {
                 NatPmpProto::Udp => 0u8,
@@ -728,6 +749,40 @@ impl WarrenStatusCache {
         let _ = self.tx.send_replace(snapshot);
     }
 
+    /// Records what became of a direct peer-to-peer application's mapping on
+    /// the UDP port `id` names.
+    pub fn record_nat_pmp_app_event(
+        &self,
+        id: NatPmpRuleId,
+        event: talpid_warren_tunnel::ApplicationMapping,
+    ) {
+        let snapshot = {
+            let mut inner = self
+                .state
+                .write()
+                .expect("warren_status state lock poisoned");
+            match event {
+                talpid_warren_tunnel::ApplicationMapping::Mapped { external_port } => {
+                    inner.nat_pmp_apps.insert(
+                        id,
+                        NatPmpStateSnapshot::Mapped {
+                            external_port,
+                            lifetime_secs:
+                                talpid_warren_tunnel::NatPmpConfig::DEFAULT_LIFETIME_SECS,
+                            attempts_remaining: None,
+                            window_reset_secs: 0,
+                        },
+                    );
+                }
+                talpid_warren_tunnel::ApplicationMapping::Ended => {
+                    inner.nat_pmp_apps.remove(&id);
+                }
+            }
+            Self::snapshot_of(&inner)
+        };
+        let _ = self.tx.send_replace(snapshot);
+    }
+
     /// Record that the exit refused `id` as not authorized and when the
     /// controller asks again.
     pub fn record_nat_pmp_refusal(
@@ -768,6 +823,10 @@ impl WarrenStatusCache {
                 .expect("warren_status state lock poisoned");
             let wanted: std::collections::HashSet<NatPmpRuleId> = rules.iter().copied().collect();
             inner.nat_pmp.retain(|id, _| wanted.contains(id));
+            // A new tunnel holds no application lease yet.
+            if origin == NatPmpRequestOrigin::NewTunnel {
+                inner.nat_pmp_apps.clear();
+            }
             for id in rules {
                 match origin {
                     NatPmpRequestOrigin::SettingsChanged => {
@@ -795,10 +854,11 @@ impl WarrenStatusCache {
                 .state
                 .write()
                 .expect("warren_status state lock poisoned");
-            if inner.nat_pmp.is_empty() {
+            if inner.nat_pmp.is_empty() && inner.nat_pmp_apps.is_empty() {
                 return;
             }
             inner.nat_pmp.clear();
+            inner.nat_pmp_apps.clear();
             Self::snapshot_of(&inner)
         };
         let _ = self.tx.send_replace(snapshot);
@@ -1508,6 +1568,61 @@ mod tests {
         let mappings = cache.snapshot().nat_pmp_mappings;
         assert_eq!(mappings.len(), 1, "expected exactly one mapping");
         mappings[0].state.clone()
+    }
+
+    #[test]
+    fn an_applications_mapping_is_listed_as_one_and_goes_with_a_new_tunnel() {
+        let cache = WarrenStatusCache::new();
+        let app = NatPmpRuleId {
+            internal_port: 47_001,
+            protocol: NatPmpProto::Udp,
+        };
+        cache.record_nat_pmp_app_event(
+            app,
+            talpid_warren_tunnel::ApplicationMapping::Mapped {
+                external_port: 61_000,
+            },
+        );
+        let mappings = cache.snapshot().nat_pmp_mappings;
+        assert_eq!(mappings.len(), 1);
+        assert_eq!(mappings[0].origin, NatPmpMappingOrigin::Application);
+        assert!(matches!(
+            mappings[0].state,
+            NatPmpStateSnapshot::Mapped {
+                external_port: 61_000,
+                ..
+            }
+        ));
+
+        cache.set_nat_pmp_requesting(&[rule(22)], NatPmpRequestOrigin::SettingsChanged);
+        assert_eq!(
+            cache.snapshot().nat_pmp_mappings.len(),
+            2,
+            "a settings change leaves the application's mapping"
+        );
+        cache.set_nat_pmp_requesting(&[rule(22)], NatPmpRequestOrigin::NewTunnel);
+        let mappings = cache.snapshot().nat_pmp_mappings;
+        assert_eq!(mappings.len(), 1);
+        assert_eq!(mappings[0].origin, NatPmpMappingOrigin::Rule);
+    }
+
+    #[test]
+    fn an_ended_application_mapping_leaves_the_list_and_disabling_clears_them() {
+        let cache = WarrenStatusCache::new();
+        let app = NatPmpRuleId {
+            internal_port: 47_001,
+            protocol: NatPmpProto::Udp,
+        };
+        let mapped = talpid_warren_tunnel::ApplicationMapping::Mapped {
+            external_port: 61_000,
+        };
+        cache.record_nat_pmp_app_event(app, mapped);
+        cache.record_nat_pmp_app_event(app, talpid_warren_tunnel::ApplicationMapping::Ended);
+        assert!(cache.snapshot().nat_pmp_mappings.is_empty());
+
+        cache.record_nat_pmp_app_event(app, mapped);
+        cache.set_nat_pmp_disabled();
+        assert!(cache.snapshot().nat_pmp_mappings.is_empty());
     }
 
     #[test]

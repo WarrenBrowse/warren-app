@@ -224,6 +224,14 @@ fn nat_pmp_mapping_to_proto(
         attempts_remaining: None,
         window_reset_secs: None,
         clock_offset_secs: None,
+        origin: match m.origin {
+            crate::warren_status::NatPmpMappingOrigin::Rule => {
+                types::nat_pmp_status::Origin::Rule as i32
+            }
+            crate::warren_status::NatPmpMappingOrigin::Application => {
+                types::nat_pmp_status::Origin::Application as i32
+            }
+        },
     };
     match &m.state {
         NatPmpStateSnapshot::Disabled => Mapping {
@@ -318,7 +326,9 @@ fn nat_pmp_state_to_proto(
         mappings: proto_mappings,
         clock_offset_secs: None,
     };
-    if let Some(first) = status.mappings.first() {
+    // The legacy fields describe a rule, never an application's mapping.
+    let application = types::nat_pmp_status::Origin::Application as i32;
+    if let Some(first) = status.mappings.iter().find(|m| m.origin != application) {
         status.state = first.state;
         status.external_port = first.external_port;
         status.lifetime_granted_secs = first.lifetime_granted_secs;
@@ -524,6 +534,8 @@ fn withhold_nat_pmp_ports(settings: &mut types::NatPmpSettings, may_see_identity
     }
     settings.suggested_external_port = 0;
     settings.internal_port = 0;
+    // The programs the owner runs for direct peer-to-peer are its own.
+    settings.direct_p2p_apps.clear();
 }
 
 fn withhold_settings_secrets(settings: &mut types::Settings, may_see_secrets: bool) {
@@ -3675,6 +3687,7 @@ mod tests {
                 refusal,
                 retry_in_secs: 30,
             },
+            origin: crate::warren_status::NatPmpMappingOrigin::Rule,
         }
     }
 
@@ -4028,6 +4041,7 @@ mod tests {
             }],
             suggested_external_port: 41001,
             internal_port: 8081,
+            direct_p2p_apps: vec!["/usr/bin/sendme".to_owned()],
             ..Default::default()
         }
     }
@@ -4048,6 +4062,10 @@ mod tests {
         assert_eq!(nat_pmp.rules[0].internal_port, 0);
         assert_eq!(nat_pmp.suggested_external_port, 0);
         assert_eq!(nat_pmp.internal_port, 0);
+        assert!(
+            nat_pmp.direct_p2p_apps.is_empty(),
+            "nor the programs it runs for direct peer-to-peer"
+        );
     }
 
     #[test]

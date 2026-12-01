@@ -1667,21 +1667,8 @@ impl ParametersGenerator {
         {
             let cache_for_nat_pmp = inner.warren_status_cache.clone();
             let sticky = inner.warren_nat_pmp_sticky.clone();
-            let observer: NatPmpMappingObserver = Arc::new(move |id, event| match event {
-                talpid_warren_tunnel::NatPmpRuleEvent::Engine(event) => {
-                    // Remember the granted external port per rule so the next
-                    // exit is asked for the SAME port (the port follows the
-                    // client across a server change).
-                    record_granted_external_port(&sticky, id, &event);
-                    if let Some(line) = nat_pmp_event_line(id, &event) {
-                        log::info!("{line}");
-                    }
-                    cache_for_nat_pmp.record_nat_pmp_event(id, event);
-                }
-                talpid_warren_tunnel::NatPmpRuleEvent::Refused {
-                    refusal,
-                    retry_in_secs,
-                } => cache_for_nat_pmp.record_nat_pmp_refusal(id, refusal, retry_in_secs),
+            let observer: NatPmpMappingObserver = Arc::new(move |id, event| {
+                on_nat_pmp_rule_event(&cache_for_nat_pmp, &sticky, id, event);
             });
             params.nat_pmp_observer = Some(observer);
         }
@@ -2076,6 +2063,36 @@ fn advance_migration_ladder<F: FnMut(CircuitTarget) -> bool>(
     false
 }
 
+/// What the daemon does with one NAT-PMP event of the tunnel.
+fn on_nat_pmp_rule_event(
+    cache: &crate::warren_status::WarrenStatusCache,
+    sticky: &std::sync::Mutex<StickyPorts>,
+    id: NatPmpRuleId,
+    event: talpid_warren_tunnel::NatPmpRuleEvent,
+) {
+    match event {
+        talpid_warren_tunnel::NatPmpRuleEvent::Engine(event) => {
+            // Remember the granted external port per rule so the next
+            // exit is asked for the SAME port (the port follows the
+            // client across a server change).
+            record_granted_external_port(sticky, id, &event);
+            if let Some(line) = nat_pmp_event_line(id, &event) {
+                log::info!("{line}");
+            }
+            cache.record_nat_pmp_event(id, event);
+        }
+        // An application's port: no log line ties it to the application,
+        // and no exit is ever asked for it again.
+        talpid_warren_tunnel::NatPmpRuleEvent::Application(mapping) => {
+            cache.record_nat_pmp_app_event(id, mapping);
+        }
+        talpid_warren_tunnel::NatPmpRuleEvent::Refused {
+            refusal,
+            retry_in_secs,
+        } => cache.record_nat_pmp_refusal(id, refusal, retry_in_secs),
+    }
+}
+
 /// Builds the config pushed on the NAT-PMP control channel to force an
 /// immediate re-map of every rule on the CURRENT exit:
 /// sticky ports applied so the public port follows best-effort, and the
@@ -2404,6 +2421,7 @@ mod warren_nat_pmp_sticky_tests {
             internal_port: 0,
             sticky_suggestion: false,
             remap_epoch: 0,
+            direct_p2p_apps: Vec::new(),
         }
     }
 
@@ -2471,6 +2489,30 @@ mod warren_nat_pmp_sticky_tests {
             },
         );
         assert_eq!(sticky.lock().unwrap().ports.get(&id), Some(&49_400));
+    }
+
+    // An application's mapping is shown, and nothing else: no port to carry
+    // to the next exit.
+    #[test]
+    fn an_applications_mapping_feeds_no_port_to_the_next_exit() {
+        let cache = crate::warren_status::WarrenStatusCache::new();
+        let sticky = Mutex::new(StickyPorts::default());
+        super::on_nat_pmp_rule_event(
+            &cache,
+            &sticky,
+            udp_rule(),
+            talpid_warren_tunnel::NatPmpRuleEvent::Application(
+                talpid_warren_tunnel::ApplicationMapping::Mapped {
+                    external_port: 49_200,
+                },
+            ),
+        );
+        assert!(sticky.lock().unwrap().ports.is_empty());
+        let mappings = cache.snapshot().nat_pmp_mappings;
+        assert_eq!(
+            mappings[0].origin,
+            crate::warren_status::NatPmpMappingOrigin::Application
+        );
     }
 
     #[test]

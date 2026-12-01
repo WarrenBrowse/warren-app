@@ -1329,6 +1329,7 @@ mod tests {
             internal_port: 22,
             sticky_suggestion: false,
             remap_epoch: 0,
+            direct_p2p_apps: Vec::new(),
         };
 
         let params = assemble_for_attempt(

@@ -4692,6 +4692,13 @@ fn nat_pmp_settings_to_runtime_cfg(
         internal_port: 0,
         sticky_suggestion: false,
         remap_epoch: 0,
+        // Applied only where the platform's socket tables can answer the
+        // consent decision.
+        direct_p2p_apps: if talpid_warren_tunnel::direct_p2p::SUPPORTED {
+            settings.direct_p2p_apps.clone()
+        } else {
+            Vec::new()
+        },
     })
 }
 
@@ -5707,5 +5714,27 @@ mod shutdown_disconnect_tests {
             wait_for_disconnect_within(SHUTDOWN_DISCONNECT_DEADLINE, std::future::ready(())).await;
 
         assert!(disconnected);
+    }
+}
+
+#[cfg(test)]
+mod direct_p2p_gate_tests {
+    use super::nat_pmp_settings_to_runtime_cfg;
+    use mullvad_types::settings::WarrenNatPmpSettings;
+
+    // The list reaches the tunnel only where the socket tables can answer
+    // the decision; elsewhere it stays in the settings, unused.
+    #[test]
+    fn the_list_reaches_the_tunnel_only_where_it_is_supported() {
+        let settings = WarrenNatPmpSettings {
+            enabled: true,
+            direct_p2p_apps: vec!["/usr/bin/sendme".to_owned()],
+            ..WarrenNatPmpSettings::default()
+        };
+        let cfg = nat_pmp_settings_to_runtime_cfg(&settings).expect("enabled");
+        assert_eq!(
+            cfg.direct_p2p_apps.is_empty(),
+            !talpid_warren_tunnel::direct_p2p::SUPPORTED
+        );
     }
 }
