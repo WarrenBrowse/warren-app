@@ -19,8 +19,10 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use std::sync::Arc;
+
 use futures::channel::mpsc;
-use futures::future::{Fuse, FusedFuture};
+use futures::future::{BoxFuture, Fuse, FusedFuture};
 use futures::{FutureExt, SinkExt, StreamExt};
 
 use talpid_future::retry::{ExponentialBackoff, Jittered, retry_future};
@@ -354,18 +356,31 @@ pub fn load_bootstrap(
     }
 }
 
+/// Answered once the refresh it rode on is over: the fetched list is live in
+/// the daemon, or the server said it is unchanged, or the fetch failed.
+pub type RefreshAck = tokio::sync::oneshot::Sender<()>;
+
+/// One fetch of the signed list (retrying transient failures), given the
+/// `ETag` to send.
+type Fetch =
+    Arc<dyn Fn(Option<String>) -> BoxFuture<'static, Result<FetchOutcome, Error>> + Send + Sync>;
+
+/// Publishes a verified list to the daemon; the future resolves once the
+/// list is live in the selector.
+type OnUpdate = Box<dyn Fn(WarrenRelayList) -> BoxFuture<'static, ()> + Send + 'static>;
+
 /// Handle to trigger an immediate refresh (e.g. the on-startup fetch, or
 /// a manual `mullvad warren refresh`).
 #[derive(Clone)]
 pub struct WarrenRelayListUpdaterHandle {
-    tx: mpsc::Sender<()>,
+    tx: mpsc::Sender<Option<RefreshAck>>,
 }
 
 impl WarrenRelayListUpdaterHandle {
     /// Request an immediate refresh. Best-effort: a full channel (refresh
     /// already pending) or a shut-down updater is logged, not fatal.
     pub async fn update(&mut self) {
-        if self.tx.send(()).await.is_err() {
+        if self.tx.send(None).await.is_err() {
             log::error!("Warren relay list updater is not running");
         }
     }
@@ -374,11 +389,22 @@ impl WarrenRelayListUpdaterHandle {
     /// (the daemon's event loop). A full queue means a refresh is already
     /// pending, which serves this request too.
     pub fn request_refresh(&mut self) {
-        if let Err(e) = self.tx.try_send(())
+        if let Err(e) = self.tx.try_send(None)
             && e.is_disconnected()
         {
             log::error!("Warren relay list updater is not running");
         }
+    }
+
+    /// Fetch the signed list now and resolve once that refresh is over, so
+    /// the caller decides on the list the server serves at this moment.
+    /// `false` when it did not end `within` (API unreachable, updater gone).
+    pub async fn refresh_and_wait(&mut self, within: Duration) -> bool {
+        let (ack, done) = tokio::sync::oneshot::channel();
+        if self.tx.send(Some(ack)).await.is_err() {
+            return false;
+        }
+        matches!(tokio::time::timeout(within, done).await, Ok(Ok(())))
     }
 }
 
@@ -388,7 +414,6 @@ impl WarrenRelayListUpdaterHandle {
 pub struct WarrenRelayListUpdater {
     api_url: String,
     cache_path: PathBuf,
-    pinned_server_pubkey: Option<String>,
     etag: Option<String>,
     /// Highest `generation` ever accepted (anti-rollback high-water mark).
     /// Seeded from the bootstrap; a fetched list below this is rejected.
@@ -422,14 +447,15 @@ pub struct WarrenRelayListUpdater {
     published_nonempty: bool,
     last_check: SystemTime,
     http: reqwest::Client,
-    on_update: Box<dyn Fn(WarrenRelayList) + Send + 'static>,
+    fetch: Fetch,
+    on_update: OnUpdate,
     /// A retained clone of the command sender so the periodic refresh
     /// loop keeps running for the daemon's whole lifetime even if the
     /// returned [`WarrenRelayListUpdaterHandle`] is dropped (the channel
     /// only closes when this internal sender is also gone, i.e. never).
     /// Without it, dropping the handle would close the channel and end
     /// the task.
-    _keepalive: mpsc::Sender<()>,
+    _keepalive: mpsc::Sender<Option<RefreshAck>>,
 }
 
 impl WarrenRelayListUpdater {
@@ -449,15 +475,21 @@ impl WarrenRelayListUpdater {
         roster_enabled: bool,
         roster_pin: Option<String>,
         initial_roster: Option<VerifiedRoster>,
-        on_update: impl Fn(WarrenRelayList) + Send + 'static,
+        on_update: impl Fn(WarrenRelayList) -> BoxFuture<'static, ()> + Send + 'static,
     ) -> WarrenRelayListUpdaterHandle {
         let (tx, rx) = mpsc::channel(1);
         let http = build_http_client(&api_url);
         let highest_roster_generation = initial_roster.as_ref().map_or(0, |r| r.generation);
+        let fetch: Fetch = {
+            let (http, api_url, pin) =
+                (http.clone(), api_url.clone(), pinned_server_pubkey.clone());
+            Arc::new(move |etag| {
+                Self::fetch_with_retry(http.clone(), api_url.clone(), etag, pin.clone()).boxed()
+            })
+        };
         let updater = Self {
             api_url,
             cache_path: cache_dir.join(WARREN_RELAYS_FILENAME),
-            pinned_server_pubkey,
             etag: initial_etag,
             highest_generation: initial_generation,
             roster_enabled,
@@ -468,6 +500,7 @@ impl WarrenRelayListUpdater {
             published_nonempty: false,
             last_check: UNIX_EPOCH,
             http,
+            fetch,
             on_update: Box::new(on_update),
             _keepalive: tx.clone(),
         };
@@ -475,7 +508,7 @@ impl WarrenRelayListUpdater {
         WarrenRelayListUpdaterHandle { tx }
     }
 
-    async fn run(mut self, mut events: mpsc::Receiver<()>) {
+    async fn run(mut self, mut events: mpsc::Receiver<Option<RefreshAck>>) {
         // Roster enforcement is opt-in (off by default). When on, refresh
         // the roster before the first list so the very first publish is
         // filtered. A non-empty pin is required for real protection:
@@ -492,17 +525,13 @@ impl WarrenRelayListUpdater {
         // On-startup fetch: refresh immediately so a daemon that just
         // booted on a stale baked bootstrap converges to the live list
         // without waiting a full check interval.
-        let startup = Self::fetch_with_retry(
-            self.http.clone(),
-            self.api_url.clone(),
-            self.etag.clone(),
-            self.pinned_server_pubkey.clone(),
-        )
-        .await;
-        self.consume(startup);
+        let startup = (self.fetch)(self.etag.clone()).await;
+        self.consume(startup).await;
         self.last_check = SystemTime::now();
 
         let mut download = Box::pin(Fuse::terminated());
+        // Callers waiting on the download in flight.
+        let mut waiters: Vec<RefreshAck> = Vec::new();
         loop {
             let next_check = tokio::time::sleep(UPDATE_CHECK_INTERVAL).fuse();
             futures::pin_mut!(next_check);
@@ -512,36 +541,28 @@ impl WarrenRelayListUpdater {
                         if self.roster_enabled {
                             self.refresh_roster().await;
                         }
-                        download = Box::pin(
-                            Self::fetch_with_retry(
-                                self.http.clone(),
-                                self.api_url.clone(),
-                                self.etag.clone(),
-                                self.pinned_server_pubkey.clone(),
-                            )
-                            .fuse(),
-                        );
+                        download = Box::pin((self.fetch)(self.etag.clone()).fuse());
                         self.last_check = SystemTime::now();
                     }
                 }
-                outcome = download => self.consume(outcome),
+                outcome = download => {
+                    self.consume(outcome).await;
+                    for waiter in waiters.drain(..) {
+                        let _ = waiter.send(());
+                    }
+                }
                 cmd = events.next() => {
-                    if cmd.is_none() {
+                    let Some(ack) = cmd else {
                         log::trace!("Warren relay list updater shutting down");
                         return;
-                    }
-                    if download.is_terminated() {
-                        download = Box::pin(
-                            Self::fetch_with_retry(
-                                self.http.clone(),
-                                self.api_url.clone(),
-                                self.etag.clone(),
-                                self.pinned_server_pubkey.clone(),
-                            )
-                            .fuse(),
-                        );
-                        self.last_check = SystemTime::now();
-                    }
+                    };
+                    waiters.extend(ack);
+                    // Fetch now, replacing a download in flight: one that
+                    // failed sleeps out a backoff of up to 2 h, while a
+                    // request comes from a client whose exit just refused it.
+                    // The requesters bound their own rate.
+                    download = Box::pin((self.fetch)(self.etag.clone()).fuse());
+                    self.last_check = SystemTime::now();
                 }
             }
         }
@@ -657,7 +678,7 @@ impl WarrenRelayListUpdater {
         }
     }
 
-    fn consume(&mut self, outcome: Result<FetchOutcome, Error>) {
+    async fn consume(&mut self, outcome: Result<FetchOutcome, Error>) {
         match outcome {
             Ok(FetchOutcome::NotModified) => log::debug!("Warren relay list is up-to-date"),
             Ok(FetchOutcome::Updated {
@@ -724,7 +745,7 @@ impl WarrenRelayListUpdater {
                         verified.generation,
                         enf.enforced
                     );
-                    (self.on_update)(enf.list);
+                    (self.on_update)(enf.list).await;
                 } else {
                     log::warn!(
                         "Warren relay list resolved to EMPTY but a non-empty list is already live; keeping last-good (transient drain or roster dropped all exits)"
@@ -781,7 +802,7 @@ mod tests {
             handle.request_refresh();
         }
 
-        assert!(matches!(rx.try_recv(), Ok(())));
+        assert!(matches!(rx.try_recv(), Ok(None)));
     }
 
     #[test]
@@ -1143,6 +1164,67 @@ mod tests {
             !should_publish(true, true),
             "empty after a non-empty was served -> KEEP last-good (no zero-exit cutover)"
         );
+    }
+
+    /// An updater whose fetches are `fetch`, publishing nowhere.
+    fn updater_with(fetch: Fetch) -> WarrenRelayListUpdaterHandle {
+        let (tx, rx) = mpsc::channel(1);
+        let api_url = "http://127.0.0.1:9".to_owned();
+        let updater = WarrenRelayListUpdater {
+            http: build_http_client(&api_url),
+            api_url,
+            cache_path: isolated_tempdir().join(WARREN_RELAYS_FILENAME),
+            etag: None,
+            highest_generation: 0,
+            roster_enabled: false,
+            roster_pin: None,
+            roster: None,
+            highest_roster_generation: 0,
+            roster_etag: None,
+            published_nonempty: false,
+            last_check: UNIX_EPOCH,
+            fetch,
+            on_update: Box::new(|_| Box::pin(async {})),
+            _keepalive: tx.clone(),
+        };
+        tokio::spawn(updater.run(rx));
+        WarrenRelayListUpdaterHandle { tx }
+    }
+
+    #[tokio::test]
+    async fn a_requested_refresh_does_not_wait_behind_a_fetch_parked_in_its_backoff() {
+        // A fetch that failed waits out a jittered backoff of up to 2 h before
+        // its next attempt. A refresh asked for meanwhile (a drained exit just
+        // refused this client) must fetch now: the signed list is what decides
+        // whether the circuit may leave a withdrawn pin.
+        let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = Arc::clone(&calls);
+        let fetch: Fetch = Arc::new(move |_etag| {
+            let n = counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            if n == 1 {
+                // The periodic fetch, parked in its retry backoff.
+                futures::future::pending().boxed()
+            } else {
+                futures::future::ready(Ok(FetchOutcome::NotModified)).boxed()
+            }
+        });
+        let mut handle = updater_with(fetch);
+        handle.request_refresh();
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while calls.load(std::sync::atomic::Ordering::SeqCst) < 2 {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("the first refresh starts a fetch");
+
+        let refreshed = handle.refresh_and_wait(Duration::from_secs(5)).await;
+
+        assert!(
+            refreshed,
+            "the requested refresh must complete on a fresh fetch"
+        );
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 3);
     }
 
     fn isolated_tempdir() -> std::path::PathBuf {

@@ -900,14 +900,17 @@ impl Daemon {
                     *warren_view_for_updater
                         .lock()
                         .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(view.clone());
-                    tokio::spawn(async move {
+                    // Awaited by the updater, so a caller of
+                    // `refresh_and_wait` selects from this list, not the
+                    // previous one.
+                    Box::pin(async move {
                         pg.set_warren_relay_selector(
                             crate::warren_relay_selector::DaemonWarrenRelaySelector::new(list),
                         )
                         .await;
                         roster_swapped.send_modify(|n| *n = n.wrapping_add(1));
                         notifier.notify_relay_list(view);
-                    });
+                    })
                 },
             );
             // Force an exit-list refresh on every connectivity online edge so
