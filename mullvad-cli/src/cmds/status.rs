@@ -24,7 +24,10 @@ pub struct StatusArgs {
     #[arg(long, short = 'd', conflicts_with_all = ["verbose", "json"])]
     debug: bool,
 
-    /// Format output as JSON
+    /// Format output as JSON. The first object also carries
+    /// `pin_fallback_active` (the chosen location is under maintenance and the
+    /// connection runs through another country); `status listen` prints the
+    /// later tunnel states as they are, without it.
     #[arg(long, short = 'j', conflicts_with_all = ["verbose", "debug"])]
     json: bool,
 }
@@ -94,7 +97,9 @@ pub async fn handle(cmd: Option<Status>, args: StatusArgs) -> Result<()> {
     if let Some(device) = unless_refused(rpc.get_device().await)? {
         print_account_logged_out(&state, &device);
     }
-    let pin_fallback = unless_refused(rpc.get_warren_pin_fallback_active().await)?;
+    // Informative only: a daemon that cannot answer it still gets its tunnel
+    // state printed.
+    let pin_fallback = rpc.get_warren_pin_fallback_active().await.ok();
 
     if args.json {
         let json = state_json(&state, pin_fallback)?;
@@ -150,15 +155,11 @@ fn print_account_logged_out(state: &TunnelState, device: &DeviceState) {
 pub const PIN_FALLBACK_LINE: &str = "Server maintenance: the servers of the location you chose \
      are under maintenance. You are connected through another country until they are back.";
 
-/// The line to add to the status, if any: only while a tunnel is up or
-/// coming up, since it says where the connection runs. `active` is `None`
-/// when the daemon keeps the Warren status for another account.
+/// The line to add to the status, if any: only while Connected, where the
+/// desktop app shows its notice, since it says where the connection runs.
+/// `active` is `None` when the daemon did not tell it.
 fn pin_fallback_line(active: Option<bool>, state: &TunnelState) -> Option<&'static str> {
-    let tunnel = matches!(
-        state,
-        TunnelState::Connected { .. } | TunnelState::Connecting { .. }
-    );
-    (tunnel && active.unwrap_or(false)).then_some(PIN_FALLBACK_LINE)
+    (state.is_connected() && active.unwrap_or(false)).then_some(PIN_FALLBACK_LINE)
 }
 
 /// The tunnel state as JSON, with `pin_fallback_active` beside it when the
@@ -253,7 +254,22 @@ mod tests {
     }
 
     #[test]
-    fn a_disconnected_status_says_nothing_about_where_a_connection_runs() {
+    fn a_status_says_where_the_connection_runs_only_once_connected() {
+        let TunnelState::Connected {
+            endpoint,
+            location,
+            feature_indicators,
+        } = connected()
+        else {
+            unreachable!("built connected")
+        };
+        let connecting = TunnelState::Connecting {
+            endpoint,
+            location,
+            feature_indicators,
+        };
+
+        assert_eq!(pin_fallback_line(Some(true), &connecting), None);
         assert_eq!(pin_fallback_line(Some(true), &disconnected()), None);
     }
 

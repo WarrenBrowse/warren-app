@@ -99,10 +99,7 @@ pub async fn run() -> Result<()> {
     let tunnel_up = match client.get_tunnel_state().await {
         Ok(state) => {
             report_tunnel_state(&mut report, &state);
-            matches!(
-                state,
-                TunnelState::Connected { .. } | TunnelState::Connecting { .. }
-            )
+            state.is_connected()
         }
         Err(error) => {
             report.push(
@@ -210,8 +207,8 @@ pub async fn run() -> Result<()> {
 
 /// The row for the location the user chose: under maintenance, the circuit
 /// runs through another country, which is a degradation the user did not ask
-/// for even though the tunnel is up. Said only of a tunnel that is up or
-/// coming up.
+/// for even though the tunnel is up. Said only of a Connected tunnel, where
+/// the desktop app shows its notice.
 fn pin_fallback_observation(active: bool, tunnel_up: bool) -> (Status, String) {
     if !tunnel_up {
         return (
