@@ -2707,6 +2707,8 @@ export class NatPmpStatus extends jspb.Message {
     clearClockOffsetSecs(): void;
     getClockOffsetSecs(): number | undefined;
     setClockOffsetSecs(value: number): NatPmpStatus;
+    getDirectP2pNeedsNewerKernel(): boolean;
+    setDirectP2pNeedsNewerKernel(value: boolean): NatPmpStatus;
 
     serializeBinary(): Uint8Array;
     toObject(includeInstance?: boolean): NatPmpStatus.AsObject;
@@ -2730,6 +2732,7 @@ export namespace NatPmpStatus {
         windowResetSecs?: number,
         mappingsList: Array<NatPmpStatus.Mapping.AsObject>,
         clockOffsetSecs?: number,
+        directP2pNeedsNewerKernel: boolean,
     }
 
 

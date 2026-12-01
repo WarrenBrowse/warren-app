@@ -1481,6 +1481,10 @@ message NatPmpStatus {
   // servers' clock minus this device's, in seconds (positive when the device
   // is behind).
   optional sint64 clock_offset_secs = 10;
+  // Direct peer-to-peer for applications cannot work on this host: its
+  // kernel does not report the cgroup a socket was created in (Linux 5.7 and
+  // later do). The list is not offered.
+  bool direct_p2p_needs_newer_kernel = 11;
 }
 
 message RelayOverride {

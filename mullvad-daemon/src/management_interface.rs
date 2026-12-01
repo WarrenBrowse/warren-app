@@ -308,6 +308,7 @@ fn nat_pmp_mapping_to_proto(
 /// stay Disabled when there are no active mappings.
 fn nat_pmp_state_to_proto(
     mappings: &[crate::warren_status::NatPmpMappingSnapshot],
+    direct_p2p_needs_newer_kernel: bool,
 ) -> types::NatPmpStatus {
     use types::nat_pmp_status::State;
 
@@ -325,6 +326,7 @@ fn nat_pmp_state_to_proto(
         window_reset_secs: None,
         mappings: proto_mappings,
         clock_offset_secs: None,
+        direct_p2p_needs_newer_kernel,
     };
     // The legacy fields describe a rule, never an application's mapping.
     let application = types::nat_pmp_status::Origin::Application as i32;
@@ -521,30 +523,57 @@ fn withhold_forwarded_ports(status: &mut types::NatPmpStatus, may_see_identity: 
     }
 }
 
-/// Why paths added to the direct peer-to-peer list cannot be: no recorded
-/// owner, or a path, the file it names, or a directory above either, that
-/// another account than root and the owner may change, which would let that
-/// account swap the listed program between two scans.
+/// Why paths added to the direct peer-to-peer list cannot be: a kernel
+/// that cannot tell a socket's cgroup, no recorded owner or root as the
+/// owner, or a path that is missing, sits on a filesystem whose mode bits do
+/// not say who may change it, or that another account than root and the
+/// owner may change (the path, the file it names, or a directory above
+/// either), which would let that account swap the listed program between two
+/// scans.
 fn direct_p2p_paths_problem(
-    added: &[&String],
+    added: &[String],
     owner: Option<u32>,
+    needs_newer_kernel: bool,
     host: &mut impl talpid_app_routing::udp_sockets::HostUdp,
 ) -> Option<String> {
+    use talpid_app_routing::udp_sockets::PathCheck;
     if added.is_empty() {
         return None;
     }
-    let Some(owner) = owner else {
-        return Some(
-            "direct peer-to-peer serves the wallet's owner, and this wallet has none yet"
-                .to_owned(),
-        );
+    if needs_newer_kernel {
+        return Some("direct peer-to-peer for applications needs Linux 5.7 or later".to_owned());
+    }
+    let owner = match owner {
+        None => {
+            return Some(
+                "direct peer-to-peer serves the wallet's owner, and this wallet has none yet"
+                    .to_owned(),
+            );
+        }
+        Some(0) => {
+            return Some(
+                "direct peer-to-peer does not serve a wallet whose owner is root".to_owned(),
+            );
+        }
+        Some(owner) => owner,
     };
-    added
-        .iter()
-        .any(|app| !host.only_root_or_owner_may_change(std::path::Path::new(app.as_str()), owner))
-        .then(|| {
-            "an account other than root and yours may change a listed application or a folder above it".to_owned()
-        })
+    added.iter().find_map(|app| {
+        match host.path_check(std::path::Path::new(app.as_str()), owner) {
+            PathCheck::Listable => None,
+            PathCheck::NotFound => Some(
+                "a listed application was not found: name it by the absolute path of its executable"
+                    .to_owned(),
+            ),
+            PathCheck::OthersMayChange => Some(
+                "an account other than root and yours may change a listed application or a folder above it (a folder its group may write counts)"
+                    .to_owned(),
+            ),
+            PathCheck::ForeignFilesystem => Some(
+                "a listed application is on a filesystem that does not say who may change it (FUSE, as an AppImage uses, NFS, SMB, FAT, exFAT, NTFS)"
+                    .to_owned(),
+            ),
+        }
+    })
 }
 
 /// The ports of the forwarding rules, like those the exit granted: another
@@ -1447,16 +1476,25 @@ impl ManagementService for ManagementServiceImpl {
             let (tx, rx) = oneshot::channel();
             self.send_command_to_daemon(&call, DaemonCommand::GetSettings(tx))?;
             let current = self.wait_for_result(rx).await?;
-            let added: Vec<&String> = new_value
+            let added: Vec<String> = new_value
                 .direct_p2p_apps
                 .iter()
                 .filter(|app| !current.warren_nat_pmp.direct_p2p_apps.contains(app))
+                .cloned()
                 .collect();
-            if let Some(problem) = direct_p2p_paths_problem(
-                &added,
-                self.wallet_access.owner_uid(),
-                &mut talpid_app_routing::udp_sockets::SystemUdp,
-            ) {
+            let owner = self.wallet_access.owner_uid();
+            // The checks walk the filesystem and read the kernel's tables.
+            let problem = tokio::task::spawn_blocking(move || {
+                direct_p2p_paths_problem(
+                    &added,
+                    owner,
+                    talpid_warren_tunnel::direct_p2p::needs_newer_kernel(),
+                    &mut talpid_app_routing::udp_sockets::SystemUdp,
+                )
+            })
+            .await
+            .map_err(|_| Status::internal("the list could not be checked"))?;
+            if let Some(problem) = problem {
                 return Err(Status::invalid_argument(problem));
             }
         }
@@ -1481,7 +1519,10 @@ impl ManagementService for ManagementServiceImpl {
             reason = "tonic stream requires Result<T, Status>; the cache only emits Ok values."
         )]
         let stream = tokio_stream::wrappers::WatchStream::new(rx).map(move |snap| {
-            let mut status = nat_pmp_state_to_proto(&snap.nat_pmp_mappings);
+            let mut status = nat_pmp_state_to_proto(
+                &snap.nat_pmp_mappings,
+                talpid_warren_tunnel::direct_p2p::needs_newer_kernel(),
+            );
             withhold_forwarded_ports(&mut status, wallet_access.may_see_identity(peer.as_ref()));
             Ok(status)
         });
@@ -3788,11 +3829,14 @@ mod tests {
                 "the servers refused this device's clock (91 s ahead of theirs), asking again in 30s"
             )
         );
-        let status = super::nat_pmp_state_to_proto(&[refused_rule(
-            talpid_warren_tunnel::NatPmpRefusal::ClockSkew {
-                offset_secs: Some(-91),
-            },
-        )]);
+        let status = super::nat_pmp_state_to_proto(
+            &[refused_rule(
+                talpid_warren_tunnel::NatPmpRefusal::ClockSkew {
+                    offset_secs: Some(-91),
+                },
+            )],
+            false,
+        );
         assert_eq!(status.clock_offset_secs, Some(-91), "the legacy mirror");
     }
 
@@ -4113,11 +4157,24 @@ mod tests {
         ) -> Option<talpid_app_routing::udp_sockets::FileId> {
             None
         }
-        fn only_root_or_owner_may_change(&mut self, path: &std::path::Path, _: u32) -> bool {
-            !self
-                .0
-                .iter()
-                .any(|loose| std::path::Path::new(loose) == path)
+        fn path_check(
+            &mut self,
+            path: &std::path::Path,
+            _: u32,
+        ) -> talpid_app_routing::udp_sockets::PathCheck {
+            use talpid_app_routing::udp_sockets::PathCheck;
+            match path.to_str() {
+                Some("/missing/sendme") => PathCheck::NotFound,
+                Some("/media/usb/sendme") => PathCheck::ForeignFilesystem,
+                _ if self
+                    .0
+                    .iter()
+                    .any(|loose| std::path::Path::new(loose) == path) =>
+                {
+                    PathCheck::OthersMayChange
+                }
+                _ => PathCheck::Listable,
+            }
         }
         fn processes_of(
             &mut self,
@@ -4131,22 +4188,47 @@ mod tests {
         }
     }
 
+    fn paths_problem(added: &str, owner: Option<u32>, old_kernel: bool) -> Option<String> {
+        let mut host = Paths(vec!["/home/shared/sendme"]);
+        super::direct_p2p_paths_problem(&[added.to_owned()], owner, old_kernel, &mut host)
+    }
+
     #[test]
     fn an_added_path_others_may_change_is_refused_and_an_unowned_wallet_lists_none() {
-        let safe = "/usr/bin/sendme".to_owned();
-        let loose = "/home/shared/sendme".to_owned();
-        let mut host = Paths(vec!["/home/shared/sendme"]);
+        assert_eq!(paths_problem("/usr/bin/sendme", Some(1000), false), None);
+        assert!(paths_problem("/home/shared/sendme", Some(1000), false).is_some());
+        assert!(paths_problem("/usr/bin/sendme", None, false).is_some());
         assert_eq!(
-            super::direct_p2p_paths_problem(&[&safe], Some(1000), &mut host),
-            None
-        );
-        assert!(super::direct_p2p_paths_problem(&[&loose], Some(1000), &mut host).is_some());
-        assert!(super::direct_p2p_paths_problem(&[&safe], None, &mut host).is_some());
-        assert_eq!(
-            super::direct_p2p_paths_problem(&[], None, &mut host),
+            super::direct_p2p_paths_problem(&[], None, false, &mut Paths(Vec::new())),
             None,
             "a write that adds nothing is never refused for the list"
         );
+    }
+
+    // Each refusal says what is wrong: a missing path is not one another
+    // account may change, and a FUSE or FAT mount is named as such.
+    #[test]
+    fn a_refused_path_says_why() {
+        let others = paths_problem("/home/shared/sendme", Some(1000), false).expect("refused");
+        let missing = paths_problem("/missing/sendme", Some(1000), false).expect("refused");
+        let foreign = paths_problem("/media/usb/sendme", Some(1000), false).expect("refused");
+        assert!(others.contains("may change"), "{others}");
+        assert!(missing.contains("not found"), "{missing}");
+        assert!(foreign.contains("filesystem"), "{foreign}");
+    }
+
+    #[test]
+    fn a_root_owner_or_an_old_kernel_lists_nothing() {
+        let root = paths_problem("/usr/bin/sendme", Some(0), false).expect("refused");
+        assert!(root.contains("root"), "{root}");
+        let old = paths_problem("/usr/bin/sendme", Some(1000), true).expect("refused");
+        assert!(old.contains("Linux 5.7 or later"), "{old}");
+    }
+
+    #[test]
+    fn the_status_says_when_the_kernel_is_too_old_for_direct_peer_to_peer() {
+        assert!(super::nat_pmp_state_to_proto(&[], true).direct_p2p_needs_newer_kernel);
+        assert!(!super::nat_pmp_state_to_proto(&[], false).direct_p2p_needs_newer_kernel);
     }
 
     #[test]

@@ -74,6 +74,8 @@ pub struct ProcessFacts {
     /// The path of that file as this process's mount namespace names it,
     /// which is what per-app routing matches.
     pub exe_path: PathBuf,
+    /// The real uid: who started the process, whatever setuid gave it.
+    pub ruid: u32,
     pub euid: u32,
     /// Whether the process shares the host's mount namespace (pid 1's) and
     /// the caller's network namespace.
@@ -96,9 +98,11 @@ pub trait HostUdp: Send {
     /// The file `path` names in the caller's own mount namespace.
     fn file_id(&mut self, path: &Path) -> Option<FileId>;
 
-    /// Whether `path`, the file it resolves to, and every directory above
-    /// either can be changed only by root or by `owner`.
-    fn only_root_or_owner_may_change(&mut self, path: &Path, owner: u32) -> bool;
+    /// Whether `path` may be listed for `owner`: it, the file it resolves
+    /// to, and every directory above either exist, sit on a filesystem whose
+    /// mode bits say who may change them, and can be changed only by root or
+    /// by `owner`.
+    fn path_check(&mut self, path: &Path, owner: u32) -> PathCheck;
 
     /// Every process whose effective uid is `uid`, with those of `sockets`
     /// it holds. No other process has anything but its status read.
@@ -107,6 +111,51 @@ pub trait HostUdp: Send {
     /// The ids of the cgroup v2 directory `dir` and of every cgroup below
     /// it; empty when it does not exist.
     fn cgroup_subtree(&mut self, dir: &Path) -> HashSet<u64>;
+}
+
+/// What [`HostUdp::path_check`] found.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PathCheck {
+    Listable,
+    /// The path, or something along it, does not exist.
+    NotFound,
+    /// An account other than root and the owner may change the file or a
+    /// directory above it.
+    OthersMayChange,
+    /// The file or a directory above it is on a filesystem whose mode bits
+    /// do not say who may change it (FUSE, NFS, SMB, FAT, exFAT, NTFS).
+    ForeignFilesystem,
+}
+
+/// Whether the filesystem with this `statfs` magic keeps the owner and mode
+/// bits the kernel enforces: local filesystems only. A FUSE, network or FAT
+/// mount can show the owner's uid while another account changes the file.
+pub fn filesystem_keeps_modes(magic: u64) -> bool {
+    const LOCAL: [u64; 13] = [
+        0xEF53,      // ext2, ext3, ext4
+        0x5846_5342, // xfs
+        0x9123_683E, // btrfs
+        0xF2F5_2010, // f2fs
+        0x2FC1_2FC1, // zfs
+        0xCA45_1A4E, // bcachefs
+        0x3153_464A, // jfs
+        0x0102_1994, // tmpfs
+        0x8584_58F6, // ramfs
+        0x7371_7368, // squashfs
+        0xE0F5_E1E2, // erofs
+        0x794C_7630, // overlayfs
+        0x5265_4973, // reiserfs
+    ];
+    LOCAL.contains(&magic)
+}
+
+/// Whether the kernel reported the cgroup of the socket with `inode`, among
+/// the sockets of one dump; `None` when the dump does not hold it.
+pub fn cgroup_reported(sockets: &[UdpBinding], inode: u64) -> Option<bool> {
+    sockets
+        .iter()
+        .find(|socket| socket.inode == inode)
+        .map(|socket| socket.cgroup.is_some())
 }
 
 /// Whether a file or directory with this owner and mode can be changed only
@@ -122,10 +171,11 @@ pub fn parse_start_time(stat: &str) -> Option<u64> {
     fields.split_whitespace().nth(19)?.parse().ok()
 }
 
-/// The effective uid in `/proc/<pid>/status`.
-pub fn parse_effective_uid(status: &str) -> Option<u32> {
+/// The real and effective uids in `/proc/<pid>/status`.
+pub fn parse_uids(status: &str) -> Option<(u32, u32)> {
     let line = status.lines().find(|l| l.starts_with("Uid:"))?;
-    line.split_whitespace().nth(2)?.parse().ok()
+    let mut ids = line.split_whitespace().skip(1).map(str::parse::<u32>);
+    Some((ids.next()?.ok()?, ids.next()?.ok()?))
 }
 
 /// The socket inode a `/proc/<pid>/fd` link names, if it names one.
@@ -156,6 +206,9 @@ pub mod sock_diag {
     pub const INET_DIAG_TCLASS: u16 = 6;
     pub const INET_DIAG_CLASS_ID: u16 = 17;
     pub const INET_DIAG_CGROUP_ID: u16 = 21;
+    /// `enum sknetlink_groups`: the destroy events of UDP sockets.
+    pub const SKNLGRP_INET_UDP_DESTROY: u32 = 2;
+    pub const SKNLGRP_INET6_UDP_DESTROY: u32 = 4;
 
     /// A dump request for every UDP socket of `family`. Asking for the
     /// traffic class extension is what makes the kernel add the class id.
@@ -275,6 +328,67 @@ pub mod sock_diag {
 #[derive(Default)]
 pub struct SystemUdp;
 
+/// Whether this kernel reports the cgroup a socket was created in
+/// (`INET_DIAG_CGROUP_ID`, Linux 5.7 with `CONFIG_SOCK_CGROUP_DATA`): `None`
+/// when it cannot be told, and everywhere but Linux.
+pub fn kernel_reports_socket_cgroups() -> Option<bool> {
+    #[cfg(target_os = "linux")]
+    {
+        linux::reports_socket_cgroups()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        None
+    }
+}
+
+/// What the kernel said of a UDP socket it destroyed.
+#[derive(Debug)]
+pub enum Closed {
+    /// A socket gone. Its port names it; its inode may already read 0.
+    Socket(UdpBinding),
+    /// The kernel dropped events: any socket may have closed meanwhile.
+    Lost,
+}
+
+/// The kernel's UDP socket destroy events (`SKNLGRP_INET_UDP_DESTROY` and its
+/// IPv6 twin), IPv4 and IPv6.
+pub struct DestroyEvents {
+    #[cfg(target_os = "linux")]
+    socket: std::os::fd::OwnedFd,
+}
+
+impl DestroyEvents {
+    /// Subscribes to the events. Fails where the platform has none, or when
+    /// the kernel refuses the subscription.
+    pub fn subscribe() -> io::Result<Self> {
+        #[cfg(target_os = "linux")]
+        {
+            Ok(Self {
+                socket: linux::subscribe_destroyed()?,
+            })
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            Err(io::ErrorKind::Unsupported.into())
+        }
+    }
+
+    /// The events that arrive within `timeout`, every one already queued
+    /// included; empty when none did.
+    pub fn wait(&mut self, timeout: std::time::Duration) -> io::Result<Vec<Closed>> {
+        #[cfg(target_os = "linux")]
+        {
+            linux::wait_destroyed(&self.socket, timeout)
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let _ = timeout;
+            Err(io::ErrorKind::Unsupported.into())
+        }
+    }
+}
+
 #[cfg(target_os = "linux")]
 mod linux {
     use super::*;
@@ -356,22 +470,156 @@ mod linux {
         same != 0
     }
 
-    pub(super) fn may_change(path: &Path, owner: u32) -> bool {
-        // A symlink's own mode means nothing: who owns it, and who may write
-        // the directory holding it, does.
-        let entry_ok = |p: &Path| {
-            std::fs::symlink_metadata(p).is_ok_and(|m| {
-                if m.file_type().is_symlink() {
-                    m.uid() == 0 || m.uid() == owner
-                } else {
-                    only_root_or_owner(m.uid(), m.mode(), owner)
-                }
-            })
-        };
+    /// The `statfs` magic of the filesystem `path` is on.
+    fn filesystem_magic(path: &Path) -> Option<u64> {
+        use std::os::unix::ffi::OsStrExt;
+        let c_path = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
+        // SAFETY: zeroed is a valid `statfs`; the kernel fills it.
+        let mut stats: libc::statfs = unsafe { std::mem::zeroed() };
+        // SAFETY: `c_path` is NUL-terminated and `stats` outlives the call.
+        if unsafe { libc::statfs(c_path.as_ptr(), &raw mut stats) } != 0 {
+            return None;
+        }
+        // Every magic fits 32 bits; where `f_type` is 32 bits wide a high
+        // bit sign-extends, which the mask drops.
+        #[expect(
+            clippy::useless_conversion,
+            reason = "f_type is 32 bits wide on some targets"
+        )]
+        let f_type: i64 = stats.f_type.into();
+        Some(u64::from_ne_bytes(f_type.to_ne_bytes()) & 0xFFFF_FFFF)
+    }
+
+    pub(super) fn path_check(path: &Path, owner: u32) -> PathCheck {
+        if !path.is_absolute() {
+            return PathCheck::NotFound;
+        }
         let Ok(target) = std::fs::canonicalize(path) else {
-            return false;
+            return PathCheck::NotFound;
         };
-        path.is_absolute() && path.ancestors().all(entry_ok) && target.ancestors().all(entry_ok)
+        for entry in path.ancestors().chain(target.ancestors()) {
+            let Ok(metadata) = std::fs::symlink_metadata(entry) else {
+                return PathCheck::NotFound;
+            };
+            // A symlink's own mode means nothing: who owns it, and who may
+            // write the directory holding it (an ancestor, checked too), do.
+            if metadata.file_type().is_symlink() {
+                if metadata.uid() != 0 && metadata.uid() != owner {
+                    return PathCheck::OthersMayChange;
+                }
+                continue;
+            }
+            match filesystem_magic(entry) {
+                Some(magic) if filesystem_keeps_modes(magic) => {}
+                Some(_) => return PathCheck::ForeignFilesystem,
+                None => return PathCheck::NotFound,
+            }
+            if !only_root_or_owner(metadata.uid(), metadata.mode(), owner) {
+                return PathCheck::OthersMayChange;
+            }
+        }
+        PathCheck::Listable
+    }
+
+    /// Whether this kernel reports a socket's cgroup: a socket of the
+    /// caller's, looked up in a dump.
+    pub(super) fn reports_socket_cgroups() -> Option<bool> {
+        use std::os::fd::AsRawFd;
+        let probe = std::net::UdpSocket::bind("127.0.0.1:0").ok()?;
+        // SAFETY: zeroed is a valid `stat`; the kernel fills it.
+        let mut stats: libc::stat = unsafe { std::mem::zeroed() };
+        // SAFETY: the descriptor is open for the call, `stats` outlives it.
+        if unsafe { libc::fstat(probe.as_raw_fd(), &raw mut stats) } != 0 {
+            return None;
+        }
+        let sockets = dump(sock_diag::AF_INET, 3).ok()?;
+        cgroup_reported(&sockets, stats.st_ino)
+    }
+
+    pub(super) fn subscribe_destroyed() -> io::Result<std::os::fd::OwnedFd> {
+        // SAFETY: plain socket(2); the descriptor is owned below.
+        let fd = unsafe {
+            libc::socket(
+                libc::AF_NETLINK,
+                libc::SOCK_DGRAM | libc::SOCK_CLOEXEC | libc::SOCK_NONBLOCK,
+                libc::NETLINK_SOCK_DIAG,
+            )
+        };
+        if fd < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        // SAFETY: `fd` was just returned by socket(2) and is not used elsewhere.
+        let socket = unsafe { <std::os::fd::OwnedFd as std::os::fd::FromRawFd>::from_raw_fd(fd) };
+        let raw = std::os::fd::AsRawFd::as_raw_fd(&socket);
+        for group in [
+            sock_diag::SKNLGRP_INET_UDP_DESTROY,
+            sock_diag::SKNLGRP_INET6_UDP_DESTROY,
+        ] {
+            // SAFETY: `group` outlives the call; the kernel reads 4 bytes.
+            let set = unsafe {
+                libc::setsockopt(
+                    raw,
+                    libc::SOL_NETLINK,
+                    libc::NETLINK_ADD_MEMBERSHIP,
+                    std::ptr::from_ref(&group).cast(),
+                    4,
+                )
+            };
+            if set != 0 {
+                return Err(io::Error::last_os_error());
+            }
+        }
+        Ok(socket)
+    }
+
+    pub(super) fn wait_destroyed(
+        socket: &std::os::fd::OwnedFd,
+        timeout: std::time::Duration,
+    ) -> io::Result<Vec<Closed>> {
+        let raw = std::os::fd::AsRawFd::as_raw_fd(socket);
+        let mut poll = libc::pollfd {
+            fd: raw,
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        let millis = libc::c_int::try_from(timeout.as_millis()).unwrap_or(libc::c_int::MAX);
+        // SAFETY: one valid `pollfd` that outlives the call.
+        let ready = unsafe { libc::poll(&raw mut poll, 1, millis) };
+        if ready < 0 {
+            let error = io::Error::last_os_error();
+            return if error.kind() == io::ErrorKind::Interrupted {
+                Ok(Vec::new())
+            } else {
+                Err(error)
+            };
+        }
+        let mut closed = Vec::new();
+        let mut buf = vec![0u8; 64 * 1024];
+        loop {
+            // SAFETY: the kernel writes at most `buf.len()` bytes into `buf`.
+            let read = unsafe { libc::recv(raw, buf.as_mut_ptr().cast(), buf.len(), 0) };
+            if read < 0 {
+                let error = io::Error::last_os_error();
+                match error.raw_os_error() {
+                    Some(libc::EAGAIN) => return Ok(closed),
+                    // The kernel dropped events: whatever closed meanwhile
+                    // must be found another way.
+                    Some(libc::ENOBUFS) => {
+                        closed.push(Closed::Lost);
+                        continue;
+                    }
+                    Some(libc::EINTR) => continue,
+                    _ => return Err(error),
+                }
+            }
+            let read = usize::try_from(read).unwrap_or(0);
+            closed.extend(
+                sock_diag::parse(&buf[..read])
+                    .sockets
+                    .into_iter()
+                    .map(Closed::Socket),
+            );
+        }
     }
 }
 
@@ -392,8 +640,8 @@ impl HostUdp for SystemUdp {
         })
     }
 
-    fn only_root_or_owner_may_change(&mut self, path: &Path, owner: u32) -> bool {
-        linux::may_change(path, owner)
+    fn path_check(&mut self, path: &Path, owner: u32) -> PathCheck {
+        linux::path_check(path, owner)
     }
 
     fn processes_of(&mut self, uid: u32, sockets: &HashSet<u64>) -> io::Result<Vec<ProcessFacts>> {
@@ -412,10 +660,10 @@ impl HostUdp for SystemUdp {
                 continue;
             };
             let dir = entry.path();
-            let Some(euid) = std::fs::read_to_string(dir.join("status"))
+            let Some((ruid, euid)) = std::fs::read_to_string(dir.join("status"))
                 .ok()
                 .as_deref()
-                .and_then(parse_effective_uid)
+                .and_then(parse_uids)
             else {
                 continue;
             };
@@ -451,6 +699,7 @@ impl HostUdp for SystemUdp {
                         ino: exe.ino(),
                     },
                     exe_path,
+                    ruid,
                     euid,
                     host_namespaces,
                     sockets: held.into_iter().collect(),
@@ -496,8 +745,8 @@ impl HostUdp for SystemUdp {
         None
     }
 
-    fn only_root_or_owner_may_change(&mut self, _path: &Path, _owner: u32) -> bool {
-        false
+    fn path_check(&mut self, _path: &Path, _owner: u32) -> PathCheck {
+        PathCheck::NotFound
     }
 
     fn processes_of(
@@ -621,7 +870,12 @@ mod tests {
         let stat = "4242 (a (strange) name) S 1 4242 4242 0 -1 4194560 100 0 0 0 1 2 0 0 20 0 1 0 987654 1234 56";
         assert_eq!(parse_start_time(stat), Some(987_654));
         let status = "Name:\tsendme\nUid:\t1000\t1001\t1001\t1001\nGid:\t1000\t1000\t1000\t1000\n";
-        assert_eq!(parse_effective_uid(status), Some(1001));
+        assert_eq!(
+            parse_uids(status),
+            Some((1000, 1001)),
+            "real, then effective"
+        );
+        assert_eq!(parse_uids("Name:\tx\nUid:\t1000\n"), None);
         assert_eq!(socket_inode("socket:[4242]"), Some(4242));
         assert_eq!(socket_inode("pipe:[4242]"), None);
     }
@@ -639,6 +893,63 @@ mod tests {
             !only_root_or_owner(0, 0o1777, 1000),
             "world-writable, sticky or not"
         );
+    }
+
+    // The filesystems whose mode bits are the kernel's word on who may write,
+    // and some whose bits are not: FUSE, NFS, SMB, FAT, exFAT, NTFS.
+    #[test]
+    fn only_local_filesystems_vouch_for_their_mode_bits() {
+        for (name, magic) in [
+            ("ext4", 0xEF53),
+            ("xfs", 0x5846_5342),
+            ("btrfs", 0x9123_683E),
+            ("tmpfs", 0x0102_1994),
+            ("squashfs", 0x7371_7368),
+            ("overlayfs", 0x794C_7630),
+        ] {
+            assert!(filesystem_keeps_modes(magic), "{name}");
+        }
+        for (name, magic) in [
+            ("fuse", 0x6573_5546),
+            ("nfs", 0x6969),
+            ("smb2", 0xFE53_4D42),
+            ("cifs", 0xFF53_4D42),
+            ("vfat", 0x4d44),
+            ("exfat", 0x2011_BAB0),
+            ("ntfs3", 0x7366_746e),
+            ("9p", 0x0102_1997),
+        ] {
+            assert!(!filesystem_keeps_modes(magic), "{name}");
+        }
+    }
+
+    // A kernel before 5.7 sends no cgroup id: the probe socket, found in the
+    // dump by its inode, says whether this one does.
+    #[test]
+    fn the_probe_socket_tells_whether_the_kernel_reports_cgroups() {
+        let mut buf = message(
+            AF_INET,
+            &[127, 0, 0, 1],
+            40_000,
+            0,
+            51,
+            &[(INET_DIAG_CGROUP_ID, 1u64.to_ne_bytes().to_vec())],
+        );
+        buf.extend(message(AF_INET, &[127, 0, 0, 1], 40_001, 0, 52, &[]));
+        let sockets = parse(&buf).sockets;
+        assert_eq!(cgroup_reported(&sockets, 51), Some(true));
+        assert_eq!(cgroup_reported(&sockets, 52), Some(false));
+        assert_eq!(cgroup_reported(&sockets, 53), None, "not in the dump");
+    }
+
+    // A destroy event is a dump message: the kernel sends it once the socket
+    // is gone, when its inode may already read 0, so the port is what names
+    // it.
+    #[test]
+    fn a_destroy_event_names_the_port_whatever_its_inode() {
+        let part = parse(&message(AF_INET6, &[0u8; 16], 47_001, 1000, 0, &[]));
+        assert_eq!(part.sockets.len(), 1);
+        assert_eq!(part.sockets[0].local.port(), 47_001);
     }
 
     #[test]

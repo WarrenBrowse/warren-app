@@ -3400,8 +3400,12 @@ impl talpid_app_routing::udp_sockets::HostUdp for OneAppHost {
         (path == Path::new(ONE_APP)).then_some(ONE_APP_FILE)
     }
 
-    fn only_root_or_owner_may_change(&mut self, _path: &Path, _owner: u32) -> bool {
-        true
+    fn path_check(
+        &mut self,
+        _path: &Path,
+        _owner: u32,
+    ) -> talpid_app_routing::udp_sockets::PathCheck {
+        talpid_app_routing::udp_sockets::PathCheck::Listable
     }
 
     fn processes_of(
@@ -3417,6 +3421,7 @@ impl talpid_app_routing::udp_sockets::HostUdp for OneAppHost {
             start_time: 77,
             exe: ONE_APP_FILE,
             exe_path: std::path::PathBuf::from(ONE_APP),
+            ruid: 1000,
             euid: 1000,
             host_namespaces: true,
             sockets: vec![9],
@@ -3456,6 +3461,7 @@ impl AppBench {
         let control = session
             .start_direct_p2p_with(
                 OneAppHost { port: app_port },
+                None,
                 rt.handle(),
                 tunnel,
                 None,

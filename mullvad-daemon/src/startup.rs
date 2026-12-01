@@ -564,6 +564,9 @@ impl Daemon {
             // Direct peer-to-peer serves the wallet owner's applications
             // alone, read live so an owner recorded later counts at once.
             let wallet_access = management_interface.wallet_access();
+            // Whether the kernel can serve the list is read once, off the
+            // async threads, before the first status asks.
+            tokio::task::spawn_blocking(talpid_warren_tunnel::direct_p2p::needs_newer_kernel);
             tokio::spawn(async move {
                 pg_for_nat_pmp_boot
                     .set_direct_p2p_owner(std::sync::Arc::new(move || wallet_access.owner_uid()))

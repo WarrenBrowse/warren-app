@@ -22041,7 +22041,8 @@ proto.mullvad_daemon.management_interface.NatPmpStatus.toObject = function(inclu
     windowResetSecs: jspb.Message.getFieldWithDefault(msg, 8, 0),
     mappingsList: jspb.Message.toObjectList(msg.getMappingsList(),
     proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.toObject, includeInstance),
-    clockOffsetSecs: jspb.Message.getFieldWithDefault(msg, 10, 0)
+    clockOffsetSecs: jspb.Message.getFieldWithDefault(msg, 10, 0),
+    directP2pNeedsNewerKernel: jspb.Message.getBooleanFieldWithDefault(msg, 11, false)
   };
 
   if (includeInstance) {
@@ -22118,6 +22119,10 @@ proto.mullvad_daemon.management_interface.NatPmpStatus.deserializeBinaryFromRead
     case 10:
       var value = /** @type {number} */ (reader.readSint64());
       msg.setClockOffsetSecs(value);
+      break;
+    case 11:
+      var value = /** @type {boolean} */ (reader.readBool());
+      msg.setDirectP2pNeedsNewerKernel(value);
       break;
     default:
       reader.skipField();
@@ -22216,6 +22221,13 @@ proto.mullvad_daemon.management_interface.NatPmpStatus.serializeBinaryToWriter =
   if (f != null) {
     writer.writeSint64(
       10,
+      f
+    );
+  }
+  f = message.getDirectP2pNeedsNewerKernel();
+  if (f) {
+    writer.writeBool(
+      11,
       f
     );
   }
@@ -23198,6 +23210,24 @@ proto.mullvad_daemon.management_interface.NatPmpStatus.prototype.clearClockOffse
  */
 proto.mullvad_daemon.management_interface.NatPmpStatus.prototype.hasClockOffsetSecs = function() {
   return jspb.Message.getField(this, 10) != null;
+};
+
+
+/**
+ * optional bool direct_p2p_needs_newer_kernel = 11;
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.NatPmpStatus.prototype.getDirectP2pNeedsNewerKernel = function() {
+  return /** @type {boolean} */ (jspb.Message.getBooleanFieldWithDefault(this, 11, false));
+};
+
+
+/**
+ * @param {boolean} value
+ * @return {!proto.mullvad_daemon.management_interface.NatPmpStatus} returns this
+ */
+proto.mullvad_daemon.management_interface.NatPmpStatus.prototype.setDirectP2pNeedsNewerKernel = function(value) {
+  return jspb.Message.setProto3BooleanField(this, 11, value);
 };
 
 

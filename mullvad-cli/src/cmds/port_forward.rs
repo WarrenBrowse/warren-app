@@ -209,7 +209,9 @@ pub enum PortForward {
     /// Direct peer-to-peer for chosen applications: every UDP socket a listed
     /// application holds alone gets a stable source port, within the slots
     /// the rules leave free (at most 2). Live mappings show in `status`.
-    /// Linux only for now.
+    /// Linux 5.7 or later only for now. Flatpak, snap and AppImage
+    /// applications cannot be listed: give their port a rule with
+    /// --stable-source instead.
     #[command(subcommand)]
     DirectP2p(DirectP2p),
 
@@ -305,23 +307,35 @@ impl PortForward {
         if !DIRECT_P2P_SUPPORTED && !matches!(command, DirectP2p::List) {
             bail!("Direct peer-to-peer for applications is not available on this platform yet.");
         }
+        let status = rpc
+            .nat_pmp_status_updates()
+            .await?
+            .next()
+            .await
+            .transpose()?;
+        let unavailable = status.as_ref().and_then(direct_p2p_unavailable);
         match command {
             DirectP2p::List => {
+                if let Some(reason) = unavailable {
+                    println!("{reason}");
+                }
                 if settings.direct_p2p_apps.is_empty() {
                     println!("No application has direct peer-to-peer.");
                 }
                 for app in &settings.direct_p2p_apps {
                     println!("  {app}");
                 }
-                let mut stream = rpc.nat_pmp_status_updates().await?;
-                if let Some(status) = stream.next().await {
-                    for line in application_lines(&status?.mappings) {
+                if let Some(status) = &status {
+                    for line in application_lines(&status.mappings) {
                         println!("{line}");
                     }
                 }
                 if !DIRECT_P2P_SUPPORTED {
                     println!("(not applied on this platform yet)");
                 }
+            }
+            DirectP2p::Add { .. } if unavailable.is_some() => {
+                bail!("{}", unavailable.unwrap_or_default());
             }
             DirectP2p::Add { path } => {
                 if list_app(&mut settings.direct_p2p_apps, &path)? {
@@ -949,15 +963,15 @@ fn granted_port(m: &Mapping) -> Option<u32> {
     }
 }
 
-/// The rules whose grant changed between two snapshots, in snapshot
-/// order. A renewal that keeps the same port produces nothing: the hook
-/// exists to tell an application that its port MOVED, and firing on
-/// every renewal would restart a torrent client twice an hour for
-/// nothing.
-///
-/// A rule that disappears from the snapshot after holding a grant is as
-/// much a loss as one that leaves MAPPED in place, so those come last,
-/// after the rules the new snapshot still carries.
+/// Why the list cannot work on this host, when the daemon says it cannot.
+fn direct_p2p_unavailable(status: &NatPmpStatus) -> Option<&'static str> {
+    status.direct_p2p_needs_newer_kernel.then_some(
+        "Direct peer-to-peer for applications needs Linux 5.7 or later: this kernel does not \
+         say which cgroup a socket was created in. A forwarding rule with --stable-source \
+         works on any kernel.",
+    )
+}
+
 /// One line per live mapping an application holds, for `direct-p2p list`.
 fn application_lines(mappings: &[Mapping]) -> Vec<String> {
     mappings
@@ -984,6 +998,15 @@ fn rule_mappings(mappings: Vec<Mapping>) -> Vec<Mapping> {
         .collect()
 }
 
+/// The rules whose grant changed between two snapshots, in snapshot
+/// order. A renewal that keeps the same port produces nothing: the hook
+/// exists to tell an application that its port MOVED, and firing on
+/// every renewal would restart a torrent client twice an hour for
+/// nothing.
+///
+/// A rule that disappears from the snapshot after holding a grant is as
+/// much a loss as one that leaves MAPPED in place, so those come last,
+/// after the rules the new snapshot still carries.
 fn port_changes(previous: &[Mapping], next: &[Mapping]) -> Vec<PortChange> {
     let same_rule =
         |a: &Mapping, b: &Mapping| a.internal_port == b.internal_port && a.protocol == b.protocol;
@@ -1169,6 +1192,18 @@ async fn run_hook(command: &str, change: &PortChange, timeout: Duration) -> Hook
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_old_kernel_is_named_instead_of_the_list() {
+        let old = NatPmpStatus {
+            direct_p2p_needs_newer_kernel: true,
+            ..Default::default()
+        };
+        assert!(
+            direct_p2p_unavailable(&old).is_some_and(|line| line.contains("Linux 5.7 or later"))
+        );
+        assert_eq!(direct_p2p_unavailable(&NatPmpStatus::default()), None);
+    }
 
     fn rule(proto: Protocol, internal: u16, external: u16) -> Rule {
         make_rule(proto, internal, external)

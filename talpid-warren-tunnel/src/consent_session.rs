@@ -206,6 +206,7 @@ impl ConsentSession {
         }
         self.start_direct_p2p_with(
             talpid_app_routing::udp_sockets::SystemUdp,
+            destroyed_sockets(),
             runtime,
             tunnel_ip,
             entitlements,
@@ -215,7 +216,8 @@ impl ConsentSession {
         )
     }
 
-    /// [`Self::start_direct_p2p`] over the host tables `host`.
+    /// [`Self::start_direct_p2p`] over the host tables `host`, told of the
+    /// sockets that close by `closes` when it is given.
     #[expect(
         clippy::too_many_arguments,
         reason = "the trigger's wiring, the host included"
@@ -223,6 +225,7 @@ impl ConsentSession {
     pub(crate) fn start_direct_p2p_with<H: talpid_app_routing::udp_sockets::HostUdp + 'static>(
         &mut self,
         host: H,
+        closes: Option<tokio::sync::mpsc::UnboundedReceiver<crate::direct_p2p::Closed>>,
         runtime: &tokio::runtime::Handle,
         tunnel_ip: Ipv4Addr,
         entitlements: Option<warren_standing::entitlements::SlotSource>,
@@ -230,7 +233,9 @@ impl ConsentSession {
         observer: Option<crate::NatPmpMappingObserver>,
         scope: crate::direct_p2p::Scope,
     ) -> Option<crate::DirectP2pControl> {
-        use crate::direct_p2p::{AppAuthorizer, Choices, Scanner, SharedSlots, enumerate};
+        use crate::direct_p2p::{
+            AppAuthorizer, Choices, Scanner, SharedSlots, enumerate, release_on_close,
+        };
         use warrenguard_natpmp_consent::{ConsentMapper, MapperParts};
 
         let observations = self.observations.take()?;
@@ -258,6 +263,15 @@ impl ConsentSession {
         .ok()?;
 
         self.direct_mapper = Some(runtime.spawn(mapper.run()));
+        let releasing = handle.clone();
+        self.direct_tasks.push(runtime.spawn(release_on_close(
+            closes,
+            Arc::clone(&scanner),
+            leases.clone(),
+            move |port| {
+                let _ = releasing.release(port);
+            },
+        )));
         self.direct_tasks.push(runtime.spawn(enumerate(
             scanner,
             tunnel_ip,
@@ -327,6 +341,51 @@ impl ConsentSession {
             }
         }
     }
+}
+
+/// The kernel's destroy events of UDP sockets, read on a thread of their
+/// own; `None` when the kernel refuses them, and the leases are then
+/// compared with their sockets every
+/// [`crate::direct_p2p::CLOSE_CHECK_EVERY`] alone. The thread ends within
+/// one wait once the receiver is gone.
+fn destroyed_sockets() -> Option<tokio::sync::mpsc::UnboundedReceiver<crate::direct_p2p::Closed>> {
+    use talpid_app_routing::udp_sockets::DestroyEvents;
+    let mut events = match DestroyEvents::subscribe() {
+        Ok(events) => events,
+        Err(error) => {
+            log::warn!(
+                "Direct peer-to-peer: no socket destroy events ({}), comparing the leased sockets every {} ms",
+                error.kind(),
+                crate::direct_p2p::CLOSE_CHECK_EVERY.as_millis()
+            );
+            return None;
+        }
+    };
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+    let spawned = std::thread::Builder::new()
+        .name("direct-p2p-closes".to_owned())
+        .spawn(move || {
+            while !tx.is_closed() {
+                match events.wait(crate::direct_p2p::CLOSE_CHECK_EVERY) {
+                    Ok(closed) => {
+                        for event in closed {
+                            if tx.send(event).is_err() {
+                                return;
+                            }
+                        }
+                    }
+                    // Dropping `tx` leaves the comparisons alone.
+                    Err(error) => {
+                        log::warn!(
+                            "Direct peer-to-peer: socket destroy events stopped ({})",
+                            error.kind()
+                        );
+                        return;
+                    }
+                }
+            }
+        });
+    spawned.is_ok().then_some(rx)
 }
 
 /// The applications' mapper: at most [`crate::direct_p2p::MAX_APP_LEASES`]

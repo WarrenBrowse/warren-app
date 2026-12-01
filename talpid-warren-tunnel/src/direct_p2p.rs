@@ -5,10 +5,11 @@
 //! A port gets one when, in one reading of the host's tables taken at most
 //! [`FRESH`] earlier:
 //!
-//! - the wallet has a recorded owner, and every socket bound on the port
-//!   belongs to the owner's uid. A socket's uid is fixed when it is created,
-//!   so an application that binds as root and then drops to the owner's uid
-//!   is refused;
+//! - the wallet has a recorded owner other than root, and every socket
+//!   bound on the port belongs to the owner's uid. A socket's uid is fixed
+//!   when it is created, so an application that binds as root and then drops
+//!   to the owner's uid is refused. Root as the owner is refused: any account
+//!   running a setuid-root listed binary would pass as root;
 //! - among every process of the owner's uid, exactly one holds those
 //!   sockets, whatever file it runs: a helper forked with the socket, or a
 //!   parent that keeps it while a listed child is stopped, is a second
@@ -21,7 +22,8 @@
 //!   that anyone but root and the owner may change, along the way or at its
 //!   target, lists nothing;
 //! - it shares the host's mount namespace and the daemon's network
-//!   namespace, and its effective uid is the owner's;
+//!   namespace, and both its real and its effective uid are the owner's, so
+//!   a setuid binary another account starts is refused;
 //! - at least one of the sockets is reachable from the tunnel's IPv4 address
 //!   (bound to `0.0.0.0`, the tunnel address, `::`, or the tunnel address
 //!   mapped into IPv6). An application listening on `0.0.0.0` and `::`
@@ -38,6 +40,22 @@
 //! A lease is tied to the process by pid and start time and to its sockets
 //! by inode: it ends when any of them changes.
 //!
+//! A socket that closes ends its lease at once, so another account that binds
+//! the port next does not inherit the mapping: on the kernel's destroy event
+//! (`SKNLGRP_INET_UDP_DESTROY`, which the daemon's `CAP_NET_ADMIN` allows),
+//! and on a comparison of each leased port's sockets with those the lease
+//! was granted for every [`CLOSE_CHECK_EVERY`], at once when the kernel says
+//! it dropped events, and alone when the kernel refuses the subscription.
+//! What remains: the kernel frees the port when the socket closes and sends
+//! the event once the socket is destroyed, after an RCU grace period and a
+//! workqueue hop (typically milliseconds, not bounded by the kernel); then the
+//! delete takes half a round trip to the exit. For that time a socket another
+//! account bound on the port receives what the owner's peers send to the
+//! public port, and leaves from the owner's stable port. The comparison bounds
+//! the first part at [`CLOSE_CHECK_EVERY`]. The delete is one datagram: lost
+//! on the way, it leaves the mapping until its lifetime ends
+//! ([`APP_LEASE_LIFETIME_SECS`]).
+//!
 //! Rules and applications draw from one batch of [`SLOT_BUDGET`] places,
 //! the lowest free one first. A rule keeps its place, and with it the
 //! entitlement the exit already spent for it, across renewals, and across a
@@ -52,8 +70,29 @@
 //! What the identity does not cover: an interpreter or a virtual machine
 //! (Python, the JVM) is the file that runs, so listing it lists every script
 //! it runs; a binary replaced by an upgrade is another file until the next
-//! scan; Flatpak, snap and AppImage programs run from paths of their own,
-//! which are the ones to list.
+//! scan.
+//!
+//! What cannot be listed:
+//!
+//! - Flatpak and snap applications run in mount namespaces of their own and
+//!   are always refused; an AppImage runs from a FUSE mount under `/tmp`, and
+//!   its path is never accepted. Their user gives the port the application
+//!   binds a forwarding rule with a stable source port instead, which works
+//!   for any application;
+//! - a path on a filesystem whose mode bits do not say who may change it
+//!   (FUSE, NFS, SMB, FAT, exFAT, NTFS): it can show the owner's uid while
+//!   another account changes the file;
+//! - a path under a directory its group may write. With per-user groups and
+//!   a umask of 002, `~/.local/bin` is 775: whether that group has no member
+//!   but the owner cannot be told reliably (the members the name service
+//!   knows need not be in `/etc/group`), so the mode bits are taken at their
+//!   word. `chmod g-w` on the directory makes it listable.
+//!
+//! A limit: only the owner's processes are read, so a second holder of the
+//! socket whose effective uid is another (a setuid child, or a process of
+//! another account the owner's code handed the descriptor to) is not seen.
+//! Either needs code the owner runs to give the socket away, and that code
+//! could as well relay the traffic itself.
 //!
 //! The daemon does not wait for a first packet: every few seconds it reads
 //! the tables once and asks a mapping for each port that passes. An
@@ -71,7 +110,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
-use talpid_app_routing::udp_sockets::{FileId, HostUdp, ProcessFacts, UdpBinding};
+pub use talpid_app_routing::udp_sockets::Closed;
+use talpid_app_routing::udp_sockets::{FileId, HostUdp, PathCheck, ProcessFacts, UdpBinding};
 use tokio::sync::{mpsc, watch};
 use warren_standing::entitlements::{RuleCredential, RuleSlots, SlotLease, SlotSource};
 use warrenguard_natpmp_consent::{
@@ -98,6 +138,16 @@ const RETRY_MAX: Duration = Duration::from_secs(60);
 /// Whether the platform's tables can answer the decision. The setting is
 /// offered only where they can and a real machine has validated it.
 pub const SUPPORTED: bool = cfg!(target_os = "linux");
+
+/// Whether this host's kernel is too old for the decision: it does not
+/// report the cgroup a socket was created in (before Linux 5.7), so every
+/// port would be refused. Read once, with one socket dump.
+pub fn needs_newer_kernel() -> bool {
+    static ANSWER: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ANSWER.get_or_init(|| {
+        SUPPORTED && talpid_app_routing::udp_sockets::kernel_reports_socket_cgroups() == Some(false)
+    })
+}
 
 /// What the decision knows of the user's choices.
 #[derive(Clone, Default)]
@@ -199,9 +249,9 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
-    fn empty(owner: Option<u32>, split: &SplitTunnel) -> Self {
+    fn empty(taken_at: Instant, owner: Option<u32>, split: &SplitTunnel) -> Self {
         Self {
-            taken_at: Instant::now(),
+            taken_at,
             owner,
             listed: HashSet::new(),
             sockets: Vec::new(),
@@ -214,23 +264,27 @@ impl Snapshot {
 
     /// Reads the tables for `apps`.
     pub fn take<H: HostUdp + ?Sized>(host: &mut H, apps: &[OsString], scope: &Scope) -> Self {
-        let owner = (scope.owner)();
+        // A reading is as old as its first read.
+        let taken_at = Instant::now();
+        // Root as the owner would let any account's setuid-root listed
+        // binary pass as the owner's.
+        let owner = (scope.owner)().filter(|uid| *uid != 0);
         let Some(uid) = owner else {
-            return Self::empty(None, &scope.split);
+            return Self::empty(taken_at, None, &scope.split);
         };
         let mut listed: HashSet<FileId> = HashSet::new();
         for path in apps.iter().map(Path::new) {
-            if host.only_root_or_owner_may_change(path, uid)
+            if host.path_check(path, uid) == PathCheck::Listable
                 && let Some(file) = host.file_id(path)
             {
                 listed.insert(file);
             }
         }
         if listed.is_empty() {
-            return Self::empty(owner, &scope.split);
+            return Self::empty(taken_at, owner, &scope.split);
         }
         let Ok(sockets) = host.sockets() else {
-            return Self::empty(owner, &scope.split);
+            return Self::empty(taken_at, owner, &scope.split);
         };
         let owned: HashSet<u64> = sockets
             .iter()
@@ -238,7 +292,7 @@ impl Snapshot {
             .map(|s| s.inode)
             .collect();
         let Ok(processes) = host.processes_of(uid, &owned) else {
-            return Self::empty(owner, &scope.split);
+            return Self::empty(taken_at, owner, &scope.split);
         };
         let excluded = host.cgroup_subtree(&scope.split.excluded_cgroup);
         let included = if scope.split.include_only {
@@ -247,7 +301,7 @@ impl Snapshot {
             HashSet::new()
         };
         Self {
-            taken_at: Instant::now(),
+            taken_at,
             owner,
             listed,
             sockets,
@@ -318,6 +372,7 @@ impl Snapshot {
         if !self.listed.contains(&holder.exe)
             || !holder.host_namespaces
             || holder.euid != owner
+            || holder.ruid != owner
             || routed_off(holder)
         {
             return None;
@@ -361,6 +416,8 @@ impl Snapshot {
 pub struct Scanner<H> {
     host: Mutex<H>,
     latest: Mutex<Option<Arc<Snapshot>>>,
+    /// The sockets on each port when its lease was last granted.
+    granted: Mutex<HashMap<u16, Vec<u64>>>,
 }
 
 impl<H: HostUdp> Scanner<H> {
@@ -368,7 +425,38 @@ impl<H: HostUdp> Scanner<H> {
         Arc::new(Self {
             host: Mutex::new(host),
             latest: Mutex::new(None),
+            granted: Mutex::new(HashMap::new()),
         })
+    }
+
+    /// Records that `port` was granted while `inodes` were the sockets on it.
+    fn record_grant(&self, port: u16, inodes: Vec<u64>) {
+        self.granted.lock().insert(port, inodes);
+    }
+
+    /// The leased ports whose sockets are no longer the ones their lease was
+    /// granted for: closed, or closed and bound again by another socket.
+    /// Every one of them when the sockets cannot be read. Blocking.
+    pub fn changed_leases(&self, leased: &[LocalPort]) -> Vec<LocalPort> {
+        let sockets = self.host.lock().sockets();
+        let Ok(sockets) = sockets else {
+            return leased.to_vec();
+        };
+        let granted = self.granted.lock();
+        leased
+            .iter()
+            .copied()
+            .filter(|port| {
+                let mut now: Vec<u64> = sockets
+                    .iter()
+                    .filter(|b| b.local.port() == port.get())
+                    .map(|b| b.inode)
+                    .collect();
+                now.sort_unstable();
+                now.dedup();
+                granted.get(&port.get()) != Some(&now)
+            })
+            .collect()
     }
 
     /// A fresh reading. Blocking.
@@ -429,12 +517,16 @@ impl<H> AppAuthorizer<H> {
         let scope = self.scope.clone();
         async move {
             tokio::task::spawn_blocking(move || {
-                scanner.current(&choices.apps, &scope).decide(
+                let owner = scanner.current(&choices.apps, &scope).decide(
                     port,
                     tunnel_ip,
                     &choices,
                     &scope.routed_off,
-                )
+                );
+                if let Some(owner) = &owner {
+                    scanner.record_grant(port, owner.inodes.clone());
+                }
+                owner
             })
             .await
             .ok()
@@ -589,6 +681,75 @@ pub async fn enumerate<H: HostUdp + 'static>(
     }
 }
 
+/// How often the leased ports' sockets are compared with those their lease
+/// was granted for. It bounds how long a lease outlives its socket when no
+/// destroy event says so first.
+pub const CLOSE_CHECK_EVERY: Duration = Duration::from_millis(250);
+
+/// Ends a lease as soon as a socket on its port closes, so another account
+/// that binds the port next never gets the owner's mapping: on the kernel's
+/// destroy event when `events` carries them, and on a comparison of the
+/// leased ports' sockets every [`CLOSE_CHECK_EVERY`], and at once when the
+/// kernel says it dropped events.
+pub async fn release_on_close<H: HostUdp + 'static>(
+    events: Option<mpsc::UnboundedReceiver<Closed>>,
+    scanner: Arc<Scanner<H>>,
+    leases: watch::Receiver<LeaseTable>,
+    release: impl Fn(LocalPort) + Send + 'static,
+) {
+    let mut events = events;
+    // The first comparison one period in: a lease is compared with the
+    // sockets it was just granted for.
+    let mut check = tokio::time::interval_at(
+        tokio::time::Instant::now() + CLOSE_CHECK_EVERY,
+        CLOSE_CHECK_EVERY,
+    );
+    check.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        let compare = tokio::select! {
+            biased;
+            event = next_event(&mut events) => match event {
+                Some(Closed::Socket(socket)) => {
+                    if let Some(port) = LocalPort::new(socket.local.port())
+                        && leases.borrow().leases.contains_key(&port)
+                    {
+                        release(port);
+                    }
+                    false
+                }
+                Some(Closed::Lost) => true,
+                // No more events: the comparisons go on alone.
+                None => {
+                    events = None;
+                    false
+                }
+            },
+            _ = check.tick() => true,
+        };
+        if !compare {
+            continue;
+        }
+        let leased: Vec<LocalPort> = leases.borrow().leases.keys().copied().collect();
+        if leased.is_empty() {
+            continue;
+        }
+        let scanner = Arc::clone(&scanner);
+        let changed = tokio::task::spawn_blocking(move || scanner.changed_leases(&leased))
+            .await
+            .unwrap_or_default();
+        for port in changed {
+            release(port);
+        }
+    }
+}
+
+async fn next_event(events: &mut Option<mpsc::UnboundedReceiver<Closed>>) -> Option<Closed> {
+    match events {
+        Some(events) => events.recv().await,
+        None => std::future::pending().await,
+    }
+}
+
 /// When a refused port is asked for again: after `RETRY_FIRST`, then twice
 /// as long each time, up to `RETRY_MAX`.
 fn back_off(
@@ -672,6 +833,10 @@ mod tests {
         read_uids: Vec<u32>,
         /// Reports every socket a process holds, not only those asked for.
         reports_all: bool,
+        /// How long a socket dump takes.
+        slow: Option<Duration>,
+        /// Paths on a filesystem whose mode bits say nothing.
+        foreign: HashSet<PathBuf>,
     }
 
     impl FakeHost {
@@ -687,6 +852,8 @@ mod tests {
                 ]),
                 read_uids: Vec::new(),
                 reports_all: false,
+                slow: None,
+                foreign: HashSet::new(),
             }
         }
 
@@ -707,6 +874,7 @@ mod tests {
                 start_time: 77,
                 exe,
                 exe_path: PathBuf::from(APP),
+                ruid: uid,
                 euid: uid,
                 host_namespaces: true,
                 sockets: sockets.to_vec(),
@@ -717,6 +885,9 @@ mod tests {
 
     impl HostUdp for FakeHost {
         fn sockets(&mut self) -> io::Result<Vec<UdpBinding>> {
+            if let Some(slow) = self.slow {
+                std::thread::sleep(slow);
+            }
             Ok(self.sockets.clone())
         }
 
@@ -724,8 +895,16 @@ mod tests {
             self.files.get(path).copied()
         }
 
-        fn only_root_or_owner_may_change(&mut self, path: &Path, _owner: u32) -> bool {
-            !self.loose.contains(path)
+        fn path_check(&mut self, path: &Path, _owner: u32) -> PathCheck {
+            if self.foreign.contains(path) {
+                PathCheck::ForeignFilesystem
+            } else if self.loose.contains(path) {
+                PathCheck::OthersMayChange
+            } else if self.files.contains_key(path) {
+                PathCheck::Listable
+            } else {
+                PathCheck::NotFound
+            }
         }
 
         fn processes_of(
@@ -874,6 +1053,181 @@ mod tests {
         let mut host = sendme();
         host.loose.insert(PathBuf::from(APP));
         assert!(decide(&mut host, 47_001).is_none());
+    }
+
+    // A FUSE, network or FAT mount can show the owner's uid on a file
+    // another account changes.
+    #[test]
+    fn a_listed_path_on_a_foreign_filesystem_lists_nothing() {
+        let mut host = sendme();
+        host.foreign.insert(PathBuf::from(APP));
+        assert!(decide(&mut host, 47_001).is_none());
+    }
+
+    // A wallet recorded for root: any account running a setuid-root listed
+    // binary would hold a root socket in a root process.
+    #[test]
+    fn a_root_owner_lists_nothing() {
+        let mut host = FakeHost::listed();
+        host.bind("0.0.0.0:47001", 11, 0);
+        host.run(500, SENDME, 0, &[11]);
+        assert!(decide_in(&mut host, 47_001, &scope(Some(0), false)).is_none());
+    }
+
+    // A setuid-owner binary started by another account runs with the
+    // owner's effective uid and the other account's real one.
+    #[test]
+    fn a_holder_another_account_started_is_refused() {
+        let mut host = sendme();
+        host.processes[0].ruid = STRANGER;
+        assert!(decide(&mut host, 47_001).is_none());
+    }
+
+    // A reading is as old as its start: a slow one is not fresh for longer
+    // than `FRESH` from when its data was read.
+    #[test]
+    fn a_slow_reading_is_as_old_as_its_start() {
+        let mut host = sendme();
+        host.slow = Some(FRESH + Duration::from_millis(50));
+        let scanner = Scanner::new(host);
+        let scope = scope(Some(OWNER), false);
+        let first = scanner.scan(&listing().apps, &scope);
+        assert!(
+            !Arc::ptr_eq(&first, &scanner.current(&listing().apps, &scope)),
+            "its data was older than FRESH when the reading ended"
+        );
+    }
+
+    fn leased(ports: &[u16]) -> LeaseTable {
+        let mut table = LeaseTable::default();
+        for port in ports {
+            table.leases.insert(
+                local(*port),
+                warrenguard_natpmp_consent::LeaseState::Mapped {
+                    external_port: 61_000,
+                },
+            );
+        }
+        table
+    }
+
+    fn closed(local: &str) -> Closed {
+        Closed::Socket(UdpBinding {
+            local: local.parse::<SocketAddr>().expect("addr"),
+            inode: 0,
+            uid: OWNER,
+            cgroup: None,
+            classid: None,
+        })
+    }
+
+    type Released = Arc<Mutex<Vec<(u16, tokio::time::Instant)>>>;
+
+    fn recorder() -> (Released, impl Fn(LocalPort) + Send + 'static) {
+        let released: Released = Arc::default();
+        let sink = Arc::clone(&released);
+        (released, move |port: LocalPort| {
+            sink.lock().push((port.get(), tokio::time::Instant::now()));
+        })
+    }
+
+    /// The owner's application holding 47001 with a lease granted on it.
+    fn leased_sendme() -> Arc<Scanner<FakeHost>> {
+        let scanner = Scanner::new(sendme());
+        scanner.record_grant(47_001, vec![11]);
+        scanner
+    }
+
+    // The leased socket closes: the release is asked in the very tick its
+    // destroy event arrives, before any other account can be served by the
+    // mapping for longer than the event took. An event on another port
+    // releases nothing.
+    #[tokio::test(start_paused = true)]
+    async fn a_closed_leased_socket_is_released_in_the_tick_its_event_arrives() {
+        let (released, release) = recorder();
+        let (_table, leases) = watch::channel(leased(&[47_001]));
+        let (events, rx) = mpsc::unbounded_channel();
+        let task = tokio::spawn(release_on_close(Some(rx), leased_sendme(), leases, release));
+        tokio::task::yield_now().await;
+
+        let sent = tokio::time::Instant::now();
+        events.send(closed("0.0.0.0:47002")).expect("send");
+        events.send(closed("[::]:47001")).expect("send");
+        for _ in 0..20 {
+            tokio::task::yield_now().await;
+        }
+        assert_eq!(*released.lock(), vec![(47_001, sent)]);
+        task.abort();
+    }
+
+    /// Waits up to `limit` for a release.
+    async fn first_release(released: &Released, limit: Duration) -> Option<Duration> {
+        let start = std::time::Instant::now();
+        while start.elapsed() < limit {
+            if !released.lock().is_empty() {
+                return Some(start.elapsed());
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        None
+    }
+
+    // Without events: the port closed and bound again by another account is
+    // released within one check.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn without_events_a_port_bound_again_is_released_within_one_check() {
+        let (released, release) = recorder();
+        let (_table, leases) = watch::channel(leased(&[47_001]));
+        let scanner = leased_sendme();
+        let task = tokio::spawn(release_on_close(
+            None,
+            Arc::clone(&scanner),
+            leases,
+            release,
+        ));
+        assert_eq!(
+            first_release(&released, CLOSE_CHECK_EVERY * 2).await,
+            None,
+            "the socket is still the leased one"
+        );
+
+        {
+            let mut host = scanner.host.lock();
+            host.sockets.clear();
+            host.bind("0.0.0.0:47001", 13, STRANGER);
+        }
+        let took = first_release(&released, CLOSE_CHECK_EVERY * 4).await;
+        assert!(
+            took.is_some_and(|took| took <= CLOSE_CHECK_EVERY + Duration::from_millis(100)),
+            "{took:?}"
+        );
+        assert_eq!(released.lock()[0].0, 47_001);
+        task.abort();
+    }
+
+    // Events the kernel dropped: the leased sockets are compared at once,
+    // not at the next check.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn lost_events_compare_the_leased_sockets_at_once() {
+        let (released, release) = recorder();
+        let (_table, leases) = watch::channel(leased(&[47_001]));
+        let scanner = leased_sendme();
+        let (events, rx) = mpsc::unbounded_channel();
+        let task = tokio::spawn(release_on_close(
+            Some(rx),
+            Arc::clone(&scanner),
+            leases,
+            release,
+        ));
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        scanner.host.lock().sockets.clear();
+        events.send(Closed::Lost).expect("send");
+        let took = first_release(&released, CLOSE_CHECK_EVERY).await;
+        assert!(
+            took.is_some_and(|took| took < Duration::from_millis(150)),
+            "{took:?}"
+        );
+        task.abort();
     }
 
     // Excluded when it opened its socket, un-excluded since: the socket keeps
