@@ -406,7 +406,6 @@ impl Daemon {
         let (warren_relay_selector, warren_signing_key) = {
             let selector = crate::warren_relay_selector::DaemonWarrenRelaySelector::from_bootstrap(
                 warren_bootstrap,
-                crate::warren_artifact_refresh::now_unix(),
             );
             // Share the SAME swappable key handle with the tunnel (read
             // live at connect) instead of a frozen disk re-read, so a
@@ -890,7 +889,7 @@ impl Daemon {
                 // startup refresh_roster() fetches it. Until it lands (or
                 // when disabled), the live list passes through unfiltered.
                 None,
-                move |list, _expires_at| {
+                move |list, expires_at| {
                     let view = warren_relay_list_view::to_mullvad_relay_list(&list);
                     warren_stats_for_updater.set_relay_list(&list);
                     let pg = warren_pg.clone();
@@ -906,7 +905,9 @@ impl Daemon {
                     // previous one.
                     Box::pin(async move {
                         pg.set_warren_relay_selector(
-                            crate::warren_relay_selector::DaemonWarrenRelaySelector::new(list),
+                            crate::warren_relay_selector::DaemonWarrenRelaySelector::with_expiry(
+                                list, expires_at,
+                            ),
                         )
                         .await;
                         roster_swapped.send_modify(|n| *n = n.wrapping_add(1));

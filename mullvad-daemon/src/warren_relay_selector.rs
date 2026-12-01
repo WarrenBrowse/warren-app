@@ -101,9 +101,10 @@ pub struct DaemonWarrenRelaySelector {
     /// broadcast it to the Electron GUI via `notify_relay_list`. See
     /// `warren_relay_list_view::to_mullvad_relay_list`.
     list: Arc<WarrenRelayList>,
-    /// Whether the list's withdrawals still speak for the fleet. `false` for
-    /// a boot cache past its signed expiry (see [`Self::from_bootstrap`]).
-    withdrawals_current: bool,
+    /// The list's signed expiry, past which its withdrawals no longer speak
+    /// for the fleet (see [`Self::unavailable_exit_ids`]). `None` for a list
+    /// built without one.
+    expires_at: Option<u64>,
 }
 
 /// Name of the file containing the locally bootstrapped
@@ -120,25 +121,26 @@ impl DaemonWarrenRelaySelector {
         Self {
             inner: Arc::new(WarrenRelaySelector::new(relays)),
             list,
-            withdrawals_current: true,
+            expires_at: None,
+        }
+    }
+
+    /// Builds a wrapper from a list signed to expire at `expires_at` (unix
+    /// seconds).
+    #[must_use]
+    pub fn with_expiry(relays: WarrenRelayList, expires_at: u64) -> Self {
+        Self {
+            expires_at: Some(expires_at),
+            ..Self::new(relays)
         }
     }
 
     /// Builds the boot selector from the list cached on disk (or baked into
-    /// the build), which the boot uses whatever its age.
-    ///
-    /// A cache written during a rollout lists the drained exits as inactive,
-    /// with nothing saying when that stops being true. Past its signed expiry
-    /// it no longer withdraws anything, so a pinned client is not moved off
-    /// its location on an outdated word: it dials its pin, and a drained exit
-    /// still there refuses it, which fetches the current roster.
+    /// the build), which the boot uses whatever its age; its withdrawals
+    /// lapse with its signed expiry like a fetched list's.
     #[must_use]
-    pub fn from_bootstrap(verified: VerifiedRelayList, now_unix: u64) -> Self {
-        let withdrawals_current = !verified.is_expired(now_unix);
-        Self {
-            withdrawals_current,
-            ..Self::new(verified.relays)
-        }
+    pub fn from_bootstrap(verified: VerifiedRelayList) -> Self {
+        Self::with_expiry(verified.relays, verified.expires_at)
     }
 
     /// Read access to the raw `WarrenRelayList` (= what was
@@ -184,14 +186,23 @@ impl DaemonWarrenRelaySelector {
         self.list.relays().iter().find(|r| r.exit_id() == *exit_id)
     }
 
-    /// Exit ids the signed roster lists but withholds from selection:
-    /// deactivated (a rollout drains a node this way) or weighted to zero.
+    /// Exit ids the signed roster lists but withholds from selection at
+    /// `now_unix`: deactivated (a rollout drains a node this way) or weighted
+    /// to zero.
     ///
     /// The roster is signed, so unlike an in-band dial refusal this is an
-    /// authenticated reason to move a circuit off an exit.
+    /// authenticated reason to move a circuit off an exit, for as long as its
+    /// signature is valid. Past its expiry it withdraws nothing: re-reads
+    /// that keep failing (whoever can drop the client's API traffic can make
+    /// them fail) must not keep a pinned client off its location on an
+    /// outdated word. The client dials its pin, and an exit still drained
+    /// refuses it, which asks for the current list.
     #[must_use]
-    pub fn unavailable_exit_ids(&self) -> Vec<[u8; 16]> {
-        if !self.withdrawals_current {
+    pub fn unavailable_exit_ids(&self, now_unix: u64) -> Vec<[u8; 16]> {
+        if self
+            .expires_at
+            .is_some_and(|expires_at| now_unix >= expires_at)
+        {
             return Vec::new();
         }
         self.list
@@ -419,18 +430,27 @@ mod tests {
 
     #[test]
     fn a_boot_cache_past_its_signed_expiry_withdraws_no_exit() {
-        let selector =
-            DaemonWarrenRelaySelector::from_bootstrap(bootstrap_with_inactive_nl(2_000), 2_000);
+        let selector = DaemonWarrenRelaySelector::from_bootstrap(bootstrap_with_inactive_nl(2_000));
 
-        assert!(selector.unavailable_exit_ids().is_empty());
+        assert!(selector.unavailable_exit_ids(2_000).is_empty());
     }
 
     #[test]
     fn a_boot_cache_within_its_signed_expiry_still_withdraws() {
-        let selector =
-            DaemonWarrenRelaySelector::from_bootstrap(bootstrap_with_inactive_nl(2_000), 1_999);
+        let selector = DaemonWarrenRelaySelector::from_bootstrap(bootstrap_with_inactive_nl(2_000));
 
-        assert_eq!(selector.unavailable_exit_ids(), vec![[2; 16]]);
+        assert_eq!(selector.unavailable_exit_ids(1_999), vec![[2; 16]]);
+    }
+
+    #[test]
+    fn a_fetched_list_stops_withdrawing_once_its_signature_expires() {
+        // The re-reads keep failing, so the list held is the last one the
+        // server signed: its withdrawal lapses with it, at run time too.
+        let list = bootstrap_with_inactive_nl(2_000).relays;
+        let selector = DaemonWarrenRelaySelector::with_expiry(list, 2_000);
+
+        assert_eq!(selector.unavailable_exit_ids(1_999), vec![[2; 16]]);
+        assert!(selector.unavailable_exit_ids(2_000).is_empty());
     }
 
     #[test]
@@ -464,7 +484,7 @@ mod tests {
             parked,
         ]));
 
-        assert_eq!(selector.unavailable_exit_ids(), vec![[2; 16], [3; 16]]);
+        assert_eq!(selector.unavailable_exit_ids(0), vec![[2; 16], [3; 16]]);
     }
 
     #[test]

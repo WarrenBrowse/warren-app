@@ -717,7 +717,7 @@ impl ParametersGenerator {
             .await
             .warren_relay_selector
             .as_ref()
-            .map(DaemonWarrenRelaySelector::unavailable_exit_ids)
+            .map(|selector| selector.unavailable_exit_ids(warren_now_unix_secs()))
             .unwrap_or_default()
     }
 
@@ -1095,7 +1095,7 @@ impl ParametersGenerator {
             .iter()
             .map(|(id, _)| *id)
             .collect::<Vec<_>>();
-        drained_now.extend(selector.unavailable_exit_ids());
+        drained_now.extend(selector.unavailable_exit_ids(warren_now_unix_secs()));
         // A custom exit never enters the failover pool: there is only the
         // one hand-entered node, so retrying it is correct, not a failover.
         let is_failover = !custom_exit.is_active() && retry_attempt > 0 && last_pubkey.is_some();
