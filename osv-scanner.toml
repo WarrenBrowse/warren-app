@@ -116,3 +116,13 @@ reason = """
 Formats and parses the timestamps of the signed version metadata and of logs
 (mullvad-update, mullvad-types, the daemon). No replacement is wired yet.
 """
+
+# curve25519-dalek AVX-512 backend scalar multiplication bug.
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0620"
+ignoreUntil = 2027-03-01
+reason = """
+Patched only in 5.1.0, behind an ed25519-dalek major. On the 4.x line the AVX-512
+backend is compiled only by a nightly toolchain; every build here uses the pinned
+stable toolchain, which compiles the serial or AVX2 backend, both unaffected.
+"""

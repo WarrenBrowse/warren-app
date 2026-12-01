@@ -55,6 +55,13 @@ ignore = [
   # timestamps of the signed version metadata and of logs; no replacement is
   # wired yet, and the advisory is informational.
   "RUSTSEC-2026-0543",
+
+  # curve25519-dalek 4.1.3: the AVX-512 backend miscomputes a scalar
+  # multiplication on an attacker-chosen point; patched in 5.1.0, behind an
+  # ed25519-dalek major. On 4.x that backend is compiled only by a nightly
+  # toolchain, and every build here uses the pinned stable one, which compiles
+  # the serial or AVX2 backend, both unaffected. Leaves with ed25519-dalek 3.
+  "RUSTSEC-2026-0620",
 ]
 
 # This section is considered when running `cargo deny check licenses`
