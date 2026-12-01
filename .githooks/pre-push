@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Warren local guard: block a push that would fail the warren-tests CI gates for
-# code formatting or translation freshness. Those two reds are the commonest way
+# code formatting or translation freshness, or workflow-check.yml's lint of the
+# workflows. Those two reds are the commonest way
 # a push breaks the shared main or a release run, and both are cheap to check
 # locally: rustfmt does not compile, and the pot extractor is pure JS. This hook
 # replays the EXACT commands from .github/workflows/warren-tests.yml so it can
@@ -54,12 +55,15 @@ done
 
 has_rs=0
 has_ui=0
+has_wf=0
 if [ "$scope_all" -eq 1 ]; then
   has_rs=1
   has_ui=1
+  has_wf=1
 else
   if printf '%s' "$changed" | grep -qE '\.rs$'; then has_rs=1; fi
   if printf '%s' "$changed" | grep -qE '^desktop/packages/mullvad-vpn/'; then has_ui=1; fi
+  if printf '%s' "$changed" | grep -qE '^\.github/'; then has_wf=1; fi
 fi
 
 fail=0
@@ -174,6 +178,33 @@ if [ "$has_ui" -eq 1 ]; then
       echo "warren pre-push: update-translations could not run; skipping the messages.pot gate (CI still enforces it)." >&2
     elif ! git -C "$worktree" diff --quiet -- "$pkg/locales/messages.pot"; then
       echo "  FAIL: the pushed commits leave messages.pot stale. Run 'npm run update-translations' in $pkg, review it, and commit the result before pushing." >&2
+      fail=1
+    fi
+  fi
+fi
+
+
+# Gate 3: the workflows, with workflow-check.yml's own two commands. A workflow
+# GitHub cannot parse fails no job: every workflow the push touched dies at
+# startup on main, and on 2026-11-17 six such startup_failures and two
+# actionlint reds landed in one evening from pushes nobody had linted.
+if [ "$has_wf" -eq 1 ]; then
+  ensure_worktree
+  worktree="$prepush_worktree"
+  if ! command -v actionlint >/dev/null 2>&1; then
+    echo "warren pre-push: actionlint not found; skipping the workflow gate (brew install actionlint; CI still enforces it)." >&2
+  elif [ -z "$worktree" ]; then
+    echo "warren pre-push: the pushed commit could not be checked out; skipping the workflow gate (CI still enforces it)." >&2
+  else
+    echo "warren pre-push: actionlint (on the pushed commit)..." >&2
+    if ! (cd "$worktree" && actionlint) >&2; then
+      echo "  FAIL: actionlint refuses a workflow in the pushed commits (output above)." >&2
+      fail=1
+    fi
+    if ! command -v pinact >/dev/null 2>&1; then
+      echo "warren pre-push: pinact not found; skipping the pinned-actions check (brew install pinact; CI still enforces it)." >&2
+    elif ! (cd "$worktree" && pinact run --check) >&2; then
+      echo "  FAIL: an action in the pushed commits is not pinned by commit. Run 'pinact run' and commit." >&2
       fail=1
     fi
   fi

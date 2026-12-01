@@ -93,6 +93,39 @@ hook_scope="$(fmt_scope "$ROOT/.githooks/pre-push")"
 check "CI formats a Warren scope" yes "$([ -n "$ci_scope" ] && echo yes || echo no)"
 check "pre-push formats exactly the crates CI formats" "$ci_scope" "$hook_scope"
 
+# --- pre-push: a workflow GitHub cannot parse never reaches main -------------
+
+# A broken workflow dies at startup on main for every workflow the push touched
+# (six startup_failures on 2026-11-17), and only workflow-check.yml read them.
+if command -v actionlint > /dev/null 2>&1; then
+	wf="$work/wf"
+	git init -q "$wf"
+	git -C "$wf" config user.name test
+	git -C "$wf" config user.email test@example.invalid
+	mkdir -p "$wf/.githooks" "$wf/.github/workflows"
+	cp "$ROOT/.githooks/pre-push" "$wf/.githooks/pre-push"
+	echo x > "$wf/README"
+	git -C "$wf" add . && git -C "$wf" commit -qm base
+	printf 'name: Broken\non: push\njobs:\n  b:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo ${{ github.nope }}\n' \
+		> "$wf/.github/workflows/broken.yml"
+	git -C "$wf" add . && git -C "$wf" commit -qm broken
+	push_range() { # the hook's exit status for HEAD pushed over HEAD~1
+		printf 'refs/heads/main %s refs/heads/main %s\n' \
+			"$(git -C "$wf" rev-parse HEAD)" "$(git -C "$wf" rev-parse HEAD~1)" |
+			(cd "$wf" && bash .githooks/pre-push > /dev/null 2>&1)
+		echo $?
+	}
+	check "a push carrying a workflow actionlint refuses is blocked" 1 "$(push_range)"
+	# The pushed commit is what is linted: a fix sitting uncommitted does not help.
+	rm "$wf/.github/workflows/broken.yml"
+	check "the gate reads the pushed commit, not the working tree" 1 "$(push_range)"
+	git -C "$wf" add -u && git -C "$wf" commit -qm fix
+	echo y >> "$wf/README" && git -C "$wf" commit -qam docs
+	check "a push touching no workflow is not linted" 0 "$(push_range)"
+else
+	echo "  skip workflow gate checks: actionlint not installed"
+fi
+
 echo
 echo "$checks checks, $failures failed"
 [ "$failures" -eq 0 ]
