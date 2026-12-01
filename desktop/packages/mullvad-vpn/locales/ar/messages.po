@@ -4772,3 +4772,11 @@ msgstr "تقاريرك"
 msgctxt "in-app-notifications"
 msgid "The servers of the location you chose are under maintenance. You are connected through another country until they are back."
 msgstr "خوادم الموقع الذي اخترته قيد الصيانة. أنت متصل عبر بلد آخر إلى أن تعود."
+
+msgctxt "port-forwarding-view"
+msgid "Stable source port, for direct peer-to-peer"
+msgstr "منفذ مصدر ثابت، للاتصال المباشر بين الأقران"
+
+msgctxt "port-forwarding-view"
+msgid "Whatever uses this port can be recognized as the same by every destination it talks to."
+msgstr "ما يستخدم هذا المنفذ يمكن لكل وجهة يتواصل معها أن تتعرف عليه بوصفه الشيء نفسه."

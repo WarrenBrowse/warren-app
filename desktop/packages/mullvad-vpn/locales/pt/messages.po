@@ -4724,3 +4724,11 @@ msgstr "Os teus relatórios"
 msgctxt "in-app-notifications"
 msgid "The servers of the location you chose are under maintenance. You are connected through another country until they are back."
 msgstr "Os servidores da localização que escolheu estão em manutenção. Está ligado através de outro país até que voltem."
+
+msgctxt "port-forwarding-view"
+msgid "Stable source port, for direct peer-to-peer"
+msgstr "Porta de origem estável, para ligação direta entre pares"
+
+msgctxt "port-forwarding-view"
+msgid "Whatever uses this port can be recognized as the same by every destination it talks to."
+msgstr "O que usa esta porta pode ser reconhecido como o mesmo por cada destino com que comunica."

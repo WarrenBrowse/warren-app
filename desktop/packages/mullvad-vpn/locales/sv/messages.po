@@ -4724,3 +4724,11 @@ msgstr "Dina rapporter"
 msgctxt "in-app-notifications"
 msgid "The servers of the location you chose are under maintenance. You are connected through another country until they are back."
 msgstr "Servrarna på platsen du valde är under underhåll. Du är ansluten via ett annat land tills de är tillbaka."
+
+msgctxt "port-forwarding-view"
+msgid "Stable source port, for direct peer-to-peer"
+msgstr "Stabil källport, för direkt peer-to-peer"
+
+msgctxt "port-forwarding-view"
+msgid "Whatever uses this port can be recognized as the same by every destination it talks to."
+msgstr "Det som använder den här porten kan kännas igen som detsamma av varje mål det kommunicerar med."
