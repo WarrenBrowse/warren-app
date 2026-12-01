@@ -88,7 +88,7 @@ allow = [
 # AGPL-3.0-or-later is allowed only for the first-party WarrenBrowse crates
 # (Warren is the sole copyright holder, so it can ship them, including via the
 # iOS App Store). Third-party copyleft stays rejected, which the extra iOS
-# license check in rust-supply-chain.yml relies on.
+# license check in warren-tests.yml (supply-chain job) relies on.
 exceptions = [
   { allow = ["AGPL-3.0-or-later"], name = "warren-api" },
   { allow = ["AGPL-3.0-or-later"], name = "warren-contract" },

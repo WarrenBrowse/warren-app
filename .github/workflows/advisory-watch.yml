@@ -1,0 +1,105 @@
+---
+# The only place a newly published advisory is reported (workspace contract,
+# warren-workspace shared/ci/README.md).
+#
+# An advisory is published upstream on nobody's schedule. The daily cargo deny
+# and osv-scanner runs this replaces failed on every one of them, a red run and
+# an email a day until somebody triaged it, and an `ignoreUntil` in an
+# osv-scanner.toml turned them red on its expiry date with no commit at all.
+# Here each finding becomes one issue (label `advisory-watch`), closed by the
+# scan that stops seeing it, and the run stays green: it goes red only when a
+# scanner cannot produce a report.
+#
+# Accepting an advisory is one decision recorded in every list at once:
+# deny.toml (cargo deny, and this watch) and the osv-scanner.toml of the
+# lockfile it affects.
+name: Advisory watch
+
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: advisory-watch
+  cancel-in-progress: false
+
+env:
+  OSV_SCANNER_VERSION: 2.3.2
+  OSV_SCANNER_SHA256: 03d800073a330d053047b26ff4484136d866aee4f486e12fb82aa452bd4002ca
+
+jobs:
+  watch:
+    name: Scan the lockfiles and sync the advisory issues
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+        with:
+          persist-credentials: false
+
+      # cargo audit reads the lockfile alone: no sibling checkout, no token.
+      - name: Install cargo-audit
+        uses: taiki-e/install-action@ab49d3c64680143e184118bed66a46419fc15519  # v2.90.5
+        with:
+          tool: cargo-audit
+
+      - name: Install osv-scanner
+        run: |
+          set -euo pipefail
+          bin="$RUNNER_TEMP/bin"
+          mkdir -p "$bin"
+          curl -fsSL -o "$bin/osv-scanner" \
+            "https://github.com/google/osv-scanner/releases/download/v${OSV_SCANNER_VERSION}/osv-scanner_linux_amd64"
+          echo "$OSV_SCANNER_SHA256  $bin/osv-scanner" | sha256sum -c -
+          chmod 755 "$bin/osv-scanner"
+          echo "$bin" >> "$GITHUB_PATH"
+
+      # warren-ios is a workspace member, so Cargo.lock is the only Rust lock.
+      - name: cargo audit
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/audit-Cargo.lock.json"
+          # Exit 1 means findings; an unreadable report still fails below.
+          cargo audit --json --file Cargo.lock > "$out" || true
+          python3 scripts/ci/advisory_watch.py --scope cargo-main \
+            --accept-from deny.toml --accept-from .cargo/audit.toml \
+            --cargo-audit "Cargo.lock=$out"
+
+      # The same lockfiles and configs the push gate scans. osv-scanner applies
+      # each config, `ignoreUntil` included, before writing its report.
+      - name: osv-scanner
+        if: success() || failure()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          scan() {
+            local out="$1"
+            shift
+            local rc=0
+            osv-scanner scan source --format json "$@" > "$out" || rc=$?
+            # 0: nothing found, 1: findings. Anything else is a scan that failed.
+            if [ "$rc" -gt 1 ]; then
+              echo "::error::osv-scanner exited $rc for $*"
+              exit "$rc"
+            fi
+          }
+          scan "$RUNNER_TEMP/osv-main.json" \
+            --config=osv-scanner.toml --lockfile=Cargo.lock --lockfile=ios/Gemfile.lock
+          scan "$RUNNER_TEMP/osv-desktop.json" \
+            --config=desktop/osv-scanner.toml --lockfile=desktop/package-lock.json
+          scan "$RUNNER_TEMP/osv-android.json" \
+            --config=android/gradle/osv-scanner.toml \
+            --lockfile=android/gradle/verification-metadata.xml
+          python3 scripts/ci/advisory_watch.py --scope osv \
+            --osv "$RUNNER_TEMP/osv-main.json" \
+            --osv "$RUNNER_TEMP/osv-desktop.json" \
+            --osv "$RUNNER_TEMP/osv-android.json"

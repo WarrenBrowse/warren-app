@@ -335,8 +335,11 @@ jobs:
         timeout-minutes: 20
         run: cargo check --locked -p warren-ios --target aarch64-apple-ios
 
-  # Every dependency change is held to the advisory database and the license
-  # policy before anything is built from it.
+  # Bans, licenses and sources depend on the commit alone and block every
+  # push. Advisories block only a push that moved the dependency set: one
+  # published upstream against an unchanged lock reddened three unrelated pushes
+  # in November 2026, and the daily advisory-watch.yml now reports those as one
+  # issue each.
   supply-chain:
     name: Supply chain (cargo deny, osv-scanner)
     runs-on: ubuntu-24.04
@@ -356,10 +359,27 @@ jobs:
         with:
           tool: cargo-deny
 
-      - name: cargo deny (advisories, bans, licenses, sources)
-        run: cargo deny --locked --log-level warn check all
+      - name: cargo deny (bans, licenses, sources)
+        run: cargo deny --locked --log-level warn check bans licenses sources
+
+      # The iOS crate is checked on its own for a GPL-3.0 dependency.
+      - name: cargo deny licenses for warren-ios
+        if: success() || failure()
+        run: cargo deny --manifest-path warren-ios/Cargo.toml --log-level error check licenses
+
+      - name: Did the commits under test change the dependency set?
+        id: deps
+        if: success() || failure()
+        env:
+          BASE: ${{ github.event.before || github.event.pull_request.base.sha }}
+        run: bash scripts/ci/deps_changed.sh "$BASE" | tee -a "$GITHUB_OUTPUT"
+
+      - name: cargo deny (advisories)
+        if: (success() || failure()) && steps.deps.outputs.changed == 'true'
+        run: cargo deny --locked --log-level warn check advisories
 
       - name: osv-scanner on the Rust and Ruby lockfiles
+        if: (success() || failure()) && steps.deps.outputs.changed == 'true'
         uses: google/osv-scanner-action/osv-scanner-action@2a387edfbe02a11d856b89172f6e978100177eb4  # v2.3.2
         with:
           scan-args: |-
@@ -367,9 +387,8 @@ jobs:
             --lockfile=Cargo.lock
             --lockfile=ios/Gemfile.lock
 
-      # Its own exceptions, as in the daily scan (osv-scanner-scheduled.yml).
       - name: osv-scanner on the desktop lockfile
-        if: success() || failure()
+        if: (success() || failure()) && steps.deps.outputs.changed == 'true'
         uses: google/osv-scanner-action/osv-scanner-action@2a387edfbe02a11d856b89172f6e978100177eb4  # v2.3.2
         with:
           scan-args: |-

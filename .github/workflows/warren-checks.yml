@@ -148,6 +148,12 @@ on:
       - "dist-assets/desktop-product-version.txt"
       - "Cargo.toml"
       - "Cargo.lock"
+      # The supply-chain job of warren-tests.yml is the push gate on the
+      # dependency set and its policy, in every manifest.
+      - "**/Cargo.toml"
+      - "deny.toml"
+      - "osv-scanner.toml"
+      - "ios/Gemfile.lock"
       - ".warrenguard-version"
       - ".warren-sdk-version"
       - ".warren-contract-version"
