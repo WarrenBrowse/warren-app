@@ -35,7 +35,7 @@ import sys
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
-from typing import Dict, Iterable, List, Optional, Sequence
+from typing import AbstractSet, Dict, Iterable, List, Optional, Sequence
 
 LABEL = "advisory-watch"
 MARKER_RE = re.compile(r"<!-- advisory-watch scope=(\S+) key=(\S+) -->")
@@ -161,11 +161,14 @@ def _primary_id(ids: Sequence[str]) -> str:
     return sorted(ids)[0]
 
 
-def osv_findings(report: dict) -> List[Finding]:
-    """Findings of an `osv-scanner --format json` report.
+def osv_findings(report: dict, accepted: AbstractSet[str] = frozenset()) -> List[Finding]:
+    """Findings of an `osv-scanner --format json` report, minus what the repo accepted.
 
-    osv-scanner applies the repo's own config (and its `ignoreUntil` expiry)
-    before writing the report, so nothing is filtered here.
+    osv-scanner applies its own config (and its `ignoreUntil` expiry) before
+    writing the report. A Rust repo records its acceptances in deny.toml and
+    .cargo/audit.toml, which osv-scanner never reads, so an id accepted there
+    (any alias of the group) is dropped here too. osv-scanner is what sees the
+    GitHub-only advisories (no RUSTSEC id) that cargo-audit misses.
     """
     out: List[Finding] = []
     for result in report.get("results") or []:
@@ -177,7 +180,7 @@ def osv_findings(report: dict) -> List[Finding]:
             groups = pkg.get("groups") or [{"ids": [i]} for i in vulns]
             for group in groups:
                 ids = group.get("ids") or []
-                if not ids:
+                if not ids or set(ids) & accepted:
                     continue
                 key = _primary_id(ids)
                 vuln = next((vulns[i] for i in ids if i in vulns), {})
@@ -388,7 +391,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 findings += cargo_audit_findings(json.load(fh), lock, accepted, args.skip_kind)
         for path in args.osv:
             with open(path) as fh:
-                findings += osv_findings(json.load(fh))
+                findings += osv_findings(json.load(fh), accepted)
         if args.graph:
             built: set = set()
             for path in args.graph:
