@@ -1500,6 +1500,9 @@ impl WarrenTunnelMonitor {
                 }),
             ))
         };
+        // The exit the session carries traffic through, which the daemon reads
+        // to tell whether a move to another exit has landed.
+        let exit_in_use = peer_fence::ExitInUse::new(*cfg.exit.exit_id.as_bytes());
         // The first tunnel of a daemon run holds its main session until the
         // wallet's first refresh, so the session is admitted on a token and
         // anchors (see `FIRST_REFRESH_WAIT`). The firewall already lets the
@@ -1575,6 +1578,7 @@ impl WarrenTunnelMonitor {
             pre_swap_check: params.warren_pre_swap_check.clone(),
             on_overlap_swapped: Some(peer_fence::swap_observer(
                 Arc::clone(&fence),
+                exit_in_use.clone(),
                 runtime.clone(),
                 params.warren_on_overlap_swapped.clone(),
             )),
@@ -1683,6 +1687,7 @@ impl WarrenTunnelMonitor {
             register(WarrenMigrateHandle::new(
                 &fence,
                 migration_gate.clone(),
+                exit_in_use,
                 Arc::new(move |target| engine.migrate_to(target)),
                 runtime.clone(),
             ));

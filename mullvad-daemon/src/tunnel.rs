@@ -242,8 +242,6 @@ struct InnerParametersGenerator {
     warren_roster_refresh: Option<WarrenRosterRefresh>,
     /// When a dial refusal last asked for a roster fetch.
     warren_roster_refresh_at: Option<std::time::Instant>,
-    /// Gap-free migrations committed so far.
-    warren_overlap_swaps: u64,
     /// Candidate ladder: ordered same-country alternates to
     /// try when the pre-swap gate rejects the primary migration
     /// candidate for a pinned-port conflict. Set by the directory
@@ -474,7 +472,6 @@ impl ParametersGenerator {
             warren_drain_migration_tx: None,
             warren_roster_refresh: None,
             warren_roster_refresh_at: None,
-            warren_overlap_swaps: 0,
             warren_migration_candidates: std::collections::VecDeque::new(),
             warren_api_url,
             warren_api_transport: None,
@@ -854,16 +851,22 @@ impl ParametersGenerator {
             .is_some_and(WarrenMigrateHandle::is_connected)
     }
 
+    /// The exit the live tunnel carries traffic through, as the migrate
+    /// handle of the current tunnel knows it: `None` while connecting, after
+    /// teardown, and before any tunnel started.
+    pub async fn warren_exit_in_use(&self) -> Option<[u8; 16]> {
+        self.0
+            .lock()
+            .await
+            .warren_migrate_handle
+            .as_ref()
+            .and_then(WarrenMigrateHandle::exit_in_use)
+    }
+
     /// Whether the advanced custom exit carries the tunnel instead of the
     /// circuit the directory updater picks.
     pub async fn warren_custom_exit_active(&self) -> bool {
         self.0.lock().await.warren_custom_exit.is_active()
-    }
-
-    /// How many gap-free migrations committed so far: a migration whose swap
-    /// never lands leaves it unchanged.
-    pub async fn warren_overlap_swap_count(&self) -> u64 {
-        self.0.lock().await.warren_overlap_swaps
     }
 
     /// Stores the ordered same-country alternates to try if
@@ -894,11 +897,7 @@ impl ParametersGenerator {
     /// on the new exit immediately (auto rules are not covered by the
     /// pre-flight, which only reserves pins).
     pub async fn on_warren_overlap_swapped(&self) {
-        {
-            let mut inner = self.0.lock().await;
-            inner.warren_migration_candidates.clear();
-            inner.warren_overlap_swaps = inner.warren_overlap_swaps.wrapping_add(1);
-        }
+        self.0.lock().await.warren_migration_candidates.clear();
         self.remap_warren_nat_pmp_now().await;
     }
 

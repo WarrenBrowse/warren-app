@@ -1202,25 +1202,31 @@ pub(crate) type DrainMigrationTx = tokio::sync::mpsc::UnboundedSender<DrainMigra
 /// the re-read still gets its answer.
 pub(crate) const ROSTER_REFRESH_WAIT: Duration = Duration::from_secs(10);
 
-/// How long a gap-free return to the pin may take to swap before the daemon
+/// How long a gap-free return to the pin may take to land before the daemon
 /// takes it as failed: the supervisor keeps the session on the fallback when
 /// the overlap dial or the pre-swap gate refuses the pin.
 const RETURN_LAND_WAIT: Duration = Duration::from_secs(20);
 
-/// Whether a migration dispatched when `swaps_before` swaps had committed
-/// lands within `within`.
+/// Whether a return onto `pin_exit` landed within `within`, judged on the
+/// exit the live tunnel carries traffic through. A return lands by a
+/// committed swap, or by a rebuild onto the circuit the generator already
+/// holds (the exit reassigns the tunnel address, and the tunnel is rebuilt to
+/// adopt it): both leave the session on the pin. Only a Connected tunnel
+/// still on another exit at the deadline says the return failed; a tunnel
+/// that is not up then is being rebuilt onto the pin.
 async fn return_landed(
     generator: &crate::tunnel::ParametersGenerator,
-    swaps_before: u64,
+    pin_exit: [u8; 16],
     within: Duration,
 ) -> bool {
     let deadline = tokio::time::Instant::now() + within;
     loop {
-        if generator.warren_overlap_swap_count().await != swaps_before {
+        let in_use = generator.warren_exit_in_use().await;
+        if in_use == Some(pin_exit) {
             return true;
         }
         if tokio::time::Instant::now() >= deadline {
-            return false;
+            return in_use.is_none();
         }
         tokio::time::sleep(Duration::from_millis(250)).await;
     }
@@ -2154,7 +2160,6 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
                     // reconnect, so the tunnel never drops. Any other change
                     // (directory refresh, settings edit, no live supervisor)
                     // keeps the break-before-make reconnect.
-                    let mut swaps_before = 0;
                     let change = match circuit_change(
                         cached_dir.as_ref(),
                         prev_circuit.as_ref(),
@@ -2200,8 +2205,6 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
                             cfg.parameters_generator
                                 .set_warren_migration_candidates(alternates)
                                 .await;
-                            swaps_before =
-                                cfg.parameters_generator.warren_overlap_swap_count().await;
                             cfg.parameters_generator
                                 .try_warren_migrate(talpid_warren_tunnel::migration_target(new_cfg))
                                 .await
@@ -2222,8 +2225,9 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
                     {
                         let generator = cfg.parameters_generator.clone();
                         let failed = return_failed_tx.clone();
+                        let pin_exit = *back.exit.exit_id.as_bytes();
                         tokio::spawn(async move {
-                            if !return_landed(&generator, swaps_before, RETURN_LAND_WAIT).await {
+                            if !return_landed(&generator, pin_exit, RETURN_LAND_WAIT).await {
                                 let _ = failed.send((back, fallback));
                             }
                         });
@@ -4018,16 +4022,86 @@ mod tests {
             .map(|t| *t.exit_id.as_bytes())
     }
 
-    #[tokio::test(start_paused = true)]
-    async fn a_pin_back_in_service_is_returned_to_after_the_hold_gap_free_without_a_reconnect() {
-        let (handle, mut targets) = talpid_warren_tunnel::WarrenMigrateHandle::for_test(true);
-        let pinned = PinnedLoop::start(true, Some(handle), false).await;
+    /// The pinned exit of [`PinnedLoop`], and the one it leaves for.
+    const PIN: [u8; 16] = [2; 16];
+    const FALLBACK: [u8; 16] = [1; 16];
+
+    /// A connected tunnel on the pin, the handle the test keeps, and what it
+    /// is asked to dial.
+    async fn connected_on_the_pin() -> (
+        PinnedLoop,
+        talpid_warren_tunnel::WarrenMigrateHandle,
+        tokio::sync::mpsc::UnboundedReceiver<talpid_warren_tunnel::CircuitTarget>,
+    ) {
+        let (handle, targets) = talpid_warren_tunnel::WarrenMigrateHandle::for_test(true, PIN);
+        let pinned = PinnedLoop::start(true, Some(handle.clone()), false).await;
+        (pinned, handle, targets)
+    }
+
+    /// The pin is drained and the session migrates off it, as the supervisor
+    /// commits the overlap swap.
+    async fn leave_the_pin(
+        pinned: &PinnedLoop,
+        handle: &talpid_warren_tunnel::WarrenMigrateHandle,
+        targets: &mut tokio::sync::mpsc::UnboundedReceiver<talpid_warren_tunnel::CircuitTarget>,
+    ) {
         pinned.drain().await;
         assert_eq!(
-            dialled_exit(&mut targets, Duration::from_secs(5)).await,
-            Some([1; 16])
+            dialled_exit(targets, Duration::from_secs(5)).await,
+            Some(FALLBACK)
         );
-        pinned.generator.on_warren_overlap_swapped().await;
+        handle.swapped_for_test(FALLBACK);
+    }
+
+    /// The pin comes back and the return is dispatched as a migration.
+    async fn return_dispatched(
+        pinned: &PinnedLoop,
+        targets: &mut tokio::sync::mpsc::UnboundedReceiver<talpid_warren_tunnel::CircuitTarget>,
+    ) {
+        pinned.undrain();
+        assert_eq!(
+            dialled_exit(targets, Duration::from_secs(4 * 60)).await,
+            Some(PIN),
+            "the return is a migration onto the pin"
+        );
+    }
+
+    /// The tunnel is rebuilt onto the circuit the generator holds, as the
+    /// exit reassigning the tunnel address makes it: the old tunnel goes,
+    /// a new one comes up on `exit` and registers its own handle.
+    async fn rebuilt_on(
+        pinned: &PinnedLoop,
+        old: &talpid_warren_tunnel::WarrenMigrateHandle,
+        exit: [u8; 16],
+    ) -> (
+        talpid_warren_tunnel::WarrenMigrateHandle,
+        tokio::sync::mpsc::UnboundedReceiver<talpid_warren_tunnel::CircuitTarget>,
+    ) {
+        old.torn_down_for_test();
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        let (handle, targets) = talpid_warren_tunnel::WarrenMigrateHandle::for_test(true, exit);
+        pinned
+            .generator
+            .set_warren_migrate_handle(handle.clone())
+            .await;
+        (handle, targets)
+    }
+
+    /// Nothing more happens about the pin for `within`: no move, no rebuild.
+    async fn no_further_move(
+        pinned: &PinnedLoop,
+        targets: &mut tokio::sync::mpsc::UnboundedReceiver<talpid_warren_tunnel::CircuitTarget>,
+        within: Duration,
+    ) {
+        let reconnects = pinned.reconnects();
+        assert_eq!(dialled_exit(targets, within).await, None, "no migration");
+        assert_eq!(pinned.reconnects(), reconnects, "no rebuild");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_pin_back_in_service_is_returned_to_after_the_hold_gap_free_without_a_reconnect() {
+        let (pinned, handle, mut targets) = connected_on_the_pin().await;
+        leave_the_pin(&pinned, &handle, &mut targets).await;
 
         // Measured on a real exit (2026-12-01): the client was still off its
         // pin 35 min after the exit came back, since nothing re-read the
@@ -4038,15 +4112,14 @@ mod tests {
             None,
             "the return waits for the pin to stay servable through the hold"
         );
-        let back = dialled_exit(&mut targets, Duration::from_secs(4 * 60)).await;
-        pinned.generator.on_warren_overlap_swapped().await;
-        tokio::time::sleep(Duration::from_secs(60)).await;
-
         assert_eq!(
-            back,
-            Some([2; 16]),
+            dialled_exit(&mut targets, Duration::from_secs(4 * 60)).await,
+            Some(PIN),
             "the return is a migration onto the pin"
         );
+        handle.swapped_for_test(PIN);
+
+        no_further_move(&pinned, &mut targets, Duration::from_secs(10 * 60)).await;
         assert_eq!(pinned.reconnects(), 0, "a gap-free return rebuilds nothing");
         assert_eq!(pinned.reported(), vec![true, false]);
     }
@@ -4056,37 +4129,131 @@ mod tests {
         // The overlap dial was refused, or the pre-swap gate cancelled the
         // move: the session is still on the fallback, and the daemon must not
         // record the pin nor clear the notice.
-        let (handle, mut targets) = talpid_warren_tunnel::WarrenMigrateHandle::for_test(true);
-        let pinned = PinnedLoop::start(true, Some(handle), false).await;
-        pinned.drain().await;
-        assert_eq!(
-            dialled_exit(&mut targets, Duration::from_secs(5)).await,
-            Some([1; 16])
-        );
-        pinned.generator.on_warren_overlap_swapped().await;
+        let (pinned, handle, mut targets) = connected_on_the_pin().await;
+        leave_the_pin(&pinned, &handle, &mut targets).await;
 
-        pinned.undrain();
-        assert_eq!(
-            dialled_exit(&mut targets, Duration::from_secs(4 * 60)).await,
-            Some([2; 16])
-        );
+        return_dispatched(&pinned, &mut targets).await;
         tokio::time::sleep(RETURN_LAND_WAIT + Duration::from_secs(1)).await;
 
         assert_eq!(pinned.reported(), vec![true, false, true]);
         let circuit = pinned.generator.warren_multi_hop().await.expect("circuit");
-        assert_eq!(circuit_identity(&circuit).1, [1; 16]);
+        assert_eq!(circuit_identity(&circuit).1, FALLBACK);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_return_completed_by_a_rebuild_has_landed() {
+        // Real exit, 2026-12-01: the overlap dial to the pin got a new tunnel
+        // address, the tunnel was rebuilt onto the pin, and 20 s later the
+        // daemon judged the return failed while the session ran on the pin.
+        let (pinned, handle, mut targets) = connected_on_the_pin().await;
+        leave_the_pin(&pinned, &handle, &mut targets).await;
+
+        return_dispatched(&pinned, &mut targets).await;
+        let (_on_pin, mut targets) = rebuilt_on(&pinned, &handle, PIN).await;
+
+        no_further_move(&pinned, &mut targets, Duration::from_secs(20 * 60)).await;
+        assert_eq!(pinned.reported(), vec![true, false], "no notice on the pin");
+        let circuit = pinned.generator.warren_multi_hop().await.expect("circuit");
+        assert_eq!(circuit_identity(&circuit).1, PIN);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_swap_that_commits_then_a_rebuild_right_after_has_landed() {
+        // The swap onto the pin commits, then the exit reassigns the tunnel
+        // address and the tunnel is rebuilt on the same exit.
+        let (pinned, handle, mut targets) = connected_on_the_pin().await;
+        leave_the_pin(&pinned, &handle, &mut targets).await;
+
+        return_dispatched(&pinned, &mut targets).await;
+        handle.swapped_for_test(PIN);
+        let (_on_pin, mut targets) = rebuilt_on(&pinned, &handle, PIN).await;
+
+        no_further_move(&pinned, &mut targets, Duration::from_secs(20 * 60)).await;
+        assert_eq!(pinned.reported(), vec![true, false], "no notice on the pin");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_return_whose_rebuild_lands_outside_the_pin_is_taken_back() {
+        // The rebuild that followed the return came up on another exit: the
+        // session is outside the pin, which the notice must keep saying.
+        let (pinned, handle, mut targets) = connected_on_the_pin().await;
+        leave_the_pin(&pinned, &handle, &mut targets).await;
+
+        return_dispatched(&pinned, &mut targets).await;
+        let (_off_pin, _targets) = rebuilt_on(&pinned, &handle, FALLBACK).await;
+        tokio::time::sleep(RETURN_LAND_WAIT + Duration::from_secs(1)).await;
+
+        assert_eq!(pinned.reported(), vec![true, false, true]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn after_a_return_that_landed_the_next_drain_reads_at_30_s_and_holds_60_s() {
+        // Real exit, 2026-12-01: every return judged failed doubled the hold
+        // (120, 240, 480, then 960 s), and the next episode inherited it.
+        let (pinned, handle, mut targets) = connected_on_the_pin().await;
+        leave_the_pin(&pinned, &handle, &mut targets).await;
+        return_dispatched(&pinned, &mut targets).await;
+        let (handle, mut targets) = rebuilt_on(&pinned, &handle, PIN).await;
+        tokio::time::sleep(warren_pin_return::FLAP_WINDOW + Duration::from_secs(1)).await;
+
+        leave_the_pin(&pinned, &handle, &mut targets).await;
+        let left = tokio::time::Instant::now();
+        let reads = pinned.rereads();
+        pinned.undrain();
+        while pinned.rereads() == reads {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        assert!(
+            left.elapsed() <= Duration::from_secs(36),
+            "the first re-read is 30 s +/-20 % after leaving, came after {:?}",
+            left.elapsed()
+        );
+        assert_eq!(
+            dialled_exit(&mut targets, Duration::from_secs(130)).await,
+            Some(PIN),
+            "a 60 s hold, not a doubled one"
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_disconnect_off_the_pin_announces_no_return_while_the_pin_is_withdrawn() {
+        // Real exit, 2026-12-01: off the pin, the daemon announced a return at
+        // a disconnect while the pin was drained, on a roster it had not
+        // re-read since a return it wrongly judged failed.
+        let (pinned, handle, mut targets) = connected_on_the_pin().await;
+        leave_the_pin(&pinned, &handle, &mut targets).await;
+        return_dispatched(&pinned, &mut targets).await;
+        let (handle, mut targets) = rebuilt_on(&pinned, &handle, PIN).await;
+        tokio::time::sleep(warren_pin_return::FLAP_WINDOW + Duration::from_secs(1)).await;
+        leave_the_pin(&pinned, &handle, &mut targets).await;
+
+        pinned.secured_tx.send_replace(false);
+        handle.torn_down_for_test();
+        let reads = pinned.rereads();
+        no_further_move(&pinned, &mut targets, Duration::from_secs(10 * 60)).await;
+        assert_eq!(pinned.rereads(), reads, "no re-read while disconnected");
+        assert_eq!(pinned.reported().last(), Some(&true), "still off the pin");
+
+        pinned.secured_tx.send_replace(true);
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert_eq!(pinned.rereads(), reads + 1, "one read at connect");
+        assert!(
+            circuit_exit_within(&pinned.generator, FALLBACK, Duration::from_secs(1)).await,
+            "the connect stays off the withdrawn pin"
+        );
+        assert_eq!(pinned.reported(), vec![true, false, true]);
     }
 
     #[tokio::test(start_paused = true)]
     async fn a_return_while_the_tunnel_is_not_connected_rebuilds() {
-        let (handle, mut targets) = talpid_warren_tunnel::WarrenMigrateHandle::for_test(false);
+        let (handle, mut targets) = talpid_warren_tunnel::WarrenMigrateHandle::for_test(false, PIN);
         let pinned = PinnedLoop::start(true, Some(handle), false).await;
         pinned.drain().await;
         assert_eq!(pinned.reconnects(), 1, "leaving while connecting rebuilds");
 
         pinned.undrain();
 
-        assert!(circuit_exit_within(&pinned.generator, [2; 16], Duration::from_secs(4 * 60)).await);
+        assert!(circuit_exit_within(&pinned.generator, PIN, Duration::from_secs(4 * 60)).await);
         assert_eq!(pinned.reconnects(), 2, "so does returning");
         assert_eq!(
             dialled_exit(&mut targets, Duration::from_millis(10)).await,
