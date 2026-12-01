@@ -2136,6 +2136,15 @@ fn record_granted_external_port(
         && let Ok(mut sticky) = sticky.lock()
         && !sticky.consenting.contains(&id)
     {
+        // A rule whose option just changed still runs its old loop until the
+        // controller replaces it: only the new loop's first grant, a
+        // `Mapped`, is the rule's again.
+        if sticky.settling.contains(&id) {
+            if matches!(event, NatPmpEvent::Renewed { .. }) {
+                return;
+            }
+            sticky.settling.remove(&id);
+        }
         sticky.ports.insert(id, *external_port);
     }
 }
@@ -2147,6 +2156,9 @@ fn record_granted_external_port(
 pub(crate) struct StickyPorts {
     pub(crate) ports: std::collections::HashMap<NatPmpRuleId, u16>,
     consenting: std::collections::HashSet<NatPmpRuleId>,
+    /// Rules whose stable source port changed and whose new loop has not
+    /// granted yet.
+    settling: std::collections::HashSet<NatPmpRuleId>,
 }
 
 impl StickyPorts {
@@ -2165,6 +2177,7 @@ impl StickyPorts {
             .unwrap_or_default();
         for changed in consenting.symmetric_difference(&self.consenting) {
             self.ports.remove(changed);
+            self.settling.insert(*changed);
         }
         self.consenting = consenting;
     }
@@ -2415,6 +2428,41 @@ mod warren_nat_pmp_sticky_tests {
             "turned off: nothing to carry"
         );
         record_granted_external_port(&sticky, id, &mapped(49_400));
+        assert_eq!(sticky.lock().unwrap().ports.get(&id), Some(&49_400));
+    }
+
+    // A renewal the old consenting loop sends after the rule was turned off,
+    // before the controller replaced that loop, is the old consent's port:
+    // it is not recorded. The new loop's first grant, a `Mapped`, is.
+    #[test]
+    fn a_renewal_of_the_replaced_loop_is_not_recorded() {
+        let sticky = Mutex::new(StickyPorts::default());
+        let id = udp_rule();
+        sticky.lock().unwrap().follow_config(Some(&config(true)));
+        sticky.lock().unwrap().follow_config(Some(&config(false)));
+        record_granted_external_port(
+            &sticky,
+            id,
+            &NatPmpEvent::Renewed {
+                external_port: 49_300,
+                lifetime_secs: 300,
+                attempts_remaining: None,
+                window_reset_secs: 0,
+            },
+        );
+        assert!(sticky.lock().unwrap().ports.is_empty());
+        record_granted_external_port(&sticky, id, &mapped(49_400));
+        assert_eq!(sticky.lock().unwrap().ports.get(&id), Some(&49_400));
+        record_granted_external_port(
+            &sticky,
+            id,
+            &NatPmpEvent::Renewed {
+                external_port: 49_400,
+                lifetime_secs: 3600,
+                attempts_remaining: None,
+                window_reset_secs: 0,
+            },
+        );
         assert_eq!(sticky.lock().unwrap().ports.get(&id), Some(&49_400));
     }
 
