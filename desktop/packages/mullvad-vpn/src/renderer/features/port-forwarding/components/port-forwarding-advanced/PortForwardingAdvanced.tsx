@@ -241,15 +241,19 @@ export function PortForwardingAdvanced() {
   const handleRuleProtocol = React.useCallback(
     (index: number, protocol: NatPmpProto) => {
       const port = rulePort(rules[index]);
-      void updateRule(index, { protocol, suggestedExternalPort: port, internalPort: port });
+      void updateRule(index, {
+        ...rules[index],
+        protocol,
+        suggestedExternalPort: port,
+        internalPort: port,
+      });
     },
     [rules, updateRule],
   );
 
   const handleRulePort = React.useCallback(
     (index: number, port: number) => {
-      const { protocol } = rules[index];
-      void updateRule(index, { protocol, suggestedExternalPort: port, internalPort: port });
+      void updateRule(index, { ...rules[index], suggestedExternalPort: port, internalPort: port });
     },
     [rules, updateRule],
   );
@@ -268,9 +272,8 @@ export function PortForwardingAdvanced() {
   // status. The remap is live (no reconnect).
   const handleResolveAuto = React.useCallback(
     (index: number) => {
-      const { protocol } = rules[index];
       const port = rulePort(rules[index]);
-      void updateRule(index, { protocol, suggestedExternalPort: 0, internalPort: port });
+      void updateRule(index, { ...rules[index], suggestedExternalPort: 0, internalPort: port });
     },
     [rules, updateRule],
   );

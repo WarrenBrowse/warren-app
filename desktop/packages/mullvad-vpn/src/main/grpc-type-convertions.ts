@@ -825,6 +825,7 @@ export function convertFromNatPmpSettings(
       protocol: natPmpProtoFromProto(rule.getProtocol()),
       suggestedExternalPort: rule.getSuggestedExternalPort(),
       internalPort: rule.getInternalPort(),
+      stableSource: rule.getStableSource(),
     })),
     protocol: natPmpProtoFromProto(settings.getProtocol()),
     suggestedExternalPort: settings.getSuggestedExternalPort(),
@@ -842,6 +843,7 @@ export function convertToNatPmpSettings(settings: NatPmpSettings): grpcTypes.Nat
       protoRule.setProtocol(protoFromNatPmpProto(rule.protocol));
       protoRule.setSuggestedExternalPort(rule.suggestedExternalPort);
       protoRule.setInternalPort(rule.internalPort);
+      protoRule.setStableSource(rule.stableSource ?? false);
       return protoRule;
     }),
   );

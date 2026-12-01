@@ -311,7 +311,7 @@ export class TorrentClientSync {
 
     const rules = configured.map((candidate) =>
       candidate.internalPort === linked.internalPort && candidate.protocol === linked.protocol
-        ? { protocol: candidate.protocol, internalPort: port, suggestedExternalPort: port }
+        ? { ...candidate, internalPort: port, suggestedExternalPort: port }
         : candidate,
     );
     try {
