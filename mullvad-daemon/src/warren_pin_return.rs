@@ -21,8 +21,14 @@
 //!   restart it once more for an option: without the doubling every such
 //!   cycle would cost the user two moves.
 //!
-//! Worst case after the pin's exit is back in service: one poll period
-//! (144 s) plus the hold (60 s on a first episode), so under 3.5 min.
+//! - After an hour off the pin, the roster is re-read every 30 min, the
+//!   directory's own period: an exit removed from the fleet for good would
+//!   otherwise cost every client pinned to its country a fetch every two
+//!   minutes, for ever.
+//!
+//! Worst case after the pin's exit is back in service, within the first hour:
+//! one poll period (144 s) plus the hold (60 s on a first episode), so under
+//! 3.5 min.
 
 use std::time::Duration;
 
@@ -38,6 +44,10 @@ pub(crate) const RETURN_HOLD: Duration = Duration::from_secs(60);
 pub(crate) const RETURN_HOLD_MAX: Duration = Duration::from_secs(16 * 60);
 /// A pin left again within this long after a return counts as a flap.
 pub(crate) const FLAP_WINDOW: Duration = Duration::from_secs(30 * 60);
+/// Off the pin for this long, the roster is re-read at [`ROSTER_POLL_LONG`].
+pub(crate) const LONG_EPISODE: Duration = Duration::from_secs(60 * 60);
+/// Period between two roster re-reads once off the pin for [`LONG_EPISODE`].
+pub(crate) const ROSTER_POLL_LONG: Duration = Duration::from_secs(30 * 60);
 
 /// The location the user pinned, as the multi-hop settings carry it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -74,6 +84,7 @@ pub(crate) enum Pace {
 #[derive(Debug)]
 struct OffPin {
     pin: PinKey,
+    left_at: Instant,
     /// Start of the current run of reads that showed the pin servable.
     servable_since: Option<Instant>,
     /// Roster reads since the pin was left or last seen servable.
@@ -112,6 +123,7 @@ impl PinReturn {
             .map_or(RETURN_HOLD_MAX, |hold| hold.min(RETURN_HOLD_MAX));
         self.off_pin = Some(OffPin {
             pin,
+            left_at: now,
             servable_since: None,
             polls: 0,
             hold,
@@ -165,9 +177,13 @@ impl PinReturn {
         if let Some(at) = armed.filter(|at| *at > now) {
             return Some(at);
         }
-        let period = ROSTER_POLL_MIN
-            .checked_mul(1 << off.polls.min(8))
-            .map_or(ROSTER_POLL_MAX, |p| p.min(ROSTER_POLL_MAX));
+        let period = if now.saturating_duration_since(off.left_at) >= LONG_EPISODE {
+            ROSTER_POLL_LONG
+        } else {
+            ROSTER_POLL_MIN
+                .checked_mul(1 << off.polls.min(8))
+                .map_or(ROSTER_POLL_MAX, |p| p.min(ROSTER_POLL_MAX))
+        };
         off.polls = off.polls.saturating_add(1);
         Some(now + period.mul_f64(0.8 + 0.4 * jitter.clamp(0.0, 1.0)))
     }
@@ -285,6 +301,18 @@ mod tests {
         }
 
         assert_eq!(periods, vec![30, 60, 120, 120, 120]);
+    }
+
+    #[test]
+    fn a_pin_withdrawn_for_over_an_hour_is_reread_at_the_directory_period() {
+        let t0 = Instant::now();
+        let mut pacing = PinReturn::default();
+        pacing.left_pin(pin("nl"), t0);
+        let late = t0 + LONG_EPISODE;
+
+        let at = pacing.poll_deadline(None, late, MID).expect("off the pin");
+
+        assert_eq!(at.duration_since(late), ROSTER_POLL_LONG);
     }
 
     #[test]
