@@ -808,20 +808,18 @@ impl ParametersGenerator {
     }
 
     /// ADR 36 (Option A): attempt a GAP-FREE cross-exit migration onto
-    /// `target` via the registered migrate handle. Returns `true` if a handle
-    /// was registered (the supervisor make-before-breaks onto the new circuit,
-    /// no tunnel rebuild), `false` if none is wired (caller falls back to a
-    /// break-before-make reconnect). A migrate on a stale handle (tunnel torn
-    /// down) is a harmless no-op, but the updater only calls this for the live
-    /// tunnel so that case does not arise in practice.
+    /// `target` via the registered migrate handle. `true` when the Connected
+    /// tunnel took it (the supervisor make-before-breaks onto the new
+    /// circuit, no tunnel rebuild); `false` when no handle is wired, the
+    /// tunnel is still connecting, or it is gone, and the caller then falls
+    /// back to a break-before-make reconnect.
     pub async fn try_warren_migrate(&self, target: CircuitTarget) -> bool {
-        match self.0.lock().await.warren_migrate_handle.as_ref() {
-            Some(handle) => {
-                handle.migrate_to(target);
-                true
-            }
-            None => false,
-        }
+        self.0
+            .lock()
+            .await
+            .warren_migrate_handle
+            .as_ref()
+            .is_some_and(|handle| handle.migrate_to(target))
     }
 
     /// Stores the ordered same-country alternates to try if
@@ -839,13 +837,7 @@ impl ParametersGenerator {
     pub async fn on_warren_pre_swap_rejected(&self) {
         let inner = &mut *self.0.lock().await;
         let handle = inner.warren_migrate_handle.as_ref();
-        let mut migrate = |target: CircuitTarget| match handle {
-            Some(h) => {
-                h.migrate_to(target);
-                true
-            }
-            None => false,
-        };
+        let mut migrate = |target: CircuitTarget| handle.is_some_and(|h| h.migrate_to(target));
         advance_migration_ladder(
             &mut inner.warren_migration_candidates,
             &mut migrate,

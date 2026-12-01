@@ -133,6 +133,42 @@ pub(crate) fn swap_observer(
     })
 }
 
+/// Whether the tunnel may move its session to another relay.
+///
+/// Only the Connected state names a migration's relay in the firewall: while
+/// connecting, the policy names the relay of the tunnel's parameters alone, so
+/// a migration dialled then is dropped by the firewall until the first-dial
+/// bound expires (150 s measured on a real exit, 2026-12-01). The gate opens
+/// once the state machine took the tunnel's `Up`, and closes at teardown.
+#[derive(Clone, Default)]
+pub(crate) struct MigrationGate(Arc<std::sync::atomic::AtomicBool>);
+
+impl MigrationGate {
+    pub(crate) fn open(&self) {
+        self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    fn is_open(&self) -> bool {
+        self.0.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// Closes the gate when the tunnel it belongs to goes away.
+    pub(crate) fn closed_on_drop(&self) -> MigrationGateGuard {
+        MigrationGateGuard(self.clone())
+    }
+}
+
+/// Closes its [`MigrationGate`] when dropped: the daemon keeps a migrate
+/// handle across tunnels, and one of a torn-down tunnel must say it moved
+/// nothing, or the caller skips the reconnect it owes.
+pub(crate) struct MigrationGateGuard(MigrationGate);
+
+impl Drop for MigrationGateGuard {
+    fn drop(&mut self) {
+        (self.0).0.store(false, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
 /// The supervisor's migrate handle behind the [`PeerFence`]: every migration,
 /// whether off a draining exit or off a refusing entry, opens the firewall for
 /// its target before the overlap dial starts.
@@ -147,11 +183,13 @@ pub(crate) fn swap_observer(
 #[derive(Clone)]
 pub struct WarrenMigrateHandle {
     queue: mpsc::UnboundedSender<CircuitTarget>,
+    gate: MigrationGate,
 }
 
 impl WarrenMigrateHandle {
     pub(crate) fn new(
         fence: &Arc<PeerFence>,
+        gate: MigrationGate,
         migrate: Arc<dyn Fn(CircuitTarget) + Send + Sync>,
         runtime: tokio::runtime::Handle,
     ) -> Self {
@@ -166,14 +204,17 @@ impl WarrenMigrateHandle {
                 migrate(target);
             }
         });
-        Self { queue }
+        Self { queue, gate }
     }
 
     /// Gap-free migration onto `target` (`MigrateHandle::migrate_to`), once
     /// the firewall names its relay. Returns at once; the dial starts on the
-    /// tunnel's runtime, and a tunnel already torn down never starts it.
-    pub fn migrate_to(&self, target: CircuitTarget) {
-        let _ = self.queue.send(target);
+    /// tunnel's runtime.
+    ///
+    /// `false` when nothing was dispatched: the tunnel is not Connected yet,
+    /// or is gone. The caller then rebuilds the tunnel onto `target` instead.
+    pub fn migrate_to(&self, target: CircuitTarget) -> bool {
+        self.gate.is_open() && self.queue.send(target).is_ok()
     }
 }
 
@@ -213,6 +254,12 @@ mod tests {
         ]
     }
 
+    fn open_gate() -> MigrationGate {
+        let gate = MigrationGate::default();
+        gate.open();
+        gate
+    }
+
     /// What reached the firewall and the supervisor, in order.
     #[derive(Debug, PartialEq, Eq)]
     enum Step {
@@ -248,6 +295,7 @@ mod tests {
         let dial_log = Arc::clone(&log);
         let handle = WarrenMigrateHandle::new(
             &fence,
+            open_gate(),
             Arc::new(move |_target| {
                 dial_log.lock().unwrap().push(Step::Dialled);
                 if let Some(done) = dialled.lock().unwrap().take() {
@@ -358,6 +406,7 @@ mod tests {
         let dial = Arc::clone(&dialled);
         let handle = WarrenMigrateHandle::new(
             &fence,
+            open_gate(),
             Arc::new(move |_target| dial.store(true, std::sync::atomic::Ordering::SeqCst)),
             tokio::runtime::Handle::current(),
         );
@@ -368,6 +417,59 @@ mod tests {
         tokio::task::yield_now().await;
 
         assert!(!dialled.load(std::sync::atomic::Ordering::SeqCst));
+    }
+
+    /// A handle on a tunnel whose dials are recorded, with its gate.
+    fn recorded_handle(log: &Log, gate: MigrationGate) -> (Arc<PeerFence>, WarrenMigrateHandle) {
+        let fence = Arc::new(PeerFence::new(
+            &relay("198.51.100.1:443", None),
+            firewall(log),
+        ));
+        let dial_log = Arc::clone(log);
+        let handle = WarrenMigrateHandle::new(
+            &fence,
+            gate,
+            Arc::new(move |_target| dial_log.lock().unwrap().push(Step::Dialled)),
+            tokio::runtime::Handle::current(),
+        );
+        (fence, handle)
+    }
+
+    #[tokio::test]
+    async fn a_tunnel_still_connecting_refuses_a_migration_and_names_nothing() {
+        // While connecting, the state machine's policy names only the relay
+        // being dialled and ignores the fence: a migration dialled then is
+        // dropped by the firewall until the first-dial bound (150 s on a real
+        // exit, 2026-12-01). The caller must rebuild instead.
+        let log: Log = Arc::default();
+        let (_fence, handle) = recorded_handle(&log, MigrationGate::default());
+
+        let dispatched = handle.migrate_to(target(relay("198.51.100.2:443", None)));
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+
+        assert!(!dispatched, "a migration before Connected must be refused");
+        assert_eq!(*log.lock().unwrap(), Vec::<Step>::new());
+    }
+
+    #[tokio::test]
+    async fn a_torn_down_tunnel_refuses_a_migration() {
+        let log: Log = Arc::default();
+        let gate = MigrationGate::default();
+        let guard = gate.closed_on_drop();
+        gate.open();
+        let (_fence, handle) = recorded_handle(&log, gate);
+
+        drop(guard);
+
+        assert!(!handle.migrate_to(target(relay("198.51.100.2:443", None))));
+    }
+
+    #[tokio::test]
+    async fn a_connected_tunnel_dispatches_a_migration() {
+        let log: Log = Arc::default();
+        let (_fence, handle) = recorded_handle(&log, open_gate());
+
+        assert!(handle.migrate_to(target(relay("198.51.100.2:443", None))));
     }
 
     /// A firewall that takes a while to apply the first set it is handed, and
@@ -401,6 +503,7 @@ mod tests {
         let dials = Arc::clone(&dialled);
         let handle = WarrenMigrateHandle::new(
             &fence,
+            open_gate(),
             Arc::new(move |target: CircuitTarget| {
                 dials.lock().unwrap().push(target.relay.endpoint);
             }),

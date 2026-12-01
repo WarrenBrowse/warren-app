@@ -1283,6 +1283,9 @@ enum MonitorBackend {
         /// absorbs it transparently and the pump tasks park on the
         /// watch channel until the supervisor re-publishes.
         pump_error_rx: tokio::sync::oneshot::Receiver<String>,
+        /// Keeps the daemon's migrate handle usable for this tunnel's
+        /// lifetime; `wait()` drops it as soon as the tunnel starts closing.
+        migration_gate: peer_fence::MigrationGateGuard,
         /// Terminal-rejection signal from the supervisor. `wait()` races
         /// it so a mid-session policy rejection (the exit revokes the
         /// pubkey) surfaces as a clean, cancelable error state rather
@@ -1670,10 +1673,16 @@ impl WarrenTunnelMonitor {
         // non-drained exit gap-free. Taken before `run()` consumes the
         // supervisor; the handle holds no watch receiver, so it never pins
         // this supervisor alive after teardown.
+        // Opened once the state machine took `Up`, closed when this tunnel
+        // goes away (the guard is held by the monitor, or dropped with a
+        // failed start).
+        let migration_gate = peer_fence::MigrationGate::default();
+        let migration_gate_guard = migration_gate.closed_on_drop();
         if let Some(register) = params.warren_register_migrate_handle.as_ref() {
             let engine = supervisor.migrate_handle();
             register(WarrenMigrateHandle::new(
                 &fence,
+                migration_gate.clone(),
                 Arc::new(move |target| engine.migrate_to(target)),
                 runtime.clone(),
             ));
@@ -2208,6 +2217,9 @@ impl WarrenTunnelMonitor {
         runtime.block_on(async {
             event_hook.on_event(TunnelEvent::Up(metadata.clone())).await;
         });
+        // `on_event` returns once the state machine handled `Up`, so from
+        // here a migration's relay reaches the Connected firewall policy.
+        migration_gate.open();
         log::debug!(
             "{TRACE_PREFIX} T7b={}ms phase=up_consumed (Connected state signaled to UI, multi-hop)",
             start_t.elapsed().as_millis()
@@ -2698,6 +2710,7 @@ impl WarrenTunnelMonitor {
                 liveness_handle,
                 egress_probe_handle,
                 pump_error_rx,
+                migration_gate: migration_gate_guard,
                 supervisor_fatal_rx,
                 supervisor_datapath_dead_rx,
                 session_rx: client_rx,
@@ -2786,40 +2799,47 @@ impl WarrenTunnelMonitor {
                 session_rx: tokio::sync::watch::Receiver<Option<std::sync::Arc<MultiHopBundle>>>,
             },
         }
-        let (pump_error_rx, handles, mut supervisor_fatal_rx, mut supervisor_datapath_dead_rx) =
-            match backend {
-                MonitorBackend::MultiHop {
-                    supervisor_handle,
-                    uplink_handle,
-                    downlink_handle,
-                    cover_handle,
-                    watchdog_handle,
-                    assign_guard_handle,
-                    drain_reactor_handle,
-                    liveness_handle,
-                    egress_probe_handle,
-                    pump_error_rx,
-                    supervisor_fatal_rx: fatal_rx,
-                    supervisor_datapath_dead_rx: datapath_dead_rx,
+        let (
+            pump_error_rx,
+            handles,
+            mut supervisor_fatal_rx,
+            mut supervisor_datapath_dead_rx,
+            migration_gate,
+        ) = match backend {
+            MonitorBackend::MultiHop {
+                supervisor_handle,
+                uplink_handle,
+                downlink_handle,
+                cover_handle,
+                watchdog_handle,
+                assign_guard_handle,
+                drain_reactor_handle,
+                liveness_handle,
+                egress_probe_handle,
+                pump_error_rx,
+                migration_gate,
+                supervisor_fatal_rx: fatal_rx,
+                supervisor_datapath_dead_rx: datapath_dead_rx,
+                session_rx,
+            } => (
+                pump_error_rx,
+                BackendHandles::MultiHop {
+                    supervisor: supervisor_handle,
+                    uplink: uplink_handle,
+                    downlink: downlink_handle,
+                    cover: cover_handle,
+                    watchdog: watchdog_handle,
+                    assign_guard: assign_guard_handle,
+                    drain_reactor: drain_reactor_handle,
+                    liveness: liveness_handle,
+                    egress_probe: egress_probe_handle,
                     session_rx,
-                } => (
-                    pump_error_rx,
-                    BackendHandles::MultiHop {
-                        supervisor: supervisor_handle,
-                        uplink: uplink_handle,
-                        downlink: downlink_handle,
-                        cover: cover_handle,
-                        watchdog: watchdog_handle,
-                        assign_guard: assign_guard_handle,
-                        drain_reactor: drain_reactor_handle,
-                        liveness: liveness_handle,
-                        egress_probe: egress_probe_handle,
-                        session_rx,
-                    },
-                    Some(fatal_rx),
-                    Some(datapath_dead_rx),
-                ),
-            };
+                },
+                Some(fatal_rx),
+                Some(datapath_dead_rx),
+                migration_gate,
+            ),
+        };
 
         // A future that resolves with the rejection reason if the
         // supervisor publishes one mid-session. The `Option` is always
@@ -2907,6 +2927,9 @@ impl WarrenTunnelMonitor {
                     }
                 }
             };
+            // Closing: a migration requested from here on must not count as
+            // moving this tunnel.
+            drop(migration_gate);
             let down_t = Instant::now();
             event_hook.on_event(TunnelEvent::Down).await;
             (outcome, down_t.elapsed().as_millis())
