@@ -511,6 +511,22 @@ mod tests {
         assert_eq!((n, out), (1, vec![host_packet()]));
     }
 
+    // The pump reads the device with `recv_batch_into` only: the gateway
+    // request in hand when the exit moves is dropped there too.
+    #[tokio::test]
+    async fn a_gateway_request_read_into_a_buffer_when_the_exit_moves_is_dropped() {
+        let g = guarded(vec![gateway_request(), host_packet()]);
+        *g.exit.lock() = Some(B);
+        let mut bufs = vec![Vec::new(); 4];
+        let n = g.device.recv_batch_into(&mut bufs).await.expect("batch");
+        assert_eq!(n, 1);
+        assert_eq!(
+            bufs[0],
+            host_packet(),
+            "the request was built for the old exit"
+        );
+    }
+
     // An overlap swap the pre-swap check announced is not announced again by
     // the guard: an exchange opened on the new exit survives the first packet.
     #[tokio::test]
