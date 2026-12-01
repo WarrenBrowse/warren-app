@@ -49,6 +49,17 @@ pub enum Protocol {
     Both,
 }
 
+/// On or off, for a rule's stable source port.
+#[derive(ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Toggle {
+    On,
+    Off,
+}
+
+/// The one line every rule with a stable source port is shown with.
+const STABLE_SOURCE_NOTICE: &str = "Stable source port on: whatever binds this port gets one \
+     public source port for every destination, which can link those destinations to one another.";
+
 impl Protocol {
     /// The prost enum discriminant the wire message stores.
     fn as_proto_i32(self) -> i32 {
@@ -149,6 +160,12 @@ pub enum PortForward {
         /// [60, 3600]). Omit to keep the current value.
         #[arg(long)]
         lifetime: Option<u32>,
+
+        /// Stable source port, for direct peer-to-peer, on the rule added
+        /// via `--internal-port`. On by default for a new rule that maps
+        /// UDP; an existing rule keeps its setting unless this is given.
+        #[arg(long, value_enum)]
+        stable_source: Option<Toggle>,
     },
 
     /// Turn port forwarding OFF. Keeps the configured rules so a later
@@ -169,6 +186,14 @@ pub enum PortForward {
         /// Suggested public port (0 = let the exit pick from its pool).
         #[arg(long, default_value_t = 0)]
         external_port: u16,
+
+        /// Stable source port, for direct peer-to-peer: the rule's mapping
+        /// requests leave from its internal port, so whatever binds that
+        /// port gets one public source port for every destination. On by
+        /// default for a new rule that maps UDP; an existing rule keeps its
+        /// setting unless this is given.
+        #[arg(long, value_enum)]
+        stable_source: Option<Toggle>,
     },
 
     /// Remove one forward rule (identified by protocol + internal port).
@@ -200,13 +225,24 @@ impl PortForward {
                 protocol,
                 external_port,
                 lifetime,
-            } => Self::enable(internal_port, protocol, external_port, lifetime).await,
+                stable_source,
+            } => {
+                Self::enable(
+                    internal_port,
+                    protocol,
+                    external_port,
+                    lifetime,
+                    stable_source,
+                )
+                .await
+            }
             PortForward::Disable => Self::disable().await,
             PortForward::Add {
                 internal_port,
                 protocol,
                 external_port,
-            } => Self::add(protocol, internal_port, external_port).await,
+                stable_source,
+            } => Self::add(protocol, internal_port, external_port, stable_source).await,
             PortForward::Remove {
                 internal_port,
                 protocol,
@@ -312,6 +348,7 @@ impl PortForward {
         protocol: Protocol,
         external_port: u16,
         lifetime: Option<u32>,
+        stable_source: Option<Toggle>,
     ) -> Result<()> {
         let mut rpc = MullvadProxyClient::new().await?;
         let mut settings = rpc.get_nat_pmp_settings().await?;
@@ -319,11 +356,19 @@ impl PortForward {
         if let Some(secs) = lifetime {
             settings.lifetime_secs = secs;
         }
+        let mut stable = false;
         if let Some(internal_port) = internal_port {
-            upsert_rule(
+            let created = upsert_rule(
                 &mut settings.rules,
                 make_rule(protocol, internal_port, external_port),
             );
+            stable = set_stable_source(
+                &mut settings.rules,
+                protocol,
+                internal_port,
+                stable_source,
+                created,
+            )?;
         }
         if settings.rules.is_empty() {
             bail!(
@@ -334,6 +379,9 @@ impl PortForward {
         }
         rpc.set_nat_pmp_settings(settings).await?;
         println!("Port forwarding enabled.");
+        if stable {
+            println!("{STABLE_SOURCE_NOTICE}");
+        }
         Ok(())
     }
 
@@ -346,15 +394,30 @@ impl PortForward {
         Ok(())
     }
 
-    async fn add(protocol: Protocol, internal_port: u16, external_port: u16) -> Result<()> {
+    async fn add(
+        protocol: Protocol,
+        internal_port: u16,
+        external_port: u16,
+        stable_source: Option<Toggle>,
+    ) -> Result<()> {
         let mut rpc = MullvadProxyClient::new().await?;
         let mut settings = rpc.get_nat_pmp_settings().await?;
-        upsert_rule(
+        let created = upsert_rule(
             &mut settings.rules,
             make_rule(protocol, internal_port, external_port),
         );
+        let stable = set_stable_source(
+            &mut settings.rules,
+            protocol,
+            internal_port,
+            stable_source,
+            created,
+        )?;
         rpc.set_nat_pmp_settings(settings).await?;
         println!("Rule added: {protocol:?} internal {internal_port} -> external {external_port}.");
+        if stable {
+            println!("{STABLE_SOURCE_NOTICE}");
+        }
         Ok(())
     }
 
@@ -386,21 +449,65 @@ fn make_rule(protocol: Protocol, internal_port: u16, external_port: u16) -> Rule
         protocol: protocol.as_proto_i32(),
         suggested_external_port: u32::from(external_port),
         internal_port: u32::from(internal_port),
+        stable_source: false,
     }
+}
+
+/// Sets the stable source port of the rule `(protocol, internal_port)`:
+/// `choice` when given, else on for a rule just `created` that maps UDP, else
+/// unchanged. Returns whether it is on.
+///
+/// # Errors
+///
+/// Asking for it on a TCP-only rule: a mapping request proves nothing about a
+/// TCP socket, so the exit never honours it there.
+fn set_stable_source(
+    rules: &mut [Rule],
+    protocol: Protocol,
+    internal_port: u16,
+    choice: Option<Toggle>,
+    created: bool,
+) -> Result<bool> {
+    let proto = protocol.as_proto_i32();
+    let internal_port = u32::from(internal_port);
+    let Some(rule) = rules
+        .iter_mut()
+        .find(|r| r.protocol == proto && r.internal_port == internal_port)
+    else {
+        bail!("No matching rule ({protocol:?} internal port {internal_port}).");
+    };
+    let wanted = match choice {
+        Some(Toggle::On) => true,
+        Some(Toggle::Off) => false,
+        None if created => protocol != Protocol::Tcp,
+        None => rule.stable_source,
+    };
+    if wanted && protocol == Protocol::Tcp {
+        bail!("A TCP-only rule cannot have a stable source port; use --protocol udp or both.");
+    }
+    rule.stable_source = wanted;
+    Ok(wanted)
 }
 
 /// Insert `rule`, or, when one with the same identity
 /// `(protocol, internal_port)` already exists, overwrite its suggested
 /// external port. Keeps the rule list a set keyed by that identity so a
 /// repeated `add` updates in place rather than creating a duplicate the
-/// exit would reject against the per-client quota.
-fn upsert_rule(rules: &mut Vec<Rule>, rule: Rule) {
+/// exit would reject against the per-client quota. Returns whether the rule
+/// is new.
+fn upsert_rule(rules: &mut Vec<Rule>, rule: Rule) -> bool {
     match rules
         .iter_mut()
         .find(|r| r.protocol == rule.protocol && r.internal_port == rule.internal_port)
     {
-        Some(existing) => existing.suggested_external_port = rule.suggested_external_port,
-        None => rules.push(rule),
+        Some(existing) => {
+            existing.suggested_external_port = rule.suggested_external_port;
+            false
+        }
+        None => {
+            rules.push(rule);
+            true
+        }
     }
 }
 
@@ -562,6 +669,7 @@ struct RuleJson<'a> {
     protocol: &'a str,
     internal_port: u32,
     suggested_external_port: u32,
+    stable_source: bool,
 }
 
 /// JSON view of one status snapshot.
@@ -603,6 +711,7 @@ fn settings_json(settings: &NatPmpSettings) -> Result<String> {
                 protocol: proto_json_label(r.protocol),
                 internal_port: r.internal_port,
                 suggested_external_port: r.suggested_external_port,
+                stable_source: r.stable_source,
             })
             .collect(),
     };
@@ -995,6 +1104,48 @@ mod tests {
     }
 
     #[test]
+    fn a_new_rule_that_maps_udp_gets_a_stable_source_port_by_default() {
+        for protocol in [Protocol::Udp, Protocol::Both] {
+            let mut rules = Vec::new();
+            let created = upsert_rule(&mut rules, rule(protocol, 6881, 0));
+            let stable = set_stable_source(&mut rules, protocol, 6881, None, created)
+                .expect("a UDP rule may consent");
+            assert!(stable, "{protocol:?}: on by default for a new rule");
+            assert!(rules[0].stable_source);
+        }
+    }
+
+    #[test]
+    fn a_new_tcp_rule_never_gets_a_stable_source_port() {
+        let mut rules = Vec::new();
+        let created = upsert_rule(&mut rules, rule(Protocol::Tcp, 6881, 0));
+        assert!(!set_stable_source(&mut rules, Protocol::Tcp, 6881, None, created).expect("off"));
+        assert!(
+            set_stable_source(&mut rules, Protocol::Tcp, 6881, Some(Toggle::On), false).is_err(),
+            "a TCP request proves nothing about a socket: refuse the setting"
+        );
+    }
+
+    #[test]
+    fn an_existing_rule_keeps_its_setting_unless_told() {
+        let mut rules = vec![rule(Protocol::Udp, 6881, 0)];
+        let created = upsert_rule(&mut rules, rule(Protocol::Udp, 6881, 2000));
+        assert!(!created);
+        assert!(
+            !set_stable_source(&mut rules, Protocol::Udp, 6881, None, created).expect("kept"),
+            "a rule written before the setting stays off until the user says so"
+        );
+        assert!(
+            set_stable_source(&mut rules, Protocol::Udp, 6881, Some(Toggle::On), false)
+                .expect("on")
+        );
+        assert!(
+            !set_stable_source(&mut rules, Protocol::Udp, 6881, Some(Toggle::Off), false)
+                .expect("off")
+        );
+    }
+
+    #[test]
     fn upsert_appends_distinct_rules() {
         let mut rules = vec![rule(Protocol::Udp, 51820, 0)];
         upsert_rule(&mut rules, rule(Protocol::Tcp, 51820, 0));
@@ -1082,7 +1233,7 @@ mod tests {
         assert_eq!(
             settings_json(&settings).expect("settings must serialize"),
             "{\"enabled\":true,\"lifetime_secs\":3600,\"rules\":[{\"protocol\":\"both\",\
-             \"internal_port\":6881,\"suggested_external_port\":0}]}"
+             \"internal_port\":6881,\"suggested_external_port\":0,\"stable_source\":false}]}"
         );
     }
 
