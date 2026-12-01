@@ -890,7 +890,7 @@ impl Daemon {
                 // startup refresh_roster() fetches it. Until it lands (or
                 // when disabled), the live list passes through unfiltered.
                 None,
-                move |list| {
+                move |list, _expires_at| {
                     let view = warren_relay_list_view::to_mullvad_relay_list(&list);
                     warren_stats_for_updater.set_relay_list(&list);
                     let pg = warren_pg.clone();
