@@ -460,6 +460,13 @@ impl MullvadProxyClient {
             .map_err(Error::InvalidResponse)
     }
 
+    /// Whether the circuit runs outside the location the user chose, because
+    /// the signed exit roster withdrew every exit there (maintenance).
+    pub async fn get_warren_pin_fallback_active(&mut self) -> Result<bool> {
+        let status = self.0.get_warren_status(()).await?.into_inner();
+        Ok(status.pin_fallback_active)
+    }
+
     pub async fn set_enable_ipv6(&mut self, state: bool) -> Result<()> {
         self.0.set_enable_ipv6(state).await?;
         Ok(())

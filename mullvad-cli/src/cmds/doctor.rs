@@ -96,11 +96,32 @@ pub async fn run() -> Result<()> {
         }
     };
 
-    match client.get_tunnel_state().await {
-        Ok(state) => report_tunnel_state(&mut report, &state),
+    let tunnel_up = match client.get_tunnel_state().await {
+        Ok(state) => {
+            report_tunnel_state(&mut report, &state);
+            matches!(
+                state,
+                TunnelState::Connected { .. } | TunnelState::Connecting { .. }
+            )
+        }
+        Err(error) => {
+            report.push(
+                Status::Fail,
+                "tunnel state",
+                format!("could not be read: {error}"),
+            );
+            false
+        }
+    };
+
+    match client.get_warren_pin_fallback_active().await {
+        Ok(active) => {
+            let (status, observation) = pin_fallback_observation(active, tunnel_up);
+            report.push(status, "chosen location", observation);
+        }
         Err(error) => report.push(
             Status::Fail,
-            "tunnel state",
+            "chosen location",
             format!("could not be read: {error}"),
         ),
     }
@@ -185,6 +206,32 @@ pub async fn run() -> Result<()> {
     }
 
     finish(&report);
+}
+
+/// The row for the location the user chose: under maintenance, the circuit
+/// runs through another country, which is a degradation the user did not ask
+/// for even though the tunnel is up. Said only of a tunnel that is up or
+/// coming up.
+fn pin_fallback_observation(active: bool, tunnel_up: bool) -> (Status, String) {
+    if !tunnel_up {
+        return (
+            Status::Info,
+            "no connection, so none runs outside it".to_owned(),
+        );
+    }
+    if active {
+        (
+            Status::Warn,
+            "its servers are under maintenance; the connection runs through another country \
+             until they are back"
+                .to_owned(),
+        )
+    } else {
+        (
+            Status::Info,
+            "no maintenance reported for the location you chose".to_owned(),
+        )
+    }
 }
 
 /// The row for this machine's clock against the Warren servers'. Past half a
@@ -345,6 +392,28 @@ mod tests {
         let (status, observation) = clock_observation(None);
         assert_eq!(status, Status::Info);
         assert!(observation.contains("not measured"), "{observation}");
+    }
+
+    #[test]
+    fn a_chosen_location_under_maintenance_is_a_warning_that_says_where_traffic_goes() {
+        let (status, observation) = pin_fallback_observation(true, true);
+        assert_eq!(status, Status::Warn);
+        assert!(observation.contains("under maintenance"), "{observation}");
+        assert!(observation.contains("another country"), "{observation}");
+    }
+
+    #[test]
+    fn a_chosen_location_in_service_is_only_an_observation() {
+        let (status, observation) = pin_fallback_observation(false, true);
+        assert_eq!(status, Status::Info);
+        assert!(!observation.contains("another country"), "{observation}");
+    }
+
+    #[test]
+    fn no_tunnel_means_no_claim_about_where_it_runs() {
+        let (status, observation) = pin_fallback_observation(true, false);
+        assert_eq!(status, Status::Info);
+        assert!(!observation.contains("another country"), "{observation}");
     }
 
     #[test]

@@ -94,9 +94,18 @@ pub async fn handle(cmd: Option<Status>, args: StatusArgs) -> Result<()> {
     if let Some(device) = unless_refused(rpc.get_device().await)? {
         print_account_logged_out(&state, &device);
     }
+    let pin_fallback = unless_refused(rpc.get_warren_pin_fallback_active().await)?;
 
-    if !print_debug_or_json(&args, "New tunnel state", &state)? {
+    if args.json {
+        let json = state_json(&state, pin_fallback)?;
+        println!("{json}");
+    } else if !print_debug_or_json(&args, "New tunnel state", &state)? {
         format::print_state(&state, None, args.verbose);
+    }
+    if !args.json
+        && let Some(line) = pin_fallback_line(pin_fallback, &state)
+    {
+        println!("{line}");
     }
 
     if cmd == Some(Status::Listen) {
@@ -136,6 +145,38 @@ fn print_account_logged_out(state: &TunnelState, device: &DeviceState) {
     }
 }
 
+/// Said while the circuit runs outside the location the user chose: the
+/// words of the desktop app's notice.
+pub const PIN_FALLBACK_LINE: &str = "Server maintenance: the servers of the location you chose \
+     are under maintenance. You are connected through another country until they are back.";
+
+/// The line to add to the status, if any: only while a tunnel is up or
+/// coming up, since it says where the connection runs. `active` is `None`
+/// when the daemon keeps the Warren status for another account.
+fn pin_fallback_line(active: Option<bool>, state: &TunnelState) -> Option<&'static str> {
+    let tunnel = matches!(
+        state,
+        TunnelState::Connected { .. } | TunnelState::Connecting { .. }
+    );
+    (tunnel && active.unwrap_or(false)).then_some(PIN_FALLBACK_LINE)
+}
+
+/// The tunnel state as JSON, with `pin_fallback_active` beside it when the
+/// daemon told it: a script reads both from the one object it parses.
+fn state_json(state: &TunnelState, pin_fallback: Option<bool>) -> Result<String> {
+    let Some(active) = pin_fallback else {
+        return serde_json::to_string(state).context("Failed to format output as JSON");
+    };
+    let mut json = serde_json::to_value(state).context("Failed to format output as JSON")?;
+    if let Some(object) = json.as_object_mut() {
+        object.insert(
+            "pin_fallback_active".to_owned(),
+            serde_json::Value::Bool(active),
+        );
+    }
+    serde_json::to_string(&json).context("Failed to format output as JSON")
+}
+
 /// Print the given value as debug or JSON output based on the provided arguments.
 ///
 /// Returns `true` if the value was printed. Returns `false` otherwise, i.e. if
@@ -159,8 +200,78 @@ fn print_debug_or_json<T: Debug + Serialize>(
 
 #[cfg(test)]
 mod tests {
-    use super::unless_refused;
+    use super::{PIN_FALLBACK_LINE, pin_fallback_line, state_json, unless_refused};
     use mullvad_management_interface::{Error, Status};
+    use mullvad_types::states::TunnelState;
+
+    fn disconnected() -> TunnelState {
+        TunnelState::Disconnected {
+            location: None,
+            locked_down: false,
+        }
+    }
+
+    fn connected() -> TunnelState {
+        TunnelState::Connected {
+            endpoint: talpid_types::net::TunnelEndpoint {
+                endpoint: talpid_types::net::Endpoint {
+                    address: "198.51.100.1:443".parse().unwrap(),
+                    protocol: talpid_types::net::TransportProtocol::Udp,
+                },
+                quantum_resistant: false,
+                entry_endpoint: None,
+                tunnel_interface: None,
+                daita: false,
+                effective_mtu: None,
+                legs_bonded: 0,
+                legs_not_delivering: 0,
+                tunnel_type: talpid_types::net::TunnelType::Warren,
+            },
+            location: None,
+            feature_indicators: Default::default(),
+        }
+    }
+
+    #[test]
+    fn a_location_under_maintenance_is_said_in_the_plain_status() {
+        assert_eq!(
+            pin_fallback_line(Some(true), &connected()),
+            Some(PIN_FALLBACK_LINE)
+        );
+        assert!(PIN_FALLBACK_LINE.contains("under maintenance"));
+        assert!(PIN_FALLBACK_LINE.contains("another country"));
+    }
+
+    #[test]
+    fn a_status_on_the_chosen_location_adds_nothing() {
+        assert_eq!(pin_fallback_line(Some(false), &connected()), None);
+        assert_eq!(
+            pin_fallback_line(None, &connected()),
+            None,
+            "the status was refused"
+        );
+    }
+
+    #[test]
+    fn a_disconnected_status_says_nothing_about_where_a_connection_runs() {
+        assert_eq!(pin_fallback_line(Some(true), &disconnected()), None);
+    }
+
+    #[test]
+    fn the_json_status_carries_the_maintenance_flag_beside_the_state() {
+        let json: serde_json::Value =
+            serde_json::from_str(&state_json(&disconnected(), Some(true)).unwrap()).unwrap();
+
+        assert_eq!(json["pin_fallback_active"], serde_json::Value::Bool(true));
+        assert_eq!(json["state"], "disconnected", "the state keeps its shape");
+    }
+
+    #[test]
+    fn a_refused_status_leaves_the_json_state_as_it_was() {
+        let plain = serde_json::to_string(&disconnected()).unwrap();
+
+        assert_eq!(state_json(&disconnected(), None).unwrap(), plain);
+    }
 
     #[test]
     fn a_refusal_leaves_nothing_to_show() {
