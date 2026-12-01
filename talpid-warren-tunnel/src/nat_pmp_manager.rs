@@ -481,83 +481,6 @@ mod tests {
         addr
     }
 
-    /// A gateway reached through the consent path: records the ports its
-    /// flows were opened for and grants `external_port` to every Map.
-    #[derive(Clone, Default)]
-    struct ConsentGateway {
-        opened: Arc<Mutex<Vec<u16>>>,
-        external_port: u16,
-    }
-
-    struct ConsentFlow {
-        answer: Option<Vec<u8>>,
-        external_port: u16,
-    }
-
-    impl GatewayTransport for ConsentGateway {
-        fn open(
-            &self,
-            internal_port: u16,
-        ) -> warrenguard_natpmp_client::BoxFuture<
-            '_,
-            std::io::Result<Box<dyn warrenguard_natpmp_client::GatewayFlow>>,
-        > {
-            self.opened
-                .lock()
-                .expect("test lock poisoned")
-                .push(internal_port);
-            let flow: Box<dyn warrenguard_natpmp_client::GatewayFlow> = Box::new(ConsentFlow {
-                answer: None,
-                external_port: self.external_port,
-            });
-            Box::pin(async move { Ok(flow) })
-        }
-    }
-
-    impl warrenguard_natpmp_client::GatewayFlow for ConsentFlow {
-        fn send<'a>(
-            &'a mut self,
-            datagram: &'a [u8],
-        ) -> warrenguard_natpmp_client::BoxFuture<'a, std::io::Result<()>> {
-            if let Ok(warrenguard_natpmp_protocol::Request::Map {
-                proto,
-                internal_port,
-                lifetime_secs,
-                ..
-            }) = warrenguard_natpmp_protocol::parse_request(datagram)
-            {
-                self.answer = Some(serialize_response(
-                    &warrenguard_natpmp_protocol::Response::Map {
-                        proto,
-                        result_code: ResultCode::Success,
-                        epoch_secs: 0,
-                        internal_port,
-                        external_port: self.external_port,
-                        lifetime_secs,
-                        rate_limit: None,
-                    },
-                ));
-            }
-            Box::pin(async { Ok(()) })
-        }
-
-        fn recv<'a>(
-            &'a mut self,
-            buf: &'a mut [u8],
-        ) -> warrenguard_natpmp_client::BoxFuture<'a, std::io::Result<usize>> {
-            let answer = self.answer.take();
-            Box::pin(async move {
-                match answer {
-                    Some(answer) => {
-                        buf[..answer.len()].copy_from_slice(&answer);
-                        Ok(answer.len())
-                    }
-                    None => std::future::pending().await,
-                }
-            })
-        }
-    }
-
     async fn first_mapped_port(log: &Arc<Mutex<Vec<NatPmpEvent>>>) -> Option<u16> {
         for _ in 0..100 {
             let found = log.lock().expect("log").iter().rev().find_map(|e| match e {
@@ -571,6 +494,8 @@ mod tests {
         }
         None
     }
+
+    use crate::test_gateway::ConsentGateway;
 
     #[tokio::test]
     async fn a_rule_with_a_stable_source_port_maps_through_the_consent_path() {

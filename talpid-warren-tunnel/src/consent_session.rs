@@ -553,6 +553,24 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn dropping_the_session_stops_following_the_sessions() {
+        let (sessions_tx, sessions) = tokio::sync::watch::channel(None);
+        let mut session = ConsentSession::new();
+        session.up(TUNNEL);
+        session.follow(&tokio::runtime::Handle::current(), sessions);
+        assert_eq!(sessions_tx.receiver_count(), 1, "the follower watches");
+
+        drop(session);
+        for _ in 0..50 {
+            if sessions_tx.receiver_count() == 0 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        assert_eq!(sessions_tx.receiver_count(), 0, "the follower is gone");
+    }
+
+    #[tokio::test]
     async fn dropping_the_session_refuses_every_exchange() {
         let session = ConsentSession::new();
         session.up(Ipv4Addr::new(10, 66, 3, 7));
