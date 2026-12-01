@@ -2487,7 +2487,8 @@ fn a_disconnect_during_a_reconfigure_still_deletes_every_mapping() {
     let mut longer = cfg;
     longer.lifetime_secs = 120;
     tx.send(Some(longer)).expect("push");
-    std::thread::sleep(Duration::from_millis(50));
+    // The disconnect lands once the reconfigure is waiting on the exit.
+    wait_for_first_delete(&seen);
     release_and_shutdown_controller(rt.handle(), handle, &shutdown);
 
     let seen = seen.lock().expect("seen").clone();
@@ -2615,4 +2616,91 @@ async fn a_stable_source_toggle_inside_the_debounce_window_is_applied() {
 
     shutdown.notify_one();
     task.await.expect("controller");
+}
+
+/// Blocks until the stub has received a delete: the controller is then
+/// waiting on the exit.
+fn wait_for_first_delete(seen: &Arc<StdMutex<Vec<(u16, u32)>>>) {
+    for _ in 0..250 {
+        if seen.lock().expect("seen").iter().any(|&(_, l)| l == 0) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    panic!("the controller never released a mapping");
+}
+
+#[test]
+fn a_disconnect_while_removed_rules_are_released_still_deletes_and_reports_them() {
+    // Rules removed by a push wait in the controller's retiring list while
+    // their deletes travel. A teardown that preempts that wait must finish
+    // them, and report each removed rule `Cancelled` exactly once.
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .expect("runtime");
+    let (server, seen) = rt.block_on(spawn_slow_recording_stub(Duration::from_millis(700)));
+    let (observer, log) = collector_observer();
+    let rule = |internal_port| NatPmpRule {
+        protocol: NatPmpProto::Udp,
+        suggested_external_port: 0,
+        internal_port,
+        sticky_suggestion: false,
+        stable_source: false,
+    };
+    let mut cfg = natpmp_cfg(60);
+    cfg.rules = (40_001..=40_005).map(rule).collect();
+    let (tx, rx) = tokio::sync::watch::channel(Some(cfg.clone()));
+    let shutdown = Arc::new(tokio::sync::Notify::new());
+    let handle = rt.spawn(run_nat_pmp_controller_until(
+        rt.handle().clone(),
+        server,
+        None,
+        observer,
+        Some(cfg.clone()),
+        rx,
+        None,
+        Arc::clone(&shutdown),
+    ));
+    let count = |port: u16, cancelled: bool| {
+        log.lock()
+            .expect("log")
+            .iter()
+            .filter(|(id, e)| {
+                id.internal_port == port
+                    && if cancelled {
+                        matches!(e, NatPmpEvent::Cancelled)
+                    } else {
+                        matches!(e, NatPmpEvent::Mapped { .. })
+                    }
+            })
+            .count()
+    };
+    for _ in 0..250 {
+        if (40_001..=40_005).all(|p| count(p, false) == 1) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(
+        (40_001..=40_005).all(|p| count(p, false) == 1),
+        "every rule mapped"
+    );
+
+    let mut fewer = cfg;
+    fewer.rules = vec![rule(40_001)];
+    tx.send(Some(fewer)).expect("push");
+    wait_for_first_delete(&seen);
+    release_and_shutdown_controller(rt.handle(), handle, &shutdown);
+
+    let seen = seen.lock().expect("seen").clone();
+    assert_eq!(
+        left_mapped(&seen),
+        Vec::<u16>::new(),
+        "a mapping the exit installed was left behind: {seen:?}"
+    );
+    for port in 40_002..=40_005 {
+        assert_eq!(count(port, true), 1, "rule {port} reported Cancelled once");
+    }
 }
