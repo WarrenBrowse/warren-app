@@ -3,10 +3,12 @@
 //! port-forward rule with a stable source port sends its mapping requests
 //! from its own internal port.
 //!
-//! The decorator sits above the per-app router, so only the default
-//! circuit's traffic reaches it: an application routed to another exit gets
-//! no consenting mapping from it, and an application excluded from the
-//! tunnel never reaches the tunnel device at all.
+//! The decorator sits above the per-app router and writes the rule's
+//! requests into the default circuit: the mapping is made on the main
+//! session's exit whoever holds the rule's port. An application routed to
+//! another exit, or excluded from the tunnel, that binds the port gets the
+//! forwarded traffic like with any rule, while its own traffic leaves by
+//! another path.
 
 use std::net::Ipv4Addr;
 use std::sync::Arc;
