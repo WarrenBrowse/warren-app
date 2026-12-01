@@ -2705,6 +2705,110 @@ fn a_disconnect_while_removed_rules_are_released_still_deletes_and_reports_them(
     }
 }
 
+/// UDP stub that grants every Map, records `(internal_port, lifetime)` as it
+/// arrives, and loses the first delete of each port.
+async fn spawn_stub_losing_first_deletes() -> (std::net::SocketAddr, Arc<StdMutex<Vec<(u16, u32)>>>)
+{
+    let seen: Arc<StdMutex<Vec<(u16, u32)>>> = Arc::new(StdMutex::new(Vec::new()));
+    let sink = Arc::clone(&seen);
+    let sock = UdpSocket::bind("127.0.0.1:0").await.expect("bind");
+    let addr = sock.local_addr().expect("addr");
+    tokio::spawn(async move {
+        let mut buf = [0u8; 1024];
+        let mut lost: std::collections::HashSet<u16> = std::collections::HashSet::new();
+        loop {
+            let Ok((n, peer)) = sock.recv_from(&mut buf).await else {
+                return;
+            };
+            let Ok(warrenguard_natpmp_protocol::Request::Map {
+                internal_port,
+                lifetime_secs,
+                ..
+            }) = parse_request(&buf[..n])
+            else {
+                continue;
+            };
+            sink.lock()
+                .expect("sink")
+                .push((internal_port, lifetime_secs));
+            if lifetime_secs == 0 && lost.insert(internal_port) {
+                continue;
+            }
+            let resp = serialize_response(&NatPmpResponse::Map {
+                proto: MapProto::Udp,
+                result_code: ResultCode::Success,
+                epoch_secs: 0,
+                internal_port,
+                external_port: 49000u16.saturating_add(internal_port % 1000),
+                lifetime_secs,
+                rate_limit: None,
+            });
+            let _ = sock.send_to(&resp, peer).await;
+        }
+    });
+    (addr, seen)
+}
+
+// A delete lost on its way is sent again, for a removed rule and for port
+// forwarding turned off: with the tunnel up, nothing else would end the
+// mapping before its lifetime.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_lost_delete_of_a_removed_or_disabled_rule_is_sent_again() {
+    let (server, seen) = spawn_stub_losing_first_deletes().await;
+    let (observer, log) = collector_observer();
+    let rule = |internal_port| NatPmpRule {
+        protocol: NatPmpProto::Udp,
+        suggested_external_port: 0,
+        internal_port,
+        sticky_suggestion: false,
+        stable_source: false,
+    };
+    let mut cfg = natpmp_cfg(60);
+    cfg.rules = vec![rule(40_201), rule(40_202)];
+    let (tx, rx) = tokio::sync::watch::channel(Some(cfg.clone()));
+    let task = tokio::spawn(run_nat_pmp_controller(
+        tokio::runtime::Handle::current(),
+        server,
+        None,
+        observer,
+        Some(cfg.clone()),
+        rx,
+        None,
+    ));
+    let mapped = || {
+        log.lock()
+            .expect("log")
+            .iter()
+            .filter(|(_, e)| matches!(e, NatPmpEvent::Mapped { .. }))
+            .count()
+    };
+    assert!(wait_for(|| mapped() == 2).await, "both rules mapped");
+    let deletes = |port: u16| {
+        seen.lock()
+            .expect("seen")
+            .iter()
+            .filter(|&&(p, l)| p == port && l == 0)
+            .count()
+    };
+
+    cfg.rules = vec![rule(40_202)];
+    tx.send(Some(cfg.clone())).expect("remove a rule");
+    assert!(
+        wait_for(|| deletes(40_201) == 2).await,
+        "removed: sent again"
+    );
+
+    cfg.enabled = false;
+    tx.send(Some(cfg)).expect("turn off");
+    assert!(
+        wait_for(|| deletes(40_202) == 2).await,
+        "turned off: sent again"
+    );
+
+    drop(tx);
+    task.await.expect("controller");
+}
+
 /// Answers every Map with a grant, and records `(internal port, lifetime)`
 /// of each request.
 async fn spawn_port_lifetime_stub() -> (std::net::SocketAddr, Arc<StdMutex<Vec<(u16, u32)>>>) {
