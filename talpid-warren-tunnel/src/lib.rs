@@ -940,6 +940,8 @@ impl NatPmpConfig {
     /// (`suggested_external_port != 0`) is always preserved, and a sticky
     /// entry of `0` is ignored (the exit never grants port 0).
     ///
+    /// A rule with a stable source port is left at `0`.
+    ///
     /// The result expresses every forward through [`Self::rules`] (the
     /// legacy flat fields are reset to disabled defaults) so the
     /// controller drives it uniformly via [`Self::effective_rules`].
@@ -949,7 +951,12 @@ impl NatPmpConfig {
             .effective_rules()
             .into_iter()
             .map(|mut rule| {
+                // A rule with a stable source port never carries its port to
+                // another exit, where the same public port would link the two.
+                // On the same exit nothing is lost: a refresh suggesting no
+                // port gets the one the rule last held there.
                 if rule.suggested_external_port == 0
+                    && !rule.consents()
                     && let Some(&port) = sticky.get(&rule.id())
                     && port != 0
                 {
@@ -1926,11 +1933,25 @@ impl WarrenTunnelMonitor {
         // through the same rate-limited device as the main session.
         let routing_table = app_routes::RoutingTable::new(app_routes::HostResolver::new());
         // The consent path sits above the router: the default circuit's
-        // packets only, never a routed or an excluded application's.
-        let main_device = consent.wrap(app_routes::RoutedTun::new(
-            packet_device.clone(),
-            Arc::clone(&routing_table),
-        ));
+        // packets only, never a routed or an excluded application's. The
+        // guard above it tells the path of a move to another exit before the
+        // uplink hands a packet to the new session.
+        let main_exit: consent_session::ExitSource = {
+            let sessions = client_rx.clone();
+            Arc::new(move || {
+                sessions
+                    .borrow()
+                    .as_ref()
+                    .map(|bundle| *bundle.exit_id().as_bytes())
+            })
+        };
+        let main_device = consent.guard(
+            consent.wrap(app_routes::RoutedTun::new(
+                packet_device.clone(),
+                Arc::clone(&routing_table),
+            )),
+            Arc::clone(&main_exit),
+        );
         consent.up(tun_ip);
 
         // Startup event sequence - order is load-bearing:
