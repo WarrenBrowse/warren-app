@@ -5289,6 +5289,7 @@ dependencies = [
  "rand 0.9.5",
  "static_assertions",
  "talpid-app-routing",
+ "talpid-cgroup",
  "talpid-routing",
  "talpid-tunnel",
  "talpid-types",
