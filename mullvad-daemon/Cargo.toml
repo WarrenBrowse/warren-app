@@ -171,6 +171,9 @@ warrenguard-multihop = { path = "../../warrenguard/crates/warrenguard-multihop" 
 # (see that module's doc for why the seed, not the daemon's already-derived
 # `SigningKey`, is the thing that has to be shared).
 warren-api = { path = "../../warren-sdk-rs/crates/warren-api" }
+# The way back to a withdrawn location pin, one home with the SDK's pinned
+# proxy (warren-sdk-rs), so both clients pace and hold the same way.
+warren-pin-return = { path = "../../warren-sdk-rs/crates/warren-pin-return" }
 # Encode/decode wg_pubkey 32 bytes <-> hex 64 chars in
 # `WarrenRemoteDeviceBackend::map_device_response`.
 hex = "0.4"

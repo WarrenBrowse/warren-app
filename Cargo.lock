@@ -2862,6 +2862,7 @@ dependencies = [
  "warren-discovery-core",
  "warren-forum",
  "warren-identity",
+ "warren-pin-return",
  "warren-product-env",
  "warren-standing",
  "warrenguard-backoff",
@@ -6338,6 +6339,13 @@ dependencies = [
  "nix 0.31.3",
  "thiserror 2.0.21",
  "warren-product-env",
+]
+
+[[package]]
+name = "warren-pin-return"
+version = "0.0.1"
+dependencies = [
+ "tokio",
 ]
 
 [[package]]
