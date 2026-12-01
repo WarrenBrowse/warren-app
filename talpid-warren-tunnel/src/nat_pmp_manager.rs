@@ -25,7 +25,8 @@ use std::sync::Arc;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use warrenguard_natpmp_client::{
-    CredentialProvider, RefreshLoopConfig, RefreshLoopHandle, spawn_refresh_loop_with,
+    CredentialProvider, GatewayTransport, MappingSpec, RefreshLoopConfig, RefreshLoopHandle,
+    spawn_refresh_loop_via, spawn_refresh_loop_with,
 };
 
 use crate::NatPmpConfig;
@@ -71,6 +72,11 @@ pub struct NatPmpManager {
     /// credential that rotated at an epoch boundary reaches the next renewal.
     /// Survives `reconfigure`: the rule keeps its slot when its port moves.
     credential: Option<CredentialProvider>,
+    /// The consent path's transport while the rule asks for a stable source
+    /// port: its requests then leave from its internal port inside the
+    /// tunnel. `None` keeps the kernel socket. One loop at a time either
+    /// way, so a port never has a kernel loop and a consent loop at once.
+    consent: Option<Arc<dyn GatewayTransport>>,
     /// Set from construction until the teardown has been reported, and the
     /// only thing `cancel` may read to decide whether to report it. The two
     /// task handles are not a liveness signal: `reconfigure` takes both to
@@ -125,6 +131,23 @@ impl NatPmpManager {
         bind_addr: Option<IpAddr>,
         credential: Option<CredentialProvider>,
     ) -> Self {
+        Self::start_with_consent(
+            runtime, server, config, observer, bind_addr, credential, None,
+        )
+    }
+
+    /// [`start_with_credential`] whose loop runs on `consent` when given:
+    /// a rule with a stable source port.
+    #[must_use = "the returned manager owns the spawned tasks; drop discards control"]
+    pub fn start_with_consent(
+        runtime: &tokio::runtime::Handle,
+        server: SocketAddr,
+        config: &NatPmpConfig,
+        observer: NatPmpEventObserver,
+        bind_addr: Option<IpAddr>,
+        credential: Option<CredentialProvider>,
+        consent: Option<Arc<dyn GatewayTransport>>,
+    ) -> Self {
         let (refresh_handle, forward_handle) = Self::spawn_refresh_pair(
             runtime,
             server,
@@ -132,6 +155,7 @@ impl NatPmpManager {
             &observer,
             bind_addr,
             credential.clone(),
+            consent.clone(),
         );
         Self {
             refresh_handle: Some(refresh_handle),
@@ -141,6 +165,7 @@ impl NatPmpManager {
             runtime: runtime.clone(),
             observer,
             credential,
+            consent,
             live: true,
         }
     }
@@ -156,6 +181,7 @@ impl NatPmpManager {
         observer: &NatPmpEventObserver,
         bind_addr: Option<IpAddr>,
         credential: Option<CredentialProvider>,
+        consent: Option<Arc<dyn GatewayTransport>>,
     ) -> (RefreshLoopHandle, JoinHandle<()>) {
         let (tx, mut rx) = mpsc::unbounded_channel::<NatPmpEvent>();
         let suggestion = if config.sticky_suggestion {
@@ -163,19 +189,30 @@ impl NatPmpManager {
         } else {
             warrenguard_natpmp_client::SuggestionKind::Pinned
         };
-        let refresh_handle = spawn_refresh_loop_with(
-            RefreshLoopConfig {
-                server,
-                protos: config.protocol,
-                internal_port: config.internal_port,
-                suggested_external_port: config.suggested_external_port,
-                lifetime_secs: config.lifetime_secs,
-                suggestion,
-                bind_addr,
-                credential,
-            },
-            tx,
-        );
+        let refresh_handle = match consent {
+            Some(transport) => {
+                let mut spec =
+                    MappingSpec::new(config.protocol, config.internal_port, config.lifetime_secs)
+                        .with_suggestion(config.suggested_external_port, suggestion);
+                if let Some(credential) = credential {
+                    spec = spec.with_credential(credential);
+                }
+                spawn_refresh_loop_via(spec, transport, tx)
+            }
+            None => spawn_refresh_loop_with(
+                RefreshLoopConfig {
+                    server,
+                    protos: config.protocol,
+                    internal_port: config.internal_port,
+                    suggested_external_port: config.suggested_external_port,
+                    lifetime_secs: config.lifetime_secs,
+                    suggestion,
+                    bind_addr,
+                    credential,
+                },
+                tx,
+            ),
+        };
         let observer = observer.clone();
         let forward_handle = runtime.spawn(async move {
             // recv() returns None once the inner refresh loop exits
@@ -213,6 +250,19 @@ impl NatPmpManager {
     /// mapping moved to new params" rather than "the mapping
     /// disappeared and reappeared".
     pub async fn reconfigure(&mut self, new_config: &NatPmpConfig) {
+        let consent = self.consent.clone();
+        self.reconfigure_with(new_config, consent).await;
+    }
+
+    /// [`reconfigure`], moving the rule onto `consent` (a stable source port)
+    /// or back onto the kernel socket. The old loop is released, on the path
+    /// it ran on, before the new one starts.
+    pub async fn reconfigure_with(
+        &mut self,
+        new_config: &NatPmpConfig,
+        consent: Option<Arc<dyn GatewayTransport>>,
+    ) {
+        self.consent = consent;
         // Order matters: ABORT the forwarder FIRST so it can't
         // dispatch the soon-to-be-emitted `Cancelled` event from
         // the old loop to the observer. If we released first, the
@@ -245,6 +295,7 @@ impl NatPmpManager {
             &self.observer,
             self.bind_addr,
             self.credential.clone(),
+            self.consent.clone(),
         );
         self.refresh_handle = Some(refresh_handle);
         self.forward_handle = Some(forward_handle);
@@ -354,7 +405,11 @@ mod tests {
                     epoch_secs: 0,
                     internal_port: u16::from_be_bytes([buf[4], buf[5]]),
                     external_port,
-                    lifetime_secs: if buf[8..12] == [0, 0, 0, 0] { 0 } else { lifetime_secs },
+                    lifetime_secs: if buf[8..12] == [0, 0, 0, 0] {
+                        0
+                    } else {
+                        lifetime_secs
+                    },
                     rate_limit: None,
                 });
                 let _ = sock.send_to(&resp, peer).await;
@@ -397,6 +452,160 @@ mod tests {
             }
         });
         addr
+    }
+
+    /// A gateway reached through the consent path: records the ports its
+    /// flows were opened for and grants `external_port` to every Map.
+    #[derive(Clone, Default)]
+    struct ConsentGateway {
+        opened: Arc<Mutex<Vec<u16>>>,
+        external_port: u16,
+    }
+
+    struct ConsentFlow {
+        answer: Option<Vec<u8>>,
+        external_port: u16,
+    }
+
+    impl GatewayTransport for ConsentGateway {
+        fn open(
+            &self,
+            internal_port: u16,
+        ) -> warrenguard_natpmp_client::BoxFuture<
+            '_,
+            std::io::Result<Box<dyn warrenguard_natpmp_client::GatewayFlow>>,
+        > {
+            self.opened
+                .lock()
+                .expect("test lock poisoned")
+                .push(internal_port);
+            let flow: Box<dyn warrenguard_natpmp_client::GatewayFlow> = Box::new(ConsentFlow {
+                answer: None,
+                external_port: self.external_port,
+            });
+            Box::pin(async move { Ok(flow) })
+        }
+    }
+
+    impl warrenguard_natpmp_client::GatewayFlow for ConsentFlow {
+        fn send<'a>(
+            &'a mut self,
+            datagram: &'a [u8],
+        ) -> warrenguard_natpmp_client::BoxFuture<'a, std::io::Result<()>> {
+            if let Ok(warrenguard_natpmp_protocol::Request::Map {
+                proto,
+                internal_port,
+                lifetime_secs,
+                ..
+            }) = warrenguard_natpmp_protocol::parse_request(datagram)
+            {
+                self.answer = Some(serialize_response(
+                    &warrenguard_natpmp_protocol::Response::Map {
+                        proto,
+                        result_code: ResultCode::Success,
+                        epoch_secs: 0,
+                        internal_port,
+                        external_port: self.external_port,
+                        lifetime_secs,
+                        rate_limit: None,
+                    },
+                ));
+            }
+            Box::pin(async { Ok(()) })
+        }
+
+        fn recv<'a>(
+            &'a mut self,
+            buf: &'a mut [u8],
+        ) -> warrenguard_natpmp_client::BoxFuture<'a, std::io::Result<usize>> {
+            let answer = self.answer.take();
+            Box::pin(async move {
+                match answer {
+                    Some(answer) => {
+                        buf[..answer.len()].copy_from_slice(&answer);
+                        Ok(answer.len())
+                    }
+                    None => std::future::pending().await,
+                }
+            })
+        }
+    }
+
+    async fn first_mapped_port(log: &Arc<Mutex<Vec<NatPmpEvent>>>) -> Option<u16> {
+        for _ in 0..100 {
+            let found = log.lock().expect("log").iter().rev().find_map(|e| match e {
+                NatPmpEvent::Mapped { external_port, .. } => Some(*external_port),
+                _ => None,
+            });
+            if found.is_some() {
+                return found;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        None
+    }
+
+    #[tokio::test]
+    async fn a_rule_with_a_stable_source_port_maps_through_the_consent_path() {
+        let server = spawn_stub(60, 49_152).await;
+        let gateway = ConsentGateway {
+            external_port: 55_555,
+            ..Default::default()
+        };
+        let (observer, log) = collector();
+
+        let _manager = NatPmpManager::start_with_consent(
+            &tokio::runtime::Handle::current(),
+            server,
+            &cfg(47_001),
+            observer,
+            None,
+            None,
+            Some(Arc::new(gateway.clone())),
+        );
+
+        assert_eq!(
+            first_mapped_port(&log).await,
+            Some(55_555),
+            "the grant must come from the consent path, never from the kernel socket's gateway"
+        );
+        assert_eq!(
+            gateway.opened.lock().expect("lock").first(),
+            Some(&47_001),
+            "the request leaves from the rule's own internal port"
+        );
+    }
+
+    #[tokio::test]
+    async fn turning_the_stable_source_port_on_moves_the_rule_onto_the_consent_path() {
+        let server = spawn_stub(60, 49_152).await;
+        let gateway = ConsentGateway {
+            external_port: 55_555,
+            ..Default::default()
+        };
+        let (observer, log) = collector();
+        let mut manager = NatPmpManager::start_with_consent(
+            &tokio::runtime::Handle::current(),
+            server,
+            &cfg(47_001),
+            observer,
+            None,
+            None,
+            None,
+        );
+        assert_eq!(
+            first_mapped_port(&log).await,
+            Some(49_152),
+            "kernel socket first"
+        );
+        assert!(gateway.opened.lock().expect("lock").is_empty());
+        log.lock().expect("log").clear();
+
+        manager
+            .reconfigure_with(&cfg(47_001), Some(Arc::new(gateway.clone())))
+            .await;
+
+        assert_eq!(first_mapped_port(&log).await, Some(55_555));
     }
 
     fn collector() -> (NatPmpEventObserver, Arc<Mutex<Vec<NatPmpEvent>>>) {

@@ -400,6 +400,7 @@ mod tests {
             suggested_external_port: external,
             internal_port: internal,
             sticky_suggestion: false,
+            stable_source: false,
         }
     }
 
@@ -445,12 +446,14 @@ mod tests {
             suggested_external_port: 0,
             internal_port: 51820,
             sticky_suggestion: false,
+            stable_source: false,
         };
         let sticky = NatPmpRule {
             protocol: crate::NatPmpProto::Udp,
             suggested_external_port: 49200,
             internal_port: 51821,
             sticky_suggestion: true,
+            stable_source: false,
         };
         cfg.rules = vec![auto, sticky, pinned(8080, 50000)];
         let pins = pinned_rules(&cfg);
@@ -469,6 +472,7 @@ mod tests {
             suggested_external_port: 27015,
             internal_port: 27015,
             sticky_suggestion: false,
+            stable_source: false,
         }];
         let pins = pinned_rules(&cfg);
         assert_eq!(pins.len(), 2, "one reservation per leg: {pins:?}");
