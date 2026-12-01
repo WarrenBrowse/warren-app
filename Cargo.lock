@@ -5304,6 +5304,7 @@ dependencies = [
  "warrenguard-daita",
  "warrenguard-multihop",
  "warrenguard-natpmp-client",
+ "warrenguard-natpmp-consent",
  "warrenguard-natpmp-protocol",
  "warrenguard-pump",
  "warrenguard-ratelimit",
@@ -6523,6 +6524,21 @@ dependencies = [
  "tracing-subscriber",
  "warrenguard-config",
  "warrenguard-natpmp-protocol",
+]
+
+[[package]]
+name = "warrenguard-natpmp-consent"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "parking_lot",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "warrenguard-config",
+ "warrenguard-natpmp-client",
+ "warrenguard-natpmp-protocol",
+ "warrenguard-transport-core",
 ]
 
 [[package]]
