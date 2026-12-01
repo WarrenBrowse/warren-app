@@ -762,6 +762,7 @@ fn with_sticky_ports_re_suggests_last_granted_port_for_an_auto_rule() {
             suggested_external_port: 0,
             internal_port: 51820,
             sticky_suggestion: false,
+            stable_source: false,
         }],
         protocol: NatPmpProto::Udp,
         suggested_external_port: 0,
@@ -801,6 +802,7 @@ fn with_sticky_ports_preserves_an_explicit_user_pin() {
             suggested_external_port: 50000,
             internal_port: 50000,
             sticky_suggestion: false,
+            stable_source: false,
         }],
         protocol: NatPmpProto::Udp,
         suggested_external_port: 0,
@@ -838,6 +840,7 @@ fn with_sticky_ports_leaves_an_auto_rule_at_zero_when_no_sticky_entry() {
             suggested_external_port: 0,
             internal_port: 51820,
             sticky_suggestion: false,
+            stable_source: false,
         }],
         protocol: NatPmpProto::Udp,
         suggested_external_port: 0,
@@ -869,6 +872,7 @@ fn with_sticky_ports_ignores_a_zero_sticky_entry() {
             suggested_external_port: 0,
             internal_port: 51820,
             sticky_suggestion: false,
+            stable_source: false,
         }],
         protocol: NatPmpProto::Udp,
         suggested_external_port: 0,
@@ -1850,12 +1854,14 @@ async fn each_rule_presents_its_own_entitlement() {
             suggested_external_port: 0,
             internal_port: 22,
             sticky_suggestion: false,
+            stable_source: false,
         },
         NatPmpRule {
             protocol: NatPmpProto::Udp,
             suggested_external_port: 0,
             internal_port: 23,
             sticky_suggestion: false,
+            stable_source: false,
         },
     ];
     let (_tx, rx) = tokio::sync::watch::channel(Some(cfg.clone()));
@@ -2227,12 +2233,14 @@ async fn controller_reports_exactly_one_cancelled_for_a_removed_rule() {
             suggested_external_port: 0,
             internal_port: 22,
             sticky_suggestion: false,
+            stable_source: false,
         },
         NatPmpRule {
             protocol: NatPmpProto::Udp,
             suggested_external_port: 0,
             internal_port: 23,
             sticky_suggestion: false,
+            stable_source: false,
         },
     ];
     let doomed = cfg.rules[1].id();

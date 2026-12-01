@@ -4678,6 +4678,7 @@ fn nat_pmp_settings_to_runtime_cfg(
             suggested_external_port: r.suggested_external_port,
             internal_port: r.internal_port,
             sticky_suggestion: false,
+            stable_source: r.stable_source,
         })
         .collect();
     Some(NatPmpConfig {

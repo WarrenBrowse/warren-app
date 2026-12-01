@@ -81,6 +81,7 @@ warrenguard-wire = { path = "../../warrenguard/crates/warrenguard-wire" }
 # `talpid_warren_tunnel::NatPmpProto` without depending on warren-core
 # directly.
 warrenguard-natpmp-client = { path = "../../warrenguard/crates/warrenguard-natpmp-client" }
+warrenguard-natpmp-consent = { path = "../../warrenguard/crates/warrenguard-natpmp-consent" }
 warrenguard-natpmp-protocol = { path = "../../warrenguard/crates/warrenguard-natpmp-protocol" }
 # Multi-hop stack consumed by the dispatcher in `lib.rs`: every session
 # rides the multi-hop wire protocol via `MultiHopClient` (a 1-hop circuit

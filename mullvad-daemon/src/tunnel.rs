@@ -2270,6 +2270,7 @@ mod warren_nat_pmp_remap_tests {
             suggested_external_port: 0,
             internal_port,
             sticky_suggestion: false,
+            stable_source: false,
         }];
         cfg
     }

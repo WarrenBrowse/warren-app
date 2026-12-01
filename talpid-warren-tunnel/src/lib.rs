@@ -296,6 +296,7 @@ mod migration_watchdog;
 mod peer_fence;
 pub use exit_in_use::SessionCircuit;
 pub use peer_fence::{TestSessions, WarrenMigrateHandle};
+mod consent_session;
 mod private_file;
 /// The single-shot channel every in-tunnel guard ends a session through.
 mod reconnect_signal;
@@ -765,9 +766,20 @@ pub struct NatPmpRule {
     /// strict port-conflict rejection the refresh loop downgrades to a
     /// server pick instead of failing the rule.
     pub sticky_suggestion: bool,
+    /// The rule's requests leave from its internal port inside the tunnel
+    /// (stable source port, for direct peer-to-peer). Meaningless for a
+    /// TCP-only rule, which never consents.
+    pub stable_source: bool,
 }
 
 impl NatPmpRule {
+    /// Whether this rule's loop runs on the consent path: a stable source
+    /// port asked for on a rule that maps UDP.
+    #[must_use]
+    pub fn consents(&self) -> bool {
+        self.stable_source && self.protocol != NatPmpProto::Tcp
+    }
+
     /// The dedup identity of this rule (see [`NatPmpRuleId`]).
     #[must_use]
     pub fn id(&self) -> NatPmpRuleId {
@@ -897,6 +909,7 @@ impl NatPmpConfig {
                 suggested_external_port: self.suggested_external_port,
                 internal_port: self.internal_port,
                 sticky_suggestion: self.sticky_suggestion,
+                stable_source: false,
             }];
         }
         Vec::new()
@@ -1203,6 +1216,9 @@ pub struct WarrenTunnelMonitor {
     /// The route sessions of per-app exits. `Some` iff
     /// [`WarrenTunnelParameters::app_routes_rx`] was wired.
     app_routes: Option<AppRoutesTask>,
+    /// The consent path; dropped last, once the tunnel is torn down, which
+    /// ends its session.
+    consent: consent_session::ConsentSession,
 }
 
 /// The task keeping the route sessions in line with the daemon's plan.
@@ -1523,6 +1539,9 @@ impl WarrenTunnelMonitor {
             }
         }
         let dialled_exit = cfg.exit.exit_id;
+        // The consent path on the default circuit: stable-source rules send
+        // their mapping requests through it, from their own port.
+        let mut consent = consent_session::ConsentSession::new();
         let supervisor_config = SupervisorConfig {
             relay: Arc::new(cfg.relay.clone()),
             exit_id: cfg.exit.exit_id,
@@ -1573,7 +1592,12 @@ impl WarrenTunnelMonitor {
             // post-swap re-map observer are wired by the daemon from its
             // live port-forward config (next step); the transport carries
             // the hooks, `None` keeps the pre-hook behavior.
-            pre_swap_check: params.warren_pre_swap_check.clone(),
+            // Wrapped so the consent path hears of an allowed swap before
+            // the new session is published, never after.
+            pre_swap_check: Some(consent.pre_swap_check(
+                params.warren_pre_swap_check.clone(),
+                |bundle: &Arc<MultiHopBundle>| *bundle.exit_id().as_bytes(),
+            )),
             on_overlap_swapped: Some(peer_fence::swap_observer(
                 Arc::clone(&fence),
                 runtime.clone(),
@@ -1634,6 +1658,7 @@ impl WarrenTunnelMonitor {
         };
         let route_anchor = route_anchor_for(params);
         let (supervisor, mut client_rx) = MultiHopSupervisor::new(supervisor_config);
+        consent.follow(&runtime, client_rx.clone());
         let supervisor = supervisor.with_session_admission(MAIN_SESSION_ADMISSION);
         let supervisor = match &route_anchor {
             Some(anchor) => supervisor.with_route_anchor(anchor.clone()),
@@ -1900,8 +1925,13 @@ impl WarrenTunnelMonitor {
         // daemon routes an app, and the route sessions write their downlink
         // through the same rate-limited device as the main session.
         let routing_table = app_routes::RoutingTable::new(app_routes::HostResolver::new());
-        let main_device =
-            app_routes::RoutedTun::new(packet_device.clone(), Arc::clone(&routing_table));
+        // The consent path sits above the router: the default circuit's
+        // packets only, never a routed or an excluded application's.
+        let main_device = consent.wrap(app_routes::RoutedTun::new(
+            packet_device.clone(),
+            Arc::clone(&routing_table),
+        ));
+        consent.up(tun_ip);
 
         // Startup event sequence - order is load-bearing:
         //
@@ -2639,7 +2669,7 @@ impl WarrenTunnelMonitor {
         let NatPmpRuntimeArtifacts {
             managers: nat_pmp_managers,
             controller: nat_pmp_controller,
-        } = spawn_nat_pmp_runtime(&runtime, params);
+        } = spawn_nat_pmp_runtime(&runtime, params, Some(consent.transport()));
 
         // Route sessions start once the tunnel is Up: the connected state
         // is the one that names their relays to the firewall. The controller
@@ -2732,6 +2762,7 @@ impl WarrenTunnelMonitor {
             nat_pmp_managers,
             nat_pmp_controller,
             app_routes,
+            consent,
         })
     }
 
@@ -2764,6 +2795,7 @@ impl WarrenTunnelMonitor {
             nat_pmp_managers,
             nat_pmp_controller,
             app_routes,
+            consent: _consent,
         } = self;
 
         // IMPORTANT: do NOT tear down the NAT-PMP runtime here. `wait()`
@@ -3114,6 +3146,7 @@ struct NatPmpRuntimeArtifacts {
 fn spawn_nat_pmp_runtime(
     runtime: &tokio::runtime::Handle,
     params: &WarrenTunnelParameters,
+    consent: Option<std::sync::Arc<dyn warrenguard_natpmp_client::GatewayTransport>>,
 ) -> NatPmpRuntimeArtifacts {
     // Diagnostic: trace which of the three NAT-PMP inputs is
     // present at tunnel start so a "nothing happens on toggle" report
@@ -3160,8 +3193,19 @@ fn spawn_nat_pmp_runtime(
                 );
                 let per_rule = cfg.for_rule(&rule);
                 let observer = per_rule_observer(mapping_observer.clone(), rule.id());
-                managers.push(NatPmpManager::start_from_addr(
-                    runtime, server, &per_rule, observer, bind_addr,
+                let rule_consent = if rule.consents() {
+                    consent.clone()
+                } else {
+                    None
+                };
+                managers.push(NatPmpManager::start_with_consent(
+                    runtime,
+                    server,
+                    &per_rule,
+                    observer,
+                    bind_addr,
+                    None,
+                    rule_consent,
                 ));
             }
         }
@@ -3183,7 +3227,7 @@ fn spawn_nat_pmp_runtime(
     log::info!("Warren NAT-PMP: spawning controller task (live-reconfig path)");
     let controller = runtime.spawn(async move {
         log::info!("Warren NAT-PMP: controller task body entered");
-        run_nat_pmp_controller_until(
+        run_nat_pmp_controller_with_consent(
             runtime_clone,
             server,
             bind_addr,
@@ -3192,6 +3236,7 @@ fn spawn_nat_pmp_runtime(
             control_rx,
             entitlements,
             shutdown_for_task,
+            consent,
         )
         .await;
         log::info!("Warren NAT-PMP: controller task body exited");
@@ -3301,6 +3346,7 @@ async fn run_nat_pmp_controller(
 /// rule `Cancelled` and returns. That is how a tunnel leaving an exit hands
 /// its ports back: the exit then returns the entitlements' leases to the API,
 /// and the next exit accepts the same entitlements at the first request.
+#[cfg(test)]
 #[expect(
     clippy::too_many_arguments,
     reason = "the controller's wiring, plus the shutdown signal the teardown holds"
@@ -3311,9 +3357,40 @@ async fn run_nat_pmp_controller_until(
     bind_addr: Option<std::net::IpAddr>,
     mapping_observer: NatPmpMappingObserver,
     initial_config: Option<NatPmpConfig>,
+    control_rx: tokio::sync::watch::Receiver<Option<NatPmpConfig>>,
+    entitlements: Option<PortEntitlementProvider>,
+    shutdown: std::sync::Arc<tokio::sync::Notify>,
+) {
+    run_nat_pmp_controller_with_consent(
+        runtime,
+        server,
+        bind_addr,
+        mapping_observer,
+        initial_config,
+        control_rx,
+        entitlements,
+        shutdown,
+        None,
+    )
+    .await;
+}
+
+/// [`run_nat_pmp_controller_until`] whose rules with a stable source port
+/// run on `consent`, the tunnel's consent path.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the controller's wiring, the shutdown signal and the consent path"
+)]
+async fn run_nat_pmp_controller_with_consent(
+    runtime: tokio::runtime::Handle,
+    server: std::net::SocketAddr,
+    bind_addr: Option<std::net::IpAddr>,
+    mapping_observer: NatPmpMappingObserver,
+    initial_config: Option<NatPmpConfig>,
     mut control_rx: tokio::sync::watch::Receiver<Option<NatPmpConfig>>,
     entitlements: Option<PortEntitlementProvider>,
     shutdown: std::sync::Arc<tokio::sync::Notify>,
+    consent: Option<std::sync::Arc<dyn warrenguard_natpmp_client::GatewayTransport>>,
 ) {
     use std::collections::{HashMap, HashSet};
 
@@ -3354,11 +3431,26 @@ async fn run_nat_pmp_controller_until(
         /// Bumped each time the rule's loop is replaced, so the signals of a
         /// loop that is gone are not taken for the current one's.
         generation: std::sync::Arc<std::sync::atomic::AtomicU64>,
+        /// Whether the rule's loop runs on the consent path.
+        consents: bool,
     }
 
     impl ManagerState {
-        /// Replaces the rule's loop with one on `cfg`.
-        async fn restart(&mut self, cfg: &NatPmpConfig) {
+        /// Replaces the rule's loop with one on `cfg`, on the consent path
+        /// when `consent` is given.
+        async fn restart(
+            &mut self,
+            cfg: &NatPmpConfig,
+            consent: Option<std::sync::Arc<dyn warrenguard_natpmp_client::GatewayTransport>>,
+        ) {
+            self.generation
+                .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+            self.consents = consent.is_some();
+            self.manager.reconfigure_with(cfg, consent).await;
+        }
+
+        /// Replaces the rule's loop with one on `cfg`, on the same path.
+        async fn retry(&mut self, cfg: &NatPmpConfig) {
             self.generation
                 .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
             self.manager.reconfigure(cfg).await;
@@ -3388,6 +3480,8 @@ async fn run_nat_pmp_controller_until(
         mapping_observer: NatPmpMappingObserver,
         entitlements: Option<PortEntitlementProvider>,
         signals: tokio::sync::mpsc::UnboundedSender<RuleSignal>,
+        /// The consent path's transport, for rules with a stable source port.
+        consent: Option<std::sync::Arc<dyn warrenguard_natpmp_client::GatewayTransport>>,
     }
 
     /// Reconcile the running per-rule managers against a desired config:
@@ -3406,6 +3500,7 @@ async fn run_nat_pmp_controller_until(
             mapping_observer,
             entitlements,
             signals,
+            consent,
         } = ctx;
         let (server, bind_addr) = (*server, *bind_addr);
         let cfg = desired.filter(|c| c.enabled);
@@ -3435,12 +3530,19 @@ async fn run_nat_pmp_controller_until(
         for rule in wanted {
             let id = rule.id();
             let per_rule_cfg = cfg.for_rule(&rule);
+            let rule_consent = if rule.consents() {
+                consent.clone()
+            } else {
+                None
+            };
             match managers.get_mut(&id) {
                 Some(st) => {
-                    // An unchanged rule is skipped while its loop runs, or a
-                    // retry after a refusal is scheduled, and inside the
-                    // debounce window even once it ended.
+                    // An unchanged rule, on the same path, is skipped while its
+                    // loop runs, or a retry after a refusal is scheduled, and
+                    // inside the debounce window even once it ended. Turning
+                    // the stable source port on or off is a change.
                     let unchanged = st.applied_cfg == per_rule_cfg
+                        && st.consents == rule_consent.is_some()
                         && (st.applied_at.elapsed() < debounce
                             || !st.manager.is_finished()
                             || st.retry_at.is_some());
@@ -3448,7 +3550,7 @@ async fn run_nat_pmp_controller_until(
                         log::debug!("Warren NAT-PMP controller: unchanged rule {id:?} - skipping");
                     } else {
                         log::info!("Warren NAT-PMP controller: live reconfigure rule {id:?}");
-                        st.restart(&per_rule_cfg).await;
+                        st.restart(&per_rule_cfg, rule_consent.clone()).await;
                         st.applied_cfg = per_rule_cfg;
                         st.applied_at = std::time::Instant::now();
                         st.refusals = 0;
@@ -3471,13 +3573,14 @@ async fn run_nat_pmp_controller_until(
                     let credential = rule_credential
                         .as_ref()
                         .map(warren_standing::entitlements::RuleCredential::provider);
-                    let manager = NatPmpManager::start_with_credential(
+                    let manager = NatPmpManager::start_with_consent(
                         runtime,
                         server,
                         &per_rule_cfg,
                         observer,
                         bind_addr,
                         credential,
+                        rule_consent.clone(),
                     );
                     managers.insert(
                         id,
@@ -3490,6 +3593,7 @@ async fn run_nat_pmp_controller_until(
                             refusals: 0,
                             retry_at: None,
                             generation,
+                            consents: rule_consent.is_some(),
                         },
                     );
                 }
@@ -3560,7 +3664,7 @@ async fn run_nat_pmp_controller_until(
                 st.retry_at = None;
                 log::info!("Warren NAT-PMP controller: asking again for refused rule {id:?}");
                 let cfg = st.applied_cfg.clone();
-                st.restart(&cfg).await;
+                st.retry(&cfg).await;
             }
         }
     }
@@ -3581,6 +3685,7 @@ async fn run_nat_pmp_controller_until(
         mapping_observer: mapping_observer.clone(),
         entitlements,
         signals,
+        consent,
     };
     reconcile(
         &mut managers,
