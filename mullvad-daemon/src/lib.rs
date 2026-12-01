@@ -98,6 +98,8 @@ mod warren_network_info;
 /// transparency snapshot, served to the frontends over gRPC.
 pub mod warren_network_stats;
 mod warren_notices_updater;
+/// When a circuit that left its location pin returns to it.
+mod warren_pin_return;
 mod warren_port_entitlements;
 /// Warren PRODUCT/deployment constants (`WARREN_API_URL`,
 /// `WARREN_SERVER_PUBKEY_HEX`) the app owns directly instead of depending

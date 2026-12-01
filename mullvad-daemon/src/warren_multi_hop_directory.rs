@@ -1197,6 +1197,11 @@ pub(crate) struct DrainMigrationRequest {
 /// tunnel's drain reactor can trigger an on-demand drain pass.
 pub(crate) type DrainMigrationTx = tokio::sync::mpsc::UnboundedSender<DrainMigrationRequest>;
 
+/// Ceiling on waiting for a roster re-read to land before a pass selects on
+/// it. Below [`DRAIN_MIGRATION_REPLY_TIMEOUT`]: a drain request queued behind
+/// the re-read still gets its answer.
+pub(crate) const ROSTER_REFRESH_WAIT: Duration = Duration::from_secs(10);
+
 /// Ceiling on waiting for the updater's drain-pass answer. Slightly above
 /// [`FETCH_TIMEOUT`] so a request queued behind an in-flight periodic fetch
 /// still gets its real answer; past it the caller stops waiting instead of
@@ -1298,6 +1303,9 @@ enum CircuitChange {
     /// move gap-free onto the new entry, with no ladder, since every rung of
     /// it is another exit.
     RefusedEntry,
+    /// The location the circuit had left can be served again: move
+    /// gap-free, with no ladder, and without a maintenance notice.
+    ReturnToPin,
     /// A directory refresh or a settings edit: reconnect.
     Other,
 }
@@ -1432,13 +1440,7 @@ fn select_circuit_for_pass(
     if let Some(circuit) = select(settings) {
         return Some((circuit, PinFallback::WithinPin));
     }
-    let still_usable = |c: &MultiHopConfig| {
-        let (entry, exit) = circuit_identity(c);
-        c.single_node != settings.enabled
-            && !unavailable.contains(&exit)
-            && entry_node_exit_id(dir, entry).is_none_or(|node| !unavailable.contains(&node))
-    };
-    if current.is_some_and(still_usable) {
+    if current.is_some_and(|c| circuit_still_usable(dir, settings, c, unavailable)) {
         return None;
     }
     let any_exit = mullvad_types::settings::WarrenMultiHopSettings {
@@ -1462,6 +1464,40 @@ fn select_circuit_for_pass(
         .iter()
         .find_map(select)
         .map(|circuit| (circuit, PinFallback::OutsidePin))
+}
+
+/// Whether a circuit in use may carry on: it has the shape the settings ask
+/// for, and neither of its nodes is among `unavailable`.
+fn circuit_still_usable(
+    dir: &VerifiedMultiHopDirectory,
+    settings: &mullvad_types::settings::WarrenMultiHopSettings,
+    c: &MultiHopConfig,
+    unavailable: &[[u8; 16]],
+) -> bool {
+    let (entry, exit) = circuit_identity(c);
+    c.single_node != settings.enabled
+        && !unavailable.contains(&exit)
+        && entry_node_exit_id(dir, entry).is_none_or(|node| !unavailable.contains(&node))
+}
+
+/// Whether a circuit leaves where the user pinned: its exit country, and on
+/// two hops its entry country.
+fn circuit_honours_pin(
+    dir: &VerifiedMultiHopDirectory,
+    settings: &mullvad_types::settings::WarrenMultiHopSettings,
+    c: &MultiHopConfig,
+) -> bool {
+    let entry_country = || {
+        dir.nodes
+            .iter()
+            .find(|n| n.relay.relay_id == c.relay.relay_id)
+            .map(|n| n.country.as_str())
+    };
+    country_matches(&settings.exit_country, &c.exit_country)
+        && (!settings.enabled
+            || settings.entry_country.is_empty()
+            || entry_country()
+                .is_some_and(|country| country_matches(&settings.entry_country, country)))
 }
 
 /// Answer every caller waiting on this updater pass with its outcome. A
@@ -1553,6 +1589,11 @@ pub(crate) struct UpdaterConfig {
     /// left, and one that came back is returned to, without waiting for the
     /// periodic pass. `None` disables the hook (tests).
     pub roster_changed_rx: Option<tokio::sync::watch::Receiver<u64>>,
+    /// Told `true` when the circuit leaves the location the user pinned
+    /// because the signed roster withdrew it, and `false` when it is back on
+    /// it (or the user chose another location). The UI says so while it
+    /// lasts. `None` disables the hook (tests).
+    pub on_pin_fallback: Option<std::sync::Arc<dyn Fn(bool) + Send + Sync>>,
     /// Cold-start seed from [`boot_seed`], already published to the
     /// generator by the daemon before it dispatched its boot connect. The
     /// updater adopts it as its starting directory and circuit so the first
@@ -1668,6 +1709,12 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
         // against the circuit in use before recording it.
         let mut pending_refused_entries: Vec<[u8; 16]> = Vec::new();
         let mut refused_entries = RefusedEntries::default();
+        // The way back to a pin the circuit left (see `warren_pin_return`):
+        // while off it, the roster is re-read on its own timer, since
+        // nothing else fetches it while the tunnel is up.
+        let mut pin_return = crate::warren_pin_return::PinReturn::default();
+        let mut roster_poll_at: Option<tokio::time::Instant> = None;
+        let mut roster_poll_due = false;
 
         let mut ticker = tokio::time::interval(REFRESH_INTERVAL);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -1718,6 +1765,28 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
             // failure): such cases must NEVER clear a good circuit nor
             // fall back to an unsigned local file.
             let mut skip_apply = false;
+            if roster_poll_due {
+                roster_poll_due = false;
+                if !cfg.parameters_generator.refresh_warren_roster().await {
+                    log::info!(
+                        "Warren multi-hop: the signed roster re-read did not complete; \
+                         deciding on the roster already held"
+                    );
+                }
+                // This pass reads the roster just swapped in: the swap's own
+                // wake would only repeat it.
+                if let Some(rx) = roster_changed_rx.as_mut() {
+                    rx.borrow_and_update();
+                }
+            }
+            let pin = crate::warren_pin_return::PinKey::of(&settings);
+            let pass_now = tokio::time::Instant::now();
+            let was_off_pin = pin_return.is_off_pin();
+            // Set by the selection: this pass leaves the pin, returns to it,
+            // or holds the return back.
+            let mut pass_leaves_pin = false;
+            let mut pass_returns_to_pin = false;
+            let mut return_held = false;
             // Dial refusals queued since the last pass, recorded before the
             // selection below so this very pass already moves off a refusing
             // entry.
@@ -1879,9 +1948,32 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
                             cached_advisory.as_ref(),
                             &entry_rtt,
                             now_unix(),
-                        )
-                        .map(|(circuit, fallback)| {
-                            if fallback == PinFallback::OutsidePin {
+                        );
+                        let c = match c {
+                            Some((circuit, PinFallback::WithinPin)) => {
+                                let fallback_kept = last_circuit.as_ref().is_some_and(|current| {
+                                    circuit_still_usable(dir, &settings, current, &excluded)
+                                });
+                                match pin_return.decide(&pin, true, pass_now) {
+                                    crate::warren_pin_return::Pace::Free => Some(circuit),
+                                    crate::warren_pin_return::Pace::Hold(left) if fallback_kept => {
+                                        log::info!(
+                                            "Warren multi-hop: the pinned location can be served \
+                                             again; returning to it in {}s if the signed roster \
+                                             still says so",
+                                            left.as_secs()
+                                        );
+                                        return_held = true;
+                                        skip_apply = true;
+                                        None
+                                    }
+                                    _ => {
+                                        pass_returns_to_pin = true;
+                                        Some(circuit)
+                                    }
+                                }
+                            }
+                            Some((circuit, PinFallback::OutsidePin)) => {
                                 log::warn!(
                                     "Warren multi-hop: no usable exit in the pinned location \
                                      (entry={:?} exit={:?}); running the circuit through \
@@ -1890,10 +1982,32 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
                                     settings.exit_country,
                                     circuit.exit_country,
                                 );
+                                pass_leaves_pin = true;
+                                Some(circuit)
                             }
-                            circuit
-                        });
-                        if c.is_none() {
+                            None => {
+                                // A kept circuit outside a newly chosen pin
+                                // that is withdrawn too is off that pin.
+                                if last_circuit.as_ref().is_some_and(|current| {
+                                    !circuit_honours_pin(dir, &settings, current)
+                                }) {
+                                    pin_return.left_pin(pin.clone(), pass_now);
+                                }
+                                pin_return.decide(&pin, false, pass_now);
+                                None
+                            }
+                        };
+                        if c.is_none()
+                            && !return_held
+                            && pin_return.is_off_pin()
+                            && last_circuit.is_some()
+                        {
+                            log::info!(
+                                "Warren multi-hop: the pinned location is still withdrawn by the \
+                                 signed roster; staying on the circuit outside it"
+                            );
+                            skip_apply = true;
+                        } else if c.is_none() && !return_held {
                             log::warn!(
                                 "Warren multi-hop ({}) but no valid circuit in directory \
                                  (entry={:?} exit={:?}, {} nodes)",
@@ -1966,20 +2080,28 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
                     // reconnect, so the tunnel never drops. Any other change
                     // (directory refresh, settings edit, no live supervisor)
                     // keeps the break-before-make reconnect.
-                    let change = circuit_change(
+                    let change = match circuit_change(
                         cached_dir.as_ref(),
                         prev_circuit.as_ref(),
                         desired.as_ref(),
                         &excluded,
                         &refused,
-                    );
-                    if change != CircuitChange::Other
+                    ) {
+                        CircuitChange::Other if pass_returns_to_pin => CircuitChange::ReturnToPin,
+                        change => change,
+                    };
+                    if matches!(change, CircuitChange::Drained | CircuitChange::RefusedEntry)
                         && let Some(notify) = cfg.on_maintenance_migration.as_ref()
                     {
                         notify();
                     }
                     let migrated = match (change, desired.as_ref()) {
-                        (CircuitChange::Drained | CircuitChange::RefusedEntry, Some(new_cfg)) => {
+                        (
+                            CircuitChange::Drained
+                            | CircuitChange::RefusedEntry
+                            | CircuitChange::ReturnToPin,
+                            Some(new_cfg),
+                        ) => {
                             // Arm the candidate ladder BEFORE
                             // dispatching the migration, so a pre-swap
                             // rejection of this primary candidate can
@@ -2019,12 +2141,12 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
                     if migrated {
                         pass_outcome = WarrenDrainPass::Migrating;
                         log::info!(
-                            "Warren multi-hop: gap-free migration off {} (make-before-break, \
+                            "Warren multi-hop: gap-free migration {} (make-before-break, \
                              no reconnect)",
-                            if change == CircuitChange::RefusedEntry {
-                                "the refusing entry, same exit"
-                            } else {
-                                "the drained node"
+                            match change {
+                                CircuitChange::RefusedEntry => "off the refusing entry, same exit",
+                                CircuitChange::ReturnToPin => "back to the pinned location",
+                                _ => "off the drained node",
                             }
                         );
                         // The tunnel survived the swap, so
@@ -2049,6 +2171,21 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
                     }
                 }
             }
+            if !skip_apply {
+                if pass_leaves_pin {
+                    pin_return.left_pin(pin.clone(), pass_now);
+                } else if pass_returns_to_pin {
+                    pin_return.returned(pass_now);
+                    log::info!("Warren multi-hop: back on the pinned location");
+                }
+            }
+            if was_off_pin != pin_return.is_off_pin()
+                && let Some(report) = cfg.on_pin_fallback.as_ref()
+            {
+                report(pin_return.is_off_pin());
+            }
+            roster_poll_at =
+                pin_return.poll_deadline(roster_poll_at, pass_now, rand::random::<f64>());
             // Per-app exits resolve against the same directory and the same
             // multi-hop shape as the main circuit.
             if let Some(dir) = cached_dir.as_ref() {
@@ -2103,8 +2240,23 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
                 std::future::pending::<bool>().await
             }
             .fuse();
+            // Off the pin: the next roster re-read, or the end of the hold.
+            let poll_at = roster_poll_at;
+            let roster_poll = async {
+                match poll_at {
+                    Some(at) => tokio::time::sleep_until(at).await,
+                    None => std::future::pending::<()>().await,
+                }
+            }
+            .fuse();
             // These async blocks are `!Unpin`; `select!` needs `Unpin`.
-            futures::pin_mut!(retry_tick, online_changed, drain_requested, roster_changed);
+            futures::pin_mut!(
+                retry_tick,
+                online_changed,
+                drain_requested,
+                roster_changed,
+                roster_poll
+            );
 
             // Wake on the refresh timer, a fast retry, a connectivity online
             // edge, or a settings change.
@@ -2137,6 +2289,13 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
                     }
                     // The roster's withdrawn exits feed the selection: re-select
                     // from the cached directory at once, no fetch.
+                    refresh_due = false;
+                }
+                _ = roster_poll => {
+                    // Re-read the roster at the top of the next pass, which
+                    // then selects on it.
+                    roster_poll_at = None;
+                    roster_poll_due = true;
                     refresh_due = false;
                 }
                 changed = cfg.settings_rx.changed().fuse() => {
@@ -3519,11 +3678,12 @@ mod tests {
         )
     }
 
-    async fn circuit_exit_becomes(
+    async fn circuit_exit_within(
         generator: &crate::tunnel::ParametersGenerator,
         exit: [u8; 16],
+        within: Duration,
     ) -> bool {
-        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
+        let deadline = tokio::time::Instant::now() + within;
         while tokio::time::Instant::now() < deadline {
             if let Some(cfg) = generator.warren_multi_hop().await
                 && circuit_identity(&cfg).1 == exit
@@ -3551,6 +3711,7 @@ mod tests {
         generator
             .set_warren_roster_refresh(std::sync::Arc::new(move || {
                 counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                Box::pin(async { true })
             }))
             .await;
 
@@ -3568,12 +3729,14 @@ mod tests {
         );
     }
 
-    #[tokio::test]
-    async fn a_roster_swap_moves_a_pinned_circuit_off_a_withdrawn_exit_and_back() {
+    #[tokio::test(start_paused = true)]
+    async fn a_circuit_off_its_pin_rereads_the_roster_and_returns_once_the_pin_held_servable() {
         // The real updater loop, seeded like a daemon boot on the pinned EE
-        // exit. A rollout then withdraws EE from the signed roster: with no
-        // tunnel up, no in-band advisory reaches this client, so the roster
-        // swap alone must move the circuit, and its return must bring it back.
+        // exit. A rollout withdraws EE from the signed roster, then puts it
+        // back. On a real exit (2026-12-01) the circuit left the pin and was
+        // still off it 35 min after the exit was back: nothing re-read the
+        // roster while the tunnel was up. Here only the updater's own
+        // re-reads can see the exit return.
         let op = op_key();
         let d = dir(vec![node(&op, 1, "is", 1, 100), node(&op, 2, "ee", 2, 100)]);
         let pinned_ee = select_one_hop_circuit(&d, "ee", true, true, &[]).expect("ee");
@@ -3582,8 +3745,31 @@ mod tests {
         generator
             .set_warren_relay_selector(roster(&[], &tags))
             .await;
-        let (_settings_tx, settings_rx) = tokio::sync::watch::channel(pinned(false, "", "ee"));
         let (roster_tx, roster_rx) = tokio::sync::watch::channel(0u64);
+        let roster_tx = std::sync::Arc::new(roster_tx);
+        // What the API serves; a re-read swaps it in, as the exit-list
+        // updater does.
+        let served: std::sync::Arc<std::sync::Mutex<Vec<u8>>> = std::sync::Arc::default();
+        {
+            let (served, generator_in_hook, roster_tx) =
+                (served.clone(), generator.clone(), roster_tx.clone());
+            generator
+                .set_warren_roster_refresh(std::sync::Arc::new(move || {
+                    let withdrawn = served.lock().unwrap().clone();
+                    let (generator, roster_tx) = (generator_in_hook.clone(), roster_tx.clone());
+                    Box::pin(async move {
+                        generator
+                            .set_warren_relay_selector(roster(&withdrawn, &tags))
+                            .await;
+                        roster_tx.send_modify(|n| *n += 1);
+                        true
+                    })
+                }))
+                .await;
+        }
+        let reported: std::sync::Arc<std::sync::Mutex<Vec<bool>>> = std::sync::Arc::default();
+        let report = reported.clone();
+        let (_settings_tx, settings_rx) = tokio::sync::watch::channel(pinned(false, "", "ee"));
         spawn(UpdaterConfig {
             api_url: String::new(),
             server_pins: Vec::new(),
@@ -3596,6 +3782,9 @@ mod tests {
             online_edge_rx: None,
             drain_migration_rx: None,
             roster_changed_rx: Some(roster_rx),
+            on_pin_fallback: Some(std::sync::Arc::new(move |active| {
+                report.lock().unwrap().push(active);
+            })),
             boot_seed: Some(BootSeed {
                 directory: d.clone(),
                 circuit: Some(pinned_ee.clone()),
@@ -3603,23 +3792,25 @@ mod tests {
             }),
         });
 
-        generator
-            .set_warren_relay_selector(roster(&[2], &tags))
-            .await;
-        roster_tx.send_modify(|n| *n += 1);
+        // The drain, read by the fetch a dial refusal asks for.
+        *served.lock().unwrap() = vec![2];
+        assert!(generator.refresh_warren_roster().await);
         assert!(
-            circuit_exit_becomes(&generator, [1; 16]).await,
+            circuit_exit_within(&generator, [1; 16], Duration::from_secs(5)).await,
             "a pin whose only exit the roster withdrew must move to a live exit"
         );
 
-        generator
-            .set_warren_relay_selector(roster(&[], &tags))
-            .await;
-        roster_tx.send_modify(|n| *n += 1);
+        // The undrain. Nothing outside the updater fetches the roster.
+        served.lock().unwrap().clear();
         assert!(
-            circuit_exit_becomes(&generator, [2; 16]).await,
+            !circuit_exit_within(&generator, [2; 16], Duration::from_secs(55)).await,
+            "the return waits for the pin to stay servable through the hold"
+        );
+        assert!(
+            circuit_exit_within(&generator, [2; 16], Duration::from_secs(4 * 60)).await,
             "the circuit must return to the pin once its exit is back"
         );
+        assert_eq!(*reported.lock().unwrap(), vec![true, false]);
     }
 
     #[tokio::test]
@@ -3660,6 +3851,7 @@ mod tests {
                 online_edge_rx: None,
                 drain_migration_rx: Some(drain_rx),
                 roster_changed_rx: None,
+                on_pin_fallback: None,
                 boot_seed: Some(BootSeed {
                     directory: d.clone(),
                     circuit: Some(current.clone()),
@@ -3729,6 +3921,7 @@ mod tests {
                 online_edge_rx: None,
                 drain_migration_rx: Some(drain_rx),
                 roster_changed_rx: None,
+                on_pin_fallback: None,
                 boot_seed: Some(BootSeed {
                     directory: d.clone(),
                     circuit: Some(two_hop.clone()),
@@ -3804,6 +3997,7 @@ mod tests {
                 online_edge_rx: None,
                 drain_migration_rx: Some(drain_rx),
                 roster_changed_rx: None,
+                on_pin_fallback: None,
                 boot_seed: Some(BootSeed {
                     directory: d.clone(),
                     circuit: Some(on_is.clone()),

@@ -1097,6 +1097,10 @@ message WarrenStatus {
   // account, but the account wallet did not sign that: the daemon
   // disconnected and kept the identity, and the UI says so.
   bool device_revocation_unconfirmed = 21;
+  // The circuit runs outside the location the user pinned, because the
+  // signed exit roster withdrew every exit there (maintenance). Cleared when
+  // it is back on the pin.
+  bool pin_fallback_active = 22;
 }
 
 // A token refresh refused for this device's clock.

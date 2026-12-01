@@ -236,9 +236,10 @@ struct InnerParametersGenerator {
     /// until the daemon boot wires the updater (the drain reactor then
     /// always falls back to the rebuild).
     warren_drain_migration_tx: Option<crate::warren_multi_hop_directory::DrainMigrationTx>,
-    /// Asks the exit-roster updater for an immediate fetch. `None` until the
-    /// daemon boot wires the updater.
-    warren_roster_refresh: Option<Arc<dyn Fn() + Send + Sync>>,
+    /// Asks the exit-roster updater for an immediate fetch, resolving once
+    /// the fetched roster is live (`false`: it did not complete). `None`
+    /// until the daemon boot wires the updater.
+    warren_roster_refresh: Option<WarrenRosterRefresh>,
     /// When a dial refusal last asked for a roster fetch.
     warren_roster_refresh_at: Option<std::time::Instant>,
     /// Candidate ladder: ordered same-country alternates to
@@ -416,6 +417,11 @@ pub enum TrustNewExitKeyOutcome {
 /// of a draining node is refused at its supervisor's backoff rate, and those
 /// fetches land on the API during the rollout itself.
 const REFUSAL_ROSTER_FETCH_INTERVAL: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// Fetches the signed exit roster now; resolves `true` once the fetched
+/// roster is live in the selector.
+pub type WarrenRosterRefresh =
+    Arc<dyn Fn() -> futures::future::BoxFuture<'static, bool> + Send + Sync>;
 
 impl ParametersGenerator {
     /// Builds the tunnel parameters generator.
@@ -740,8 +746,19 @@ impl ParametersGenerator {
 
     /// Wires the exit-roster updater's immediate-fetch request. Called once
     /// at daemon boot, after the updater is spawned.
-    pub async fn set_warren_roster_refresh(&self, refresh: Arc<dyn Fn() + Send + Sync>) {
+    pub async fn set_warren_roster_refresh(&self, refresh: WarrenRosterRefresh) {
         self.0.lock().await.warren_roster_refresh = Some(refresh);
+    }
+
+    /// Re-read the signed roster now and resolve once it is live in the
+    /// selector. `false` when no updater is wired or the fetch did not
+    /// complete; the caller then decides on the roster it already had.
+    pub async fn refresh_warren_roster(&self) -> bool {
+        let refresh = self.0.lock().await.warren_roster_refresh.clone();
+        match refresh {
+            Some(refresh) => refresh().await,
+            None => false,
+        }
     }
 
     /// ADR 36 gap-free drain path, invoked by the tunnel's drain reactor
@@ -789,7 +806,7 @@ impl ParametersGenerator {
             )
         };
         if let Some(refresh) = roster_refresh {
-            refresh();
+            tokio::spawn(refresh());
         }
         crate::warren_multi_hop_directory::request_drain_migration(
             tx.as_ref(),

@@ -429,6 +429,7 @@ fn warren_status_snapshot_to_proto(
                 offset_secs: skew.offset_secs,
             }),
         device_revocation_unconfirmed: snap.device_revocation_unconfirmed,
+        pin_fallback_active: snap.pin_fallback_active,
     }
 }
 
@@ -3792,6 +3793,15 @@ mod tests {
             !super::warren_status_snapshot_to_proto(Default::default())
                 .device_revocation_unconfirmed
         );
+    }
+
+    #[test]
+    fn running_outside_the_pinned_location_reaches_the_status() {
+        let snapshot = crate::warren_status::WarrenStatusSnapshot {
+            pin_fallback_active: true,
+            ..Default::default()
+        };
+        assert!(super::warren_status_snapshot_to_proto(snapshot).pin_fallback_active);
     }
 
     fn a_strike() -> types::WarrenAccountStrike {

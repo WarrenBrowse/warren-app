@@ -295,6 +295,11 @@ pub struct WarrenStatusSnapshot {
     /// account, but the wallet did not sign that revocation: the daemon
     /// disconnected and kept the identity, and the UI says so.
     pub device_revocation_unconfirmed: bool,
+    /// True while the circuit runs outside the location the user pinned,
+    /// because the signed roster withdrew every exit there (a rollout
+    /// drains them). The UI says the chosen location is under maintenance
+    /// and the connection temporarily elsewhere, for as long as it lasts.
+    pub pin_fallback_active: bool,
 }
 
 /// A token refresh refused for this device's clock.
@@ -358,6 +363,7 @@ impl Default for WarrenStatusSnapshot {
             account_standing: None,
             token_clock_skew: None,
             device_revocation_unconfirmed: false,
+            pin_fallback_active: false,
         }
     }
 }
@@ -405,6 +411,7 @@ struct InternalState {
     account_standing: Option<warren_standing::Standing>,
     token_clock_skew: Option<TokenClockSkew>,
     device_revocation_unconfirmed: bool,
+    pin_fallback_active: bool,
 }
 
 impl Default for InternalState {
@@ -432,6 +439,7 @@ impl Default for InternalState {
             account_standing: None,
             token_clock_skew: None,
             device_revocation_unconfirmed: false,
+            pin_fallback_active: false,
         }
     }
 }
@@ -530,6 +538,7 @@ impl WarrenStatusCache {
             account_standing: inner.account_standing.clone(),
             token_clock_skew: inner.token_clock_skew,
             device_revocation_unconfirmed: inner.device_revocation_unconfirmed,
+            pin_fallback_active: inner.pin_fallback_active,
         }
     }
 
@@ -865,6 +874,23 @@ impl WarrenStatusCache {
         };
         let _ = self.tx.send_replace(snapshot);
         true
+    }
+
+    /// Record whether the circuit runs outside the pinned location.
+    /// Idempotent: an unchanged value pushes nothing.
+    pub fn set_pin_fallback(&self, active: bool) {
+        let snapshot = {
+            let mut inner = self
+                .state
+                .write()
+                .expect("warren_status state lock poisoned");
+            if inner.pin_fallback_active == active {
+                return;
+            }
+            inner.pin_fallback_active = active;
+            Self::snapshot_of(&inner)
+        };
+        let _ = self.tx.send_replace(snapshot);
     }
 
     /// Record the offline monitor's verdict, pushed by the daemon on
@@ -1874,6 +1900,21 @@ mod tests {
         cache.set_host_offline(false);
         assert!(rx.has_changed().unwrap_or(false));
         assert!(!rx.borrow_and_update().host_offline);
+    }
+
+    #[test]
+    fn the_pin_fallback_reaches_subscribers_on_each_edge_only() {
+        let cache = WarrenStatusCache::new();
+        let mut rx = cache.subscribe();
+        rx.borrow_and_update();
+
+        cache.set_pin_fallback(true);
+        assert!(rx.has_changed().unwrap_or(false));
+        assert!(rx.borrow_and_update().pin_fallback_active);
+        cache.set_pin_fallback(true);
+        assert!(!rx.has_changed().unwrap_or(false));
+        cache.set_pin_fallback(false);
+        assert!(!rx.borrow_and_update().pin_fallback_active);
     }
 
     #[test]

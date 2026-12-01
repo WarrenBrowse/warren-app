@@ -1115,7 +1115,12 @@ impl Daemon {
             let roster_refresh = warren_roster_updater.clone();
             parameters_generator
                 .set_warren_roster_refresh(Arc::new(move || {
-                    roster_refresh.clone().request_refresh();
+                    let mut updater = roster_refresh.clone();
+                    Box::pin(async move {
+                        updater
+                            .refresh_and_wait(warren_multi_hop_directory::ROSTER_REFRESH_WAIT)
+                            .await
+                    })
                 }))
                 .await;
             // Publish the cold-start circuit BEFORE `run()` can dispatch the
@@ -1169,6 +1174,10 @@ impl Daemon {
                 online_edge_rx: Some(warren_online_edge_rx.clone()),
                 drain_migration_rx: Some(warren_drain_migration_rx),
                 roster_changed_rx: Some(warren_roster_swapped_rx),
+                on_pin_fallback: Some({
+                    let cache = warren_status_cache.clone();
+                    Arc::new(move |active| cache.set_pin_fallback(active))
+                }),
             });
         }
 
