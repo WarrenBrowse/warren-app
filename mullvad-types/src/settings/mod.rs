@@ -450,6 +450,15 @@ impl Default for WarrenNatPmpSettings {
     }
 }
 
+impl WarrenNatPmpRule {
+    /// The lifetime a rule with a stable source port asks the exit for,
+    /// whatever lifetime the settings request: a consenting mapping the exit
+    /// never heard deleted ends within it. The tunnel's own copy is
+    /// `talpid_warren_tunnel::NatPmpConfig::CONSENTING_LIFETIME_SECS`; the
+    /// daemon asserts the two agree.
+    pub const CONSENTING_LIFETIME_SECS: u32 = 300;
+}
+
 impl WarrenNatPmpSettings {
     /// The effective list of port-forward rules to apply.
     ///

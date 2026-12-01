@@ -18,6 +18,8 @@ extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`
   folosește acest port poate fi recunoscut drept același de fiecare destinație cu care comunică.
   Salvarea setărilor de redirecționare dintr-o versiune mai veche a aplicației sau a CLI-ului
   dezactivează din nou opțiunea, pe care acele versiuni nu o cunosc.
+  O regulă cu această opțiune primește o durată de viață de 300 s, reînnoită la fiecare 150 s,
+  oricare ar fi durata configurată, astfel încât o redirecționare uitată se încheie singură.
 - [iOS] O temă luminoasă pentru ecranul de conectare și o setare Temă: Sistem, Întunecată sau
   Luminoasă. Sistem urmează aspectul dispozitivului și rămâne întunecată când dispozitivul nu indică
   niciunul.
