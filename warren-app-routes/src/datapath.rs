@@ -329,9 +329,14 @@ impl<R: OwnerResolver + Send + 'static> RoutingTable<R> {
 }
 
 /// The main session's view of the TUN device.
+///
+/// Its reads are cancel safe: a packet for main already taken off the TUN
+/// is held while the resets that answer it are written, and handed to the
+/// next read if this one is dropped there.
 pub struct RoutedTun<D, R> {
     device: D,
     table: Arc<RoutingTable<R>>,
+    held: Arc<Mutex<Option<Vec<u8>>>>,
 }
 
 impl<D: Clone, R> Clone for RoutedTun<D, R> {
@@ -339,23 +344,18 @@ impl<D: Clone, R> Clone for RoutedTun<D, R> {
         Self {
             device: self.device.clone(),
             table: Arc::clone(&self.table),
+            held: Arc::clone(&self.held),
         }
     }
 }
 
 impl<D, R> RoutedTun<D, R> {
     pub fn new(device: D, table: Arc<RoutingTable<R>>) -> Self {
-        Self { device, table }
-    }
-}
-
-impl<D: PacketDevice, R: OwnerResolver + Send + 'static> RoutedTun<D, R> {
-    /// Takes an uplink packet out of the main path when the router says so,
-    /// and writes the resets that answer it.
-    async fn for_main(&self, packet: &mut Vec<u8>) -> bool {
-        let main = self.table.uplink(packet) == Uplink::Main;
-        self.table.write_resets(&self.device).await;
-        main
+        Self {
+            device,
+            table,
+            held: Arc::new(Mutex::new(None)),
+        }
     }
 }
 
@@ -366,6 +366,9 @@ where
 {
     async fn recv(&self) -> io::Result<Vec<u8>> {
         loop {
+            if let Some(packet) = self.held.lock().take() {
+                return Ok(packet);
+            }
             // Resets answering what `try_recv` took out, or what the owner
             // lookups decided, wait for this read.
             self.table.write_resets(&self.device).await;
@@ -383,9 +386,15 @@ where
             } else {
                 self.device.recv().await?
             };
-            if self.for_main(&mut packet).await {
-                return Ok(packet);
+            if self.table.uplink(&mut packet) == Uplink::Main {
+                *self.held.lock() = Some(packet);
+                self.table.write_resets(&self.device).await;
+                if let Some(packet) = self.held.lock().take() {
+                    return Ok(packet);
+                }
+                continue;
             }
+            self.table.write_resets(&self.device).await;
         }
     }
 
@@ -394,6 +403,9 @@ where
     }
 
     fn try_recv(&self) -> io::Result<Option<Vec<u8>>> {
+        if let Some(packet) = self.held.lock().take() {
+            return Ok(Some(packet));
+        }
         if let Some(packet) = self.table.take_released() {
             return Ok(Some(packet));
         }
@@ -664,6 +676,68 @@ mod tests {
             (REMOTE, MAIN)
         );
         assert_eq!(answers[0][20 + 13] & 0x04, 0x04, "a reset");
+    }
+
+    /// A device whose read changes the routing policy as it hands over a
+    /// packet, so resets wait while that packet is in hand, and whose writes
+    /// never complete: the shape in which a dropped read loses its packet.
+    struct PolicyFlipOnRead {
+        tun: FakeTun,
+        table: Arc<RoutingTable<TwoApps>>,
+        reads: std::sync::atomic::AtomicUsize,
+    }
+
+    impl PacketDevice for PolicyFlipOnRead {
+        async fn recv(&self) -> io::Result<Vec<u8>> {
+            let packet = self.tun.recv().await?;
+            if self.reads.fetch_add(1, Ordering::SeqCst) == 1 {
+                self.table.set_policy(Policy::inactive());
+            }
+            Ok(packet)
+        }
+
+        async fn send(&self, _packet: &[u8]) -> io::Result<()> {
+            std::future::pending().await
+        }
+
+        fn try_recv(&self) -> io::Result<Option<Vec<u8>>> {
+            self.tun.try_recv()
+        }
+    }
+
+    #[tokio::test]
+    async fn a_read_dropped_while_its_resets_are_written_keeps_its_packet() {
+        let (table, _os) = table();
+        table.set_policy(browser_on_route(RouteState::Connected(addresses(ROUTE))));
+        let _queue = table.open_route(ROUTE_0);
+        let tun = FakeTun::new();
+        let routed = RoutedTun::new(
+            PolicyFlipOnRead {
+                tun: tun.clone(),
+                table: Arc::clone(&table),
+                reads: std::sync::atomic::AtomicUsize::new(0),
+            },
+            Arc::clone(&table),
+        );
+        // The browser opened a connection on its route; the second read
+        // flips the policy, which resets it while the editor's packet is in
+        // hand.
+        tun.inject_inbound(syn(BROWSER_PORT));
+        assert!(nothing_within_a_moment(&routed).await);
+        let packet = syn(EDITOR_PORT);
+        tun.inject_inbound(packet.clone());
+
+        // A caller racing the read against something else drops it there.
+        assert!(nothing_within_a_moment(&routed).await);
+
+        let resumed = tokio::time::timeout(Duration::from_millis(50), async { routed.try_recv() })
+            .await
+            .expect("try_recv never waits");
+        assert_eq!(
+            resumed.expect("no device error"),
+            Some(packet),
+            "a packet read before the drop must come out of the next read"
+        );
     }
 
     /// A table whose owner lookups run on its own thread, answering from
