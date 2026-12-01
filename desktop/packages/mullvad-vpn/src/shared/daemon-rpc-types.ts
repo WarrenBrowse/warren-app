@@ -609,6 +609,10 @@ export interface NatPmpRule {
   suggestedExternalPort: number;
   // Internal port the user's application binds.
   internalPort: number;
+  // Stable source port, for direct peer-to-peer: the rule's mapping
+  // requests leave from its internal port, so whatever binds that port gets
+  // one public source port for every destination. Absent means off.
+  stableSource?: boolean;
 }
 
 // Warren NAT-PMP port-forwarding settings. Persisted in
