@@ -3880,7 +3880,10 @@ fn release_and_shutdown_controller(
 const TEARDOWN_RELEASE_BOUND: std::time::Duration = std::time::Duration::from_millis(800);
 // A TCP+UDP rule's release sends its two deletes one after the other, each
 // one attempt that waits `INITIAL_TIMEOUT_MS` for its answer: both must fit
-// the bound, or a teardown on a dead tunnel waits it out and aborts.
+// the bound, or a teardown on a dead tunnel waits it out and aborts. Left
+// out: the loop's `stop()` before the deletes, and on the consent path the
+// open wait of up to 400 ms per leg, which applies only while another
+// exchange still holds the port.
 const _: () = assert!(
     2 * warrenguard_natpmp_client::INITIAL_TIMEOUT_MS < TEARDOWN_RELEASE_BOUND.as_millis() as u64
 );

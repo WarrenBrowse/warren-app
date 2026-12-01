@@ -27,6 +27,8 @@ Line wrap the file at 100 chars.                                              Th
   default, which lets peer-to-peer applications reach each other directly. Whatever uses that port
   can be recognized as the same by every destination it talks to. Saving port-forwarding settings
   from an older app or CLI turns the option off again, since those versions do not know it.
+  A rule with the option is granted a 300 s lifetime, renewed every 150 s, whatever lifetime is
+  configured, so a mapping left behind ends by itself.
 - [iOS] Add a light theme for the connect screen, and a Theme setting: System, Dark or Light. System
   follows the appearance of the device, and stays dark when the device states none.
 - [iOS] Show the warnings recorded against your account when a forwarded port is closed after an

@@ -2120,6 +2120,13 @@ fn nat_pmp_event_line(id: NatPmpRuleId, event: &NatPmpEvent) -> Option<String> {
     }
 }
 
+// What the CLI names as a stable source rule's lifetime is what the tunnel
+// asks the exit for.
+const _: () = assert!(
+    talpid_warren_tunnel::NatPmpConfig::CONSENTING_LIFETIME_SECS
+        == mullvad_types::settings::WarrenNatPmpRule::CONSENTING_LIFETIME_SECS
+);
+
 /// Records the granted external port for `id` into the sticky map so the next
 /// tunnel re-suggests it (the port follows the client across an exit change).
 /// Only a `Mapped`/`Renewed` carries a grant; a zero port is never granted,

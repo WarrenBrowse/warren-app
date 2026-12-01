@@ -568,11 +568,16 @@ fn settings_rule_line(r: &Rule) -> String {
     } else {
         r.suggested_external_port.to_string()
     };
-    // Appended last: the container's stale-rule cleanup reads the head.
+    // Appended last: the container's stale-rule cleanup reads the head. The
+    // lifetime is named because the exit grants this rule a shorter one
+    // than the requested lifetime `get` prints above.
     let stable = if r.stable_source {
-        ", stable source port"
+        format!(
+            ", stable source port ({}s lifetime)",
+            mullvad_types::settings::WarrenNatPmpRule::CONSENTING_LIFETIME_SECS
+        )
     } else {
-        ""
+        String::new()
     };
     format!(
         "  {}/{} internal {} -> external {external}{stable}",
@@ -1217,7 +1222,7 @@ mod tests {
         rule.stable_source = true;
         assert_eq!(
             settings_rule_line(&rule),
-            "  6881/UDP internal 6881 -> external auto, stable source port"
+            "  6881/UDP internal 6881 -> external auto, stable source port (300s lifetime)"
         );
     }
 

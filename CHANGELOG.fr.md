@@ -19,6 +19,8 @@ par l'application, gardez-le tel quel.
   utilise ce port peut être reconnu comme le même par chaque destination avec laquelle il
   communique. Enregistrer les réglages de redirection depuis une ancienne version de l'app ou de la
   CLI désactive à nouveau l'option, que ces versions ne connaissent pas.
+  Une règle avec l'option reçoit une durée de vie de 300 s, renouvelée toutes les 150 s, quelle que
+  soit la durée configurée, pour qu'une redirection oubliée prenne fin d'elle-même.
 - [iOS] Un thème clair pour l'écran de connexion, et un réglage Thème : Système, Sombre ou Clair.
   Système suit l'apparence de l'appareil, et reste sombre quand l'appareil n'en indique aucune.
 - [iOS] Afficher les avertissements enregistrés sur votre compte quand un port redirigé est fermé
