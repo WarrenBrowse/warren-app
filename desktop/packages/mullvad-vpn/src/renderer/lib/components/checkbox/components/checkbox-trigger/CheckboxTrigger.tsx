@@ -23,11 +23,18 @@ export const StyledCheckboxTrigger = styled.button`
 
 export function CheckboxTrigger(props: CheckboxTriggerProps) {
   const { checked, disabled, onCheckedChange } = useCheckboxContext();
-  const handleClick = React.useCallback(() => {
-    if (onCheckedChange) {
-      onCheckedChange(!checked);
-    }
-  }, [checked, onCheckedChange]);
+  const handleClick = React.useCallback(
+    (event: React.MouseEvent<HTMLButtonElement>) => {
+      // A click on the input inside, or on a label naming it, already went
+      // through the input's own change event: toggling here too would report
+      // the change twice.
+      if (event.target instanceof HTMLInputElement) {
+        return;
+      }
+      onCheckedChange?.(!checked);
+    },
+    [checked, onCheckedChange],
+  );
 
   return <StyledCheckboxTrigger onClick={handleClick} disabled={disabled} {...props} />;
 }
