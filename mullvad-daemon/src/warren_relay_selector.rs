@@ -163,6 +163,21 @@ impl DaemonWarrenRelaySelector {
         self.list.relays().iter().find(|r| r.exit_id() == *exit_id)
     }
 
+    /// Exit ids the signed roster lists but withholds from selection:
+    /// deactivated (a rollout drains a node this way) or weighted to zero.
+    ///
+    /// The roster is signed, so unlike an in-band dial refusal this is an
+    /// authenticated reason to move a circuit off an exit.
+    #[must_use]
+    pub fn unavailable_exit_ids(&self) -> Vec<[u8; 16]> {
+        self.list
+            .relays()
+            .iter()
+            .filter(|r| !r.is_active() || r.weight() == 0)
+            .map(|r| *r.exit_id().as_bytes())
+            .collect()
+    }
+
     /// Loads the `WarrenRelayList` from `<cache_dir>/warren-relays.json`.
     ///
     /// No-fail policy at boot: if the file is absent or
@@ -356,6 +371,40 @@ mod tests {
                 .relay_by_exit_id(&ExitId::from_bytes([99; 16]))
                 .is_none()
         );
+    }
+
+    #[test]
+    fn unavailable_exit_ids_names_the_exits_the_roster_withholds() {
+        // A rollout drains a node by flipping `active` off in the signed
+        // roster, and an operator parks one with weight 0: neither is a
+        // candidate, and the circuit picker must learn it from here.
+        let inactive = WarrenRelay::from_public(
+            endpoint_id(2),
+            ExitId::from_bytes([2; 16]),
+            Location::new("nl", "_"),
+            100,
+            false,
+            Vec::new(),
+            true,
+            false,
+        );
+        let parked = WarrenRelay::from_public(
+            endpoint_id(3),
+            ExitId::from_bytes([3; 16]),
+            Location::new("de", "_"),
+            0,
+            true,
+            Vec::new(),
+            true,
+            false,
+        );
+        let selector = DaemonWarrenRelaySelector::new(WarrenRelayList::new(vec![
+            relay(1, "se", "198.51.100.1:51820"),
+            inactive,
+            parked,
+        ]));
+
+        assert_eq!(selector.unavailable_exit_ids(), vec![[2; 16], [3; 16]]);
     }
 
     #[test]

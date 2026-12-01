@@ -363,6 +363,77 @@ pub fn assemble_for_attempt(
     })
 }
 
+/// What a failed selection falls back on, in order.
+///
+/// Only an empty candidate set is recoverable: a malformed custom exit is the
+/// user's own misconfiguration and must keep surfacing. An exit this client
+/// proved alive comes first, because it is evidence the roster lacks
+/// (2026-08-29). Without one, `widen` (selection outside the location pin,
+/// offered by the caller only when that is safe) keeps the host off the
+/// blocking error state (2026-12-01). A widening that finds nothing either
+/// reports the original selection failure, which is the one that names the
+/// user's constraint.
+///
+/// # Errors
+///
+/// Returns `error` when it is not an empty candidate set, or when neither
+/// fallback yields parameters.
+pub fn recover_from_no_candidate<R, W>(
+    error: AssembleError,
+    last_good: Option<LastGoodExit>,
+    redial: R,
+    widen: Option<W>,
+) -> Result<WarrenTunnelParameters, AssembleError>
+where
+    R: FnOnce(&LastGoodExit) -> WarrenTunnelParameters,
+    W: FnOnce() -> Result<WarrenTunnelParameters, AssembleError>,
+{
+    if !matches!(error, AssembleError::Selector(SelectorError::NoRelayMatch)) {
+        return Err(error);
+    }
+    if let Some(last_good) = last_good {
+        return Ok(redial(&last_good));
+    }
+    match widen {
+        Some(widen) => widen().map_err(|_| error),
+        None => Err(error),
+    }
+}
+
+/// [`assemble_for_attempt`] with the location pin of `query` widened to
+/// every location, its address-family constraints kept.
+///
+/// For when the pinned location has no candidate at all (every exit there
+/// drained or withdrawn from the signed roster). Failing would put the kill
+/// switch in its blocking state host-wide for as long as the maintenance
+/// lasts; the multi-hop directory updater returns the circuit to the pin as
+/// soon as an exit there is back.
+///
+/// # Errors
+///
+/// Returns [`AssembleError::Selector`] when no exit anywhere matches the
+/// remaining constraints.
+pub fn assemble_outside_pinned_location(
+    selector: &DaemonWarrenRelaySelector,
+    signing_key: SigningKey,
+    query: &WarrenRelayQuery,
+    retry_attempt: u32,
+    multi_hop: Option<MultiHopConfig>,
+    nat_pmp: Option<NatPmpConfig>,
+) -> Result<WarrenTunnelParameters, AssembleError> {
+    let anywhere = query
+        .clone()
+        .with_location(warren_discovery_core::LocationConstraint::Any);
+    assemble_for_attempt(
+        selector,
+        signing_key,
+        &anywhere,
+        retry_attempt,
+        multi_hop,
+        nat_pmp,
+    )
+}
+
 /// Auto-failover variant: when the previous tunnel attempt is
 /// known to have used `excluded_pubkey` and failed, pick an
 /// alternative relay via
@@ -845,6 +916,175 @@ mod tests {
             err,
             AssembleError::Selector(SelectorError::NoRelayMatch)
         ));
+    }
+
+    fn drained_relay(seed: u8, country: &str) -> WarrenRelay {
+        WarrenRelay::from_public(
+            WarrenPubkey::from_bytes([seed; 32]),
+            warren_discovery_core::warren_types::ExitId::from_bytes([seed; 16]),
+            Location::new(country, "_"),
+            100,
+            false,
+            vec![Ingress::new(
+                Addr::new("198.51.100.1".parse().unwrap(), None),
+                vec![Listener::new(51820, "quic", "h3")],
+            )],
+            true,
+            false,
+        )
+    }
+
+    #[test]
+    fn a_pin_whose_every_exit_is_drained_selects_outside_it() {
+        // 2026-12-01: the only NL exit was drained by a rollout while the
+        // user pinned NL, and the failed selection walled the whole host.
+        let list = WarrenRelayList::new(vec![drained_relay(1, "nl"), fixture_relay(2, "de")]);
+        let selector = DaemonWarrenRelaySelector::new(list);
+        let query = WarrenRelayQuery::any().with_location(LocationConstraint::Country("nl".into()));
+
+        let params = assemble_outside_pinned_location(
+            &selector,
+            fixture_signing_key(),
+            &query,
+            0,
+            None,
+            None,
+        )
+        .expect("a drained pin must not fail closed while another exit is live");
+
+        assert_eq!(params.exit_id, fixture_relay(2, "de").exit_id());
+    }
+
+    #[test]
+    fn widening_the_pin_keeps_the_address_family_constraints() {
+        // Only the location is widened: an exit without IPv6 egress would
+        // blackhole the in-tunnel IPv6 the user asked for.
+        let list = WarrenRelayList::new(vec![drained_relay(1, "nl"), fixture_relay(2, "de")]);
+        let selector = DaemonWarrenRelaySelector::new(list);
+        let query = WarrenRelayQuery::any()
+            .with_location(LocationConstraint::Country("nl".into()))
+            .with_require_ipv6_egress(true);
+
+        let err = assemble_outside_pinned_location(
+            &selector,
+            fixture_signing_key(),
+            &query,
+            0,
+            None,
+            None,
+        )
+        .expect_err("no live exit attests IPv6 egress");
+
+        assert!(matches!(
+            err,
+            AssembleError::Selector(SelectorError::NoRelayMatch)
+        ));
+    }
+
+    fn params_on(seed: u8, country: &str) -> WarrenTunnelParameters {
+        let selector = DaemonWarrenRelaySelector::new(WarrenRelayList::new(vec![fixture_relay(
+            seed, country,
+        )]));
+        assemble_for_attempt(
+            &selector,
+            fixture_signing_key(),
+            &WarrenRelayQuery::any(),
+            0,
+            None,
+            None,
+        )
+        .expect("fixture")
+    }
+
+    fn last_good_on(seed: u8, country: &str) -> LastGoodExit {
+        let params = params_on(seed, country);
+        LastGoodExit {
+            exit_addr: params.exit_addr,
+            exit_id: params.exit_id,
+            country_code: params.country_code,
+            city: params.city,
+            alpn_protocols: params.alpn_protocols,
+            proven_at_unix: 0,
+        }
+    }
+
+    fn no_candidate() -> AssembleError {
+        AssembleError::Selector(SelectorError::NoRelayMatch)
+    }
+
+    #[test]
+    fn a_proven_exit_is_redialed_before_the_pin_widens() {
+        let recovered = recover_from_no_candidate(
+            no_candidate(),
+            Some(last_good_on(1, "nl")),
+            |lg| params_on(lg.exit_id.as_bytes()[0], &lg.country_code),
+            Some(|| -> Result<WarrenTunnelParameters, AssembleError> {
+                panic!("widening must wait for the proven exit")
+            }),
+        )
+        .expect("the proven exit is redialed");
+
+        assert_eq!(recovered.exit_id, fixture_relay(1, "nl").exit_id());
+    }
+
+    #[test]
+    fn without_a_proven_exit_the_pin_widens() {
+        let recovered = recover_from_no_candidate(
+            no_candidate(),
+            None,
+            |_| unreachable!("no proven exit"),
+            Some(|| Ok(params_on(2, "de"))),
+        )
+        .expect("the widened selection connects");
+
+        assert_eq!(recovered.exit_id, fixture_relay(2, "de").exit_id());
+    }
+
+    #[test]
+    fn a_failed_widening_surfaces_the_original_selection_error() {
+        let err = recover_from_no_candidate(
+            no_candidate(),
+            None,
+            |_| unreachable!("no proven exit"),
+            Some(|| Err(AssembleError::CustomExit("unrelated".into()))),
+        )
+        .expect_err("nothing anywhere");
+
+        assert!(matches!(
+            err,
+            AssembleError::Selector(SelectorError::NoRelayMatch)
+        ));
+    }
+
+    #[test]
+    fn no_widening_offered_keeps_the_selection_error() {
+        let err = recover_from_no_candidate(
+            no_candidate(),
+            None,
+            |_| unreachable!("no proven exit"),
+            None::<fn() -> Result<WarrenTunnelParameters, AssembleError>>,
+        )
+        .expect_err("nothing to fall back on");
+
+        assert!(matches!(
+            err,
+            AssembleError::Selector(SelectorError::NoRelayMatch)
+        ));
+    }
+
+    #[test]
+    fn a_malformed_custom_exit_is_never_papered_over() {
+        let err = recover_from_no_candidate(
+            AssembleError::CustomExit("bad pubkey".into()),
+            Some(last_good_on(1, "nl")),
+            |_| unreachable!("a custom exit error is the user's to fix"),
+            Some(|| -> Result<WarrenTunnelParameters, AssembleError> {
+                unreachable!("a custom exit error is the user's to fix")
+            }),
+        )
+        .expect_err("surfaced");
+
+        assert!(matches!(err, AssembleError::CustomExit(_)));
     }
 
     #[test]

@@ -236,6 +236,11 @@ struct InnerParametersGenerator {
     /// until the daemon boot wires the updater (the drain reactor then
     /// always falls back to the rebuild).
     warren_drain_migration_tx: Option<crate::warren_multi_hop_directory::DrainMigrationTx>,
+    /// Asks the exit-roster updater for an immediate fetch. `None` until the
+    /// daemon boot wires the updater.
+    warren_roster_refresh: Option<Arc<dyn Fn() + Send + Sync>>,
+    /// When a dial refusal last asked for a roster fetch.
+    warren_roster_refresh_at: Option<std::time::Instant>,
     /// Candidate ladder: ordered same-country alternates to
     /// try when the pre-swap gate rejects the primary migration
     /// candidate for a pinned-port conflict. Set by the directory
@@ -407,6 +412,11 @@ pub enum TrustNewExitKeyOutcome {
     ExitNotFound,
 }
 
+/// Floor between two roster fetches requested by dial refusals. Every client
+/// of a draining node is refused at its supervisor's backoff rate, and those
+/// fetches land on the API during the rollout itself.
+const REFUSAL_ROSTER_FETCH_INTERVAL: std::time::Duration = std::time::Duration::from_secs(30);
+
 impl ParametersGenerator {
     /// Builds the tunnel parameters generator.
     ///
@@ -454,6 +464,8 @@ impl ParametersGenerator {
             )),
             warren_migrate_handle: None,
             warren_drain_migration_tx: None,
+            warren_roster_refresh: None,
+            warren_roster_refresh_at: None,
             warren_migration_candidates: std::collections::VecDeque::new(),
             warren_api_url,
             warren_api_transport: None,
@@ -691,6 +703,18 @@ impl ParametersGenerator {
             .collect()
     }
 
+    /// Exits the signed roster currently withholds (drained by a rollout,
+    /// deactivated, weighted to zero), for the directory updater's selection.
+    pub async fn warren_roster_unavailable_exits(&self) -> Vec<[u8; 16]> {
+        self.0
+            .lock()
+            .await
+            .warren_relay_selector
+            .as_ref()
+            .map(DaemonWarrenRelaySelector::unavailable_exit_ids)
+            .unwrap_or_default()
+    }
+
     /// Snapshot of the client entry-RTT store for the directory
     /// updater's path-aware selection. Empty (neutral: today's exact
     /// weight ordering) until a multi-hop tunnel feeds it.
@@ -712,6 +736,12 @@ impl ParametersGenerator {
         tx: Option<crate::warren_multi_hop_directory::DrainMigrationTx>,
     ) {
         self.0.lock().await.warren_drain_migration_tx = tx;
+    }
+
+    /// Wires the exit-roster updater's immediate-fetch request. Called once
+    /// at daemon boot, after the updater is spawned.
+    pub async fn set_warren_roster_refresh(&self, refresh: Arc<dyn Fn() + Send + Sync>) {
+        self.0.lock().await.warren_roster_refresh = Some(refresh);
     }
 
     /// ADR 36 gap-free drain path, invoked by the tunnel's drain reactor
@@ -740,8 +770,27 @@ impl ParametersGenerator {
     /// refusal is not authenticated, so it never moves the exit, and a
     /// one-hop circuit stays on the supervisor's backoff. `true` = a retarget
     /// onto another entry was dispatched.
+    ///
+    /// The refusal also fetches the signed roster at once: it is refreshed
+    /// hourly while a rollout drains a node in minutes, and its withdrawal of
+    /// the node, unlike the refusal, may move the exit.
     pub async fn migrate_off_refused_entry(&self, relay_id: [u8; 16]) -> bool {
-        let tx = self.0.lock().await.warren_drain_migration_tx.clone();
+        let (tx, roster_refresh) = {
+            let mut inner = self.0.lock().await;
+            let due = inner
+                .warren_roster_refresh_at
+                .is_none_or(|at| at.elapsed() >= REFUSAL_ROSTER_FETCH_INTERVAL);
+            if due {
+                inner.warren_roster_refresh_at = Some(std::time::Instant::now());
+            }
+            (
+                inner.warren_drain_migration_tx.clone(),
+                inner.warren_roster_refresh.clone().filter(|_| due),
+            )
+        };
+        if let Some(refresh) = roster_refresh {
+            refresh();
+        }
         crate::warren_multi_hop_directory::request_drain_migration(
             tx.as_ref(),
             crate::warren_multi_hop_directory::DrainPassCause::EntryRefused(relay_id),
@@ -1030,11 +1079,14 @@ impl ParametersGenerator {
         // fallback below can rebuild parameters without re-running selection.
         let fallback_inputs = (signing_key.clone(), multi_hop.clone(), nat_pmp.clone());
         let last_good_slot = Arc::clone(&inner.warren_last_good_exit);
-        let drained_now = inner
+        // A proven exit may outrank the roster's silence, never its policy:
+        // in-band drains and the exits the signed roster withdrew both veto it.
+        let mut drained_now = inner
             .warren_drained_exits
             .iter()
             .map(|(id, _)| *id)
             .collect::<Vec<_>>();
+        drained_now.extend(selector.unavailable_exit_ids());
         // A custom exit never enters the failover pool: there is only the
         // one hand-entered node, so retrying it is correct, not a failover.
         let is_failover = !custom_exit.is_active() && retry_attempt > 0 && last_pubkey.is_some();
@@ -1072,42 +1124,61 @@ impl ParametersGenerator {
         // kill switch takes the whole host down and every recovery fetch runs
         // through the fence it needs to cross (2026-08-29).
         //
-        // Deliberately symmetric with `assemble_failover_for_attempt`, which
-        // already retries the same exit rather than stranding the user when no
-        // alternative exists.
+        // With no proof either, the selection widens past the location pin, but
+        // only when a multi-hop circuit carries the tunnel: the circuit is what
+        // is dialed, and the directory updater already decides from the signed
+        // roster whether it may leave the pin, and brings it back. Without a
+        // circuit, widening here would move where traffic leaves on no evidence
+        // at all.
         let mut params = match assemble_result {
             Ok(params) => params,
             Err(e) => {
-                // Only an empty candidate set is eligible for the fallback: a
-                // malformed custom exit is the user's own misconfiguration and
-                // must keep surfacing, not be papered over with an old exit.
-                let usable = matches!(
-                    &e,
-                    warren_tunnel_params::AssembleError::Selector(
-                        warren_discovery_core::SelectorError::NoRelayMatch
-                    )
-                )
-                .then(|| {
-                    last_good_slot.lock().ok().and_then(|slot| {
-                        slot.as_ref()
-                            .filter(|lg| lg.is_usable(warren_now_unix_secs(), &drained_now))
-                            .cloned()
-                    })
-                })
-                .flatten();
-                let Some(last_good) = usable else {
-                    return Err(e.into());
-                };
+                let usable = last_good_slot.lock().ok().and_then(|slot| {
+                    slot.as_ref()
+                        .filter(|lg| lg.is_usable(warren_now_unix_secs(), &drained_now))
+                        .cloned()
+                });
                 let (key, multi_hop, nat_pmp) = fallback_inputs;
-                log::warn!(
-                    "Warren: no exit matched the current roster, but this client proved {}/{} \
-                     alive {}s ago; redialing it rather than failing closed (a roster that lost \
-                     an exit must not wall a user who can reach it)",
-                    last_good.country_code,
-                    last_good.city,
-                    warren_now_unix_secs().saturating_sub(last_good.proven_at_unix),
-                );
-                warren_tunnel_params::assemble_from_last_good(&last_good, key, multi_hop, nat_pmp)
+                let widen_key = key.clone();
+                let widen_multi_hop = multi_hop.clone();
+                let widen_nat_pmp = nat_pmp.clone();
+                let circuit_country = multi_hop.as_ref().map(|mh| mh.exit_country.clone());
+                let (selector_ref, query_ref) = (&selector, &query);
+                let widen = circuit_country.map(|circuit_country| {
+                    move || {
+                        let widened = warren_tunnel_params::assemble_outside_pinned_location(
+                            selector_ref,
+                            widen_key,
+                            query_ref,
+                            retry_attempt,
+                            widen_multi_hop,
+                            widen_nat_pmp,
+                        )?;
+                        log::warn!(
+                            "Warren: no usable exit in the pinned location; the circuit dials \
+                             {circuit_country:?} until one returns rather than failing closed",
+                        );
+                        Ok(widened)
+                    }
+                });
+                warren_tunnel_params::recover_from_no_candidate(
+                    e,
+                    usable,
+                    |last_good| {
+                        log::warn!(
+                            "Warren: no exit matched the current roster, but this client proved \
+                             {}/{} alive {}s ago; redialing it rather than failing closed (a \
+                             roster that lost an exit must not wall a user who can reach it)",
+                            last_good.country_code,
+                            last_good.city,
+                            warren_now_unix_secs().saturating_sub(last_good.proven_at_unix),
+                        );
+                        warren_tunnel_params::assemble_from_last_good(
+                            last_good, key, multi_hop, nat_pmp,
+                        )
+                    },
+                    widen,
+                )?
             }
         };
         // v7 anonymous admission: when the daemon has an API

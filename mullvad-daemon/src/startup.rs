@@ -851,6 +851,12 @@ impl Daemon {
         // dedicated `WarrenRelayListUpdater` spawned just below.
         relay_list_updater.update().await;
 
+        // Tells the multi-hop directory updater the live roster changed, so a
+        // pinned exit it withdraws or restores moves the circuit at once.
+        let (warren_roster_swapped_tx, warren_roster_swapped_rx) =
+            tokio::sync::watch::channel(0u64);
+        let warren_roster_swapped_tx = Arc::new(warren_roster_swapped_tx);
+
         // Spawn the dynamic Warren exit-list updater. It
         // refreshes `GET {warren_api_url}/v2/exits` on startup +
         // periodically, verifies the signature against the pinned server
@@ -888,6 +894,7 @@ impl Daemon {
                     warren_stats_for_updater.set_relay_list(&list);
                     let pg = warren_pg.clone();
                     let notifier = warren_notifier.clone();
+                    let roster_swapped = Arc::clone(&warren_roster_swapped_tx);
                     // Hot-swap the shared view BEFORE notifying so a GUI
                     // pull that races the push observes the fresh list.
                     *warren_view_for_updater
@@ -898,6 +905,7 @@ impl Daemon {
                             crate::warren_relay_selector::DaemonWarrenRelaySelector::new(list),
                         )
                         .await;
+                        roster_swapped.send_modify(|n| *n = n.wrapping_add(1));
                         notifier.notify_relay_list(view);
                     });
                 },
@@ -1101,6 +1109,12 @@ impl Daemon {
             parameters_generator
                 .set_warren_drain_migration_tx(Some(warren_drain_migration_tx))
                 .await;
+            let roster_refresh = warren_roster_updater.clone();
+            parameters_generator
+                .set_warren_roster_refresh(Arc::new(move || {
+                    roster_refresh.clone().request_refresh();
+                }))
+                .await;
             // Publish the cold-start circuit BEFORE `run()` can dispatch the
             // boot connect. The updater's own first pass is asynchronous, so
             // it lost that race by under a millisecond on a real upgrade and
@@ -1151,6 +1165,7 @@ impl Daemon {
                 settings_dir: config.settings_dir.clone(),
                 online_edge_rx: Some(warren_online_edge_rx.clone()),
                 drain_migration_rx: Some(warren_drain_migration_rx),
+                roster_changed_rx: Some(warren_roster_swapped_rx),
             });
         }
 
