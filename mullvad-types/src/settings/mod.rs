@@ -476,6 +476,28 @@ impl WarrenNatPmpSettings {
         }
         Vec::new()
     }
+
+    /// An internal port two rules map with overlapping protocols, if any.
+    /// Such rules share one mapping at the exit: when only one has a stable
+    /// source port, each renewal flips that mapping's consent, and deleting
+    /// either rule removes the mapping the other uses.
+    #[must_use]
+    pub fn overlapping_port(&self) -> Option<u16> {
+        let udp = |p: WarrenNatPmpProto| p != WarrenNatPmpProto::Tcp;
+        let tcp = |p: WarrenNatPmpProto| p != WarrenNatPmpProto::Udp;
+        let rules = self.effective_rules();
+        rules.iter().enumerate().find_map(|(i, a)| {
+            rules[i + 1..]
+                .iter()
+                .any(|b| {
+                    a.internal_port != 0
+                        && a.internal_port == b.internal_port
+                        && ((udp(a.protocol) && udp(b.protocol))
+                            || (tcp(a.protocol) && tcp(b.protocol)))
+                })
+                .then_some(a.internal_port)
+        })
+    }
 }
 
 #[derive(Debug, Clone, Eq, PartialEq, Serialize, Deserialize)]
@@ -949,5 +971,40 @@ mod warren_nat_pmp_stable_source_tests {
         let json = serde_json::to_string(&rule).expect("serialise");
         let back: WarrenNatPmpRule = serde_json::from_str(&json).expect("parse");
         assert_eq!(back, rule);
+    }
+    // Two rules on one internal port whose protocols overlap share the UDP
+    // mapping at the exit: with one consenting and one not, each renewal
+    // flips the port's consent, and deleting one removes the other's.
+    #[test]
+    fn rules_whose_protocols_overlap_on_one_port_are_refused() {
+        let rule = |protocol, internal_port| WarrenNatPmpRule {
+            protocol,
+            suggested_external_port: 0,
+            internal_port,
+            stable_source: false,
+        };
+        let settings = |rules| WarrenNatPmpSettings {
+            rules,
+            ..WarrenNatPmpSettings::default()
+        };
+        use WarrenNatPmpProto::{Both, Tcp, Udp};
+        assert_eq!(
+            settings(vec![rule(Udp, 6881), rule(Both, 6881)]).overlapping_port(),
+            Some(6881)
+        );
+        assert_eq!(
+            settings(vec![rule(Udp, 6881), rule(Udp, 6881)]).overlapping_port(),
+            Some(6881)
+        );
+        assert_eq!(
+            settings(vec![rule(Udp, 6881), rule(Tcp, 6881), rule(Both, 6882)]).overlapping_port(),
+            None,
+            "UDP and TCP on one port are two mappings"
+        );
+        assert_eq!(
+            settings(vec![rule(Both, 0), rule(Both, 0)]).overlapping_port(),
+            None,
+            "a rule with no internal port yet names none"
+        );
     }
 }

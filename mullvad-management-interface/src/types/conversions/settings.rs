@@ -264,14 +264,20 @@ impl TryFrom<proto::NatPmpSettings> for mullvad_types::settings::WarrenNatPmpSet
             .into_iter()
             .map(mullvad_types::settings::WarrenNatPmpRule::try_from)
             .collect::<Result<Vec<_>, _>>()?;
-        Ok(mullvad_types::settings::WarrenNatPmpSettings {
+        let settings = mullvad_types::settings::WarrenNatPmpSettings {
             enabled: value.enabled,
             lifetime_secs: value.lifetime_secs,
             rules,
             protocol,
             suggested_external_port,
             internal_port,
-        })
+        };
+        if settings.overlapping_port().is_some() {
+            return Err(FromProtobufTypeError::invalid_argument(
+                "two NAT-PMP rules map one internal port with overlapping protocols",
+            ));
+        }
+        Ok(settings)
     }
 }
 
@@ -866,5 +872,32 @@ mod lan_networks_conversion_tests {
         let error = custom_lan_networks(lan_networks(&["0.0.0.0/0"], true))
             .expect_err("a default route is not a local network");
         assert!(matches!(error, FromProtobufTypeError::InvalidArgument(_)));
+    }
+}
+
+#[cfg(test)]
+mod nat_pmp_settings_tests {
+    use super::*;
+
+    #[test]
+    fn rules_whose_protocols_overlap_on_one_port_are_refused() {
+        let rule = |protocol: proto::nat_pmp_settings::Proto, stable_source| {
+            proto::nat_pmp_settings::Rule {
+                protocol: protocol as i32,
+                suggested_external_port: 0,
+                internal_port: 6881,
+                stable_source,
+            }
+        };
+        let settings = proto::NatPmpSettings {
+            enabled: true,
+            lifetime_secs: 3600,
+            rules: vec![
+                rule(proto::nat_pmp_settings::Proto::Udp, true),
+                rule(proto::nat_pmp_settings::Proto::Both, false),
+            ],
+            ..Default::default()
+        };
+        assert!(mullvad_types::settings::WarrenNatPmpSettings::try_from(settings).is_err());
     }
 }
