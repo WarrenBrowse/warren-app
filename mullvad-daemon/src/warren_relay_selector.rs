@@ -18,7 +18,7 @@ use std::sync::Arc;
 
 use warren_discovery_core::warren_types::{ExitId, WarrenExitAddr, WarrenPubkey};
 use warren_discovery_core::{
-    SelectorError, SignedError, WarrenRelay, WarrenRelayList, WarrenRelayQuery,
+    SelectorError, SignedError, VerifiedRelayList, WarrenRelay, WarrenRelayList, WarrenRelayQuery,
     WarrenRelaySelector, verify_signed_relay_list,
 };
 
@@ -101,6 +101,9 @@ pub struct DaemonWarrenRelaySelector {
     /// broadcast it to the Electron GUI via `notify_relay_list`. See
     /// `warren_relay_list_view::to_mullvad_relay_list`.
     list: Arc<WarrenRelayList>,
+    /// Whether the list's withdrawals still speak for the fleet. `false` for
+    /// a boot cache past its signed expiry (see [`Self::from_bootstrap`]).
+    withdrawals_current: bool,
 }
 
 /// Name of the file containing the locally bootstrapped
@@ -117,6 +120,24 @@ impl DaemonWarrenRelaySelector {
         Self {
             inner: Arc::new(WarrenRelaySelector::new(relays)),
             list,
+            withdrawals_current: true,
+        }
+    }
+
+    /// Builds the boot selector from the list cached on disk (or baked into
+    /// the build), which the boot uses whatever its age.
+    ///
+    /// A cache written during a rollout lists the drained exits as inactive,
+    /// with nothing saying when that stops being true. Past its signed expiry
+    /// it no longer withdraws anything, so a pinned client is not moved off
+    /// its location on an outdated word: it dials its pin, and a drained exit
+    /// still there refuses it, which fetches the current roster.
+    #[must_use]
+    pub fn from_bootstrap(verified: VerifiedRelayList, now_unix: u64) -> Self {
+        let withdrawals_current = !verified.is_expired(now_unix);
+        Self {
+            withdrawals_current,
+            ..Self::new(verified.relays)
         }
     }
 
@@ -170,6 +191,9 @@ impl DaemonWarrenRelaySelector {
     /// authenticated reason to move a circuit off an exit.
     #[must_use]
     pub fn unavailable_exit_ids(&self) -> Vec<[u8; 16]> {
+        if !self.withdrawals_current {
+            return Vec::new();
+        }
         self.list
             .relays()
             .iter()
@@ -371,6 +395,42 @@ mod tests {
                 .relay_by_exit_id(&ExitId::from_bytes([99; 16]))
                 .is_none()
         );
+    }
+
+    fn bootstrap_with_inactive_nl(expires_at: u64) -> VerifiedRelayList {
+        let inactive = WarrenRelay::from_public(
+            endpoint_id(2),
+            ExitId::from_bytes([2; 16]),
+            Location::new("nl", "_"),
+            100,
+            false,
+            Vec::new(),
+            true,
+            false,
+        );
+        VerifiedRelayList {
+            relays: WarrenRelayList::new(vec![inactive]),
+            generation: 7,
+            signed_at: 1_000,
+            expires_at,
+            server_pubkey_hex: String::new(),
+        }
+    }
+
+    #[test]
+    fn a_boot_cache_past_its_signed_expiry_withdraws_no_exit() {
+        let selector =
+            DaemonWarrenRelaySelector::from_bootstrap(bootstrap_with_inactive_nl(2_000), 2_000);
+
+        assert!(selector.unavailable_exit_ids().is_empty());
+    }
+
+    #[test]
+    fn a_boot_cache_within_its_signed_expiry_still_withdraws() {
+        let selector =
+            DaemonWarrenRelaySelector::from_bootstrap(bootstrap_with_inactive_nl(2_000), 1_999);
+
+        assert_eq!(selector.unavailable_exit_ids(), vec![[2; 16]]);
     }
 
     #[test]

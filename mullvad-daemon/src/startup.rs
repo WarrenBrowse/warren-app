@@ -404,8 +404,9 @@ impl Daemon {
                 .collect::<Vec<_>>(),
         );
         let (warren_relay_selector, warren_signing_key) = {
-            let selector = crate::warren_relay_selector::DaemonWarrenRelaySelector::new(
-                warren_bootstrap.relays,
+            let selector = crate::warren_relay_selector::DaemonWarrenRelaySelector::from_bootstrap(
+                warren_bootstrap,
+                crate::warren_artifact_refresh::now_unix(),
             );
             // Share the SAME swappable key handle with the tunnel (read
             // live at connect) instead of a frozen disk re-read, so a
