@@ -164,7 +164,7 @@ pub enum PortForward {
         /// Stable source port, for direct peer-to-peer, on the rule added
         /// via `--internal-port`. Off unless given; an existing rule keeps
         /// its setting.
-        #[arg(long, value_enum)]
+        #[arg(long, value_enum, requires = "internal_port")]
         stable_source: Option<Toggle>,
     },
 
@@ -568,8 +568,14 @@ fn settings_rule_line(r: &Rule) -> String {
     } else {
         r.suggested_external_port.to_string()
     };
+    // Appended last: the container's stale-rule cleanup reads the head.
+    let stable = if r.stable_source {
+        ", stable source port"
+    } else {
+        ""
+    };
     format!(
-        "  {}/{} internal {} -> external {external}",
+        "  {}/{} internal {} -> external {external}{stable}",
         r.internal_port,
         proto_label(r.protocol),
         r.internal_port
@@ -1178,6 +1184,40 @@ mod tests {
         assert_eq!(
             settings_rule_line(&make_rule(Protocol::Both, 6881, 0)),
             "  6881/TCP+UDP internal 6881 -> external auto"
+        );
+    }
+
+    // A flag that names a rule needs the rule: given alone it would be
+    // dropped without a word.
+    #[test]
+    fn enable_refuses_a_stable_source_port_without_a_rule() {
+        #[derive(clap::Parser)]
+        struct Cli {
+            #[command(subcommand)]
+            command: PortForward,
+        }
+        use clap::Parser as _;
+        assert!(Cli::try_parse_from(["warren", "enable", "--stable-source", "on"]).is_err());
+        assert!(
+            Cli::try_parse_from([
+                "warren",
+                "enable",
+                "--internal-port",
+                "6881",
+                "--stable-source",
+                "on",
+            ])
+            .is_ok()
+        );
+    }
+
+    #[test]
+    fn settings_rule_line_names_a_stable_source_port() {
+        let mut rule = make_rule(Protocol::Udp, 6881, 0);
+        rule.stable_source = true;
+        assert_eq!(
+            settings_rule_line(&rule),
+            "  6881/UDP internal 6881 -> external auto, stable source port"
         );
     }
 
