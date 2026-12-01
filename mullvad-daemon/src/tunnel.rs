@@ -151,7 +151,7 @@ struct InnerParametersGenerator {
     /// pin is unaffected (the override only touches auto rules); the
     /// conflict-resolution "reset to auto" action clears the matching
     /// entry so the user gets a fresh port instead of the dead one.
-    warren_nat_pmp_sticky: Arc<std::sync::Mutex<std::collections::HashMap<NatPmpRuleId, u16>>>,
+    warren_nat_pmp_sticky: Arc<std::sync::Mutex<StickyPorts>>,
     /// Monotonic generation stamped on remap pushes
     /// ([`ParametersGenerator::remap_warren_nat_pmp_now`]) so each one
     /// differs from the previously applied per-rule config and beats the
@@ -454,9 +454,7 @@ impl ParametersGenerator {
             warren_multi_hop,
             warren_status_cache,
             warren_nat_pmp: None,
-            warren_nat_pmp_sticky: Arc::new(
-                std::sync::Mutex::new(std::collections::HashMap::new()),
-            ),
+            warren_nat_pmp_sticky: Arc::new(std::sync::Mutex::new(StickyPorts::default())),
             warren_nat_pmp_remap_epoch: 0,
             warren_enable_daita: false,
             warren_n_connections: None,
@@ -638,6 +636,9 @@ impl ParametersGenerator {
     pub async fn set_warren_nat_pmp(&self, cfg: Option<NatPmpConfig>) {
         let mut inner = self.0.lock().await;
         inner.warren_nat_pmp = cfg.clone();
+        if let Ok(mut sticky) = inner.warren_nat_pmp_sticky.lock() {
+            sticky.follow_config(cfg.as_ref());
+        }
         // `send` returns Err iff no receivers exist; that's fine -
         // it just means no tunnel is currently up. The next
         // tunnel start will pick up the value via
@@ -657,7 +658,7 @@ impl ParametersGenerator {
         let sticky = inner
             .warren_nat_pmp_sticky
             .lock()
-            .map(|m| m.clone())
+            .map(|m| m.ports.clone())
             .unwrap_or_default();
         let Some(cfg) = build_remap_config(
             inner.warren_nat_pmp.as_ref(),
@@ -1074,7 +1075,8 @@ impl ParametersGenerator {
                 &inner
                     .warren_nat_pmp_sticky
                     .lock()
-                    .expect("warren nat-pmp sticky mutex poisoned"),
+                    .expect("warren nat-pmp sticky mutex poisoned")
+                    .ports,
             )
         });
         let enable_daita = inner.warren_enable_daita;
@@ -2124,16 +2126,47 @@ fn nat_pmp_event_line(id: NatPmpRuleId, event: &NatPmpEvent) -> Option<String> {
 /// and a poisoned lock is skipped (the follow is a best-effort hint, not a
 /// correctness requirement).
 fn record_granted_external_port(
-    sticky: &std::sync::Mutex<std::collections::HashMap<NatPmpRuleId, u16>>,
+    sticky: &std::sync::Mutex<StickyPorts>,
     id: NatPmpRuleId,
     event: &NatPmpEvent,
 ) {
     if let NatPmpEvent::Mapped { external_port, .. } | NatPmpEvent::Renewed { external_port, .. } =
         event
         && *external_port != 0
-        && let Ok(mut map) = sticky.lock()
+        && let Ok(mut sticky) = sticky.lock()
+        && !sticky.consenting.contains(&id)
     {
-        map.insert(id, *external_port);
+        sticky.ports.insert(id, *external_port);
+    }
+}
+
+/// The last public port granted per rule, which the next exit is asked for,
+/// and the rules with a stable source port, which carry none: the same
+/// public port on two exits would link them.
+#[derive(Debug, Default)]
+pub(crate) struct StickyPorts {
+    pub(crate) ports: std::collections::HashMap<NatPmpRuleId, u16>,
+    consenting: std::collections::HashSet<NatPmpRuleId>,
+}
+
+impl StickyPorts {
+    /// Follows the user's rules: a rule whose stable source port was turned
+    /// on or off loses its port, so a port granted on one side of the change
+    /// never follows to another exit on the other side.
+    pub(crate) fn follow_config(&mut self, cfg: Option<&NatPmpConfig>) {
+        let consenting: std::collections::HashSet<NatPmpRuleId> = cfg
+            .map(|c| {
+                c.effective_rules()
+                    .iter()
+                    .filter(|r| r.consents())
+                    .map(|r| r.id())
+                    .collect()
+            })
+            .unwrap_or_default();
+        for changed in consenting.symmetric_difference(&self.consenting) {
+            self.ports.remove(changed);
+        }
+        self.consenting = consenting;
     }
 }
 
@@ -2313,12 +2346,11 @@ mod warren_nat_pmp_remap_tests {
 
 #[cfg(test)]
 mod warren_nat_pmp_sticky_tests {
-    use std::collections::HashMap;
     use std::sync::Mutex;
 
     use talpid_warren_tunnel::{NatPmpEvent, NatPmpFailureReason, NatPmpProto, NatPmpRuleId};
 
-    use super::record_granted_external_port;
+    use super::{StickyPorts, record_granted_external_port};
 
     fn udp_rule() -> NatPmpRuleId {
         NatPmpRuleId {
@@ -2336,17 +2368,67 @@ mod warren_nat_pmp_sticky_tests {
         }
     }
 
+    fn config(stable_source: bool) -> talpid_warren_tunnel::NatPmpConfig {
+        talpid_warren_tunnel::NatPmpConfig {
+            enabled: true,
+            lifetime_secs: 3600,
+            rules: vec![talpid_warren_tunnel::NatPmpRule {
+                protocol: NatPmpProto::Udp,
+                suggested_external_port: 0,
+                internal_port: 51820,
+                sticky_suggestion: false,
+                stable_source,
+            }],
+            protocol: NatPmpProto::Udp,
+            suggested_external_port: 0,
+            internal_port: 0,
+            sticky_suggestion: false,
+            remap_epoch: 0,
+        }
+    }
+
+    // A port granted while the rule was plain does not follow it once it has
+    // a stable source port, nor a port granted with one once it is plain
+    // again: both would show one public port on two exits.
+    #[test]
+    fn a_rule_that_changes_its_stable_source_port_carries_no_port() {
+        let sticky = Mutex::new(StickyPorts::default());
+        let id = udp_rule();
+        sticky.lock().unwrap().follow_config(Some(&config(false)));
+        record_granted_external_port(&sticky, id, &mapped(49_200));
+        assert_eq!(sticky.lock().unwrap().ports.get(&id), Some(&49_200));
+
+        sticky.lock().unwrap().follow_config(Some(&config(true)));
+        assert!(
+            sticky.lock().unwrap().ports.is_empty(),
+            "turned on: forgotten"
+        );
+        record_granted_external_port(&sticky, id, &mapped(49_300));
+        assert!(
+            sticky.lock().unwrap().ports.is_empty(),
+            "a consenting rule's grant is never recorded"
+        );
+
+        sticky.lock().unwrap().follow_config(Some(&config(false)));
+        assert!(
+            sticky.lock().unwrap().ports.is_empty(),
+            "turned off: nothing to carry"
+        );
+        record_granted_external_port(&sticky, id, &mapped(49_400));
+        assert_eq!(sticky.lock().unwrap().ports.get(&id), Some(&49_400));
+    }
+
     #[test]
     fn mapped_event_records_the_granted_port() {
-        let sticky = Mutex::new(HashMap::new());
+        let sticky = Mutex::new(StickyPorts::default());
         let id = udp_rule();
         record_granted_external_port(&sticky, id, &mapped(49200));
-        assert_eq!(sticky.lock().unwrap().get(&id), Some(&49200));
+        assert_eq!(sticky.lock().unwrap().ports.get(&id), Some(&49200));
     }
 
     #[test]
     fn renewed_event_updates_the_recorded_port() {
-        let sticky = Mutex::new(HashMap::new());
+        let sticky = Mutex::new(StickyPorts::default());
         let id = udp_rule();
         record_granted_external_port(&sticky, id, &mapped(49200));
         record_granted_external_port(
@@ -2359,12 +2441,12 @@ mod warren_nat_pmp_sticky_tests {
                 window_reset_secs: 0,
             },
         );
-        assert_eq!(sticky.lock().unwrap().get(&id), Some(&49300));
+        assert_eq!(sticky.lock().unwrap().ports.get(&id), Some(&49300));
     }
 
     #[test]
     fn failed_event_does_not_record_anything() {
-        let sticky = Mutex::new(HashMap::new());
+        let sticky = Mutex::new(StickyPorts::default());
         let id = udp_rule();
         record_granted_external_port(
             &sticky,
@@ -2374,14 +2456,14 @@ mod warren_nat_pmp_sticky_tests {
                 reason: NatPmpFailureReason::SuggestedPortInUse,
             },
         );
-        assert!(sticky.lock().unwrap().is_empty());
+        assert!(sticky.lock().unwrap().ports.is_empty());
     }
 
     #[test]
     fn a_zero_granted_port_is_not_recorded() {
-        let sticky = Mutex::new(HashMap::new());
+        let sticky = Mutex::new(StickyPorts::default());
         record_granted_external_port(&sticky, udp_rule(), &mapped(0));
-        assert!(sticky.lock().unwrap().is_empty());
+        assert!(sticky.lock().unwrap().ports.is_empty());
     }
 }
 
