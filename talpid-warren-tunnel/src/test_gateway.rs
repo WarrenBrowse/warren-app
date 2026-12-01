@@ -22,6 +22,10 @@ pub(crate) struct ConsentGateway {
     pub(crate) lose_deletes: Arc<Mutex<u32>>,
     /// `(internal port, lifetime)` of every Map, in order.
     pub(crate) maps: Arc<Mutex<Vec<(u16, u32)>>>,
+    /// Refuses, as not authorized, every Map that carries no credential.
+    pub(crate) refuse_bare: bool,
+    /// The credential of every Map, deletes included, in order.
+    pub(crate) credentials: Arc<Mutex<Vec<Option<Vec<u8>>>>>,
 }
 
 struct ConsentFlow {
@@ -32,6 +36,8 @@ struct ConsentFlow {
     silent_on_deletes: bool,
     lose_deletes: Arc<Mutex<u32>>,
     maps: Arc<Mutex<Vec<(u16, u32)>>>,
+    refuse_bare: bool,
+    credentials: Arc<Mutex<Vec<Option<Vec<u8>>>>>,
 }
 
 impl GatewayTransport for ConsentGateway {
@@ -54,6 +60,8 @@ impl GatewayTransport for ConsentGateway {
             silent_on_deletes: self.silent_on_deletes,
             lose_deletes: Arc::clone(&self.lose_deletes),
             maps: Arc::clone(&self.maps),
+            refuse_bare: self.refuse_bare,
+            credentials: Arc::clone(&self.credentials),
         });
         Box::pin(async move { Ok(flow) })
     }
@@ -83,6 +91,13 @@ impl warrenguard_natpmp_client::GatewayFlow for ConsentFlow {
                 .lock()
                 .expect("test lock poisoned")
                 .push((internal_port, lifetime_secs));
+            let credential =
+                warrenguard_natpmp_protocol::credential_trailer(datagram).map(<[u8]>::to_vec);
+            let refused = lifetime_secs != 0 && self.refuse_bare && credential.is_none();
+            self.credentials
+                .lock()
+                .expect("test lock poisoned")
+                .push(credential);
             if lifetime_secs == 0 && self.silent_on_deletes {
                 return Box::pin(async { Ok(()) });
             }
@@ -96,11 +111,15 @@ impl warrenguard_natpmp_client::GatewayFlow for ConsentFlow {
             self.answer = Some(serialize_response(
                 &warrenguard_natpmp_protocol::Response::Map {
                     proto,
-                    result_code: ResultCode::Success,
+                    result_code: if refused {
+                        ResultCode::NotAuthorized
+                    } else {
+                        ResultCode::Success
+                    },
                     epoch_secs: 0,
                     internal_port,
-                    external_port: self.external_port,
-                    lifetime_secs,
+                    external_port: if refused { 0 } else { self.external_port },
+                    lifetime_secs: if refused { 0 } else { lifetime_secs },
                     rate_limit: None,
                 },
             ));

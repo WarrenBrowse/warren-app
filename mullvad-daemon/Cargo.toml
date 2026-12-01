@@ -181,6 +181,8 @@ hex = "0.4"
 # n_connections + features) on the daemon side. The tunnel binding is
 # invoked downstream via `TunnelMonitor::start_warren_tunnel`.
 talpid-warren-tunnel = { path = "../talpid-warren-tunnel" }
+# The direct peer-to-peer list's paths are judged as the decision reads them.
+talpid-app-routing = { path = "../talpid-app-routing" }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true, features = ["std"] }
 talpid-core = { path = "../talpid-core" }
@@ -235,8 +237,8 @@ sha2 = { workspace = true }
 tempfile = "3"
 # The per-app exit harness (`warren_app_routes::real_exit`) runs the router
 # and a main session of its own over a userspace packet channel, against real
-# beta exits, without a TUN device.
-talpid-app-routing = { path = "../talpid-app-routing" }
+# beta exits, without a TUN device; it uses talpid-app-routing, a dependency
+# above.
 # The signed pretend fleet and the plan parity cases
 # (`fixtures/app-routes-plan/`) the planner's tests replay.
 warren-app-routes = { path = "../warren-app-routes", features = ["test-helpers"] }

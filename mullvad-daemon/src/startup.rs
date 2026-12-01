@@ -561,7 +561,13 @@ impl Daemon {
         {
             let initial_nat_pmp = nat_pmp_settings_to_runtime_cfg(&settings.warren_nat_pmp);
             let pg_for_nat_pmp_boot = parameters_generator.clone();
+            // Direct peer-to-peer serves the wallet owner's applications
+            // alone, read live so an owner recorded later counts at once.
+            let wallet_access = management_interface.wallet_access();
             tokio::spawn(async move {
+                pg_for_nat_pmp_boot
+                    .set_direct_p2p_owner(std::sync::Arc::new(move || wallet_access.owner_uid()))
+                    .await;
                 pg_for_nat_pmp_boot
                     .set_warren_nat_pmp(initial_nat_pmp)
                     .await;

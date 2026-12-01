@@ -152,6 +152,9 @@ struct InnerParametersGenerator {
     /// conflict-resolution "reset to auto" action clears the matching
     /// entry so the user gets a fresh port instead of the dead one.
     warren_nat_pmp_sticky: Arc<std::sync::Mutex<StickyPorts>>,
+    /// The wallet owner's uid, read by the direct peer-to-peer decision each
+    /// time it reads the host.
+    warren_direct_p2p_owner: Option<talpid_warren_tunnel::direct_p2p::OwnerUid>,
     /// Monotonic generation stamped on remap pushes
     /// ([`ParametersGenerator::remap_warren_nat_pmp_now`]) so each one
     /// differs from the previously applied per-rule config and beats the
@@ -455,6 +458,7 @@ impl ParametersGenerator {
             warren_status_cache,
             warren_nat_pmp: None,
             warren_nat_pmp_sticky: Arc::new(std::sync::Mutex::new(StickyPorts::default())),
+            warren_direct_p2p_owner: None,
             warren_nat_pmp_remap_epoch: 0,
             warren_enable_daita: false,
             warren_n_connections: None,
@@ -633,6 +637,11 @@ impl ParametersGenerator {
     ///
     /// Wired from `management_interface.rs::on_set_nat_pmp_settings`
     /// after persisting the setting to `settings.json`.
+    /// Where every next tunnel reads the wallet owner's uid from.
+    pub async fn set_direct_p2p_owner(&self, owner: talpid_warren_tunnel::direct_p2p::OwnerUid) {
+        self.0.lock().await.warren_direct_p2p_owner = Some(owner);
+    }
+
     pub async fn set_warren_nat_pmp(&self, cfg: Option<NatPmpConfig>) {
         let mut inner = self.0.lock().await;
         inner.warren_nat_pmp = cfg.clone();
@@ -1671,6 +1680,7 @@ impl ParametersGenerator {
                 on_nat_pmp_rule_event(&cache_for_nat_pmp, &sticky, id, event);
             });
             params.nat_pmp_observer = Some(observer);
+            params.direct_p2p_owner = inner.warren_direct_p2p_owner.clone();
         }
         // Surface the in-flight `requesting` state up-front so the
         // UI shows the right pending feedback the moment the user

@@ -521,6 +521,32 @@ fn withhold_forwarded_ports(status: &mut types::NatPmpStatus, may_see_identity: 
     }
 }
 
+/// Why paths added to the direct peer-to-peer list cannot be: no recorded
+/// owner, or a path, the file it names, or a directory above either, that
+/// another account than root and the owner may change, which would let that
+/// account swap the listed program between two scans.
+fn direct_p2p_paths_problem(
+    added: &[&String],
+    owner: Option<u32>,
+    host: &mut impl talpid_app_routing::udp_sockets::HostUdp,
+) -> Option<String> {
+    if added.is_empty() {
+        return None;
+    }
+    let Some(owner) = owner else {
+        return Some(
+            "direct peer-to-peer serves the wallet's owner, and this wallet has none yet"
+                .to_owned(),
+        );
+    };
+    added
+        .iter()
+        .any(|app| !host.only_root_or_owner_may_change(std::path::Path::new(app.as_str()), owner))
+        .then(|| {
+            "an account other than root and yours may change a listed application or a folder above it".to_owned()
+        })
+}
+
 /// The ports of the forwarding rules, like those the exit granted: another
 /// account sees whether forwarding is on and how many rules there are, not
 /// which ports the owner forwards.
@@ -1414,6 +1440,26 @@ impl ManagementService for ManagementServiceImpl {
         );
         let new_value = mullvad_types::settings::WarrenNatPmpSettings::try_from(proto_value)
             .map_err(|e| Status::invalid_argument(e.to_string()))?;
+        if talpid_warren_tunnel::direct_p2p::SUPPORTED && !new_value.direct_p2p_apps.is_empty() {
+            // Only a path this write adds is judged: one listed earlier
+            // whose permissions changed since lists nothing at the next scan,
+            // and must not block every later write of the settings.
+            let (tx, rx) = oneshot::channel();
+            self.send_command_to_daemon(&call, DaemonCommand::GetSettings(tx))?;
+            let current = self.wait_for_result(rx).await?;
+            let added: Vec<&String> = new_value
+                .direct_p2p_apps
+                .iter()
+                .filter(|app| !current.warren_nat_pmp.direct_p2p_apps.contains(app))
+                .collect();
+            if let Some(problem) = direct_p2p_paths_problem(
+                &added,
+                self.wallet_access.owner_uid(),
+                &mut talpid_app_routing::udp_sockets::SystemUdp,
+            ) {
+                return Err(Status::invalid_argument(problem));
+            }
+        }
         let (tx, rx) = oneshot::channel();
         self.send_command_to_daemon(&call, DaemonCommand::SetNatPmpSettings(tx, new_value))?;
         self.wait_for_result(rx).await??;
@@ -2876,9 +2922,16 @@ pub struct ManagementInterfaceServer {
     /// A reference to the associated [`ManagementInterfaceEventBroadcaster`]. This may be used to
     /// broadcast certain events to all subscribers of the management interface.
     broadcast: ManagementInterfaceEventBroadcaster,
+    /// Who owns the wallet, as every call is admitted against.
+    wallet_access: Arc<crate::wallet_access::WalletAccessControl>,
 }
 
 impl ManagementInterfaceServer {
+    /// The wallet's ownership, shared with the calls' admission.
+    pub fn wallet_access(&self) -> Arc<crate::wallet_access::WalletAccessControl> {
+        Arc::clone(&self.wallet_access)
+    }
+
     #[expect(clippy::too_many_arguments)]
     pub fn start(
         daemon_tx: DaemonCommandSender,
@@ -2938,13 +2991,14 @@ impl ManagementInterfaceServer {
         let broadcast = ManagementInterfaceEventBroadcaster {
             subscriptions,
             owner_backlog,
-            wallet_access,
+            wallet_access: Arc::clone(&wallet_access),
         };
 
         Ok(ManagementInterfaceServer {
             rpc_server_join_handle,
             server_abort_tx,
             broadcast,
+            wallet_access,
         })
     }
 
@@ -4044,6 +4098,55 @@ mod tests {
             direct_p2p_apps: vec!["/usr/bin/sendme".to_owned()],
             ..Default::default()
         }
+    }
+
+    /// Answers the path question from a fixed list of loose paths.
+    struct Paths(Vec<&'static str>);
+
+    impl talpid_app_routing::udp_sockets::HostUdp for Paths {
+        fn sockets(&mut self) -> std::io::Result<Vec<talpid_app_routing::udp_sockets::UdpBinding>> {
+            Ok(Vec::new())
+        }
+        fn file_id(
+            &mut self,
+            _: &std::path::Path,
+        ) -> Option<talpid_app_routing::udp_sockets::FileId> {
+            None
+        }
+        fn only_root_or_owner_may_change(&mut self, path: &std::path::Path, _: u32) -> bool {
+            !self
+                .0
+                .iter()
+                .any(|loose| std::path::Path::new(loose) == path)
+        }
+        fn processes_of(
+            &mut self,
+            _: u32,
+            _: &std::collections::HashSet<u64>,
+        ) -> std::io::Result<Vec<talpid_app_routing::udp_sockets::ProcessFacts>> {
+            Ok(Vec::new())
+        }
+        fn cgroup_subtree(&mut self, _: &std::path::Path) -> std::collections::HashSet<u64> {
+            std::collections::HashSet::new()
+        }
+    }
+
+    #[test]
+    fn an_added_path_others_may_change_is_refused_and_an_unowned_wallet_lists_none() {
+        let safe = "/usr/bin/sendme".to_owned();
+        let loose = "/home/shared/sendme".to_owned();
+        let mut host = Paths(vec!["/home/shared/sendme"]);
+        assert_eq!(
+            super::direct_p2p_paths_problem(&[&safe], Some(1000), &mut host),
+            None
+        );
+        assert!(super::direct_p2p_paths_problem(&[&loose], Some(1000), &mut host).is_some());
+        assert!(super::direct_p2p_paths_problem(&[&safe], None, &mut host).is_some());
+        assert_eq!(
+            super::direct_p2p_paths_problem(&[], None, &mut host),
+            None,
+            "a write that adds nothing is never refused for the list"
+        );
     }
 
     #[test]

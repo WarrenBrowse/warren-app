@@ -544,6 +544,14 @@ impl WalletAccessControl {
         self.owner.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// The Unix uid of the recorded owner, `None` while there is none.
+    pub fn owner_uid(&self) -> Option<u32> {
+        match &*self.lock_owner() {
+            OwnerState::Recorded(Principal::Uid(uid)) => Some(*uid),
+            _ => None,
+        }
+    }
+
     fn wallet_present(&self) -> bool {
         // An install in progress counts as installed: its mnemonic may already
         // be on disk before the daemon reports it.
@@ -938,6 +946,25 @@ mod tests {
     fn control(scratch: &Scratch, present: bool, console: Option<u32>) -> WalletAccessControl {
         let (_, installed) = wallet(present);
         WalletAccessControl::new(scratch.store(), installed, false, FixedConsole(console))
+    }
+
+    // The direct peer-to-peer decision allows only the owner's applications,
+    // and none while there is no owner.
+    #[test]
+    fn the_owner_uid_is_the_recorded_unix_owner_only() {
+        let scratch = Scratch::new("uid");
+        assert_eq!(
+            control(&scratch, true, None).owner_uid(),
+            None,
+            "no owner yet"
+        );
+        scratch.store().save(&Principal::Uid(OWNER)).unwrap();
+        assert_eq!(control(&scratch, true, None).owner_uid(), Some(OWNER));
+        scratch
+            .store()
+            .save(&Principal::Sid("S-1-5-21-1-2-3-1001".to_owned()))
+            .unwrap();
+        assert_eq!(control(&scratch, true, None).owner_uid(), None, "not a uid");
     }
 
     #[test]

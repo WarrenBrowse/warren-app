@@ -2,38 +2,63 @@
 //! application on the user's list holds get a consenting mapping, within the
 //! slots the user's own port-forward rules leave free.
 //!
-//! A port gets one when, in one reading of the host's tables:
+//! A port gets one when, in one reading of the host's tables taken at most
+//! [`FRESH`] earlier:
 //!
-//! - every socket bound on the port is held by one and the same process, and
-//!   at least one of them is reachable from the tunnel's IPv4 address (bound
-//!   to `0.0.0.0`, the tunnel address, `::`, or the tunnel address mapped
-//!   into IPv6). An application listening on `0.0.0.0` and `::` together is
-//!   one holder; a socket bound to another IPv6 address alone is not
-//!   reachable, and a port shared with another process is refused;
+//! - the wallet has a recorded owner, and every socket bound on the port
+//!   belongs to the owner's uid. A socket's uid is fixed when it is created,
+//!   so an application that binds as root and then drops to the owner's uid
+//!   is refused;
+//! - among every process of the owner's uid, exactly one holds those
+//!   sockets, whatever file it runs: a helper forked with the socket, or a
+//!   parent that keeps it while a listed child is stopped, is a second
+//!   holder and the port is refused. Another account's processes cannot hold
+//!   a socket of the owner's uid unless the owner handed it over;
 //! - that process runs the very file the list names: the device and inode of
 //!   its executable, read through `/proc/<pid>/exe`, equal those of the
-//!   listed path resolved in the daemon's own mount namespace, so a process
-//!   that mounts another binary over the listed path does not match;
-//! - it shares the daemon's mount and network namespaces, and every socket
-//!   on the port belongs to its effective uid;
-//! - per-app routing does not send it to another exit, and split tunnelling
-//!   does not keep it out of the tunnel.
+//!   listed path resolved in the daemon's mount namespace, so a process that
+//!   mounts another binary over the listed path does not match. A listed path
+//!   that anyone but root and the owner may change, along the way or at its
+//!   target, lists nothing;
+//! - it shares the host's mount namespace and the daemon's network
+//!   namespace, and its effective uid is the owner's;
+//! - at least one of the sockets is reachable from the tunnel's IPv4 address
+//!   (bound to `0.0.0.0`, the tunnel address, `::`, or the tunnel address
+//!   mapped into IPv6). An application listening on `0.0.0.0` and `::`
+//!   together is one holder; a socket bound to another IPv6 address alone is
+//!   not reachable;
+//! - per-app routing does not send the process to another exit, and split
+//!   tunnelling, as the firewall reads it, leaves every one of its sockets in
+//!   the tunnel: the cgroup each socket was created in is not under the
+//!   exclusion cgroup and, when only included programs are tunnelled, is
+//!   under the inclusion cgroup at the first level; the socket's net_cls
+//!   class is not the exclusion's. A socket whose cgroup the kernel does not
+//!   report (before Linux 5.7) is refused.
 //!
 //! A lease is tied to the process by pid and start time and to its sockets
 //! by inode: it ends when any of them changes.
 //!
+//! Rules and applications draw from one batch of [`SLOT_BUDGET`] places,
+//! the lowest free one first. A rule keeps its place, and with it the
+//! entitlement the exit already spent for it, across renewals, and across a
+//! reconnect when the rule exists at tunnel start: the applications hear of
+//! the list only once every rule holds its place, so they never take one
+//! first. A rule added while the applications hold places draws the lowest
+//! place they leave; past the budget, it is refused until an application's
+//! lease ends, and its next try takes the freed place, which spends one more
+//! entitlement. An application's place is never kept: its lease ends with
+//! the tunnel.
+//!
 //! What the identity does not cover: an interpreter or a virtual machine
 //! (Python, the JVM) is the file that runs, so listing it lists every script
-//! it runs; a binary replaced by an upgrade is another file until the list
-//! is read again (the next scan); Flatpak, snap and AppImage programs run
-//! from paths of their own, which are the ones to list. A process holding
-//! the socket that is not running a listed file is not seen: it can only
-//! hold it because the listed application handed it on.
+//! it runs; a binary replaced by an upgrade is another file until the next
+//! scan; Flatpak, snap and AppImage programs run from paths of their own,
+//! which are the ones to list.
 //!
 //! The daemon does not wait for a first packet: every few seconds it reads
-//! the tables once and asks a mapping for each port that passes, and the
-//! examinations the mapper asks in between answer from that reading when a
-//! scan is under way.
+//! the tables once and asks a mapping for each port that passes. An
+//! examination the mapper asks in between waits for a scan under way and
+//! answers from a reading no older than [`FRESH`].
 //!
 //! Linux only for now; elsewhere the host tables answer `Unsupported` and
 //! nothing is ever authorised.
@@ -41,9 +66,9 @@
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::net::{IpAddr, Ipv4Addr};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
 use talpid_app_routing::udp_sockets::{FileId, HostUdp, ProcessFacts, UdpBinding};
@@ -62,6 +87,8 @@ pub const SLOT_BUDGET: usize = warrenguard_config::NATPMP_QUOTA_PER_CLIENT_IP;
 /// An application's mapping is a consenting one, with the same short
 /// lifetime as a rule with a stable source port.
 pub const APP_LEASE_LIFETIME_SECS: u32 = crate::NatPmpConfig::CONSENTING_LIFETIME_SECS;
+/// The oldest reading of the host's tables an examination may answer from.
+pub const FRESH: Duration = Duration::from_millis(250);
 /// How often the listed applications' sockets are enumerated.
 const ENUMERATE_EVERY: Duration = Duration::from_secs(2);
 /// First and longest wait before a refused port is requested again.
@@ -82,44 +109,57 @@ pub struct Choices {
     pub rule_ports: HashSet<u16>,
 }
 
-/// Whether the tunnel's default circuit carries the process's traffic: not
-/// routed to another exit, not kept out of the tunnel.
-pub type StaysOnMain = Arc<dyn Fn(&ProcessFacts) -> bool + Send + Sync>;
+/// The wallet owner's uid, read when the tables are: `None` while the wallet
+/// has no recorded owner.
+pub type OwnerUid = Arc<dyn Fn() -> Option<u32> + Send + Sync>;
 
-/// Whether split tunnelling leaves a process in the tunnel, from its cgroup
-/// paths: not under `excluded`, and under `included` when only included
-/// programs are tunnelled.
-pub fn tunnelled_by_cgroups(
-    cgroups: &[String],
-    excluded: &str,
-    included: &str,
-    include_only: bool,
-) -> bool {
-    let under = |name: &str| {
-        cgroups
-            .iter()
-            .any(|path| path.split('/').any(|component| component == name))
-    };
-    !under(excluded) && (!include_only || under(included))
+/// Whether per-app routing sends a process to another session than the main
+/// one.
+pub type RoutedOff = Arc<dyn Fn(&ProcessFacts) -> bool + Send + Sync>;
+
+/// What split tunnelling keeps out of the tunnel, as the firewall matches
+/// it: the level-1 cgroups v2 it compares a socket's creation cgroup with,
+/// and the net_cls class of the cgroup v1 exclusion.
+#[derive(Clone, Default)]
+pub struct SplitTunnel {
+    pub excluded_cgroup: PathBuf,
+    pub included_cgroup: PathBuf,
+    pub net_cls_classid: Option<u32>,
+    /// Only the included programs are tunnelled.
+    pub include_only: bool,
 }
 
-/// Whether split tunnelling leaves `process` in the tunnel.
-pub fn tunnelled_by_split_tunnelling(process: &ProcessFacts, include_only: bool) -> bool {
-    #[cfg(target_os = "linux")]
-    {
-        tunnelled_by_cgroups(
-            &process.cgroups,
-            talpid_cgroup::SPLIT_TUNNEL_CGROUP_NAME,
-            talpid_cgroup::INCLUDE_CGROUP_NAME,
-            include_only,
-        )
+impl SplitTunnel {
+    /// The cgroups the daemon's firewall uses on this host.
+    pub fn of_this_host(include_only: bool) -> Self {
+        #[cfg(target_os = "linux")]
+        {
+            let root = std::env::var_os(talpid_cgroup::v2::CGROUP2_OVERRIDE_ENV_VAR)
+                .map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from(talpid_cgroup::v2::CGROUP2_DEFAULT_MOUNT_PATH));
+            Self {
+                excluded_cgroup: root.join(talpid_cgroup::SPLIT_TUNNEL_CGROUP_NAME),
+                included_cgroup: root.join(talpid_cgroup::INCLUDE_CGROUP_NAME),
+                net_cls_classid: Some(talpid_cgroup::v1::NET_CLS_CLASSID),
+                include_only,
+            }
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            Self {
+                include_only,
+                ..Self::default()
+            }
+        }
     }
-    // Nothing is authorised elsewhere: no reading of the tables to judge.
-    #[cfg(not(target_os = "linux"))]
-    {
-        let _ = (process, include_only);
-        false
-    }
+}
+
+/// Everything the decision reads besides the host's tables.
+#[derive(Clone)]
+pub struct Scope {
+    pub owner: OwnerUid,
+    pub split: SplitTunnel,
+    pub routed_off: RoutedOff,
 }
 
 /// The holder of the sockets a lease was granted for.
@@ -145,32 +185,93 @@ fn reachable_from_the_tunnel(ip: IpAddr, tunnel_ip: Ipv4Addr) -> bool {
     }
 }
 
-/// One reading of the host's tables: the bound sockets, and the processes
-/// running a listed file.
-#[derive(Default)]
+/// One reading of the host's tables.
 pub struct Snapshot {
-    bindings: Vec<UdpBinding>,
+    taken_at: Instant,
+    owner: Option<u32>,
+    listed: HashSet<FileId>,
+    sockets: Vec<UdpBinding>,
+    /// Every process of the owner's uid.
     processes: Vec<ProcessFacts>,
+    excluded: HashSet<u64>,
+    included: HashSet<u64>,
+    split: SplitTunnel,
 }
 
 impl Snapshot {
-    /// Reads the tables for `apps`. A path that names no file lists nothing.
-    pub fn take<H: HostUdp + ?Sized>(host: &mut H, apps: &[OsString]) -> Self {
-        let listed: HashSet<FileId> = apps
-            .iter()
-            .filter_map(|app| host.file_id(Path::new(app)))
-            .collect();
-        if listed.is_empty() {
-            return Self::default();
+    fn empty(owner: Option<u32>, split: &SplitTunnel) -> Self {
+        Self {
+            taken_at: Instant::now(),
+            owner,
+            listed: HashSet::new(),
+            sockets: Vec::new(),
+            processes: Vec::new(),
+            excluded: HashSet::new(),
+            included: HashSet::new(),
+            split: split.clone(),
         }
-        let (Ok(bindings), Ok(processes)) = (host.bindings(), host.processes_running(&listed))
-        else {
-            return Self::default();
+    }
+
+    /// Reads the tables for `apps`.
+    pub fn take<H: HostUdp + ?Sized>(host: &mut H, apps: &[OsString], scope: &Scope) -> Self {
+        let owner = (scope.owner)();
+        let Some(uid) = owner else {
+            return Self::empty(None, &scope.split);
+        };
+        let mut listed: HashSet<FileId> = HashSet::new();
+        for path in apps.iter().map(Path::new) {
+            if host.only_root_or_owner_may_change(path, uid)
+                && let Some(file) = host.file_id(path)
+            {
+                listed.insert(file);
+            }
+        }
+        if listed.is_empty() {
+            return Self::empty(owner, &scope.split);
+        }
+        let Ok(sockets) = host.sockets() else {
+            return Self::empty(owner, &scope.split);
+        };
+        let owned: HashSet<u64> = sockets
+            .iter()
+            .filter(|s| s.uid == uid)
+            .map(|s| s.inode)
+            .collect();
+        let Ok(processes) = host.processes_of(uid, &owned) else {
+            return Self::empty(owner, &scope.split);
+        };
+        let excluded = host.cgroup_subtree(&scope.split.excluded_cgroup);
+        let included = if scope.split.include_only {
+            host.cgroup_subtree(&scope.split.included_cgroup)
+        } else {
+            HashSet::new()
         };
         Self {
-            bindings,
+            taken_at: Instant::now(),
+            owner,
+            listed,
+            sockets,
             processes,
+            excluded,
+            included,
+            split: scope.split.clone(),
         }
+    }
+
+    /// Whether the firewall leaves `socket`'s traffic in the tunnel.
+    fn tunnelled(&self, socket: &UdpBinding) -> bool {
+        if self
+            .split
+            .net_cls_classid
+            .is_some_and(|excluded| socket.classid == Some(excluded))
+        {
+            return false;
+        }
+        let Some(cgroup) = socket.cgroup else {
+            return false;
+        };
+        !self.excluded.contains(&cgroup)
+            && (!self.split.include_only || self.included.contains(&cgroup))
     }
 
     /// The owner of `port` when it may have a consenting mapping.
@@ -179,13 +280,14 @@ impl Snapshot {
         port: u16,
         tunnel_ip: Ipv4Addr,
         choices: &Choices,
-        stays: &StaysOnMain,
+        routed_off: &RoutedOff,
     ) -> Option<SocketOwner> {
+        let owner = self.owner?;
         if port == 0 || choices.apps.is_empty() || choices.rule_ports.contains(&port) {
             return None;
         }
         let on_port: Vec<&UdpBinding> = self
-            .bindings
+            .sockets
             .iter()
             .filter(|b| b.local.port() == port)
             .collect();
@@ -193,6 +295,9 @@ impl Snapshot {
             .iter()
             .any(|b| reachable_from_the_tunnel(b.local.ip(), tunnel_ip))
         {
+            return None;
+        }
+        if on_port.iter().any(|b| b.uid != owner || !self.tunnelled(b)) {
             return None;
         }
         let mut holder: Option<&ProcessFacts> = None;
@@ -210,7 +315,10 @@ impl Snapshot {
             }
         }
         let holder = holder?;
-        if !holder.own_namespaces || on_port.iter().any(|b| b.uid != holder.euid) || !stays(holder)
+        if !self.listed.contains(&holder.exe)
+            || !holder.host_namespaces
+            || holder.euid != owner
+            || routed_off(holder)
         {
             return None;
         }
@@ -225,25 +333,26 @@ impl Snapshot {
         })
     }
 
-    /// Every port the listed applications hold that may have a mapping.
+    /// Every port a listed application holds that may have a mapping.
     pub fn ports(
         &self,
         tunnel_ip: Ipv4Addr,
         choices: &Choices,
-        stays: &StaysOnMain,
+        routed_off: &RoutedOff,
     ) -> HashSet<u16> {
         let held: HashSet<u64> = self
             .processes
             .iter()
+            .filter(|p| self.listed.contains(&p.exe))
             .flat_map(|p| p.sockets.iter().copied())
             .collect();
-        self.bindings
+        self.sockets
             .iter()
             .filter(|b| held.contains(&b.inode))
             .map(|b| b.local.port())
             .collect::<HashSet<u16>>()
             .into_iter()
-            .filter(|port| self.decide(*port, tunnel_ip, choices, stays).is_some())
+            .filter(|port| self.decide(*port, tunnel_ip, choices, routed_off).is_some())
             .collect()
     }
 }
@@ -251,35 +360,39 @@ impl Snapshot {
 /// Reads the host's tables, one reading at a time, and keeps the latest.
 pub struct Scanner<H> {
     host: Mutex<H>,
-    latest: Mutex<Arc<Snapshot>>,
+    latest: Mutex<Option<Arc<Snapshot>>>,
 }
 
 impl<H: HostUdp> Scanner<H> {
     pub fn new(host: H) -> Arc<Self> {
         Arc::new(Self {
             host: Mutex::new(host),
-            latest: Mutex::new(Arc::new(Snapshot::default())),
+            latest: Mutex::new(None),
         })
     }
 
     /// A fresh reading. Blocking.
-    pub fn scan(&self, apps: &[OsString]) -> Arc<Snapshot> {
-        let snapshot = Arc::new(Snapshot::take(&mut *self.host.lock(), apps));
-        *self.latest.lock() = Arc::clone(&snapshot);
-        snapshot
+    pub fn scan(&self, apps: &[OsString], scope: &Scope) -> Arc<Snapshot> {
+        let mut host = self.host.lock();
+        self.read(&mut host, apps, scope)
     }
 
-    /// A fresh reading, or the latest one while another is under way, so
-    /// examinations never queue behind a scan. Blocking.
-    pub fn current(&self, apps: &[OsString]) -> Arc<Snapshot> {
-        match self.host.try_lock() {
-            Some(mut host) => {
-                let snapshot = Arc::new(Snapshot::take(&mut *host, apps));
-                *self.latest.lock() = Arc::clone(&snapshot);
-                snapshot
-            }
-            None => Arc::clone(&self.latest.lock()),
+    /// A reading no older than [`FRESH`]: the one a scan under way is taking
+    /// when it ends in time, a new one otherwise. Blocking.
+    pub fn current(&self, apps: &[OsString], scope: &Scope) -> Arc<Snapshot> {
+        let mut host = self.host.lock();
+        if let Some(latest) = self.latest.lock().as_ref()
+            && latest.taken_at.elapsed() <= FRESH
+        {
+            return Arc::clone(latest);
         }
+        self.read(&mut host, apps, scope)
+    }
+
+    fn read(&self, host: &mut H, apps: &[OsString], scope: &Scope) -> Arc<Snapshot> {
+        let snapshot = Arc::new(Snapshot::take(host, apps, scope));
+        *self.latest.lock() = Some(Arc::clone(&snapshot));
+        snapshot
     }
 }
 
@@ -288,7 +401,7 @@ pub struct AppAuthorizer<H> {
     scanner: Arc<Scanner<H>>,
     tunnel_ip: Ipv4Addr,
     choices: watch::Receiver<Choices>,
-    stays: StaysOnMain,
+    scope: Scope,
 }
 
 impl<H> AppAuthorizer<H> {
@@ -296,13 +409,13 @@ impl<H> AppAuthorizer<H> {
         scanner: Arc<Scanner<H>>,
         tunnel_ip: Ipv4Addr,
         choices: watch::Receiver<Choices>,
-        stays: StaysOnMain,
+        scope: Scope,
     ) -> Self {
         Self {
             scanner,
             tunnel_ip,
             choices,
-            stays,
+            scope,
         }
     }
 
@@ -313,12 +426,15 @@ impl<H> AppAuthorizer<H> {
         let scanner = Arc::clone(&self.scanner);
         let tunnel_ip = self.tunnel_ip;
         let choices = self.choices.borrow().clone();
-        let stays = Arc::clone(&self.stays);
+        let scope = self.scope.clone();
         async move {
             tokio::task::spawn_blocking(move || {
-                scanner
-                    .current(&choices.apps)
-                    .decide(port, tunnel_ip, &choices, &stays)
+                scanner.current(&choices.apps, &scope).decide(
+                    port,
+                    tunnel_ip,
+                    &choices,
+                    &scope.routed_off,
+                )
             })
             .await
             .ok()
@@ -424,7 +540,7 @@ pub async fn enumerate<H: HostUdp + 'static>(
     scanner: Arc<Scanner<H>>,
     tunnel_ip: Ipv4Addr,
     mut choices: watch::Receiver<Choices>,
-    stays: StaysOnMain,
+    scope: Scope,
     handle: ConsentHandle,
     leases: watch::Receiver<LeaseTable>,
     mut refusals: mpsc::Receiver<Refusal>,
@@ -451,11 +567,11 @@ pub async fn enumerate<H: HostUdp + 'static>(
             HashSet::new()
         } else {
             let scanner = Arc::clone(&scanner);
-            let stays = Arc::clone(&stays);
+            let scope = scope.clone();
             tokio::task::spawn_blocking(move || {
                 scanner
-                    .scan(&current.apps)
-                    .ports(tunnel_ip, &current, &stays)
+                    .scan(&current.apps, &scope)
+                    .ports(tunnel_ip, &current, &scope.routed_off)
             })
             .await
             .unwrap_or_default()
@@ -529,47 +645,70 @@ mod tests {
     use super::*;
     use std::io;
     use std::net::SocketAddr;
-    use std::path::PathBuf;
 
     const TUNNEL: Ipv4Addr = Ipv4Addr::new(10, 66, 3, 7);
     const APP: &str = "/usr/bin/sendme";
     const SENDME: FileId = FileId { dev: 1, ino: 100 };
     const OTHER: FileId = FileId { dev: 1, ino: 200 };
-    const USER: u32 = 1000;
+    const OWNER: u32 = 1000;
+    const STRANGER: u32 = 1001;
+    /// The cgroup an ordinary session's sockets are created in.
+    const SESSION: u64 = 50;
+    const EXCLUDED: u64 = 60;
+    const INCLUDED: u64 = 70;
+    const DELEGATED_INCLUDE: u64 = 80;
+    const EXCLUSION_CLASS: u32 = 0x4d6c_7c6f;
 
-    #[derive(Default)]
+    /// A host as the tables describe it. Its shapes follow what the kernel
+    /// reports; see the report for the capture that will check them.
     struct FakeHost {
         files: HashMap<PathBuf, FileId>,
-        bindings: Vec<UdpBinding>,
+        /// Paths someone other than root or the owner may change.
+        loose: HashSet<PathBuf>,
+        sockets: Vec<UdpBinding>,
         processes: Vec<ProcessFacts>,
-        /// How many processes had their descriptors read.
-        read: usize,
+        cgroups: HashMap<PathBuf, HashSet<u64>>,
+        /// The uids whose processes were read.
+        read_uids: Vec<u32>,
+        /// Reports every socket a process holds, not only those asked for.
+        reports_all: bool,
     }
 
     impl FakeHost {
         fn listed() -> Self {
-            let mut host = Self::default();
-            host.files.insert(PathBuf::from(APP), SENDME);
-            host
+            Self {
+                files: HashMap::from([(PathBuf::from(APP), SENDME)]),
+                loose: HashSet::new(),
+                sockets: Vec::new(),
+                processes: Vec::new(),
+                cgroups: HashMap::from([
+                    (PathBuf::from("/cg/excluded"), HashSet::from([EXCLUDED])),
+                    (PathBuf::from("/cg/included"), HashSet::from([INCLUDED])),
+                ]),
+                read_uids: Vec::new(),
+                reports_all: false,
+            }
         }
 
-        fn bind(&mut self, local: &str, inode: u64, uid: u32) {
-            self.bindings.push(UdpBinding {
+        fn bind(&mut self, local: &str, inode: u64, uid: u32) -> &mut UdpBinding {
+            self.sockets.push(UdpBinding {
                 local: local.parse::<SocketAddr>().expect("addr"),
                 inode,
                 uid,
+                cgroup: Some(SESSION),
+                classid: None,
             });
+            self.sockets.last_mut().expect("pushed")
         }
 
-        fn run(&mut self, pid: u32, exe: FileId, sockets: &[u64]) -> &mut ProcessFacts {
+        fn run(&mut self, pid: u32, exe: FileId, uid: u32, sockets: &[u64]) -> &mut ProcessFacts {
             self.processes.push(ProcessFacts {
                 pid,
                 start_time: 77,
                 exe,
                 exe_path: PathBuf::from(APP),
-                euid: USER,
-                own_namespaces: true,
-                cgroups: vec!["/user.slice".to_owned()],
+                euid: uid,
+                host_namespaces: true,
                 sockets: sockets.to_vec(),
             });
             self.processes.last_mut().expect("pushed")
@@ -577,26 +716,42 @@ mod tests {
     }
 
     impl HostUdp for FakeHost {
-        fn bindings(&mut self) -> io::Result<Vec<UdpBinding>> {
-            Ok(self.bindings.clone())
+        fn sockets(&mut self) -> io::Result<Vec<UdpBinding>> {
+            Ok(self.sockets.clone())
         }
 
         fn file_id(&mut self, path: &Path) -> Option<FileId> {
             self.files.get(path).copied()
         }
 
-        fn processes_running(
+        fn only_root_or_owner_may_change(&mut self, path: &Path, _owner: u32) -> bool {
+            !self.loose.contains(path)
+        }
+
+        fn processes_of(
             &mut self,
-            executables: &HashSet<FileId>,
+            uid: u32,
+            sockets: &HashSet<u64>,
         ) -> io::Result<Vec<ProcessFacts>> {
-            let running: Vec<ProcessFacts> = self
+            self.read_uids.push(uid);
+            Ok(self
                 .processes
                 .iter()
-                .filter(|p| executables.contains(&p.exe))
-                .cloned()
-                .collect();
-            self.read += running.len();
-            Ok(running)
+                .filter(|p| p.euid == uid)
+                .map(|p| ProcessFacts {
+                    sockets: p
+                        .sockets
+                        .iter()
+                        .copied()
+                        .filter(|s| self.reports_all || sockets.contains(s))
+                        .collect(),
+                    ..p.clone()
+                })
+                .collect())
+        }
+
+        fn cgroup_subtree(&mut self, dir: &Path) -> HashSet<u64> {
+            self.cgroups.get(dir).cloned().unwrap_or_default()
         }
     }
 
@@ -607,24 +762,94 @@ mod tests {
         }
     }
 
-    fn anywhere() -> StaysOnMain {
-        Arc::new(|_| true)
+    fn scope(owner: Option<u32>, include_only: bool) -> Scope {
+        Scope {
+            owner: Arc::new(move || owner),
+            split: SplitTunnel {
+                excluded_cgroup: PathBuf::from("/cg/excluded"),
+                included_cgroup: PathBuf::from("/cg/included"),
+                net_cls_classid: Some(EXCLUSION_CLASS),
+                include_only,
+            },
+            routed_off: Arc::new(|_| false),
+        }
+    }
+
+    fn decide_in(host: &mut FakeHost, port: u16, scope: &Scope) -> Option<SocketOwner> {
+        Snapshot::take(host, &listing().apps, scope).decide(
+            port,
+            TUNNEL,
+            &listing(),
+            &scope.routed_off,
+        )
     }
 
     fn decide(host: &mut FakeHost, port: u16) -> Option<SocketOwner> {
-        decide_with(host, port, &anywhere())
+        decide_in(host, port, &scope(Some(OWNER), false))
     }
 
-    fn decide_with(host: &mut FakeHost, port: u16, stays: &StaysOnMain) -> Option<SocketOwner> {
-        Snapshot::take(host, &listing().apps).decide(port, TUNNEL, &listing(), stays)
+    /// The owner's listed application, alone on its port.
+    fn sendme() -> FakeHost {
+        let mut host = FakeHost::listed();
+        host.bind("0.0.0.0:47001", 11, OWNER);
+        host.run(500, SENDME, OWNER, &[11]);
+        host
     }
 
     #[test]
-    fn a_listed_applications_sole_socket_is_allowed() {
+    fn the_owners_listed_application_alone_on_its_port_is_allowed() {
+        assert!(decide(&mut sendme(), 47_001).is_some());
+    }
+
+    #[test]
+    fn nothing_is_allowed_without_a_recorded_owner() {
+        let mut host = sendme();
+        assert!(decide_in(&mut host, 47_001, &scope(None, false)).is_none());
+        assert!(host.read_uids.is_empty(), "and nothing is read");
+    }
+
+    // The puppet: another account binds the port, forks, the child execs
+    // the listed binary and is stopped. The socket is the stranger's.
+    #[test]
+    fn a_socket_of_another_account_is_refused() {
         let mut host = FakeHost::listed();
-        host.bind("0.0.0.0:47001", 11, USER);
-        host.run(500, SENDME, &[11]);
-        assert!(decide(&mut host, 47_001).is_some());
+        host.bind("0.0.0.0:47001", 11, STRANGER);
+        host.run(500, SENDME, OWNER, &[11]);
+        assert!(decide(&mut host, 47_001).is_none());
+    }
+
+    // The socket's uid is checked by itself, not only by which sockets the
+    // host is asked about.
+    #[test]
+    fn a_socket_of_another_account_is_refused_whatever_the_host_reports() {
+        let mut host = FakeHost::listed();
+        host.reports_all = true;
+        host.bind("0.0.0.0:47001", 11, STRANGER);
+        host.run(500, SENDME, OWNER, &[11]);
+        assert!(decide(&mut host, 47_001).is_none());
+    }
+
+    // Another account simply running the listed binary.
+    #[test]
+    fn another_account_running_the_listed_binary_is_refused() {
+        let mut host = FakeHost::listed();
+        host.bind("0.0.0.0:47001", 11, STRANGER);
+        host.run(500, SENDME, STRANGER, &[11]);
+        assert!(decide(&mut host, 47_001).is_none());
+        assert_eq!(
+            host.read_uids,
+            vec![OWNER],
+            "only the owner's processes are read"
+        );
+    }
+
+    // The owner's own puppet, or a helper forked with the socket: a second
+    // holder running another file is seen.
+    #[test]
+    fn a_second_holder_running_another_file_is_refused() {
+        let mut host = sendme();
+        host.run(501, OTHER, OWNER, &[11]);
+        assert!(decide(&mut host, 47_001).is_none());
     }
 
     // The `unshare -Urm` forgery: another binary mounted over the listed
@@ -632,135 +857,137 @@ mod tests {
     #[test]
     fn another_file_under_the_listed_path_is_refused() {
         let mut host = FakeHost::listed();
-        host.bind("0.0.0.0:47001", 11, USER);
-        host.run(500, OTHER, &[11]);
+        host.bind("0.0.0.0:47001", 11, OWNER);
+        host.run(500, OTHER, OWNER, &[11]);
         assert!(decide(&mut host, 47_001).is_none());
     }
 
     #[test]
-    fn a_process_in_other_namespaces_is_refused() {
-        let mut host = FakeHost::listed();
-        host.bind("0.0.0.0:47001", 11, USER);
-        host.run(500, SENDME, &[11]).own_namespaces = false;
+    fn a_process_outside_the_hosts_namespaces_is_refused() {
+        let mut host = sendme();
+        host.processes[0].host_namespaces = false;
         assert!(decide(&mut host, 47_001).is_none());
     }
 
     #[test]
-    fn a_socket_of_another_uid_is_refused() {
-        let mut host = FakeHost::listed();
-        host.bind("0.0.0.0:47001", 11, USER + 1);
-        host.run(500, SENDME, &[11]);
+    fn a_listed_path_others_may_change_lists_nothing() {
+        let mut host = sendme();
+        host.loose.insert(PathBuf::from(APP));
         assert!(decide(&mut host, 47_001).is_none());
     }
 
-    // An application routed to another exit, or kept out of the tunnel:
-    // its replies would not leave by the exit holding the mapping.
+    // Excluded when it opened its socket, un-excluded since: the socket keeps
+    // the cgroup it was created in, and the firewall reads that one.
     #[test]
-    fn a_process_off_the_default_circuit_is_refused() {
-        let mut host = FakeHost::listed();
-        host.bind("0.0.0.0:47001", 11, USER);
-        host.run(500, SENDME, &[11]);
-        let nowhere: StaysOnMain = Arc::new(|_| false);
-        assert!(decide_with(&mut host, 47_001, &nowhere).is_none());
+    fn a_socket_created_in_the_exclusion_cgroup_is_refused() {
+        let mut host = sendme();
+        host.sockets[0].cgroup = Some(EXCLUDED);
+        assert!(decide(&mut host, 47_001).is_none());
     }
 
     #[test]
-    fn split_tunnelling_cgroups_say_who_stays_in_the_tunnel() {
-        let paths = |p: &str| vec![p.to_owned()];
-        assert!(tunnelled_by_cgroups(
-            &paths("/user.slice"),
-            "excl",
-            "incl",
-            false
-        ));
-        assert!(!tunnelled_by_cgroups(
-            &paths("/excl"),
-            "excl",
-            "incl",
-            false
-        ));
-        assert!(!tunnelled_by_cgroups(
-            &paths("/user.slice"),
-            "excl",
-            "incl",
-            true
-        ));
-        assert!(tunnelled_by_cgroups(
-            &paths("/incl/locked"),
-            "excl",
-            "incl",
-            true
-        ));
+    fn a_socket_of_the_net_cls_exclusion_is_refused() {
+        let mut host = sendme();
+        host.sockets[0].classid = Some(EXCLUSION_CLASS);
+        assert!(decide(&mut host, 47_001).is_none());
+    }
+
+    #[test]
+    fn a_socket_whose_cgroup_the_kernel_does_not_say_is_refused() {
+        let mut host = sendme();
+        host.sockets[0].cgroup = None;
+        assert!(decide(&mut host, 47_001).is_none());
+    }
+
+    // Include-only: the included cgroup at the first level, not a
+    // delegated cgroup of the same name deeper down.
+    #[test]
+    fn include_only_wants_the_first_level_inclusion_cgroup() {
+        let include_only = scope(Some(OWNER), true);
+        let mut host = sendme();
         assert!(
-            tunnelled_by_cgroups(&paths("/user.slice/excluded"), "excl", "incl", false),
-            "a component, not a prefix"
+            decide_in(&mut host, 47_001, &include_only).is_none(),
+            "not included"
         );
+        host.sockets[0].cgroup = Some(DELEGATED_INCLUDE);
+        assert!(
+            decide_in(&mut host, 47_001, &include_only).is_none(),
+            "a delegated cgroup of the same name"
+        );
+        host.sockets[0].cgroup = Some(INCLUDED);
+        assert!(decide_in(&mut host, 47_001, &include_only).is_some());
+    }
+
+    #[test]
+    fn a_process_routed_to_another_exit_is_refused() {
+        let mut host = sendme();
+        let routed = Scope {
+            routed_off: Arc::new(|_| true),
+            ..scope(Some(OWNER), false)
+        };
+        assert!(decide_in(&mut host, 47_001, &routed).is_none());
     }
 
     // libp2p listens on `0.0.0.0` and `::` with one port: one holder.
     #[test]
     fn one_process_on_both_families_is_one_holder() {
-        let mut host = FakeHost::listed();
-        host.bind("0.0.0.0:47001", 11, USER);
-        host.bind("[::]:47001", 12, USER);
-        host.run(500, SENDME, &[11, 12]);
+        let mut host = sendme();
+        host.bind("[::]:47001", 12, OWNER);
+        host.processes[0].sockets.push(12);
         assert!(decide(&mut host, 47_001).is_some());
     }
 
     #[test]
     fn a_port_the_tunnel_does_not_reach_is_refused() {
         let mut host = FakeHost::listed();
-        host.bind("[2001:db8::1]:47001", 11, USER);
-        host.bind("192.168.1.4:47002", 12, USER);
-        host.run(500, SENDME, &[11, 12]);
+        host.bind("[2001:db8::1]:47001", 11, OWNER);
+        host.bind("192.168.1.4:47002", 12, OWNER);
+        host.run(500, SENDME, OWNER, &[11, 12]);
         assert!(decide(&mut host, 47_001).is_none(), "an IPv6 address alone");
         assert!(decide(&mut host, 47_002).is_none(), "another interface");
     }
 
     #[test]
     fn a_shared_port_is_refused() {
-        let mut host = FakeHost::listed();
-        host.bind("0.0.0.0:47001", 11, USER);
-        host.run(500, SENDME, &[11]);
-        host.run(501, SENDME, &[11]);
+        let mut host = sendme();
+        host.run(501, SENDME, OWNER, &[11]);
         assert!(
             decide(&mut host, 47_001).is_none(),
             "one socket, two holders"
         );
 
         let mut host = FakeHost::listed();
-        host.bind("0.0.0.0:47002", 21, USER);
-        host.bind("[::]:47002", 22, USER);
-        host.run(500, SENDME, &[21]);
-        host.run(501, SENDME, &[22]);
+        host.bind("0.0.0.0:47002", 21, OWNER);
+        host.bind("[::]:47002", 22, OWNER);
+        host.run(500, SENDME, OWNER, &[21]);
+        host.run(501, SENDME, OWNER, &[22]);
         assert!(
             decide(&mut host, 47_002).is_none(),
             "two sockets, two holders"
         );
 
         let mut host = FakeHost::listed();
-        host.bind("0.0.0.0:47003", 31, USER);
-        host.bind("[::]:47003", 32, USER);
-        host.run(500, SENDME, &[31]);
-        assert!(
-            decide(&mut host, 47_003).is_none(),
-            "a socket no listed process holds"
-        );
+        host.bind("0.0.0.0:47003", 31, OWNER);
+        host.bind("[::]:47003", 32, OWNER);
+        host.run(500, SENDME, OWNER, &[31]);
+        assert!(decide(&mut host, 47_003).is_none(), "a socket nobody holds");
     }
 
     #[test]
     fn an_application_off_the_list_or_a_rules_port_is_refused() {
-        let mut host = FakeHost::listed();
-        host.bind("0.0.0.0:47001", 11, USER);
-        host.run(500, SENDME, &[11]);
-        let stays = anywhere();
-        let snapshot = Snapshot::take(&mut host, &listing().apps);
+        let mut host = sendme();
+        let scope = scope(Some(OWNER), false);
+        let snapshot = Snapshot::take(&mut host, &listing().apps, &scope);
         let mut rules = listing();
         rules.rule_ports.insert(47_001);
-        assert!(snapshot.decide(47_001, TUNNEL, &rules, &stays).is_none());
         assert!(
-            Snapshot::take(&mut host, &[OsString::from("/usr/bin/other")])
-                .decide(47_001, TUNNEL, &listing(), &stays)
+            snapshot
+                .decide(47_001, TUNNEL, &rules, &scope.routed_off)
+                .is_none()
+        );
+        assert!(
+            Snapshot::take(&mut host, &[OsString::from("/usr/bin/other")], &scope)
+                .decide(47_001, TUNNEL, &listing(), &scope.routed_off)
                 .is_none()
         );
     }
@@ -768,9 +995,7 @@ mod tests {
     // A pid reused by a new process, or a socket rebound, is another owner.
     #[test]
     fn an_owner_changes_with_its_start_time_or_its_sockets() {
-        let mut host = FakeHost::listed();
-        host.bind("0.0.0.0:47001", 11, USER);
-        host.run(500, SENDME, &[11]);
+        let mut host = sendme();
         let owner = decide(&mut host, 47_001).expect("allowed");
 
         host.processes[0].start_time = 78;
@@ -780,24 +1005,25 @@ mod tests {
             "a reused pid"
         );
         host.processes[0].start_time = 77;
-        host.bindings[0].inode = 12;
+        host.sockets[0].inode = 12;
         host.processes[0].sockets = vec![12];
         assert_ne!(decide(&mut host, 47_001), Some(owner), "a rebound socket");
     }
 
-    // Only the listed program's processes have their descriptors read: a
-    // process of another user with many descriptors costs nothing.
+    // An examination answers from a reading no older than `FRESH`.
     #[test]
-    fn only_listed_processes_are_read() {
-        let mut host = FakeHost::listed();
-        host.bind("0.0.0.0:47001", 11, USER);
-        host.run(500, SENDME, &[11]);
-        host.run(900, OTHER, &(0..500).collect::<Vec<_>>());
-        let snapshot = Snapshot::take(&mut host, &listing().apps);
-        assert_eq!(host.read, 1);
-        assert_eq!(
-            snapshot.ports(TUNNEL, &listing(), &anywhere()),
-            HashSet::from([47_001])
+    fn an_examination_never_answers_from_a_stale_reading() {
+        let scanner = Scanner::new(sendme());
+        let scope = scope(Some(OWNER), false);
+        let first = scanner.current(&listing().apps, &scope);
+        assert!(
+            Arc::ptr_eq(&first, &scanner.current(&listing().apps, &scope)),
+            "fresh"
+        );
+        std::thread::sleep(FRESH + Duration::from_millis(20));
+        assert!(
+            !Arc::ptr_eq(&first, &scanner.current(&listing().apps, &scope)),
+            "read again once stale"
         );
     }
 

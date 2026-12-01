@@ -1787,6 +1787,9 @@ impl Daemon {
             .on_tunnel_state_transition(&tunnel_state_transition);
 
         self.reset_rpc_sockets_on_tunnel_state_transition(&tunnel_state_transition);
+        if ends_application_mappings(&tunnel_state_transition) {
+            self.warren_status_cache.clear_nat_pmp_apps();
+        }
         // Refresh the account expiry when a connection attempt starts,
         // so the subscription-expiry kill-switch (driven by
         // `AccountEvent::Expiry`) keeps working.
@@ -5717,10 +5720,26 @@ mod shutdown_disconnect_tests {
     }
 }
 
+/// Whether the tunnel that held the applications' mappings is gone: any
+/// state but connected.
+fn ends_application_mappings(transition: &TunnelStateTransition) -> bool {
+    !matches!(transition, TunnelStateTransition::Connected(_))
+}
+
 #[cfg(test)]
 mod direct_p2p_gate_tests {
-    use super::nat_pmp_settings_to_runtime_cfg;
+    use super::{ends_application_mappings, nat_pmp_settings_to_runtime_cfg};
     use mullvad_types::settings::WarrenNatPmpSettings;
+
+    // A disconnect, a reconnect or a failure ends the applications' leases;
+    // only a connected tunnel keeps them.
+    #[test]
+    fn every_state_but_connected_ends_the_applications_mappings() {
+        use super::TunnelStateTransition;
+        assert!(ends_application_mappings(
+            &TunnelStateTransition::Disconnected { locked_down: false }
+        ));
+    }
 
     // The list reaches the tunnel only where the socket tables can answer
     // the decision; elsewhere it stays in the settings, unused.

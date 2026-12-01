@@ -768,7 +768,7 @@ impl WarrenStatusCache {
                         NatPmpStateSnapshot::Mapped {
                             external_port,
                             lifetime_secs:
-                                talpid_warren_tunnel::NatPmpConfig::DEFAULT_LIFETIME_SECS,
+                                talpid_warren_tunnel::direct_p2p::APP_LEASE_LIFETIME_SECS,
                             attempts_remaining: None,
                             window_reset_secs: 0,
                         },
@@ -778,6 +778,23 @@ impl WarrenStatusCache {
                     inner.nat_pmp_apps.remove(&id);
                 }
             }
+            Self::snapshot_of(&inner)
+        };
+        let _ = self.tx.send_replace(snapshot);
+    }
+
+    /// Drops every application mapping: the tunnel that held them is gone,
+    /// and their reporter ended without saying so.
+    pub fn clear_nat_pmp_apps(&self) {
+        let snapshot = {
+            let mut inner = self
+                .state
+                .write()
+                .expect("warren_status state lock poisoned");
+            if inner.nat_pmp_apps.is_empty() {
+                return;
+            }
+            inner.nat_pmp_apps.clear();
             Self::snapshot_of(&inner)
         };
         let _ = self.tx.send_replace(snapshot);
@@ -1604,6 +1621,30 @@ mod tests {
         let mappings = cache.snapshot().nat_pmp_mappings;
         assert_eq!(mappings.len(), 1);
         assert_eq!(mappings[0].origin, NatPmpMappingOrigin::Rule);
+    }
+
+    #[test]
+    fn an_applications_mapping_carries_its_short_lifetime_and_goes_with_the_tunnel() {
+        let cache = WarrenStatusCache::new();
+        let app = NatPmpRuleId {
+            internal_port: 47_001,
+            protocol: NatPmpProto::Udp,
+        };
+        cache.record_nat_pmp_app_event(
+            app,
+            talpid_warren_tunnel::ApplicationMapping::Mapped {
+                external_port: 61_000,
+            },
+        );
+        assert!(matches!(
+            cache.snapshot().nat_pmp_mappings[0].state,
+            NatPmpStateSnapshot::Mapped {
+                lifetime_secs: talpid_warren_tunnel::direct_p2p::APP_LEASE_LIFETIME_SECS,
+                ..
+            }
+        ));
+        cache.clear_nat_pmp_apps();
+        assert!(cache.snapshot().nat_pmp_mappings.is_empty());
     }
 
     #[test]

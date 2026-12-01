@@ -158,6 +158,7 @@ pub fn assemble_from_last_good(
         max_rate_control_rx: None,
         lan_networks: None,
         include_only: false,
+        direct_p2p_owner: None,
         tunnel_resolvers: Vec::new(),
         enable_daita: false,
         require_pq: false,
@@ -344,6 +345,7 @@ pub fn assemble_for_attempt(
         max_rate_control_rx: None,
         lan_networks: None,
         include_only: false,
+        direct_p2p_owner: None,
         tunnel_resolvers: Vec::new(),
         // DAITA v2 opt-in. assemble() always starts at `false`;
         // the caller (`ParametersGenerator::produce_warren_tunnel_params`)
@@ -535,6 +537,7 @@ pub fn assemble_failover_for_attempt(
         max_rate_control_rx: None,
         lan_networks: None,
         include_only: false,
+        direct_p2p_owner: None,
         tunnel_resolvers: Vec::new(),
         enable_daita: false,
         require_pq: false,
@@ -726,6 +729,7 @@ pub fn assemble_custom(
         max_rate_control_rx: None,
         lan_networks: None,
         include_only: false,
+        direct_p2p_owner: None,
         tunnel_resolvers: Vec::new(),
         enable_daita: false,
         require_pq: false,

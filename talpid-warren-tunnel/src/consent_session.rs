@@ -199,24 +199,48 @@ impl ConsentSession {
         entitlements: Option<warren_standing::entitlements::SlotSource>,
         slots: warren_standing::entitlements::RuleSlots,
         observer: Option<crate::NatPmpMappingObserver>,
-        stays: crate::direct_p2p::StaysOnMain,
+        scope: crate::direct_p2p::Scope,
     ) -> Option<crate::DirectP2pControl> {
-        use crate::direct_p2p::{
-            AppAuthorizer, Choices, SUPPORTED, Scanner, SharedSlots, enumerate,
-        };
-        use warrenguard_natpmp_consent::{ConsentMapper, MapperParts};
-
-        if !SUPPORTED {
+        if !crate::direct_p2p::SUPPORTED {
             return None;
         }
+        self.start_direct_p2p_with(
+            talpid_app_routing::udp_sockets::SystemUdp,
+            runtime,
+            tunnel_ip,
+            entitlements,
+            slots,
+            observer,
+            scope,
+        )
+    }
+
+    /// [`Self::start_direct_p2p`] over the host tables `host`.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the trigger's wiring, the host included"
+    )]
+    pub(crate) fn start_direct_p2p_with<H: talpid_app_routing::udp_sockets::HostUdp + 'static>(
+        &mut self,
+        host: H,
+        runtime: &tokio::runtime::Handle,
+        tunnel_ip: Ipv4Addr,
+        entitlements: Option<warren_standing::entitlements::SlotSource>,
+        slots: warren_standing::entitlements::RuleSlots,
+        observer: Option<crate::NatPmpMappingObserver>,
+        scope: crate::direct_p2p::Scope,
+    ) -> Option<crate::DirectP2pControl> {
+        use crate::direct_p2p::{AppAuthorizer, Choices, Scanner, SharedSlots, enumerate};
+        use warrenguard_natpmp_consent::{ConsentMapper, MapperParts};
+
         let observations = self.observations.take()?;
         let (choices_tx, choices_rx) = tokio::sync::watch::channel(Choices::default());
-        let scanner = Scanner::new(talpid_app_routing::udp_sockets::SystemUdp);
+        let scanner = Scanner::new(host);
         let authorizer = AppAuthorizer::new(
             Arc::clone(&scanner),
             tunnel_ip,
             choices_rx.clone(),
-            Arc::clone(&stays),
+            scope.clone(),
         );
         let MapperParts {
             mapper,
@@ -238,7 +262,7 @@ impl ConsentSession {
             scanner,
             tunnel_ip,
             choices_rx.clone(),
-            stays,
+            scope,
             handle.clone(),
             leases.clone(),
             refusals,
@@ -257,7 +281,13 @@ impl ConsentSession {
         }
         let shared: SharedHandle = Arc::new(Mutex::new(Some(handle)));
         self.direct_handle = Some(Arc::clone(&shared));
-        Some(crate::DirectP2pControl::new(choices_tx, shared, leases))
+        Some(crate::DirectP2pControl::new(
+            Arc::new(crate::MapperSide {
+                choices: choices_tx,
+                handle: shared,
+            }),
+            leases,
+        ))
     }
 
     /// Starts deleting the applications' leases: every handle on their
@@ -277,8 +307,9 @@ impl ConsentSession {
     pub(crate) fn finish_direct_p2p(
         &mut self,
         runtime: &tokio::runtime::Handle,
-        bound: std::time::Duration,
+        deadline: std::time::Instant,
     ) {
+        let bound = deadline.saturating_duration_since(std::time::Instant::now());
         self.begin_direct_p2p_shutdown();
         if let Some(mapper) = self.direct_mapper.take() {
             let finished = runtime.block_on(async {

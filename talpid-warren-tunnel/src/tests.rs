@@ -535,6 +535,7 @@ fn warren_tunnel_parameters_debug_does_not_leak_secrets() {
         max_rate_control_rx: None,
         lan_networks: None,
         include_only: false,
+        direct_p2p_owner: None,
         tunnel_resolvers: Vec::new(),
         enable_daita: false,
         require_pq: false,
@@ -638,6 +639,7 @@ fn warren_tunnel_parameters_debug_when_multi_hop_some_marks_it_as_redacted() {
         max_rate_control_rx: None,
         lan_networks: None,
         include_only: false,
+        direct_p2p_owner: None,
         tunnel_resolvers: Vec::new(),
         enable_daita: false,
         require_pq: false,
@@ -709,6 +711,7 @@ fn warren_tunnel_parameters_debug_when_nat_pmp_some_redacts_internals() {
         max_rate_control_rx: None,
         lan_networks: None,
         include_only: false,
+        direct_p2p_owner: None,
         tunnel_resolvers: Vec::new(),
         enable_daita: false,
         require_pq: false,
@@ -2254,7 +2257,12 @@ fn a_tunnel_teardown_deletes_every_granted_mapping_before_it_returns() {
     }
     assert!(mapped(), "the rule never got its mapping");
 
-    release_and_shutdown_controller(rt.handle(), handle, &shutdown);
+    release_and_shutdown_controller(
+        rt.handle(),
+        handle,
+        &shutdown,
+        Instant::now() + TEARDOWN_RELEASE_BOUND,
+    );
 
     assert_eq!(
         lifetimes
@@ -2526,7 +2534,12 @@ fn a_disconnect_during_a_reconfigure_still_deletes_every_mapping() {
     tx.send(Some(longer)).expect("push");
     // The disconnect lands once the reconfigure is waiting on the exit.
     wait_for_first_delete(&seen);
-    release_and_shutdown_controller(rt.handle(), handle, &shutdown);
+    release_and_shutdown_controller(
+        rt.handle(),
+        handle,
+        &shutdown,
+        Instant::now() + TEARDOWN_RELEASE_BOUND,
+    );
 
     let seen = seen.lock().expect("seen").clone();
     assert_eq!(
@@ -2733,7 +2746,12 @@ fn a_disconnect_while_removed_rules_are_released_still_deletes_and_reports_them(
     fewer.rules = vec![rule(40_001)];
     tx.send(Some(fewer)).expect("push");
     wait_for_first_delete(&seen);
-    release_and_shutdown_controller(rt.handle(), handle, &shutdown);
+    release_and_shutdown_controller(
+        rt.handle(),
+        handle,
+        &shutdown,
+        Instant::now() + TEARDOWN_RELEASE_BOUND,
+    );
 
     let seen = seen.lock().expect("seen").clone();
     assert_eq!(
@@ -2962,9 +2980,607 @@ async fn the_application_trigger_starts_only_where_it_is_supported() {
         None,
         warren_standing::entitlements::RuleSlots::new(),
         None,
-        Arc::new(|_| true),
+        direct_p2p::Scope {
+            owner: Arc::new(|| Some(1000)),
+            split: direct_p2p::SplitTunnel::default(),
+            routed_off: Arc::new(|_| false),
+        },
     );
     assert_eq!(control.is_some(), direct_p2p::SUPPORTED);
     drop(control);
     session.begin_direct_p2p_shutdown();
+}
+
+/// What the controller tells the applications' side, in order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum AppCall {
+    RefusePorts(Vec<u16>),
+    Cap(usize),
+    Release(u16),
+    Publish {
+        rule_ports: Vec<u16>,
+        /// The slot an application would draw at that moment.
+        lowest_free_slot: usize,
+        /// The deletes the exit had received by then.
+        deletes_sent: usize,
+    },
+}
+
+/// The applications' side as a script: it records each call, and on a
+/// publish what the rules held at that moment.
+#[derive(Default)]
+struct ScriptedAppSide {
+    slots: warren_standing::entitlements::RuleSlots,
+    exit_lifetimes: Arc<StdMutex<Vec<u32>>>,
+    calls: StdMutex<Vec<AppCall>>,
+}
+
+impl ScriptedAppSide {
+    fn calls(&self) -> Vec<AppCall> {
+        self.calls.lock().expect("calls").clone()
+    }
+
+    fn publishes(&self) -> usize {
+        self.calls()
+            .iter()
+            .filter(|c| matches!(c, AppCall::Publish { .. }))
+            .count()
+    }
+
+    fn releases(&self) -> usize {
+        self.calls()
+            .iter()
+            .filter(|c| matches!(c, AppCall::Release(_)))
+            .count()
+    }
+
+    fn record(&self, call: AppCall) {
+        self.calls.lock().expect("calls").push(call);
+    }
+}
+
+impl AppSide for ScriptedAppSide {
+    fn publish(&self, choices: direct_p2p::Choices) {
+        let mut rule_ports: Vec<u16> = choices.rule_ports.into_iter().collect();
+        rule_ports.sort_unstable();
+        let lowest_free_slot = self.slots.acquire().slot();
+        let deletes_sent = self
+            .exit_lifetimes
+            .lock()
+            .expect("lifetimes")
+            .iter()
+            .filter(|&&l| l == 0)
+            .count();
+        self.record(AppCall::Publish {
+            rule_ports,
+            lowest_free_slot,
+            deletes_sent,
+        });
+    }
+
+    fn refuse_ports(&self, ports: &std::collections::HashSet<u16>) {
+        let mut ports: Vec<u16> = ports.iter().copied().collect();
+        ports.sort_unstable();
+        self.record(AppCall::RefusePorts(ports));
+    }
+
+    fn set_max_leases(&self, max: usize) -> bool {
+        self.record(AppCall::Cap(max));
+        true
+    }
+
+    fn release(&self, port: warrenguard_natpmp_consent::LocalPort) {
+        self.record(AppCall::Release(port.get()));
+    }
+}
+
+fn apps_cfg(rules: Vec<NatPmpRule>) -> NatPmpConfig {
+    let mut cfg = natpmp_cfg(60);
+    cfg.rules = rules;
+    cfg.direct_p2p_apps = vec!["/usr/bin/sendme".to_owned()];
+    cfg
+}
+
+// The applications are told which ports and slots are theirs only once the
+// rules hold theirs: on a new rule, after it drew its slot; on a removed one,
+// after its delete went out.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_applications_hear_of_the_rules_only_once_the_rules_hold_their_slots() {
+    let gateway = crate::test_gateway::ConsentGateway {
+        external_port: 55_000,
+        ..Default::default()
+    };
+    let slots = warren_standing::entitlements::RuleSlots::new();
+    let side = Arc::new(ScriptedAppSide {
+        slots: slots.clone(),
+        exit_lifetimes: Arc::clone(&gateway.lifetimes),
+        ..Default::default()
+    });
+    let (_leases_tx, leases) =
+        tokio::sync::watch::channel(warrenguard_natpmp_consent::LeaseTable::default());
+    let control = DirectP2pControl::new(Arc::clone(&side) as Arc<dyn AppSide>, leases);
+    let (observer, _log) = collector_observer();
+    let cfg = apps_cfg(vec![stable_rule(40_301, true), stable_rule(40_302, true)]);
+    let (tx, rx) = tokio::sync::watch::channel(Some(cfg.clone()));
+    let shutdown = Arc::new(tokio::sync::Notify::new());
+    let task = tokio::spawn(run_nat_pmp_controller_with_consent(
+        tokio::runtime::Handle::current(),
+        "127.0.0.1:9".parse().expect("addr"),
+        None,
+        observer,
+        Some(cfg),
+        rx,
+        None,
+        Arc::clone(&shutdown),
+        Some(Arc::new(gateway.clone())),
+        Some(slots),
+        Some(control),
+    ));
+
+    assert!(
+        wait_for(|| side.publishes() == 1).await,
+        "{:?}",
+        side.calls()
+    );
+    assert_eq!(
+        side.calls(),
+        vec![
+            AppCall::RefusePorts(vec![40_301, 40_302]),
+            AppCall::Cap(direct_p2p::app_lease_cap(2)),
+            AppCall::Publish {
+                rule_ports: vec![40_301, 40_302],
+                lowest_free_slot: 2,
+                deletes_sent: 0,
+            },
+        ],
+        "the rules drew slots 0 and 1 before the applications heard of them"
+    );
+
+    tx.send(Some(apps_cfg(vec![stable_rule(40_302, true)])))
+        .expect("push");
+    assert!(
+        wait_for(|| side.publishes() == 2).await,
+        "{:?}",
+        side.calls()
+    );
+    assert_eq!(
+        side.calls()[3..],
+        [
+            AppCall::RefusePorts(vec![40_301, 40_302]),
+            AppCall::Cap(direct_p2p::app_lease_cap(1)),
+            AppCall::Publish {
+                rule_ports: vec![40_302],
+                lowest_free_slot: 0,
+                deletes_sent: 1,
+            },
+        ],
+        "the removed rule's port and slot go back only after its delete"
+    );
+
+    shutdown.notify_one();
+    task.await.expect("controller");
+}
+
+// R2: an examination already under way when the rules make room can grant an
+// application the port a new rule takes after the first look. That lease is
+// released again, and the rules wait until it is gone.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_lease_granted_again_on_a_new_rule_port_is_released_again() {
+    use warrenguard_natpmp_consent::{LeaseState, LeaseTable, LocalPort};
+    let port = LocalPort::new(50_000).expect("port");
+    let lease = LeaseState::Mapped {
+        external_port: 61_000,
+    };
+    let side = Arc::new(ScriptedAppSide::default());
+    let (table_tx, leases) = tokio::sync::watch::channel(LeaseTable::default());
+    table_tx.send_modify(|t| {
+        t.leases.insert(port, lease);
+    });
+    let control = DirectP2pControl::new(Arc::clone(&side) as Arc<dyn AppSide>, leases);
+    let started = std::time::Instant::now();
+    let rule_ports = std::collections::HashSet::from([50_000]);
+    let making_room = tokio::spawn(async move {
+        control.make_room(&rule_ports, &rule_ports, 1).await;
+    });
+
+    assert!(
+        wait_for(|| side.releases() == 1).await,
+        "{:?}",
+        side.calls()
+    );
+    table_tx.send_modify(|t| {
+        t.leases.clear();
+        t.releasing.insert(port);
+    });
+    table_tx.send_modify(|t| {
+        t.releasing.clear();
+        t.leases.insert(port, lease);
+    });
+    assert!(
+        wait_for(|| side.releases() == 2).await,
+        "the lease granted again is released again: {:?}",
+        side.calls()
+    );
+    assert!(!making_room.is_finished(), "the port is still taken");
+
+    table_tx.send_modify(|t| {
+        t.leases.clear();
+    });
+    making_room.await.expect("make_room");
+    assert!(
+        started.elapsed() < APP_HANDOVER_WAIT,
+        "the rules went on as soon as the port was free"
+    );
+}
+
+// A rule that drew a slot past the budget while the applications held the
+// others is refused for want of an entitlement. When an application frees a
+// slot, the rule's next try takes it and presents its entitlement.
+#[tokio::test(start_paused = true)]
+async fn a_rule_refused_past_the_budget_takes_back_a_slot_the_applications_freed() {
+    let gateway = crate::test_gateway::ConsentGateway {
+        external_port: 55_000,
+        refuse_bare: true,
+        ..Default::default()
+    };
+    let slots = warren_standing::entitlements::RuleSlots::new();
+    let mut held: Vec<warren_standing::entitlements::SlotLease> = (0..direct_p2p::SLOT_BUDGET)
+        .map(|_| slots.acquire())
+        .collect();
+    let entitlements: PortEntitlementProvider = Arc::new(|slot: usize| {
+        (slot < direct_p2p::SLOT_BUDGET)
+            .then(|| u8::try_from(slot).ok())
+            .flatten()
+            .map(|n| vec![n; 8])
+    });
+    let (observer, log, refusals) = collector_observer_with_refusals();
+    let mut cfg = natpmp_cfg(60);
+    cfg.rules = vec![stable_rule(40_401, true)];
+    let (_tx, rx) = tokio::sync::watch::channel(Some(cfg.clone()));
+    let shutdown = Arc::new(tokio::sync::Notify::new());
+    let task = tokio::spawn(run_nat_pmp_controller_with_consent(
+        tokio::runtime::Handle::current(),
+        "127.0.0.1:9".parse().expect("addr"),
+        None,
+        observer,
+        Some(cfg),
+        rx,
+        Some(entitlements),
+        Arc::clone(&shutdown),
+        Some(Arc::new(gateway.clone())),
+        Some(slots),
+        None,
+    ));
+
+    let refused = || !refusals.lock().expect("refusals").is_empty();
+    assert!(wait_for(refused).await, "the bare request was refused");
+    assert_eq!(
+        refusals.lock().expect("refusals")[0].1,
+        NatPmpRefusal::NoEntitlement
+    );
+    assert_eq!(gateway.credentials.lock().expect("credentials")[0], None);
+
+    drop(held.remove(2));
+    let mut mapped = false;
+    for _ in 0..1_000 {
+        if last_mapped_port(&log) == Some(55_000) {
+            mapped = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(mapped, "the retry reached the grant");
+    assert_eq!(
+        gateway
+            .credentials
+            .lock()
+            .expect("credentials")
+            .last()
+            .cloned()
+            .flatten(),
+        Some(vec![2; 8]),
+        "the retry presents the freed slot's entitlement"
+    );
+
+    shutdown.notify_one();
+    task.await.expect("controller");
+}
+
+/// A TUN device with nothing to send and nowhere to deliver: only what the
+/// consent path injects goes up.
+struct SilentTun;
+
+impl warrenguard_transport_core::PacketDevice for SilentTun {
+    async fn recv(&self) -> std::io::Result<Vec<u8>> {
+        std::future::pending().await
+    }
+
+    async fn send(&self, _packet: &[u8]) -> std::io::Result<()> {
+        Ok(())
+    }
+
+    fn try_recv(&self) -> std::io::Result<Option<Vec<u8>>> {
+        Ok(None)
+    }
+}
+
+/// IPv4/UDP, header checksum left at zero (the consent path never checks it).
+fn udp4(src: std::net::SocketAddrV4, dst: std::net::SocketAddrV4, payload: &[u8]) -> Vec<u8> {
+    let mut p = vec![0u8; 28];
+    p[0] = 0x45;
+    p[2..4].copy_from_slice(
+        &u16::try_from(28 + payload.len())
+            .expect("len")
+            .to_be_bytes(),
+    );
+    p[8] = 64;
+    p[9] = 17;
+    p[12..16].copy_from_slice(&src.ip().octets());
+    p[16..20].copy_from_slice(&dst.ip().octets());
+    p[20..22].copy_from_slice(&src.port().to_be_bytes());
+    p[22..24].copy_from_slice(&dst.port().to_be_bytes());
+    p[24..26].copy_from_slice(&u16::try_from(8 + payload.len()).expect("len").to_be_bytes());
+    p.extend_from_slice(payload);
+    p
+}
+
+/// The exit on the far side of the default circuit: answers every NAT-PMP
+/// request the consent path sends up, a delete after [`DELETE_ANSWER_DELAY`],
+/// and records `(internal port, lifetime)` of each.
+async fn answer_through_the_tunnel(
+    device: Arc<warrenguard_natpmp_consent::ConsentDevice<SilentTun>>,
+    seen: Arc<StdMutex<Vec<(u16, u32)>>>,
+) {
+    use warrenguard_transport_core::PacketDevice;
+    let gateway = std::net::SocketAddrV4::new(warrenguard_config::TUNNEL_GATEWAY_IP, 5351);
+    while let Ok(packet) = device.recv().await {
+        if packet.len() < 28 || packet[9] != 17 {
+            continue;
+        }
+        let source = std::net::SocketAddrV4::new(
+            std::net::Ipv4Addr::new(packet[12], packet[13], packet[14], packet[15]),
+            u16::from_be_bytes([packet[20], packet[21]]),
+        );
+        let Ok(warrenguard_natpmp_protocol::Request::Map {
+            proto,
+            internal_port,
+            lifetime_secs,
+            ..
+        }) = parse_request(&packet[28..])
+        else {
+            continue;
+        };
+        seen.lock()
+            .expect("seen")
+            .push((internal_port, lifetime_secs));
+        if lifetime_secs == 0 {
+            tokio::time::sleep(DELETE_ANSWER_DELAY).await;
+        }
+        let answer = serialize_response(&NatPmpResponse::Map {
+            proto,
+            result_code: ResultCode::Success,
+            epoch_secs: 0,
+            internal_port,
+            external_port: if lifetime_secs == 0 { 0 } else { 61_000 },
+            lifetime_secs,
+            rate_limit: None,
+        });
+        if device.send(&udp4(gateway, source, &answer)).await.is_err() {
+            return;
+        }
+    }
+}
+
+/// How long the exit takes to answer a delete: a teardown that does not wait
+/// for the answer ends the session before it arrives.
+const DELETE_ANSWER_DELAY: Duration = Duration::from_millis(100);
+
+/// A host where the wallet's owner runs one listed program that holds one
+/// UDP socket, created in an ordinary session's cgroup.
+struct OneAppHost {
+    port: u16,
+}
+
+const ONE_APP: &str = "/usr/bin/sendme";
+const ONE_APP_FILE: talpid_app_routing::udp_sockets::FileId =
+    talpid_app_routing::udp_sockets::FileId { dev: 1, ino: 100 };
+
+impl talpid_app_routing::udp_sockets::HostUdp for OneAppHost {
+    fn sockets(&mut self) -> std::io::Result<Vec<talpid_app_routing::udp_sockets::UdpBinding>> {
+        Ok(vec![talpid_app_routing::udp_sockets::UdpBinding {
+            local: std::net::SocketAddr::from(([0, 0, 0, 0], self.port)),
+            inode: 9,
+            uid: 1000,
+            cgroup: Some(50),
+            classid: None,
+        }])
+    }
+
+    fn file_id(&mut self, path: &Path) -> Option<talpid_app_routing::udp_sockets::FileId> {
+        (path == Path::new(ONE_APP)).then_some(ONE_APP_FILE)
+    }
+
+    fn only_root_or_owner_may_change(&mut self, _path: &Path, _owner: u32) -> bool {
+        true
+    }
+
+    fn processes_of(
+        &mut self,
+        uid: u32,
+        _sockets: &std::collections::HashSet<u64>,
+    ) -> std::io::Result<Vec<talpid_app_routing::udp_sockets::ProcessFacts>> {
+        if uid != 1000 {
+            return Ok(Vec::new());
+        }
+        Ok(vec![talpid_app_routing::udp_sockets::ProcessFacts {
+            pid: 4242,
+            start_time: 77,
+            exe: ONE_APP_FILE,
+            exe_path: std::path::PathBuf::from(ONE_APP),
+            euid: 1000,
+            host_namespaces: true,
+            sockets: vec![9],
+        }])
+    }
+
+    fn cgroup_subtree(&mut self, _dir: &Path) -> std::collections::HashSet<u64> {
+        std::collections::HashSet::new()
+    }
+}
+
+/// A tunnel with its consent session up, an exit answering through it, and
+/// the per-application trigger started over [`OneAppHost`].
+struct AppBench {
+    rt: tokio::runtime::Runtime,
+    session: consent_session::ConsentSession,
+    seen: Arc<StdMutex<Vec<(u16, u32)>>>,
+    exit: tokio::task::JoinHandle<()>,
+    slots: warren_standing::entitlements::RuleSlots,
+    control: DirectP2pControl,
+}
+
+impl AppBench {
+    fn new(app_port: u16) -> Self {
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .expect("runtime");
+        let tunnel = std::net::Ipv4Addr::new(10, 66, 3, 7);
+        let mut session = consent_session::ConsentSession::new();
+        session.up(tunnel);
+        let device = Arc::new(session.wrap(SilentTun));
+        let seen: Arc<StdMutex<Vec<(u16, u32)>>> = Arc::default();
+        let exit = rt.spawn(answer_through_the_tunnel(device, Arc::clone(&seen)));
+        let slots = warren_standing::entitlements::RuleSlots::new();
+        let control = session
+            .start_direct_p2p_with(
+                OneAppHost { port: app_port },
+                rt.handle(),
+                tunnel,
+                None,
+                slots.clone(),
+                None,
+                direct_p2p::Scope {
+                    owner: Arc::new(|| Some(1000)),
+                    split: direct_p2p::SplitTunnel::default(),
+                    routed_off: Arc::new(|_| false),
+                },
+            )
+            .expect("the trigger starts");
+        Self {
+            rt,
+            session,
+            seen,
+            exit,
+            slots,
+            control,
+        }
+    }
+
+    /// Whether the exit received a request for `port` whose lifetime
+    /// passes `lifetime`.
+    fn asked(&self, port: u16, lifetime: fn(u32) -> bool) -> bool {
+        self.seen
+            .lock()
+            .expect("seen")
+            .iter()
+            .any(|&(p, l)| p == port && lifetime(l))
+    }
+
+    /// Whether the applications' mapper heard the answer to every delete.
+    fn app_deletes_answered(&self) -> bool {
+        let table = self.control.leases.borrow();
+        table.leases.is_empty() && table.releasing.is_empty()
+    }
+
+    fn wait_mapped(&self, ports: &[u16]) {
+        for _ in 0..250 {
+            if ports.iter().all(|&p| self.asked(p, |l| l != 0)) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        panic!("not every port mapped: {:?}", self.seen);
+    }
+}
+
+// The teardown deletes the rules' mappings and the applications' leases, on
+// one deadline, and both deletes reach the exit while the session that
+// carries them is still up: the session goes down when the consent session
+// is dropped, after the teardown returned.
+#[test]
+fn the_applications_and_the_rules_deletes_reach_the_exit_before_the_session_goes_down() {
+    let (rule_port, app_port) = (40_501, 47_001);
+    let mut bench = AppBench::new(app_port);
+    let cfg = apps_cfg(vec![stable_rule(rule_port, true)]);
+    let (_tx, rx) = tokio::sync::watch::channel(Some(cfg.clone()));
+    let shutdown = Arc::new(tokio::sync::Notify::new());
+    let (observer, _log) = collector_observer();
+    let controller = bench.rt.spawn(run_nat_pmp_controller_with_consent(
+        bench.rt.handle().clone(),
+        "127.0.0.1:9".parse().expect("addr"),
+        None,
+        observer,
+        Some(cfg),
+        rx,
+        None,
+        Arc::clone(&shutdown),
+        Some(bench.session.transport()),
+        Some(bench.slots.clone()),
+        Some(bench.control.clone()),
+    ));
+    bench.wait_mapped(&[rule_port, app_port]);
+
+    let started = Instant::now();
+    delete_mappings_for_teardown(
+        bench.rt.handle(),
+        &mut bench.session,
+        Some((controller, shutdown)),
+    );
+    let took = started.elapsed();
+    assert!(
+        bench.asked(rule_port, |l| l == 0),
+        "the rule's delete: {:?}",
+        bench.seen
+    );
+    assert!(
+        bench.asked(app_port, |l| l == 0),
+        "the application's delete, before the session goes down: {:?}",
+        bench.seen
+    );
+    assert!(bench.app_deletes_answered(), "and its answer");
+    assert!(
+        took < TEARDOWN_RELEASE_BOUND + Duration::from_millis(200),
+        "one deadline for both: {took:?}"
+    );
+
+    drop(bench.session);
+    bench.exit.abort();
+}
+
+// With no rule, nothing else holds the teardown: the applications' deletes
+// are waited for on their own before the session goes down.
+#[test]
+fn the_applications_deletes_reach_the_exit_before_the_session_goes_down_without_rules() {
+    let app_port = 47_002;
+    let mut bench = AppBench::new(app_port);
+    bench
+        .control
+        .publish(Some(&apps_cfg(vec![stable_rule(40_502, true)])), &[]);
+    bench.wait_mapped(&[app_port]);
+
+    delete_mappings_for_teardown(bench.rt.handle(), &mut bench.session, None);
+    assert!(
+        bench.asked(app_port, |l| l == 0),
+        "the application's delete, before the session goes down: {:?}",
+        bench.seen
+    );
+    assert!(
+        bench.app_deletes_answered(),
+        "the teardown waited for the answer to the delete"
+    );
+
+    drop(bench.session);
+    bench.exit.abort();
 }

@@ -604,6 +604,11 @@ pub struct WarrenTunnelParameters {
     /// routes and the firewall always follow the same mode.
     pub include_only: bool,
 
+    /// The uid of the wallet's owner, read when the direct peer-to-peer
+    /// decision reads the host: only that account's applications may have
+    /// a consenting mapping. `None` here, or answering `None`, allows none.
+    pub direct_p2p_owner: Option<direct_p2p::OwnerUid>,
+
     /// The tunnel resolvers the system uses. An include-only tunnel on
     /// Windows routes them into the tunnel: the system resolver binds no
     /// address, so the physical default route would otherwise carry its
@@ -2733,17 +2738,22 @@ impl WarrenTunnelMonitor {
             // The batch's slots: the rules and the applications' leases draw
             // from one set, so together they never pass the budget.
             let slots = warren_standing::entitlements::RuleSlots::new();
-            // An application's mapping is made on the main session's exit:
-            // its traffic must leave by that session too.
-            let stays: direct_p2p::StaysOnMain = {
-                let routing = Arc::clone(&routing_table);
-                let include_only = params.include_only;
-                Arc::new(
-                    move |facts: &talpid_app_routing::udp_sockets::ProcessFacts| {
-                        !routing.routes_program(facts.exe_path.as_os_str())
-                            && direct_p2p::tunnelled_by_split_tunnelling(facts, include_only)
-                    },
-                )
+            // An application's mapping is made on the main session's exit,
+            // for the wallet's owner: its traffic must leave by that session.
+            let scope = direct_p2p::Scope {
+                owner: params
+                    .direct_p2p_owner
+                    .clone()
+                    .unwrap_or_else(|| Arc::new(|| None)),
+                split: direct_p2p::SplitTunnel::of_this_host(params.include_only),
+                routed_off: {
+                    let routing = Arc::clone(&routing_table);
+                    Arc::new(
+                        move |facts: &talpid_app_routing::udp_sockets::ProcessFacts| {
+                            routing.routes_program(facts.exe_path.as_os_str())
+                        },
+                    )
+                },
             };
             let direct = consent.start_direct_p2p(
                 &runtime,
@@ -2751,7 +2761,7 @@ impl WarrenTunnelMonitor {
                 params.port_entitlement_provider.clone(),
                 slots.clone(),
                 params.nat_pmp_observer.clone(),
-                stays,
+                scope,
             );
             spawn_nat_pmp_runtime(&runtime, params, Some(consent.transport()), slots, direct)
         };
@@ -3067,14 +3077,7 @@ impl WarrenTunnelMonitor {
         //   (tunnel dying - nothing to apply).
         let natpmp_t = Instant::now();
         drop(nat_pmp_managers);
-        // The applications' deletes start with the rules' and travel on the
-        // same session, which goes down only once both are through or out of
-        // time.
-        consent.begin_direct_p2p_shutdown();
-        if let Some((h, shutdown)) = nat_pmp_controller {
-            release_and_shutdown_controller(&runtime, h, &shutdown);
-        }
-        consent.finish_direct_p2p(&runtime, TEARDOWN_RELEASE_BOUND);
+        delete_mappings_for_teardown(&runtime, &mut consent, nat_pmp_controller);
         let natpmp_ms = natpmp_t.elapsed().as_millis();
 
         // The route sessions hold the TUN device too: they are gone before
@@ -3342,13 +3345,56 @@ fn spawn_nat_pmp_runtime(
     }
 }
 
+/// What the NAT-PMP controller can tell the applications' side.
+pub(crate) trait AppSide: Send + Sync {
+    /// The listed applications and the ports the rules hold, replaced.
+    fn publish(&self, choices: direct_p2p::Choices);
+    /// More ports the applications must leave to the rules.
+    fn refuse_ports(&self, ports: &std::collections::HashSet<u16>);
+    /// The applications' lease cap; `false` when the command was not taken.
+    fn set_max_leases(&self, max: usize) -> bool;
+    /// Ends the application lease on `port`.
+    fn release(&self, port: warrenguard_natpmp_consent::LocalPort);
+}
+
+/// The applications' side as the tunnel runs it: the choices their decision
+/// reads, and the handle on their mapper, which the teardown takes back.
+pub(crate) struct MapperSide {
+    pub(crate) choices: tokio::sync::watch::Sender<direct_p2p::Choices>,
+    pub(crate) handle: consent_session::SharedHandle,
+}
+
+impl AppSide for MapperSide {
+    fn publish(&self, choices: direct_p2p::Choices) {
+        self.choices.send_replace(choices);
+    }
+
+    fn refuse_ports(&self, ports: &std::collections::HashSet<u16>) {
+        self.choices.send_modify(|choices| {
+            choices.rule_ports.extend(ports.iter().copied());
+        });
+    }
+
+    fn set_max_leases(&self, max: usize) -> bool {
+        self.handle
+            .lock()
+            .as_ref()
+            .is_some_and(|handle| handle.set_max_leases(max).is_ok())
+    }
+
+    fn release(&self, port: warrenguard_natpmp_consent::LocalPort) {
+        if let Some(handle) = self.handle.lock().as_ref() {
+            let _ = handle.release(port);
+        }
+    }
+}
+
 /// What the NAT-PMP controller tells the applications' leases: the listed
 /// applications with the ports the rules hold, and how many leases the rules
 /// leave them.
 #[derive(Clone)]
 pub(crate) struct DirectP2pControl {
-    choices: tokio::sync::watch::Sender<direct_p2p::Choices>,
-    handle: consent_session::SharedHandle,
+    side: std::sync::Arc<dyn AppSide>,
     leases: tokio::sync::watch::Receiver<warrenguard_natpmp_consent::LeaseTable>,
 }
 
@@ -3358,60 +3404,52 @@ const APP_HANDOVER_WAIT: std::time::Duration = std::time::Duration::from_secs(2)
 
 impl DirectP2pControl {
     pub(crate) fn new(
-        choices: tokio::sync::watch::Sender<direct_p2p::Choices>,
-        handle: consent_session::SharedHandle,
+        side: std::sync::Arc<dyn AppSide>,
         leases: tokio::sync::watch::Receiver<warrenguard_natpmp_consent::LeaseTable>,
     ) -> Self {
-        Self {
-            choices,
-            handle,
-            leases,
-        }
+        Self { side, leases }
     }
 
     /// Before the rules change: the applications stop taking the ports the
     /// rules hold or are about to hold, their lease cap drops to what the
-    /// new rules leave, a lease on a port a rule now takes is released, and
-    /// this waits, bounded, until those deletes are through and their slots
-    /// are back.
+    /// new rules leave, and every application lease on a port a rule now
+    /// takes is released, again each time the table changes, since an
+    /// examination already under way may grant one after the first look.
+    /// Returns once those leases are gone and their slots are back, or after
+    /// [`APP_HANDOVER_WAIT`].
     async fn make_room(
         &self,
         rule_ports: &std::collections::HashSet<u16>,
         new_rule_ports: &std::collections::HashSet<u16>,
         rules: usize,
     ) {
-        self.choices.send_modify(|choices| {
-            choices.rule_ports.extend(rule_ports.iter().copied());
-        });
+        self.side.refuse_ports(rule_ports);
         let cap = direct_p2p::app_lease_cap(rules);
-        let Some(handle) = self.handle.lock().clone() else {
-            return;
-        };
         let deadline = tokio::time::Instant::now() + APP_HANDOVER_WAIT;
         // The command queue is small and the mapper drains it: a full queue
         // is waited out, never dropped, or the cap would stay too high.
-        while handle.set_max_leases(cap).is_err() {
+        while !self.side.set_max_leases(cap) {
             if tokio::time::Instant::now() >= deadline {
                 return;
             }
             tokio::time::sleep(std::time::Duration::from_millis(20)).await;
         }
-        let taken: Vec<warrenguard_natpmp_consent::LocalPort> = self
-            .leases
-            .borrow()
-            .leases
-            .keys()
-            .filter(|port| new_rule_ports.contains(&port.get()))
-            .copied()
-            .collect();
-        for port in taken {
-            let _ = handle.release(port);
-        }
-        drop(handle);
         let mut leases = self.leases.clone();
         let _ = tokio::time::timeout_at(deadline, async {
             loop {
-                let room = room_for_rules(&leases.borrow_and_update(), cap, new_rule_ports);
+                let (room, taken) = {
+                    let table = leases.borrow_and_update();
+                    let taken: Vec<warrenguard_natpmp_consent::LocalPort> = table
+                        .leases
+                        .keys()
+                        .filter(|port| new_rule_ports.contains(&port.get()))
+                        .copied()
+                        .collect();
+                    (room_for_rules(&table, cap, new_rule_ports), taken)
+                };
+                for port in taken {
+                    self.side.release(port);
+                }
                 if room || leases.changed().await.is_err() {
                     return;
                 }
@@ -3424,7 +3462,7 @@ impl DirectP2pControl {
     /// ports the rules now hold. A removed rule's port is free again for an
     /// application only now, after its release.
     fn publish(&self, cfg: Option<&NatPmpConfig>, rules: &[NatPmpRule]) {
-        let choices = direct_p2p::Choices {
+        self.side.publish(direct_p2p::Choices {
             apps: cfg
                 .map(|c| {
                     c.direct_p2p_apps
@@ -3434,8 +3472,7 @@ impl DirectP2pControl {
                 })
                 .unwrap_or_default(),
             rule_ports: rules.iter().map(|r| r.internal_port).collect(),
-        };
-        self.choices.send_replace(choices);
+        });
     }
 }
 
@@ -4080,21 +4117,40 @@ fn await_controller_shutdown(
     });
 }
 
+/// Deletes the rules' mappings and the applications' leases at the exit. The
+/// applications' deletes start with the rules' and travel on the same
+/// session, so both share one [`TEARDOWN_RELEASE_BOUND`]. The caller drops
+/// `consent`, which ends that session, only after this returns.
+fn delete_mappings_for_teardown(
+    runtime: &tokio::runtime::Handle,
+    consent: &mut consent_session::ConsentSession,
+    controller: Option<(
+        tokio::task::JoinHandle<()>,
+        std::sync::Arc<tokio::sync::Notify>,
+    )>,
+) {
+    let deadline = Instant::now() + TEARDOWN_RELEASE_BOUND;
+    consent.begin_direct_p2p_shutdown();
+    if let Some((handle, shutdown)) = controller {
+        release_and_shutdown_controller(runtime, handle, &shutdown, deadline);
+    }
+    consent.finish_direct_p2p(runtime, deadline);
+}
+
 /// Asks the NAT-PMP controller to delete its mappings at the exit and waits
-/// for it, up to [`TEARDOWN_RELEASE_BOUND`]; past that (a tunnel already dead
+/// for it, up to `deadline`; past that (a tunnel already dead
 /// answers nothing) it is aborted like before. The exits reap a mapping the
 /// client never deleted, so the bound costs a slower handover, never a leak.
 fn release_and_shutdown_controller(
     runtime: &tokio::runtime::Handle,
     mut handle: tokio::task::JoinHandle<()>,
     shutdown: &tokio::sync::Notify,
+    deadline: Instant,
 ) {
     shutdown.notify_one();
-    let finished = runtime.block_on(async {
-        tokio::time::timeout(TEARDOWN_RELEASE_BOUND, &mut handle)
-            .await
-            .is_ok()
-    });
+    let bound = deadline.saturating_duration_since(Instant::now());
+    let finished =
+        runtime.block_on(async { tokio::time::timeout(bound, &mut handle).await.is_ok() });
     if !finished {
         await_controller_shutdown(runtime, handle);
     }
@@ -4791,6 +4847,7 @@ mod route_anchor_tests {
             max_rate_control_rx: None,
             lan_networks: None,
             include_only: false,
+            direct_p2p_owner: None,
             tunnel_resolvers: Vec::new(),
             enable_daita: false,
             require_pq: false,
