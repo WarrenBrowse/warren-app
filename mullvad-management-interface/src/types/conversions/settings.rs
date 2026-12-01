@@ -272,10 +272,8 @@ impl TryFrom<proto::NatPmpSettings> for mullvad_types::settings::WarrenNatPmpSet
             suggested_external_port,
             internal_port,
         };
-        if settings.overlapping_port().is_some() {
-            return Err(FromProtobufTypeError::invalid_argument(
-                "two NAT-PMP rules map one internal port with overlapping protocols",
-            ));
+        if let Some(conflict) = settings.consent_conflict() {
+            return Err(FromProtobufTypeError::invalid_argument(conflict));
         }
         Ok(settings)
     }
@@ -878,9 +876,9 @@ mod lan_networks_conversion_tests {
 #[cfg(test)]
 mod nat_pmp_settings_tests {
     use super::*;
+    use mullvad_types::settings::WarrenNatPmpSettings;
 
-    #[test]
-    fn rules_whose_protocols_overlap_on_one_port_are_refused() {
+    fn overlapping(stable_source: bool, enabled: bool) -> proto::NatPmpSettings {
         let rule = |protocol: proto::nat_pmp_settings::Proto, stable_source| {
             proto::nat_pmp_settings::Rule {
                 protocol: protocol as i32,
@@ -889,15 +887,32 @@ mod nat_pmp_settings_tests {
                 stable_source,
             }
         };
-        let settings = proto::NatPmpSettings {
-            enabled: true,
+        proto::NatPmpSettings {
+            enabled,
             lifetime_secs: 3600,
             rules: vec![
-                rule(proto::nat_pmp_settings::Proto::Udp, true),
+                rule(proto::nat_pmp_settings::Proto::Udp, stable_source),
                 rule(proto::nat_pmp_settings::Proto::Both, false),
             ],
             ..Default::default()
-        };
-        assert!(mullvad_types::settings::WarrenNatPmpSettings::try_from(settings).is_err());
+        }
+    }
+
+    // Older versions allowed UDP beside TCP+UDP on one port: such a file must
+    // still be turned off, edited and saved.
+    #[test]
+    fn a_plain_overlap_from_an_older_version_can_still_be_saved() {
+        assert!(WarrenNatPmpSettings::try_from(overlapping(false, false)).is_ok());
+        let mut edited = overlapping(false, true);
+        edited.lifetime_secs = 1800;
+        assert!(WarrenNatPmpSettings::try_from(edited).is_ok());
+    }
+
+    #[test]
+    fn a_stable_source_port_on_an_overlap_is_refused_by_name() {
+        let refused = WarrenNatPmpSettings::try_from(overlapping(true, true))
+            .expect_err("refused")
+            .to_string();
+        assert!(refused.contains("6881"), "{refused}");
     }
 }
