@@ -1356,6 +1356,11 @@ message NatPmpSettings {
     uint32 suggested_external_port = 2;
     // Internal port the user's application binds locally. 0 = unset.
     uint32 internal_port = 3;
+    // Stable source port, for direct peer-to-peer: the rule's mapping
+    // requests leave from its internal port inside the tunnel, so whatever
+    // binds that port gets one public source port for every destination.
+    // Ignored for a TCP-only rule.
+    bool stable_source = 4;
   }
   // Multi-port source of truth: one entry per rule the user wants
   // active. New clients populate this and leave the legacy single-port
