@@ -102,6 +102,7 @@ exceptions = [
   { allow = ["AGPL-3.0-or-later"], name = "warrenguard-killswitch-os" },
   { allow = ["AGPL-3.0-or-later"], name = "warrenguard-multihop" },
   { allow = ["AGPL-3.0-or-later"], name = "warrenguard-natpmp-client" },
+  { allow = ["AGPL-3.0-or-later"], name = "warrenguard-natpmp-consent" },
   { allow = ["AGPL-3.0-or-later"], name = "warrenguard-natpmp-protocol" },
   { allow = ["AGPL-3.0-or-later"], name = "warrenguard-pump" },
   { allow = ["AGPL-3.0-or-later"], name = "warrenguard-ratelimit" },
