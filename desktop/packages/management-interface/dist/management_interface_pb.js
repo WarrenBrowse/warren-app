@@ -17123,7 +17123,8 @@ proto.mullvad_daemon.management_interface.WarrenStatus.toObject = function(inclu
     proto.mullvad_daemon.management_interface.WarrenAnnouncement.toObject, includeInstance),
     accountStanding: (f = msg.getAccountStanding()) && proto.mullvad_daemon.management_interface.WarrenAccountStanding.toObject(includeInstance, f),
     tokenClockSkew: (f = msg.getTokenClockSkew()) && proto.mullvad_daemon.management_interface.WarrenTokenClockSkew.toObject(includeInstance, f),
-    deviceRevocationUnconfirmed: jspb.Message.getBooleanFieldWithDefault(msg, 21, false)
+    deviceRevocationUnconfirmed: jspb.Message.getBooleanFieldWithDefault(msg, 21, false),
+    pinFallbackActive: jspb.Message.getBooleanFieldWithDefault(msg, 22, false)
   };
 
   if (includeInstance) {
@@ -17253,6 +17254,10 @@ proto.mullvad_daemon.management_interface.WarrenStatus.deserializeBinaryFromRead
     case 21:
       var value = /** @type {boolean} */ (reader.readBool());
       msg.setDeviceRevocationUnconfirmed(value);
+      break;
+    case 22:
+      var value = /** @type {boolean} */ (reader.readBool());
+      msg.setPinFallbackActive(value);
       break;
     default:
       reader.skipField();
@@ -17437,6 +17442,13 @@ proto.mullvad_daemon.management_interface.WarrenStatus.serializeBinaryToWriter =
   if (f) {
     writer.writeBool(
       21,
+      f
+    );
+  }
+  f = message.getPinFallbackActive();
+  if (f) {
+    writer.writeBool(
+      22,
       f
     );
   }
@@ -18029,6 +18041,24 @@ proto.mullvad_daemon.management_interface.WarrenStatus.prototype.getDeviceRevoca
  */
 proto.mullvad_daemon.management_interface.WarrenStatus.prototype.setDeviceRevocationUnconfirmed = function(value) {
   return jspb.Message.setProto3BooleanField(this, 21, value);
+};
+
+
+/**
+ * optional bool pin_fallback_active = 22;
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.WarrenStatus.prototype.getPinFallbackActive = function() {
+  return /** @type {boolean} */ (jspb.Message.getBooleanFieldWithDefault(this, 22, false));
+};
+
+
+/**
+ * @param {boolean} value
+ * @return {!proto.mullvad_daemon.management_interface.WarrenStatus} returns this
+ */
+proto.mullvad_daemon.management_interface.WarrenStatus.prototype.setPinFallbackActive = function(value) {
+  return jspb.Message.setProto3BooleanField(this, 22, value);
 };
 
 
