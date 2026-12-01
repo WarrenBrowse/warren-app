@@ -4754,6 +4754,14 @@ msgid "No application yet."
 msgstr "Ainda não há nenhuma aplicação."
 
 msgctxt "port-forwarding-view"
+msgid "Direct peer-to-peer for applications needs Linux 5.7 or later."
+msgstr "A ligação direta entre pares para aplicações requer Linux 5.7 ou posterior."
+
+msgctxt "port-forwarding-view"
+msgid "Flatpak, snap and AppImage applications cannot be listed. Give the port such an application uses a forwarding rule with a stable source port instead."
+msgstr "As aplicações Flatpak, snap e AppImage não podem ser adicionadas. Em vez disso, dê à porta que essa aplicação usa uma regra de reencaminhamento com porta de origem estável."
+
+msgctxt "port-forwarding-view"
 msgid "This program runs other programs: every script it runs gets the same direct access."
 msgstr "Este programa executa outros programas: cada script que ele executa recebe o mesmo acesso direto."
 

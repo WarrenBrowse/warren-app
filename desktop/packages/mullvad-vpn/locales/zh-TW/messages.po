@@ -4742,6 +4742,14 @@ msgid "No application yet."
 msgstr "尚無應用程式。"
 
 msgctxt "port-forwarding-view"
+msgid "Direct peer-to-peer for applications needs Linux 5.7 or later."
+msgstr "應用程式的直連點對點需要 Linux 5.7 或更新版本。"
+
+msgctxt "port-forwarding-view"
+msgid "Flatpak, snap and AppImage applications cannot be listed. Give the port such an application uses a forwarding rule with a stable source port instead."
+msgstr "無法新增 Flatpak、snap 與 AppImage 應用程式。請改為替此類應用程式使用的連接埠設定一條具固定來源連接埠的轉送規則。"
+
+msgctxt "port-forwarding-view"
 msgid "This program runs other programs: every script it runs gets the same direct access."
 msgstr "此程式會執行其他程式：它執行的每個指令碼都會獲得相同的直接存取。"
 

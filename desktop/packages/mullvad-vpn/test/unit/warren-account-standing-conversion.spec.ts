@@ -121,4 +121,11 @@ describe('a refused port-forwarding rule', () => {
     const converted = convertFromNatPmpStatus(status).mappings[0].status;
     expect(converted.state === 'failed' && converted.clockOffsetSecs).to.equal(undefined);
   });
+
+  it('says when the kernel is too old for direct peer-to-peer', () => {
+    const status = new grpcTypes.NatPmpStatus();
+    expect(convertFromNatPmpStatus(status).directP2pNeedsNewerKernel).to.equal(false);
+    status.setDirectP2pNeedsNewerKernel(true);
+    expect(convertFromNatPmpStatus(status).directP2pNeedsNewerKernel).to.equal(true);
+  });
 });

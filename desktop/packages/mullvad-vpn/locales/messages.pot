@@ -3078,6 +3078,13 @@ msgctxt "port-forwarding-view"
 msgid "Direct peer-to-peer applications"
 msgstr ""
 
+#. Shown instead of the list of applications when
+#. the Linux kernel cannot tell which cgroup a socket
+#. was created in.
+msgctxt "port-forwarding-view"
+msgid "Direct peer-to-peer for applications needs Linux 5.7 or later."
+msgstr ""
+
 msgctxt "port-forwarding-view"
 msgid "disabled"
 msgstr ""
@@ -3088,6 +3095,12 @@ msgstr ""
 
 msgctxt "port-forwarding-view"
 msgid "failed"
+msgstr ""
+
+#. Sandboxed applications run where the daemon cannot
+#. recognize them; a rule on their port works instead.
+msgctxt "port-forwarding-view"
+msgid "Flatpak, snap and AppImage applications cannot be listed. Give the port such an application uses a forwarding rule with a stable source port instead."
 msgstr ""
 
 #. Link to the website page explaining how to

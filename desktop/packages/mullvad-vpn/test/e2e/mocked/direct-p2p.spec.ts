@@ -33,13 +33,17 @@ function application(internalPort: number, externalPort: number): NatPmpMapping 
   return { ...mapped(internalPort, NatPmpProto.udp, externalPort), origin: 'application' };
 }
 
-async function pushNatPmp(patch: Partial<NatPmpSettings>, mappings: NatPmpMapping[]) {
+async function pushNatPmp(
+  patch: Partial<NatPmpSettings>,
+  mappings: NatPmpMapping[],
+  directP2pNeedsNewerKernel = false,
+) {
   const settings = getDefaultSettings();
   await util.ipc.settings[''].notify({
     ...settings,
     warrenNatPmp: { ...settings.warrenNatPmp, enabled: true, ...patch },
   });
-  await util.ipc.natPmpStatus[''].notify({ mappings });
+  await util.ipc.natPmpStatus[''].notify({ mappings, directP2pNeedsNewerKernel });
 }
 
 // The two triggers of a stable source port: a UDP rule the user marks, and
@@ -115,6 +119,27 @@ test.describe('Direct peer-to-peer on Linux', () => {
 
     await pushNatPmp({ rules: [], directP2pApps: [SENDME] }, []);
     await expect(warning).toHaveCount(0);
+  });
+
+  test('points a sandboxed application at a stable-source rule', async () => {
+    await pushNatPmp({ rules: [], directP2pApps: [] }, []);
+    await expect(
+      page.getByText(
+        'Flatpak, snap and AppImage applications cannot be listed. Give the port such an application uses a forwarding rule with a stable source port instead.',
+      ),
+    ).toBeVisible();
+  });
+
+  test('says the kernel is too old instead of offering the list', async () => {
+    await pushNatPmp({ rules: [], directP2pApps: [SENDME] }, [], true);
+    await expect(
+      page.getByText('Direct peer-to-peer for applications needs Linux 5.7 or later.'),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: '+ Add an application' })).toHaveCount(0);
+    await expect(page.getByText('sendme', { exact: true })).toHaveCount(0);
+
+    await pushNatPmp({ rules: [], directP2pApps: [SENDME] }, [], false);
+    await expect(page.getByRole('button', { name: '+ Add an application' })).toBeVisible();
   });
 
   test('says when every entitlement is held', async () => {

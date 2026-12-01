@@ -741,6 +741,10 @@ export function ruleMappings(mappings: NatPmpMapping[]): NatPmpMapping[] {
 // entry per active rule (empty == nothing mapped).
 export interface NatPmpStatus {
   mappings: NatPmpMapping[];
+  // The kernel does not report the cgroup a socket was created in (before
+  // Linux 5.7): the direct peer-to-peer list cannot work, so it is not
+  // offered.
+  directP2pNeedsNewerKernel?: boolean;
 }
 
 // Advanced "custom exit" override persisted in

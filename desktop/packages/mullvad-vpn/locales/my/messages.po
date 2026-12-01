@@ -4742,6 +4742,14 @@ msgid "No application yet."
 msgstr "အက်ပ် မရှိသေးပါ။"
 
 msgctxt "port-forwarding-view"
+msgid "Direct peer-to-peer for applications needs Linux 5.7 or later."
+msgstr "အက်ပ်များအတွက် တိုက်ရိုက် peer-to-peer သည် Linux 5.7 သို့မဟုတ် နောက်ပိုင်း လိုအပ်သည်။"
+
+msgctxt "port-forwarding-view"
+msgid "Flatpak, snap and AppImage applications cannot be listed. Give the port such an application uses a forwarding rule with a stable source port instead."
+msgstr "Flatpak၊ snap နှင့် AppImage အက်ပ်များကို ထည့်၍မရပါ။ ယင်းအစား ထိုအက်ပ်သုံးသော ပို့တ်အတွက် တည်ငြိမ်သော အရင်းအမြစ်ပို့တ်ပါ forwarding စည်းမျဉ်းတစ်ခု ပေးပါ။"
+
+msgctxt "port-forwarding-view"
 msgid "This program runs other programs: every script it runs gets the same direct access."
 msgstr "ဤပရိုဂရမ်သည် အခြားပရိုဂရမ်များကို လုပ်ဆောင်သည်- ၎င်းလုပ်ဆောင်သော script တိုင်းသည် တူညီသော တိုက်ရိုက်ဝင်ရောက်ခွင့်ကို ရရှိသည်။"
 

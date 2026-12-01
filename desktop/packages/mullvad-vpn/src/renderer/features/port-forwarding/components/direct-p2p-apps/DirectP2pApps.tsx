@@ -51,7 +51,13 @@ function noop() {}
  * releases every port of an application that leaves the list.
  */
 export function DirectP2pApps() {
-  const { rules, appMappings: live, directP2pApps, setDirectP2pApps } = usePortForwarding();
+  const {
+    rules,
+    appMappings: live,
+    directP2pApps,
+    setDirectP2pApps,
+    directP2pNeedsNewerKernel,
+  } = usePortForwarding();
   const block = useNatPmpPortBlock();
 
   const addApp = React.useCallback(
@@ -76,15 +82,38 @@ export function DirectP2pApps() {
     void pickFile();
   }, [pickFile]);
 
+  const title = (
+    <Text variant="labelTinySemiBold">
+      {
+        // TRANSLATORS: Title of the list of applications whose UDP ports
+        // TRANSLATORS: get a stable source port on the exit.
+        messages.pgettext('port-forwarding-view', 'Direct peer-to-peer applications')
+      }
+    </Text>
+  );
+
+  if (directP2pNeedsNewerKernel) {
+    return (
+      <FlexColumn gap="small">
+        {title}
+        <Text variant="labelTiny" color="whiteAlpha60">
+          {
+            // TRANSLATORS: Shown instead of the list of applications when
+            // TRANSLATORS: the Linux kernel cannot tell which cgroup a socket
+            // TRANSLATORS: was created in.
+            messages.pgettext(
+              'port-forwarding-view',
+              'Direct peer-to-peer for applications needs Linux 5.7 or later.',
+            )
+          }
+        </Text>
+      </FlexColumn>
+    );
+  }
+
   return (
     <FlexColumn gap="small">
-      <Text variant="labelTinySemiBold">
-        {
-          // TRANSLATORS: Title of the list of applications whose UDP ports
-          // TRANSLATORS: get a stable source port on the exit.
-          messages.pgettext('port-forwarding-view', 'Direct peer-to-peer applications')
-        }
-      </Text>
+      {title}
       <SettingsListItem>
         <SettingsListItem.Item>
           <FlexColumn gap="medium" style={{ width: '100%', paddingInlineEnd: spacings.medium }}>
@@ -143,6 +172,17 @@ export function DirectP2pApps() {
           ),
           { max: APP_LEASE_MAX },
         )}
+      </Text>
+
+      <Text variant="labelTiny" color="whiteAlpha60">
+        {
+          // TRANSLATORS: Sandboxed applications run where the daemon cannot
+          // TRANSLATORS: recognize them; a rule on their port works instead.
+          messages.pgettext(
+            'port-forwarding-view',
+            'Flatpak, snap and AppImage applications cannot be listed. Give the port such an application uses a forwarding rule with a stable source port instead.',
+          )
+        }
       </Text>
     </FlexColumn>
   );

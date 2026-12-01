@@ -4742,6 +4742,14 @@ msgid "No application yet."
 msgstr "아직 앱이 없습니다."
 
 msgctxt "port-forwarding-view"
+msgid "Direct peer-to-peer for applications needs Linux 5.7 or later."
+msgstr "앱 직접 P2P에는 Linux 5.7 이상이 필요합니다."
+
+msgctxt "port-forwarding-view"
+msgid "Flatpak, snap and AppImage applications cannot be listed. Give the port such an application uses a forwarding rule with a stable source port instead."
+msgstr "Flatpak, snap, AppImage 앱은 추가할 수 없습니다. 대신 해당 앱이 사용하는 포트에 고정 출발지 포트 전달 규칙을 만드세요."
+
+msgctxt "port-forwarding-view"
 msgid "This program runs other programs: every script it runs gets the same direct access."
 msgstr "이 프로그램은 다른 프로그램을 실행합니다. 실행하는 모든 스크립트가 같은 직접 접근을 얻습니다."
 

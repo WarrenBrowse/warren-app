@@ -901,6 +901,7 @@ export function convertFromNatPmpStatus(status: grpcTypes.NatPmpStatus): NatPmpS
           ? ('application' as const)
           : ('rule' as const),
     })),
+    directP2pNeedsNewerKernel: status.getDirectP2pNeedsNewerKernel(),
   };
 }
 

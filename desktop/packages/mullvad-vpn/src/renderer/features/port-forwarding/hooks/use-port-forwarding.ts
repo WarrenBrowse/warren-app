@@ -118,6 +118,7 @@ export function usePortForwarding() {
     // applications'.
     mappings: ruleMappings(status.mappings),
     appMappings: status.mappings.filter((m) => m.origin === 'application'),
+    directP2pNeedsNewerKernel: status.directP2pNeedsNewerKernel === true,
     statusReceivedAt,
     setEnabled,
     setRules,
