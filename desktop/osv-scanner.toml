@@ -11,6 +11,12 @@ id = "CVE-2026-118764" # GHSA-g3hv-75wg-m249
 ignoreUntil = 2027-02-17
 reason = "Dev dependency of electron-builder (app-builder-lib, @electron/universal), matching patterns written in our own build config at packaging time; never shipped in the app. The fix is minimatch 11, which those packages do not accept yet."
 
+# minimatch: escape() output matches more or less than the literal input.
+[[IgnoredVulns]]
+id = "CVE-2026-140006" # GHSA-c859-jr93-m5j4
+ignoreUntil = 2027-02-17
+reason = "Dev dependency of electron-builder (app-builder-lib, @electron/universal), neither of which calls minimatch.escape(); never shipped in the app. The fix is minimatch 11, which those packages do not accept yet."
+
 # picomatch: ReDoS through repeated single-branch extglobs.
 [[IgnoredVulns]]
 id = "CVE-2026-112366" # GHSA-fc5q-39xc-vjpf
