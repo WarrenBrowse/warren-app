@@ -14,12 +14,18 @@ pub(crate) struct ConsentGateway {
     /// The suggested external port of every Map, in order.
     pub(crate) suggested: Arc<Mutex<Vec<u16>>>,
     pub(crate) external_port: u16,
+    /// The lifetime of every Map, deletes included, in order.
+    pub(crate) lifetimes: Arc<Mutex<Vec<u32>>>,
+    /// Leaves every delete unanswered.
+    pub(crate) silent_on_deletes: bool,
 }
 
 struct ConsentFlow {
     answer: Option<Vec<u8>>,
     external_port: u16,
     suggested: Arc<Mutex<Vec<u16>>>,
+    lifetimes: Arc<Mutex<Vec<u32>>>,
+    silent_on_deletes: bool,
 }
 
 impl GatewayTransport for ConsentGateway {
@@ -38,6 +44,8 @@ impl GatewayTransport for ConsentGateway {
             answer: None,
             external_port: self.external_port,
             suggested: Arc::clone(&self.suggested),
+            lifetimes: Arc::clone(&self.lifetimes),
+            silent_on_deletes: self.silent_on_deletes,
         });
         Box::pin(async move { Ok(flow) })
     }
@@ -59,6 +67,13 @@ impl warrenguard_natpmp_client::GatewayFlow for ConsentFlow {
                 .lock()
                 .expect("test lock poisoned")
                 .push(suggested_external_port);
+            self.lifetimes
+                .lock()
+                .expect("test lock poisoned")
+                .push(lifetime_secs);
+            if lifetime_secs == 0 && self.silent_on_deletes {
+                return Box::pin(async { Ok(()) });
+            }
             self.answer = Some(serialize_response(
                 &warrenguard_natpmp_protocol::Response::Map {
                     proto,

@@ -501,68 +501,43 @@ mod tests {
         None
     }
 
-    /// Answers the first Map only, and counts every delete it receives.
-    async fn spawn_stub_counting_deletes(
-        external_port: u16,
-    ) -> (SocketAddr, Arc<std::sync::atomic::AtomicUsize>) {
-        let deletes = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let counted = Arc::clone(&deletes);
-        let sock = UdpSocket::bind("127.0.0.1:0").await.expect("bind");
-        let addr = sock.local_addr().expect("addr");
-        tokio::spawn(async move {
-            let mut buf = [0u8; 64];
-            let mut answered = false;
-            loop {
-                let Ok((_, peer)) = sock.recv_from(&mut buf).await else {
-                    return;
-                };
-                if buf[8..12] == [0, 0, 0, 0] {
-                    counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-                }
-                if answered {
-                    continue;
-                }
-                answered = true;
-                let resp = serialize_response(&warrenguard_natpmp_protocol::Response::Map {
-                    proto: MapProto::Udp,
-                    result_code: ResultCode::Success,
-                    epoch_secs: 0,
-                    internal_port: u16::from_be_bytes([buf[4], buf[5]]),
-                    external_port,
-                    lifetime_secs: 60,
-                    rate_limit: None,
-                });
-                let _ = sock.send_to(&resp, peer).await;
-            }
-        });
-        (addr, deletes)
-    }
-
     // A teardown past its bound aborts the controller, which drops its
-    // managers. A delete still on its way then stops with the manager: it
-    // must not leave by the kernel path once the tunnel is gone.
+    // managers. A delete still waiting for its answer then stops with the
+    // manager rather than outliving the tunnel it was meant for: the task
+    // that sent it lets go of the flow at once.
     #[tokio::test]
     async fn dropping_a_manager_stops_the_delete_it_was_sending() {
-        let (server, deletes) = spawn_stub_counting_deletes(49_200).await;
+        let server = spawn_stub(60, 49_152).await;
+        let gateway = ConsentGateway {
+            external_port: 55_556,
+            silent_on_deletes: true,
+            ..Default::default()
+        };
         let (observer, log) = collector();
-        let mut manager = NatPmpManager::start(
+        let mut manager = NatPmpManager::start_with_consent(
             &tokio::runtime::Handle::current(),
             server,
             &cfg(47_020),
             observer,
+            None,
+            None,
+            Some(Arc::new(gateway.clone())),
         );
-        assert_eq!(first_mapped_port(&log).await, Some(49_200));
+        assert_eq!(first_mapped_port(&log).await, Some(55_556));
 
-        // The release is interrupted after its first delete, before the
-        // second attempt.
-        let _ = tokio::time::timeout(Duration::from_millis(100), manager.release()).await;
+        // The release is interrupted while its delete waits for an answer.
+        let _ = tokio::time::timeout(Duration::from_millis(50), manager.release()).await;
+        assert!(
+            gateway.lifetimes.lock().expect("lifetimes").contains(&0),
+            "the delete left"
+        );
         drop(manager);
-        tokio::time::sleep(Duration::from_millis(600)).await;
+        tokio::time::sleep(Duration::from_millis(50)).await;
 
         assert_eq!(
-            deletes.load(std::sync::atomic::Ordering::SeqCst),
+            Arc::strong_count(&gateway.suggested),
             1,
-            "the second attempt never left"
+            "no flow of the delete is left, well before its 250 ms answer wait ends"
         );
     }
 

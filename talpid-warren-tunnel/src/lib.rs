@@ -3864,6 +3864,12 @@ fn release_and_shutdown_controller(
 /// How long a teardown gives the exit to acknowledge the deletes: one round
 /// trip to the farthest exit plus the exit's own call to the API.
 const TEARDOWN_RELEASE_BOUND: std::time::Duration = std::time::Duration::from_millis(800);
+// A TCP+UDP rule's release sends its two deletes one after the other, each
+// one attempt that waits `INITIAL_TIMEOUT_MS` for its answer: both must fit
+// the bound, or a teardown on a dead tunnel waits it out and aborts.
+const _: () = assert!(
+    2 * warrenguard_natpmp_client::INITIAL_TIMEOUT_MS < TEARDOWN_RELEASE_BOUND.as_millis() as u64
+);
 
 /// How long the teardown waits for the aborted NAT-PMP controller to release
 /// what it owns before giving up on the ordering.
