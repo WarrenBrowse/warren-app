@@ -26,6 +26,8 @@ use talpid_types::net::{Endpoint, TransportProtocol};
 use warrenguard_multihop::RelayDescriptorSigned;
 use warrenguard_transport::supervisor::{CircuitTarget, OverlapSwapObserver};
 
+use crate::exit_in_use::{CircuitInUse, SessionCircuit};
+
 /// Hands the firewall the complete set of relay endpoints the tunnel may reach
 /// outside the tunnel, and resolves once it applied them.
 pub(crate) type PeerSink = Arc<dyn Fn(Vec<Endpoint>) -> BoxFuture<'static, ()> + Send + Sync>;
@@ -116,42 +118,14 @@ pub(crate) fn relay_endpoints(relay: &RelayDescriptorSigned) -> Vec<Endpoint> {
         .collect()
 }
 
-/// The exit a tunnel's session carries traffic through: the one the tunnel
-/// was started with, then the one each committed migration landed on.
-#[derive(Clone)]
-pub(crate) struct ExitInUse(Arc<std::sync::Mutex<[u8; 16]>>);
-
-impl ExitInUse {
-    pub(crate) fn new(exit_id: [u8; 16]) -> Self {
-        Self(Arc::new(std::sync::Mutex::new(exit_id)))
-    }
-
-    fn set(&self, exit_id: [u8; 16]) {
-        *self
-            .0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = exit_id;
-    }
-
-    fn get(&self) -> [u8; 16] {
-        *self
-            .0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-    }
-}
-
-/// The supervisor's swap observer: record the exit the session landed on,
-/// narrow the firewall to its relay, then hand the swap to `then` (the
-/// daemon's observer).
+/// The supervisor's swap observer: narrow the firewall to the relay the
+/// session landed on, then hand the swap to `then` (the daemon's observer).
 pub(crate) fn swap_observer(
     fence: Arc<PeerFence>,
-    exit_in_use: ExitInUse,
     runtime: tokio::runtime::Handle,
     then: Option<OverlapSwapObserver>,
 ) -> OverlapSwapObserver {
     Arc::new(move |landed: &CircuitTarget| {
-        exit_in_use.set(*landed.exit_id.as_bytes());
         let fence = Arc::clone(&fence);
         let relay = Arc::clone(&landed.relay);
         runtime.spawn(async move { fence.landed_on(&relay).await });
@@ -236,14 +210,14 @@ impl Drop for MigrationGateGuard {
 pub struct WarrenMigrateHandle {
     queue: mpsc::UnboundedSender<CircuitTarget>,
     gate: MigrationGate,
-    exit_in_use: ExitInUse,
+    circuit_in_use: CircuitInUse,
 }
 
 impl WarrenMigrateHandle {
     pub(crate) fn new(
         fence: &Arc<PeerFence>,
         gate: MigrationGate,
-        exit_in_use: ExitInUse,
+        circuit_in_use: CircuitInUse,
         migrate: Arc<dyn Fn(CircuitTarget) + Send + Sync>,
         runtime: tokio::runtime::Handle,
     ) -> Self {
@@ -261,7 +235,7 @@ impl WarrenMigrateHandle {
         Self {
             queue,
             gate,
-            exit_in_use,
+            circuit_in_use,
         }
     }
 
@@ -275,56 +249,87 @@ impl WarrenMigrateHandle {
         self.gate.is_open() && self.queue.send(target).is_ok()
     }
 
-    /// Whether the tunnel this handle moves is Connected: the state machine
-    /// took its `Up` and it has not started closing.
+    /// The circuit the tunnel this handle moves carries traffic on: the one
+    /// of the session its supervisor publishes, whether a committed swap or
+    /// a cold redial put it there. `None` unless the tunnel is Connected and
+    /// a session is up: a Connected tunnel whose supervisor is redialling
+    /// carries nothing.
     #[must_use]
-    pub fn is_connected(&self) -> bool {
-        self.gate.is_open()
-    }
-
-    /// The exit the tunnel this handle moves carries traffic through: the
-    /// one it was started with, or the one its last committed migration
-    /// landed on. `None` unless the tunnel is Connected.
-    #[must_use]
-    pub fn exit_in_use(&self) -> Option<[u8; 16]> {
-        self.gate.is_open().then(|| self.exit_in_use.get())
+    pub fn circuit_in_use(&self) -> Option<SessionCircuit> {
+        if self.gate.is_open() {
+            (self.circuit_in_use)()
+        } else {
+            None
+        }
     }
 
     /// A handle over no tunnel, for the daemon's tests: what it would dial
     /// arrives on the receiver, `connected` says whether it takes any, and
-    /// `exit_id` is the exit the tunnel was started with.
+    /// the [`TestSessions`] publish the sessions its supervisor would, read
+    /// through the same follower a real tunnel uses.
     #[doc(hidden)]
     #[must_use]
     pub fn for_test(
         connected: bool,
-        exit_id: [u8; 16],
-    ) -> (Self, mpsc::UnboundedReceiver<CircuitTarget>) {
+    ) -> (Self, mpsc::UnboundedReceiver<CircuitTarget>, TestSessions) {
         let (queue, targets) = mpsc::unbounded_channel();
         let gate = MigrationGate::default();
         if connected {
             gate.open();
         }
+        let (publisher, sessions) = tokio::sync::watch::channel(None);
         (
             Self {
                 queue,
-                gate,
-                exit_in_use: ExitInUse::new(exit_id),
+                gate: gate.clone(),
+                circuit_in_use: crate::exit_in_use::circuit_following(sessions),
             },
             targets,
+            TestSessions { publisher, gate },
         )
     }
+}
 
-    /// For the daemon's tests: the supervisor committed a migration onto
-    /// `exit_id`, as its swap observer records it.
-    #[doc(hidden)]
-    pub fn swapped_for_test(&self, exit_id: [u8; 16]) {
-        self.exit_in_use.set(exit_id);
+/// For the daemon's tests: what the supervisor of a [`WarrenMigrateHandle`]
+/// built by [`WarrenMigrateHandle::for_test`] publishes, and its tunnel's
+/// lifetime.
+#[doc(hidden)]
+pub struct TestSessions {
+    publisher: tokio::sync::watch::Sender<Option<Arc<TestSession>>>,
+    gate: MigrationGate,
+}
+
+#[doc(hidden)]
+pub struct TestSession(SessionCircuit);
+
+impl crate::exit_in_use::SessionExit for TestSession {
+    fn exit_id_bytes(&self) -> [u8; 16] {
+        self.0.exit_id
     }
 
-    /// For the daemon's tests: the tunnel went away, as its gate guard
-    /// closes the gate when dropped.
-    #[doc(hidden)]
-    pub fn torn_down_for_test(&self) {
+    fn relay_id_bytes(&self) -> Option<[u8; 16]> {
+        self.0.relay_id
+    }
+}
+
+impl TestSessions {
+    /// A session on `relay_id` to `exit_id` is published: a cold dial or a
+    /// committed swap.
+    pub fn publish(&self, relay_id: [u8; 16], exit_id: [u8; 16]) {
+        self.publisher
+            .send_replace(Some(Arc::new(TestSession(SessionCircuit {
+                relay_id: Some(relay_id),
+                exit_id,
+            }))));
+    }
+
+    /// The session closed and the supervisor redials.
+    pub fn redialling(&self) {
+        self.publisher.send_replace(None);
+    }
+
+    /// The tunnel went away, as its gate guard closes the gate when dropped.
+    pub fn torn_down(&self) {
         drop(self.gate.closed_on_drop());
     }
 }
@@ -407,7 +412,7 @@ mod tests {
         let handle = WarrenMigrateHandle::new(
             &fence,
             open_gate(),
-            ExitInUse::new([0x44; 16]),
+            no_session(),
             Arc::new(move |_target| {
                 dial_log.lock().unwrap().push(Step::Dialled);
                 if let Some(done) = dialled.lock().unwrap().take() {
@@ -477,7 +482,6 @@ mod tests {
         });
         let observer = swap_observer(
             Arc::clone(&fence),
-            ExitInUse::new([0x44; 16]),
             tokio::runtime::Handle::current(),
             Some(daemon),
         );
@@ -502,11 +506,15 @@ mod tests {
         );
     }
 
+    fn no_session() -> CircuitInUse {
+        Arc::new(|| None)
+    }
+
     #[tokio::test]
-    async fn the_handle_names_the_exit_a_committed_swap_landed_on_while_connected() {
-        // The daemon judges whether a return to the pin landed on this, so it
-        // must follow the swap the supervisor committed, and say nothing of a
-        // tunnel that is not up.
+    async fn the_handle_names_the_circuit_of_the_published_session_while_connected() {
+        // The daemon judges whether a return to the pin landed on this. A
+        // cold redial after a retarget moves the session with no swap to
+        // report, so it is read off the session the supervisor publishes.
         let log: Log = Arc::default();
         let fence = Arc::new(PeerFence::new(
             &relay("198.51.100.1:443", None),
@@ -514,31 +522,52 @@ mod tests {
         ));
         let gate = MigrationGate::default();
         let guard = gate.closed_on_drop();
-        let exit_in_use = ExitInUse::new([0x44; 16]);
+        struct Session(SessionCircuit);
+        impl crate::exit_in_use::SessionExit for Session {
+            fn exit_id_bytes(&self) -> [u8; 16] {
+                self.0.exit_id
+            }
+            fn relay_id_bytes(&self) -> Option<[u8; 16]> {
+                self.0.relay_id
+            }
+        }
+        let on = |relay: u8, exit: u8| {
+            Some(Arc::new(Session(SessionCircuit {
+                relay_id: Some([relay; 16]),
+                exit_id: [exit; 16],
+            })))
+        };
+        let (publisher, sessions) = tokio::sync::watch::channel(on(1, 2));
         let handle = WarrenMigrateHandle::new(
             &fence,
             gate.clone(),
-            exit_in_use.clone(),
+            crate::exit_in_use::circuit_following(sessions),
             Arc::new(|_target| {}),
             tokio::runtime::Handle::current(),
         );
-        let observer = swap_observer(
-            Arc::clone(&fence),
-            exit_in_use,
-            tokio::runtime::Handle::current(),
-            None,
-        );
-        assert_eq!(handle.exit_in_use(), None, "not up yet");
+        assert_eq!(handle.circuit_in_use(), None, "not up yet");
 
         gate.open();
-        assert_eq!(handle.exit_in_use(), Some([0x44; 16]));
-        let mut landed = target(relay("198.51.100.2:443", None));
-        landed.exit_id = warrenguard_multihop::ExitId::from_bytes([0x66; 16]);
-        observer(&landed);
-        assert_eq!(handle.exit_in_use(), Some([0x66; 16]));
+        assert_eq!(handle.circuit_in_use().map(|c| c.exit_id), Some([2; 16]));
+        publisher.send_replace(on(3, 4));
+        assert_eq!(
+            handle.circuit_in_use(),
+            Some(SessionCircuit {
+                relay_id: Some([3; 16]),
+                exit_id: [4; 16]
+            }),
+            "a redial onto another circuit"
+        );
+        publisher.send_replace(None);
+        assert_eq!(
+            handle.circuit_in_use(),
+            None,
+            "a Connected tunnel whose supervisor redials carries nothing"
+        );
 
+        publisher.send_replace(on(3, 4));
         drop(guard);
-        assert_eq!(handle.exit_in_use(), None, "torn down");
+        assert_eq!(handle.circuit_in_use(), None, "torn down");
     }
 
     #[tokio::test]
@@ -559,7 +588,7 @@ mod tests {
         let handle = WarrenMigrateHandle::new(
             &fence,
             open_gate(),
-            ExitInUse::new([0x44; 16]),
+            no_session(),
             Arc::new(move |_target| dial.store(true, std::sync::atomic::Ordering::SeqCst)),
             tokio::runtime::Handle::current(),
         );
@@ -582,7 +611,7 @@ mod tests {
         let handle = WarrenMigrateHandle::new(
             &fence,
             gate,
-            ExitInUse::new([0x44; 16]),
+            no_session(),
             Arc::new(move |_target| dial_log.lock().unwrap().push(Step::Dialled)),
             tokio::runtime::Handle::current(),
         );
@@ -708,7 +737,7 @@ mod tests {
         let handle = WarrenMigrateHandle::new(
             &fence,
             open_gate(),
-            ExitInUse::new([0x44; 16]),
+            no_session(),
             Arc::new(move |target: CircuitTarget| {
                 dials.lock().unwrap().push(target.relay.endpoint);
             }),

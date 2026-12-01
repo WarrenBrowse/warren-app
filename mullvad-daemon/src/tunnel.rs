@@ -839,28 +839,16 @@ impl ParametersGenerator {
             .is_some_and(|handle| handle.migrate_to(target))
     }
 
-    /// Whether the tunnel is Connected, as far as the migrate handle of the
-    /// current tunnel knows: `false` while connecting, after teardown, and
-    /// before any tunnel started.
-    pub async fn warren_tunnel_connected(&self) -> bool {
+    /// The circuit the live tunnel carries traffic on, read off the session
+    /// its supervisor publishes: `None` while connecting, while the
+    /// supervisor redials, after teardown, and before any tunnel started.
+    pub async fn warren_circuit_in_use(&self) -> Option<talpid_warren_tunnel::SessionCircuit> {
         self.0
             .lock()
             .await
             .warren_migrate_handle
             .as_ref()
-            .is_some_and(WarrenMigrateHandle::is_connected)
-    }
-
-    /// The exit the live tunnel carries traffic through, as the migrate
-    /// handle of the current tunnel knows it: `None` while connecting, after
-    /// teardown, and before any tunnel started.
-    pub async fn warren_exit_in_use(&self) -> Option<[u8; 16]> {
-        self.0
-            .lock()
-            .await
-            .warren_migrate_handle
-            .as_ref()
-            .and_then(WarrenMigrateHandle::exit_in_use)
+            .and_then(WarrenMigrateHandle::circuit_in_use)
     }
 
     /// Whether the advanced custom exit carries the tunnel instead of the
