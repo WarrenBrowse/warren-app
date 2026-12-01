@@ -2624,6 +2624,8 @@ export namespace NatPmpSettings {
         setSuggestedExternalPort(value: number): Rule;
         getInternalPort(): number;
         setInternalPort(value: number): Rule;
+        getStableSource(): boolean;
+        setStableSource(value: boolean): Rule;
 
         serializeBinary(): Uint8Array;
         toObject(includeInstance?: boolean): Rule.AsObject;
@@ -2640,6 +2642,7 @@ export namespace NatPmpSettings {
             protocol: NatPmpSettings.Proto,
             suggestedExternalPort: number,
             internalPort: number,
+            stableSource: boolean,
         }
     }
 

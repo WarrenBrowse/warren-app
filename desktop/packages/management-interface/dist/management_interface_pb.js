@@ -21628,7 +21628,8 @@ proto.mullvad_daemon.management_interface.NatPmpSettings.Rule.toObject = functio
   var f, obj = {
     protocol: jspb.Message.getFieldWithDefault(msg, 1, 0),
     suggestedExternalPort: jspb.Message.getFieldWithDefault(msg, 2, 0),
-    internalPort: jspb.Message.getFieldWithDefault(msg, 3, 0)
+    internalPort: jspb.Message.getFieldWithDefault(msg, 3, 0),
+    stableSource: jspb.Message.getBooleanFieldWithDefault(msg, 4, false)
   };
 
   if (includeInstance) {
@@ -21677,6 +21678,10 @@ proto.mullvad_daemon.management_interface.NatPmpSettings.Rule.deserializeBinaryF
       var value = /** @type {number} */ (reader.readUint32());
       msg.setInternalPort(value);
       break;
+    case 4:
+      var value = /** @type {boolean} */ (reader.readBool());
+      msg.setStableSource(value);
+      break;
     default:
       reader.skipField();
       break;
@@ -21724,6 +21729,13 @@ proto.mullvad_daemon.management_interface.NatPmpSettings.Rule.serializeBinaryToW
   if (f !== 0) {
     writer.writeUint32(
       3,
+      f
+    );
+  }
+  f = message.getStableSource();
+  if (f) {
+    writer.writeBool(
+      4,
       f
     );
   }
@@ -21781,6 +21793,24 @@ proto.mullvad_daemon.management_interface.NatPmpSettings.Rule.prototype.getInter
  */
 proto.mullvad_daemon.management_interface.NatPmpSettings.Rule.prototype.setInternalPort = function(value) {
   return jspb.Message.setProto3IntField(this, 3, value);
+};
+
+
+/**
+ * optional bool stable_source = 4;
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.NatPmpSettings.Rule.prototype.getStableSource = function() {
+  return /** @type {boolean} */ (jspb.Message.getBooleanFieldWithDefault(this, 4, false));
+};
+
+
+/**
+ * @param {boolean} value
+ * @return {!proto.mullvad_daemon.management_interface.NatPmpSettings.Rule} returns this
+ */
+proto.mullvad_daemon.management_interface.NatPmpSettings.Rule.prototype.setStableSource = function(value) {
+  return jspb.Message.setProto3BooleanField(this, 4, value);
 };
 
 

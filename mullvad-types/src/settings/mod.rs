@@ -391,6 +391,14 @@ pub struct WarrenNatPmpRule {
     /// then DNATs the granted external port to the same number on the
     /// client - the "same port on your device" model).
     pub internal_port: u16,
+    /// Stable source port, for direct peer-to-peer: the rule's mapping
+    /// requests leave from its internal port inside the tunnel, so an exit
+    /// that supports it gives whatever binds that port one public source
+    /// port for every destination it talks to, which links those
+    /// destinations to one another. Off for every rule written before the
+    /// setting existed; meaningless for a TCP-only rule.
+    #[serde(default)]
+    pub stable_source: bool,
 }
 
 /// Warren NAT-PMP port-forwarding settings. Persisted in
@@ -463,6 +471,7 @@ impl WarrenNatPmpSettings {
                 protocol: self.protocol,
                 suggested_external_port: self.suggested_external_port,
                 internal_port: self.internal_port,
+                stable_source: false,
             }];
         }
         Vec::new()
@@ -910,5 +919,35 @@ mod warren_env_yield_tests {
         let json = serde_json::to_string(&settings).expect("serialise");
         let back: Settings = serde_json::from_str(&json).expect("deserialise");
         assert_eq!(back.warren_env_yield, settings.warren_env_yield);
+    }
+}
+
+#[cfg(test)]
+mod warren_nat_pmp_stable_source_tests {
+    use super::*;
+
+    /// A rule written before the setting existed carries no key: it must
+    /// deserialise with the stable source port off, which is what lets the
+    /// field ship without a settings-version migration.
+    #[test]
+    fn a_rule_from_before_the_setting_keeps_its_source_port_unstable() {
+        let rule: WarrenNatPmpRule = serde_json::from_str(
+            r#"{"protocol":"Udp","suggested_external_port":0,"internal_port":47001}"#,
+        )
+        .expect("an older rule still parses");
+        assert!(!rule.stable_source);
+    }
+
+    #[test]
+    fn the_setting_round_trips() {
+        let rule = WarrenNatPmpRule {
+            protocol: WarrenNatPmpProto::Udp,
+            suggested_external_port: 0,
+            internal_port: 47_001,
+            stable_source: true,
+        };
+        let json = serde_json::to_string(&rule).expect("serialise");
+        let back: WarrenNatPmpRule = serde_json::from_str(&json).expect("parse");
+        assert_eq!(back, rule);
     }
 }

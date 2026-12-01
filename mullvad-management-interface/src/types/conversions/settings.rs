@@ -197,6 +197,7 @@ impl From<&mullvad_types::settings::WarrenNatPmpRule> for proto::nat_pmp_setting
             protocol: nat_pmp_proto_to_i32(value.protocol),
             suggested_external_port: u32::from(value.suggested_external_port),
             internal_port: u32::from(value.internal_port),
+            stable_source: value.stable_source,
         }
     }
 }
@@ -219,6 +220,7 @@ impl TryFrom<proto::nat_pmp_settings::Rule> for mullvad_types::settings::WarrenN
             protocol,
             suggested_external_port,
             internal_port,
+            stable_source: value.stable_source,
         })
     }
 }
@@ -663,16 +665,19 @@ mod warren_nat_pmp_conversion_tests {
                     protocol: WarrenNatPmpProto::Udp,
                     suggested_external_port: 51820,
                     internal_port: 51820,
+                    stable_source: true,
                 },
                 WarrenNatPmpRule {
                     protocol: WarrenNatPmpProto::Tcp,
                     suggested_external_port: 0,
                     internal_port: 8080,
+                    stable_source: false,
                 },
                 WarrenNatPmpRule {
                     protocol: WarrenNatPmpProto::Both,
                     suggested_external_port: 27015,
                     internal_port: 27015,
+                    stable_source: false,
                 },
             ],
             protocol: WarrenNatPmpProto::Udp,
@@ -703,6 +708,7 @@ mod warren_nat_pmp_conversion_tests {
                 protocol: proto::nat_pmp_settings::Proto::Udp as i32,
                 suggested_external_port: 70000, // > 65535
                 internal_port: 22,
+                stable_source: false,
             }],
             protocol: proto::nat_pmp_settings::Proto::Udp as i32,
             suggested_external_port: 0,
