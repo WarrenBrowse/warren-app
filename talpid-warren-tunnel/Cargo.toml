@@ -104,6 +104,10 @@ ed25519-dalek = { version = "=2.2.0", default-features = false, features = [
 ] }
 anyhow = "1"
 
+[target.'cfg(target_os = "linux")'.dependencies]
+# The split-tunnelling cgroup names, for the direct peer-to-peer decision.
+talpid-cgroup = { path = "../talpid-cgroup" }
+
 [target.'cfg(target_os = "macos")'.dependencies]
 # `ifaddrs::getifaddrs` + the interface flags behind the dual-homing
 # observation in `dual_homing.rs`: the default route names only ONE

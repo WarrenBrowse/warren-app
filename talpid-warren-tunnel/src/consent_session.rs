@@ -58,10 +58,21 @@ impl ExitState {
 pub(crate) struct ConsentSession {
     path: ConsentPath,
     state: Arc<Mutex<ExitState>>,
-    /// Reports of new source ports, unused by the rules.
-    _observations: Observations,
+    /// Reports of new source ports, for the per-application trigger.
+    observations: Option<Observations>,
     follower: Option<tokio::task::JoinHandle<()>>,
+    /// The per-application trigger's helpers: the enumeration and the
+    /// followers. Each holds a handle on the mapper.
+    direct_tasks: Vec<tokio::task::JoinHandle<()>>,
+    /// The per-application mapper: it deletes its leases and returns once
+    /// every handle on it is dropped.
+    direct_mapper: Option<tokio::task::JoinHandle<()>>,
+    /// The controller's handle on the mapper, taken back at teardown.
+    direct_handle: Option<SharedHandle>,
 }
+
+/// A handle on the applications' mapper that its owner can drop for everyone.
+pub(crate) type SharedHandle = Arc<Mutex<Option<warrenguard_natpmp_consent::ConsentHandle>>>;
 
 impl ConsentSession {
     pub(crate) fn new() -> Self {
@@ -72,8 +83,11 @@ impl ConsentSession {
                 follower: SessionFollower::new(None),
                 expected: None,
             })),
-            _observations: observations,
+            observations: Some(observations),
             follower: None,
+            direct_tasks: Vec::new(),
+            direct_mapper: None,
+            direct_handle: None,
         }
     }
 
@@ -173,10 +187,181 @@ impl ConsentSession {
     }
 }
 
+impl ConsentSession {
+    /// Starts the per-application trigger where the platform supports it:
+    /// the mapper over the host's socket tables, the enumeration of the listed
+    /// applications' sockets, and their lease cap. `None` elsewhere, or once
+    /// started.
+    pub(crate) fn start_direct_p2p(
+        &mut self,
+        runtime: &tokio::runtime::Handle,
+        tunnel_ip: Ipv4Addr,
+        entitlements: Option<warren_standing::entitlements::SlotSource>,
+        slots: warren_standing::entitlements::RuleSlots,
+        observer: Option<crate::NatPmpMappingObserver>,
+        stays: crate::direct_p2p::StaysOnMain,
+    ) -> Option<crate::DirectP2pControl> {
+        use crate::direct_p2p::{
+            AppAuthorizer, Choices, SUPPORTED, Scanner, SharedSlots, enumerate,
+        };
+        use warrenguard_natpmp_consent::{ConsentMapper, MapperParts};
+
+        if !SUPPORTED {
+            return None;
+        }
+        let observations = self.observations.take()?;
+        let (choices_tx, choices_rx) = tokio::sync::watch::channel(Choices::default());
+        let scanner = Scanner::new(talpid_app_routing::udp_sockets::SystemUdp);
+        let authorizer = AppAuthorizer::new(
+            Arc::clone(&scanner),
+            tunnel_ip,
+            choices_rx.clone(),
+            Arc::clone(&stays),
+        );
+        let MapperParts {
+            mapper,
+            handle,
+            leases,
+            refusals,
+            ..
+        } = ConsentMapper::new(
+            app_mapper_config(),
+            &self.path,
+            observations,
+            authorizer,
+            SharedSlots::new(slots, entitlements),
+        )
+        .ok()?;
+
+        self.direct_mapper = Some(runtime.spawn(mapper.run()));
+        self.direct_tasks.push(runtime.spawn(enumerate(
+            scanner,
+            tunnel_ip,
+            choices_rx.clone(),
+            stays,
+            handle.clone(),
+            leases.clone(),
+            refusals,
+        )));
+        let path = self.path.clone();
+        let mut observing = choices_rx;
+        self.direct_tasks.push(runtime.spawn(async move {
+            while observing.changed().await.is_ok() {
+                let listed = !observing.borrow_and_update().apps.is_empty();
+                path.set_observing(listed);
+            }
+        }));
+        if let Some(observer) = observer {
+            self.direct_tasks
+                .push(runtime.spawn(report_leases(leases.clone(), observer)));
+        }
+        let shared: SharedHandle = Arc::new(Mutex::new(Some(handle)));
+        self.direct_handle = Some(Arc::clone(&shared));
+        Some(crate::DirectP2pControl::new(choices_tx, shared, leases))
+    }
+
+    /// Starts deleting the applications' leases: every handle on their
+    /// mapper is dropped, so it releases what it holds. Call it with the
+    /// rules' teardown, then [`Self::finish_direct_p2p`].
+    pub(crate) fn begin_direct_p2p_shutdown(&mut self) {
+        for task in self.direct_tasks.drain(..) {
+            task.abort();
+        }
+        if let Some(shared) = self.direct_handle.take() {
+            shared.lock().take();
+        }
+    }
+
+    /// Waits, up to `bound`, for the applications' deletes to be through,
+    /// while the session that carries them is still up.
+    pub(crate) fn finish_direct_p2p(
+        &mut self,
+        runtime: &tokio::runtime::Handle,
+        bound: std::time::Duration,
+    ) {
+        self.begin_direct_p2p_shutdown();
+        if let Some(mapper) = self.direct_mapper.take() {
+            let finished = runtime.block_on(async {
+                let mut mapper = mapper;
+                match tokio::time::timeout(bound, &mut mapper).await {
+                    Ok(_) => true,
+                    Err(_) => {
+                        mapper.abort();
+                        false
+                    }
+                }
+            });
+            if !finished {
+                log::debug!("Direct peer-to-peer: deletes unanswered within the teardown bound");
+            }
+        }
+    }
+}
+
+/// The applications' mapper: at most [`crate::direct_p2p::MAX_APP_LEASES`]
+/// leases, each with the short lifetime of a consenting mapping.
+pub(crate) fn app_mapper_config() -> warrenguard_natpmp_consent::ConsentConfig {
+    warrenguard_natpmp_consent::ConsentConfig::default()
+        .with_max_leases(crate::direct_p2p::MAX_APP_LEASES)
+        .with_lifetime_secs(crate::direct_p2p::APP_LEASE_LIFETIME_SECS)
+}
+
+/// Shows the applications' leases in the daemon's port-forward status, keyed
+/// by their internal port like a UDP rule (no rule ever holds one of those
+/// ports: the decision refuses them).
+async fn report_leases(
+    mut leases: tokio::sync::watch::Receiver<warrenguard_natpmp_consent::LeaseTable>,
+    observer: crate::NatPmpMappingObserver,
+) {
+    use warrenguard_natpmp_consent::LeaseState;
+    let mut shown: std::collections::HashMap<u16, u16> = std::collections::HashMap::new();
+    while leases.changed().await.is_ok() {
+        let table = leases.borrow_and_update().clone();
+        let id = |port: u16| crate::NatPmpRuleId {
+            internal_port: port,
+            protocol: crate::NatPmpProto::Udp,
+        };
+        for (port, state) in &table.leases {
+            if let LeaseState::Mapped { external_port } = *state
+                && shown.get(&port.get()) != Some(&external_port)
+            {
+                shown.insert(port.get(), external_port);
+                observer(
+                    id(port.get()),
+                    crate::NatPmpRuleEvent::Application(crate::ApplicationMapping::Mapped {
+                        external_port,
+                    }),
+                );
+            }
+        }
+        let gone: Vec<u16> = shown
+            .keys()
+            .copied()
+            .filter(|port| {
+                warrenguard_natpmp_consent::LocalPort::new(*port)
+                    .is_none_or(|p| !table.leases.contains_key(&p))
+            })
+            .collect();
+        for port in gone {
+            shown.remove(&port);
+            observer(
+                id(port),
+                crate::NatPmpRuleEvent::Application(crate::ApplicationMapping::Ended),
+            );
+        }
+    }
+}
+
 impl Drop for ConsentSession {
     fn drop(&mut self) {
         if let Some(follower) = self.follower.take() {
             follower.abort();
+        }
+        for task in self.direct_tasks.drain(..) {
+            task.abort();
+        }
+        if let Some(mapper) = self.direct_mapper.take() {
+            mapper.abort();
         }
         self.path.session_down();
     }
@@ -568,6 +753,64 @@ mod tests {
             "after an allowed swap nothing of the old exit may be sent"
         );
         assert_eq!(session.state.lock().expected, Some([2; 16]));
+    }
+
+    // An application's lease reaches the daemon as an application mapping,
+    // never as a rule's event: no log line names it, and no port of it is
+    // carried to another exit.
+    #[tokio::test]
+    async fn an_applications_lease_is_reported_as_an_application_mapping_until_it_ends() {
+        use warrenguard_natpmp_consent::{LeaseState, LeaseTable, LocalPort};
+        let (table_tx, table) = tokio::sync::watch::channel(LeaseTable::default());
+        let seen: Arc<Mutex<Vec<(u16, crate::NatPmpRuleEvent)>>> = Arc::default();
+        let sink = Arc::clone(&seen);
+        let observer: crate::NatPmpMappingObserver =
+            Arc::new(move |id, event| sink.lock().push((id.internal_port, event)));
+        let task = tokio::spawn(report_leases(table, observer));
+        let port = LocalPort::new(47_001).expect("port");
+
+        table_tx.send_modify(|t| {
+            t.leases.insert(
+                port,
+                LeaseState::Mapped {
+                    external_port: 61_000,
+                },
+            );
+            t.version += 1;
+        });
+        for _ in 0..50 {
+            if !seen.lock().is_empty() {
+                break;
+            }
+            tokio::task::yield_now().await;
+        }
+        table_tx.send_modify(|t| {
+            t.leases.clear();
+            t.version += 1;
+        });
+        for _ in 0..50 {
+            if seen.lock().len() == 2 {
+                break;
+            }
+            tokio::task::yield_now().await;
+        }
+        task.abort();
+
+        assert_eq!(
+            *seen.lock(),
+            vec![
+                (
+                    47_001,
+                    crate::NatPmpRuleEvent::Application(crate::ApplicationMapping::Mapped {
+                        external_port: 61_000
+                    })
+                ),
+                (
+                    47_001,
+                    crate::NatPmpRuleEvent::Application(crate::ApplicationMapping::Ended)
+                ),
+            ]
+        );
     }
 
     #[tokio::test]

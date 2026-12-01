@@ -294,6 +294,12 @@ impl NatPmpManager {
     /// the daemon's UI state model treats the live-swap as "the
     /// mapping moved to new params" rather than "the mapping
     /// disappeared and reappeared".
+    /// The entitlement the next loop presents: the current loop keeps its
+    /// own until [`Self::reconfigure`] replaces it.
+    pub fn set_credential(&mut self, credential: Option<CredentialProvider>) {
+        self.credential = credential;
+    }
+
     pub async fn reconfigure(&mut self, new_config: &NatPmpConfig) {
         let consent = self.consent.clone();
         self.reconfigure_with(new_config, consent).await;
@@ -698,6 +704,7 @@ mod tests {
             internal_port,
             sticky_suggestion: false,
             remap_epoch: 0,
+            direct_p2p_apps: Vec::new(),
         }
     }
 
@@ -1054,6 +1061,7 @@ mod tests {
             internal_port: 22,
             sticky_suggestion: false,
             remap_epoch: 0,
+            direct_p2p_apps: Vec::new(),
         };
         manager.reconfigure(&new_cfg).await;
 
@@ -1123,6 +1131,7 @@ mod tests {
             internal_port: 22,
             sticky_suggestion: false,
             remap_epoch: 0,
+            direct_p2p_apps: Vec::new(),
         };
         manager.reconfigure(&new_cfg).await;
 
@@ -1164,6 +1173,7 @@ mod tests {
                 internal_port: 22,
                 sticky_suggestion: false,
                 remap_epoch: 0,
+                direct_p2p_apps: Vec::new(),
             };
             manager.reconfigure(&cfg).await;
         }

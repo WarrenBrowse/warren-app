@@ -681,6 +681,7 @@ fn warren_tunnel_parameters_debug_when_nat_pmp_some_redacts_internals() {
         internal_port: 22,
         sticky_suggestion: false,
         remap_epoch: 0,
+        direct_p2p_apps: Vec::new(),
     };
     let params = WarrenTunnelParameters {
         exit_id: RelayExitId::ZERO,
@@ -769,6 +770,7 @@ fn with_sticky_ports_re_suggests_last_granted_port_for_an_auto_rule() {
         internal_port: 0,
         sticky_suggestion: false,
         remap_epoch: 0,
+        direct_p2p_apps: Vec::new(),
     };
     let mut sticky = std::collections::HashMap::new();
     sticky.insert(
@@ -815,6 +817,7 @@ fn with_sticky_ports_never_carries_a_stable_source_rules_port() {
         internal_port: 0,
         sticky_suggestion: false,
         remap_epoch: 0,
+        direct_p2p_apps: Vec::new(),
     };
     let sticky: std::collections::HashMap<NatPmpRuleId, u16> = cfg
         .effective_rules()
@@ -902,6 +905,7 @@ fn with_sticky_ports_preserves_an_explicit_user_pin() {
         internal_port: 0,
         sticky_suggestion: false,
         remap_epoch: 0,
+        direct_p2p_apps: Vec::new(),
     };
     let mut sticky = std::collections::HashMap::new();
     sticky.insert(
@@ -940,6 +944,7 @@ fn with_sticky_ports_leaves_an_auto_rule_at_zero_when_no_sticky_entry() {
         internal_port: 0,
         sticky_suggestion: false,
         remap_epoch: 0,
+        direct_p2p_apps: Vec::new(),
     };
     let sticky = std::collections::HashMap::new();
 
@@ -972,6 +977,7 @@ fn with_sticky_ports_ignores_a_zero_sticky_entry() {
         internal_port: 0,
         sticky_suggestion: false,
         remap_epoch: 0,
+        direct_p2p_apps: Vec::new(),
     };
     let mut sticky = std::collections::HashMap::new();
     sticky.insert(
@@ -1001,6 +1007,7 @@ fn with_sticky_ports_synthesizes_rules_from_legacy_flat_fields() {
         internal_port: 6881,
         sticky_suggestion: false,
         remap_epoch: 0,
+        direct_p2p_apps: Vec::new(),
     };
     let mut sticky = std::collections::HashMap::new();
     sticky.insert(
@@ -1648,6 +1655,8 @@ fn collector_observer_with_refusals() -> (NatPmpMappingObserver, NatPmpEventLog,
                 .expect("observer lock")
                 .push((id, refusal, retry_in_secs));
         }
+        // No rule's: the controller tests watch the rules.
+        NatPmpRuleEvent::Application(_) => {}
     });
     (observer, log, refusals)
 }
@@ -1930,6 +1939,7 @@ fn natpmp_cfg(lifetime_secs: u32) -> NatPmpConfig {
         internal_port: 22,
         sticky_suggestion: false,
         remap_epoch: 0,
+        direct_p2p_apps: Vec::new(),
     }
 }
 
@@ -2583,6 +2593,8 @@ async fn the_controller_maps_a_stable_source_rule_through_the_consent_path() {
         None,
         Arc::clone(&shutdown),
         Some(Arc::new(gateway.clone())),
+        None,
+        None,
     ));
 
     assert!(wait_for(|| last_mapped_port(&log) == Some(55_555)).await);
@@ -2618,6 +2630,8 @@ async fn a_stable_source_toggle_inside_the_debounce_window_is_applied() {
         None,
         Arc::clone(&shutdown),
         Some(Arc::new(gateway.clone())),
+        None,
+        None,
     ));
     let kernel_port = 49_060;
     assert!(wait_for(|| last_mapped_port(&log) == Some(kernel_port)).await);
@@ -2897,4 +2911,60 @@ fn a_teardown_during_a_removed_rules_retries_keeps_its_bound() {
     assert!(took < Duration::from_millis(600), "{took:?}");
     assert_eq!(count_events(&log, 40_601, true), 1, "the removed rule");
     assert_eq!(count_events(&log, 40_602, true), 1, "and the other");
+// The rules wait until the applications' leases, including those whose
+// delete is still on its way, fit the new cap and hold none of the ports
+// the rules now take: only then are the slots and the ports free.
+#[test]
+fn the_rules_wait_for_the_applications_to_give_back_slots_and_ports() {
+    use warrenguard_natpmp_consent::{LeaseState, LeaseTable, LocalPort};
+    let port = |p| LocalPort::new(p).expect("port");
+    let mut table = LeaseTable::default();
+    table.leases.insert(
+        port(47_001),
+        LeaseState::Mapped {
+            external_port: 61_000,
+        },
+    );
+    table.releasing.insert(port(47_002));
+    let new_ports = std::collections::HashSet::from([50_000]);
+
+    assert!(
+        !room_for_rules(&table, 1, &new_ports),
+        "a delete still on its way"
+    );
+    table.releasing.clear();
+    assert!(room_for_rules(&table, 1, &new_ports));
+    assert!(!room_for_rules(&table, 0, &new_ports), "over the new cap");
+    assert!(
+        !room_for_rules(&table, 1, &std::collections::HashSet::from([47_001])),
+        "a lease on a port a rule now takes"
+    );
+}
+
+// An application's lease is a consenting mapping: the same short lifetime
+// as a rule with a stable source port.
+#[test]
+fn an_applications_lease_has_the_short_lifetime() {
+    let config = consent_session::app_mapper_config();
+    assert_eq!(config.lifetime_secs, NatPmpConfig::CONSENTING_LIFETIME_SECS);
+    assert_eq!(config.max_leases, direct_p2p::MAX_APP_LEASES);
+}
+
+// The list is applied only where the socket tables can be read.
+#[tokio::test]
+async fn the_application_trigger_starts_only_where_it_is_supported() {
+    let tunnel = std::net::Ipv4Addr::new(10, 66, 3, 7);
+    let mut session = consent_session::ConsentSession::new();
+    session.up(tunnel);
+    let control = session.start_direct_p2p(
+        &tokio::runtime::Handle::current(),
+        tunnel,
+        None,
+        warren_standing::entitlements::RuleSlots::new(),
+        None,
+        Arc::new(|_| true),
+    );
+    assert_eq!(control.is_some(), direct_p2p::SUPPORTED);
+    drop(control);
+    session.begin_direct_p2p_shutdown();
 }

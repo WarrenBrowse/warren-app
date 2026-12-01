@@ -297,6 +297,7 @@ mod peer_fence;
 pub use exit_in_use::SessionCircuit;
 pub use peer_fence::{TestSessions, WarrenMigrateHandle};
 mod consent_session;
+pub mod direct_p2p;
 mod private_file;
 /// The single-shot channel every in-tunnel guard ends a session through.
 mod reconnect_signal;
@@ -804,6 +805,10 @@ pub type NatPmpMappingObserver =
 pub enum NatPmpRuleEvent {
     /// An event of the rule's refresh loop, as the engine emitted it.
     Engine(NatPmpEvent),
+    /// A mapping of an application on the direct peer-to-peer list, on the
+    /// UDP port the application bound. Not a rule: it feeds no port the
+    /// daemon carries to another exit, and it is not logged.
+    Application(ApplicationMapping),
     /// The exit refused the rule's Map request as not authorized, and the
     /// controller asks again on its own after `retry_in_secs`.
     Refused {
@@ -812,6 +817,16 @@ pub enum NatPmpRuleEvent {
         /// Seconds until the controller asks again.
         retry_in_secs: u32,
     },
+}
+
+/// What became of an application's mapping.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ApplicationMapping {
+    /// The exit forwards `external_port` to the application's port.
+    Mapped { external_port: u16 },
+    /// The lease ended: the socket closed, the application left the list, or
+    /// the tunnel went down.
+    Ended,
 }
 
 /// Why the exit refused a rule as not authorized, and when the controller
@@ -866,6 +881,10 @@ pub struct NatPmpConfig {
     /// instead of at the next `lifetime/2` renewal. Client-internal,
     /// never on the wire.
     pub remap_epoch: u64,
+    /// Applications whose UDP sockets get a stable source port, for direct
+    /// peer-to-peer ([`crate::direct_p2p`]). Empty where the platform is not
+    /// supported.
+    pub direct_p2p_apps: Vec<String>,
 }
 
 impl NatPmpConfig {
@@ -898,6 +917,7 @@ impl NatPmpConfig {
             internal_port: 0,
             sticky_suggestion: false,
             remap_epoch: 0,
+            direct_p2p_apps: Vec::new(),
         }
     }
 
@@ -945,6 +965,7 @@ impl NatPmpConfig {
             internal_port: rule.internal_port,
             sticky_suggestion: rule.sticky_suggestion,
             remap_epoch: self.remap_epoch,
+            direct_p2p_apps: self.direct_p2p_apps.clone(),
         }
     }
 
@@ -991,6 +1012,7 @@ impl NatPmpConfig {
             internal_port: 0,
             sticky_suggestion: false,
             remap_epoch: self.remap_epoch,
+            direct_p2p_apps: self.direct_p2p_apps.clone(),
         }
     }
 
@@ -1009,6 +1031,7 @@ impl NatPmpConfig {
             internal_port: 0,
             sticky_suggestion: false,
             remap_epoch: 0,
+            direct_p2p_apps: Vec::new(),
         }
     }
 }
@@ -2706,7 +2729,32 @@ impl WarrenTunnelMonitor {
         let NatPmpRuntimeArtifacts {
             managers: nat_pmp_managers,
             controller: nat_pmp_controller,
-        } = spawn_nat_pmp_runtime(&runtime, params, Some(consent.transport()));
+        } = {
+            // The batch's slots: the rules and the applications' leases draw
+            // from one set, so together they never pass the budget.
+            let slots = warren_standing::entitlements::RuleSlots::new();
+            // An application's mapping is made on the main session's exit:
+            // its traffic must leave by that session too.
+            let stays: direct_p2p::StaysOnMain = {
+                let routing = Arc::clone(&routing_table);
+                let include_only = params.include_only;
+                Arc::new(
+                    move |facts: &talpid_app_routing::udp_sockets::ProcessFacts| {
+                        !routing.routes_program(facts.exe_path.as_os_str())
+                            && direct_p2p::tunnelled_by_split_tunnelling(facts, include_only)
+                    },
+                )
+            };
+            let direct = consent.start_direct_p2p(
+                &runtime,
+                tun_ip,
+                params.port_entitlement_provider.clone(),
+                slots.clone(),
+                params.nat_pmp_observer.clone(),
+                stays,
+            );
+            spawn_nat_pmp_runtime(&runtime, params, Some(consent.transport()), slots, direct)
+        };
 
         // Route sessions start once the tunnel is Up: the connected state
         // is the one that names their relays to the firewall. The controller
@@ -2832,7 +2880,7 @@ impl WarrenTunnelMonitor {
             nat_pmp_managers,
             nat_pmp_controller,
             app_routes,
-            consent: _consent,
+            mut consent,
         } = self;
 
         // IMPORTANT: do NOT tear down the NAT-PMP runtime here. `wait()`
@@ -3019,9 +3067,14 @@ impl WarrenTunnelMonitor {
         //   (tunnel dying - nothing to apply).
         let natpmp_t = Instant::now();
         drop(nat_pmp_managers);
+        // The applications' deletes start with the rules' and travel on the
+        // same session, which goes down only once both are through or out of
+        // time.
+        consent.begin_direct_p2p_shutdown();
         if let Some((h, shutdown)) = nat_pmp_controller {
             release_and_shutdown_controller(&runtime, h, &shutdown);
         }
+        consent.finish_direct_p2p(&runtime, TEARDOWN_RELEASE_BOUND);
         let natpmp_ms = natpmp_t.elapsed().as_millis();
 
         // The route sessions hold the TUN device too: they are gone before
@@ -3184,6 +3237,8 @@ fn spawn_nat_pmp_runtime(
     runtime: &tokio::runtime::Handle,
     params: &WarrenTunnelParameters,
     consent: Option<std::sync::Arc<dyn warrenguard_natpmp_client::GatewayTransport>>,
+    slots: warren_standing::entitlements::RuleSlots,
+    direct: Option<DirectP2pControl>,
 ) -> NatPmpRuntimeArtifacts {
     // Diagnostic: trace which of the three NAT-PMP inputs is
     // present at tunnel start so a "nothing happens on toggle" report
@@ -3274,6 +3329,8 @@ fn spawn_nat_pmp_runtime(
             entitlements,
             shutdown_for_task,
             consent,
+            Some(slots),
+            direct,
         )
         .await;
         log::info!("Warren NAT-PMP: controller task body exited");
@@ -3283,6 +3340,118 @@ fn spawn_nat_pmp_runtime(
         managers: Vec::new(),
         controller: Some((controller, shutdown)),
     }
+}
+
+/// What the NAT-PMP controller tells the applications' leases: the listed
+/// applications with the ports the rules hold, and how many leases the rules
+/// leave them.
+#[derive(Clone)]
+pub(crate) struct DirectP2pControl {
+    choices: tokio::sync::watch::Sender<direct_p2p::Choices>,
+    handle: consent_session::SharedHandle,
+    leases: tokio::sync::watch::Receiver<warrenguard_natpmp_consent::LeaseTable>,
+}
+
+/// How long the rules wait for the applications to hand back a port or a
+/// slot the rules now need: one delete, answered or not, with room.
+const APP_HANDOVER_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
+
+impl DirectP2pControl {
+    pub(crate) fn new(
+        choices: tokio::sync::watch::Sender<direct_p2p::Choices>,
+        handle: consent_session::SharedHandle,
+        leases: tokio::sync::watch::Receiver<warrenguard_natpmp_consent::LeaseTable>,
+    ) -> Self {
+        Self {
+            choices,
+            handle,
+            leases,
+        }
+    }
+
+    /// Before the rules change: the applications stop taking the ports the
+    /// rules hold or are about to hold, their lease cap drops to what the
+    /// new rules leave, a lease on a port a rule now takes is released, and
+    /// this waits, bounded, until those deletes are through and their slots
+    /// are back.
+    async fn make_room(
+        &self,
+        rule_ports: &std::collections::HashSet<u16>,
+        new_rule_ports: &std::collections::HashSet<u16>,
+        rules: usize,
+    ) {
+        self.choices.send_modify(|choices| {
+            choices.rule_ports.extend(rule_ports.iter().copied());
+        });
+        let cap = direct_p2p::app_lease_cap(rules);
+        let Some(handle) = self.handle.lock().clone() else {
+            return;
+        };
+        let deadline = tokio::time::Instant::now() + APP_HANDOVER_WAIT;
+        // The command queue is small and the mapper drains it: a full queue
+        // is waited out, never dropped, or the cap would stay too high.
+        while handle.set_max_leases(cap).is_err() {
+            if tokio::time::Instant::now() >= deadline {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        let taken: Vec<warrenguard_natpmp_consent::LocalPort> = self
+            .leases
+            .borrow()
+            .leases
+            .keys()
+            .filter(|port| new_rule_ports.contains(&port.get()))
+            .copied()
+            .collect();
+        for port in taken {
+            let _ = handle.release(port);
+        }
+        drop(handle);
+        let mut leases = self.leases.clone();
+        let _ = tokio::time::timeout_at(deadline, async {
+            loop {
+                let room = room_for_rules(&leases.borrow_and_update(), cap, new_rule_ports);
+                if room || leases.changed().await.is_err() {
+                    return;
+                }
+            }
+        })
+        .await;
+    }
+
+    /// After the rules took their slots: the list the user chose and the
+    /// ports the rules now hold. A removed rule's port is free again for an
+    /// application only now, after its release.
+    fn publish(&self, cfg: Option<&NatPmpConfig>, rules: &[NatPmpRule]) {
+        let choices = direct_p2p::Choices {
+            apps: cfg
+                .map(|c| {
+                    c.direct_p2p_apps
+                        .iter()
+                        .map(std::ffi::OsString::from)
+                        .collect()
+                })
+                .unwrap_or_default(),
+            rule_ports: rules.iter().map(|r| r.internal_port).collect(),
+        };
+        self.choices.send_replace(choices);
+    }
+}
+
+/// Whether the applications' leases, those still on their way out included,
+/// leave the rules their slots and their new ports.
+fn room_for_rules(
+    table: &warrenguard_natpmp_consent::LeaseTable,
+    cap: usize,
+    new_rule_ports: &std::collections::HashSet<u16>,
+) -> bool {
+    table.leases.len() + table.releasing.len() <= cap
+        && !table
+            .leases
+            .keys()
+            .chain(table.releasing.iter())
+            .any(|port| new_rule_ports.contains(&port.get()))
 }
 
 /// Wrap a daemon-side [`NatPmpMappingObserver`] (which is tagged with a
@@ -3408,6 +3577,8 @@ async fn run_nat_pmp_controller_until(
         entitlements,
         shutdown,
         None,
+        None,
+        None,
     )
     .await;
 }
@@ -3428,6 +3599,8 @@ async fn run_nat_pmp_controller_with_consent(
     entitlements: Option<PortEntitlementProvider>,
     shutdown: std::sync::Arc<tokio::sync::Notify>,
     consent: Option<std::sync::Arc<dyn warrenguard_natpmp_client::GatewayTransport>>,
+    slots: Option<warren_standing::entitlements::RuleSlots>,
+    direct: Option<DirectP2pControl>,
 ) {
     use std::collections::{HashMap, HashSet};
 
@@ -3451,11 +3624,12 @@ async fn run_nat_pmp_controller_with_consent(
         manager: NatPmpManager,
         applied_cfg: NatPmpConfig,
         applied_at: std::time::Instant,
-        /// This rule's place in the subscriber's entitlement batch. Held for
-        /// as long as the rule lives and freed with it, so two live rules
-        /// never draw the same entitlement and a rule that outlives an epoch
-        /// picks up the next batch at the same slot.
-        slot: usize,
+        /// This rule's place in the subscriber's entitlement batch, shared
+        /// with the applications' leases. Held for as long as the rule lives
+        /// and freed with it, so two live holders never draw the same
+        /// entitlement and a rule that outlives an epoch picks up the next
+        /// batch at the same slot.
+        slot_lease: warren_standing::entitlements::SlotLease,
         /// The rule's entitlement, `None` when the controller hands out none.
         /// It tells a refused entitlement from a missing one, reports the
         /// refusal, and frees the slot's entitlement when the rule goes.
@@ -3497,15 +3671,6 @@ async fn run_nat_pmp_controller_with_consent(
         }
     }
 
-    /// The lowest slot no live rule holds. Reusing a freed slot (rather than
-    /// counting up) keeps a subscriber's rules inside its per-epoch batch:
-    /// slots that only ever grew would run past the batch after a few rule
-    /// edits and leave later rules with no entitlement at all.
-    fn lowest_free_slot(managers: &HashMap<NatPmpRuleId, ManagerState>) -> usize {
-        let taken: HashSet<usize> = managers.values().map(|st| st.slot).collect();
-        (0..).find(|s| !taken.contains(s)).unwrap_or(0)
-    }
-
     /// Everything a spawned rule needs that does not change between
     /// reconciles. Grouped so the reconcile signature stays readable as the
     /// per-rule wiring grows.
@@ -3518,6 +3683,11 @@ async fn run_nat_pmp_controller_with_consent(
         signals: tokio::sync::mpsc::UnboundedSender<RuleSignal>,
         /// The consent path's transport, for rules with a stable source port.
         consent: Option<std::sync::Arc<dyn warrenguard_natpmp_client::GatewayTransport>>,
+        /// The batch's slots, shared with the applications' leases.
+        slots: warren_standing::entitlements::RuleSlots,
+        /// Where the applications' choices go: the list, and the ports the
+        /// rules hold.
+        direct: Option<DirectP2pControl>,
     }
 
     /// Reconcile the running per-rule managers against a desired config:
@@ -3538,11 +3708,29 @@ async fn run_nat_pmp_controller_with_consent(
             entitlements,
             signals,
             consent,
+            slots,
+            direct,
         } = ctx;
         let (server, bind_addr) = (*server, *bind_addr);
         let cfg = desired.filter(|c| c.enabled);
         let wanted: Vec<NatPmpRule> = cfg.map(NatPmpConfig::effective_rules).unwrap_or_default();
         let wanted_ids: HashSet<NatPmpRuleId> = wanted.iter().map(NatPmpRule::id).collect();
+        // The applications give way first: they stop taking the rules' ports,
+        // old and new, and hand back a port or a slot a new rule needs.
+        if let Some(direct) = direct {
+            let held: HashSet<u16> = managers.keys().map(|id| id.internal_port).collect();
+            let new_ports: HashSet<u16> = wanted
+                .iter()
+                .map(|r| r.internal_port)
+                .filter(|port| !held.contains(port))
+                .collect();
+            let all_ports: HashSet<u16> = held
+                .iter()
+                .copied()
+                .chain(wanted.iter().map(|r| r.internal_port))
+                .collect();
+            direct.make_room(&all_ports, &new_ports, wanted.len()).await;
+        }
 
         // 1) Release+remove managers whose rule disappeared. Emit `Cancelled` so the daemon drops
         //    that mapping from status.
@@ -3573,11 +3761,14 @@ async fn run_nat_pmp_controller_with_consent(
         }
 
         let Some(cfg) = cfg else {
+            if let Some(direct) = direct {
+                direct.publish(None, &[]);
+            }
             return;
         };
 
         // 2) Spawn new rules + reconfigure changed ones.
-        for rule in wanted {
+        for rule in wanted.iter().cloned() {
             let id = rule.id();
             let per_rule_cfg = cfg.for_rule(&rule);
             let rule_consent = if rule.consents() {
@@ -3615,7 +3806,10 @@ async fn run_nat_pmp_controller_with_consent(
                         signals.clone(),
                         generation.clone(),
                     );
-                    let slot = lowest_free_slot(managers);
+                    // The applications made room above: the lowest free slot
+                    // is one of the batch's.
+                    let slot_lease = slots.acquire();
+                    let slot = slot_lease.slot();
                     let rule_credential = entitlements.as_ref().map(|provider| {
                         warren_standing::entitlements::RuleCredential::new(provider.clone(), slot)
                     });
@@ -3637,7 +3831,7 @@ async fn run_nat_pmp_controller_with_consent(
                             manager,
                             applied_cfg: per_rule_cfg,
                             applied_at: std::time::Instant::now(),
-                            slot,
+                            slot_lease,
                             credential: rule_credential,
                             refusals: 0,
                             retry_at: None,
@@ -3647,6 +3841,12 @@ async fn run_nat_pmp_controller_with_consent(
                     );
                 }
             }
+        }
+
+        // 3) The rules hold their slots: the applications may take what is
+        //    left.
+        if let Some(direct) = direct {
+            direct.publish(Some(cfg), &wanted);
         }
     }
 
@@ -3706,12 +3906,29 @@ async fn run_nat_pmp_controller_with_consent(
     }
 
     /// Asks again for every refused rule whose wait is over.
-    async fn retry_due(managers: &mut HashMap<NatPmpRuleId, ManagerState>) {
+    async fn retry_due(managers: &mut HashMap<NatPmpRuleId, ManagerState>, ctx: &SpawnContext) {
         let now = tokio::time::Instant::now();
         for (id, st) in managers.iter_mut() {
             if st.retry_at.is_some_and(|at| at <= now) {
                 st.retry_at = None;
                 log::info!("Warren NAT-PMP controller: asking again for refused rule {id:?}");
+                // A rule that got a slot past the budget while the
+                // applications held the others takes one of theirs back.
+                if let Some(lower) = direct_p2p::lower_slot(&ctx.slots, &st.slot_lease) {
+                    let credential = ctx.entitlements.as_ref().map(|provider| {
+                        warren_standing::entitlements::RuleCredential::new(
+                            provider.clone(),
+                            lower.slot(),
+                        )
+                    });
+                    st.manager.set_credential(
+                        credential
+                            .as_ref()
+                            .map(warren_standing::entitlements::RuleCredential::provider),
+                    );
+                    st.credential = credential;
+                    st.slot_lease = lower;
+                }
                 let cfg = st.applied_cfg.clone();
                 st.retry(&cfg).await;
             }
@@ -3771,6 +3988,8 @@ async fn run_nat_pmp_controller_with_consent(
         entitlements,
         signals,
         consent,
+        slots: slots.unwrap_or_default(),
+        direct,
     };
     let mut stop = preempted(
         &shutdown,
@@ -3817,7 +4036,7 @@ async fn run_nat_pmp_controller_with_consent(
                 false
             }
             () = sleep_until_retry(next_retry) => {
-                preempted(&shutdown, retry_due(&mut managers)).await
+                preempted(&shutdown, retry_due(&mut managers, &ctx)).await
             }
         };
     }
