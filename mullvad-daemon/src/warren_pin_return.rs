@@ -9,12 +9,15 @@
 //!
 //! The rule:
 //!
-//! - While off the pin, the roster is re-read every 30 s, doubling to at most
-//!   120 s, each period jittered by +/-20 % so the clients a rollout moved
-//!   together do not poll in step. The first read lands 30 s after leaving.
+//! - While off the pin, and only while the user wants a tunnel, the roster is
+//!   re-read 30 s after leaving, then 60 s later, then every 120 s, each period
+//!   jittered by +/-20 % so the clients a rollout moved together do not poll
+//!   in step: the reads land 24 to 36 s, then 48 to 72 s, then 96 to 144 s
+//!   apart.
 //! - The circuit returns once the roster has shown the pin servable
-//!   continuously for the hold, confirmed by a fresh read at the end of it.
-//!   One read showing it withdrawn again restarts the hold.
+//!   continuously for the hold, confirmed by a read that succeeded at the end
+//!   of it; a failed read extends the hold by one poll. One read showing the
+//!   pin withdrawn again, or a move to another fallback, restarts the hold.
 //! - The hold is 60 s, and doubles (up to 16 min) each time the circuit has
 //!   to leave a pin within 30 min of returning to it, then falls back to 60 s
 //!   after a quiet 30 min. A rollout drains a node, reboots it, then may
@@ -43,8 +46,11 @@ pub(crate) const RETURN_HOLD: Duration = Duration::from_secs(60);
 /// Ceiling on the hold of a pin that keeps being withdrawn again.
 pub(crate) const RETURN_HOLD_MAX: Duration = Duration::from_secs(16 * 60);
 /// A pin left again within this long after a return counts as a flap.
+/// Measured on tokio's clock, which stops while the host sleeps: this is
+/// awake time.
 pub(crate) const FLAP_WINDOW: Duration = Duration::from_secs(30 * 60);
 /// Off the pin for this long, the roster is re-read at [`ROSTER_POLL_LONG`].
+/// Awake time, like [`FLAP_WINDOW`].
 pub(crate) const LONG_EPISODE: Duration = Duration::from_secs(60 * 60);
 /// Period between two roster re-reads once off the pin for [`LONG_EPISODE`].
 pub(crate) const ROSTER_POLL_LONG: Duration = Duration::from_secs(30 * 60);
@@ -107,9 +113,14 @@ impl PinReturn {
         self.off_pin.is_some()
     }
 
-    /// The circuit just left `pin` for a fallback.
+    /// The circuit just left `pin` for a fallback. Leaving it again (the
+    /// fallback broke and the pass moved to another) restarts a hold in
+    /// progress: the pass that moved did so because it could not return.
     pub(crate) fn left_pin(&mut self, pin: PinKey, now: Instant) {
-        if self.off_pin.as_ref().is_some_and(|off| off.pin == pin) {
+        if let Some(off) = self.off_pin.as_mut().filter(|off| off.pin == pin) {
+            if off.servable_since.take().is_some() {
+                off.polls = 0;
+            }
             return;
         }
         self.flaps = match self.last_return {
@@ -137,9 +148,16 @@ impl PinReturn {
     }
 
     /// What this pass may do, given whether the strict selection found the
-    /// pin `servable` under the current roster. A pass under another pin
-    /// than the one left ends the episode: the user chose elsewhere.
-    pub(crate) fn decide(&mut self, pin: &PinKey, servable: bool, now: Instant) -> Pace {
+    /// pin `servable` under the current roster, and whether that roster was
+    /// `fresh`: read successfully by this pass. A pass under another pin than
+    /// the one left ends the episode: the user chose elsewhere.
+    pub(crate) fn decide(
+        &mut self,
+        pin: &PinKey,
+        servable: bool,
+        fresh: bool,
+        now: Instant,
+    ) -> Pace {
         let Some(off) = self.off_pin.as_mut() else {
             return Pace::Free;
         };
@@ -155,8 +173,10 @@ impl PinReturn {
         }
         let since = *off.servable_since.get_or_insert(now);
         let held = now.saturating_duration_since(since);
-        if held >= off.hold {
+        if held >= off.hold && fresh {
             Pace::Return
+        } else if held >= off.hold {
+            Pace::Hold(ROSTER_POLL_MIN)
         } else {
             Pace::Hold(off.hold - held)
         }
@@ -172,7 +192,12 @@ impl PinReturn {
     ) -> Option<Instant> {
         let off = self.off_pin.as_mut()?;
         if let Some(since) = off.servable_since {
-            return Some(since + off.hold);
+            let end = since + off.hold;
+            return Some(if end > now {
+                end
+            } else {
+                now + ROSTER_POLL_MIN
+            });
         }
         if let Some(at) = armed.filter(|at| *at > now) {
             return Some(at);
@@ -209,11 +234,43 @@ mod tests {
         let mut pacing = PinReturn::default();
         pacing.left_pin(pin("nl"), t0);
 
-        let early = pacing.decide(&pin("nl"), true, t0 + Duration::from_secs(10));
-        let later = pacing.decide(&pin("nl"), true, t0 + Duration::from_secs(70));
+        let early = pacing.decide(&pin("nl"), true, true, t0 + Duration::from_secs(10));
+        let later = pacing.decide(&pin("nl"), true, true, t0 + Duration::from_secs(70));
 
         assert_eq!(early, Pace::Hold(RETURN_HOLD));
         assert_eq!(later, Pace::Return);
+    }
+
+    #[test]
+    fn a_move_to_another_fallback_during_the_hold_restarts_it() {
+        let t0 = Instant::now();
+        let mut pacing = PinReturn::default();
+        pacing.left_pin(pin("nl"), t0);
+        pacing.decide(&pin("nl"), true, true, t0 + Duration::from_secs(10));
+
+        pacing.left_pin(pin("nl"), t0 + Duration::from_secs(30));
+
+        assert_eq!(
+            pacing.decide(&pin("nl"), true, true, t0 + Duration::from_secs(40)),
+            Pace::Hold(RETURN_HOLD)
+        );
+    }
+
+    #[test]
+    fn the_hold_ends_only_on_a_read_that_succeeded() {
+        let t0 = Instant::now();
+        let mut pacing = PinReturn::default();
+        pacing.left_pin(pin("nl"), t0);
+        pacing.decide(&pin("nl"), true, true, t0);
+        let end = t0 + RETURN_HOLD;
+
+        let unconfirmed = pacing.decide(&pin("nl"), true, false, end);
+        let next_read = pacing.poll_deadline(None, end, 0.5);
+        let confirmed = pacing.decide(&pin("nl"), true, true, end + ROSTER_POLL_MIN);
+
+        assert_eq!(unconfirmed, Pace::Hold(ROSTER_POLL_MIN));
+        assert_eq!(next_read, Some(end + ROSTER_POLL_MIN));
+        assert_eq!(confirmed, Pace::Return);
     }
 
     #[test]
@@ -221,10 +278,10 @@ mod tests {
         let t0 = Instant::now();
         let mut pacing = PinReturn::default();
         pacing.left_pin(pin("nl"), t0);
-        pacing.decide(&pin("nl"), true, t0);
+        pacing.decide(&pin("nl"), true, true, t0);
 
-        let withdrawn = pacing.decide(&pin("nl"), false, t0 + Duration::from_secs(50));
-        let again = pacing.decide(&pin("nl"), true, t0 + Duration::from_secs(70));
+        let withdrawn = pacing.decide(&pin("nl"), false, true, t0 + Duration::from_secs(50));
+        let again = pacing.decide(&pin("nl"), true, true, t0 + Duration::from_secs(70));
 
         assert_eq!(withdrawn, Pace::Stay);
         assert_eq!(again, Pace::Hold(RETURN_HOLD));
@@ -237,12 +294,12 @@ mod tests {
         let mut holds = Vec::new();
         for _ in 0..7 {
             pacing.left_pin(pin("nl"), now);
-            let Pace::Hold(hold) = pacing.decide(&pin("nl"), true, now) else {
+            let Pace::Hold(hold) = pacing.decide(&pin("nl"), true, true, now) else {
                 panic!("a pin just seen servable is held");
             };
             holds.push(hold.as_secs());
             now += hold;
-            assert_eq!(pacing.decide(&pin("nl"), true, now), Pace::Return);
+            assert_eq!(pacing.decide(&pin("nl"), true, true, now), Pace::Return);
             pacing.returned(now);
             now += Duration::from_secs(60);
         }
@@ -263,7 +320,7 @@ mod tests {
         pacing.left_pin(pin("nl"), quiet);
 
         assert_eq!(
-            pacing.decide(&pin("nl"), true, quiet),
+            pacing.decide(&pin("nl"), true, true, quiet),
             Pace::Hold(RETURN_HOLD)
         );
     }
@@ -274,7 +331,7 @@ mod tests {
         let mut pacing = PinReturn::default();
         pacing.left_pin(pin("nl"), t0);
 
-        assert_eq!(pacing.decide(&pin("de"), true, t0), Pace::Free);
+        assert_eq!(pacing.decide(&pin("de"), true, true, t0), Pace::Free);
         assert!(!pacing.is_off_pin());
     }
 
@@ -282,7 +339,10 @@ mod tests {
     fn a_pass_on_the_pin_is_never_held() {
         let mut pacing = PinReturn::default();
 
-        assert_eq!(pacing.decide(&pin("nl"), true, Instant::now()), Pace::Free);
+        assert_eq!(
+            pacing.decide(&pin("nl"), true, true, Instant::now()),
+            Pace::Free
+        );
     }
 
     #[test]
@@ -297,7 +357,7 @@ mod tests {
             let at = pacing.poll_deadline(None, now, MID).expect("off the pin");
             periods.push(at.duration_since(now).as_secs());
             now = at;
-            assert_eq!(pacing.decide(&pin("nl"), false, now), Pace::Stay);
+            assert_eq!(pacing.decide(&pin("nl"), false, true, now), Pace::Stay);
         }
 
         assert_eq!(periods, vec![30, 60, 120, 120, 120]);
@@ -351,7 +411,7 @@ mod tests {
         let mut pacing = PinReturn::default();
         pacing.left_pin(pin("nl"), t0);
         let seen = t0 + Duration::from_secs(30);
-        pacing.decide(&pin("nl"), true, seen);
+        pacing.decide(&pin("nl"), true, true, seen);
 
         assert_eq!(
             pacing.poll_deadline(None, seen, MID),

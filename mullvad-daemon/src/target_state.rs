@@ -23,6 +23,9 @@ pub struct PersistentTargetState {
     /// is up because we restored it on their behalf", and neither
     /// `auto_connect` nor the GUI's launch-at-login can express it.
     restored_from_cache: bool,
+    /// Whether the user wants a tunnel, for a task that must act only then
+    /// (the directory updater's re-reads off a withdrawn pin).
+    secured: tokio::sync::watch::Sender<bool>,
 }
 
 impl PersistentTargetState {
@@ -35,6 +38,7 @@ impl PersistentTargetState {
             restored_from_cache,
         } = Self::read_target_state(&cache_path, fs::read_to_string).await;
         let state = PersistentTargetState {
+            secured: tokio::sync::watch::channel(state == TargetState::Secured).0,
             state,
             cache_path,
             locked: false,
@@ -123,6 +127,7 @@ impl PersistentTargetState {
             // Forced by the `auto_connect` setting, not recovered from a
             // previous run: the user configured this and the UI says so.
             restored_from_cache: false,
+            secured: tokio::sync::watch::channel(true).0,
         };
         state.save().await;
         state
@@ -131,8 +136,14 @@ impl PersistentTargetState {
     pub async fn set(&mut self, new_state: TargetState) {
         if new_state != self.state {
             self.state = new_state;
+            self.secured.send_replace(new_state == TargetState::Secured);
             self.save().await;
         }
+    }
+
+    /// Watches whether the user wants a tunnel.
+    pub fn watch_secured(&self) -> tokio::sync::watch::Receiver<bool> {
+        self.secured.subscribe()
     }
 
     /// Prevent the file from being removed when the instance is dropped.
@@ -231,6 +242,29 @@ mod test {
     use super::*;
 
     static DUMMY_CACHE_DIR: &str = "target-state-test";
+
+    /// The directory updater re-reads the exit list off a withdrawn pin only
+    /// while the user wants a tunnel, and learns it here.
+    #[tokio::test]
+    async fn whether_a_tunnel_is_wanted_is_watched_through_every_change() {
+        let dir = std::env::temp_dir().join(format!(
+            "warren-target-state-watch-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_nanos())
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut state = PersistentTargetState::new_secured(&dir).await;
+        let secured = state.watch_secured();
+        assert!(*secured.borrow());
+
+        state.set(TargetState::Unsecured).await;
+
+        assert!(!*secured.borrow());
+        state.finalize().await;
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     /// If no target state cache exist, the default target state is used. This
     /// is the most basic check.

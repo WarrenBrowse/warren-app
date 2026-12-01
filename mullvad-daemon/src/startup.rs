@@ -1180,6 +1180,7 @@ impl Daemon {
                     let cache = warren_status_cache.clone();
                     Arc::new(move |active| cache.set_pin_fallback(active))
                 }),
+                secured_rx: Some(target_state.watch_secured()),
             });
         }
 

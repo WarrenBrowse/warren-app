@@ -1202,6 +1202,30 @@ pub(crate) type DrainMigrationTx = tokio::sync::mpsc::UnboundedSender<DrainMigra
 /// the re-read still gets its answer.
 pub(crate) const ROSTER_REFRESH_WAIT: Duration = Duration::from_secs(10);
 
+/// How long a gap-free return to the pin may take to swap before the daemon
+/// takes it as failed: the supervisor keeps the session on the fallback when
+/// the overlap dial or the pre-swap gate refuses the pin.
+const RETURN_LAND_WAIT: Duration = Duration::from_secs(20);
+
+/// Whether a migration dispatched when `swaps_before` swaps had committed
+/// lands within `within`.
+async fn return_landed(
+    generator: &crate::tunnel::ParametersGenerator,
+    swaps_before: u64,
+    within: Duration,
+) -> bool {
+    let deadline = tokio::time::Instant::now() + within;
+    loop {
+        if generator.warren_overlap_swap_count().await != swaps_before {
+            return true;
+        }
+        if tokio::time::Instant::now() >= deadline {
+            return false;
+        }
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+}
+
 /// Ceiling on waiting for the updater's drain-pass answer. Slightly above
 /// [`FETCH_TIMEOUT`] so a request queued behind an in-flight periodic fetch
 /// still gets its real answer; past it the caller stops waiting instead of
@@ -1440,7 +1464,10 @@ fn select_circuit_for_pass(
     if let Some(circuit) = select(settings) {
         return Some((circuit, PinFallback::WithinPin));
     }
-    if current.is_some_and(|c| circuit_still_usable(dir, settings, c, unavailable)) {
+    if current.is_some_and(|c| {
+        !refused_entries.contains(&circuit_identity(c).0)
+            && circuit_still_usable(dir, settings, c, unavailable)
+    }) {
         return None;
     }
     let any_exit = mullvad_types::settings::WarrenMultiHopSettings {
@@ -1478,6 +1505,23 @@ fn circuit_still_usable(
     c.single_node != settings.enabled
         && !unavailable.contains(&exit)
         && entry_node_exit_id(dir, entry).is_none_or(|node| !unavailable.contains(&node))
+}
+
+/// Whether the return to a servable pin may wait out its hold on the circuit
+/// in use: only while that circuit still carries traffic. A tunnel that is not
+/// Connected, or an entry that refused a dial, carries none, and holding it
+/// would keep the kill switch blocking the host while the pin can serve.
+fn fallback_worth_holding(
+    dir: &VerifiedMultiHopDirectory,
+    settings: &mullvad_types::settings::WarrenMultiHopSettings,
+    current: &MultiHopConfig,
+    unavailable: &[[u8; 16]],
+    refused_entries: &[[u8; 16]],
+    connected: bool,
+) -> bool {
+    connected
+        && !refused_entries.contains(&circuit_identity(current).0)
+        && circuit_still_usable(dir, settings, current, unavailable)
 }
 
 /// Whether a circuit leaves where the user pinned: its exit country, and on
@@ -1594,6 +1638,11 @@ pub(crate) struct UpdaterConfig {
     /// it (or the user chose another location). The UI says so while it
     /// lasts. `None` disables the hook (tests).
     pub on_pin_fallback: Option<std::sync::Arc<dyn Fn(bool) + Send + Sync>>,
+    /// Whether the user wants a tunnel (target state secured). The re-reads
+    /// off a withdrawn pin run only then: a disconnected client fetching the
+    /// list from its own address on that cadence would tell the API which
+    /// country it pinned. `None` counts as always wanted (tests).
+    pub secured_rx: Option<tokio::sync::watch::Receiver<bool>>,
     /// Cold-start seed from [`boot_seed`], already published to the
     /// generator by the daemon before it dispatched its boot connect. The
     /// updater adopts it as its starting directory and circuit so the first
@@ -1715,6 +1764,19 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
         let mut pin_return = crate::warren_pin_return::PinReturn::default();
         let mut roster_poll_at: Option<tokio::time::Instant> = None;
         let mut roster_poll_due = false;
+        // Whether the roster this pass selects on was just read: a re-read
+        // that succeeded, or a swap the exit-list updater announced.
+        let mut roster_fresh = false;
+        let mut secured_rx = cfg.secured_rx.take();
+        let mut secured_watch_active = secured_rx.is_some();
+        // What the status last said about the pin, so it is told on change.
+        let mut reported_off_pin = false;
+        // The settings last logged as selection inputs.
+        let mut logged_inputs: Option<mullvad_types::settings::WarrenMultiHopSettings> = None;
+        // A gap-free return whose swap never landed: the circuit the session
+        // stays on, sent back by the watcher spawned with the migration.
+        let (return_failed_tx, mut return_failed_rx) =
+            tokio::sync::mpsc::unbounded_channel::<(MultiHopConfig, MultiHopConfig)>();
 
         let mut ticker = tokio::time::interval(REFRESH_INTERVAL);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -1753,12 +1815,15 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
             // (with a non-deterministic picker) churns the circuit on every
             // poll → reconnect loop. Logged so a churn report can be triaged
             // from the daemon log alone.
-            log::info!(
-                "Warren multi-hop selection inputs: enabled={} entry={:?} exit={:?}",
-                settings.enabled,
-                settings.entry_country,
-                settings.exit_country
-            );
+            if logged_inputs.as_ref() != Some(&settings) {
+                log::info!(
+                    "Warren multi-hop selection inputs: enabled={} entry={:?} exit={:?}",
+                    settings.enabled,
+                    settings.entry_country,
+                    settings.exit_country
+                );
+                logged_inputs = Some(settings.clone());
+            }
 
             // `skip_apply` keeps the currently-active circuit untouched
             // when we cannot trust a fresh answer (rollback, verification
@@ -1767,7 +1832,8 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
             let mut skip_apply = false;
             if roster_poll_due {
                 roster_poll_due = false;
-                if !cfg.parameters_generator.refresh_warren_roster().await {
+                roster_fresh = cfg.parameters_generator.refresh_warren_roster().await;
+                if !roster_fresh {
                     log::info!(
                         "Warren multi-hop: the signed roster re-read did not complete; \
                          deciding on the roster already held"
@@ -1781,7 +1847,8 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
             }
             let pin = crate::warren_pin_return::PinKey::of(&settings);
             let pass_now = tokio::time::Instant::now();
-            let was_off_pin = pin_return.is_off_pin();
+            let fresh = std::mem::take(&mut roster_fresh);
+            let tunnel_connected = cfg.parameters_generator.warren_tunnel_connected().await;
             // Set by the selection: this pass leaves the pin, returns to it,
             // or holds the return back.
             let mut pass_leaves_pin = false;
@@ -1952,9 +2019,16 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
                         let c = match c {
                             Some((circuit, PinFallback::WithinPin)) => {
                                 let fallback_kept = last_circuit.as_ref().is_some_and(|current| {
-                                    circuit_still_usable(dir, &settings, current, &excluded)
+                                    fallback_worth_holding(
+                                        dir,
+                                        &settings,
+                                        current,
+                                        &excluded,
+                                        &refused,
+                                        tunnel_connected,
+                                    )
                                 });
-                                match pin_return.decide(&pin, true, pass_now) {
+                                match pin_return.decide(&pin, true, fresh, pass_now) {
                                     crate::warren_pin_return::Pace::Free => Some(circuit),
                                     crate::warren_pin_return::Pace::Hold(left) if fallback_kept => {
                                         log::info!(
@@ -1993,7 +2067,7 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
                                 }) {
                                     pin_return.left_pin(pin.clone(), pass_now);
                                 }
-                                pin_return.decide(&pin, false, pass_now);
+                                pin_return.decide(&pin, false, fresh, pass_now);
                                 None
                             }
                         };
@@ -2080,6 +2154,7 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
                     // reconnect, so the tunnel never drops. Any other change
                     // (directory refresh, settings edit, no live supervisor)
                     // keeps the break-before-make reconnect.
+                    let mut swaps_before = 0;
                     let change = match circuit_change(
                         cached_dir.as_ref(),
                         prev_circuit.as_ref(),
@@ -2125,6 +2200,8 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
                             cfg.parameters_generator
                                 .set_warren_migration_candidates(alternates)
                                 .await;
+                            swaps_before =
+                                cfg.parameters_generator.warren_overlap_swap_count().await;
                             cfg.parameters_generator
                                 .try_warren_migrate(talpid_warren_tunnel::migration_target(new_cfg))
                                 .await
@@ -2138,6 +2215,19 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
                             false
                         }
                     };
+                    if migrated
+                        && change == CircuitChange::ReturnToPin
+                        && let (Some(fallback), Some(back)) =
+                            (prev_circuit.clone(), desired.clone())
+                    {
+                        let generator = cfg.parameters_generator.clone();
+                        let failed = return_failed_tx.clone();
+                        tokio::spawn(async move {
+                            if !return_landed(&generator, swaps_before, RETURN_LAND_WAIT).await {
+                                let _ = failed.send((back, fallback));
+                            }
+                        });
+                    }
                     if migrated {
                         pass_outcome = WarrenDrainPass::Migrating;
                         log::info!(
@@ -2179,13 +2269,20 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
                     log::info!("Warren multi-hop: back on the pinned location");
                 }
             }
-            if was_off_pin != pin_return.is_off_pin()
-                && let Some(report) = cfg.on_pin_fallback.as_ref()
-            {
-                report(pin_return.is_off_pin());
+            let off_pin_shown = pin_return.is_off_pin()
+                && !cfg.parameters_generator.warren_custom_exit_active().await;
+            if off_pin_shown != reported_off_pin {
+                reported_off_pin = off_pin_shown;
+                if let Some(report) = cfg.on_pin_fallback.as_ref() {
+                    report(off_pin_shown);
+                }
             }
-            roster_poll_at =
-                pin_return.poll_deadline(roster_poll_at, pass_now, rand::random::<f64>());
+            let secured = secured_rx.as_ref().is_none_or(|rx| *rx.borrow());
+            roster_poll_at = if secured {
+                pin_return.poll_deadline(roster_poll_at, pass_now, rand::random::<f64>())
+            } else {
+                None
+            };
             // Per-app exits resolve against the same directory and the same
             // multi-hop shape as the main circuit.
             if let Some(dir) = cached_dir.as_ref() {
@@ -2241,6 +2338,14 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
             }
             .fuse();
             // Off the pin: the next roster re-read, or the end of the hold.
+            let secured_active = secured_watch_active;
+            let secured_changed = async {
+                if secured_active && let Some(rx) = secured_rx.as_mut() {
+                    return rx.changed().await.ok().map(|()| *rx.borrow());
+                }
+                std::future::pending::<Option<bool>>().await
+            }
+            .fuse();
             let poll_at = roster_poll_at;
             let roster_poll = async {
                 match poll_at {
@@ -2255,7 +2360,8 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
                 online_changed,
                 drain_requested,
                 roster_changed,
-                roster_poll
+                roster_poll,
+                secured_changed
             );
 
             // Wake on the refresh timer, a fast retry, a connectivity online
@@ -2284,11 +2390,47 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
                     }
                 }
                 swapped = roster_changed => {
-                    if !swapped {
+                    if swapped {
+                        roster_fresh = true;
+                    } else {
                         roster_watch_active = false;
                     }
                     // The roster's withdrawn exits feed the selection: re-select
                     // from the cached directory at once, no fetch.
+                    refresh_due = false;
+                }
+                wanted = secured_changed => {
+                    // A connect off a withdrawn pin decides on one fresh read
+                    // of the roster; a disconnect stops the re-reads.
+                    let now_secured = wanted == Some(true);
+                    if wanted.is_none() {
+                        secured_watch_active = false;
+                    }
+                    roster_poll_due = now_secured && pin_return.is_off_pin();
+                    roster_poll_at = None;
+                    refresh_due = false;
+                }
+                landed = return_failed_rx.recv().fuse() => {
+                    if let Some((back, fallback)) = landed
+                        && last_circuit.as_ref().map(circuit_identity)
+                            == Some(circuit_identity(&back))
+                    {
+                        // The session never left the fallback: say so, and
+                        // hold the next return like a flap.
+                        log::warn!(
+                            "Warren multi-hop: the return to the pinned location did not land; \
+                             staying on the circuit outside it"
+                        );
+                        cfg.parameters_generator
+                            .set_warren_multi_hop(Some(fallback.clone()))
+                            .await;
+                        last_circuit = Some(fallback);
+                        let settings = cfg.settings_rx.borrow().clone();
+                        pin_return.left_pin(
+                            crate::warren_pin_return::PinKey::of(&settings),
+                            tokio::time::Instant::now(),
+                        );
+                    }
                     refresh_due = false;
                 }
                 _ = roster_poll => {
@@ -3729,88 +3871,313 @@ mod tests {
         );
     }
 
-    #[tokio::test(start_paused = true)]
-    async fn a_circuit_off_its_pin_rereads_the_roster_and_returns_once_the_pin_held_servable() {
-        // The real updater loop, seeded like a daemon boot on the pinned EE
-        // exit. A rollout withdraws EE from the signed roster, then puts it
-        // back. On a real exit (2026-12-01) the circuit left the pin and was
-        // still off it 35 min after the exit was back: nothing re-read the
-        // roster while the tunnel was up. Here only the updater's own
-        // re-reads can see the exit return.
-        let op = op_key();
-        let d = dir(vec![node(&op, 1, "is", 1, 100), node(&op, 2, "ee", 2, 100)]);
-        let pinned_ee = select_one_hop_circuit(&d, "ee", true, true, &[]).expect("ee");
-        let generator = generator_on(&pinned_ee);
-        let tags = [(1, "is"), (2, "ee")];
-        generator
-            .set_warren_relay_selector(roster(&[], &tags))
-            .await;
-        let (roster_tx, roster_rx) = tokio::sync::watch::channel(0u64);
-        let roster_tx = std::sync::Arc::new(roster_tx);
-        // What the API serves; a re-read swaps it in, as the exit-list
-        // updater does.
-        let served: std::sync::Arc<std::sync::Mutex<Vec<u8>>> = std::sync::Arc::default();
-        {
-            let (served, generator_in_hook, roster_tx) =
-                (served.clone(), generator.clone(), roster_tx.clone());
+    /// The real updater loop pinned to EE (tag 2, one exit) beside IS (tag 1),
+    /// with a roster re-read that swaps in what `served` withdraws.
+    struct PinnedLoop {
+        generator: crate::tunnel::ParametersGenerator,
+        served: std::sync::Arc<std::sync::Mutex<Vec<u8>>>,
+        reported: std::sync::Arc<std::sync::Mutex<Vec<bool>>>,
+        reconnects: std::sync::Arc<std::sync::atomic::AtomicU32>,
+        rereads: std::sync::Arc<std::sync::atomic::AtomicU32>,
+        secured_tx: tokio::sync::watch::Sender<bool>,
+        _settings_tx: tokio::sync::watch::Sender<mullvad_types::settings::WarrenMultiHopSettings>,
+    }
+
+    impl PinnedLoop {
+        async fn start(
+            secured: bool,
+            migrate: Option<talpid_warren_tunnel::WarrenMigrateHandle>,
+            custom_exit: bool,
+        ) -> Self {
+            let op = op_key();
+            let d = dir(vec![node(&op, 1, "is", 1, 100), node(&op, 2, "ee", 2, 100)]);
+            let pinned_ee = select_one_hop_circuit(&d, "ee", true, true, &[]).expect("ee");
+            let generator = generator_on(&pinned_ee);
+            let tags = [(1, "is"), (2, "ee")];
             generator
-                .set_warren_roster_refresh(std::sync::Arc::new(move || {
-                    let withdrawn = served.lock().unwrap().clone();
-                    let (generator, roster_tx) = (generator_in_hook.clone(), roster_tx.clone());
-                    Box::pin(async move {
-                        generator
-                            .set_warren_relay_selector(roster(&withdrawn, &tags))
-                            .await;
-                        roster_tx.send_modify(|n| *n += 1);
-                        true
-                    })
-                }))
+                .set_warren_relay_selector(roster(&[], &tags))
                 .await;
+            if let Some(handle) = migrate {
+                generator.set_warren_migrate_handle(handle).await;
+            }
+            if custom_exit {
+                generator
+                    .set_warren_custom_exit(mullvad_types::settings::WarrenCustomExitSettings {
+                        enabled: true,
+                        endpoint: "203.0.113.5:443".to_owned(),
+                        pubkey_hex: "aa".repeat(32),
+                        x25519_multihop_pubkey_hex: "bb".repeat(32),
+                        exit_id_hex: "cc".repeat(16),
+                        cover_domain: None,
+                        label: String::new(),
+                    })
+                    .await;
+            }
+            let (roster_tx, roster_rx) = tokio::sync::watch::channel(0u64);
+            let roster_tx = std::sync::Arc::new(roster_tx);
+            let served: std::sync::Arc<std::sync::Mutex<Vec<u8>>> = std::sync::Arc::default();
+            let rereads = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
+            {
+                let (served, generator_in_hook, roster_tx, rereads) = (
+                    served.clone(),
+                    generator.clone(),
+                    roster_tx.clone(),
+                    rereads.clone(),
+                );
+                generator
+                    .set_warren_roster_refresh(std::sync::Arc::new(move || {
+                        rereads.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                        let withdrawn = served.lock().unwrap().clone();
+                        let (generator, roster_tx) = (generator_in_hook.clone(), roster_tx.clone());
+                        Box::pin(async move {
+                            generator
+                                .set_warren_relay_selector(roster(&withdrawn, &tags))
+                                .await;
+                            roster_tx.send_modify(|n| *n += 1);
+                            true
+                        })
+                    }))
+                    .await;
+            }
+            let reported: std::sync::Arc<std::sync::Mutex<Vec<bool>>> = std::sync::Arc::default();
+            let report = reported.clone();
+            let reconnects = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
+            let counted = reconnects.clone();
+            let (settings_tx, settings_rx) = tokio::sync::watch::channel(pinned(false, "", "ee"));
+            let (secured_tx, secured_rx) = tokio::sync::watch::channel(secured);
+            spawn(UpdaterConfig {
+                api_url: String::new(),
+                server_pins: Vec::new(),
+                root_mode: RootPinMode::InsecureTofu,
+                settings_rx,
+                parameters_generator: generator.clone(),
+                request_reconnect: std::sync::Arc::new(move || {
+                    counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                }),
+                on_maintenance_migration: None,
+                settings_dir: std::path::PathBuf::from("/nonexistent/warren-updater-test"),
+                online_edge_rx: None,
+                drain_migration_rx: None,
+                roster_changed_rx: Some(roster_rx),
+                on_pin_fallback: Some(std::sync::Arc::new(move |active| {
+                    report.lock().unwrap().push(active);
+                })),
+                secured_rx: Some(secured_rx),
+                boot_seed: Some(BootSeed {
+                    directory: d.clone(),
+                    circuit: Some(pinned_ee.clone()),
+                    stale: false,
+                }),
+            });
+            Self {
+                generator,
+                served,
+                reported,
+                reconnects,
+                rereads,
+                secured_tx,
+                _settings_tx: settings_tx,
+            }
         }
-        let reported: std::sync::Arc<std::sync::Mutex<Vec<bool>>> = std::sync::Arc::default();
-        let report = reported.clone();
-        let (_settings_tx, settings_rx) = tokio::sync::watch::channel(pinned(false, "", "ee"));
-        spawn(UpdaterConfig {
-            api_url: String::new(),
-            server_pins: Vec::new(),
-            root_mode: RootPinMode::InsecureTofu,
-            settings_rx,
-            parameters_generator: generator.clone(),
-            request_reconnect: std::sync::Arc::new(|| {}),
-            on_maintenance_migration: None,
-            settings_dir: std::path::PathBuf::from("/nonexistent/warren-updater-test"),
-            online_edge_rx: None,
-            drain_migration_rx: None,
-            roster_changed_rx: Some(roster_rx),
-            on_pin_fallback: Some(std::sync::Arc::new(move |active| {
-                report.lock().unwrap().push(active);
-            })),
-            boot_seed: Some(BootSeed {
-                directory: d.clone(),
-                circuit: Some(pinned_ee.clone()),
-                stale: false,
-            }),
-        });
 
-        // The drain, read by the fetch a dial refusal asks for.
-        *served.lock().unwrap() = vec![2];
-        assert!(generator.refresh_warren_roster().await);
-        assert!(
-            circuit_exit_within(&generator, [1; 16], Duration::from_secs(5)).await,
-            "a pin whose only exit the roster withdrew must move to a live exit"
+        /// A rollout drains EE, read by the fetch a refusal asks for.
+        async fn drain(&self) {
+            *self.served.lock().unwrap() = vec![2];
+            assert!(self.generator.refresh_warren_roster().await);
+            assert!(
+                circuit_exit_within(&self.generator, [1; 16], Duration::from_secs(5)).await,
+                "the withdrawn pin is left"
+            );
+        }
+
+        fn undrain(&self) {
+            self.served.lock().unwrap().clear();
+        }
+
+        fn reconnects(&self) -> u32 {
+            self.reconnects.load(std::sync::atomic::Ordering::SeqCst)
+        }
+
+        fn rereads(&self) -> u32 {
+            self.rereads.load(std::sync::atomic::Ordering::SeqCst)
+        }
+
+        fn reported(&self) -> Vec<bool> {
+            self.reported.lock().unwrap().clone()
+        }
+    }
+
+    async fn dialled_exit(
+        targets: &mut tokio::sync::mpsc::UnboundedReceiver<talpid_warren_tunnel::CircuitTarget>,
+        within: Duration,
+    ) -> Option<[u8; 16]> {
+        tokio::time::timeout(within, targets.recv())
+            .await
+            .ok()
+            .flatten()
+            .map(|t| *t.exit_id.as_bytes())
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_pin_back_in_service_is_returned_to_after_the_hold_gap_free_without_a_reconnect() {
+        let (handle, mut targets) = talpid_warren_tunnel::WarrenMigrateHandle::for_test(true);
+        let pinned = PinnedLoop::start(true, Some(handle), false).await;
+        pinned.drain().await;
+        assert_eq!(
+            dialled_exit(&mut targets, Duration::from_secs(5)).await,
+            Some([1; 16])
         );
+        pinned.generator.on_warren_overlap_swapped().await;
 
-        // The undrain. Nothing outside the updater fetches the roster.
-        served.lock().unwrap().clear();
-        assert!(
-            !circuit_exit_within(&generator, [2; 16], Duration::from_secs(55)).await,
+        // Measured on a real exit (2026-12-01): the client was still off its
+        // pin 35 min after the exit came back, since nothing re-read the
+        // roster while connected. Only the updater's own re-reads see it here.
+        pinned.undrain();
+        assert_eq!(
+            dialled_exit(&mut targets, Duration::from_secs(55)).await,
+            None,
             "the return waits for the pin to stay servable through the hold"
         );
-        assert!(
-            circuit_exit_within(&generator, [2; 16], Duration::from_secs(4 * 60)).await,
-            "the circuit must return to the pin once its exit is back"
+        let back = dialled_exit(&mut targets, Duration::from_secs(4 * 60)).await;
+        pinned.generator.on_warren_overlap_swapped().await;
+        tokio::time::sleep(Duration::from_secs(60)).await;
+
+        assert_eq!(
+            back,
+            Some([2; 16]),
+            "the return is a migration onto the pin"
         );
-        assert_eq!(*reported.lock().unwrap(), vec![true, false]);
+        assert_eq!(pinned.reconnects(), 0, "a gap-free return rebuilds nothing");
+        assert_eq!(pinned.reported(), vec![true, false]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_return_whose_swap_never_lands_is_taken_back_and_the_notice_stays() {
+        // The overlap dial was refused, or the pre-swap gate cancelled the
+        // move: the session is still on the fallback, and the daemon must not
+        // record the pin nor clear the notice.
+        let (handle, mut targets) = talpid_warren_tunnel::WarrenMigrateHandle::for_test(true);
+        let pinned = PinnedLoop::start(true, Some(handle), false).await;
+        pinned.drain().await;
+        assert_eq!(
+            dialled_exit(&mut targets, Duration::from_secs(5)).await,
+            Some([1; 16])
+        );
+        pinned.generator.on_warren_overlap_swapped().await;
+
+        pinned.undrain();
+        assert_eq!(
+            dialled_exit(&mut targets, Duration::from_secs(4 * 60)).await,
+            Some([2; 16])
+        );
+        tokio::time::sleep(RETURN_LAND_WAIT + Duration::from_secs(1)).await;
+
+        assert_eq!(pinned.reported(), vec![true, false, true]);
+        let circuit = pinned.generator.warren_multi_hop().await.expect("circuit");
+        assert_eq!(circuit_identity(&circuit).1, [1; 16]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_return_while_the_tunnel_is_not_connected_rebuilds() {
+        let (handle, mut targets) = talpid_warren_tunnel::WarrenMigrateHandle::for_test(false);
+        let pinned = PinnedLoop::start(true, Some(handle), false).await;
+        pinned.drain().await;
+        assert_eq!(pinned.reconnects(), 1, "leaving while connecting rebuilds");
+
+        pinned.undrain();
+
+        assert!(circuit_exit_within(&pinned.generator, [2; 16], Duration::from_secs(4 * 60)).await);
+        assert_eq!(pinned.reconnects(), 2, "so does returning");
+        assert_eq!(
+            dialled_exit(&mut targets, Duration::from_millis(10)).await,
+            None
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_disconnected_client_rereads_nothing_and_decides_on_one_read_at_connect() {
+        // A disconnected client fetching the list from its own address every
+        // minute or two would tell the API which country it pinned.
+        let pinned = PinnedLoop::start(false, None, false).await;
+        pinned.drain().await;
+        let after_drain = pinned.rereads();
+
+        tokio::time::sleep(Duration::from_secs(10 * 60)).await;
+        assert_eq!(
+            pinned.rereads(),
+            after_drain,
+            "no re-read while disconnected"
+        );
+
+        pinned.secured_tx.send_replace(true);
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert_eq!(pinned.rereads(), after_drain + 1, "one read at connect");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_custom_exit_carrying_the_tunnel_shows_no_pin_notice() {
+        let pinned = PinnedLoop::start(true, None, true).await;
+
+        pinned.drain().await;
+        tokio::time::sleep(Duration::from_secs(5)).await;
+
+        assert_eq!(pinned.reported(), Vec::<bool>::new());
+    }
+
+    #[test]
+    fn a_fallback_is_held_only_while_it_carries_traffic() {
+        let op = op_key();
+        let d = dir(vec![
+            node(&op, 1, "is", 1, 100),
+            node(&op, 2, "ee", 2, 100),
+            node(&op, 3, "lv", 3, 100),
+        ]);
+        let two_hop = assemble(&d, 0, 2, true, true).expect("is -> lv");
+        let settings = pinned(true, "", "ee");
+
+        assert!(fallback_worth_holding(
+            &d,
+            &settings,
+            &two_hop,
+            &[],
+            &[],
+            true
+        ));
+        assert!(
+            !fallback_worth_holding(&d, &settings, &two_hop, &[], &[], false),
+            "a tunnel that is not connected carries nothing"
+        );
+        assert!(
+            !fallback_worth_holding(&d, &settings, &two_hop, &[], &[[1; 16]], true),
+            "nor does an entry that refused"
+        );
+    }
+
+    #[test]
+    fn a_fallback_whose_entry_refused_is_not_kept_while_the_pin_is_withdrawn() {
+        let op = op_key();
+        let d = dir(vec![
+            node(&op, 1, "is", 1, 100),
+            node(&op, 2, "ee", 2, 100),
+            node(&op, 3, "lv", 3, 100),
+            node(&op, 4, "fi", 4, 100),
+        ]);
+        let current = assemble(&d, 0, 2, true, true).expect("is -> lv");
+
+        let moved = select_circuit_for_pass(
+            &d,
+            &pinned(true, "", "ee"),
+            Some(&current),
+            &[[2; 16]],
+            &[[1; 16]],
+            &[],
+            eu_locality(),
+            None,
+            &RttCache::new(),
+            0,
+        );
+
+        assert!(moved.is_some(), "the refusing entry is not kept");
     }
 
     #[tokio::test]
@@ -3852,6 +4219,7 @@ mod tests {
                 drain_migration_rx: Some(drain_rx),
                 roster_changed_rx: None,
                 on_pin_fallback: None,
+                secured_rx: None,
                 boot_seed: Some(BootSeed {
                     directory: d.clone(),
                     circuit: Some(current.clone()),
@@ -3922,6 +4290,7 @@ mod tests {
                 drain_migration_rx: Some(drain_rx),
                 roster_changed_rx: None,
                 on_pin_fallback: None,
+                secured_rx: None,
                 boot_seed: Some(BootSeed {
                     directory: d.clone(),
                     circuit: Some(two_hop.clone()),
@@ -3998,6 +4367,7 @@ mod tests {
                 drain_migration_rx: Some(drain_rx),
                 roster_changed_rx: None,
                 on_pin_fallback: None,
+                secured_rx: None,
                 boot_seed: Some(BootSeed {
                     directory: d.clone(),
                     circuit: Some(on_is.clone()),
