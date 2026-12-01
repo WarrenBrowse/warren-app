@@ -158,6 +158,30 @@ impl MigrationGate {
     }
 }
 
+/// Tells the state machine the tunnel is up, then lets migrations through.
+/// `on_event` returns once the state machine handled `Up`, so from then on a
+/// migration's relay reaches the Connected firewall policy.
+pub(crate) async fn announce_up(
+    event_hook: &mut talpid_tunnel::EventHook,
+    metadata: talpid_tunnel::TunnelMetadata,
+    gate: &MigrationGate,
+) {
+    event_hook
+        .on_event(talpid_tunnel::TunnelEvent::Up(metadata))
+        .await;
+    gate.open();
+}
+
+/// Closes the gate, then tells the state machine the tunnel is down: a
+/// migration requested from then on must not count as moving this tunnel.
+pub(crate) async fn announce_down(
+    event_hook: &mut talpid_tunnel::EventHook,
+    gate: MigrationGateGuard,
+) {
+    drop(gate);
+    event_hook.on_event(talpid_tunnel::TunnelEvent::Down).await;
+}
+
 /// Closes its [`MigrationGate`] when dropped: the daemon keeps a migrate
 /// handle across tunnels, and one of a torn-down tunnel must say it moved
 /// nothing, or the caller skips the reconnect it owes.
@@ -215,6 +239,26 @@ impl WarrenMigrateHandle {
     /// or is gone. The caller then rebuilds the tunnel onto `target` instead.
     pub fn migrate_to(&self, target: CircuitTarget) -> bool {
         self.gate.is_open() && self.queue.send(target).is_ok()
+    }
+
+    /// Whether the tunnel this handle moves is Connected: the state machine
+    /// took its `Up` and it has not started closing.
+    #[must_use]
+    pub fn is_connected(&self) -> bool {
+        self.gate.is_open()
+    }
+
+    /// A handle over no tunnel, for the daemon's tests: what it would dial
+    /// arrives on the receiver, and `connected` says whether it takes any.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn for_test(connected: bool) -> (Self, mpsc::UnboundedReceiver<CircuitTarget>) {
+        let (queue, targets) = mpsc::unbounded_channel();
+        let gate = MigrationGate::default();
+        if connected {
+            gate.open();
+        }
+        (Self { queue, gate }, targets)
     }
 }
 
@@ -462,6 +506,56 @@ mod tests {
         drop(guard);
 
         assert!(!handle.migrate_to(target(relay("198.51.100.2:443", None))));
+    }
+
+    fn metadata() -> talpid_tunnel::TunnelMetadata {
+        talpid_tunnel::TunnelMetadata {
+            interface: "utun7".to_owned(),
+            ips: vec!["10.66.1.2".parse().unwrap()],
+            ipv4_gateway: "10.66.0.1".parse().unwrap(),
+            ipv6_gateway: None,
+            daita_active: false,
+            effective_mtu: None,
+            legs_bonded: 0,
+            legs_not_delivering: 0,
+        }
+    }
+
+    /// Each event the state machine handled, with whether the gate was open.
+    type Seen = Arc<Mutex<Vec<(&'static str, bool)>>>;
+
+    /// A state machine that records, for each event, whether the gate was
+    /// open when it handled it.
+    fn state_machine(gate: &MigrationGate) -> (talpid_tunnel::EventHook, Seen) {
+        use futures::StreamExt;
+        let (tx, mut rx) = futures::channel::mpsc::unbounded();
+        let seen: Seen = Arc::default();
+        let (gate, record) = (gate.clone(), Arc::clone(&seen));
+        tokio::spawn(async move {
+            while let Some((event, _handled)) = rx.next().await {
+                let name = match event {
+                    talpid_tunnel::TunnelEvent::Up(_) => "up",
+                    talpid_tunnel::TunnelEvent::Down => "down",
+                    _ => "other",
+                };
+                record.lock().unwrap().push((name, gate.is_open()));
+            }
+        });
+        (talpid_tunnel::EventHook::new(tx), seen)
+    }
+
+    #[tokio::test]
+    async fn the_gate_opens_once_the_state_machine_took_up_and_closes_before_down() {
+        let gate = MigrationGate::default();
+        let guard = gate.closed_on_drop();
+        let (mut hook, seen) = state_machine(&gate);
+
+        announce_up(&mut hook, metadata(), &gate).await;
+        assert!(gate.is_open(), "a Connected tunnel takes migrations");
+        announce_down(&mut hook, guard).await;
+
+        assert!(!gate.is_open());
+        assert_eq!(*seen.lock().unwrap(), vec![("up", false), ("down", false)]);
     }
 
     #[tokio::test]

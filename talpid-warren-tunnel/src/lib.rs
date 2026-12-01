@@ -2214,12 +2214,11 @@ impl WarrenTunnelMonitor {
             "{TRACE_PREFIX} T7={}ms phase=up_emit (routes+split-default installed, emit Up, multi-hop)",
             start_t.elapsed().as_millis()
         );
-        runtime.block_on(async {
-            event_hook.on_event(TunnelEvent::Up(metadata.clone())).await;
-        });
-        // `on_event` returns once the state machine handled `Up`, so from
-        // here a migration's relay reaches the Connected firewall policy.
-        migration_gate.open();
+        runtime.block_on(peer_fence::announce_up(
+            &mut event_hook,
+            metadata.clone(),
+            &migration_gate,
+        ));
         log::debug!(
             "{TRACE_PREFIX} T7b={}ms phase=up_consumed (Connected state signaled to UI, multi-hop)",
             start_t.elapsed().as_millis()
@@ -2927,11 +2926,8 @@ impl WarrenTunnelMonitor {
                     }
                 }
             };
-            // Closing: a migration requested from here on must not count as
-            // moving this tunnel.
-            drop(migration_gate);
             let down_t = Instant::now();
-            event_hook.on_event(TunnelEvent::Down).await;
+            peer_fence::announce_down(&mut event_hook, migration_gate).await;
             (outcome, down_t.elapsed().as_millis())
         });
         let (result, down_event_ms) = result;
