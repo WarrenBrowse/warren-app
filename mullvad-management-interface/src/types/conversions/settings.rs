@@ -238,6 +238,7 @@ impl From<&mullvad_types::settings::WarrenNatPmpSettings> for proto::NatPmpSetti
             protocol: nat_pmp_proto_to_i32(value.protocol),
             suggested_external_port: u32::from(value.suggested_external_port),
             internal_port: u32::from(value.internal_port),
+            direct_p2p_apps: value.direct_p2p_apps.clone(),
         }
     }
 }
@@ -271,9 +272,13 @@ impl TryFrom<proto::NatPmpSettings> for mullvad_types::settings::WarrenNatPmpSet
             protocol,
             suggested_external_port,
             internal_port,
+            direct_p2p_apps: value.direct_p2p_apps,
         };
-        if let Some(conflict) = settings.consent_conflict() {
-            return Err(FromProtobufTypeError::invalid_argument(conflict));
+        if let Some(problem) = settings
+            .consent_conflict()
+            .or_else(|| settings.direct_p2p_problem())
+        {
+            return Err(FromProtobufTypeError::invalid_argument(problem));
         }
         Ok(settings)
     }
@@ -687,6 +692,7 @@ mod warren_nat_pmp_conversion_tests {
             protocol: WarrenNatPmpProto::Udp,
             suggested_external_port: 0,
             internal_port: 0,
+            direct_p2p_apps: vec!["/usr/bin/sendme".to_owned()],
         };
         let proto = proto::NatPmpSettings::from(&original);
         assert_eq!(proto.rules.len(), 3);
@@ -717,6 +723,7 @@ mod warren_nat_pmp_conversion_tests {
             protocol: proto::nat_pmp_settings::Proto::Udp as i32,
             suggested_external_port: 0,
             internal_port: 0,
+            direct_p2p_apps: Vec::new(),
         };
         assert!(WarrenNatPmpSettings::try_from(proto).is_err());
     }

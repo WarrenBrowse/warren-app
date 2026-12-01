@@ -1366,6 +1366,10 @@ message NatPmpSettings {
   // active. New clients populate this and leave the legacy single-port
   // fields below at their defaults.
   repeated Rule rules = 6;
+  // Applications whose UDP sockets get a stable source port, for direct
+  // peer-to-peer, by executable path. The daemon applies the list only on a
+  // platform that supports it.
+  repeated string direct_p2p_apps = 7;
   // --- Legacy single-port fields (deprecated) -------------------------
   // Kept ONLY so a settings.json written by a pre-multi-port build still
   // deserializes; superseded by `rules`. Read via effective_rules().
@@ -1460,6 +1464,14 @@ message NatPmpStatus {
     optional uint32 attempts_remaining = 9;
     optional uint32 window_reset_secs = 10;
     optional sint64 clock_offset_secs = 11;
+    // Who holds the mapping. An application's mapping is no rule: tools
+    // that act on a rule's port (notifications, `--watch --exec`, a
+    // torrent client) leave it alone.
+    Origin origin = 12;
+  }
+  enum Origin {
+    RULE = 0;
+    APPLICATION = 1;
   }
   // Multi-port: one entry per active rule. Empty == no active mappings
   // (feature off or all rules removed). New clients read this; the

@@ -2589,6 +2589,10 @@ export class NatPmpSettings extends jspb.Message {
     getRulesList(): Array<NatPmpSettings.Rule>;
     setRulesList(value: Array<NatPmpSettings.Rule>): NatPmpSettings;
     addRules(value?: NatPmpSettings.Rule, index?: number): NatPmpSettings.Rule;
+    clearDirectP2pAppsList(): void;
+    getDirectP2pAppsList(): Array<string>;
+    setDirectP2pAppsList(value: Array<string>): NatPmpSettings;
+    addDirectP2pApps(value: string, index?: number): string;
     getProtocol(): NatPmpSettings.Proto;
     setProtocol(value: NatPmpSettings.Proto): NatPmpSettings;
     getSuggestedExternalPort(): number;
@@ -2611,6 +2615,7 @@ export namespace NatPmpSettings {
         enabled: boolean,
         lifetimeSecs: number,
         rulesList: Array<NatPmpSettings.Rule.AsObject>,
+        directP2pAppsList: Array<string>,
         protocol: NatPmpSettings.Proto,
         suggestedExternalPort: number,
         internalPort: number,
@@ -2775,6 +2780,8 @@ export namespace NatPmpStatus {
         clearClockOffsetSecs(): void;
         getClockOffsetSecs(): number | undefined;
         setClockOffsetSecs(value: number): Mapping;
+        getOrigin(): NatPmpStatus.Origin;
+        setOrigin(value: NatPmpStatus.Origin): Mapping;
 
         serializeBinary(): Uint8Array;
         toObject(includeInstance?: boolean): Mapping.AsObject;
@@ -2799,6 +2806,7 @@ export namespace NatPmpStatus {
             attemptsRemaining?: number,
             windowResetSecs?: number,
             clockOffsetSecs?: number,
+            origin: NatPmpStatus.Origin,
         }
     }
 
@@ -2818,6 +2826,11 @@ export namespace NatPmpStatus {
     NOT_AUTHORIZED = 3,
     NO_ENTITLEMENT = 4,
     CLOCK_SKEW = 5,
+    }
+
+    export enum Origin {
+    RULE = 0,
+    APPLICATION = 1,
     }
 
 }

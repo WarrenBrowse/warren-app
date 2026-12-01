@@ -118,6 +118,7 @@ goog.exportSymbol('proto.mullvad_daemon.management_interface.NatPmpSettings.Rule
 goog.exportSymbol('proto.mullvad_daemon.management_interface.NatPmpStatus', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.NatPmpStatus.ErrorReason', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping', null, global);
+goog.exportSymbol('proto.mullvad_daemon.management_interface.NatPmpStatus.Origin', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.NatPmpStatus.State', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.NewAccessMethodSetting', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.NewCustomList', null, global);
@@ -21409,7 +21410,7 @@ proto.mullvad_daemon.management_interface.ReportPubkeyMismatchRequest.prototype.
  * @private {!Array<number>}
  * @const
  */
-proto.mullvad_daemon.management_interface.NatPmpSettings.repeatedFields_ = [6];
+proto.mullvad_daemon.management_interface.NatPmpSettings.repeatedFields_ = [6,7];
 
 
 
@@ -21446,6 +21447,7 @@ proto.mullvad_daemon.management_interface.NatPmpSettings.toObject = function(inc
     lifetimeSecs: jspb.Message.getFieldWithDefault(msg, 2, 0),
     rulesList: jspb.Message.toObjectList(msg.getRulesList(),
     proto.mullvad_daemon.management_interface.NatPmpSettings.Rule.toObject, includeInstance),
+    directP2pAppsList: (f = jspb.Message.getRepeatedField(msg, 7)) == null ? undefined : f,
     protocol: jspb.Message.getFieldWithDefault(msg, 3, 0),
     suggestedExternalPort: jspb.Message.getFieldWithDefault(msg, 4, 0),
     internalPort: jspb.Message.getFieldWithDefault(msg, 5, 0)
@@ -21497,6 +21499,10 @@ proto.mullvad_daemon.management_interface.NatPmpSettings.deserializeBinaryFromRe
       var value = new proto.mullvad_daemon.management_interface.NatPmpSettings.Rule;
       reader.readMessage(value,proto.mullvad_daemon.management_interface.NatPmpSettings.Rule.deserializeBinaryFromReader);
       msg.addRules(value);
+      break;
+    case 7:
+      var value = /** @type {string} */ (reader.readString());
+      msg.addDirectP2pApps(value);
       break;
     case 3:
       var value = /** @type {!proto.mullvad_daemon.management_interface.NatPmpSettings.Proto} */ (reader.readEnum());
@@ -21559,6 +21565,13 @@ proto.mullvad_daemon.management_interface.NatPmpSettings.serializeBinaryToWriter
       6,
       f,
       proto.mullvad_daemon.management_interface.NatPmpSettings.Rule.serializeBinaryToWriter
+    );
+  }
+  f = message.getDirectP2pAppsList();
+  if (f.length > 0) {
+    writer.writeRepeatedString(
+      7,
+      f
     );
   }
   f = message.getProtocol();
@@ -21889,6 +21902,43 @@ proto.mullvad_daemon.management_interface.NatPmpSettings.prototype.clearRulesLis
 
 
 /**
+ * repeated string direct_p2p_apps = 7;
+ * @return {!Array<string>}
+ */
+proto.mullvad_daemon.management_interface.NatPmpSettings.prototype.getDirectP2pAppsList = function() {
+  return /** @type {!Array<string>} */ (jspb.Message.getRepeatedField(this, 7));
+};
+
+
+/**
+ * @param {!Array<string>} value
+ * @return {!proto.mullvad_daemon.management_interface.NatPmpSettings} returns this
+ */
+proto.mullvad_daemon.management_interface.NatPmpSettings.prototype.setDirectP2pAppsList = function(value) {
+  return jspb.Message.setField(this, 7, value || []);
+};
+
+
+/**
+ * @param {string} value
+ * @param {number=} opt_index
+ * @return {!proto.mullvad_daemon.management_interface.NatPmpSettings} returns this
+ */
+proto.mullvad_daemon.management_interface.NatPmpSettings.prototype.addDirectP2pApps = function(value, opt_index) {
+  return jspb.Message.addToRepeatedField(this, 7, value, opt_index);
+};
+
+
+/**
+ * Clears the list making it empty but non-null.
+ * @return {!proto.mullvad_daemon.management_interface.NatPmpSettings} returns this
+ */
+proto.mullvad_daemon.management_interface.NatPmpSettings.prototype.clearDirectP2pAppsList = function() {
+  return this.setDirectP2pAppsList([]);
+};
+
+
+/**
  * optional Proto protocol = 3;
  * @return {!proto.mullvad_daemon.management_interface.NatPmpSettings.Proto}
  */
@@ -22195,6 +22245,14 @@ proto.mullvad_daemon.management_interface.NatPmpStatus.ErrorReason = {
   CLOCK_SKEW: 5
 };
 
+/**
+ * @enum {number}
+ */
+proto.mullvad_daemon.management_interface.NatPmpStatus.Origin = {
+  RULE: 0,
+  APPLICATION: 1
+};
+
 
 
 
@@ -22237,7 +22295,8 @@ proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.toObject = functi
     retryAfterSecs: jspb.Message.getFieldWithDefault(msg, 8, 0),
     attemptsRemaining: jspb.Message.getFieldWithDefault(msg, 9, 0),
     windowResetSecs: jspb.Message.getFieldWithDefault(msg, 10, 0),
-    clockOffsetSecs: jspb.Message.getFieldWithDefault(msg, 11, 0)
+    clockOffsetSecs: jspb.Message.getFieldWithDefault(msg, 11, 0),
+    origin: jspb.Message.getFieldWithDefault(msg, 12, 0)
   };
 
   if (includeInstance) {
@@ -22317,6 +22376,10 @@ proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.deserializeBinary
     case 11:
       var value = /** @type {number} */ (reader.readSint64());
       msg.setClockOffsetSecs(value);
+      break;
+    case 12:
+      var value = /** @type {!proto.mullvad_daemon.management_interface.NatPmpStatus.Origin} */ (reader.readEnum());
+      msg.setOrigin(value);
       break;
     default:
       reader.skipField();
@@ -22421,6 +22484,13 @@ proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.serializeBinaryTo
   if (f != null) {
     writer.writeSint64(
       11,
+      f
+    );
+  }
+  f = message.getOrigin();
+  if (f !== 0.0) {
+    writer.writeEnum(
+      12,
       f
     );
   }
@@ -22766,6 +22836,24 @@ proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.prototype.clearCl
  */
 proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.prototype.hasClockOffsetSecs = function() {
   return jspb.Message.getField(this, 11) != null;
+};
+
+
+/**
+ * optional Origin origin = 12;
+ * @return {!proto.mullvad_daemon.management_interface.NatPmpStatus.Origin}
+ */
+proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.prototype.getOrigin = function() {
+  return /** @type {!proto.mullvad_daemon.management_interface.NatPmpStatus.Origin} */ (jspb.Message.getFieldWithDefault(this, 12, 0));
+};
+
+
+/**
+ * @param {!proto.mullvad_daemon.management_interface.NatPmpStatus.Origin} value
+ * @return {!proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping} returns this
+ */
+proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.prototype.setOrigin = function(value) {
+  return jspb.Message.setProto3EnumField(this, 12, value);
 };
 
 

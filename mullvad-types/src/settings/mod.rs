@@ -435,6 +435,11 @@ pub struct WarrenNatPmpSettings {
     /// Legacy single-port internal port (see `protocol`).
     #[serde(default)]
     pub internal_port: u16,
+    /// Applications whose UDP sockets get a stable source port, for direct
+    /// peer-to-peer, named by executable path the way the app routing names
+    /// them. Applied only where the platform supports it (Linux today).
+    #[serde(default)]
+    pub direct_p2p_apps: Vec<String>,
 }
 
 impl Default for WarrenNatPmpSettings {
@@ -446,6 +451,7 @@ impl Default for WarrenNatPmpSettings {
             protocol: WarrenNatPmpProto::Udp,
             suggested_external_port: 0,
             internal_port: 0,
+            direct_p2p_apps: Vec::new(),
         }
     }
 }
@@ -484,6 +490,33 @@ impl WarrenNatPmpSettings {
             }];
         }
         Vec::new()
+    }
+
+    /// The most applications the direct peer-to-peer list may name.
+    pub const MAX_DIRECT_P2P_APPS: usize = 16;
+
+    /// Why the direct peer-to-peer list cannot be saved: a path that is not
+    /// absolute (which file it names would depend on the daemon's working
+    /// directory), a path listed twice, or more than
+    /// [`Self::MAX_DIRECT_P2P_APPS`].
+    #[must_use]
+    pub fn direct_p2p_problem(&self) -> Option<String> {
+        if self.direct_p2p_apps.len() > Self::MAX_DIRECT_P2P_APPS {
+            return Some(format!(
+                "the direct peer-to-peer list names more than {} applications",
+                Self::MAX_DIRECT_P2P_APPS
+            ));
+        }
+        let mut seen = std::collections::HashSet::new();
+        for app in &self.direct_p2p_apps {
+            if !std::path::Path::new(app).is_absolute() {
+                return Some("an application on the direct peer-to-peer list is not named by an absolute path".to_owned());
+            }
+            if !seen.insert(app) {
+                return Some("an application is listed twice for direct peer-to-peer".to_owned());
+            }
+        }
+        None
     }
 
     /// Why these rules cannot be saved, if a rule with a stable source port
@@ -1004,6 +1037,34 @@ mod warren_nat_pmp_stable_source_tests {
     // flips the port's consent and deleting one removes the other's mapping:
     // that is refused. A plain overlap, which older versions allowed, stays.
     #[test]
+    fn the_direct_peer_to_peer_list_is_absolute_unique_and_bounded() {
+        let absolute = if cfg!(windows) {
+            r"C:\Program Files\iroh\sendme.exe"
+        } else {
+            "/usr/bin/sendme"
+        };
+        let with = |apps: Vec<String>| WarrenNatPmpSettings {
+            direct_p2p_apps: apps,
+            ..WarrenNatPmpSettings::default()
+        };
+        assert_eq!(with(vec![absolute.to_owned()]).direct_p2p_problem(), None);
+        assert!(
+            with(vec!["sendme".to_owned()])
+                .direct_p2p_problem()
+                .is_some()
+        );
+        assert!(
+            with(vec![absolute.to_owned(), absolute.to_owned()])
+                .direct_p2p_problem()
+                .is_some()
+        );
+        let many = (0..=WarrenNatPmpSettings::MAX_DIRECT_P2P_APPS)
+            .map(|n| format!("{absolute}{n}"))
+            .collect();
+        assert!(with(many).direct_p2p_problem().is_some());
+    }
+
+    #[test]
     fn an_overlap_is_refused_only_when_a_stable_source_port_is_in_it() {
         let rule = |protocol, internal_port, stable_source| WarrenNatPmpRule {
             protocol,
@@ -1038,5 +1099,21 @@ mod warren_nat_pmp_stable_source_tests {
             None,
             "a rule with no internal port yet names none"
         );
+    }
+}
+
+#[cfg(test)]
+mod warren_direct_p2p_apps_tests {
+    use super::*;
+
+    /// Settings written before the list existed carry no key: they must
+    /// deserialise with an empty list, which is what lets the field ship
+    /// without a settings-version migration.
+    #[test]
+    fn settings_from_before_the_list_have_no_listed_application() {
+        let settings: WarrenNatPmpSettings =
+            serde_json::from_str(r#"{"enabled":true,"lifetime_secs":3600,"rules":[]}"#)
+                .expect("older settings still parse");
+        assert!(settings.direct_p2p_apps.is_empty());
     }
 }
