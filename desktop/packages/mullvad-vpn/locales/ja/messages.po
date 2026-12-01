@@ -4720,3 +4720,35 @@ msgstr "固定送信元ポート (直接ピアツーピア用)"
 msgctxt "port-forwarding-view"
 msgid "Whatever uses this port can be recognized as the same by every destination it talks to."
 msgstr "このポートを使うものは、通信先のすべてから同じものとして識別される可能性があります。"
+
+msgctxt "port-forwarding-view"
+msgid "+ Add an application"
+msgstr "＋ アプリを追加"
+
+msgctxt "port-forwarding-view"
+msgid "Add"
+msgstr "追加"
+
+msgctxt "port-forwarding-view"
+msgid "All 5 port entitlements are in use. Remove a port to let these applications open one."
+msgstr "5 つのポート利用権がすべて使用中です。これらのアプリがポートを開けるよう、ポートを 1 つ削除してください。"
+
+msgctxt "port-forwarding-view"
+msgid "Direct peer-to-peer applications"
+msgstr "直接ピアツーピアのアプリ"
+
+msgctxt "port-forwarding-view"
+msgid "No application yet."
+msgstr "まだアプリはありません。"
+
+msgctxt "port-forwarding-view"
+msgid "Remove and close its ports"
+msgstr "削除してポートを閉じる"
+
+msgctxt "port-forwarding-view"
+msgid "The UDP ports these applications bind are opened on the exit with a stable source port, so their peers can reach them directly. They use at most %(max)d of your 5 port entitlements, and only those your ports leave free. Whatever uses such a port can be recognized as the same by every destination it talks to."
+msgstr "これらのアプリが使う UDP ポートは、出口サーバー上で固定の送信元ポートで開かれ、ピアから直接届くようになります。使うのは 5 つのポート利用権のうち最大 %(max)d つで、ポートが空けている分だけです。このようなポートを使うものは、通信先のすべてから同じものとして識別される可能性があります。"
+
+msgctxt "port-forwarding-view"
+msgid "UDP %(port)d open: %(external)d"
+msgstr "UDP %(port)d 開放中: %(external)d"

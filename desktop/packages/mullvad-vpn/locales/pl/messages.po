@@ -4756,3 +4756,35 @@ msgstr "Stały port źródłowy, do bezpośredniego połączenia peer-to-peer"
 msgctxt "port-forwarding-view"
 msgid "Whatever uses this port can be recognized as the same by every destination it talks to."
 msgstr "To, co używa tego portu, może zostać rozpoznane jako to samo przez każdy cel, z którym się komunikuje."
+
+msgctxt "port-forwarding-view"
+msgid "+ Add an application"
+msgstr "+ Dodaj aplikację"
+
+msgctxt "port-forwarding-view"
+msgid "Add"
+msgstr "Dodaj"
+
+msgctxt "port-forwarding-view"
+msgid "All 5 port entitlements are in use. Remove a port to let these applications open one."
+msgstr "Wszystkie 5 uprawnień do portów jest w użyciu. Usuń port, aby te aplikacje mogły otworzyć jeden."
+
+msgctxt "port-forwarding-view"
+msgid "Direct peer-to-peer applications"
+msgstr "Aplikacje z bezpośrednim połączeniem peer-to-peer"
+
+msgctxt "port-forwarding-view"
+msgid "No application yet."
+msgstr "Brak aplikacji."
+
+msgctxt "port-forwarding-view"
+msgid "Remove and close its ports"
+msgstr "Usuń i zamknij jej porty"
+
+msgctxt "port-forwarding-view"
+msgid "The UDP ports these applications bind are opened on the exit with a stable source port, so their peers can reach them directly. They use at most %(max)d of your 5 port entitlements, and only those your ports leave free. Whatever uses such a port can be recognized as the same by every destination it talks to."
+msgstr "Porty UDP używane przez te aplikacje są otwierane na węźle wyjściowym ze stałym portem źródłowym, aby ich partnerzy docierali do nich bezpośrednio. Używają one najwyżej %(max)d z Twoich 5 uprawnień do portów i tylko tych, które Twoje porty zostawiają wolne. To, co używa takiego portu, może zostać rozpoznane jako to samo przez każdy cel, z którym się komunikuje."
+
+msgctxt "port-forwarding-view"
+msgid "UDP %(port)d open: %(external)d"
+msgstr "UDP %(port)d otwarty: %(external)d"

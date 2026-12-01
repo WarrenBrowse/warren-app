@@ -4732,3 +4732,35 @@ msgstr "Stabil källport, för direkt peer-to-peer"
 msgctxt "port-forwarding-view"
 msgid "Whatever uses this port can be recognized as the same by every destination it talks to."
 msgstr "Det som använder den här porten kan kännas igen som detsamma av varje mål det kommunicerar med."
+
+msgctxt "port-forwarding-view"
+msgid "+ Add an application"
+msgstr "+ Lägg till en app"
+
+msgctxt "port-forwarding-view"
+msgid "Add"
+msgstr "Lägg till"
+
+msgctxt "port-forwarding-view"
+msgid "All 5 port entitlements are in use. Remove a port to let these applications open one."
+msgstr "Alla 5 porttillstånd används. Ta bort en port så att de här apparna kan öppna en."
+
+msgctxt "port-forwarding-view"
+msgid "Direct peer-to-peer applications"
+msgstr "Appar med direkt peer-to-peer"
+
+msgctxt "port-forwarding-view"
+msgid "No application yet."
+msgstr "Ingen app ännu."
+
+msgctxt "port-forwarding-view"
+msgid "Remove and close its ports"
+msgstr "Ta bort och stäng dess portar"
+
+msgctxt "port-forwarding-view"
+msgid "The UDP ports these applications bind are opened on the exit with a stable source port, so their peers can reach them directly. They use at most %(max)d of your 5 port entitlements, and only those your ports leave free. Whatever uses such a port can be recognized as the same by every destination it talks to."
+msgstr "UDP-portarna som de här apparna använder öppnas på exitnoden med en stabil källport, så att deras peers når dem direkt. De använder högst %(max)d av dina 5 porttillstånd, och bara de som dina portar lämnar lediga. Det som använder en sådan port kan kännas igen som detsamma av varje mål det kommunicerar med."
+
+msgctxt "port-forwarding-view"
+msgid "UDP %(port)d open: %(external)d"
+msgstr "UDP %(port)d öppen: %(external)d"

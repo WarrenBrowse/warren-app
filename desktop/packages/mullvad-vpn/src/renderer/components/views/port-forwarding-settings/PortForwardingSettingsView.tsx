@@ -3,6 +3,8 @@ import { sprintf } from 'sprintf-js';
 import { urls } from '../../../../shared/constants';
 import { messages } from '../../../../shared/gettext';
 import {
+  DirectP2pApps,
+  directP2pAvailable,
   PortForwardingAdvanced,
   PortForwardingNotificationsSetting,
   PortForwardingSetting,
@@ -99,6 +101,7 @@ export function PortForwardingSettingsView() {
                   <PortForwardingSetting />
                   {settings.enabled ? <PortForwardingNotificationsSetting /> : null}
                   {settings.enabled ? <PortForwardingAdvanced /> : null}
+                  {settings.enabled && directP2pAvailable() ? <DirectP2pApps /> : null}
                   {settings.enabled ? <TorrentClientSetting /> : null}
                   <PortForwardingStatus />
                 </FlexColumn>

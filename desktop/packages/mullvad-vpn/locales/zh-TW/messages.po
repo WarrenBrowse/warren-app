@@ -4720,3 +4720,35 @@ msgstr "固定來源連接埠，用於直連點對點"
 msgctxt "port-forwarding-view"
 msgid "Whatever uses this port can be recognized as the same by every destination it talks to."
 msgstr "使用此連接埠的程式，可能被與其通訊的每個目的地識別為同一個。"
+
+msgctxt "port-forwarding-view"
+msgid "+ Add an application"
+msgstr "+ 新增應用程式"
+
+msgctxt "port-forwarding-view"
+msgid "Add"
+msgstr "新增"
+
+msgctxt "port-forwarding-view"
+msgid "All 5 port entitlements are in use. Remove a port to let these applications open one."
+msgstr "5 個連接埠權限已全部使用。請移除一個連接埠，讓這些應用程式可以開啟連接埠。"
+
+msgctxt "port-forwarding-view"
+msgid "Direct peer-to-peer applications"
+msgstr "直連點對點應用程式"
+
+msgctxt "port-forwarding-view"
+msgid "No application yet."
+msgstr "尚無應用程式。"
+
+msgctxt "port-forwarding-view"
+msgid "Remove and close its ports"
+msgstr "移除並關閉其連接埠"
+
+msgctxt "port-forwarding-view"
+msgid "The UDP ports these applications bind are opened on the exit with a stable source port, so their peers can reach them directly. They use at most %(max)d of your 5 port entitlements, and only those your ports leave free. Whatever uses such a port can be recognized as the same by every destination it talks to."
+msgstr "這些應用程式使用的 UDP 連接埠會在出口伺服器上以固定來源連接埠開啟，讓其對等端可以直接連線。它們最多使用您 5 個連接埠權限中的 %(max)d 個，且只使用您的連接埠空出的權限。使用此類連接埠的程式，可能被與其通訊的每個目的地識別為同一個。"
+
+msgctxt "port-forwarding-view"
+msgid "UDP %(port)d open: %(external)d"
+msgstr "UDP %(port)d 已開啟：%(external)d"

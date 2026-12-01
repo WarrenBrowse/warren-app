@@ -60,6 +60,33 @@ export function protocolsOverlap(a: NatPmpProto, b: NatPmpProto): boolean {
   return a === b || a === NatPmpProto.both || b === NatPmpProto.both;
 }
 
+// The daemon's per-wallet budget (`NATPMP_QUOTA_PER_CLIENT_IP`) and the share
+// of it the direct peer-to-peer applications may hold
+// (`talpid_warren_tunnel::direct_p2p::MAX_APP_LEASES`).
+const ENTITLEMENTS = 5;
+export const APP_LEASE_MAX = 2;
+
+/** The live mappings the direct peer-to-peer applications hold. */
+export function directP2pMappings(mappings: NatPmpMapping[]): NatPmpMapping[] {
+  return mappings.filter((m) => m.origin === 'application');
+}
+
+/** How many entitlements the applications may hold next to `ruleCount` rules. */
+export function appLeaseCap(ruleCount: number): number {
+  return Math.max(0, Math.min(APP_LEASE_MAX, ENTITLEMENTS - ruleCount));
+}
+
+/** Whether the rules and the applications' mappings hold every entitlement. */
+export function entitlementsExhausted(ruleCount: number, appMappingCount: number): boolean {
+  return ruleCount + appMappingCount >= ENTITLEMENTS;
+}
+
+/** The file name of an executable path, `/` or `\` separated. */
+export function executableName(path: string): string {
+  const parts = path.split(/[\\/]/);
+  return parts[parts.length - 1] || path;
+}
+
 /** Whether a rule of this protocol can ask for a stable source port: the exit
  * keeps the source port of UDP mappings only. */
 export function ruleOffersStableSource(protocol: NatPmpProto): boolean {

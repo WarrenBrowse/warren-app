@@ -4720,3 +4720,35 @@ msgstr "고정 출발지 포트 (직접 P2P용)"
 msgctxt "port-forwarding-view"
 msgid "Whatever uses this port can be recognized as the same by every destination it talks to."
 msgstr "이 포트를 사용하는 대상은 통신하는 모든 목적지에서 같은 대상으로 식별될 수 있습니다."
+
+msgctxt "port-forwarding-view"
+msgid "+ Add an application"
+msgstr "+ 앱 추가"
+
+msgctxt "port-forwarding-view"
+msgid "Add"
+msgstr "추가"
+
+msgctxt "port-forwarding-view"
+msgid "All 5 port entitlements are in use. Remove a port to let these applications open one."
+msgstr "포트 권한 5개가 모두 사용 중입니다. 이 앱들이 포트를 열 수 있도록 포트를 하나 제거하세요."
+
+msgctxt "port-forwarding-view"
+msgid "Direct peer-to-peer applications"
+msgstr "직접 P2P 앱"
+
+msgctxt "port-forwarding-view"
+msgid "No application yet."
+msgstr "아직 앱이 없습니다."
+
+msgctxt "port-forwarding-view"
+msgid "Remove and close its ports"
+msgstr "제거하고 포트 닫기"
+
+msgctxt "port-forwarding-view"
+msgid "The UDP ports these applications bind are opened on the exit with a stable source port, so their peers can reach them directly. They use at most %(max)d of your 5 port entitlements, and only those your ports leave free. Whatever uses such a port can be recognized as the same by every destination it talks to."
+msgstr "이 앱들이 사용하는 UDP 포트는 출구 서버에서 고정 출발지 포트로 열려, 피어가 직접 연결할 수 있습니다. 앱들은 포트 권한 5개 중 최대 %(max)d개를 사용하며, 사용자의 포트가 남겨 둔 권한만 사용합니다. 이런 포트를 사용하는 대상은 통신하는 모든 목적지에서 같은 대상으로 식별될 수 있습니다."
+
+msgctxt "port-forwarding-view"
+msgid "UDP %(port)d open: %(external)d"
+msgstr "UDP %(port)d 열림: %(external)d"

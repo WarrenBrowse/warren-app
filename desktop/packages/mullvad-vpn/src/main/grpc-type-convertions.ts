@@ -830,6 +830,7 @@ export function convertFromNatPmpSettings(
     protocol: natPmpProtoFromProto(settings.getProtocol()),
     suggestedExternalPort: settings.getSuggestedExternalPort(),
     internalPort: settings.getInternalPort(),
+    directP2pApps: settings.getDirectP2pAppsList(),
   };
 }
 
@@ -850,6 +851,7 @@ export function convertToNatPmpSettings(settings: NatPmpSettings): grpcTypes.Nat
   proto.setProtocol(protoFromNatPmpProto(settings.protocol));
   proto.setSuggestedExternalPort(settings.suggestedExternalPort);
   proto.setInternalPort(settings.internalPort);
+  proto.setDirectP2pAppsList(settings.directP2pApps ?? []);
   return proto;
 }
 
@@ -894,6 +896,10 @@ export function convertFromNatPmpStatus(status: grpcTypes.NatPmpStatus): NatPmpS
       internalPort: mapping.getInternalPort(),
       protocol: natPmpProtoFromProto(mapping.getProtocol()),
       status: convertFromNatPmpMappingState(mapping),
+      origin:
+        mapping.getOrigin() === grpcTypes.NatPmpStatus.Origin.APPLICATION
+          ? ('application' as const)
+          : ('rule' as const),
     })),
   };
 }

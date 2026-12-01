@@ -2965,6 +2965,10 @@ msgid "+ Add a port"
 msgstr ""
 
 msgctxt "port-forwarding-view"
+msgid "+ Add an application"
+msgstr ""
+
+msgctxt "port-forwarding-view"
 msgid "A forwarded port is reachable from the internet. If a third party reports abuse coming from it, we close the port and record a warning on your account; three warnings within 90 days revoke access. Details and how to contest: %(url)s"
 msgstr ""
 
@@ -2991,6 +2995,14 @@ msgstr ""
 
 msgctxt "port-forwarding-view"
 msgid "Access revoked."
+msgstr ""
+
+msgctxt "port-forwarding-view"
+msgid "Add"
+msgstr ""
+
+msgctxt "port-forwarding-view"
+msgid "All 5 port entitlements are in use. Remove a port to let these applications open one."
 msgstr ""
 
 msgctxt "port-forwarding-view"
@@ -3060,6 +3072,12 @@ msgctxt "port-forwarding-view"
 msgid "copyright"
 msgstr ""
 
+#. Title of the list of applications whose UDP ports
+#. get a stable source port on the exit.
+msgctxt "port-forwarding-view"
+msgid "Direct peer-to-peer applications"
+msgstr ""
+
 msgctxt "port-forwarding-view"
 msgid "disabled"
 msgstr ""
@@ -3090,6 +3108,10 @@ msgstr ""
 
 msgctxt "port-forwarding-view"
 msgid "Maximum of %(max)d ports reached"
+msgstr ""
+
+msgctxt "port-forwarding-view"
+msgid "No application yet."
 msgstr ""
 
 msgctxt "port-forwarding-view"
@@ -3181,6 +3203,12 @@ msgctxt "port-forwarding-view"
 msgid "refused, retrying"
 msgstr ""
 
+#. Removes an application from the direct peer-to-peer list
+#. and closes the ports it holds on the exit.
+msgctxt "port-forwarding-view"
+msgid "Remove and close its ports"
+msgstr ""
+
 msgctxt "port-forwarding-view"
 msgid "Remove port"
 msgstr ""
@@ -3246,6 +3274,12 @@ msgctxt "port-forwarding-view"
 msgid "the clock of this device is off, turn on automatic time"
 msgstr ""
 
+#. Available placeholders:
+#. %(max)d - how many entitlements the applications may hold
+msgctxt "port-forwarding-view"
+msgid "The UDP ports these applications bind are opened on the exit with a stable source port, so their peers can reach them directly. They use at most %(max)d of your 5 port entitlements, and only those your ports leave free. Whatever uses such a port can be recognized as the same by every destination it talks to."
+msgstr ""
+
 msgctxt "port-forwarding-view"
 msgid "This port is already in your list."
 msgstr ""
@@ -3272,6 +3306,15 @@ msgstr ""
 #. a torrent client.
 msgctxt "port-forwarding-view"
 msgid "Torrent client"
+msgstr ""
+
+#. A live mapping of a direct peer-to-peer
+#. application.
+#. Available placeholders:
+#. %(port)d - the port the application bound
+#. %(external)d - the public port on the exit
+msgctxt "port-forwarding-view"
+msgid "UDP %(port)d open: %(external)d"
 msgstr ""
 
 msgctxt "port-forwarding-view"

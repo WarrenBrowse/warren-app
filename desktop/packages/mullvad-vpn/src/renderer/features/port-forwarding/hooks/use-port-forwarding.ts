@@ -5,6 +5,7 @@ import {
   NatPmpProto,
   NatPmpRule,
   NatPmpSettings,
+  ruleMappings,
 } from '../../../../shared/daemon-rpc-types';
 import log from '../../../../shared/logging';
 import { useAppContext } from '../../../context';
@@ -99,16 +100,30 @@ export function usePortForwarding() {
     [rules, setRules],
   );
 
+  // Removing an application revokes its live mappings: the daemon releases
+  // the ports of an application that leaves the list.
+  const setDirectP2pApps = React.useCallback(
+    async (apps: string[]) => {
+      await pushUpdate({ directP2pApps: apps });
+    },
+    [pushUpdate],
+  );
+
   return {
     settings,
+    directP2pApps: settings.directP2pApps ?? [],
     rules,
     status,
-    mappings: status.mappings,
+    // The rules' mappings; `appMappings` are the direct peer-to-peer
+    // applications'.
+    mappings: ruleMappings(status.mappings),
+    appMappings: status.mappings.filter((m) => m.origin === 'application'),
     statusReceivedAt,
     setEnabled,
     setRules,
     addRule,
     updateRule,
     removeRule,
+    setDirectP2pApps,
   };
 }

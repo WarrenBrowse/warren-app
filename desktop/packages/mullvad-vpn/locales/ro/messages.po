@@ -4760,3 +4760,35 @@ msgstr "Port sursă stabil, pentru conexiune directă peer-to-peer"
 msgctxt "port-forwarding-view"
 msgid "Whatever uses this port can be recognized as the same by every destination it talks to."
 msgstr "Ce folosește acest port poate fi recunoscut drept același de fiecare destinație cu care comunică."
+
+msgctxt "port-forwarding-view"
+msgid "+ Add an application"
+msgstr "+ Adaugă o aplicație"
+
+msgctxt "port-forwarding-view"
+msgid "Add"
+msgstr "Adaugă"
+
+msgctxt "port-forwarding-view"
+msgid "All 5 port entitlements are in use. Remove a port to let these applications open one."
+msgstr "Toate cele 5 drepturi de port sunt folosite. Elimină un port ca aceste aplicații să poată deschide unul."
+
+msgctxt "port-forwarding-view"
+msgid "Direct peer-to-peer applications"
+msgstr "Aplicații cu conexiune directă peer-to-peer"
+
+msgctxt "port-forwarding-view"
+msgid "No application yet."
+msgstr "Nicio aplicație încă."
+
+msgctxt "port-forwarding-view"
+msgid "Remove and close its ports"
+msgstr "Elimină și închide porturile ei"
+
+msgctxt "port-forwarding-view"
+msgid "The UDP ports these applications bind are opened on the exit with a stable source port, so their peers can reach them directly. They use at most %(max)d of your 5 port entitlements, and only those your ports leave free. Whatever uses such a port can be recognized as the same by every destination it talks to."
+msgstr "Porturile UDP folosite de aceste aplicații sunt deschise pe serverul de ieșire cu un port sursă stabil, ca partenerii lor să le poată contacta direct. Ele folosesc cel mult %(max)d din cele 5 drepturi de port ale tale, și doar pe cele lăsate libere de porturile tale. Ce folosește un astfel de port poate fi recunoscut drept același de fiecare destinație cu care comunică."
+
+msgctxt "port-forwarding-view"
+msgid "UDP %(port)d open: %(external)d"
+msgstr "UDP %(port)d deschis: %(external)d"

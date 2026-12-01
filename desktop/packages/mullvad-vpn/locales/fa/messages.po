@@ -4732,3 +4732,35 @@ msgstr "پورت مبدأ ثابت، برای همتا به همتای مستق�
 msgctxt "port-forwarding-view"
 msgid "Whatever uses this port can be recognized as the same by every destination it talks to."
 msgstr "هر چه از این پورت استفاده کند، هر مقصدی که با آن در ارتباط است می‌تواند آن را همان یکی تشخیص دهد."
+
+msgctxt "port-forwarding-view"
+msgid "+ Add an application"
+msgstr "+ افزودن برنامه"
+
+msgctxt "port-forwarding-view"
+msgid "Add"
+msgstr "افزودن"
+
+msgctxt "port-forwarding-view"
+msgid "All 5 port entitlements are in use. Remove a port to let these applications open one."
+msgstr "هر ۵ حق پورت در حال استفاده است. یک پورت را حذف کنید تا این برنامه‌ها بتوانند یکی باز کنند."
+
+msgctxt "port-forwarding-view"
+msgid "Direct peer-to-peer applications"
+msgstr "برنامه‌های همتا به همتای مستقیم"
+
+msgctxt "port-forwarding-view"
+msgid "No application yet."
+msgstr "هنوز برنامه‌ای نیست."
+
+msgctxt "port-forwarding-view"
+msgid "Remove and close its ports"
+msgstr "حذف و بستن پورت‌هایش"
+
+msgctxt "port-forwarding-view"
+msgid "The UDP ports these applications bind are opened on the exit with a stable source port, so their peers can reach them directly. They use at most %(max)d of your 5 port entitlements, and only those your ports leave free. Whatever uses such a port can be recognized as the same by every destination it talks to."
+msgstr "پورت‌های UDP که این برنامه‌ها استفاده می‌کنند روی گره خروجی با یک پورت مبدأ ثابت باز می‌شوند تا همتایانشان مستقیم به آن‌ها برسند. این برنامه‌ها حداکثر %(max)d از ۵ حق پورت شما را استفاده می‌کنند، و فقط آن‌هایی را که پورت‌های شما آزاد می‌گذارند. هر چه از چنین پورتی استفاده کند، هر مقصدی که با آن در ارتباط است می‌تواند آن را همان یکی تشخیص دهد."
+
+msgctxt "port-forwarding-view"
+msgid "UDP %(port)d open: %(external)d"
+msgstr "UDP %(port)d باز: %(external)d"

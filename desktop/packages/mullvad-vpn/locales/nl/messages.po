@@ -4732,3 +4732,35 @@ msgstr "Stabiele bronpoort, voor directe peer-to-peer"
 msgctxt "port-forwarding-view"
 msgid "Whatever uses this port can be recognized as the same by every destination it talks to."
 msgstr "Wat deze poort gebruikt, kan door elke bestemming waarmee het praat als hetzelfde worden herkend."
+
+msgctxt "port-forwarding-view"
+msgid "+ Add an application"
+msgstr "+ Een app toevoegen"
+
+msgctxt "port-forwarding-view"
+msgid "Add"
+msgstr "Toevoegen"
+
+msgctxt "port-forwarding-view"
+msgid "All 5 port entitlements are in use. Remove a port to let these applications open one."
+msgstr "Alle 5 poortrechten zijn in gebruik. Verwijder een poort zodat deze apps er een kunnen openen."
+
+msgctxt "port-forwarding-view"
+msgid "Direct peer-to-peer applications"
+msgstr "Apps met directe peer-to-peer"
+
+msgctxt "port-forwarding-view"
+msgid "No application yet."
+msgstr "Nog geen app."
+
+msgctxt "port-forwarding-view"
+msgid "Remove and close its ports"
+msgstr "Verwijderen en de poorten sluiten"
+
+msgctxt "port-forwarding-view"
+msgid "The UDP ports these applications bind are opened on the exit with a stable source port, so their peers can reach them directly. They use at most %(max)d of your 5 port entitlements, and only those your ports leave free. Whatever uses such a port can be recognized as the same by every destination it talks to."
+msgstr "De UDP-poorten die deze apps gebruiken, worden op de exitserver geopend met een stabiele bronpoort, zodat hun peers ze rechtstreeks bereiken. Ze gebruiken hooguit %(max)d van je 5 poortrechten, en alleen die je poorten vrijlaten. Wat zo'n poort gebruikt, kan door elke bestemming waarmee het praat als hetzelfde worden herkend."
+
+msgctxt "port-forwarding-view"
+msgid "UDP %(port)d open: %(external)d"
+msgstr "UDP %(port)d open: %(external)d"

@@ -1,7 +1,7 @@
 import fs from 'fs/promises';
 import path from 'path';
 
-import { NatPmpStatus } from '../shared/daemon-rpc-types';
+import { NatPmpStatus, ruleMappings } from '../shared/daemon-rpc-types';
 
 /** Name of the machine-readable status file, next to the GUI settings in the
  * app's user-data directory. A script watches it to learn the public port
@@ -30,7 +30,7 @@ export function renderForwardedPortFile(
   if (!tunnelConnected || status === undefined) {
     return '';
   }
-  return status.mappings
+  return ruleMappings(status.mappings)
     .map((mapping) => (mapping.status.state === 'mapped' ? `${mapping.status.externalPort}\n` : ''))
     .join('');
 }

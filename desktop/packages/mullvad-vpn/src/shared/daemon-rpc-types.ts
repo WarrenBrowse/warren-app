@@ -634,6 +634,9 @@ export interface NatPmpSettings {
   protocol: NatPmpProto;
   suggestedExternalPort: number;
   internalPort: number;
+  // Applications whose UDP sockets get a stable source port, for direct
+  // peer-to-peer, by executable path. Absent means none.
+  directP2pApps?: string[];
 }
 
 // The effective list of rules: prefer `rules`, otherwise synthesize one
@@ -721,6 +724,16 @@ export interface NatPmpMapping {
   internalPort: number;
   protocol: NatPmpProto;
   status: NatPmpMappingState;
+  // Who holds the mapping: a rule of the user's, or an application on the
+  // direct peer-to-peer list on the port it bound. Absent means a rule.
+  origin?: 'rule' | 'application';
+}
+
+// The rules' mappings: an application's port is no forwarded port of the
+// user's, so nothing that acts on a rule's port (notifications, the port
+// file, a torrent client, the status chip) sees it.
+export function ruleMappings(mappings: NatPmpMapping[]): NatPmpMapping[] {
+  return mappings.filter((m) => m.origin !== 'application');
 }
 
 // Live NAT-PMP status. Pushed by the daemon via the `natPmpStatusUpdates`

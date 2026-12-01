@@ -166,4 +166,12 @@ describe('portForwardingChanges', () => {
       },
     ]);
   });
+
+  // An application on the direct peer-to-peer list holds a port the user
+  // never forwarded: no notification, no hook, for its grant or its loss.
+  it('never reports a port an application holds', () => {
+    const app: NatPmpMapping = { ...mapped(47001, NatPmpProto.udp, 61000), origin: 'application' };
+    expect(portForwardingChanges(status(), status(app))).toEqual([]);
+    expect(portForwardingChanges(status(app), status())).toEqual([]);
+  });
 });

@@ -34,6 +34,13 @@ describe('renderForwardedPortFile', () => {
     );
   });
 
+  // The file names the ports the user forwarded; an application's port on
+  // the direct peer-to-peer list is not one.
+  it('skips a port a direct peer-to-peer application holds', () => {
+    const app: NatPmpMapping = { ...mapped(47033, 61000), origin: 'application' };
+    expect(renderForwardedPortFile(status(app, mapped(58291, 58291)), true)).toBe('58291\n');
+  });
+
   it('skips a rule that holds no grant', () => {
     const pending: NatPmpMapping = {
       internalPort: 6881,

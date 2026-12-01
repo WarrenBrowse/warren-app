@@ -4780,3 +4780,35 @@ msgstr "منفذ مصدر ثابت، للاتصال المباشر بين الأ
 msgctxt "port-forwarding-view"
 msgid "Whatever uses this port can be recognized as the same by every destination it talks to."
 msgstr "ما يستخدم هذا المنفذ يمكن لكل وجهة يتواصل معها أن تتعرف عليه بوصفه الشيء نفسه."
+
+msgctxt "port-forwarding-view"
+msgid "+ Add an application"
+msgstr "+ إضافة تطبيق"
+
+msgctxt "port-forwarding-view"
+msgid "Add"
+msgstr "إضافة"
+
+msgctxt "port-forwarding-view"
+msgid "All 5 port entitlements are in use. Remove a port to let these applications open one."
+msgstr "حقوق فتح المنافذ الخمسة كلها مستخدمة. أزل منفذًا لتتمكن هذه التطبيقات من فتح منفذ."
+
+msgctxt "port-forwarding-view"
+msgid "Direct peer-to-peer applications"
+msgstr "تطبيقات الاتصال المباشر بين الأقران"
+
+msgctxt "port-forwarding-view"
+msgid "No application yet."
+msgstr "لا يوجد تطبيق بعد."
+
+msgctxt "port-forwarding-view"
+msgid "Remove and close its ports"
+msgstr "إزالة وإغلاق منافذه"
+
+msgctxt "port-forwarding-view"
+msgid "The UDP ports these applications bind are opened on the exit with a stable source port, so their peers can reach them directly. They use at most %(max)d of your 5 port entitlements, and only those your ports leave free. Whatever uses such a port can be recognized as the same by every destination it talks to."
+msgstr "تُفتح منافذ UDP التي تستخدمها هذه التطبيقات على خادم الخروج بمنفذ مصدر ثابت، ليصل إليها أقرانها مباشرة. تستخدم هذه التطبيقات %(max)d على الأكثر من حقوق فتح المنافذ الخمسة، ولا تستخدم إلا ما تتركه منافذك حرًا. ما يستخدم منفذًا كهذا يمكن لكل وجهة يتواصل معها أن تتعرف عليه بوصفه الشيء نفسه."
+
+msgctxt "port-forwarding-view"
+msgid "UDP %(port)d open: %(external)d"
+msgstr "UDP %(port)d مفتوح: %(external)d"

@@ -4732,3 +4732,35 @@ msgstr "Vakaa lähdeportti suoraa vertaisyhteyttä varten"
 msgctxt "port-forwarding-view"
 msgid "Whatever uses this port can be recognized as the same by every destination it talks to."
 msgstr "Tätä porttia käyttävän voi jokainen kohde, jonka kanssa se viestii, tunnistaa samaksi."
+
+msgctxt "port-forwarding-view"
+msgid "+ Add an application"
+msgstr "+ Lisää sovellus"
+
+msgctxt "port-forwarding-view"
+msgid "Add"
+msgstr "Lisää"
+
+msgctxt "port-forwarding-view"
+msgid "All 5 port entitlements are in use. Remove a port to let these applications open one."
+msgstr "Kaikki 5 porttioikeutta ovat käytössä. Poista portti, jotta nämä sovellukset voivat avata yhden."
+
+msgctxt "port-forwarding-view"
+msgid "Direct peer-to-peer applications"
+msgstr "Suoran vertaisyhteyden sovellukset"
+
+msgctxt "port-forwarding-view"
+msgid "No application yet."
+msgstr "Ei vielä sovelluksia."
+
+msgctxt "port-forwarding-view"
+msgid "Remove and close its ports"
+msgstr "Poista ja sulje sen portit"
+
+msgctxt "port-forwarding-view"
+msgid "The UDP ports these applications bind are opened on the exit with a stable source port, so their peers can reach them directly. They use at most %(max)d of your 5 port entitlements, and only those your ports leave free. Whatever uses such a port can be recognized as the same by every destination it talks to."
+msgstr "Näiden sovellusten käyttämät UDP-portit avataan poistumispalvelimella vakaalla lähdeportilla, jotta niiden vertaiset tavoittavat ne suoraan. Ne käyttävät enintään %(max)d viidestä porttioikeudestasi, ja vain niitä, jotka porttisi jättävät vapaiksi. Tällaista porttia käyttävän voi jokainen kohde, jonka kanssa se viestii, tunnistaa samaksi."
+
+msgctxt "port-forwarding-view"
+msgid "UDP %(port)d open: %(external)d"
+msgstr "UDP %(port)d auki: %(external)d"

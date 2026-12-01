@@ -4720,3 +4720,35 @@ msgstr "พอร์ตต้นทางคงที่ สำหรับเ�
 msgctxt "port-forwarding-view"
 msgid "Whatever uses this port can be recognized as the same by every destination it talks to."
 msgstr "สิ่งที่ใช้พอร์ตนี้อาจถูกระบุว่าเป็นสิ่งเดียวกันโดยทุกปลายทางที่สื่อสารด้วย"
+
+msgctxt "port-forwarding-view"
+msgid "+ Add an application"
+msgstr "+ เพิ่มแอป"
+
+msgctxt "port-forwarding-view"
+msgid "Add"
+msgstr "เพิ่ม"
+
+msgctxt "port-forwarding-view"
+msgid "All 5 port entitlements are in use. Remove a port to let these applications open one."
+msgstr "สิทธิ์เปิดพอร์ตทั้ง 5 ถูกใช้หมดแล้ว ลบพอร์ตหนึ่งเพื่อให้แอปเหล่านี้เปิดพอร์ตได้"
+
+msgctxt "port-forwarding-view"
+msgid "Direct peer-to-peer applications"
+msgstr "แอปที่เชื่อมต่อแบบเพียร์ทูเพียร์โดยตรง"
+
+msgctxt "port-forwarding-view"
+msgid "No application yet."
+msgstr "ยังไม่มีแอป"
+
+msgctxt "port-forwarding-view"
+msgid "Remove and close its ports"
+msgstr "ลบและปิดพอร์ตของแอป"
+
+msgctxt "port-forwarding-view"
+msgid "The UDP ports these applications bind are opened on the exit with a stable source port, so their peers can reach them directly. They use at most %(max)d of your 5 port entitlements, and only those your ports leave free. Whatever uses such a port can be recognized as the same by every destination it talks to."
+msgstr "พอร์ต UDP ที่แอปเหล่านี้ใช้จะถูกเปิดบนเซิร์ฟเวอร์ทางออกด้วยพอร์ตต้นทางคงที่ เพื่อให้เพียร์ติดต่อถึงได้โดยตรง แอปเหล่านี้ใช้สิทธิ์เปิดพอร์ตได้ไม่เกิน %(max)d จาก 5 สิทธิ์ของคุณ และใช้เฉพาะสิทธิ์ที่พอร์ตของคุณเหลือไว้ สิ่งที่ใช้พอร์ตเช่นนี้อาจถูกระบุว่าเป็นสิ่งเดียวกันโดยทุกปลายทางที่สื่อสารด้วย"
+
+msgctxt "port-forwarding-view"
+msgid "UDP %(port)d open: %(external)d"
+msgstr "UDP %(port)d เปิด: %(external)d"

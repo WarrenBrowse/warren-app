@@ -4732,3 +4732,35 @@ msgstr "Puerto de origen estable, para conexión directa entre pares"
 msgctxt "port-forwarding-view"
 msgid "Whatever uses this port can be recognized as the same by every destination it talks to."
 msgstr "Lo que usa este puerto puede ser reconocido como lo mismo por cada destino con el que se comunica."
+
+msgctxt "port-forwarding-view"
+msgid "+ Add an application"
+msgstr "+ Añadir una aplicación"
+
+msgctxt "port-forwarding-view"
+msgid "Add"
+msgstr "Añadir"
+
+msgctxt "port-forwarding-view"
+msgid "All 5 port entitlements are in use. Remove a port to let these applications open one."
+msgstr "Los 5 derechos de puerto están en uso. Elimina un puerto para que estas aplicaciones puedan abrir uno."
+
+msgctxt "port-forwarding-view"
+msgid "Direct peer-to-peer applications"
+msgstr "Aplicaciones con conexión directa entre pares"
+
+msgctxt "port-forwarding-view"
+msgid "No application yet."
+msgstr "Aún no hay ninguna aplicación."
+
+msgctxt "port-forwarding-view"
+msgid "Remove and close its ports"
+msgstr "Quitar y cerrar sus puertos"
+
+msgctxt "port-forwarding-view"
+msgid "The UDP ports these applications bind are opened on the exit with a stable source port, so their peers can reach them directly. They use at most %(max)d of your 5 port entitlements, and only those your ports leave free. Whatever uses such a port can be recognized as the same by every destination it talks to."
+msgstr "Los puertos UDP que usan estas aplicaciones se abren en el nodo de salida con un puerto de origen estable, para que sus pares las alcancen directamente. Usan como máximo %(max)d de tus 5 derechos de puerto, y solo los que tus puertos dejan libres. Lo que usa un puerto así puede ser reconocido como lo mismo por cada destino con el que se comunica."
+
+msgctxt "port-forwarding-view"
+msgid "UDP %(port)d open: %(external)d"
+msgstr "UDP %(port)d abierto: %(external)d"

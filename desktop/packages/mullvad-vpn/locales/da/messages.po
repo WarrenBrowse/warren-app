@@ -4732,3 +4732,35 @@ msgstr "Stabil kildeport, til direkte peer-to-peer"
 msgctxt "port-forwarding-view"
 msgid "Whatever uses this port can be recognized as the same by every destination it talks to."
 msgstr "Det, der bruger denne port, kan genkendes som det samme af alle de destinationer, det taler med."
+
+msgctxt "port-forwarding-view"
+msgid "+ Add an application"
+msgstr "+ Tilføj et program"
+
+msgctxt "port-forwarding-view"
+msgid "Add"
+msgstr "Tilføj"
+
+msgctxt "port-forwarding-view"
+msgid "All 5 port entitlements are in use. Remove a port to let these applications open one."
+msgstr "Alle 5 porttilladelser er i brug. Fjern en port, så disse programmer kan åbne en."
+
+msgctxt "port-forwarding-view"
+msgid "Direct peer-to-peer applications"
+msgstr "Programmer med direkte peer-to-peer"
+
+msgctxt "port-forwarding-view"
+msgid "No application yet."
+msgstr "Intet program endnu."
+
+msgctxt "port-forwarding-view"
+msgid "Remove and close its ports"
+msgstr "Fjern og luk dets porte"
+
+msgctxt "port-forwarding-view"
+msgid "The UDP ports these applications bind are opened on the exit with a stable source port, so their peers can reach them directly. They use at most %(max)d of your 5 port entitlements, and only those your ports leave free. Whatever uses such a port can be recognized as the same by every destination it talks to."
+msgstr "De UDP-porte, som disse programmer bruger, åbnes på exit-serveren med en stabil kildeport, så deres peers kan nå dem direkte. De bruger højst %(max)d af dine 5 porttilladelser og kun dem, dine porte lader være ledige. Det, der bruger sådan en port, kan genkendes som det samme af alle de destinationer, det taler med."
+
+msgctxt "port-forwarding-view"
+msgid "UDP %(port)d open: %(external)d"
+msgstr "UDP %(port)d åben: %(external)d"

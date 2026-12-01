@@ -1,7 +1,7 @@
 import fs from 'fs/promises';
 import path from 'path';
 
-import { NatPmpMapping, NatPmpProto, NatPmpStatus } from '../shared/daemon-rpc-types';
+import { NatPmpMapping, NatPmpProto, NatPmpStatus, ruleMappings } from '../shared/daemon-rpc-types';
 
 /** Where the main process keeps the public ports it last saw, next to the GUI
  * settings, so a GUI started after the daemon got its port can tell a port
@@ -32,7 +32,7 @@ function isSeenPort(value: unknown): value is SeenPort {
 
 /** The granted ports of `status`, as the file stores them. */
 export function serializeSeenPorts(status: NatPmpStatus): string {
-  const ports: SeenPort[] = status.mappings.flatMap((mapping) =>
+  const ports: SeenPort[] = ruleMappings(status.mappings).flatMap((mapping) =>
     mapping.status.state === 'mapped'
       ? [
           {

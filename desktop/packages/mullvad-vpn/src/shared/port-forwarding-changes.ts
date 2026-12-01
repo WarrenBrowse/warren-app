@@ -1,4 +1,4 @@
-import { NatPmpMapping, NatPmpProto, NatPmpStatus } from './daemon-rpc-types';
+import { NatPmpMapping, NatPmpProto, NatPmpStatus, ruleMappings } from './daemon-rpc-types';
 
 /**
  * One rule whose granted public port changed between two NAT-PMP snapshots.
@@ -46,9 +46,10 @@ export function portForwardingChanges(
   previous: NatPmpStatus | undefined,
   next: NatPmpStatus,
 ): PortChange[] {
-  const before = previous?.mappings ?? [];
+  const before = ruleMappings(previous?.mappings ?? []);
+  const after = ruleMappings(next.mappings);
 
-  const changed: PortChange[] = next.mappings.flatMap((mapping) => {
+  const changed: PortChange[] = after.flatMap((mapping) => {
     const port = grantedPort(mapping);
     const counterpart = before.find((candidate) => sameRule(candidate, mapping));
     const was = counterpart === undefined ? undefined : grantedPort(counterpart);
@@ -68,7 +69,7 @@ export function portForwardingChanges(
 
   const vanished: PortChange[] = before.flatMap((mapping) => {
     const was = grantedPort(mapping);
-    if (was === undefined || next.mappings.some((candidate) => sameRule(candidate, mapping))) {
+    if (was === undefined || after.some((candidate) => sameRule(candidate, mapping))) {
       return [];
     }
     return [

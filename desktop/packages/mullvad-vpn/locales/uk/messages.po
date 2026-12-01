@@ -4756,3 +4756,35 @@ msgstr "Сталий вихідний порт, для прямого peer-to-pe
 msgctxt "port-forwarding-view"
 msgid "Whatever uses this port can be recognized as the same by every destination it talks to."
 msgstr "Те, що використовує цей порт, може бути розпізнане як одне й те саме кожним адресатом, з яким воно спілкується."
+
+msgctxt "port-forwarding-view"
+msgid "+ Add an application"
+msgstr "+ Додати застосунок"
+
+msgctxt "port-forwarding-view"
+msgid "Add"
+msgstr "Додати"
+
+msgctxt "port-forwarding-view"
+msgid "All 5 port entitlements are in use. Remove a port to let these applications open one."
+msgstr "Усі 5 прав на порт зайнято. Видаліть порт, щоб ці застосунки могли відкрити свій."
+
+msgctxt "port-forwarding-view"
+msgid "Direct peer-to-peer applications"
+msgstr "Застосунки з прямим peer-to-peer"
+
+msgctxt "port-forwarding-view"
+msgid "No application yet."
+msgstr "Застосунків поки немає."
+
+msgctxt "port-forwarding-view"
+msgid "Remove and close its ports"
+msgstr "Видалити й закрити його порти"
+
+msgctxt "port-forwarding-view"
+msgid "The UDP ports these applications bind are opened on the exit with a stable source port, so their peers can reach them directly. They use at most %(max)d of your 5 port entitlements, and only those your ports leave free. Whatever uses such a port can be recognized as the same by every destination it talks to."
+msgstr "UDP-порти, які використовують ці застосунки, відкриваються на вихідному сервері зі сталим вихідним портом, щоб їхні піри підключалися до них напряму. Вони використовують не більше %(max)d з ваших 5 прав на порт і лише ті, що залишають вільними ваші порти. Те, що використовує такий порт, може бути розпізнане як одне й те саме кожним адресатом, з яким воно спілкується."
+
+msgctxt "port-forwarding-view"
+msgid "UDP %(port)d open: %(external)d"
+msgstr "UDP %(port)d відкрито: %(external)d"

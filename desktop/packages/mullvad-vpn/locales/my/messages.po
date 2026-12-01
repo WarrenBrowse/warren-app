@@ -4720,3 +4720,35 @@ msgstr "တည်ငြိမ်သော အရင်းအမြစ်ပိ�
 msgctxt "port-forwarding-view"
 msgid "Whatever uses this port can be recognized as the same by every destination it talks to."
 msgstr "ဤပို့တ်ကို အသုံးပြုသည့်အရာကို ၎င်းဆက်သွယ်သည့် ဦးတည်ရာတိုင်းက တစ်ခုတည်းအဖြစ် မှတ်သိနိုင်သည်။"
+
+msgctxt "port-forwarding-view"
+msgid "+ Add an application"
+msgstr "+ အက်ပ်တစ်ခု ထည့်ရန်"
+
+msgctxt "port-forwarding-view"
+msgid "Add"
+msgstr "ထည့်ရန်"
+
+msgctxt "port-forwarding-view"
+msgid "All 5 port entitlements are in use. Remove a port to let these applications open one."
+msgstr "ပို့တ်ခွင့် ၅ ခုလုံး အသုံးပြုနေသည်။ ဤအက်ပ်များ ပို့တ်တစ်ခု ဖွင့်နိုင်ရန် ပို့တ်တစ်ခုကို ဖယ်ရှားပါ။"
+
+msgctxt "port-forwarding-view"
+msgid "Direct peer-to-peer applications"
+msgstr "တိုက်ရိုက် peer-to-peer အက်ပ်များ"
+
+msgctxt "port-forwarding-view"
+msgid "No application yet."
+msgstr "အက်ပ် မရှိသေးပါ။"
+
+msgctxt "port-forwarding-view"
+msgid "Remove and close its ports"
+msgstr "ဖယ်ရှားပြီး ၎င်း၏ပို့တ်များကို ပိတ်ရန်"
+
+msgctxt "port-forwarding-view"
+msgid "The UDP ports these applications bind are opened on the exit with a stable source port, so their peers can reach them directly. They use at most %(max)d of your 5 port entitlements, and only those your ports leave free. Whatever uses such a port can be recognized as the same by every destination it talks to."
+msgstr "ဤအက်ပ်များ အသုံးပြုသော UDP ပို့တ်များကို ထွက်ပေါက်ဆာဗာတွင် တည်ငြိမ်သော အရင်းအမြစ်ပို့တ်ဖြင့် ဖွင့်ပေးသဖြင့် ၎င်းတို့၏ peer များက တိုက်ရိုက် ဆက်သွယ်နိုင်သည်။ ၎င်းတို့သည် သင့်ပို့တ်ခွင့် ၅ ခုအနက် အများဆုံး %(max)d ခုကိုသာ အသုံးပြုပြီး သင့်ပို့တ်များ လွတ်ထားသည့်အရာများကိုသာ အသုံးပြုသည်။ ထိုကဲ့သို့ ပို့တ်ကို အသုံးပြုသည့်အရာကို ၎င်းဆက်သွယ်သည့် ဦးတည်ရာတိုင်းက တစ်ခုတည်းအဖြစ် မှတ်သိနိုင်သည်။"
+
+msgctxt "port-forwarding-view"
+msgid "UDP %(port)d open: %(external)d"
+msgstr "UDP %(port)d ဖွင့်ထား: %(external)d"

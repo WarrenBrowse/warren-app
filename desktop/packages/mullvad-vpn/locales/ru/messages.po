@@ -4756,3 +4756,35 @@ msgstr "Постоянный исходный порт, для прямого pe
 msgctxt "port-forwarding-view"
 msgid "Whatever uses this port can be recognized as the same by every destination it talks to."
 msgstr "То, что использует этот порт, может быть опознано как одно и то же каждым адресатом, с которым оно общается."
+
+msgctxt "port-forwarding-view"
+msgid "+ Add an application"
+msgstr "+ Добавить приложение"
+
+msgctxt "port-forwarding-view"
+msgid "Add"
+msgstr "Добавить"
+
+msgctxt "port-forwarding-view"
+msgid "All 5 port entitlements are in use. Remove a port to let these applications open one."
+msgstr "Все 5 прав на порт заняты. Удалите порт, чтобы эти приложения могли открыть свой."
+
+msgctxt "port-forwarding-view"
+msgid "Direct peer-to-peer applications"
+msgstr "Приложения с прямым peer-to-peer"
+
+msgctxt "port-forwarding-view"
+msgid "No application yet."
+msgstr "Приложений пока нет."
+
+msgctxt "port-forwarding-view"
+msgid "Remove and close its ports"
+msgstr "Удалить и закрыть его порты"
+
+msgctxt "port-forwarding-view"
+msgid "The UDP ports these applications bind are opened on the exit with a stable source port, so their peers can reach them directly. They use at most %(max)d of your 5 port entitlements, and only those your ports leave free. Whatever uses such a port can be recognized as the same by every destination it talks to."
+msgstr "UDP-порты, которые используют эти приложения, открываются на выходном сервере с постоянным исходным портом, чтобы их пиры подключались к ним напрямую. Они используют не более %(max)d из ваших 5 прав на порт и только те, что оставляют свободными ваши порты. То, что использует такой порт, может быть опознано как одно и то же каждым адресатом, с которым оно общается."
+
+msgctxt "port-forwarding-view"
+msgid "UDP %(port)d open: %(external)d"
+msgstr "UDP %(port)d открыт: %(external)d"

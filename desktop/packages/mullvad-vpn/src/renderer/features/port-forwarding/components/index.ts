@@ -1,3 +1,4 @@
+export * from './direct-p2p-apps';
 export * from './port-forwarding-advanced';
 export * from './port-forwarding-indicator';
 export * from './port-forwarding-notifications-setting';
