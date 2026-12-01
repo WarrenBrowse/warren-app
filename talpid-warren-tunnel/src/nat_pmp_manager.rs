@@ -84,6 +84,9 @@ pub struct NatPmpManager {
     /// landing in that window would read an already-cancelled manager and
     /// stay silent, leaving the daemon naming a public port the exit dropped.
     live: bool,
+    /// The deletes of a replaced or released loop, still on their way to
+    /// the exit.
+    releasing: Option<JoinHandle<()>>,
 }
 
 impl NatPmpManager {
@@ -167,6 +170,32 @@ impl NatPmpManager {
             credential,
             consent,
             live: true,
+            releasing: None,
+        }
+    }
+
+    /// Hands the current loop's release (its `lifetime = 0` deletes) to a
+    /// task of its own, after any release still in flight. Whoever drops the
+    /// future awaiting it (a teardown preempting a reconfigure) does not
+    /// cancel the deletes: [`Self::finish_release`] picks them up again.
+    fn detach_release(&mut self) {
+        let Some(mut handle) = self.refresh_handle.take() else {
+            return;
+        };
+        let older = self.releasing.take();
+        self.releasing = Some(self.runtime.spawn(async move {
+            if let Some(older) = older {
+                let _ = older.await;
+            }
+            handle.release().await;
+        }));
+    }
+
+    /// Waits for the deletes [`Self::detach_release`] started.
+    async fn finish_release(&mut self) {
+        if let Some(task) = self.releasing.as_mut() {
+            let _ = task.await;
+            self.releasing = None;
         }
     }
 
@@ -282,9 +311,8 @@ impl NatPmpManager {
         // exit's per-client quota slot frees up immediately -
         // without this, the next allocation hits `QuotaExceeded`
         // and is refused until the old lease GCs (~1 h).
-        if let Some(mut handle) = self.refresh_handle.take() {
-            handle.release().await;
-        }
+        self.detach_release();
+        self.finish_release().await;
         // Finally spawn the new pair with the same observer. The
         // observer next sees a fresh `Mapped` event with the new
         // params' granted port.
@@ -351,9 +379,8 @@ impl NatPmpManager {
         if let Some(h) = self.forward_handle.take() {
             h.abort();
         }
-        if let Some(mut h) = self.refresh_handle.take() {
-            h.release().await;
-        }
+        self.detach_release();
+        self.finish_release().await;
         // Cleared only once the release returned: the caller reports this
         // rule's `Cancelled` right after, and a teardown that interrupts the
         // release must still report it from `Drop`.

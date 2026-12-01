@@ -3510,6 +3510,7 @@ async fn run_nat_pmp_controller_with_consent(
     /// rules, and live-reconfigure changed ones (debounced).
     async fn reconcile(
         managers: &mut HashMap<NatPmpRuleId, ManagerState>,
+        retiring: &mut Vec<(NatPmpRuleId, NatPmpManager)>,
         desired: Option<&NatPmpConfig>,
         ctx: &SpawnContext,
         debounce: std::time::Duration,
@@ -3535,12 +3536,19 @@ async fn run_nat_pmp_controller_with_consent(
             .copied()
             .filter(|id| !wanted_ids.contains(id))
             .collect();
+        // A removed rule waits in `retiring` until its deletes are through,
+        // so a teardown that preempts this wait still finishes them.
         for id in gone {
-            if let Some(mut st) = managers.remove(&id) {
+            if let Some(st) = managers.remove(&id) {
                 log::info!("Warren NAT-PMP controller: releasing removed rule {id:?}");
-                st.manager.release().await;
-                mapping_observer(id, NatPmpRuleEvent::Engine(NatPmpEvent::Cancelled));
+                retiring.push((id, st.manager));
             }
+        }
+        for (_, manager) in retiring.iter_mut() {
+            manager.release().await;
+        }
+        for (id, _) in retiring.drain(..) {
+            mapping_observer(id, NatPmpRuleEvent::Engine(NatPmpEvent::Cancelled));
         }
 
         let Some(cfg) = cfg else {
@@ -3690,6 +3698,41 @@ async fn run_nat_pmp_controller_with_consent(
         }
     }
 
+    /// Runs `work` unless the teardown asks first: `true` when it did. The
+    /// teardown has a bounded wait for the deletes, and a reconfigure or a
+    /// retry can each wait on the exit for longer than that.
+    async fn preempted(
+        shutdown: &tokio::sync::Notify,
+        work: impl std::future::Future<Output = ()>,
+    ) -> bool {
+        tokio::select! {
+            biased;
+            () = shutdown.notified() => true,
+            () = work => false,
+        }
+    }
+
+    /// Deletes every mapping at the exit, the removed rules still on their
+    /// way out included, all at once, and reports each rule `Cancelled`.
+    async fn delete_all(
+        managers: &mut HashMap<NatPmpRuleId, ManagerState>,
+        retiring: &mut Vec<(NatPmpRuleId, NatPmpManager)>,
+        mapping_observer: &NatPmpMappingObserver,
+    ) {
+        let releases = managers
+            .drain()
+            .map(|(id, st)| (id, st.manager))
+            .chain(retiring.drain(..))
+            .map(|(id, mut manager)| async move {
+                manager.release().await;
+                id
+            });
+        for id in futures::future::join_all(releases).await {
+            mapping_observer(id, NatPmpRuleEvent::Engine(NatPmpEvent::Cancelled));
+        }
+        log::info!("Warren NAT-PMP controller: mappings deleted at the exit for teardown");
+    }
+
     async fn sleep_until_retry(at: Option<tokio::time::Instant>) {
         match at {
             Some(at) => tokio::time::sleep_until(at).await,
@@ -3698,6 +3741,7 @@ async fn run_nat_pmp_controller_with_consent(
     }
 
     let mut managers: HashMap<NatPmpRuleId, ManagerState> = HashMap::new();
+    let mut retiring: Vec<(NatPmpRuleId, NatPmpManager)> = Vec::new();
     let (signals, mut signals_rx) = tokio::sync::mpsc::unbounded_channel::<RuleSignal>();
     let ctx = SpawnContext {
         runtime,
@@ -3708,17 +3752,23 @@ async fn run_nat_pmp_controller_with_consent(
         signals,
         consent,
     };
-    reconcile(
-        &mut managers,
-        initial_config.as_ref(),
-        &ctx,
-        RECONFIGURE_DEBOUNCE,
+    let mut stop = preempted(
+        &shutdown,
+        reconcile(
+            &mut managers,
+            &mut retiring,
+            initial_config.as_ref(),
+            &ctx,
+            RECONFIGURE_DEBOUNCE,
+        ),
     )
     .await;
 
-    loop {
+    while !stop {
         let next_retry = managers.values().filter_map(|st| st.retry_at).min();
-        tokio::select! {
+        stop = tokio::select! {
+            biased;
+            () = shutdown.notified() => true,
             changed = control_rx.changed() => {
                 if changed.is_err() {
                     break;
@@ -3730,30 +3780,30 @@ async fn run_nat_pmp_controller_with_consent(
                     "Warren NAT-PMP controller: change observed (wanted_enabled={})",
                     new_cfg_opt.as_ref().is_some_and(|c| c.enabled)
                 );
-                reconcile(
-                    &mut managers,
-                    new_cfg_opt.as_ref(),
-                    &ctx,
-                    RECONFIGURE_DEBOUNCE,
+                preempted(
+                    &shutdown,
+                    reconcile(
+                        &mut managers,
+                        &mut retiring,
+                        new_cfg_opt.as_ref(),
+                        &ctx,
+                        RECONFIGURE_DEBOUNCE,
+                    ),
                 )
-                .await;
+                .await
             }
             Some(signal) = signals_rx.recv() => {
                 on_signal(&mut managers, signal, &mapping_observer);
+                false
             }
-            () = sleep_until_retry(next_retry) => retry_due(&mut managers).await,
-            () = shutdown.notified() => {
-                let releases = managers.drain().map(|(id, mut st)| async move {
-                    st.manager.release().await;
-                    id
-                });
-                for id in futures::future::join_all(releases).await {
-                    mapping_observer(id, NatPmpRuleEvent::Engine(NatPmpEvent::Cancelled));
-                }
-                log::info!("Warren NAT-PMP controller: mappings deleted at the exit for teardown");
-                return;
+            () = sleep_until_retry(next_retry) => {
+                preempted(&shutdown, retry_due(&mut managers)).await
             }
-        }
+        };
+    }
+    if stop {
+        delete_all(&mut managers, &mut retiring, &mapping_observer).await;
+        return;
     }
 
     // Watch sender dropped → daemon teardown. The managers drop here,

@@ -2375,6 +2375,129 @@ async fn controller_reports_exactly_one_cancelled_for_a_removed_rule() {
     );
 }
 
+/// UDP stub that records `(internal_port, lifetime)` for every Map the moment
+/// it arrives (the exit installs or deletes the mapping then) and answers it
+/// `delay` later, like an exit far away.
+async fn spawn_slow_recording_stub(
+    delay: Duration,
+) -> (std::net::SocketAddr, Arc<StdMutex<Vec<(u16, u32)>>>) {
+    let seen: Arc<StdMutex<Vec<(u16, u32)>>> = Arc::new(StdMutex::new(Vec::new()));
+    let sink = Arc::clone(&seen);
+    let sock = Arc::new(UdpSocket::bind("127.0.0.1:0").await.expect("bind"));
+    let addr = sock.local_addr().expect("addr");
+    tokio::spawn(async move {
+        let mut buf = [0u8; 1024];
+        loop {
+            let Ok((n, peer)) = sock.recv_from(&mut buf).await else {
+                return;
+            };
+            let Ok(warrenguard_natpmp_protocol::Request::Map {
+                internal_port,
+                lifetime_secs,
+                ..
+            }) = parse_request(&buf[..n])
+            else {
+                continue;
+            };
+            sink.lock()
+                .expect("sink")
+                .push((internal_port, lifetime_secs));
+            let resp = serialize_response(&NatPmpResponse::Map {
+                proto: MapProto::Udp,
+                result_code: ResultCode::Success,
+                epoch_secs: 0,
+                internal_port,
+                external_port: 49000u16.saturating_add(internal_port % 1000),
+                lifetime_secs,
+                rate_limit: None,
+            });
+            let sock = Arc::clone(&sock);
+            tokio::spawn(async move {
+                tokio::time::sleep(delay).await;
+                let _ = sock.send_to(&resp, peer).await;
+            });
+        }
+    });
+    (addr, seen)
+}
+
+/// The ports whose last request the exit received installed a mapping, i.e.
+/// the mappings a teardown left behind.
+fn left_mapped(seen: &[(u16, u32)]) -> Vec<u16> {
+    let mut last: std::collections::BTreeMap<u16, u32> = std::collections::BTreeMap::new();
+    for &(port, lifetime) in seen {
+        last.insert(port, lifetime);
+    }
+    last.into_iter()
+        .filter(|&(_, lifetime)| lifetime != 0)
+        .map(|(port, _)| port)
+        .collect()
+}
+
+#[test]
+fn a_disconnect_during_a_reconfigure_still_deletes_every_mapping() {
+    // The disconnect lands while the controller waits on the exit to answer
+    // a live reconfigure (each rule's old mapping is released before its new
+    // one is asked for). The teardown waits a bounded time for the deletes;
+    // a controller that finished the reconfigure first ran past that bound,
+    // was aborted, and left the new mappings at the exit.
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .expect("runtime");
+    let (server, seen) = rt.block_on(spawn_slow_recording_stub(Duration::from_millis(700)));
+    let (observer, log) = collector_observer();
+    let rule = |internal_port| NatPmpRule {
+        protocol: NatPmpProto::Udp,
+        suggested_external_port: 0,
+        internal_port,
+        sticky_suggestion: false,
+        stable_source: false,
+    };
+    let mut cfg = natpmp_cfg(60);
+    cfg.rules = (40_001..=40_005).map(rule).collect();
+    let (tx, rx) = tokio::sync::watch::channel(Some(cfg.clone()));
+    let shutdown = Arc::new(tokio::sync::Notify::new());
+    let handle = rt.spawn(run_nat_pmp_controller_until(
+        rt.handle().clone(),
+        server,
+        None,
+        observer,
+        Some(cfg.clone()),
+        rx,
+        None,
+        Arc::clone(&shutdown),
+    ));
+    let mapped = || {
+        log.lock()
+            .expect("log")
+            .iter()
+            .filter(|(_, e)| matches!(e, NatPmpEvent::Mapped { .. }))
+            .count()
+    };
+    for _ in 0..250 {
+        if mapped() == 5 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(mapped(), 5, "every rule mapped");
+
+    let mut longer = cfg;
+    longer.lifetime_secs = 120;
+    tx.send(Some(longer)).expect("push");
+    std::thread::sleep(Duration::from_millis(50));
+    release_and_shutdown_controller(rt.handle(), handle, &shutdown);
+
+    let seen = seen.lock().expect("seen").clone();
+    assert_eq!(
+        left_mapped(&seen),
+        Vec::<u16>::new(),
+        "a mapping the exit installed was left behind: {seen:?}"
+    );
+}
+
 /// Answers every Map with a grant, and records `(internal port, lifetime)`
 /// of each request.
 async fn spawn_port_lifetime_stub() -> (std::net::SocketAddr, Arc<StdMutex<Vec<(u16, u32)>>>) {
@@ -2438,6 +2561,7 @@ async fn an_unchanged_rule_is_not_released_when_another_is_edited_later() {
         suggested_external_port,
         internal_port,
         sticky_suggestion: false,
+        stable_source: false,
     };
     let mut cfg = natpmp_cfg(60);
     cfg.rules = vec![rule(40_801, 0), rule(40_802, 0)];
@@ -2501,6 +2625,7 @@ async fn an_unchanged_rule_whose_loop_ended_is_retried_when_applied_again() {
         suggested_external_port: 0,
         internal_port: 40_811,
         sticky_suggestion: false,
+        stable_source: false,
     }];
     let (tx, rx) = tokio::sync::watch::channel(Some(cfg.clone()));
     let task = tokio::spawn(run_nat_pmp_controller(
