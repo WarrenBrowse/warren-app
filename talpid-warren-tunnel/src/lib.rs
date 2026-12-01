@@ -303,6 +303,8 @@ mod reconnect_signal;
 mod session_liveness;
 mod session_placement;
 mod teardown_sessions;
+#[cfg(test)]
+mod test_gateway;
 use adapter::MullvadTunPacketDevice;
 
 /// Daemon-side NAT-PMP lifecycle wrapper that owns the refresh loop +

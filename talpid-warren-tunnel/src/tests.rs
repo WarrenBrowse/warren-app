@@ -2497,3 +2497,122 @@ fn a_disconnect_during_a_reconfigure_still_deletes_every_mapping() {
         "a mapping the exit installed was left behind: {seen:?}"
     );
 }
+
+fn stable_rule(internal_port: u16, stable_source: bool) -> NatPmpRule {
+    NatPmpRule {
+        protocol: NatPmpProto::Udp,
+        suggested_external_port: 0,
+        internal_port,
+        sticky_suggestion: false,
+        stable_source,
+    }
+}
+
+/// The external port of the last `Mapped` the controller reported.
+fn last_mapped_port(log: &NatPmpEventLog) -> Option<u16> {
+    log.lock()
+        .expect("log")
+        .iter()
+        .rev()
+        .find_map(|(_, e)| match e {
+            NatPmpEvent::Mapped { external_port, .. } => Some(*external_port),
+            _ => None,
+        })
+}
+
+async fn wait_for(mut done: impl FnMut() -> bool) -> bool {
+    for _ in 0..150 {
+        if done() {
+            return true;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    done()
+}
+
+// A rule with a stable source port is published through the controller onto
+// the consent path: its requests leave from the rule's port and suggest no
+// public port.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_controller_maps_a_stable_source_rule_through_the_consent_path() {
+    let server = spawn_lifetime_echo_stub().await;
+    let gateway = crate::test_gateway::ConsentGateway {
+        external_port: 55_555,
+        ..Default::default()
+    };
+    let (observer, log) = collector_observer();
+    let mut cfg = natpmp_cfg(60);
+    cfg.rules = vec![stable_rule(40_101, true)];
+    let (_tx, rx) = tokio::sync::watch::channel(Some(cfg.clone()));
+    let shutdown = Arc::new(tokio::sync::Notify::new());
+    let task = tokio::spawn(run_nat_pmp_controller_with_consent(
+        tokio::runtime::Handle::current(),
+        server,
+        None,
+        observer,
+        Some(cfg),
+        rx,
+        None,
+        Arc::clone(&shutdown),
+        Some(Arc::new(gateway.clone())),
+    ));
+
+    assert!(wait_for(|| last_mapped_port(&log) == Some(55_555)).await);
+    assert_eq!(gateway.opened.lock().expect("opened")[0], 40_101);
+    assert_eq!(gateway.suggested.lock().expect("suggested")[0], 0);
+
+    shutdown.notify_one();
+    task.await.expect("controller");
+}
+
+// Turning the stable source port on, then off, each inside the window that
+// swallows a repeated push, moves the rule each time: only the rule's
+// properties tell the two pushes apart.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_stable_source_toggle_inside_the_debounce_window_is_applied() {
+    let server = spawn_lifetime_echo_stub().await;
+    let gateway = crate::test_gateway::ConsentGateway {
+        external_port: 55_555,
+        ..Default::default()
+    };
+    let (observer, log) = collector_observer();
+    let mut cfg = natpmp_cfg(60);
+    cfg.rules = vec![stable_rule(40_102, false)];
+    let (tx, rx) = tokio::sync::watch::channel(Some(cfg.clone()));
+    let shutdown = Arc::new(tokio::sync::Notify::new());
+    let task = tokio::spawn(run_nat_pmp_controller_with_consent(
+        tokio::runtime::Handle::current(),
+        server,
+        None,
+        observer,
+        Some(cfg.clone()),
+        rx,
+        None,
+        Arc::clone(&shutdown),
+        Some(Arc::new(gateway.clone())),
+    ));
+    let kernel_port = 49_060;
+    assert!(wait_for(|| last_mapped_port(&log) == Some(kernel_port)).await);
+    let started = std::time::Instant::now();
+
+    cfg.rules = vec![stable_rule(40_102, true)];
+    tx.send(Some(cfg.clone())).expect("push on");
+    assert!(
+        wait_for(|| last_mapped_port(&log) == Some(55_555)).await,
+        "turned on, the rule moves onto the consent path"
+    );
+
+    cfg.rules = vec![stable_rule(40_102, false)];
+    tx.send(Some(cfg)).expect("push off");
+    assert!(
+        wait_for(|| last_mapped_port(&log) == Some(kernel_port)).await,
+        "turned off, it moves back onto the kernel socket"
+    );
+    assert!(
+        started.elapsed() < Duration::from_secs(2),
+        "both pushes landed inside the debounce window"
+    );
+
+    shutdown.notify_one();
+    task.await.expect("controller");
+}
