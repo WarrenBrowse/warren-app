@@ -126,3 +126,15 @@ Patched only in 5.1.0, behind an ed25519-dalek major. On the 4.x line the AVX-51
 backend is compiled only by a nightly toolchain; every build here uses the pinned
 stable toolchain, which compiles the serial or AVX2 backend, both unaffected.
 """
+
+# addressable: the pure-Ruby IDNA encoding skips the bidi rule, so two hosts
+# under different domains can display identically.
+[[IgnoredVulns]]
+id = "CVE-2026-141530" # GHSA-fccw-gx6q-mh6c
+ignoreUntil = 2027-03-01
+reason = """
+Build tooling only: fastlane and its Google API clients pull it in through
+ios/Gemfile.lock to reach the hosts the release lanes name; nothing of it ships
+in an app, and no lane displays an internationalized host name. The fix is
+addressable 2.10.0, taken at the next fastlane update.
+"""
