@@ -19,26 +19,26 @@ describe('Warren pinned location fallback banner', () => {
   });
 
   it('says the chosen location is under maintenance while the connection runs elsewhere', () => {
-    for (const tunnelState of [connected, connecting]) {
+    const provider = new WarrenPinFallbackNotificationProvider({
+      pinFallbackActive: true,
+      tunnelState: connected,
+    });
+    expect(provider.mayDisplay()).to.be.true;
+
+    const notification = provider.getInAppNotification();
+    expect(notification.indicator).to.equal('warning');
+    expect(notification.subtitle).to.contain('You are connected through another country');
+    expect(notification.action).to.be.undefined;
+  });
+
+  it('says nothing while no connection runs, since its text says one does', () => {
+    for (const tunnelState of [connecting, disconnected]) {
       const provider = new WarrenPinFallbackNotificationProvider({
         pinFallbackActive: true,
         tunnelState,
       });
-      expect(provider.mayDisplay()).to.be.true;
-
-      const notification = provider.getInAppNotification();
-      expect(notification.indicator).to.equal('warning');
-      expect(notification.subtitle).to.contain('another country');
-      expect(notification.action).to.be.undefined;
+      expect(provider.mayDisplay()).to.be.false;
     }
-  });
-
-  it('says nothing once disconnected, where no connection runs anywhere', () => {
-    const provider = new WarrenPinFallbackNotificationProvider({
-      pinFallbackActive: true,
-      tunnelState: disconnected,
-    });
-    expect(provider.mayDisplay()).to.be.false;
   });
 
   it('reads the flag the daemon pushes in its status', () => {

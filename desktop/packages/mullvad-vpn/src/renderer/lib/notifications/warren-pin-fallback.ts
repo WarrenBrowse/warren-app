@@ -14,15 +14,13 @@ interface WarrenPinFallbackNotificationContext {
 // Stays up for as long as the connection runs elsewhere, unlike the
 // self-expiring maintenance banner: the location shown is the one the
 // traffic leaves from, and without this the user would read it as their own
-// choice having been ignored. Disconnected, nothing runs anywhere, so there
-// is nothing to explain.
+// choice having been ignored. Shown only while connected, since it says the
+// connection runs through another country.
 export class WarrenPinFallbackNotificationProvider implements InAppNotificationProvider {
   public constructor(private context: WarrenPinFallbackNotificationContext) {}
 
   public mayDisplay = () =>
-    this.context.pinFallbackActive &&
-    (this.context.tunnelState.state === 'connected' ||
-      this.context.tunnelState.state === 'connecting');
+    this.context.pinFallbackActive && this.context.tunnelState.state === 'connected';
 
   public getInAppNotification(): InAppNotification {
     return {
