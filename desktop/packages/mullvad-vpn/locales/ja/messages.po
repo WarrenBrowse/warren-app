@@ -4712,3 +4712,11 @@ msgstr "あなたのレポート"
 msgctxt "in-app-notifications"
 msgid "The servers of the location you chose are under maintenance. You are connected through another country until they are back."
 msgstr "選択した場所のサーバーはメンテナンス中です。復旧するまで、別の国を経由して接続しています。"
+
+msgctxt "port-forwarding-view"
+msgid "Stable source port, for direct peer-to-peer"
+msgstr "固定送信元ポート (直接ピアツーピア用)"
+
+msgctxt "port-forwarding-view"
+msgid "Whatever uses this port can be recognized as the same by every destination it talks to."
+msgstr "このポートを使うものは、通信先のすべてから同じものとして識別される可能性があります。"

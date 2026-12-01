@@ -4724,3 +4724,11 @@ msgstr "گزارش‌های شما"
 msgctxt "in-app-notifications"
 msgid "The servers of the location you chose are under maintenance. You are connected through another country until they are back."
 msgstr "سرورهای مکانی که انتخاب کرده‌اید در حال تعمیر و نگهداری هستند. تا بازگشت آن‌ها از طریق کشور دیگری متصل هستید."
+
+msgctxt "port-forwarding-view"
+msgid "Stable source port, for direct peer-to-peer"
+msgstr "پورت مبدأ ثابت، برای همتا به همتای مستقیم"
+
+msgctxt "port-forwarding-view"
+msgid "Whatever uses this port can be recognized as the same by every destination it talks to."
+msgstr "هر چه از این پورت استفاده کند، هر مقصدی که با آن در ارتباط است می‌تواند آن را همان یکی تشخیص دهد."

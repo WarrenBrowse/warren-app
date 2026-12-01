@@ -60,6 +60,38 @@ export function protocolsOverlap(a: NatPmpProto, b: NatPmpProto): boolean {
   return a === b || a === NatPmpProto.both || b === NatPmpProto.both;
 }
 
+/** Whether a rule of this protocol can ask for a stable source port: the exit
+ * keeps the source port of UDP mappings only. */
+export function ruleOffersStableSource(protocol: NatPmpProto): boolean {
+  return protocol !== NatPmpProto.tcp;
+}
+
+/** A rule the user just added on `port`: TCP and UDP, the same port on the
+ * device, and no stable source port until the user asks for one, since it
+ * makes whatever binds the port linkable across the destinations it talks
+ * to. */
+export function newRule(port: number): NatPmpRule {
+  return {
+    protocol: NatPmpProto.both,
+    suggestedExternalPort: port,
+    internalPort: port,
+    stableSource: false,
+  };
+}
+
+/** The rule moved to another protocol. A TCP rule drops its stable source
+ * port, so moving it back to UDP never turns it on behind the user's back. */
+export function withProtocol(rule: NatPmpRule, protocol: NatPmpProto): NatPmpRule {
+  const port = rulePort(rule);
+  return {
+    ...rule,
+    protocol,
+    suggestedExternalPort: port,
+    internalPort: port,
+    stableSource: ruleOffersStableSource(protocol) ? rule.stableSource : false,
+  };
+}
+
 /** What the copy button puts in the clipboard for a rule: the decimal public
  * port, alone, so it can be pasted straight into a torrent client's incoming
  * port field. `undefined` while the rule holds no grant, which is what hides

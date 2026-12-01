@@ -4752,3 +4752,11 @@ msgstr "Rapoartele tale"
 msgctxt "in-app-notifications"
 msgid "The servers of the location you chose are under maintenance. You are connected through another country until they are back."
 msgstr "Serverele locației pe care ați ales-o sunt în mentenanță. Sunteți conectat prin altă țară până când revin."
+
+msgctxt "port-forwarding-view"
+msgid "Stable source port, for direct peer-to-peer"
+msgstr "Port sursă stabil, pentru conexiune directă peer-to-peer"
+
+msgctxt "port-forwarding-view"
+msgid "Whatever uses this port can be recognized as the same by every destination it talks to."
+msgstr "Ce folosește acest port poate fi recunoscut drept același de fiecare destinație cu care comunică."

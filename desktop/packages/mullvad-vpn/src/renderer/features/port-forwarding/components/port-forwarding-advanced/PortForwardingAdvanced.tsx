@@ -13,7 +13,7 @@ import { RoutePath } from '../../../../../shared/routes';
 import { useScheduler } from '../../../../../shared/scheduler';
 import { SettingsListItem } from '../../../../components/settings-list-item';
 import { copyToClipboard } from '../../../../lib/clipboard';
-import { Icon, IconButton, Text } from '../../../../lib/components';
+import { Checkbox, Flex, Icon, IconButton, Text } from '../../../../lib/components';
 import { FlexColumn } from '../../../../lib/components/flex-column';
 import { spacings } from '../../../../lib/foundations';
 import { useHistory } from '../../../../lib/history';
@@ -30,8 +30,11 @@ import {
   ClockSkew,
   clockSkewOf,
   mappingForRule,
+  newRule,
   protocolsOverlap,
+  ruleOffersStableSource,
   rulePort,
+  withProtocol,
 } from '../../mapping';
 
 const StyledRow = styled.div({
@@ -219,12 +222,7 @@ export function PortForwardingAdvanced() {
     if (rules.length >= NATPMP_MAX_RULES || controlsDisabled) {
       return;
     }
-    const port = nextFreePort(rules, NatPmpProto.both);
-    void addRule({
-      protocol: NatPmpProto.both,
-      suggestedExternalPort: port,
-      internalPort: port,
-    });
+    void addRule(newRule(nextFreePort(rules, NatPmpProto.both)));
   }, [rules, controlsDisabled, addRule]);
 
   const isDuplicate = React.useCallback(
@@ -240,13 +238,14 @@ export function PortForwardingAdvanced() {
   // reference rather than a fresh closure (react/jsx-no-bind).
   const handleRuleProtocol = React.useCallback(
     (index: number, protocol: NatPmpProto) => {
-      const port = rulePort(rules[index]);
-      void updateRule(index, {
-        ...rules[index],
-        protocol,
-        suggestedExternalPort: port,
-        internalPort: port,
-      });
+      void updateRule(index, withProtocol(rules[index], protocol));
+    },
+    [rules, updateRule],
+  );
+
+  const handleRuleStableSource = React.useCallback(
+    (index: number, stableSource: boolean) => {
+      void updateRule(index, { ...rules[index], stableSource });
     },
     [rules, updateRule],
   );
@@ -307,6 +306,7 @@ export function PortForwardingAdvanced() {
                   isDuplicate={isDuplicate}
                   onChangeProtocol={handleRuleProtocol}
                   onChangePort={handleRulePort}
+                  onChangeStableSource={handleRuleStableSource}
                   onRemove={handleRuleRemove}
                   onResolveAuto={handleResolveAuto}
                   onChangeExit={handleChangeExit}
@@ -373,6 +373,7 @@ interface PortRuleRowProps {
   isDuplicate: (port: number, protocol: NatPmpProto, exceptIndex: number) => boolean;
   onChangeProtocol: (index: number, protocol: NatPmpProto) => void;
   onChangePort: (index: number, port: number) => void;
+  onChangeStableSource: (index: number, stableSource: boolean) => void;
   onRemove: (index: number) => void;
   onResolveAuto: (index: number) => void;
   onChangeExit: () => void;
@@ -386,6 +387,7 @@ function PortRuleRow({
   isDuplicate,
   onChangeProtocol,
   onChangePort,
+  onChangeStableSource,
   onRemove,
   onResolveAuto,
   onChangeExit,
@@ -453,6 +455,13 @@ function PortRuleRow({
     [onChangeProtocol, index],
   );
 
+  const handleStableSourceChange = React.useCallback(
+    (checked: boolean) => {
+      onChangeStableSource(index, checked);
+    },
+    [onChangeStableSource, index],
+  );
+
   const handleRemoveClick = React.useCallback(() => {
     onRemove(index);
   }, [onRemove, index]);
@@ -516,6 +525,37 @@ function PortRuleRow({
         <Text variant="labelTiny" color="red">
           {error}
         </Text>
+      ) : null}
+      {ruleOffersStableSource(rule.protocol) ? (
+        <Checkbox
+          checked={rule.stableSource === true}
+          onCheckedChange={handleStableSourceChange}
+          disabled={disabled}>
+          <Flex gap="small" alignItems="flex-start">
+            <Checkbox.Trigger>
+              <Checkbox.Input />
+            </Checkbox.Trigger>
+            <FlexColumn gap="tiny">
+              <Checkbox.Label>
+                {
+                  // TRANSLATORS: Option of a forwarded UDP port: requests to the
+                  // TRANSLATORS: exit leave from this port, so it keeps one public
+                  // TRANSLATORS: source port for every destination.
+                  messages.pgettext(
+                    'port-forwarding-view',
+                    'Stable source port, for direct peer-to-peer',
+                  )
+                }
+              </Checkbox.Label>
+              <Text variant="labelTiny" color="whiteAlpha60">
+                {messages.pgettext(
+                  'port-forwarding-view',
+                  'Whatever uses this port can be recognized as the same by every destination it talks to.',
+                )}
+              </Text>
+            </FlexColumn>
+          </Flex>
+        </Checkbox>
       ) : null}
       {portConflict ? (
         <StyledConflictBlock>

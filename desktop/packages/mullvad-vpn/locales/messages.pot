@@ -3209,6 +3209,13 @@ msgctxt "port-forwarding-view"
 msgid "spam"
 msgstr ""
 
+#. Option of a forwarded UDP port: requests to the
+#. exit leave from this port, so it keeps one public
+#. source port for every destination.
+msgctxt "port-forwarding-view"
+msgid "Stable source port, for direct peer-to-peer"
+msgstr ""
+
 msgctxt "port-forwarding-view"
 msgid "Status: waiting for an active tunnel connection to set up the port mappings."
 msgstr ""
@@ -3313,6 +3320,10 @@ msgstr ""
 
 msgctxt "port-forwarding-view"
 msgid "Web interface address"
+msgstr ""
+
+msgctxt "port-forwarding-view"
+msgid "Whatever uses this port can be recognized as the same by every destination it talks to."
 msgstr ""
 
 #. Cancel button label for voucher redemption.
