@@ -18,7 +18,6 @@ use talpid_types::ErrorExt;
 use futures::{
     StreamExt, TryStreamExt,
     channel::mpsc::{UnboundedReceiver, UnboundedSender},
-    future::FutureExt,
 };
 use ipnetwork::IpNetwork;
 use libc::{RT_TABLE_COMPAT, RT_TABLE_MAIN};
@@ -360,11 +359,18 @@ impl RouteManagerImpl {
                 command = manage_rx.select_next_some() => {
                     self.process_command(command).await?;
                 },
-                (route_change, _socket) = self.messages.select_next_some().fuse() => {
-                    if let Err(error) = self.process_netlink_message(route_change) {
-                        log::error!("{}", error.display_chain_with_msg("Failed to process netlink message"));
+                // `next()` rather than `select_next_some()`: the connection ends this
+                // stream when it reads a datagram it cannot decode, and select! must
+                // then skip the branch instead of polling an ended stream, which panics.
+                message = self.messages.next() => match message {
+                    Some((route_change, _socket)) => {
+                        if let Err(error) = self.process_netlink_message(route_change) {
+                            log::error!("{}", error.display_chain_with_msg("Failed to process netlink message"));
+                        }
                     }
-                }
+                    None => log::error!("The netlink connection closed, route changes are no longer monitored"),
+                },
+                complete => return Ok(()),
             };
         }
     }
@@ -949,6 +955,63 @@ mod test {
                 .await
                 .expect("Failed to initialize route manager");
             std::mem::drop(manager);
+        });
+    }
+
+    /// The netlink connection drops its sender, ending the monitor stream, as soon
+    /// as it reads a datagram it cannot decode. Under QEMU user-mode emulation that
+    /// happens at startup, and polling the ended stream panicked the daemon
+    /// ("SelectNextSome polled after terminated").
+    #[test]
+    fn keeps_serving_commands_after_the_netlink_monitor_stream_ends() {
+        let runtime = tokio::runtime::Runtime::new().expect("Failed to initialize runtime");
+        runtime.block_on(async {
+            let mut manager = RouteManagerImpl::new(0, 0)
+                .await
+                .expect("Failed to initialize route manager");
+            let (ended_tx, ended_rx) = futures::channel::mpsc::unbounded();
+            drop(ended_tx);
+            manager.messages = ended_rx;
+
+            let (manage_tx, manage_rx) = futures::channel::mpsc::unbounded();
+            let run = tokio::spawn(manager.run(manage_rx));
+
+            let (listener_tx, listener_rx) = futures::channel::oneshot::channel();
+            manage_tx
+                .unbounded_send(RouteManagerCommand::NewChangeListener(listener_tx))
+                .unwrap();
+            tokio::time::timeout(std::time::Duration::from_secs(5), listener_rx)
+                .await
+                .expect("the route manager stopped answering")
+                .expect("the route manager dropped the command");
+
+            let (shutdown_tx, shutdown_rx) = futures::channel::oneshot::channel();
+            manage_tx
+                .unbounded_send(RouteManagerCommand::Shutdown(shutdown_tx))
+                .unwrap();
+            shutdown_rx.await.expect("shutdown was not acknowledged");
+            let outcome = run.await.expect("the route manager task panicked");
+            assert!(matches!(outcome, Err(Error::Shutdown)));
+        });
+    }
+
+    #[test]
+    fn returns_once_both_its_command_and_monitor_streams_have_ended() {
+        let runtime = tokio::runtime::Runtime::new().expect("Failed to initialize runtime");
+        runtime.block_on(async {
+            let mut manager = RouteManagerImpl::new(0, 0)
+                .await
+                .expect("Failed to initialize route manager");
+            let (ended_tx, ended_rx) = futures::channel::mpsc::unbounded();
+            drop(ended_tx);
+            manager.messages = ended_rx;
+            let (manage_tx, manage_rx) = futures::channel::mpsc::unbounded();
+            drop(manage_tx);
+
+            let outcome = tokio::spawn(manager.run(manage_rx))
+                .await
+                .expect("the route manager task panicked");
+            assert!(outcome.is_ok());
         });
     }
 
