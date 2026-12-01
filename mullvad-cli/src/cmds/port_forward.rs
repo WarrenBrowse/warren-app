@@ -19,7 +19,7 @@ use mullvad_management_interface::{
     types::{
         NatPmpSettings, NatPmpStatus,
         nat_pmp_settings::{Proto, Rule},
-        nat_pmp_status::{ErrorReason, Mapping, State},
+        nat_pmp_status::{ErrorReason, Mapping, Origin, State},
     },
 };
 use serde::Serialize;
@@ -206,12 +206,60 @@ pub enum PortForward {
         protocol: Protocol,
     },
 
+    /// Direct peer-to-peer for chosen applications: every UDP socket a listed
+    /// application holds alone gets a stable source port, within the slots
+    /// the rules leave free (at most 2). Live mappings show in `status`.
+    /// Linux only for now.
+    #[command(subcommand)]
+    DirectP2p(DirectP2p),
+
     /// Set the requested mapping lifetime in seconds (exit clamps to
     /// [60, 3600]).
     Lifetime {
         #[arg(value_parser = clap::value_parser!(u32).range(1..))]
         secs: u32,
     },
+}
+
+/// The list of applications with direct peer-to-peer.
+#[derive(Subcommand, Debug)]
+pub enum DirectP2p {
+    /// Show the listed applications.
+    List,
+    /// List an application, by the absolute path of its executable.
+    Add { path: String },
+    /// Take an application off the list: its mappings are released.
+    Remove { path: String },
+}
+
+/// Whether this platform applies the list.
+const DIRECT_P2P_SUPPORTED: bool = cfg!(target_os = "linux");
+
+/// The one line shown when an application is listed.
+const DIRECT_P2P_NOTICE: &str = "Every UDP socket this application holds alone gets one public \
+     source port for every destination, which can link those destinations to one another.";
+
+/// Adds `path` to `apps`. Returns whether it was new.
+///
+/// # Errors
+///
+/// A relative path: an application is named by where its executable is.
+fn list_app(apps: &mut Vec<String>, path: &str) -> Result<bool> {
+    if !std::path::Path::new(path).is_absolute() {
+        bail!("Name the application by the absolute path of its executable.");
+    }
+    if apps.iter().any(|app| app == path) {
+        return Ok(false);
+    }
+    apps.push(path.to_owned());
+    Ok(true)
+}
+
+/// Removes `path` from `apps`. Returns whether it was listed.
+fn unlist_app(apps: &mut Vec<String>, path: &str) -> bool {
+    let before = apps.len();
+    apps.retain(|app| app != path);
+    apps.len() != before
 }
 
 impl PortForward {
@@ -247,7 +295,50 @@ impl PortForward {
                 protocol,
             } => Self::remove(protocol, internal_port).await,
             PortForward::Lifetime { secs } => Self::lifetime(secs).await,
+            PortForward::DirectP2p(command) => Self::direct_p2p(command).await,
         }
+    }
+
+    async fn direct_p2p(command: DirectP2p) -> Result<()> {
+        let mut rpc = MullvadProxyClient::new().await?;
+        let mut settings = rpc.get_nat_pmp_settings().await?;
+        if !DIRECT_P2P_SUPPORTED && !matches!(command, DirectP2p::List) {
+            bail!("Direct peer-to-peer for applications is not available on this platform yet.");
+        }
+        match command {
+            DirectP2p::List => {
+                if settings.direct_p2p_apps.is_empty() {
+                    println!("No application has direct peer-to-peer.");
+                }
+                for app in &settings.direct_p2p_apps {
+                    println!("  {app}");
+                }
+                let mut stream = rpc.nat_pmp_status_updates().await?;
+                if let Some(status) = stream.next().await {
+                    for line in application_lines(&status?.mappings) {
+                        println!("{line}");
+                    }
+                }
+                if !DIRECT_P2P_SUPPORTED {
+                    println!("(not applied on this platform yet)");
+                }
+            }
+            DirectP2p::Add { path } => {
+                if list_app(&mut settings.direct_p2p_apps, &path)? {
+                    rpc.set_nat_pmp_settings(settings).await?;
+                }
+                println!("Direct peer-to-peer on for {path}.");
+                println!("{DIRECT_P2P_NOTICE}");
+            }
+            DirectP2p::Remove { path } => {
+                if !unlist_app(&mut settings.direct_p2p_apps, &path) {
+                    bail!("{path} is not listed.");
+                }
+                rpc.set_nat_pmp_settings(settings).await?;
+                println!("Direct peer-to-peer off for {path}; its mappings are released.");
+            }
+        }
+        Ok(())
     }
 
     async fn get(json: bool) -> Result<()> {
@@ -281,7 +372,7 @@ impl PortForward {
         // learn the port it is meant to announce.
         let mut previous: Vec<Mapping> = Vec::new();
         while let Some(status) = stream.next().await {
-            let mappings = status?.mappings;
+            let mappings = rule_mappings(status?.mappings);
             let standing = cached_standing(&mut standing_rpc).await;
             print_status(&mappings, standing.as_ref(), args.json)?;
             if !args.watch {
@@ -331,7 +422,7 @@ impl PortForward {
             let Some(status) = item else {
                 bail!("The daemon closed the NAT-PMP status stream.");
             };
-            let mappings = status?.mappings;
+            let mappings = rule_mappings(status?.mappings);
             match wait_verdict(&mappings) {
                 WaitVerdict::Keep => last = mappings,
                 verdict => {
@@ -867,6 +958,32 @@ fn granted_port(m: &Mapping) -> Option<u32> {
 /// A rule that disappears from the snapshot after holding a grant is as
 /// much a loss as one that leaves MAPPED in place, so those come last,
 /// after the rules the new snapshot still carries.
+/// One line per live mapping an application holds, for `direct-p2p list`.
+fn application_lines(mappings: &[Mapping]) -> Vec<String> {
+    mappings
+        .iter()
+        .filter(|m| m.origin() == Origin::Application)
+        .filter_map(|m| {
+            granted_port(m).map(|public| {
+                format!(
+                    "  UDP {} open: public port {public} (remove the application to close it)",
+                    m.internal_port
+                )
+            })
+        })
+        .collect()
+}
+
+/// The rules' mappings. An application on the direct peer-to-peer list holds
+/// a port the user never forwarded: the status, `--wait` and the
+/// `--watch --exec` hook describe the rules only.
+fn rule_mappings(mappings: Vec<Mapping>) -> Vec<Mapping> {
+    mappings
+        .into_iter()
+        .filter(|m| m.origin() != Origin::Application)
+        .collect()
+}
+
 fn port_changes(previous: &[Mapping], next: &[Mapping]) -> Vec<PortChange> {
     let same_rule =
         |a: &Mapping, b: &Mapping| a.internal_port == b.internal_port && a.protocol == b.protocol;
@@ -1096,6 +1213,41 @@ mod tests {
 
     // A stable source port makes whatever binds the port linkable across the
     // destinations it talks to: the user asks for it, on every rule.
+    // An application's port is no rule: the status, the wait and the watch
+    // hook leave it out, and `direct-p2p list` shows it.
+    #[test]
+    fn an_applications_mapping_is_listed_apart_from_the_rules() {
+        let mapped = |internal_port: u32, external_port: u32, origin: Origin| Mapping {
+            internal_port,
+            protocol: Protocol::Udp.as_proto_i32(),
+            state: State::Mapped as i32,
+            external_port: Some(external_port),
+            origin: origin as i32,
+            ..Default::default()
+        };
+        let all = vec![
+            mapped(6881, 50_000, Origin::Rule),
+            mapped(47_001, 61_000, Origin::Application),
+        ];
+
+        let rules = rule_mappings(all.clone());
+        assert_eq!(rules.len(), 1);
+        assert_eq!(rules[0].internal_port, 6881);
+        assert!(
+            port_changes(&[], &rules)
+                .iter()
+                .all(|c| c.internal_port == 6881),
+            "the hook never runs for an application's port"
+        );
+        assert_eq!(
+            application_lines(&all),
+            vec![
+                "  UDP 47001 open: public port 61000 (remove the application to close it)"
+                    .to_owned()
+            ]
+        );
+    }
+
     #[test]
     fn a_new_rule_has_no_stable_source_port_until_asked() {
         for protocol in [Protocol::Udp, Protocol::Both] {
@@ -1135,6 +1287,25 @@ mod tests {
         assert!(
             !set_stable_source(&mut rules, Protocol::Udp, 6881, Some(Toggle::Off)).expect("off")
         );
+    }
+
+    #[test]
+    fn an_application_is_listed_once_by_its_absolute_path() {
+        let app = if cfg!(windows) {
+            r"C:\Program Files\sendme\sendme.exe"
+        } else {
+            "/usr/bin/sendme"
+        };
+        let mut apps = Vec::new();
+        assert!(list_app(&mut apps, app).expect("listed"));
+        assert!(!list_app(&mut apps, app).expect("already"));
+        assert!(
+            list_app(&mut apps, "sendme").is_err(),
+            "a name is not an application"
+        );
+        assert_eq!(apps, vec![app.to_owned()]);
+        assert!(unlist_app(&mut apps, app));
+        assert!(!unlist_app(&mut apps, app));
     }
 
     #[test]
