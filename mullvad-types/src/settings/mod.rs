@@ -477,25 +477,43 @@ impl WarrenNatPmpSettings {
         Vec::new()
     }
 
-    /// An internal port two rules map with overlapping protocols, if any.
-    /// Such rules share one mapping at the exit: when only one has a stable
-    /// source port, each renewal flips that mapping's consent, and deleting
-    /// either rule removes the mapping the other uses.
+    /// Why these rules cannot be saved, if a rule with a stable source port
+    /// shares its internal port with another rule whose protocols overlap.
+    /// Such rules share one mapping at the exit: each renewal flips that
+    /// mapping's consent, and deleting either rule removes the mapping the
+    /// other uses. An overlap of plain rules, which older versions allowed,
+    /// is left alone.
     #[must_use]
-    pub fn overlapping_port(&self) -> Option<u16> {
+    pub fn consent_conflict(&self) -> Option<String> {
         let udp = |p: WarrenNatPmpProto| p != WarrenNatPmpProto::Tcp;
         let tcp = |p: WarrenNatPmpProto| p != WarrenNatPmpProto::Udp;
+        let label = |p: WarrenNatPmpProto| match p {
+            WarrenNatPmpProto::Udp => "UDP",
+            WarrenNatPmpProto::Tcp => "TCP",
+            WarrenNatPmpProto::Both => "TCP+UDP",
+        };
         let rules = self.effective_rules();
         rules.iter().enumerate().find_map(|(i, a)| {
-            rules[i + 1..]
-                .iter()
-                .any(|b| {
-                    a.internal_port != 0
-                        && a.internal_port == b.internal_port
-                        && ((udp(a.protocol) && udp(b.protocol))
-                            || (tcp(a.protocol) && tcp(b.protocol)))
+            rules[i + 1..].iter().find_map(|b| {
+                let overlap = a.internal_port != 0
+                    && a.internal_port == b.internal_port
+                    && ((udp(a.protocol) && udp(b.protocol))
+                        || (tcp(a.protocol) && tcp(b.protocol)));
+                let (stable, other) = match (a.stable_source, b.stable_source) {
+                    (true, _) => (a, b),
+                    (false, true) => (b, a),
+                    (false, false) => return None,
+                };
+                overlap.then(|| {
+                    format!(
+                        "the {} rule on internal port {} has a stable source port and shares \
+                         that port with the {} rule; remove one, or turn the option off",
+                        label(stable.protocol),
+                        stable.internal_port,
+                        label(other.protocol),
+                    )
                 })
-                .then_some(a.internal_port)
+            })
         })
     }
 }
@@ -972,16 +990,17 @@ mod warren_nat_pmp_stable_source_tests {
         let back: WarrenNatPmpRule = serde_json::from_str(&json).expect("parse");
         assert_eq!(back, rule);
     }
-    // Two rules on one internal port whose protocols overlap share the UDP
-    // mapping at the exit: with one consenting and one not, each renewal
-    // flips the port's consent, and deleting one removes the other's.
+    // Two rules on one internal port whose protocols overlap share one
+    // mapping at the exit. When one has a stable source port, each renewal
+    // flips the port's consent and deleting one removes the other's mapping:
+    // that is refused. A plain overlap, which older versions allowed, stays.
     #[test]
-    fn rules_whose_protocols_overlap_on_one_port_are_refused() {
-        let rule = |protocol, internal_port| WarrenNatPmpRule {
+    fn an_overlap_is_refused_only_when_a_stable_source_port_is_in_it() {
+        let rule = |protocol, internal_port, stable_source| WarrenNatPmpRule {
             protocol,
             suggested_external_port: 0,
             internal_port,
-            stable_source: false,
+            stable_source,
         };
         let settings = |rules| WarrenNatPmpSettings {
             rules,
@@ -989,20 +1008,24 @@ mod warren_nat_pmp_stable_source_tests {
         };
         use WarrenNatPmpProto::{Both, Tcp, Udp};
         assert_eq!(
-            settings(vec![rule(Udp, 6881), rule(Both, 6881)]).overlapping_port(),
-            Some(6881)
+            settings(vec![rule(Udp, 6881, false), rule(Both, 6881, false)]).consent_conflict(),
+            None,
+            "a plain overlap is left alone"
+        );
+        let conflict = settings(vec![rule(Udp, 6881, true), rule(Both, 6881, false)])
+            .consent_conflict()
+            .expect("refused");
+        assert!(
+            conflict.contains("6881") && conflict.contains("TCP+UDP"),
+            "names the port and the other rule: {conflict}"
         );
         assert_eq!(
-            settings(vec![rule(Udp, 6881), rule(Udp, 6881)]).overlapping_port(),
-            Some(6881)
-        );
-        assert_eq!(
-            settings(vec![rule(Udp, 6881), rule(Tcp, 6881), rule(Both, 6882)]).overlapping_port(),
+            settings(vec![rule(Udp, 6881, true), rule(Tcp, 6881, false)]).consent_conflict(),
             None,
             "UDP and TCP on one port are two mappings"
         );
         assert_eq!(
-            settings(vec![rule(Both, 0), rule(Both, 0)]).overlapping_port(),
+            settings(vec![rule(Both, 0, true), rule(Both, 0, true)]).consent_conflict(),
             None,
             "a rule with no internal port yet names none"
         );
