@@ -1466,7 +1466,7 @@ async fn spawn_lifetime_echo_stub() -> std::net::SocketAddr {
                 proto: MapProto::Udp,
                 result_code: ResultCode::Success,
                 epoch_secs: 0,
-                internal_port: 22,
+                internal_port: u16::from_be_bytes([buf[4], buf[5]]),
                 external_port,
                 lifetime_secs: lifetime,
                 rate_limit: None,
