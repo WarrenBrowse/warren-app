@@ -26,6 +26,7 @@ pub mod nat;
 pub mod owner;
 mod reset;
 pub mod router;
+pub mod udp_sockets;
 
 #[cfg(test)]
 mod testutil;

@@ -405,6 +405,12 @@ impl<R: OwnerResolver> Router<R> {
     /// TCP connection whose app changed session is reset toward the app (the
     /// resets wait in [`Self::take_resets`]) and dropped from then on; any
     /// other flow is attributed again at its next packet.
+    /// Whether the policy routes the program at `executable` to a session
+    /// other than the main one.
+    pub fn routes_program(&self, executable: &OsStr) -> bool {
+        self.policy.apps.lookup(executable).is_some()
+    }
+
     pub fn set_policy(&mut self, policy: Policy) {
         if policy.is_active() && self.flows.is_none() {
             // Allocated on first use: a router that never routes costs no
@@ -1150,6 +1156,17 @@ mod tests {
 
     fn now() -> Instant {
         Instant::now()
+    }
+
+    // The direct peer-to-peer decision asks whether a program's traffic
+    // leaves by another session than the main one.
+    #[test]
+    fn a_routed_program_is_named_as_routed() {
+        let mut router = Router::new(os());
+        assert!(!router.routes_program(OsStr::new(BROWSER)), "inactive");
+        router.set_policy(policy(connected([10, 0, 0, 1]), connected([10, 0, 0, 2])));
+        assert!(router.routes_program(OsStr::new(BROWSER)));
+        assert!(!router.routes_program(OsStr::new("/usr/bin/sendme")));
     }
 
     #[test]

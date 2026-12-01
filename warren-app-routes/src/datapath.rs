@@ -238,6 +238,12 @@ impl<R: OwnerResolver + Send + 'static> RoutingTable<R> {
 
     /// Replaces the policy. The connections it resets toward their apps wait
     /// in [`Self::take_resets`].
+    /// Whether the policy routes the program at `executable` off the main
+    /// session.
+    pub fn routes_program(&self, executable: &std::ffi::OsStr) -> bool {
+        self.inner.lock().router.routes_program(executable)
+    }
+
     pub fn set_policy(&self, policy: Policy) {
         let mut inner = self.inner.lock();
         inner.router.set_policy(policy);
