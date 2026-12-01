@@ -3768,9 +3768,9 @@ async fn run_nat_pmp_controller_with_consent(
         };
 
         // 2) Spawn new rules + reconfigure changed ones.
-        for rule in wanted.iter().cloned() {
+        for rule in &wanted {
             let id = rule.id();
-            let per_rule_cfg = cfg.for_rule(&rule);
+            let per_rule_cfg = cfg.for_rule(rule);
             let rule_consent = if rule.consents() {
                 consent.clone()
             } else {
