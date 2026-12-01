@@ -28,3 +28,9 @@ reason = "Dev dependency of the build and test tooling (vite, vitest, fast-glob)
 id = "CVE-2023-54404" # GHSA-mrhx-c7xc-m3w5
 ignoreUntil = 2027-02-17
 reason = "Dev dependency of eslint-plugin-react-compiler, validating the plugin's own lint options at lint time; never shipped in the app. The fix is zod 4, which that plugin does not accept."
+
+# tar: UnpackSync never completes after a failing entry.
+[[IgnoredVulns]]
+id = "CVE-2026-140252" # GHSA-25mm-r35j-6hgm
+ignoreUntil = 2027-02-17
+reason = "Dev dependency of electron-builder (app-builder-lib) and node-gyp, which extract with the asynchronous tar.extract() and create archives, never through UnpackSync; never shipped in the app. The fix is tar 8, which those packages do not accept yet."
