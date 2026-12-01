@@ -4782,6 +4782,10 @@ msgid "No application yet."
 msgstr "Nicio aplicație încă."
 
 msgctxt "port-forwarding-view"
+msgid "This program runs other programs: every script it runs gets the same direct access."
+msgstr "Acest program rulează alte programe: fiecare script pe care îl rulează primește același acces direct."
+
+msgctxt "port-forwarding-view"
 msgid "Remove and close its ports"
 msgstr "Elimină și închide porturile ei"
 

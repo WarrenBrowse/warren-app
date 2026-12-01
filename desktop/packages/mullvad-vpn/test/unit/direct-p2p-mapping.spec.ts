@@ -6,6 +6,7 @@ import {
   directP2pMappings,
   entitlementsExhausted,
   executableName,
+  runsOtherPrograms,
 } from '../../src/renderer/features/port-forwarding/mapping';
 import { NatPmpMapping, NatPmpProto, ruleMappings } from '../../src/shared/daemon-rpc-types';
 
@@ -50,5 +51,32 @@ describe('executableName', () => {
   it('names an application by the last part of its path on every platform', () => {
     expect(executableName('/usr/bin/sendme')).toBe('sendme');
     expect(executableName('C:\\Program Files\\iroh\\dumbpipe.exe')).toBe('dumbpipe.exe');
+  });
+});
+
+describe('runsOtherPrograms', () => {
+  it('flags an interpreter or a runtime, whose identity covers every script it runs', () => {
+    for (const path of [
+      '/usr/bin/python3',
+      '/usr/bin/python3.12',
+      '/usr/lib/jvm/java-17-openjdk/bin/java',
+      '/usr/bin/node',
+      '/bin/bash',
+      '/usr/bin/perl5.36',
+      'C:\\Python312\\python.exe',
+    ]) {
+      expect(runsOtherPrograms(path), path).toBe(true);
+    }
+  });
+
+  it('leaves a program that runs only itself alone', () => {
+    for (const path of [
+      '/usr/bin/sendme',
+      '/opt/iroh/dumbpipe',
+      '/usr/bin/pythonic',
+      '/usr/bin/shotwell',
+    ]) {
+      expect(runsOtherPrograms(path), path).toBe(false);
+    }
   });
 });

@@ -4742,6 +4742,10 @@ msgid "No application yet."
 msgstr "まだアプリはありません。"
 
 msgctxt "port-forwarding-view"
+msgid "This program runs other programs: every script it runs gets the same direct access."
+msgstr "このプログラムは他のプログラムを実行します。実行するすべてのスクリプトが同じ直接アクセスを得ます。"
+
+msgctxt "port-forwarding-view"
 msgid "Remove and close its ports"
 msgstr "削除してポートを閉じる"
 

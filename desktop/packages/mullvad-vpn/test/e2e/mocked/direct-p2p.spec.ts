@@ -105,6 +105,18 @@ test.describe('Direct peer-to-peer on Linux', () => {
     expect((sent as unknown as NatPmpSettings).directP2pApps).toEqual([]);
   });
 
+  test('warns under an interpreter that every script it runs is listed', async () => {
+    const warning = page.getByText(
+      'This program runs other programs: every script it runs gets the same direct access.',
+    );
+    await pushNatPmp({ rules: [], directP2pApps: [SENDME, '/usr/bin/python3'] }, []);
+    await expect(page.getByText('python3', { exact: true })).toBeVisible();
+    await expect(warning).toHaveCount(1);
+
+    await pushNatPmp({ rules: [], directP2pApps: [SENDME] }, []);
+    await expect(warning).toHaveCount(0);
+  });
+
   test('says when every entitlement is held', async () => {
     const notice = page.getByText(
       'All 5 port entitlements are in use. Remove a port to let these applications open one.',

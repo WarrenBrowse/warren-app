@@ -4742,6 +4742,10 @@ msgid "No application yet."
 msgstr "အက်ပ် မရှိသေးပါ။"
 
 msgctxt "port-forwarding-view"
+msgid "This program runs other programs: every script it runs gets the same direct access."
+msgstr "ဤပရိုဂရမ်သည် အခြားပရိုဂရမ်များကို လုပ်ဆောင်သည်- ၎င်းလုပ်ဆောင်သော script တိုင်းသည် တူညီသော တိုက်ရိုက်ဝင်ရောက်ခွင့်ကို ရရှိသည်။"
+
+msgctxt "port-forwarding-view"
 msgid "Remove and close its ports"
 msgstr "ဖယ်ရှားပြီး ၎င်း၏ပို့တ်များကို ပိတ်ရန်"
 

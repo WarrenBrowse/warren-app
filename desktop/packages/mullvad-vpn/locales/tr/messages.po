@@ -4754,6 +4754,10 @@ msgid "No application yet."
 msgstr "Henüz uygulama yok."
 
 msgctxt "port-forwarding-view"
+msgid "This program runs other programs: every script it runs gets the same direct access."
+msgstr "Bu program başka programlar çalıştırır: çalıştırdığı her betik aynı doğrudan erişimi alır."
+
+msgctxt "port-forwarding-view"
 msgid "Remove and close its ports"
 msgstr "Kaldır ve bağlantı noktalarını kapat"
 

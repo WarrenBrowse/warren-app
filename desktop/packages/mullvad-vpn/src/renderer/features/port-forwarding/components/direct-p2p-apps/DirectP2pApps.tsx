@@ -9,7 +9,12 @@ import { Text } from '../../../../lib/components';
 import { FlexColumn } from '../../../../lib/components/flex-column';
 import { spacings } from '../../../../lib/foundations';
 import { useNatPmpPortBlock, usePortForwarding } from '../../hooks';
-import { APP_LEASE_MAX, entitlementsExhausted, executableName } from '../../mapping';
+import {
+  APP_LEASE_MAX,
+  entitlementsExhausted,
+  executableName,
+  runsOtherPrograms,
+} from '../../mapping';
 import {
   StyledAddButton,
   StyledRemoveButton,
@@ -159,19 +164,33 @@ function AppRow({ path, disabled, onRemove }: AppRowProps) {
   const removeLabel = messages.pgettext('port-forwarding-view', 'Remove and close its ports');
 
   return (
-    <StyledRow>
-      <StyledName title={path}>
-        <Text variant="bodySmall">{executableName(path)}</Text>
-      </StyledName>
-      <StyledRemoveButton
-        type="button"
-        $disabled={disabled}
-        disabled={disabled}
-        onClick={handleRemoveClick}
-        aria-label={removeLabel}
-        title={removeLabel}>
-        ✕
-      </StyledRemoveButton>
-    </StyledRow>
+    <FlexColumn gap="tiny">
+      <StyledRow>
+        <StyledName title={path}>
+          <Text variant="bodySmall">{executableName(path)}</Text>
+        </StyledName>
+        <StyledRemoveButton
+          type="button"
+          $disabled={disabled}
+          disabled={disabled}
+          onClick={handleRemoveClick}
+          aria-label={removeLabel}
+          title={removeLabel}>
+          ✕
+        </StyledRemoveButton>
+      </StyledRow>
+      {runsOtherPrograms(path) ? (
+        <Text variant="labelTiny" color="yellow">
+          {
+            // TRANSLATORS: Shown under a listed application that is an
+            // TRANSLATORS: interpreter or a runtime (Python, Java, a shell).
+            messages.pgettext(
+              'port-forwarding-view',
+              'This program runs other programs: every script it runs gets the same direct access.',
+            )
+          }
+        </Text>
+      ) : null}
+    </FlexColumn>
   );
 }

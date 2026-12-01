@@ -87,6 +87,19 @@ export function executableName(path: string): string {
   return parts[parts.length - 1] || path;
 }
 
+// Interpreters and runtimes: the daemon recognizes the file that runs, so
+// listing one of these lists every script or program it runs.
+const RUNS_OTHER_PROGRAMS =
+  /^(python|pypy|java|node|nodejs|deno|bun|ruby|perl|php|lua|luajit|tclsh|wish|sh|bash|dash|zsh|ksh|fish|mono|dotnet|wine|wine64|electron|rscript|osascript)[\d.]*$/;
+
+/** Whether the executable at `path` is an interpreter or a runtime. */
+export function runsOtherPrograms(path: string): boolean {
+  const name = executableName(path)
+    .toLowerCase()
+    .replace(/\.exe$/, '');
+  return RUNS_OTHER_PROGRAMS.test(name);
+}
+
 /** Whether a rule of this protocol can ask for a stable source port: the exit
  * keeps the source port of UDP mappings only. */
 export function ruleOffersStableSource(protocol: NatPmpProto): boolean {

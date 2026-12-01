@@ -4742,6 +4742,10 @@ msgid "No application yet."
 msgstr "아직 앱이 없습니다."
 
 msgctxt "port-forwarding-view"
+msgid "This program runs other programs: every script it runs gets the same direct access."
+msgstr "이 프로그램은 다른 프로그램을 실행합니다. 실행하는 모든 스크립트가 같은 직접 접근을 얻습니다."
+
+msgctxt "port-forwarding-view"
 msgid "Remove and close its ports"
 msgstr "제거하고 포트 닫기"
 

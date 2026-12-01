@@ -4742,6 +4742,10 @@ msgid "No application yet."
 msgstr "暂无应用。"
 
 msgctxt "port-forwarding-view"
+msgid "This program runs other programs: every script it runs gets the same direct access."
+msgstr "此程序会运行其他程序：它运行的每个脚本都会获得相同的直接访问。"
+
+msgctxt "port-forwarding-view"
 msgid "Remove and close its ports"
 msgstr "移除并关闭其端口"
 
