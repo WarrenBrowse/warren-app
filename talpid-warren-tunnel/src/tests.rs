@@ -789,6 +789,72 @@ fn with_sticky_ports_re_suggests_last_granted_port_for_an_auto_rule() {
     );
 }
 
+// The port a rule with a stable source port held on one exit is never
+// suggested to another: the same public port on two exits links them. On the
+// same exit the exit keeps the port itself, since a refresh that suggests
+// nothing gets the port the tuple last held.
+#[test]
+fn with_sticky_ports_never_carries_a_stable_source_rules_port() {
+    let rule = |protocol, internal_port, stable_source| NatPmpRule {
+        protocol,
+        suggested_external_port: 0,
+        internal_port,
+        sticky_suggestion: false,
+        stable_source,
+    };
+    let cfg = NatPmpConfig {
+        enabled: true,
+        lifetime_secs: 3600,
+        rules: vec![
+            rule(NatPmpProto::Udp, 51820, true),
+            rule(NatPmpProto::Both, 51821, true),
+            rule(NatPmpProto::Udp, 51822, false),
+        ],
+        protocol: NatPmpProto::Udp,
+        suggested_external_port: 0,
+        internal_port: 0,
+        sticky_suggestion: false,
+        remap_epoch: 0,
+    };
+    let sticky: std::collections::HashMap<NatPmpRuleId, u16> = cfg
+        .effective_rules()
+        .iter()
+        .map(|r| (r.id(), 49_000 + r.internal_port % 100))
+        .collect();
+
+    let rules = cfg.with_sticky_ports(&sticky).effective_rules();
+
+    assert_eq!(
+        rules
+            .iter()
+            .map(|r| (r.suggested_external_port, r.sticky_suggestion))
+            .collect::<Vec<_>>(),
+        vec![(0, false), (0, false), (49_022, true)],
+        "only the rule without a stable source port follows"
+    );
+}
+
+#[test]
+fn a_tcp_rule_never_consents_whatever_its_setting() {
+    let rule = |protocol| NatPmpRule {
+        protocol,
+        suggested_external_port: 0,
+        internal_port: 51820,
+        sticky_suggestion: false,
+        stable_source: true,
+    };
+    assert!(!rule(NatPmpProto::Tcp).consents());
+    assert!(rule(NatPmpProto::Udp).consents());
+    assert!(rule(NatPmpProto::Both).consents());
+    assert!(
+        !NatPmpRule {
+            stable_source: false,
+            ..rule(NatPmpProto::Udp)
+        }
+        .consents()
+    );
+}
+
 #[test]
 fn with_sticky_ports_preserves_an_explicit_user_pin() {
     // A rule the user explicitly pinned (suggested != 0) is their

@@ -20,14 +20,43 @@ use warrenguard_transport_core::PacketDevice;
 /// What tells one exit from another.
 pub(crate) type ExitKey = [u8; 16];
 
+/// The exit the main session is on right now, `None` while it redials.
+pub(crate) type ExitSource = Arc<dyn Fn() -> Option<ExitKey> + Send + Sync>;
+
+/// The NAT-PMP server port, on the tunnel gateway.
+const NATPMP_PORT: u16 = 5351;
+
+/// What the consent path has been told of the exits, shared by everything
+/// that can see a move first: the pre-swap check, the device the uplink reads
+/// from, and the session watch.
+struct ExitState {
+    follower: SessionFollower,
+    /// The exit the last allowed overlap swap is moving to, so whatever sees
+    /// that move next does not count it a second time.
+    expected: Option<ExitKey>,
+}
+
+impl ExitState {
+    /// Records that the main session is on `exit` and, when that is a move
+    /// nobody announced yet, tells `path` before returning. Done under the
+    /// lock, so no other observer can pass a packet on in between.
+    fn announce(state: &Mutex<Self>, path: &ConsentPath, exit: Option<ExitKey>) -> bool {
+        let mut state = state.lock();
+        let Self { follower, expected } = &mut *state;
+        let moved = follower.moved(exit, expected);
+        if moved {
+            path.exit_changed();
+        }
+        moved
+    }
+}
+
 /// The consent path of one tunnel. Dropping it ends the session: nothing is
 /// injected or taken out afterwards.
 pub(crate) struct ConsentSession {
     path: ConsentPath,
-    /// The exit the last allowed overlap swap is moving to, so the session
-    /// watch that reports the move does not count it a second time.
-    expected: Arc<Mutex<Option<ExitKey>>>,
-    /// Reports of new source ports, for the per-application trigger.
+    state: Arc<Mutex<ExitState>>,
+    /// Reports of new source ports, unused by the rules.
     _observations: Observations,
     follower: Option<tokio::task::JoinHandle<()>>,
 }
@@ -37,9 +66,36 @@ impl ConsentSession {
         let (path, observations) = ConsentPath::new();
         Self {
             path,
-            expected: Arc::new(Mutex::new(None)),
+            state: Arc::new(Mutex::new(ExitState {
+                follower: SessionFollower::new(None),
+                expected: None,
+            })),
             _observations: observations,
             follower: None,
+        }
+    }
+
+    /// `device`, which announces an exit change to the consent path before
+    /// it hands on the first packet read after the move, and drops a NAT-PMP
+    /// request to the gateway it holds at that moment: that request was
+    /// built for the old exit. The uplink reads the session to send on right
+    /// after this device returns, so every path to a new exit (an overlap
+    /// swap, a gap-free migration, a plain reconnect) is announced before
+    /// the new session carries a packet of this device.
+    pub(crate) fn guard<D: PacketDevice>(&self, device: D, exit: ExitSource) -> ExitGuard<D> {
+        {
+            // The exit the session is on now is where the guard starts from,
+            // unless the session watch already set it.
+            let mut state = self.state.lock();
+            if state.follower.last.is_none() {
+                state.follower = SessionFollower::new(exit());
+            }
+        }
+        ExitGuard {
+            inner: device,
+            exit,
+            state: Arc::clone(&self.state),
+            path: self.path.clone(),
         }
     }
 
@@ -72,19 +128,20 @@ impl ConsentSession {
         exit_of: fn(&T) -> ExitKey,
     ) -> PreSwapCheckFn<T> {
         let path = self.path.clone();
-        let expected = Arc::clone(&self.expected);
+        let state = Arc::clone(&self.state);
         Arc::new(move |candidate: T| {
             let exit = exit_of(&candidate);
             let verdict = inner.as_ref().map(|check| check(candidate));
             let path = path.clone();
-            let expected = Arc::clone(&expected);
+            let state = Arc::clone(&state);
             Box::pin(async move {
                 let allowed = match verdict {
                     Some(verdict) => verdict.await,
                     None => true,
                 };
                 if allowed {
-                    *expected.lock() = Some(exit);
+                    let mut state = state.lock();
+                    state.expected = Some(exit);
                     path.exit_changed();
                 }
                 allowed
@@ -96,21 +153,19 @@ impl ConsentSession {
     /// saw: a lost session, and a reconnect that landed elsewhere.
     pub(crate) fn follow(&mut self, runtime: &tokio::runtime::Handle, mut sessions: ClientWatch) {
         let path = self.path.clone();
-        let expected = Arc::clone(&self.expected);
+        let state = Arc::clone(&self.state);
         let exit_now = sessions
             .borrow_and_update()
             .as_ref()
             .map(|bundle| *bundle.exit_id().as_bytes());
-        let mut follower = SessionFollower::new(exit_now);
+        state.lock().follower = SessionFollower::new(exit_now);
         self.follower = Some(runtime.spawn(async move {
             while sessions.changed().await.is_ok() {
                 let exit = sessions
                     .borrow_and_update()
                     .as_ref()
                     .map(|bundle| *bundle.exit_id().as_bytes());
-                if follower.moved(exit, &mut expected.lock()) {
-                    path.exit_changed();
-                }
+                ExitState::announce(&state, &path, exit);
             }
         }));
     }
@@ -146,10 +201,128 @@ impl SessionFollower {
                 *expected = None;
                 false
             }
-            Some(exit) => self.last.is_some_and(|last| last != exit),
+            Some(exit) => {
+                // Any other exit: the announced move did not happen, or not
+                // yet, and the next sight of that exit is a move of its own.
+                if self.last != Some(exit) {
+                    *expected = None;
+                }
+                self.last.is_some_and(|last| last != exit)
+            }
         };
         self.last = exit;
         moved
+    }
+}
+
+/// Whether `packet` is a UDP datagram to the NAT-PMP server on the tunnel
+/// gateway.
+fn is_gateway_request(packet: &[u8]) -> bool {
+    let Some(&first) = packet.first() else {
+        return false;
+    };
+    let header = usize::from(first & 0x0f) * 4;
+    first >> 4 == 4
+        && header >= 20
+        && packet.len() >= header + 4
+        && packet[9] == 17
+        && packet[16..20] == warrenguard_config::TUNNEL_GATEWAY_IP.octets()
+        && packet[header + 2..header + 4] == NATPMP_PORT.to_be_bytes()
+}
+
+/// The default circuit's device as the uplink reads it: see
+/// [`ConsentSession::guard`].
+pub(crate) struct ExitGuard<D> {
+    inner: D,
+    exit: ExitSource,
+    state: Arc<Mutex<ExitState>>,
+    path: ConsentPath,
+}
+
+impl<D: Clone> Clone for ExitGuard<D> {
+    fn clone(&self) -> Self {
+        Self {
+            inner: self.inner.clone(),
+            exit: Arc::clone(&self.exit),
+            state: Arc::clone(&self.state),
+            path: self.path.clone(),
+        }
+    }
+}
+
+impl<D> ExitGuard<D> {
+    /// Whether the main session moved since the last look; the path has been
+    /// told when this returns.
+    fn moved(&self) -> bool {
+        ExitState::announce(&self.state, &self.path, (self.exit)())
+    }
+}
+
+impl<D: PacketDevice> PacketDevice for ExitGuard<D> {
+    async fn recv(&self) -> std::io::Result<Vec<u8>> {
+        loop {
+            let packet = self.inner.recv().await?;
+            if self.moved() && is_gateway_request(&packet) {
+                continue;
+            }
+            return Ok(packet);
+        }
+    }
+
+    async fn send(&self, packet: &[u8]) -> std::io::Result<()> {
+        self.inner.send(packet).await
+    }
+
+    fn try_recv(&self) -> std::io::Result<Option<Vec<u8>>> {
+        loop {
+            let Some(packet) = self.inner.try_recv()? else {
+                return Ok(None);
+            };
+            if self.moved() && is_gateway_request(&packet) {
+                continue;
+            }
+            return Ok(Some(packet));
+        }
+    }
+
+    async fn recv_batch(&self, max: usize, out: &mut Vec<Vec<u8>>) -> std::io::Result<usize> {
+        loop {
+            let start = out.len();
+            let read = self.inner.recv_batch(max, out).await?;
+            if self.moved() {
+                let mut kept = start;
+                for i in start..out.len() {
+                    if !is_gateway_request(&out[i]) {
+                        out.swap(kept, i);
+                        kept += 1;
+                    }
+                }
+                out.truncate(kept);
+            }
+            let kept = out.len() - start;
+            if kept > 0 || read == 0 {
+                return Ok(kept);
+            }
+        }
+    }
+
+    async fn recv_batch_into(&self, bufs: &mut [Vec<u8>]) -> std::io::Result<usize> {
+        loop {
+            let read = self.inner.recv_batch_into(bufs).await?;
+            let mut kept = read;
+            if self.moved() {
+                kept = 0;
+                for i in 0..read {
+                    if !is_gateway_request(&bufs[i]) {
+                        bufs.swap(kept, i);
+                        kept += 1;
+                    }
+                }
+            }
+            if kept > 0 || read == 0 {
+                return Ok(kept);
+            }
+        }
     }
 }
 
@@ -159,6 +332,7 @@ mod tests {
 
     const A: ExitKey = [1; 16];
     const B: ExitKey = [2; 16];
+    const C: ExitKey = [3; 16];
 
     #[test]
     fn a_session_follower_signals_each_move_once() {
@@ -191,6 +365,169 @@ mod tests {
         );
     }
 
+    // A pre-swap check that allowed a move to B, followed by a session on C:
+    // the expectation is stale, and keeping it would hide the later move to B.
+    #[test]
+    fn a_follower_that_sees_another_exit_forgets_the_expected_one() {
+        let mut follower = SessionFollower::new(Some(A));
+        let mut expected = Some(B);
+        assert!(follower.moved(Some(C), &mut expected), "a move to C");
+        assert_eq!(expected, None, "B is no longer expected");
+        assert!(
+            follower.moved(Some(B), &mut expected),
+            "the move to B counts"
+        );
+    }
+
+    /// A device whose uplink yields the queued packets, then waits.
+    #[derive(Default)]
+    struct QueuedDevice {
+        uplink: Mutex<std::collections::VecDeque<Vec<u8>>>,
+    }
+
+    impl QueuedDevice {
+        fn with(packets: Vec<Vec<u8>>) -> Self {
+            Self {
+                uplink: Mutex::new(packets.into()),
+            }
+        }
+    }
+
+    impl PacketDevice for QueuedDevice {
+        async fn recv(&self) -> std::io::Result<Vec<u8>> {
+            let next = self.uplink.lock().pop_front();
+            match next {
+                Some(packet) => Ok(packet),
+                None => std::future::pending().await,
+            }
+        }
+
+        async fn send(&self, _packet: &[u8]) -> std::io::Result<()> {
+            Ok(())
+        }
+
+        fn try_recv(&self) -> std::io::Result<Option<Vec<u8>>> {
+            Ok(self.uplink.lock().pop_front())
+        }
+    }
+
+    /// A UDP datagram from the tunnel address to `dst:dst_port`.
+    fn udp(dst: Ipv4Addr, dst_port: u16) -> Vec<u8> {
+        let mut packet = vec![0u8; 28];
+        packet[0] = 0x45;
+        packet[2..4].copy_from_slice(&28u16.to_be_bytes());
+        packet[8] = 64;
+        packet[9] = 17;
+        packet[12..16].copy_from_slice(&TUNNEL.octets());
+        packet[16..20].copy_from_slice(&dst.octets());
+        packet[20..22].copy_from_slice(&47_001u16.to_be_bytes());
+        packet[22..24].copy_from_slice(&dst_port.to_be_bytes());
+        packet[24..26].copy_from_slice(&8u16.to_be_bytes());
+        packet
+    }
+
+    const TUNNEL: Ipv4Addr = Ipv4Addr::new(10, 66, 3, 7);
+
+    fn host_packet() -> Vec<u8> {
+        udp(Ipv4Addr::new(192, 0, 2, 1), 443)
+    }
+
+    fn gateway_request() -> Vec<u8> {
+        udp(warrenguard_config::TUNNEL_GATEWAY_IP, NATPMP_PORT)
+    }
+
+    struct Guarded {
+        session: ConsentSession,
+        exit: Arc<Mutex<Option<ExitKey>>>,
+        device: ExitGuard<QueuedDevice>,
+    }
+
+    fn guarded(packets: Vec<Vec<u8>>) -> Guarded {
+        let session = ConsentSession::new();
+        session.up(TUNNEL);
+        let exit = Arc::new(Mutex::new(Some(A)));
+        let source = Arc::clone(&exit);
+        let device = session.guard(
+            QueuedDevice::with(packets),
+            Arc::new(move || *source.lock()),
+        );
+        Guarded {
+            session,
+            exit,
+            device,
+        }
+    }
+
+    // A reconnect that lands on another exit without a lost session in
+    // between, and without a pre-swap check: the path hears of it before the
+    // first packet leaves for the new session.
+    #[tokio::test]
+    async fn a_reconnect_elsewhere_is_announced_before_the_next_packet_leaves() {
+        let g = guarded(vec![host_packet()]);
+        let mut flow = g.session.transport().open(47_001).await.expect("open");
+        *g.exit.lock() = Some(B);
+
+        assert_eq!(g.device.recv().await.expect("recv"), host_packet());
+        assert!(
+            flow.send(b"\x00\x01old exit").await.is_err(),
+            "the old exit's exchange ended before the packet was handed on"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_gateway_request_in_hand_when_the_exit_moves_is_dropped() {
+        let g = guarded(vec![gateway_request(), host_packet()]);
+        *g.exit.lock() = Some(B);
+        assert_eq!(
+            g.device.recv().await.expect("recv"),
+            host_packet(),
+            "the request was built for the old exit"
+        );
+        assert_eq!(
+            g.device.try_recv().expect("try_recv"),
+            None,
+            "nothing else queued"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_gateway_request_on_the_same_exit_goes_through() {
+        let g = guarded(vec![gateway_request()]);
+        assert_eq!(g.device.recv().await.expect("recv"), gateway_request());
+    }
+
+    #[tokio::test]
+    async fn a_batch_loses_only_its_gateway_requests_when_the_exit_moves() {
+        let g = guarded(vec![gateway_request()]);
+        *g.exit.lock() = Some(B);
+        let mut out = Vec::new();
+        assert_eq!(
+            g.device.try_recv().expect("try_recv"),
+            None,
+            "the queued request was for the old exit"
+        );
+        g.device.inner.uplink.lock().push_back(host_packet());
+        let n = g.device.recv_batch(8, &mut out).await.expect("batch");
+        assert_eq!((n, out), (1, vec![host_packet()]));
+    }
+
+    // An overlap swap the pre-swap check announced is not announced again by
+    // the guard: an exchange opened on the new exit survives the first packet.
+    #[tokio::test]
+    async fn a_move_announced_by_the_pre_swap_check_is_not_announced_twice() {
+        let g = guarded(vec![host_packet()]);
+        let allowing = g.session.pre_swap_check(None, |exit: &u8| [*exit; 16]);
+        assert!(allowing(2).await);
+        let mut flow = g.session.transport().open(47_001).await.expect("open");
+        *g.exit.lock() = Some(B);
+
+        assert_eq!(g.device.recv().await.expect("recv"), host_packet());
+        assert!(
+            flow.send(b"\x00\x01new exit").await.is_ok(),
+            "the new exit's exchange is left alone"
+        );
+    }
+
     #[tokio::test]
     async fn an_allowed_swap_ends_the_old_exits_exchanges_and_a_refused_one_does_not() {
         let session = ConsentSession::new();
@@ -212,7 +549,7 @@ mod tests {
             flow.send(b"\x00\x01old exit").await.is_err(),
             "after an allowed swap nothing of the old exit may be sent"
         );
-        assert_eq!(*session.expected.lock(), Some([2; 16]));
+        assert_eq!(session.state.lock().expected, Some([2; 16]));
     }
 
     #[tokio::test]
