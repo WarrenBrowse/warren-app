@@ -172,6 +172,16 @@ the Mac's own network, routes and VPN are not touched.
   relays already does; the exit can no longer choose the address the phone dials from its
   real IP. A resolution is kept 5 min per physical network and dropped after 3
   requests in a row that reached none of its addresses.
+- No interface is swapped while the user wants the VPN: a reconnect, a move, a
+  handover and a kill switch keep the session's own interface (its pump stops
+  with the session, so it drops everything) and the next session dials on it.
+  Every `establish()` over an interface of the app opens a few milliseconds in
+  which Android has moved the per-app rules and an app's packet leaves on the
+  physical network (an ICMP echo 3.5 ms after a swap, and other apps' resets
+  and a DNS query, in the 2026-12-02 captures). A swap still happens when the
+  interface itself changes: local network sharing, the resolver, IPv6 or the
+  per-app routing set since the last dial, and a kill switch while local
+  network sharing or per-app routing is on.
 - An outside read whose TCP connect came before the session's Connected
   finishes beside the tunnel, for at most the transport's 15 s.
 

@@ -1121,7 +1121,6 @@ class WarrenQuinnAdapter(
             null
         }
 
-
     /**
      * Handle the active tunnel going down. Must be called holding [lock].
      *
@@ -1625,10 +1624,11 @@ class WarrenQuinnAdapter(
     private fun scheduleExitFailover() = moveBehindBlackhole(failover = true) { failoverConfig(it) }
 
     /**
-     * Move the session to the config [pick] names (null: the same one), the blackhole-first
-     * sequence of [scheduleExitFailover]: the TUN of the session that ends is replaced by the
-     * blocking one before it closes, so nothing leaves outside a tunnel until the next one is up.
-     * [failover] counts the move as an exit switch once it lands.
+     * Move the session to the config [pick] names (null: the same one): the session stops, its
+     * interface stays as the hold (its pump stops with it, so it drops everything) and the next
+     * session dials on it, so nothing leaves outside a tunnel and no interface is swapped. A
+     * kill-switch blackhole up already is the hold instead. [failover] counts the move as an exit
+     * switch once it lands.
      */
     private fun moveBehindBlackhole(
         failover: Boolean,

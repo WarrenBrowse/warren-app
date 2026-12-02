@@ -1721,11 +1721,7 @@ class WarrenQuinnAdapterTest {
         awaitReal("the read must move the session to the sibling") {
             platform.configs.lastOrNull()?.contains("ef".repeat(32)) == true
         }
-        val calls = platform.calls.toList()
-        assertTrue(
-            calls.indexOf(ESTABLISH_BLACKHOLE) in 0 until calls.indexOf(CONNECT_TUNNEL),
-            "the blocking TUN must be up before the sibling is dialled, got: $calls",
-        )
+        assertNoInterfaceSwap(platform.calls.toList())
         awaitReal("the sibling must carry the session") {
             adapter.state.value is WarrenTunnelState.Connected
         }
@@ -1800,7 +1796,7 @@ class WarrenQuinnAdapterTest {
         platform.calls.clear()
 
         adapter.reconnectWith(config())
-        assertBehindBlackhole(platform.calls.toList())
+        assertNoInterfaceSwap(platform.calls.toList())
         awaitReal("the session back on its pin must clear the notice") {
             !adapter.pinFallbackActive.value
         }
@@ -1912,7 +1908,7 @@ class WarrenQuinnAdapterTest {
             }
             val heldMs = System.nanoTime() / NANOS_PER_MILLI - undrainedAtMs
             assertTrue(heldMs >= 300L, "not before the hold ran out, returned after $heldMs ms")
-            assertBehindBlackhole(platform.calls.toList())
+            assertNoInterfaceSwap(platform.calls.toList())
             awaitReal("back on its pin, the notice is gone") {
                 !adapter.pinFallbackActive.value &&
                     adapter.state.value is WarrenTunnelState.Connected
