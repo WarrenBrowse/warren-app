@@ -1178,6 +1178,31 @@ mod tests {
         assert_eq!(packet, tcp_v4(ROUTE0, REMOTE, 50000, 443, TCP_SYN, b""));
     }
 
+    /// An app routed to a second exit answers a peer that reached it through
+    /// a forwarded port of the main exit. A datagram is the app's, so it
+    /// leaves through the app's own route with that route's address: never
+    /// through main with the main session's address, and never outside the
+    /// tunnel; the peer then hears from another exit than the one it wrote
+    /// to. A TCP answer (the SYN-ACK of a connection the peer opened) is a
+    /// connection under way first seen on a route: it is dropped and reset,
+    /// so nothing of it leaves.
+    #[test]
+    fn a_routed_apps_answer_on_a_forwarded_port_never_leaves_through_main() {
+        let mut os = os();
+        os.socket(udp_flow(47001), 20);
+        os.socket(tcp_flow(8080), 20);
+        let mut router = router(os);
+        let mut datagram = udp_v4(MAIN, REMOTE, 47001, 443, b"pong");
+        let mut syn_ack = tcp_v4(MAIN, REMOTE, 8080, 443, TCP_SYN | TCP_ACK, b"");
+
+        let datagram_verdict = router.uplink(&mut datagram, now());
+        let syn_ack_verdict = router.uplink(&mut syn_ack, now());
+
+        assert_eq!(datagram_verdict, Verdict::Route(RouteId(1)));
+        assert_eq!(datagram, udp_v4(ROUTE1, REMOTE, 47001, 443, b"pong"));
+        assert_eq!(syn_ack_verdict, Verdict::Drop);
+    }
+
     #[test]
     fn each_app_takes_its_own_route() {
         let mut os = os();
