@@ -797,6 +797,66 @@ impl ParametersGenerator {
         self.0.lock().await.warren_roster_refresh = Some(refresh);
     }
 
+    /// Whether the roster held names an exit a connect would select now, the
+    /// pin policy applied: what a dial needs, without dialling.
+    pub async fn warren_selection_has_candidate(&self) -> bool {
+        let inner = self.0.lock().await;
+        if inner.warren_custom_exit.is_active() {
+            return true;
+        }
+        let (Some(selector), Some(signing_key)) = (
+            inner.warren_relay_selector.clone(),
+            inner
+                .warren_signing_key
+                .as_ref()
+                .map(|key| key.read().expect("signing-key RwLock poisoned").clone()),
+        ) else {
+            return false;
+        };
+        let query = relay_settings_to_warren_query(
+            &inner.relay_settings,
+            inner.tunnel_options.generic.enable_ipv6,
+        );
+        let multi_hop = inner.warren_multi_hop.clone();
+        if warren_tunnel_params::assemble_for_attempt(
+            &selector,
+            signing_key.clone(),
+            &query,
+            0,
+            multi_hop.clone(),
+            None,
+        )
+        .is_ok()
+        {
+            return true;
+        }
+        // The fallbacks a connect takes when selection finds nothing: a proven
+        // exit no drain contradicts, then a circuit outside the pin.
+        let now = warren_now_unix_secs();
+        let mut drained: Vec<[u8; 16]> = inner
+            .warren_drained_exits
+            .iter()
+            .map(|(id, _)| *id)
+            .collect();
+        drained.extend(selector.unavailable_exit_ids(now));
+        let proven = inner
+            .warren_last_good_exit
+            .lock()
+            .ok()
+            .is_some_and(|slot| slot.as_ref().is_some_and(|lg| lg.is_usable(now, &drained)));
+        proven
+            || (multi_hop.is_some()
+                && warren_tunnel_params::assemble_outside_pinned_location(
+                    &selector,
+                    signing_key,
+                    &query,
+                    0,
+                    multi_hop,
+                    None,
+                )
+                .is_ok())
+    }
+
     /// Re-read the signed roster now and resolve once it is live in the
     /// selector. `false` when no updater is wired or the fetch did not
     /// complete; the caller then decides on the roster it already had.

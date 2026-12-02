@@ -1901,9 +1901,13 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
                 .warren_circuit_in_use()
                 .await
                 .is_some();
-            // A tunnel is wanted (connected, or connecting) and carries
-            // nothing: the pin policy dials, whatever a hold would wait for.
-            let dead_while_wanted = secured_rx.as_ref().is_none_or(|rx| *rx.borrow()) && !carrying;
+            // Whether the user wants a tunnel (connected, or connecting).
+            // Without one, the way back to the pin is suspended: nothing of it
+            // runs, logs or asks for a reconnect until a connect decides.
+            let secured_now = secured_rx.as_ref().is_none_or(|rx| *rx.borrow());
+            // A tunnel is wanted and carries nothing: the pin policy dials,
+            // whatever a hold would wait for.
+            let dead_while_wanted = secured_now && !carrying;
             let custom_exit = cfg.parameters_generator.warren_custom_exit_active().await;
             // Set by the selection: this pass leaves the pin, returns to it,
             // or holds the return back.
@@ -2073,6 +2077,16 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
                             now_unix(),
                         );
                         let c = match c {
+                            // Off the pin with no tunnel wanted: the circuit
+                            // stays where the disconnect left it, and the
+                            // connect decides on a read of its own.
+                            Some((_, PinFallback::WithinPin))
+                                if !secured_now && pin_return.is_off_pin() =>
+                            {
+                                return_held = true;
+                                skip_apply = true;
+                                None
+                            }
                             Some((circuit, PinFallback::WithinPin)) => {
                                 let fallback_kept = last_circuit.as_ref().is_some_and(|current| {
                                     fallback_worth_holding(
@@ -2142,10 +2156,12 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
                             && pin_return.is_off_pin()
                             && last_circuit.is_some()
                         {
-                            log::info!(
-                                "Warren multi-hop: the pinned location is still withdrawn by the \
-                                 signed roster; staying on the circuit outside it"
-                            );
+                            if secured_now {
+                                log::info!(
+                                    "Warren multi-hop: the pinned location is still withdrawn by \
+                                     the signed roster; staying on the circuit outside it"
+                                );
+                            }
                             skip_apply = true;
                         } else if c.is_none() && !return_held {
                             log::warn!(
@@ -2230,7 +2246,8 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
                         CircuitChange::Other if pass_returns_to_pin => CircuitChange::ReturnToPin,
                         change => change,
                     };
-                    if matches!(change, CircuitChange::Drained | CircuitChange::RefusedEntry)
+                    if secured_now
+                        && matches!(change, CircuitChange::Drained | CircuitChange::RefusedEntry)
                         && let Some(notify) = cfg.on_maintenance_migration.as_ref()
                     {
                         notify();
@@ -2241,7 +2258,7 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
                             | CircuitChange::RefusedEntry
                             | CircuitChange::ReturnToPin,
                             Some(new_cfg),
-                        ) if !custom_exit => {
+                        ) if !custom_exit && secured_now => {
                             // Arm the candidate ladder BEFORE
                             // dispatching the migration, so a pre-swap
                             // rejection of this primary candidate can
@@ -2308,6 +2325,15 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
                         // would only re-create the mappings on the new exit
                         // at the next lifetime/2 renewal. Re-map now.
                         cfg.parameters_generator.remap_warren_nat_pmp_now().await;
+                    } else if !secured_now {
+                        // No tunnel is wanted: nothing to move, and a
+                        // reconnect asked for here could start one (from an
+                        // error state the daemon connects whatever the target
+                        // state). The next connect dials the circuit stored.
+                        log::debug!(
+                            "Warren multi-hop circuit changed while no tunnel is wanted; the next \
+                             connect uses it"
+                        );
                     } else if custom_exit {
                         // The custom exit carries the tunnel: the circuit is
                         // kept for when it is switched off, and the tunnel on
@@ -2422,7 +2448,7 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
             .fuse();
             // A hold keeps the fallback only while it carries traffic, and a
             // dead fallback wakes no pass by itself.
-            let hold_watched = return_held && carrying;
+            let hold_watched = return_held && carrying && secured_now;
             let held_on = cfg.parameters_generator.clone();
             let hold_lost = async move {
                 if hold_watched {
@@ -2492,6 +2518,15 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
                     let now_secured = wanted == Some(true);
                     if wanted.is_none() {
                         secured_watch_active = false;
+                    }
+                    // A disconnect ends a hold in progress: the connect after
+                    // it decides as a fresh one does.
+                    if wanted == Some(false) && pin_return.is_off_pin() {
+                        let settings = cfg.settings_rx.borrow().clone();
+                        pin_return.left_pin(
+                            crate::warren_pin_return::PinKey::of(&settings),
+                            tokio::time::Instant::now(),
+                        );
                     }
                     roster_poll_due = now_secured && pin_return.is_off_pin();
                     roster_poll_at = None;
@@ -4053,6 +4088,59 @@ mod tests {
         assert!(first && second, "the pass's retarget stands for the wave");
     }
 
+    #[tokio::test]
+    async fn the_roster_held_names_an_exit_to_dial_only_when_a_connect_would_select_one() {
+        // A roster whose exits listen somewhere, as a connect selects them.
+        fn dialable(withdrawn: &[u8]) -> crate::warren_relay_selector::DaemonWarrenRelaySelector {
+            let relays = [(1u8, "is"), (2u8, "ee")]
+                .into_iter()
+                .map(|(tag, country)| {
+                    warren_discovery_core::WarrenRelay::from_public(
+                        warren_discovery_core::warren_types::WarrenPubkey::from_bytes([tag; 32]),
+                        warren_discovery_core::warren_types::ExitId::from_bytes([tag; 16]),
+                        warren_discovery_core::Location::new(country, "_"),
+                        100,
+                        !withdrawn.contains(&tag),
+                        vec![warren_discovery_core::Ingress::new(
+                            warren_discovery_core::Addr::new(
+                                std::net::IpAddr::from([198, 51, 100, tag]),
+                                None,
+                            ),
+                            vec![warren_discovery_core::Listener::new(443, "quic", "h3")],
+                        )],
+                        true,
+                        false,
+                    )
+                })
+                .collect();
+            crate::warren_relay_selector::DaemonWarrenRelaySelector::new(
+                warren_discovery_core::WarrenRelayList::new(relays),
+            )
+        }
+        let op = op_key();
+        let d = dir(vec![node(&op, 1, "is", 1, 100), node(&op, 2, "ee", 2, 100)]);
+        let pinned_ee = select_one_hop_circuit(&d, "ee", true, true, &[]).expect("ee");
+        let settings = mullvad_types::settings::Settings::default();
+        let generator = crate::tunnel::ParametersGenerator::new_with_optional_warren(
+            settings.relay_settings.clone(),
+            settings.tunnel_options.clone(),
+            None,
+            Some(std::sync::Arc::new(std::sync::RwLock::new(
+                ed25519_dalek::SigningKey::from_bytes(&[7; 32]),
+            ))),
+            None,
+            Some(pinned_ee),
+            crate::warren_status::WarrenStatusCache::new(),
+            None,
+            crate::warren_token_provider::RouteKemTrust::default(),
+        );
+        generator.set_warren_relay_selector(dialable(&[])).await;
+        assert!(generator.warren_selection_has_candidate().await);
+
+        generator.set_warren_relay_selector(dialable(&[1, 2])).await;
+        assert!(!generator.warren_selection_has_candidate().await);
+    }
+
     /// The real updater loop pinned to EE (tag 2, one exit) beside IS (tag 1),
     /// with a roster re-read that swaps in what `served` withdraws.
     struct PinnedLoop {
@@ -4576,6 +4664,47 @@ mod tests {
             "the read at connect sees the pin withdrawn"
         );
         assert_eq!(pinned.reported(), vec![true]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_disconnect_during_the_hold_ends_it_and_moves_nothing_until_a_connect() {
+        // Bench 2026-12-02 (scenario dischold): the user disconnected 11 s
+        // into the hold. While Disconnected the daemon still said the
+        // fallback stopped carrying traffic, re-read the roster, logged the
+        // circuit changed and "reconnecting", went back on the pin and
+        // dropped the fallback flag, all with no connect asked for.
+        let (pinned, _handle, mut targets, sessions) = connected_on_the_pin().await;
+        leave_the_pin(&pinned, &mut targets, &sessions).await;
+        let reads = pinned.rereads();
+        pinned.undrain();
+        while pinned.rereads() == reads {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        tokio::time::sleep(Duration::from_secs(11)).await;
+        let reads = pinned.rereads();
+        let reconnects = pinned.reconnects();
+
+        pinned.secured_tx.send_replace(false);
+        tokio::time::sleep(Duration::from_millis(80)).await;
+        sessions.torn_down();
+        tokio::time::sleep(Duration::from_secs(2 * 60)).await;
+
+        assert_eq!(
+            dialled_circuit(&mut targets, Duration::from_millis(10)).await,
+            None,
+            "nothing is dialled for a user who disconnected"
+        );
+        assert_eq!(pinned.reconnects(), reconnects, "no reconnect is asked for");
+        assert_eq!(pinned.rereads(), reads, "no roster read while disconnected");
+        assert_eq!(pinned.circuit().await, FALLBACK);
+        assert_eq!(pinned.reported(), vec![true]);
+
+        // A connect decides on one read, as a fresh one does: the pin serves.
+        pinned.secured_tx.send_replace(true);
+        assert!(
+            circuit_exit_within(&pinned.generator, PIN.1, Duration::from_secs(5)).await,
+            "the connect goes to the pin the roster serves"
+        );
     }
 
     #[tokio::test(start_paused = true)]

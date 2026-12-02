@@ -385,9 +385,16 @@ type OnUpdate = Box<dyn Fn(WarrenRelayList, u64) -> BoxFuture<'static, ()> + Sen
 #[derive(Clone)]
 pub struct WarrenRelayListUpdaterHandle {
     tx: mpsc::Sender<Option<RefreshAck>>,
+    answers: tokio::sync::watch::Receiver<u64>,
 }
 
 impl WarrenRelayListUpdaterHandle {
+    /// Counts the reads the server answered, a list unchanged since the last
+    /// one included.
+    pub fn answers(&self) -> tokio::sync::watch::Receiver<u64> {
+        self.answers.clone()
+    }
+
     /// Request an immediate refresh. Best-effort: a full channel (refresh
     /// already pending) or a shut-down updater is logged, not fatal.
     pub async fn update(&mut self) {
@@ -472,6 +479,8 @@ pub struct WarrenRelayListUpdater {
     /// Without it, dropping the handle would close the channel and end
     /// the task.
     _keepalive: mpsc::Sender<Option<RefreshAck>>,
+    /// Counts the reads the server answered.
+    answers: tokio::sync::watch::Sender<u64>,
 }
 
 impl WarrenRelayListUpdater {
@@ -494,6 +503,7 @@ impl WarrenRelayListUpdater {
         on_update: impl Fn(WarrenRelayList, u64) -> BoxFuture<'static, ()> + Send + 'static,
     ) -> WarrenRelayListUpdaterHandle {
         let (tx, rx) = mpsc::channel(1);
+        let (answers, answers_rx) = tokio::sync::watch::channel(0);
         let http = build_http_client(&api_url);
         let highest_roster_generation = initial_roster.as_ref().map_or(0, |r| r.generation);
         let fetch: Fetch = {
@@ -521,9 +531,13 @@ impl WarrenRelayListUpdater {
             backoff: Box::new(|| Box::new(DOWNLOAD_RETRY_STRATEGY)),
             on_update: Box::new(on_update),
             _keepalive: tx.clone(),
+            answers,
         };
         tokio::spawn(updater.run(rx, crate::warren_api_transport::route_changes().subscribe()));
-        WarrenRelayListUpdaterHandle { tx }
+        WarrenRelayListUpdaterHandle {
+            tx,
+            answers: answers_rx,
+        }
     }
 
     /// `routes` counts the times the tunnel's routes moved.
@@ -612,6 +626,9 @@ impl WarrenRelayListUpdater {
                         delays = (self.backoff)();
                     }
                     self.consume(outcome).await;
+                    if answered {
+                        self.answers.send_modify(|count| *count = count.wrapping_add(1));
+                    }
                     for waiter in waiters.drain(..) {
                         let _ = waiter.send(answered);
                     }
@@ -851,7 +868,10 @@ mod tests {
         // updater that has not taken the previous request yet: the requests
         // beyond the queue's room are absorbed by the one already pending.
         let (tx, mut rx) = mpsc::channel(1);
-        let mut handle = WarrenRelayListUpdaterHandle { tx };
+        let mut handle = WarrenRelayListUpdaterHandle {
+            tx,
+            answers: tokio::sync::watch::channel(0).1,
+        };
 
         for _ in 0..4 {
             handle.request_refresh();
@@ -1232,6 +1252,7 @@ mod tests {
         routes: tokio::sync::watch::Receiver<u64>,
     ) -> WarrenRelayListUpdaterHandle {
         let (tx, rx) = mpsc::channel(1);
+        let (answers, answers_rx) = tokio::sync::watch::channel(0);
         let api_url = "http://127.0.0.1:9".to_owned();
         let updater = WarrenRelayListUpdater {
             http: build_http_client(&api_url),
@@ -1250,9 +1271,38 @@ mod tests {
             backoff: Box::new(|| Box::new(std::iter::repeat(Duration::from_secs(3600)))),
             on_update: Box::new(|_, _| Box::pin(async {})),
             _keepalive: tx.clone(),
+            answers,
         };
         tokio::spawn(updater.run(rx, routes));
-        WarrenRelayListUpdaterHandle { tx }
+        WarrenRelayListUpdaterHandle {
+            tx,
+            answers: answers_rx,
+        }
+    }
+
+    #[tokio::test]
+    async fn a_read_answered_after_a_failed_one_is_announced_even_unchanged() {
+        // A daemon parked for want of a matching exit asked for a read that
+        // failed; the next one answers with the list it already holds. That
+        // answer still has to reach it, so it selects again on a roster it now
+        // knows is current, rather than at its 60 s timer.
+        let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = Arc::clone(&calls);
+        let fetch: Fetch = Arc::new(move |_etag| {
+            if counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
+                futures::future::ready(Err(Error::Status(503))).boxed()
+            } else {
+                futures::future::ready(Ok(FetchOutcome::NotModified)).boxed()
+            }
+        });
+        let mut handle = updater_with(fetch);
+        let answers = handle.answers();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert_eq!(*answers.borrow(), 0, "the failed read announces nothing");
+
+        assert!(handle.refresh_and_wait(Duration::from_secs(5)).await);
+
+        assert_eq!(*answers.borrow(), 1);
     }
 
     #[tokio::test(start_paused = true)]

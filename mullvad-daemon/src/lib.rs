@@ -959,6 +959,9 @@ pub(crate) enum InternalDaemonEvent {
     WarrenDeviceRevoked { verified: bool },
     /// A token refresh round left this epoch's session tokens at hand.
     WarrenSessionTokensAtHand,
+    /// The server answered a read of the signed exit list, an unchanged one
+    /// included.
+    WarrenRosterAnswered,
 }
 
 /// How long the daemon waits for the shutdown that `prepare-restart` promised
@@ -1194,6 +1197,9 @@ pub struct Daemon {
     /// state whose selection found no exit retries against a fresh roster
     /// rather than the hourly cached one.
     warren_roster_updater: warren_relay_list_updater::WarrenRelayListUpdaterHandle,
+    /// When an answered roster read last dialled a tunnel parked for want of
+    /// a matching exit.
+    warren_roster_answer_redial_at: Option<tokio::time::Instant>,
     shutdown_tasks: Vec<Pin<Box<dyn Future<Output = ()> + Send + Sync>>>,
     tunnel_state_machine_handle: TunnelStateMachineHandle,
     #[cfg(target_os = "windows")]
@@ -1480,6 +1486,7 @@ impl Daemon {
             LogoutTeardownDeadline(generation) => self.on_logout_teardown_deadline(generation),
             WarrenDeviceRevoked { verified } => self.on_warren_device_revoked(verified).await,
             WarrenSessionTokensAtHand => self.on_warren_session_tokens_at_hand(),
+            WarrenRosterAnswered => self.on_warren_roster_answered().await,
         }
         should_stop
     }
@@ -3320,6 +3327,39 @@ impl Daemon {
 
     /// A secured tunnel parked on `[NO_SESSION_TOKEN]` dials again once a
     /// refresh round brings tokens: nothing else would lift the block.
+    /// A tunnel parked because selection found no exit is dialled as soon as
+    /// a read of the signed roster is answered and the roster held names an
+    /// exit the pin policy allows, rather than at its 60 s timer, which stays
+    /// as the safety net. A read that answered with the list already held
+    /// counts too: the read the parked state asked for may have failed.
+    async fn on_warren_roster_answered(&mut self) {
+        let secured = *self.target_state == TargetState::Secured;
+        let cause = match &self.tunnel_state {
+            TunnelState::Error(state) => Some(state.cause().clone()),
+            _ => None,
+        };
+        if !secured || !cause.as_ref().is_some_and(refreshes_roster_before_retry) {
+            return;
+        }
+        let has_candidate = self
+            .parameters_generator
+            .warren_selection_has_candidate()
+            .await;
+        if roster_answer_redials(
+            secured,
+            cause.as_ref(),
+            has_candidate,
+            self.warren_roster_answer_redial_at,
+        ) {
+            log::info!(
+                "The signed exit list names an exit again; reconnecting without waiting for \
+                 the retry timer"
+            );
+            self.warren_roster_answer_redial_at = Some(tokio::time::Instant::now());
+            self.connect_tunnel();
+        }
+    }
+
     fn on_warren_session_tokens_at_hand(&mut self) {
         if *self.target_state == TargetState::Secured
             && let TunnelState::Error(state) = &self.tunnel_state
@@ -4752,6 +4792,27 @@ const fn reschedules_reconnect(cause: &ErrorStateCause) -> bool {
     }
 }
 
+/// Floor between two dials an answered roster read starts in the error state
+/// of a selection that found no exit: the dial that fails parks the tunnel in
+/// the same state, whose entry asks for a read, whose answer would dial again.
+const ROSTER_ANSWER_REDIAL_INTERVAL: Duration = Duration::from_secs(10);
+
+/// Whether an answered roster read dials now: the user wants a tunnel, it is
+/// parked because the selection found no exit, the roster held names one the
+/// pin policy allows, and no such dial ran within
+/// [`ROSTER_ANSWER_REDIAL_INTERVAL`].
+fn roster_answer_redials(
+    secured: bool,
+    cause: Option<&ErrorStateCause>,
+    has_candidate: bool,
+    last_redial: Option<tokio::time::Instant>,
+) -> bool {
+    secured
+        && cause.is_some_and(refreshes_roster_before_retry)
+        && has_candidate
+        && last_redial.is_none_or(|at| at.elapsed() >= ROSTER_ANSWER_REDIAL_INTERVAL)
+}
+
 /// Whether a blocking error state should refresh the exit roster before its
 /// timed retry.
 ///
@@ -5444,7 +5505,10 @@ mod production_directory_guard_tests {
 
 #[cfg(test)]
 mod blocking_error_retry_tests {
-    use super::{refreshes_roster_before_retry, reschedules_reconnect};
+    use super::{
+        ROSTER_ANSWER_REDIAL_INTERVAL, refreshes_roster_before_retry, reschedules_reconnect,
+        roster_answer_redials,
+    };
     use talpid_types::tunnel::{ErrorStateCause, ParameterGenerationError};
 
     #[test]
@@ -5498,6 +5562,39 @@ mod blocking_error_retry_tests {
         // timer it stayed blocked until the user clicked.
         assert!(reschedules_reconnect(
             &ErrorStateCause::TunnelParameterError(ParameterGenerationError::NoMatchingRelay)
+        ));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_answered_read_dials_a_tunnel_parked_for_want_of_an_exit() {
+        let parked =
+            ErrorStateCause::TunnelParameterError(ParameterGenerationError::NoMatchingRelay);
+        assert!(roster_answer_redials(true, Some(&parked), true, None));
+        // Only a tunnel the user wants, parked for that reason, and only on a
+        // roster that names an exit.
+        assert!(!roster_answer_redials(false, Some(&parked), true, None));
+        assert!(!roster_answer_redials(
+            true,
+            Some(&ErrorStateCause::StartTunnelError),
+            true,
+            None
+        ));
+        assert!(!roster_answer_redials(true, None, true, None));
+        assert!(!roster_answer_redials(true, Some(&parked), false, None));
+        // Not again until the floor has passed.
+        let dialled = tokio::time::Instant::now();
+        assert!(!roster_answer_redials(
+            true,
+            Some(&parked),
+            true,
+            Some(dialled)
+        ));
+        tokio::time::sleep(ROSTER_ANSWER_REDIAL_INTERVAL).await;
+        assert!(roster_answer_redials(
+            true,
+            Some(&parked),
+            true,
+            Some(dialled)
         ));
     }
 
