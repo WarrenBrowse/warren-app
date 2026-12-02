@@ -931,6 +931,20 @@ impl Daemon {
             });
             warren_updater
         };
+        {
+            let mut answers = warren_roster_updater.answers();
+            let answered_tx = internal_event_tx.clone();
+            tokio::spawn(async move {
+                while answers.changed().await.is_ok() {
+                    if answered_tx
+                        .send(InternalDaemonEvent::WarrenRosterAnswered)
+                        .is_err()
+                    {
+                        break;
+                    }
+                }
+            });
+        }
 
         // Broadcast notices: a background updater fetches the
         // server-signed notice envelope, verifies it against the same
@@ -1223,6 +1237,7 @@ impl Daemon {
             parameters_generator,
             warren_relay_list_view,
             warren_roster_updater,
+            warren_roster_answer_redial_at: None,
             shutdown_tasks: vec![],
             tunnel_state_machine_handle,
             #[cfg(target_os = "windows")]
