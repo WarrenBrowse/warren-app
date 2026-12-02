@@ -16,12 +16,10 @@ use warren_discovery_core::{
     ListJudge, ListRead, ListVersion, NodeMarks, SignedError, verify_signed_relay_list,
 };
 
-/// The App Group file holding the raw signed body of the list held.
-pub const LIST_FILE: &str = "warren-exit-list.json";
-
-/// The App Group file holding when the list held was read from the API, unix
-/// seconds on the wall clock.
-pub const READ_AT_FILE: &str = "warren-exit-list.read-at";
+/// The App Group file holding the list held: when it was read from the API,
+/// unix seconds on the wall clock, on the first line, then its raw signed
+/// body.
+pub const LIST_FILE: &str = "warren-exit-list";
 
 /// Failure to take a fetched exit list.
 #[derive(Debug, thiserror::Error)]
@@ -93,9 +91,16 @@ impl HeldExitList {
     /// read time is unknown or later than now.
     #[must_use]
     pub fn age_secs(&self, now_unix: u64) -> u64 {
-        self.read_at_unix.map_or(u64::MAX, |at| {
-            ListRead::from_saved_wall(at).age_secs_at(ListRead::from_saved_wall(now_unix))
-        })
+        list_age_secs(self.read_at_unix, now_unix)
+    }
+
+    /// How many of the exits `directory_keys` names this list carries.
+    #[must_use]
+    pub fn carries(&self, directory_keys: impl IntoIterator<Item = [u8; 32]>) -> usize {
+        directory_keys
+            .into_iter()
+            .filter(|key| self.listed.iter().any(|(listed, _)| listed == key))
+            .count()
     }
 
     /// The contract's judge of this list over the exits `directory_keys`
@@ -115,22 +120,33 @@ impl HeldExitList {
     }
 }
 
+/// Seconds from a list's read at `read_at_unix` to `now_unix`; `u64::MAX`
+/// when the read time is unknown or later than now. The one age rule, for
+/// the judge and for the schedule of the reads alike.
+#[must_use]
+pub fn list_age_secs(read_at_unix: Option<u64>, now_unix: u64) -> u64 {
+    read_at_unix.map_or(u64::MAX, |at| {
+        ListRead::from_saved_wall(at).age_secs_at(ListRead::from_saved_wall(now_unix))
+    })
+}
+
 /// The list held in the App Group directory `dir`, verified again against
-/// `server_pin` since the app process can write there too. Its read time is
-/// unknown when the side file is missing or unreadable.
+/// `server_pin` since the app process can write there too. The file carries
+/// the read time on its first line and the signed body after it, so the two
+/// are replaced together; a first line that is not a time reads as unknown.
 #[must_use]
 pub fn load(dir: &Path, server_pin: &str) -> Option<HeldExitList> {
-    let raw = std::fs::read_to_string(dir.join(LIST_FILE)).ok()?;
-    let mut held = HeldExitList::verify(&raw, server_pin).ok()?;
-    held.read_at_unix = std::fs::read_to_string(dir.join(READ_AT_FILE))
-        .ok()
-        .and_then(|at| at.trim().parse().ok());
+    let stored = std::fs::read_to_string(dir.join(LIST_FILE)).ok()?;
+    let (read_at, raw) = stored.split_once('\n')?;
+    let mut held = HeldExitList::verify(raw, server_pin).ok()?;
+    held.read_at_unix = read_at.trim().parse().ok();
     Some(held)
 }
 
 /// Takes the signed body `raw` read from the API at `now_unix`: held, with
-/// that read time, when it is newer than the list held. Returns whether the
-/// list held or its read time changed.
+/// that read time, when it is newer than the list held, or when it is the
+/// list held and that one's read time is unknown. Returns whether the list
+/// held or its read time changed.
 ///
 /// # Errors
 /// [`ExitListError::Verify`] when `raw` does not verify; the list held stays.
@@ -142,23 +158,15 @@ pub fn offer(
 ) -> Result<bool, ExitListError> {
     let fresh = HeldExitList::verify(raw, server_pin)?;
     let held = load(dir, server_pin);
-    if !fresh
+    let newer = fresh
         .version
-        .is_newer_than(held.as_ref().map(|held| held.version))
-    {
-        // The same list held with no read time (its side file was lost) is
-        // known to be as young as this read.
-        let same_with_no_read_time =
-            held.is_some_and(|held| held.version == fresh.version && held.read_at_unix.is_none());
-        if same_with_no_read_time {
-            write_atomically(&dir.join(READ_AT_FILE), &now_unix.to_string());
-        }
-        return Ok(same_with_no_read_time);
+        .is_newer_than(held.as_ref().map(|held| held.version));
+    let same_with_no_read_time =
+        held.is_some_and(|held| held.version == fresh.version && held.read_at_unix.is_none());
+    if !newer && !same_with_no_read_time {
+        return Ok(false);
     }
-    // The list first: a stop between the two writes leaves the newer list
-    // with the older read time, which only makes it look older than it is.
-    write_atomically(&dir.join(LIST_FILE), raw);
-    write_atomically(&dir.join(READ_AT_FILE), &now_unix.to_string());
+    write_atomically(&dir.join(LIST_FILE), &format!("{now_unix}\n{raw}"));
     Ok(true)
 }
 
@@ -171,7 +179,6 @@ fn write_atomically(path: &Path, contents: &str) {
         let _ = std::fs::remove_file(&staged);
     }
 }
-
 /// What the tunnel is doing, for the schedule of the list's reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TunnelPhase {
@@ -195,8 +202,10 @@ pub enum TunnelPhase {
 /// 30 s to about 5 min, then every 2 min, each read moved by up to a fifth of
 /// its gap; a read is skipped when another read was answered within its gap,
 /// and a tunnel up for 15 s ends the outage. A connect on a list older than
-/// 30 s reads it beside the dial, and a tunnel up on a list an hour old reads
-/// it. Reads never hold a dial back: the caller reads beside the session.
+/// 30 s reads it beside the dial, a tunnel up on a list an hour old reads it,
+/// and a session off its pin reads it when the way back asks
+/// ([`Self::pin_return_read`]). Reads never hold a dial back: the caller
+/// reads beside the session.
 #[derive(Debug, Default)]
 pub struct ListReads {
     phase: Option<TunnelPhase>,
@@ -211,6 +220,8 @@ pub struct ListReads {
     refusal_read: Option<RefusalRead>,
     /// A connect asked for a read not handed out yet.
     connect_wanted: bool,
+    /// The way back to a pin asked for a read not handed out yet.
+    pin_return_wanted: bool,
     /// The read handed out and not answered yet, and why.
     in_flight: Option<(Instant, Reason)>,
     /// When a read the outage did not make was last answered.
@@ -241,6 +252,7 @@ struct RefusalRead {
 enum Reason {
     Refusal,
     Connect,
+    PinReturn,
     Outage,
     Aged,
 }
@@ -320,6 +332,7 @@ impl ListReads {
                 self.up_since = None;
                 self.refusal_wanted = false;
                 self.connect_wanted = false;
+                self.pin_return_wanted = false;
             }
             TunnelPhase::Up => {
                 let up_since = *self.up_since.get_or_insert(now);
@@ -337,6 +350,14 @@ impl ListReads {
                     });
                 }
             }
+        }
+    }
+
+    /// The way back to a pin the session left asks for a read (its pacing
+    /// lives in `warren_pin_return`).
+    pub fn pin_return_read(&mut self) {
+        if self.phase != Some(TunnelPhase::Unwanted) {
+            self.pin_return_wanted = true;
         }
     }
 
@@ -385,6 +406,9 @@ impl ListReads {
         if reason == Reason::Connect {
             self.connect_wanted = false;
         }
+        if reason == Reason::PinReturn {
+            self.pin_return_wanted = false;
+        }
         self.in_flight = Some((now, reason));
         self.last_attempt = Some(now);
         true
@@ -405,6 +429,9 @@ impl ListReads {
         }
         if self.connect_wanted {
             return Some(Reason::Connect);
+        }
+        if self.pin_return_wanted {
+            return Some(Reason::PinReturn);
         }
         if phase == TunnelPhase::Down && self.outage_read_due(now, jitter) {
             return Some(Reason::Outage);
@@ -721,6 +748,17 @@ mod reads_tests {
     }
 
     #[test]
+    fn a_read_the_way_back_to_the_pin_asks_for_is_made_while_connected() {
+        let start = Instant::now();
+        let mut reads = ListReads::new();
+        reads.observe(TunnelPhase::Up, start);
+
+        reads.pin_return_read();
+
+        assert!(reads.take_due(start, 0, &mut || MID));
+    }
+
+    #[test]
     fn a_tunnel_nobody_wants_reads_nothing() {
         let start = Instant::now();
         let mut reads = ListReads::new();
@@ -865,13 +903,16 @@ mod tests {
         assert_eq!(held.age_secs(NOW + 60), 60, "the list read first is held");
     }
 
+    /// The list held as an older build or a damaged write leaves it: the
+    /// body with no read time.
+    fn hold_with_no_read_time(dir: &Path, raw: &str) {
+        std::fs::write(dir.join(LIST_FILE), format!("\n{raw}")).expect("write");
+    }
+
     #[test]
     fn a_held_list_with_no_read_time_takes_the_same_list_read_now() {
-        // The read time was lost (a stop between the two writes): the same
-        // list read again is known to be that young.
         let dir = tempfile::tempdir().expect("tempdir");
-        offer(dir.path(), &body(5), &pin(), NOW).expect("verifies");
-        std::fs::remove_file(dir.path().join(READ_AT_FILE)).expect("remove the read time");
+        hold_with_no_read_time(dir.path(), &body(5));
 
         assert!(offer(dir.path(), &body(5), &pin(), NOW + 700).expect("verifies"));
 
@@ -880,14 +921,29 @@ mod tests {
     }
 
     #[test]
-    fn a_held_list_with_no_read_time_beside_it_is_of_unknown_age() {
+    fn a_held_list_with_no_read_time_is_of_unknown_age() {
         let dir = tempfile::tempdir().expect("tempdir");
-        offer(dir.path(), &body(5), &pin(), NOW).expect("verifies");
-        std::fs::remove_file(dir.path().join(READ_AT_FILE)).expect("remove the read time");
+        hold_with_no_read_time(dir.path(), &body(5));
 
         let held = load(dir.path(), &pin()).expect("held");
 
         assert_eq!(held.age_secs(NOW), u64::MAX);
         assert!(!withdraws_the_stale_exit(&held, NOW));
+    }
+
+    #[test]
+    fn a_list_counts_the_directory_exits_it_carries() {
+        let held = HeldExitList::verify(&body(5), &pin()).expect("verifies");
+
+        assert_eq!(held.carries([[1; 32], [2; 32], [9; 32]]), 2);
+    }
+
+    #[test]
+    fn a_list_read_later_than_now_is_of_unknown_age() {
+        // A clock stepped back since the read: the list must not look young
+        // to the judge nor to the schedule of the reads.
+        assert_eq!(list_age_secs(Some(NOW + 10), NOW), u64::MAX);
+        assert_eq!(list_age_secs(None, NOW), u64::MAX);
+        assert_eq!(list_age_secs(Some(NOW - 10), NOW), 10);
     }
 }

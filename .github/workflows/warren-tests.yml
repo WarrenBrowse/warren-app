@@ -345,6 +345,13 @@ jobs:
         timeout-minutes: 20
         run: cargo test --locked -p warren-ios --features tunnel --lib
 
+      # The tunnel's glue to Swift (the session start, the exit list's FFI)
+      # compiles only for iOS with the feature on, which the device check
+      # above leaves off: only an Xcode build compiled it.
+      - name: cargo clippy warren-ios with the tunnel feature (device target)
+        timeout-minutes: 30
+        run: cargo clippy --locked -p warren-ios --features tunnel --target aarch64-apple-ios -- -D warnings
+
   # Bans, licenses and sources depend on the commit alone and block every
   # push. Advisories block only a push that moved the dependency set: one
   # published upstream against an unchanged lock reddened three unrelated pushes

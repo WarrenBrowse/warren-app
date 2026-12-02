@@ -13,8 +13,9 @@
 
 /**
  * [`warren_tunnel_offer_exit_list`] and [`warren_tunnel_exit_list_read_failed`]:
- * the list withdraws a node of the circuit in use, or serves the pin of a
- * parked session again; Swift restarts the session so it is selected again.
+ * the list withdraws a node of the circuit in use, or the pin a session left
+ * has served for its whole hold, or some exit serves a session that had
+ * none; Swift restarts the session so it is selected again.
  */
 #define EXIT_LIST_SELECT_AGAIN 1
 
@@ -117,21 +118,20 @@ typedef enum WarrenTunnelEventTagC {
    */
   EventDeviceRevocationUnconfirmed = 17,
   /**
-   * The signed exit list withdraws every exit of the pinned location (a
-   * drain, a dead exit, an eviction): the session dials nothing, leaves no
-   * pin, and is selected again once a list read serves the pin. Not
-   * terminal.
+   * The signed exit list withdraws every usable exit, in the pinned
+   * location and outside it: the session dials nothing and is selected
+   * again once a list read serves an exit. Not terminal.
    */
-  EventPinUnserved = 18,
+  EventEveryExitWithdrawn = 18,
 } WarrenTunnelEventTagC;
 
 /**
  * Tunnel state enum surfaced via `warren_tunnel_status`. Variants
  * other than `Disconnected` are constructed by the warren-tunnel
  * dispatcher, which only compiles on the iOS target with the `tunnel`
- * feature. Off that exact path - including every host (clippy / test)
- * build, with or without `tunnel` - the enum has no constructor, hence
- * the `cfg_attr(expect)` suppression scoped to `not(ios && tunnel)`.
+ * feature, and by the host tests. Off those paths the enum has no
+ * constructor, hence the `cfg_attr(expect)` suppression scoped to
+ * `not(ios && tunnel || test)`.
  */
 typedef enum WarrenTunnelStateC {
   Disconnected = 0,
@@ -637,10 +637,11 @@ int warren_tunnel_reconnect(struct WarrenTunnelHandle *handle);
 
 /**
  * Whether Swift should read the signed exit list (`GET /v2/exits`) now, on
- * the schedule a refusal, a connect, an outage or an aged list asks for.
- * Polled on the extension's stats tick; a `true` is answered with
- * [`warren_tunnel_offer_exit_list`] or [`warren_tunnel_exit_list_read_failed`].
- * `false` without a tunnel.
+ * the schedule a refusal, a connect, an outage, an aged list or the way back
+ * to a pin the session left asks for. Polled on the extension's stats tick;
+ * a `true` is answered with [`warren_tunnel_offer_exit_list`] or
+ * [`warren_tunnel_exit_list_read_failed`]. `false` without a tunnel, which
+ * tells the schedule that no tunnel is wanted.
  *
  * # Safety
  * `handle` may be null. When non-null it must be a valid pointer from
@@ -651,14 +652,15 @@ bool warren_tunnel_exit_list_read_due(struct WarrenTunnelHandle *handle);
 /**
  * Hands the tunnel the signed exit list body Swift read for
  * [`warren_tunnel_exit_list_read_due`]. The list is verified against the
- * baked server pin and held in the App Group when newer than the one held.
- * Returns [`EXIT_LIST_SELECT_AGAIN`] when the session must be restarted to
- * be selected again, [`EXIT_LIST_KEEP`] otherwise (a body that does not
- * verify included: it counts as a failed read), `-1` on invalid input.
+ * baked server pin and held in the App Group when newer than the one held,
+ * with or without a session. Returns [`EXIT_LIST_SELECT_AGAIN`] when the
+ * session must be restarted to be selected again, [`EXIT_LIST_KEEP`]
+ * otherwise (a body that does not verify included: it counts as a failed
+ * read, and no session keeps), `-1` on invalid input.
  *
  * # Safety
- * `handle` must be a valid pointer from [`warren_tunnel_start`]. `body` must
- * be a valid null-terminated UTF-8 string.
+ * `handle` may be null. When non-null it must be a valid pointer from
+ * [`warren_tunnel_start`]. `body` must be a valid null-terminated string.
  */
 int warren_tunnel_offer_exit_list(struct WarrenTunnelHandle *handle, const char *body);
 
@@ -668,9 +670,17 @@ int warren_tunnel_offer_exit_list(struct WarrenTunnelHandle *handle, const char 
  * Returns as [`warren_tunnel_offer_exit_list`] does.
  *
  * # Safety
- * `handle` must be a valid pointer from [`warren_tunnel_start`].
+ * `handle` may be null. When non-null it must be a valid pointer from
+ * [`warren_tunnel_start`].
  */
 int warren_tunnel_exit_list_read_failed(struct WarrenTunnelHandle *handle);
+
+/**
+ * Whether the session runs outside the location the user pinned, because
+ * the signed exit list withdraws every usable exit there: the app tells the
+ * user the chosen location is under maintenance. One relaxed atomic load.
+ */
+bool warren_tunnel_off_pin(void);
 
 /**
  * Reports a network path change (Wi-Fi to cellular and back) from the Swift

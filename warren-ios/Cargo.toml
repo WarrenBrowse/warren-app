@@ -64,6 +64,9 @@ warren-product-env = { path = "../warren-product-env" }
 # keep, the envelope the app renders and the refusal schedule, shared with
 # Android and the desktop daemon. Cross-platform so the host tests build.
 warren-standing = { path = "../warren-standing" }
+# When a session that left a withdrawn location pin goes back to it: the
+# pacing of the list re-reads and the hold, shared with the desktop daemon.
+warren-pin-return = { path = "../../warren-sdk-rs/crates/warren-pin-return", optional = true }
 # The engine behind the `tunnel` feature. Cross-platform so the host suite
 # builds with the feature on, which is the only way the circuit selection
 # (`warren_multihop_directory`) and the supervisor verdicts run off a device.
@@ -149,7 +152,7 @@ api-mock = ["dep:mockito"]
 # Pull in the Quinn tunnel stack. The iOS `PacketDevice` bridge (`IosTun`)
 # has landed, so the iOS Xcode build phase enables this feature. It stays
 # off the crate default so a no-tunnel host build path remains minimal.
-tunnel = ["dep:warrenguard-transport", "dep:warrenguard-transport-core", "dep:warrenguard-daita", "dep:warrenguard-pump", "dep:warrenguard-multihop", "dep:warrenguard-natpmp-client", "dep:warrenguard-wire", "dep:warrenguard-backoff", "dep:warrenguard-config"]
+tunnel = ["dep:warren-pin-return", "dep:warrenguard-transport", "dep:warrenguard-transport-core", "dep:warrenguard-daita", "dep:warrenguard-pump", "dep:warrenguard-multihop", "dep:warrenguard-natpmp-client", "dep:warrenguard-wire", "dep:warrenguard-backoff", "dep:warrenguard-config"]
 
 [lints]
 workspace = true
