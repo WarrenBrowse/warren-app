@@ -509,6 +509,44 @@ async fn run_egress_task(
     }
 }
 
+/// Where a packet the kernel sent goes. The kernel's own packets (pid 0) are
+/// classed like any unlisted process, so in include-only mode they take the
+/// physical path, where the source is rewritten to the user's own address.
+/// One that carries the tunnel address answers something the tunnel
+/// delivered (a reset for a closed socket, an ICMP error, an echo reply): it
+/// goes back into the tunnel in both modes, and is dropped when there is no
+/// tunnel to send it into. A kernel packet with another source, a mount's own
+/// connection to a server on the local network for one, keeps its path.
+fn kernel_answer_decision(
+    decision: RoutingDecision,
+    pid: libc::pid_t,
+    source: Option<IpAddr>,
+    tunnel_addresses: &[IpAddr],
+    tunnel_up: bool,
+) -> RoutingDecision {
+    let kernel_answer = pid == 0 && source.is_some_and(|source| tunnel_addresses.contains(&source));
+    match decision {
+        RoutingDecision::DefaultInterface if kernel_answer && tunnel_up => {
+            RoutingDecision::VpnTunnel
+        }
+        RoutingDecision::DefaultInterface if kernel_answer => RoutingDecision::Drop,
+        decision => decision,
+    }
+}
+
+/// The source address of an IP packet.
+fn ip_source(packet: &[u8]) -> Option<IpAddr> {
+    match packet.first()? >> 4 {
+        4 => Some(IpAddr::V4(Ipv4Addr::from(
+            <[u8; 4]>::try_from(packet.get(12..16)?).ok()?,
+        ))),
+        6 => Some(IpAddr::V6(Ipv6Addr::from(
+            <[u8; 16]>::try_from(packet.get(8..24)?).ok()?,
+        ))),
+        _ => None,
+    }
+}
+
 /// The addresses of the VPN interface.
 fn tunnel_addresses(vpn: &VpnInterface) -> Vec<IpAddr> {
     vpn.v4_address
@@ -538,7 +576,15 @@ fn classify_and_send(
     vpn_interface: Option<(&VpnInterface, &mut bpf::Bpf)>,
     excluded: Option<&mut super::forwarded::ExcludedEgress>,
 ) {
-    let decision = classify(packet);
+    let decision = kernel_answer_decision(
+        classify(packet),
+        super::attributed_pid(packet.header.pth_pid, packet.header.pth_epid),
+        ip_source(packet.frame.payload()),
+        excluded
+            .as_ref()
+            .map_or(&[][..], |excluded| excluded.tunnel_addresses()),
+        vpn_interface.is_some(),
+    );
     if decision == RoutingDecision::DefaultInterface
         && let Some(excluded) = excluded
         && super::forwarded::must_not_leave(excluded, packet.frame.payload())
@@ -968,5 +1014,96 @@ mod command_tests {
         let command = add_ipv6_address_command("utun9", Ipv6Addr::LOCALHOST);
 
         assert_eq!(command.as_std().get_program(), "/sbin/ifconfig");
+    }
+}
+
+#[cfg(test)]
+mod kernel_answer_tests {
+    use super::super::{process::ExclusionStatus, routing_decision};
+    use super::*;
+    use talpid_types::split_tunnel::SplitTunnelMode;
+
+    const TUNNEL: Ipv4Addr = Ipv4Addr::new(10, 66, 0, 2);
+    const PHYSICAL: Ipv4Addr = Ipv4Addr::new(192, 168, 1, 20);
+    const SERVER: Ipv4Addr = Ipv4Addr::new(203, 0, 113, 7);
+
+    /// The reset the kernel sends for a socket an included application
+    /// closed while its server kept sending through the tunnel.
+    fn reset_from(source: Ipv4Addr) -> Vec<u8> {
+        let mut packet = vec![0u8; 40];
+        packet[0] = 0x45;
+        packet[9] = 6;
+        packet[12..16].copy_from_slice(&source.octets());
+        packet[16..20].copy_from_slice(&SERVER.octets());
+        packet[20..22].copy_from_slice(&51000u16.to_be_bytes());
+        packet[22..24].copy_from_slice(&443u16.to_be_bytes());
+        packet[33] = 0x04;
+        packet
+    }
+
+    fn kernel(mode: SplitTunnelMode, packet: &[u8], tunnel_up: bool) -> RoutingDecision {
+        kernel_answer_decision(
+            routing_decision(mode, ExclusionStatus::Unlisted),
+            0,
+            ip_source(packet),
+            &[IpAddr::V4(TUNNEL)],
+            tunnel_up,
+        )
+    }
+
+    #[test]
+    fn a_kernel_reset_from_the_tunnel_address_goes_into_the_tunnel_in_include_only_mode() {
+        let reset = reset_from(TUNNEL);
+
+        assert_eq!(
+            kernel(SplitTunnelMode::IncludeOnly, &reset, true),
+            RoutingDecision::VpnTunnel
+        );
+    }
+
+    #[test]
+    fn a_kernel_reset_from_the_tunnel_address_stays_in_the_tunnel_in_exclude_mode() {
+        let reset = reset_from(TUNNEL);
+
+        assert_eq!(
+            kernel(SplitTunnelMode::Exclude, &reset, true),
+            RoutingDecision::VpnTunnel
+        );
+    }
+
+    #[test]
+    fn a_kernel_packet_from_a_physical_address_keeps_its_path() {
+        let packet = reset_from(PHYSICAL);
+
+        assert_eq!(
+            kernel(SplitTunnelMode::IncludeOnly, &packet, true),
+            RoutingDecision::DefaultInterface
+        );
+    }
+
+    #[test]
+    fn a_kernel_answer_with_no_tunnel_to_take_it_is_dropped() {
+        let reset = reset_from(TUNNEL);
+
+        assert_eq!(
+            kernel(SplitTunnelMode::IncludeOnly, &reset, false),
+            RoutingDecision::Drop
+        );
+    }
+
+    #[test]
+    fn a_process_s_packet_from_the_tunnel_address_is_left_to_its_own_rule() {
+        let packet = reset_from(TUNNEL);
+
+        assert_eq!(
+            kernel_answer_decision(
+                RoutingDecision::DefaultInterface,
+                4242,
+                ip_source(&packet),
+                &[IpAddr::V4(TUNNEL)],
+                true,
+            ),
+            RoutingDecision::DefaultInterface
+        );
     }
 }

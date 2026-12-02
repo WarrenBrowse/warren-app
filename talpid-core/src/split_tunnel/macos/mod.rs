@@ -726,7 +726,7 @@ fn engages_split_tunnel(mode: SplitTunnelMode, paths: &HashSet<PathBuf>) -> bool
 /// The process a packet is attributed to. A delegated socket (WebKit's
 /// network process working for Safari, for one) carries the process it acts
 /// for as its effective pid, and that is the app the user chose.
-fn attributed_pid(pid: libc::pid_t, effective_pid: libc::pid_t) -> libc::pid_t {
+pub(super) fn attributed_pid(pid: libc::pid_t, effective_pid: libc::pid_t) -> libc::pid_t {
     if effective_pid != 0 {
         effective_pid
     } else {
