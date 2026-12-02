@@ -212,6 +212,12 @@ class WarrenQuinnAdapter(
     // enabled we keep `blockingFd` established as a blackhole interface so
     // traffic stays captured instead of leaking to the physical network.
     private var blockingFd: ParcelFileDescriptor? = null
+
+    // The plan the blackhole up was established with, and the UIDs its listed
+    // apps had then: a package event re-establishes it only when they changed,
+    // since every establish over an interface of the app is a swap.
+    private var blockingPlan: WarrenTunInterfacePlan? = null
+    private var blockingUids: Map<String, Int?> = emptyMap()
     // The blackhole that holds the apps locked to the VPN while neither the
     // tunnel nor the kill switch does (docs/app-routing.md section 8).
     private var lockGuardFd: ParcelFileDescriptor? = null
@@ -379,12 +385,22 @@ class WarrenQuinnAdapter(
         _lockGuardActive.value = false
     }
 
-    /** Replace a blackhole that is up with one for the current selection, new one first. */
+    /**
+     * Replace a blackhole that is up with one for the current selection, new one first, only when
+     * the selection or its apps' UIDs changed: each establish is a swap, a few milliseconds in which
+     * Android has moved the per-app rules, so an update of any app while blocked must not open the
+     * kill switch for an instant.
+     */
     private suspend fun refreshBlackhole() = lock.withLock {
         val config = activeConfig ?: return@withLock
         val stale = blockingFd ?: return@withLock
-        val fd = platform.establish(blackholePlan(config)) ?: return@withLock
+        val plan = blackholePlan(config)
+        val uids = uidsOf(plan)
+        if (plan == blockingPlan && uids == blockingUids) return@withLock
+        val fd = platform.establish(plan) ?: return@withLock
         blockingFd = fd
+        blockingPlan = plan
+        blockingUids = uids
         stale.close()
         Logger.i("split-tunnelling selection changed; blackhole re-established")
     }
@@ -441,11 +457,17 @@ class WarrenQuinnAdapter(
         platform.disconnectTunnel()
 
         val plan = planTunInterface(config, appRouting = currentAppRouting())
-        val reused = holdsPlan(plan)
-        val fd = interfaceFor(plan) ?: run {
+        // Read once per dial, under the lock: what the interface routes.
+        val uids = uidsOf(plan)
+        val held = interfaceFor(plan, uids) ?: run {
             onSessionDown(config, "VpnService.Builder.establish() returned null")
             return@withLock
         }
+        val fd = held.fd
+        // Whether [fd] is a second handle on the held interface, as
+        // [interfaceFor] returned it: a held one that could not be dup'ed was
+        // replaced by a new one, which is no reuse.
+        val reused = held.reused
         // Retain a dup of the TUN fd so the VPN interface stays established even
         // after the native side closes its copy on an unexpected session death:
         // traffic keeps entering the now-unread TUN (blocked, not leaked) until
@@ -467,7 +489,7 @@ class WarrenQuinnAdapter(
                 activeFd?.close()
                 activeFd = fd
                 activePlan = plan
-                activeUids = uidsOf(plan)
+                activeUids = uids
             }
             onSessionDown(config, "TUN fd dup failed")
             return@withLock
@@ -476,7 +498,7 @@ class WarrenQuinnAdapter(
         // reuses (the new handle keeps it), or one a new interface just replaced.
         activeFd?.close()
         activeFd = liveDup
-        if (!reused) activeUids = uidsOf(plan)
+        if (!reused) activeUids = uids
         activePlan = plan
         // The live interface holds the locked apps from here (they are never
         // outside the tunnel), so their own blackhole can go.
@@ -948,8 +970,21 @@ class WarrenQuinnAdapter(
      * keep the session's own interface as the hold (its pump stops with the session, so it drops
      * everything), and the next session dials on it.
      */
-    private fun interfaceFor(plan: WarrenTunInterfacePlan): ParcelFileDescriptor? =
-        activeFd?.takeIf { holdsPlan(plan) }?.let(::dupOrNull) ?: platform.establish(plan)
+    private fun interfaceFor(
+        plan: WarrenTunInterfacePlan,
+        uids: Map<String, Int?>,
+    ): HeldInterface? {
+        activeFd
+            ?.takeIf { holdsPlan(plan, uids) }
+            ?.let(::dupOrNull)
+            ?.let {
+                return HeldInterface(it, reused = true)
+            }
+        return platform.establish(plan)?.let { HeldInterface(it, reused = false) }
+    }
+
+    /** A handle on the interface a dial runs on, and whether it is the held one. */
+    private class HeldInterface(val fd: ParcelFileDescriptor, val reused: Boolean)
 
     /**
      * Whether the held interface routes as [plan] would: the same plan, and the same UIDs for the
@@ -957,8 +992,10 @@ class WarrenQuinnAdapter(
      * a listed app installed or reinstalled since (measured on the emulator, 2026-12-02: an
      * included app installed after the connect stayed outside the VPN).
      */
-    private fun holdsPlan(plan: WarrenTunInterfacePlan): Boolean =
-        activeFd != null && plan == activePlan && uidsOf(plan) == activeUids
+    private fun holdsPlan(
+        plan: WarrenTunInterfacePlan,
+        uids: Map<String, Int?> = uidsOf(plan),
+    ): Boolean = activeFd != null && plan == activePlan && uids == activeUids
 
     /** The UIDs of the apps [plan] lists by name, null for one not installed. */
     private fun uidsOf(plan: WarrenTunInterfacePlan): Map<String, Int?> =
@@ -1076,7 +1113,9 @@ class WarrenQuinnAdapter(
             releaseLockGuard()
             Logger.w("WarrenQuinnAdapter: lockdown engaged on the session's own interface ($reason)")
         } else if (blockingFd == null) {
-            val fd = platform.establish(blackholePlan(config))
+            val plan = blackholePlan(config)
+            val uids = uidsOf(plan)
+            val fd = platform.establish(plan)
             if (fd == null) {
                 // Could not stand up the dedicated blackhole. Keep whatever
                 // interface is currently up (the active TUN with a dead pump)
@@ -1096,6 +1135,8 @@ class WarrenQuinnAdapter(
                 return
             }
             blockingFd = fd
+            blockingPlan = plan
+            blockingUids = uids
             // The blackhole atomically replaced the active interface; the old
             // active fd is now stale, so close it (the interface itself stays
             // up as the blackhole). It holds the locked apps as well (every app,
@@ -1246,6 +1287,8 @@ class WarrenQuinnAdapter(
     private fun exitBlockingMode() {
         blockingFd?.close()
         blockingFd = null
+        blockingPlan = null
+        blockingUids = emptyMap()
     }
 
     /**

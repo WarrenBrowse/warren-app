@@ -133,6 +133,12 @@ class WarrenQuinnAdapterTest {
          */
         private inner class Interface(val kind: String) {
             var open = 0
+
+            /**
+             * Another interface of this app was established over this one: Android moved the
+             * routes to it, so this one protects nothing any more, whatever handle stays open.
+             */
+            var replaced = false
         }
 
         private val interfaces = java.util.Collections.synchronizedList(mutableListOf<Interface>())
@@ -150,8 +156,16 @@ class WarrenQuinnAdapterTest {
          * the physical network.
          */
         private fun noteOpen() {
-            if (interfaces.none { it.kind != "lockGuard" && it.open > 0 }) calls += NO_INTERFACE
+            if (interfaces.none { it.kind != "lockGuard" && !it.replaced && it.open > 0 }) {
+                calls += NO_INTERFACE
+            }
         }
+
+        /** How many coming `dup()` calls fail, as when the descriptor table is full. */
+        val dupFailures = AtomicInteger(0)
+
+        /** Every UID lookup the adapter made. */
+        val uidLookups = AtomicInteger(0)
 
         /**
          * A handle on [iface], recorded as `close(tag)` when closed. A dup of a live interface's
@@ -170,6 +184,9 @@ class WarrenQuinnAdapterTest {
                 }
             }
             every { descriptor.dup() } answers {
+                if (dupFailures.getAndUpdate { if (it > 0) it - 1 else 0 } > 0) {
+                    throw java.io.IOException("dup failed")
+                }
                 handle(iface, if (iface.kind == "live") "activeTun" else tag)
             }
             every { descriptor.detachFd() } answers {
@@ -184,6 +201,11 @@ class WarrenQuinnAdapterTest {
 
         private fun establishInterface(kind: String, tag: String): ParcelFileDescriptor {
             val iface = Interface(kind)
+            if (kind != "lockGuard") {
+                synchronized(interfaces) {
+                    interfaces.filter { it.kind != "lockGuard" }.forEach { it.replaced = true }
+                }
+            }
             interfaces += iface
             return handle(iface, tag)
         }
@@ -206,8 +228,14 @@ class WarrenQuinnAdapterTest {
         /** The UID each installed app runs under; a reinstall may give it another one. */
         val uids = java.util.concurrent.ConcurrentHashMap<String, Int>()
 
-        override fun uidOf(packageName: String): Int? =
-            if (packageName in installed) uids.getOrPut(packageName) { 10_000 + uids.size } else null
+        override fun uidOf(packageName: String): Int? {
+            uidLookups.incrementAndGet()
+            return if (packageName in installed) {
+                uids.getOrPut(packageName) { 10_000 + uids.size }
+            } else {
+                null
+            }
+        }
 
         override fun establish(plan: WarrenTunInterfacePlan): ParcelFileDescriptor? {
             val call =
@@ -1846,6 +1874,100 @@ class WarrenQuinnAdapterTest {
             }
             adapter.disconnect()
         }
+
+    /**
+     * The held interface cannot be dup'ed, so the dial establishes a new one; when that one's dup
+     * fails too, the new interface's only handle becomes the hold, never closed as if it were a
+     * second handle on the held one.
+     */
+    @Test
+    fun `ensure a dial whose held interface could not be reused keeps the new interface`() =
+        runTest {
+            val platform = RecordingPlatform()
+            val adapter = adapterWith(platform, dropRetryGraceMs = 600_000L)
+            adapter.connect(config(), Mnemonic(PHRASE))
+            awaitReal("the session must reach Connected") {
+                adapter.state.value is WarrenTunnelState.Connected
+            }
+            platform.calls.clear()
+            platform.dupFailures.set(2)
+
+            adapter.reconnect()
+            awaitReal("the reconnect must give up on the dup") {
+                adapter.state.value is WarrenTunnelState.Blocking
+            }
+
+            val calls = platform.calls.toList()
+            assertTrue(ESTABLISH_LIVE in calls, "a new interface replaced the held one: $calls")
+            assertFalse("close(liveTun)" in calls, "its only handle stays: $calls")
+            assertFalse(NO_INTERFACE in calls, "an interface stays up: $calls")
+            adapter.disconnect()
+        }
+
+    /**
+     * A blackhole up while blocked is re-established only when its listed apps' UIDs changed: an
+     * update of any other app, or of a listed one keeping its UID, swaps nothing, since every
+     * establish opens a few milliseconds in which an app's packet leaves on the physical network.
+     */
+    @Test
+    fun `ensure a package event re-establishes the blackhole only when its apps' UIDs changed`() =
+        runTest {
+            val platform = RecordingPlatform()
+            val adapter =
+                includeOnlyAdapter(
+                    platform,
+                    MutableStateFlow(setOf("org.bank", "org.mail")),
+                    installed = setOf("org.bank"),
+                )
+            platform.status = STATUS_DISCONNECTED
+            awaitReal("the drop must bring the blackhole up") {
+                platform.plans.toList().any { it.blocking }
+            }
+            platform.calls.clear()
+
+            adapter.onPackagesChanged()
+            withContext(Dispatchers.Default) { delay(300) }
+            assertFalse(
+                ESTABLISH_BLACKHOLE in platform.calls.toList(),
+                "an unrelated update swaps nothing: ${platform.calls}",
+            )
+
+            platform.uids["org.bank"] = 20_000
+            adapter.onPackagesChanged()
+            awaitReal("a listed app back under another UID gets a blackhole that holds it") {
+                ESTABLISH_BLACKHOLE in platform.calls.toList()
+            }
+            adapter.disconnect()
+        }
+
+    /** A dial reads its listed apps' UIDs once, under the lock, not once per check. */
+    @Test
+    fun `ensure a dial reads its apps' UIDs once`() = runTest {
+        val platform = RecordingPlatform()
+        val adapter =
+            includeOnlyAdapter(
+                platform,
+                MutableStateFlow(setOf("org.bank", "org.mail")),
+                installed = setOf("org.bank", "org.mail"),
+            )
+        platform.statusOnConnect = STATUS_CONNECTED
+        awaitReal("the session must reach Connected") {
+            adapter.state.value is WarrenTunnelState.Connected
+        }
+        platform.calls.clear()
+        platform.uidLookups.set(0)
+
+        adapter.reconnect()
+        awaitReal("the reconnect must come back up") {
+            CONNECT_TUNNEL in platform.calls.toList() &&
+                adapter.state.value is WarrenTunnelState.Connected
+        }
+
+        // The two included apps and the app itself, which include-only always lists.
+        val listed = (platform.plans.toList().last().appRouting as AppRouting.OnlyFor).packages
+        assertEquals(listed.size, platform.uidLookups.get(), "one lookup per listed app")
+        adapter.disconnect()
+    }
 
     /**
      * Include-only hands Android an allow list, and the blackhole a drop brings
