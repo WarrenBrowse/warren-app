@@ -5,23 +5,24 @@
 # the advisory range stops at 3.0.0, so no scanner reports it. Every call goes
 # through addTranslations in src/shared/gettext.ts, which refuses the reserved keys.
 
+# minimatch: the fix of both is 11.0.8 and later. app-builder-lib 26.18.0
+# (the latest electron-builder) pins ^10.2.5 and @electron/universal 2.0.3 pins
+# ^9.0.3, and no override moves them: minimatch 11 changes what a pattern
+# matches (an empty path portion, `**` in partial matches), and electron-builder
+# selects the files it packages with it, a path no push CI builds. Both go when
+# electron-builder ships on minimatch 11.
+
 # minimatch: denial of service through glob part amplification.
 [[IgnoredVulns]]
 id = "CVE-2026-118764" # GHSA-g3hv-75wg-m249
-ignoreUntil = 2027-02-17
+ignoreUntil = 2027-03-01
 reason = "Dev dependency of electron-builder (app-builder-lib, @electron/universal), matching patterns written in our own build config at packaging time; never shipped in the app. The fix is minimatch 11, which those packages do not accept yet."
 
 # minimatch: escape() output matches more or less than the literal input.
 [[IgnoredVulns]]
 id = "CVE-2026-140006" # GHSA-c859-jr93-m5j4
-ignoreUntil = 2027-02-17
+ignoreUntil = 2027-03-01
 reason = "Dev dependency of electron-builder (app-builder-lib, @electron/universal), neither of which calls minimatch.escape(); never shipped in the app. The fix is minimatch 11, which those packages do not accept yet."
-
-# picomatch: ReDoS through repeated single-branch extglobs.
-[[IgnoredVulns]]
-id = "CVE-2026-112366" # GHSA-fc5q-39xc-vjpf
-ignoreUntil = 2027-02-17
-reason = "Dev dependency of the build and test tooling (vite, vitest, fast-glob), matching patterns from our own config; never shipped in the app. No fixed version is published."
 
 # zod: memory exhaustion validating oversized constrained collections.
 [[IgnoredVulns]]
@@ -29,8 +30,15 @@ id = "CVE-2023-54404" # GHSA-mrhx-c7xc-m3w5
 ignoreUntil = 2027-02-17
 reason = "Dev dependency of eslint-plugin-react-compiler, validating the plugin's own lint options at lint time; never shipped in the app. The fix is zod 4, which that plugin does not accept."
 
-# tar: UnpackSync never completes after a failing entry.
-[[IgnoredVulns]]
-id = "CVE-2026-140252" # GHSA-25mm-r35j-6hgm
-ignoreUntil = 2027-02-17
-reason = "Dev dependency of electron-builder (app-builder-lib) and node-gyp, which extract with the asynchronous tar.extract() and create archives, never through UnpackSync; never shipped in the app. The fix is tar 8, which those packages do not accept yet."
+# tar: a stream of extraction advisories (UnpackSync, symlink and hardlink
+# containment, PAX headers: seventeen by 2026-12-02, from GHSA-25mm-r35j-6hgm
+# on), fixed only in tar 8, a new API (promises and web streams, no Node
+# streams, no `sync` option): app-builder-lib 26.18.0 and node-gyp 13.1.0, the
+# latest of each, pin ^7.5.7, and an override would break their extraction
+# outright. Goes when both ship on tar 8.
+[[PackageOverrides]]
+name = "tar"
+ecosystem = "npm"
+ignore = true
+effectiveUntil = 2027-03-01
+reason = "Dev dependency of electron-builder (app-builder-lib) and node-gyp, run on our build machines at build time; never shipped in the app. The fix is tar 8, which those packages do not accept yet."
