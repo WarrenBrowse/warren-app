@@ -105,6 +105,16 @@ pub struct DaemonWarrenRelaySelector {
     /// for the fleet (see [`Self::unavailable_exit_ids`]). `None` for a list
     /// built without one.
     expires_at: Option<u64>,
+    /// When the list was read (unix seconds), which says whether its stale
+    /// marks are still believed (see [`Self::unavailable_exit_ids`]).
+    read_at: u64,
+}
+
+/// Wall-clock unix seconds (`0` on a pre-epoch clock).
+fn now_unix() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs())
 }
 
 /// Name of the file containing the locally bootstrapped
@@ -122,6 +132,7 @@ impl DaemonWarrenRelaySelector {
             inner: Arc::new(WarrenRelaySelector::new(relays)),
             list,
             expires_at: None,
+            read_at: now_unix(),
         }
     }
 
@@ -140,7 +151,16 @@ impl DaemonWarrenRelaySelector {
     /// lapse with its signed expiry like a fetched list's.
     #[must_use]
     pub fn from_bootstrap(verified: VerifiedRelayList) -> Self {
-        Self::with_expiry(verified.relays, verified.expires_at)
+        // When the cached copy was read is not known; it was not read
+        // before it was signed, so its signing time gives its stale marks no
+        // more credit than they are due.
+        Self::with_expiry(verified.relays, verified.expires_at).read_at(verified.signed_at)
+    }
+
+    /// The same list, read at `read_at` (unix seconds).
+    #[must_use]
+    pub fn read_at(self, read_at: u64) -> Self {
+        Self { read_at, ..self }
     }
 
     /// Read access to the raw `WarrenRelayList` (= what was
@@ -188,8 +208,11 @@ impl DaemonWarrenRelaySelector {
 
     /// Exit ids the signed roster lists but withholds from selection at
     /// `now_unix`: deactivated (a rollout drains a node this way), weighted
-    /// to zero, or marked stale (silent past its heartbeat window), as the
-    /// contract's one candidate rule says.
+    /// to zero, or marked stale (silent past its heartbeat window) while the
+    /// list's stale marks are believed, as the contract's one candidacy rule
+    /// says: the list was read less than 600 s ago and shows a fresh
+    /// candidate. A stale node of a list whose marks are not believed is
+    /// unknown, which never moves a client.
     ///
     /// The roster is signed, so unlike an in-band dial refusal this is an
     /// authenticated reason to move a circuit off an exit, for as long as its
@@ -206,10 +229,11 @@ impl DaemonWarrenRelaySelector {
         {
             return Vec::new();
         }
+        let stale_marks = self.list.stale_marks(now_unix.saturating_sub(self.read_at));
         self.list
             .relays()
             .iter()
-            .filter(|r| !r.is_candidate())
+            .filter(|r| !r.marks().candidacy(stale_marks).may_dial())
             .map(|r| *r.exit_id().as_bytes())
             .collect()
     }
@@ -454,15 +478,10 @@ mod tests {
         assert!(selector.unavailable_exit_ids(2_000).is_empty());
     }
 
-    #[test]
-    fn an_exit_the_list_marks_stale_is_unavailable() {
-        // Bench 2026-12-02 (SDK, real exit): an exit that dies without a
-        // drain stays active and weighted in the signed list, which marks it
-        // stale once it is silent past its heartbeat window. A stale node is
-        // never a candidate, so a pinned client must learn it from here.
-        let stale = WarrenRelay::from_public(
-            endpoint_id(4),
-            ExitId::from_bytes([4; 16]),
+    fn listed(seed: u8, stale: bool) -> WarrenRelay {
+        WarrenRelay::from_public(
+            endpoint_id(seed),
+            ExitId::from_bytes([seed; 16]),
             Location::new("de", "_"),
             100,
             true,
@@ -470,11 +489,37 @@ mod tests {
             true,
             false,
         )
-        .with_stale(true);
-        let selector =
-            DaemonWarrenRelaySelector::with_expiry(WarrenRelayList::new(vec![stale]), 2_000);
+        .with_stale(stale)
+    }
+
+    #[test]
+    fn an_exit_the_list_marks_stale_beside_a_live_one_is_unavailable() {
+        // Bench 2026-12-02 (SDK, real exit): an exit that dies without a
+        // drain stays active and weighted in the signed list, which marks it
+        // stale once it is silent past its heartbeat window.
+        let list = WarrenRelayList::new(vec![listed(1, false), listed(4, true)]);
+        let selector = DaemonWarrenRelaySelector::with_expiry(list, 2_000).read_at(1_500);
 
         assert_eq!(selector.unavailable_exit_ids(1_999), vec![[4; 16]]);
+    }
+
+    #[test]
+    fn a_list_where_every_exit_is_stale_withdraws_none() {
+        // The API stopped hearing every heartbeat (the 2026-08-29 class):
+        // that says nothing about the exits.
+        let list = WarrenRelayList::new(vec![listed(1, true), listed(4, true)]);
+        let selector = DaemonWarrenRelaySelector::with_expiry(list, 2_000).read_at(1_500);
+
+        assert!(selector.unavailable_exit_ids(1_999).is_empty());
+    }
+
+    #[test]
+    fn a_stale_mark_older_than_the_api_window_withdraws_nothing() {
+        let list = WarrenRelayList::new(vec![listed(1, false), listed(4, true)]);
+        let selector = DaemonWarrenRelaySelector::with_expiry(list, 5_000).read_at(1_000);
+
+        assert_eq!(selector.unavailable_exit_ids(1_599), vec![[4; 16]]);
+        assert!(selector.unavailable_exit_ids(1_600).is_empty());
     }
 
     #[test]
