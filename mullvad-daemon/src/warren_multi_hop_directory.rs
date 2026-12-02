@@ -1198,9 +1198,10 @@ pub(crate) struct DrainMigrationRequest {
 pub(crate) type DrainMigrationTx = tokio::sync::mpsc::UnboundedSender<DrainMigrationRequest>;
 
 /// Ceiling on waiting for a roster re-read to land before a pass selects on
-/// it. Below [`DRAIN_MIGRATION_REPLY_TIMEOUT`]: a drain request queued behind
-/// the re-read still gets its answer.
-pub(crate) const ROSTER_REFRESH_WAIT: Duration = Duration::from_secs(10);
+/// it. A pass that gives up decides on the roster it holds, and the re-read,
+/// left running, wakes another pass when it lands: a read never holds a dial
+/// back for longer than this.
+pub(crate) const ROSTER_REFRESH_WAIT: Duration = Duration::from_secs(2);
 
 /// How long a gap-free return to the pin may take to land before the daemon
 /// takes it as failed: the supervisor keeps the session on the fallback when
@@ -1800,6 +1801,9 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
         let mut pin_return = crate::warren_pin_return::PinReturn::default();
         let mut roster_poll_at: Option<tokio::time::Instant> = None;
         let mut roster_poll_due = false;
+        // A re-read to start beside the next pass, which does not wait on it:
+        // its swap wakes the pass after.
+        let mut roster_read_beside = false;
         // Whether the roster this pass selects on was just read: a re-read
         // that succeeded, or a swap the exit-list updater announced.
         let mut roster_fresh = false;
@@ -1881,6 +1885,12 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
                     rx.borrow_and_update();
                 }
             }
+            if std::mem::take(&mut roster_read_beside) {
+                let generator = cfg.parameters_generator.clone();
+                tokio::spawn(async move {
+                    generator.refresh_warren_roster().await;
+                });
+            }
             let pin = crate::warren_pin_return::PinKey::of(&settings);
             let pass_now = tokio::time::Instant::now();
             let fresh = std::mem::take(&mut roster_fresh);
@@ -1891,6 +1901,9 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
                 .warren_circuit_in_use()
                 .await
                 .is_some();
+            // A tunnel is wanted (connected, or connecting) and carries
+            // nothing: the pin policy dials, whatever a hold would wait for.
+            let dead_while_wanted = secured_rx.as_ref().is_none_or(|rx| *rx.borrow()) && !carrying;
             let custom_exit = cfg.parameters_generator.warren_custom_exit_active().await;
             // Set by the selection: this pass leaves the pin, returns to it,
             // or holds the return back.
@@ -2082,9 +2095,14 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
                                     // Without a fallback worth holding the
                                     // return need not wait, but only a roster
                                     // just read says the pin can serve: a
-                                    // disconnect, a settings edit or a dead
-                                    // fallback wakes a pass on the one held.
-                                    crate::warren_pin_return::Pace::Hold(_) if !fresh => {
+                                    // disconnect or a settings edit wakes a
+                                    // pass on the one held. A tunnel that is
+                                    // wanted and carries nothing is the
+                                    // exception: it dials the pin the roster
+                                    // held names, and a re-read runs beside.
+                                    crate::warren_pin_return::Pace::Hold(_)
+                                        if !fresh && !dead_while_wanted =>
+                                    {
                                         return_held = true;
                                         skip_apply = true;
                                         None
@@ -2509,11 +2527,16 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
                     refresh_due = false;
                 }
                 () = hold_lost => {
+                    // The hold is over: the pass dials the pin on the roster
+                    // held, and the re-read runs beside it. A fallback that
+                    // carries nothing has the tunnel's routes, so the read may
+                    // not land until the tunnel moves.
                     log::info!(
                         "Warren multi-hop: the circuit outside the pinned location stopped \
-                         carrying traffic during the hold; re-reading the signed roster"
+                         carrying traffic during the hold; returning to the pinned location \
+                         and re-reading the signed roster"
                     );
-                    roster_poll_due = true;
+                    roster_read_beside = true;
                     refresh_due = false;
                 }
                 _ = roster_poll => {
@@ -3954,6 +3977,82 @@ mod tests {
         );
     }
 
+    #[tokio::test(start_paused = true)]
+    async fn a_roster_read_that_failed_is_asked_for_again_while_the_refusals_keep_coming() {
+        // Bench 2026-12-02 (scenario idle): the read the first refusal asked
+        // for failed, and the refusals of the next 20 s asked for none, so the
+        // next read was the updater's own retry, 30 s after the exit went.
+        let op = op_key();
+        let d = dir(vec![node(&op, 1, "is", 1, 100)]);
+        let one_hop = select_one_hop_circuit(&d, "", true, true, &[]).expect("is");
+        let generator = generator_on(&one_hop);
+        let reads = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
+        let answered = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let (counted, answer) = (reads.clone(), answered.clone());
+        generator
+            .set_warren_roster_refresh(std::sync::Arc::new(move || {
+                counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                let answer = answer.load(std::sync::atomic::Ordering::SeqCst);
+                Box::pin(async move { answer })
+            }))
+            .await;
+        let refused = || generator.migrate_off_refused_entry(one_hop.relay.relay_id);
+
+        refused().await;
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        refused().await;
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert_eq!(
+            reads.load(std::sync::atomic::Ordering::SeqCst),
+            2,
+            "a failed read is asked for again two seconds later"
+        );
+
+        answered.store(true, std::sync::atomic::Ordering::SeqCst);
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        refused().await;
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        refused().await;
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert_eq!(
+            reads.load(std::sync::atomic::Ordering::SeqCst),
+            3,
+            "a read that answered is not asked for again so soon"
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_refusals_of_one_wave_run_one_reselection_pass() {
+        // The tunnel reports a refusal every two seconds so that a failed
+        // roster read is retried; the re-selection pass stays one per wave,
+        // and its answer stands for the refusals that follow it.
+        let op = op_key();
+        let d = dir(vec![node(&op, 1, "is", 1, 100)]);
+        let one_hop = select_one_hop_circuit(&d, "", true, true, &[]).expect("is");
+        let generator = generator_on(&one_hop);
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<DrainMigrationRequest>();
+        generator.set_warren_drain_migration_tx(Some(tx)).await;
+        let passes = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
+        let counted = passes.clone();
+        tokio::spawn(async move {
+            while let Some(request) = rx.recv().await {
+                counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                let _ = request.reply.send(WarrenDrainPass::Migrating);
+            }
+        });
+
+        let first = generator
+            .migrate_off_refused_entry(one_hop.relay.relay_id)
+            .await;
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        let second = generator
+            .migrate_off_refused_entry(one_hop.relay.relay_id)
+            .await;
+
+        assert_eq!(passes.load(std::sync::atomic::Ordering::SeqCst), 1);
+        assert!(first && second, "the pass's retarget stands for the wave");
+    }
+
     /// The real updater loop pinned to EE (tag 2, one exit) beside IS (tag 1),
     /// with a roster re-read that swaps in what `served` withdraws.
     struct PinnedLoop {
@@ -3962,6 +4061,9 @@ mod tests {
         reported: std::sync::Arc<std::sync::Mutex<Vec<bool>>>,
         reconnects: std::sync::Arc<std::sync::atomic::AtomicU32>,
         rereads: std::sync::Arc<std::sync::atomic::AtomicU32>,
+        /// Set while the API is out of reach: a re-read gives up after the
+        /// wait the daemon allows it.
+        unreachable: std::sync::Arc<std::sync::atomic::AtomicBool>,
         secured_tx: tokio::sync::watch::Sender<bool>,
         _settings_tx: tokio::sync::watch::Sender<mullvad_types::settings::WarrenMultiHopSettings>,
     }
@@ -4041,19 +4143,26 @@ mod tests {
             let roster_tx = std::sync::Arc::new(roster_tx);
             let served: std::sync::Arc<std::sync::Mutex<Vec<u8>>> = std::sync::Arc::default();
             let rereads = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
+            let unreachable = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
             {
-                let (served, generator_in_hook, roster_tx, rereads) = (
+                let (served, generator_in_hook, roster_tx, rereads, unreachable) = (
                     served.clone(),
                     generator.clone(),
                     roster_tx.clone(),
                     rereads.clone(),
+                    unreachable.clone(),
                 );
                 generator
                     .set_warren_roster_refresh(std::sync::Arc::new(move || {
                         rereads.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                         let withdrawn = served.lock().unwrap().clone();
                         let (generator, roster_tx) = (generator_in_hook.clone(), roster_tx.clone());
+                        let unreachable = unreachable.load(std::sync::atomic::Ordering::SeqCst);
                         Box::pin(async move {
+                            if unreachable {
+                                tokio::time::sleep(ROSTER_REFRESH_WAIT).await;
+                                return false;
+                            }
                             generator
                                 .set_warren_relay_selector(roster(&withdrawn, tags))
                                 .await;
@@ -4099,6 +4208,7 @@ mod tests {
                 reported,
                 reconnects,
                 rereads,
+                unreachable,
                 secured_tx,
                 _settings_tx: settings_tx,
             }
@@ -4490,6 +4600,40 @@ mod tests {
             "the return does not wait out the hold for a fallback that is down"
         );
         assert!(held.elapsed() < warren_pin_return::RETURN_HOLD);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_fallback_that_dies_during_the_hold_gives_way_to_the_pin_on_the_roster_held() {
+        // Bench 2026-12-02 (scenario fbmid): the pin came back and the hold
+        // began; the fallback exit died 3 s later. The tunnel carried nothing,
+        // so the re-read went nowhere and the pass waited it out, then decided
+        // nothing on the roster it held, which already said the pin served:
+        // 35 s without egress, ended by the updater's own retry.
+        let (pinned, _handle, mut targets, sessions) = connected_on_the_pin().await;
+        leave_the_pin(&pinned, &mut targets, &sessions).await;
+        let reads = pinned.rereads();
+        pinned.undrain();
+        while pinned.rereads() == reads {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        pinned
+            .unreachable
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        let lost = tokio::time::Instant::now();
+
+        sessions.redialling();
+
+        assert_eq!(
+            dialled_circuit(&mut targets, Duration::from_secs(30)).await,
+            Some(PIN),
+            "the pin is dialled on the roster held"
+        );
+        assert!(
+            lost.elapsed() <= HOLD_SESSION_CHECK * 2 + Duration::from_secs(1),
+            "dialled {:?} after the fallback died; no re-read gates it",
+            lost.elapsed()
+        );
     }
 
     #[tokio::test(start_paused = true)]
