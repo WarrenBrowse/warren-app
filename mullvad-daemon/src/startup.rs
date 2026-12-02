@@ -1186,7 +1186,7 @@ impl Daemon {
             // the tunnel started with no circuit, which fails closed on
             // `NoCircuit` and parks the host blocked with no retry (incident
             // 2026-08-08).
-            let warren_boot_seed = warren_multi_hop_directory::boot_seed(
+            let mut warren_boot_seed = warren_multi_hop_directory::boot_seed(
                 &config.settings_dir,
                 &warren_server_pubkey
                     .clone()
@@ -1195,7 +1195,13 @@ impl Daemon {
                 &warren_mh_root_mode,
                 &effective_warren_multi_hop(&settings),
             );
-            if let Some(seed) = warren_boot_seed.as_ref() {
+            if let Some(seed) = warren_boot_seed.as_mut() {
+                warren_multi_hop_directory::settle_boot_seed(
+                    seed,
+                    &parameters_generator,
+                    &effective_warren_multi_hop(&settings),
+                )
+                .await;
                 parameters_generator
                     .set_warren_multi_hop(seed.circuit.clone())
                     .await;

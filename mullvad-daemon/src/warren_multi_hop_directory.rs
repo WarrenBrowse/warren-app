@@ -1103,6 +1103,46 @@ pub(crate) fn boot_seed(
     )
 }
 
+/// How old the signed list held may be for a connect to dial without reading
+/// it again beside the dial.
+const CONNECT_READ_OLDER_THAN: Duration = Duration::from_secs(30);
+
+/// Hands the boot seed's directory to the judge of the signed list held, and
+/// moves the seed's circuit off an exit that judge withdraws, before the boot
+/// connect dials it: the directory's own first pass, which does both, runs
+/// after that connect is dispatched, and a boot would otherwise make one dial
+/// of an evicted exit.
+pub(crate) async fn settle_boot_seed(
+    seed: &mut BootSeed,
+    generator: &crate::tunnel::ParametersGenerator,
+    settings: &mullvad_types::settings::WarrenMultiHopSettings,
+) {
+    generator
+        .set_warren_directory_exits(directory_exits(&seed.directory))
+        .await;
+    let unavailable = generator.warren_roster_unavailable_exits().await;
+    let Some(circuit) = seed.circuit.as_ref() else {
+        return;
+    };
+    if circuit_still_usable(&seed.directory, settings, circuit, &unavailable) {
+        return;
+    }
+    seed.circuit = select_circuit_for_pass(
+        &seed.directory,
+        settings,
+        None,
+        &unavailable,
+        &unavailable,
+        &[],
+        &unroutable_entries_of(&seed.directory),
+        detect_client_locality(),
+        None,
+        &RttCache::new(),
+        now_unix(),
+    )
+    .map(|(circuit, _)| circuit);
+}
+
 /// Pure core of [`boot_seed`], parameterized on the cache body so the
 /// trust path and the selection are testable without touching disk.
 fn boot_seed_from(
@@ -1826,6 +1866,9 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
         // A re-read to start beside the next pass, which does not wait on it:
         // its swap wakes the pass after.
         let mut roster_read_beside = false;
+        // A connect: the list is read beside its dial when the one held is
+        // older than [`CONNECT_READ_OLDER_THAN`].
+        let mut read_at_connect = false;
         // The hold's own watch saw the fallback miss twice: the one judgement
         // of a dead fallback, which one pass landing mid-redial is not.
         let mut fallback_lost = false;
@@ -1917,7 +1960,14 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
                     rx.borrow_and_update();
                 }
             }
-            if std::mem::take(&mut roster_read_beside) {
+            let read_beside = std::mem::take(&mut roster_read_beside)
+                || (std::mem::take(&mut read_at_connect)
+                    && cfg
+                        .parameters_generator
+                        .warren_list_read_age_secs()
+                        .await
+                        .is_none_or(|age| age >= CONNECT_READ_OLDER_THAN.as_secs()));
+            if read_beside {
                 let generator = cfg.parameters_generator.clone();
                 tokio::spawn(async move {
                     generator.refresh_warren_roster().await;
@@ -2610,6 +2660,12 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
                         );
                     }
                     roster_poll_due = now_secured && pin_return.is_off_pin();
+                    // On the pin, the connect dials the circuit held at once,
+                    // and a list read beside it moves the circuit off an exit
+                    // that died since: while disconnected the list is read
+                    // hourly, and the outage reads only start once the dial
+                    // has failed.
+                    read_at_connect = now_secured && !roster_poll_due;
                     just_connected = now_secured;
                     roster_poll_at = None;
                     refresh_due = false;
@@ -4604,6 +4660,11 @@ mod tests {
             *self.stale.lock().unwrap() = tags.to_vec();
         }
 
+        /// The list no longer carries `tags`, which the daemon has not read yet.
+        fn drop_unread(&self, tags: &[u8]) {
+            *self.dropped.lock().unwrap() = tags.to_vec();
+        }
+
         /// The list no longer carries `tags`, read by a fetch.
         async fn drop_from_list(&self, tags: &[u8]) {
             *self.dropped.lock().unwrap() = tags.to_vec();
@@ -4716,6 +4777,48 @@ mod tests {
         let reconnects = pinned.reconnects();
         assert_eq!(dialled_circuit(targets, within).await, None, "no migration");
         assert_eq!(pinned.reconnects(), reconnects, "no rebuild");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_connect_on_an_old_list_reads_it_beside_the_dial_and_leaves_a_dropped_pin() {
+        // Disconnected on a list of unknown age, the read hourly; the pinned
+        // exit died and left the list since.
+        let pinned = PinnedLoop::start(false, None, false).await;
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        pinned.drop_unread(&[2]);
+        let rereads = pinned.rereads();
+
+        pinned.secured_tx.send_replace(true);
+
+        assert!(
+            circuit_exit_within(&pinned.generator, [1; 16], Duration::from_secs(5)).await,
+            "the connect leaves the pin the list no longer carries"
+        );
+        assert_eq!(pinned.rereads(), rereads + 1, "one read beside the dial");
+    }
+
+    #[tokio::test]
+    async fn a_boot_does_not_dial_an_exit_the_list_held_dropped() {
+        // Booted on a cached circuit through EE, which the list held no
+        // longer carries while IS is fresh.
+        let op = op_key();
+        let d = dir(vec![node(&op, 1, "is", 1, 100), node(&op, 2, "ee", 2, 100)]);
+        let settings = pinned(false, "", "ee");
+        let cached = select_one_hop_circuit(&d, "ee", true, true, &[]).expect("ee");
+        let generator = generator_on(&cached);
+        generator
+            .set_warren_relay_selector(roster_marking(&[], &[], &[2], &[(1, "is"), (2, "ee")]))
+            .await;
+        let mut seed = BootSeed {
+            directory: d,
+            circuit: Some(cached),
+            stale: false,
+        };
+
+        settle_boot_seed(&mut seed, &generator, &settings).await;
+
+        let circuit = seed.circuit.expect("a circuit outside the pin");
+        assert_eq!(circuit_identity(&circuit).1, [1; 16]);
     }
 
     #[tokio::test(start_paused = true)]

@@ -116,12 +116,58 @@ pub struct DaemonWarrenRelaySelector {
 
 /// An exit the signed multihop directory names: its 16-byte id and its
 /// Ed25519 key, the key the signed exit list carries it under.
+///
+/// The same key on both sides: the API keys the list by the SS58 identity an
+/// exit's heartbeat authenticates with, and the operator puts the key derived
+/// from that exit's mnemonic in the directory's `exit_ed25519_pubkey`
+/// (`warren-exit-ed25519-pubkey`). The API joins the two on that equality
+/// itself (its TCP-fallback and certificate overlays), but nothing refuses a
+/// directory that breaks it, so the daemon counts the matches (see
+/// [`directory_coverage`]).
 pub type DirectoryExit = ([u8; 16], [u8; 32]);
+
+/// How many of `directory`'s exits `list` carries, as the line the daemon
+/// logs (a count, no key), and whether it is a warning: none carried by a
+/// non-empty list, when the two disagree on exit keys.
+fn directory_coverage(list: &WarrenRelayList, directory: &[DirectoryExit]) -> (bool, String) {
+    let listed: std::collections::HashSet<[u8; 32]> = list
+        .relays()
+        .iter()
+        .map(|relay| *relay.endpoint_id().as_bytes())
+        .collect();
+    let carried = directory
+        .iter()
+        .filter(|(_, key)| listed.contains(key))
+        .count();
+    if carried == 0 && !listed.is_empty() && !directory.is_empty() {
+        return (
+            true,
+            format!(
+                "Warren exit list: carries none of the {} exits the multihop directory names, so \
+                 no listed exit can be selected and the location list shows every exit inactive; \
+                 the list and the directory disagree on exit keys",
+                directory.len()
+            ),
+        );
+    }
+    (
+        false,
+        format!(
+            "Warren exit list: carries {carried} of the {} exits the multihop directory names",
+            directory.len()
+        ),
+    )
+}
 
 /// The contract's judge of `list`, read from the API at `read` (`None` when
 /// unknown), over the exits `directory` names (the list's own when `None`),
 /// past its signed expiry or not. Every daemon consumer of the list asks this
 /// one judge, and decides none of the rule itself.
+///
+/// A directory newer than the list (a cached list kept because the API is out
+/// of reach at boot) names exits deployed since that list: absent from it,
+/// they are withdrawn while half the fleet is listed fresh, until a list is
+/// read.
 #[must_use]
 pub fn judge_list(
     list: &WarrenRelayList,
@@ -213,6 +259,12 @@ impl DaemonWarrenRelaySelector {
     /// directory's.
     #[must_use]
     pub fn with_directory(self, directory: Arc<[DirectoryExit]>) -> Self {
+        let (warning, line) = directory_coverage(&self.list, &directory);
+        if warning {
+            log::warn!("{line}");
+        } else {
+            log::info!("{line}");
+        }
         Self {
             directory: Some(directory),
             ..self
@@ -618,6 +670,25 @@ mod tests {
             .map(|seed| ([*seed; 16], *endpoint_id(*seed).as_bytes()))
             .collect::<Vec<_>>()
             .into()
+    }
+
+    #[test]
+    fn the_daemon_counts_the_directory_exits_the_list_carries_and_warns_on_none() {
+        let list = WarrenRelayList::new(vec![listed(1, false), listed(2, false)]);
+
+        assert_eq!(
+            directory_coverage(&list, &directory(&[1, 2, 4])),
+            (
+                false,
+                "Warren exit list: carries 2 of the 3 exits the multihop directory names"
+                    .to_owned()
+            )
+        );
+        let (warning, line) = directory_coverage(&list, &directory(&[7, 8]));
+        assert!(warning, "{line}");
+        assert!(line.contains("no listed exit can be selected"), "{line}");
+        // An empty list is the stall shape, not a disagreement.
+        assert!(!directory_coverage(&WarrenRelayList::new(vec![]), &directory(&[1])).0);
     }
 
     #[test]
