@@ -150,7 +150,15 @@ mod tests {
     use super::*;
     use mullvad_types::app_routing::{AppId, ExitChoice};
 
+    // An app is a path in the host's convention, and named by its file name.
+    #[cfg(not(windows))]
     const PROGRAM: &str = "/usr/bin/peer-app";
+    #[cfg(not(windows))]
+    const NAME: &str = "peer-app";
+    #[cfg(windows)]
+    const PROGRAM: &str = r"C:\Program Files\Peer\peer-app.exe";
+    #[cfg(windows)]
+    const NAME: &str = "peer-app.exe";
 
     fn holder(pid: u32) -> Holder {
         Holder {
@@ -175,7 +183,7 @@ mod tests {
 
     fn excluded() -> Option<HeldOutside> {
         Some(HeldOutside::Excluded {
-            app: "peer-app".to_owned(),
+            app: NAME.to_owned(),
         })
     }
 
@@ -221,7 +229,7 @@ mod tests {
         assert_eq!(
             judged(&[], &settings),
             Some(HeldOutside::Routed {
-                app: "peer-app".to_owned()
+                app: NAME.to_owned()
             })
         );
     }
