@@ -653,6 +653,35 @@ pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_connectTunnel<'lo
     }
 }
 
+/// Registers the service's socket protector and physical resolver
+/// ([`register_socket_protector`]) with its first interface, before any
+/// session: a kill switch up before the first connect (an always-on start)
+/// already sends its protected requests (the incident reports, the mints)
+/// on the physical network, resolved there. Each connect
+/// registers them again for the service instance it runs under.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_registerVpnService<'local>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    vpn_service: JObject<'local>,
+) {
+    #[cfg(feature = "tunnel")]
+    {
+        // Before the attempt: a registration that fails leaves the protected
+        // requests failing closed, never resolving through the system
+        // resolver, which answers through this app's interface.
+        crate::protected_transport::require_physical_resolver();
+        let jnix_env = JnixEnv::from(env);
+        if let Err(e) = register_socket_protector(&jnix_env, vpn_service) {
+            log::error!("socket protector registration failed: {e}");
+        }
+    }
+    #[cfg(not(feature = "tunnel"))]
+    {
+        let _ = (env, vpn_service);
+    }
+}
+
 /// Installs the process-wide [`warrenguard_transport::socket_protect`] protector
 /// backed by `VpnService.protect`. The protector captures the JVM handle
 /// and a global ref to the service so the tunnel's Quinn socket can be
@@ -670,6 +699,8 @@ fn register_socket_protector(
 
     let vm = env.get_java_vm()?;
     let service_ref = env.new_global_ref(vpn_service)?;
+    let vm_for_resolver = std::sync::Arc::new(env.get_java_vm()?);
+    let service_for_resolver = service_ref.clone();
     let protector: warrenguard_transport::socket_protect::SocketProtector =
         Arc::new(move |fd: RawFd| -> bool {
             let guard = match vm.attach_current_thread() {
@@ -693,7 +724,69 @@ fn register_socket_protector(
             }
         });
     warrenguard_transport::socket_protect::set_protector(protector);
+    register_physical_resolver(&vm_for_resolver, service_for_resolver);
     Ok(())
+}
+
+/// Installs the service's resolver for the API host on the physical network
+/// (`crate::protected_transport::PhysicalResolver`): every protected socket of
+/// the process dials an address that network answered, never one the system
+/// resolver answered through this app's VPN. Calls the service's
+/// `physicalNetworkHandle()` and `resolveOnPhysicalNetwork(long, String)`
+/// from the calling thread, attached to the JVM. No address is logged.
+#[cfg(feature = "tunnel")]
+fn register_physical_resolver(
+    vm: &std::sync::Arc<jnix::jni::JavaVM>,
+    service: jnix::jni::objects::GlobalRef,
+) {
+    use std::sync::Arc;
+
+    let service = Arc::new(service);
+    let network_vm = Arc::clone(vm);
+    let network_service = Arc::clone(&service);
+    let lookup_vm = Arc::clone(vm);
+    let lookup_service = service;
+    crate::protected_transport::set_physical_resolver(
+        crate::protected_transport::PhysicalResolver {
+            network: Arc::new(move || {
+                let env = network_vm.attach_current_thread().ok()?;
+                let handle = env
+                    .call_method(
+                        network_service.as_obj(),
+                        "physicalNetworkHandle",
+                        "()J",
+                        &[],
+                    )
+                    .ok()?
+                    .j()
+                    .ok()?;
+                (handle != 0).then_some(handle)
+            }),
+            lookup: Arc::new(move |network, host| {
+                let env = lookup_vm.attach_current_thread().ok()?;
+                let host = env.new_string(host).ok()?;
+                let answer = env
+                    .call_method(
+                        lookup_service.as_obj(),
+                        "resolveOnPhysicalNetwork",
+                        "(JLjava/lang/String;)Ljava/lang/String;",
+                        &[JValue::Long(network), JValue::Object(host.into())],
+                    )
+                    .ok()?
+                    .l()
+                    .ok()?;
+                if answer.is_null() {
+                    return None;
+                }
+                let text: String = env.get_string(answer.into()).ok()?.into();
+                Some(
+                    text.lines()
+                        .filter_map(|line| line.trim().parse::<std::net::IpAddr>().ok())
+                        .collect(),
+                )
+            }),
+        },
+    );
 }
 
 /// Stop the active tunnel. No-op if none is running.

@@ -92,11 +92,28 @@ class WarrenVpnService : LifecycleVpnService() {
      * re-emitted with new figures does not write it again. */
     private var recordedProtection: Pair<Boolean, Boolean>? = null
 
+    private val physicalNetworks by lazy {
+        PhysicalNetworks(getSystemService<ConnectivityManager>()!!)
+    }
+
+    /**
+     * The physical network the native side resolves the API host on for its protected sockets
+     * (see [PhysicalNetworks]); called by name from warren-jni, kept by the R8 rules.
+     */
+    fun physicalNetworkHandle(): Long = physicalNetworks.handle()
+
+    /** [host] resolved on the physical network [network]; called by name from warren-jni. */
+    fun resolveOnPhysicalNetwork(network: Long, host: String): String =
+        physicalNetworks.resolve(network, host)
+
     override fun onCreate() {
         super.onCreate()
         Logger.i("WarrenVpnService: onCreate")
 
         registerPackagesChanged()
+        // Follows the system's default physical network, the one protected
+        // sockets leave on, so the native side resolves the API host there.
+        physicalNetworks.start()
 
         loadKoinModules(listOf(vpnServiceModule))
         with(getKoin()) {
@@ -501,6 +518,7 @@ class WarrenVpnService : LifecycleVpnService() {
 
         connectivityMonitor.clearSocketProtector()
         unregisterReceiver(packagesChanged)
+        physicalNetworks.stop()
 
         // `disconnect()` is idempotent (state-machine guards a no-op if
         // already disconnected), so it is safe even if no session was

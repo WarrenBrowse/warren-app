@@ -527,7 +527,7 @@ mod android {
             warren_standing::server_clock::attach(WarrenApiClient::new(
                 crate::product::PRODUCT_API_URL.to_owned(),
                 WarrenIdentity::from_signing_key(signing_key),
-                ProtectedTransport::for_mint(),
+                ProtectedTransport::new(),
             ))
         });
         let route_admission = DirectoryRouteAdmission::new(

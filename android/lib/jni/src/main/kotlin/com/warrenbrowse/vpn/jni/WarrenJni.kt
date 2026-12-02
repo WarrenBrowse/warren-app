@@ -486,6 +486,13 @@ object WarrenJni {
     external fun listRelays(): String
 
     /**
+     * Registers [vpnService]'s socket protector and physical resolver with the engine, so the
+     * protected requests of a kill switch up before the first connect leave on the physical network
+     * and resolve there. Connecting registers them again.
+     */
+    external fun registerVpnService(vpnService: android.net.VpnService)
+
+    /**
      * The exit a location pin dials, chosen in Rust over the relay list. `pinJson` is the
      * `ExitPin` as `{"kind":"automatic"|"country"|"city"|"exit", ...}` and `relaysJson` the
      * [listRelays] array (the same schema, re-encoded from the snapshot the dial reads). Returns

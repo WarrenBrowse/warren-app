@@ -6,7 +6,10 @@
 #   2. VpnService.protect(int) on the service object handed to connectTunnel,
 #      a framework method R8 never touches;
 #   3. the two methods of the FlowOwnerResolver handed to setFlowOwnerResolver
-#      ("Country per app"), called by name: kept by the rule at the bottom.
+#      ("Country per app"), called by name: kept by the rule at the bottom;
+#   4. physicalNetworkHandle() and resolveOnPhysicalNetwork(long, String) on the
+#      same service object, called by name for the API host's address on the
+#      physical network: kept by the last rule.
 # No Kotlin class is looked up by name from Rust (no FindClass).
 #
 # The rule below spells that contract out for this one class; the default
@@ -28,4 +31,12 @@
 -keep class com.warrenbrowse.vpn.app.service.FlowOwnerResolver {
     int ownerUid(int, byte[], int, byte[], int);
     java.lang.String[] packagesForUid(int);
+}
+
+# The API host's address on the physical network (warren-jni android_jni.rs,
+# register_physical_resolver): called by name and signature on the service
+# handed to connectTunnel. Nothing in Kotlin calls them.
+-keepclassmembers class com.warrenbrowse.vpn.app.service.WarrenVpnService {
+    public long physicalNetworkHandle();
+    public java.lang.String resolveOnPhysicalNetwork(long, java.lang.String);
 }

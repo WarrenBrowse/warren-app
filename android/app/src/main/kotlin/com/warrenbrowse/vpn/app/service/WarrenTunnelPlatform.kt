@@ -153,6 +153,13 @@ class AndroidTunnelPlatform(
     private fun registerFlowOwnerResolver() {
         if (flowOwnerResolverRegistered) return
         flowOwnerResolverRegistered = true
+        // The socket protector and the physical resolver, before the first
+        // interface: a kill switch up before any connect sends protected
+        // requests (the incident reports, the mints), which must leave and
+        // resolve on the physical network. Here rather than in onCreate for
+        // the reason above.
+        WarrenNativeRuntime.awaitReadyBlocking()
+        WarrenJni.registerVpnService(vpnService)
         // "Country per app" names a flow's app through the platform, which
         // answers only the active VPN app and only from Android 10 on. Below
         // that nothing is registered, and the engine routes no app.
