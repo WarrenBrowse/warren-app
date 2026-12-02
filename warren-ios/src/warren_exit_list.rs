@@ -22,8 +22,9 @@ use warren_discovery_core::{
 pub const LIST_FILE: &str = "warren-exit-list";
 
 /// The App Group file holding the highest (generation, signed_at) of any list
-/// held, as `<generation> <signed_at>`: an older list, validly signed, is
-/// never held again, whatever happened to the list file.
+/// held and that list's expiry, as `<generation> <signed_at> <expires_at>`:
+/// an older list, validly signed, is not held again while the list that set
+/// the mark is valid, whatever happened to the list file.
 pub const HIGH_WATER_FILE: &str = "warren-exit-list.high-water";
 
 /// Failure to take a fetched exit list.
@@ -155,7 +156,22 @@ pub struct ExitListStore {
     dir: PathBuf,
     server_pin: String,
     held: Option<HeldExitList>,
-    high_water: Option<ListVersion>,
+    high_water: Option<Mark>,
+}
+
+/// The highest version held, binding until the list that set it expires.
+///
+/// A mark that bound for ever would leave a phone with no withdrawal at all
+/// after one list of an inflated generation, or after the API's database was
+/// restored to a lower one: every later list would be older. The multihop
+/// directory avoids that by raising its mark only after a connect; a list has
+/// no such proof, so its mark lapses with the list that set it. An older list
+/// replayed after that is still refused if it is expired, which it is unless
+/// the API signed it with a longer validity than the mark's.
+#[derive(Debug, Clone, Copy)]
+struct Mark {
+    version: ListVersion,
+    expires_at: u64,
 }
 
 impl ExitListStore {
@@ -167,10 +183,13 @@ impl ExitListStore {
         let high_water = std::fs::read_to_string(dir.join(HIGH_WATER_FILE))
             .ok()
             .and_then(|mark| {
-                let (generation, signed_at) = mark.trim().split_once(' ')?;
-                Some(ListVersion {
-                    generation: generation.parse().ok()?,
-                    signed_at: signed_at.parse().ok()?,
+                let mut fields = mark.split_whitespace();
+                Some(Mark {
+                    version: ListVersion {
+                        generation: fields.next()?.parse().ok()?,
+                        signed_at: fields.next()?.parse().ok()?,
+                    },
+                    expires_at: fields.next()?.parse().ok()?,
                 })
             });
         let held = std::fs::read_to_string(dir.join(LIST_FILE))
@@ -181,10 +200,14 @@ impl ExitListStore {
                 held.read_at_unix = read_at.trim().parse().ok();
                 Some(held)
             })
-            .filter(|held| high_water.is_none_or(|mark| held.version >= mark));
-        let high_water = match (high_water, held.as_ref().map(|held| held.version)) {
-            (Some(mark), Some(version)) => Some(mark.max(version)),
-            (mark, version) => mark.or(version),
+            .filter(|held| high_water.is_none_or(|mark| held.version >= mark.version));
+        let held_mark = held.as_ref().map(|held| Mark {
+            version: held.version,
+            expires_at: held.expires_at,
+        });
+        let high_water = match (high_water, held_mark) {
+            (Some(mark), Some(held)) if held.version > mark.version => Some(held),
+            (mark, held) => mark.or(held),
         };
         Self {
             dir: dir.to_path_buf(),
@@ -202,7 +225,10 @@ impl ExitListStore {
 
     #[cfg(all(test, feature = "tunnel"))]
     pub(crate) fn hold_for_test(&mut self, list: HeldExitList) {
-        self.high_water = Some(list.version);
+        self.high_water = Some(Mark {
+            version: list.version,
+            expires_at: list.expires_at,
+        });
         self.held = Some(list);
     }
 
@@ -221,7 +247,11 @@ impl ExitListStore {
         if now_unix >= fresh.expires_at {
             return Err(ExitListError::Expired);
         }
-        let newer = fresh.version.is_newer_than(self.high_water);
+        let floor = self
+            .high_water
+            .filter(|mark| now_unix < mark.expires_at)
+            .map(|mark| mark.version);
+        let newer = fresh.version.is_newer_than(floor);
         let same_with_no_read_time = self
             .held
             .as_ref()
@@ -232,12 +262,18 @@ impl ExitListStore {
         fresh.read_at_unix = Some(now_unix);
         write_atomically(&self.dir.join(LIST_FILE), &format!("{now_unix}\n{raw}"));
         if newer {
-            let version = fresh.version;
+            let mark = Mark {
+                version: fresh.version,
+                expires_at: fresh.expires_at,
+            };
             write_atomically(
                 &self.dir.join(HIGH_WATER_FILE),
-                &format!("{} {}", version.generation, version.signed_at),
+                &format!(
+                    "{} {} {}",
+                    mark.version.generation, mark.version.signed_at, mark.expires_at
+                ),
             );
-            self.high_water = Some(version);
+            self.high_water = Some(mark);
         }
         self.held = Some(fresh);
         Ok(true)
@@ -1040,6 +1076,20 @@ pub(crate) mod tests {
                 .expect("verifies")
         );
         assert!(store(dir.path()).held().is_none());
+    }
+
+    #[test]
+    fn a_mark_stops_binding_once_the_list_that_set_it_expires() {
+        // A list of an inflated generation, or an API restored to a lower
+        // one: lower generations are refused only while that list is valid.
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut lists = store(dir.path());
+        lists
+            .offer(&body_expiring(9, NOW + 100), NOW)
+            .expect("verifies");
+
+        assert!(!lists.offer(&body(5), NOW + 50).expect("verifies"));
+        assert!(lists.offer(&body(5), NOW + 100).expect("verifies"));
     }
 
     #[test]

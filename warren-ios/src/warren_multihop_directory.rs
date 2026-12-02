@@ -313,8 +313,8 @@ fn nodes_in(dir: &VerifiedMultiHopDirectory, country: &str) -> Vec<[u8; 16]> {
 }
 
 /// The circuit of a session pinned to `pin`, out of the exits the list
-/// withdraws. The pin is left only on the list's word: when the list
-/// withdraws exits and the pin has circuits without it, judged with no route
+/// withdraws. The pin is left only on the list's word: when the pin has
+/// circuits without the list and none with it, both judged with no route
 /// lookup so a network change between two lookups cannot stand in for a
 /// signed withdrawal. A pin with no circuit for any other reason widens
 /// nothing. A widening never lands in the pinned country it widened, so a
@@ -341,10 +341,14 @@ pub fn select_session_circuit(
     {
         return SessionCircuit::WithinPin(circuit);
     }
-    let pin_withdrawn = !withdrawn.is_empty()
+    // The list is what removes the pin's circuits: the pin has some without
+    // it and none with it, both judged with no route lookup.
+    let pin_withdrawn = pin
+        .select(dir, entry_rtt, now_unix, &[], every_candidate)
+        .is_some()
         && pin
-            .select(dir, entry_rtt, now_unix, &[], every_candidate)
-            .is_some();
+            .select(dir, entry_rtt, now_unix, withdrawn, every_candidate)
+            .is_none();
     let holding = matches!(entry, PinEntry::Hold);
     if !holding && !pin_withdrawn {
         return SessionCircuit::NoCircuit;
@@ -1596,6 +1600,37 @@ pub(crate) mod tests {
         };
 
         assert_eq!(*circuit.exit.exit_id.as_bytes(), [5; 16]);
+    }
+
+    /// A network that routes no NL node: v4-only entries seen from an
+    /// IPv6-only network.
+    fn routes_nothing_in_nl(dir: &VerifiedMultiHopDirectory, candidates: &[usize]) -> Vec<usize> {
+        candidates
+            .iter()
+            .copied()
+            .filter(|&i| dir.nodes[i].country != "nl")
+            .collect()
+    }
+
+    #[test]
+    fn a_pin_this_network_cannot_route_is_not_left_because_the_list_withdraws_another_exit() {
+        // FR7 is absent from the list (withdrawn); the NL exits serve, but
+        // this network routes none of them. The pin has no circuit for a
+        // reason the list did not give: nothing widens, no maintenance.
+        let d = four_exits();
+        let list = list_of(&[(1, SERVES), (3, SERVES), (5, SERVES)], Some(NOW - 60));
+
+        let selected = select_session_circuit(
+            &d,
+            &one_hop_pin("nl"),
+            &RttCache::new(),
+            NOW,
+            &withdrawn_exits(&d, Some(&list), NOW),
+            PinEntry::Dial,
+            routes_nothing_in_nl,
+        );
+
+        assert!(matches!(selected, SessionCircuit::NoCircuit));
     }
 
     /// Answers nothing at its first lookup and every entry at the next: a
