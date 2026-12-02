@@ -2644,10 +2644,14 @@ mod tunnel_source_kernel_tests {
     /// How many of five datagrams from a socket bound to `source` left on the
     /// LAN toward its peer.
     fn left_on_lan_from(source: Ipv4Addr) -> u64 {
+        left_on_lan_sized(source, b"reply")
+    }
+
+    fn left_on_lan_sized(source: Ipv4Addr, payload: &[u8]) -> u64 {
         let socket = UdpSocket::bind((source, 0)).unwrap();
         let before = sent_on_lan();
         for _ in 0..5 {
-            let _ = socket.send_to(b"reply", LAN_PEER);
+            let _ = socket.send_to(payload, LAN_PEER);
         }
         sent_on_lan() - before
     }
@@ -2668,5 +2672,26 @@ mod tunnel_source_kernel_tests {
             "a packet with the tunnel's address left on the LAN"
         );
         assert_eq!(lan_sourced, 5, "LAN sharing was cut");
+    }
+
+    /// The kernel fragments a packet after the postrouting hook, so the rule
+    /// judges the whole datagram and none of its fragments leaves either.
+    #[test]
+    #[ignore = "needs root"]
+    fn a_reply_larger_than_the_mtu_leaves_no_fragment_beside_the_tunnel() {
+        let _stand_ins = StandIns::up();
+        let mut firewall = Firewall::new(0, None, None).unwrap();
+        firewall.apply_policy(connected_sharing_the_lan()).unwrap();
+
+        let large = [0u8; 3000];
+        let tunnel_sourced = left_on_lan_sized(TUNNEL_IP, &large);
+        let lan_sourced = left_on_lan_sized(LAN_IP, &large);
+
+        firewall.reset_policy().unwrap();
+        assert_eq!(
+            tunnel_sourced, 0,
+            "a fragment with the tunnel's address left"
+        );
+        assert!(lan_sourced >= 10, "the LAN's own large datagrams were cut");
     }
 }
