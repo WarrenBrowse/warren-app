@@ -18,6 +18,10 @@ pub(crate) struct ConsentGateway {
     pub(crate) lifetimes: Arc<Mutex<Vec<u32>>>,
     /// Leaves every delete unanswered.
     pub(crate) silent_on_deletes: bool,
+    /// Deletes left unanswered before the gateway answers them again.
+    pub(crate) lose_deletes: Arc<Mutex<u32>>,
+    /// `(internal port, lifetime)` of every Map, in order.
+    pub(crate) maps: Arc<Mutex<Vec<(u16, u32)>>>,
 }
 
 struct ConsentFlow {
@@ -26,6 +30,8 @@ struct ConsentFlow {
     suggested: Arc<Mutex<Vec<u16>>>,
     lifetimes: Arc<Mutex<Vec<u32>>>,
     silent_on_deletes: bool,
+    lose_deletes: Arc<Mutex<u32>>,
+    maps: Arc<Mutex<Vec<(u16, u32)>>>,
 }
 
 impl GatewayTransport for ConsentGateway {
@@ -46,6 +52,8 @@ impl GatewayTransport for ConsentGateway {
             suggested: Arc::clone(&self.suggested),
             lifetimes: Arc::clone(&self.lifetimes),
             silent_on_deletes: self.silent_on_deletes,
+            lose_deletes: Arc::clone(&self.lose_deletes),
+            maps: Arc::clone(&self.maps),
         });
         Box::pin(async move { Ok(flow) })
     }
@@ -71,8 +79,19 @@ impl warrenguard_natpmp_client::GatewayFlow for ConsentFlow {
                 .lock()
                 .expect("test lock poisoned")
                 .push(lifetime_secs);
+            self.maps
+                .lock()
+                .expect("test lock poisoned")
+                .push((internal_port, lifetime_secs));
             if lifetime_secs == 0 && self.silent_on_deletes {
                 return Box::pin(async { Ok(()) });
+            }
+            if lifetime_secs == 0 {
+                let mut lose = self.lose_deletes.lock().expect("test lock poisoned");
+                if *lose > 0 {
+                    *lose -= 1;
+                    return Box::pin(async { Ok(()) });
+                }
             }
             self.answer = Some(serialize_response(
                 &warrenguard_natpmp_protocol::Response::Map {

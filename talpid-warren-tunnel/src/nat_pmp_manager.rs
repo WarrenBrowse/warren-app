@@ -87,6 +87,9 @@ pub struct NatPmpManager {
     /// The deletes of a replaced or released loop, still on their way to
     /// the exit.
     releasing: Option<JoinHandle<()>>,
+    /// Set by the teardown's [`Self::release`]: a delete being sent again
+    /// stops, the teardown keeping a single attempt within its own bound.
+    stop_retries: tokio::sync::watch::Sender<bool>,
 }
 
 impl NatPmpManager {
@@ -171,6 +174,7 @@ impl NatPmpManager {
             consent,
             live: true,
             releasing: None,
+            stop_retries: tokio::sync::watch::Sender::new(false),
         }
     }
 
@@ -178,16 +182,28 @@ impl NatPmpManager {
     /// task of its own, after any release still in flight. Whoever drops the
     /// future awaiting it (a teardown preempting a reconfigure) does not
     /// cancel the deletes: [`Self::finish_release`] picks them up again.
-    fn detach_release(&mut self) {
+    ///
+    /// With `confirm` (a release while the tunnel stays up), a delete left
+    /// unanswered is sent again until the exit answers, within
+    /// [`warrenguard_natpmp_client::RELEASE_RETRY_BUDGET`]: lost, it would
+    /// leave the mapping on the exit for the rest of its life.
+    fn detach_release(&mut self, confirm: bool) {
         let Some(mut handle) = self.refresh_handle.take() else {
             return;
         };
         let older = self.releasing.take();
+        let mut stop_retries = self.stop_retries.subscribe();
         self.releasing = Some(self.runtime.spawn(async move {
             if let Some(older) = older {
                 let _ = older.await;
             }
-            handle.release().await;
+            let answered = handle.release().await;
+            if confirm && !answered && !*stop_retries.borrow_and_update() {
+                tokio::select! {
+                    _ = handle.confirm_release() => {}
+                    _ = stop_retries.wait_for(|stop| *stop) => {}
+                }
+            }
         }));
     }
 
@@ -311,7 +327,7 @@ impl NatPmpManager {
         // exit's per-client quota slot frees up immediately -
         // without this, the next allocation hits `QuotaExceeded`
         // and is refused until the old lease GCs (~1 h).
-        self.detach_release();
+        self.detach_release(true);
         self.finish_release().await;
         // Finally spawn the new pair with the same observer. The
         // observer next sees a fresh `Mapped` event with the new
@@ -375,6 +391,9 @@ impl NatPmpManager {
     /// silently ignores requests for unknown mappings, and the first
     /// call clears the live flag so a later cancel reports nothing.
     pub async fn release(&mut self) {
+        // A teardown: a delete still being sent again stops, and this one
+        // gets a single attempt.
+        self.stop_retries.send_replace(true);
         // Order mirrors `reconfigure`: forwarder first so the
         // refresh-loop's `Cancelled` event from `release()` does not
         // propagate to the observer (which would briefly flip the
@@ -382,15 +401,26 @@ impl NatPmpManager {
         // controller does on `Disable` is set the cache to
         // Disabled anyway, but we still keep the order consistent
         // for predictability).
+        self.release_with(false).await;
+    }
+
+    async fn release_with(&mut self, confirm: bool) {
         if let Some(h) = self.forward_handle.take() {
             h.abort();
         }
-        self.detach_release();
+        self.detach_release(confirm);
         self.finish_release().await;
         // Cleared only once the release returned: the caller reports this
         // rule's `Cancelled` right after, and a teardown that interrupts the
         // release must still report it from `Drop`.
         self.live = false;
+    }
+
+    /// [`Self::release`] for a rule removed while the tunnel stays up: a
+    /// delete lost on the way is sent again. [`Self::release`] keeps a single
+    /// attempt, for the teardown.
+    pub async fn release_confirmed(&mut self) {
+        self.release_with(true).await;
     }
 
     /// True iff the forwarder task has finished (either naturally,
