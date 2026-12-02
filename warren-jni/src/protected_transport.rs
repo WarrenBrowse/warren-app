@@ -95,6 +95,11 @@ pub(crate) struct ResolveCache {
     /// the physical network. Before it, no Warren interface exists in this
     /// process, so the system resolver answers from the physical network.
     physical: parking_lot::RwLock<Option<Arc<PhysicalResolver>>>,
+    /// Set once the service asked for its resolver to be registered: from
+    /// then on an interface of this app may exist, and the system resolver
+    /// would answer through it, so a lookup with no physical resolver (its
+    /// registration failed) fails closed rather than fall back to it.
+    physical_required: std::sync::atomic::AtomicBool,
     entries: parking_lot::Mutex<HashMap<ResolveKey, Resolved>>,
 }
 
@@ -112,6 +117,12 @@ struct Resolved {
 }
 
 impl ResolveCache {
+    /// A lookup with no physical resolver fails from now on.
+    pub(crate) fn require_physical(&self) {
+        self.physical_required
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
     /// Every lookup from now on runs on the physical network ([`PhysicalResolver`]).
     pub(crate) fn set_physical(&self, resolver: PhysicalResolver) {
         *self.physical.write() = Some(Arc::new(resolver));
@@ -168,6 +179,12 @@ impl ResolveCache {
     ) -> std::io::Result<(ResolveKey, Vec<SocketAddr>)> {
         let physical = self.physical.read().clone();
         let Some(physical) = physical else {
+            if self
+                .physical_required
+                .load(std::sync::atomic::Ordering::SeqCst)
+            {
+                return Err(std::io::Error::other("no physical resolver registered"));
+            }
             let addrs = self
                 .resolve(None, host, port, || system_lookup(host, port))
                 .await?;
@@ -243,6 +260,17 @@ pub(crate) fn mint_resolutions() -> Arc<ResolveCache> {
 )]
 pub(crate) fn set_physical_resolver(resolver: PhysicalResolver) {
     mint_resolutions().set_physical(resolver);
+}
+
+/// The service is registering its resolver: from now on no protected request
+/// resolves through the system resolver, whether the registration succeeds or
+/// not ([`ResolveCache::require_physical`]).
+#[cfg_attr(
+    not(all(target_os = "android", feature = "tunnel")),
+    expect(dead_code, reason = "only the Android service registration calls it")
+)]
+pub(crate) fn require_physical_resolver() {
+    mint_resolutions().require_physical();
 }
 
 async fn system_lookup(host: &str, port: u16) -> std::io::Result<Vec<SocketAddr>> {
@@ -1184,6 +1212,19 @@ mod tests {
             matches!(&connected, Err(TransportError::Connect(m)) if m == "connect not allowed now"),
             "{connected:?}"
         );
+    }
+
+    /// Once the service asked for its resolver, an interface of this app
+    /// may exist and the system resolver answers through it: a failed
+    /// registration leaves every protected lookup failing, never falling back.
+    #[tokio::test]
+    async fn a_required_physical_resolver_that_is_missing_fails_closed() {
+        let cache = ResolveCache::default();
+        cache.require_physical();
+
+        let looked_up = cache.resolve_protected("localhost", 443).await;
+
+        assert!(looked_up.is_err(), "{looked_up:?}");
     }
 
     #[tokio::test]

@@ -667,6 +667,10 @@ pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_registerVpnServic
 ) {
     #[cfg(feature = "tunnel")]
     {
+        // Before the attempt: a registration that fails leaves the protected
+        // requests failing closed, never resolving through the system
+        // resolver, which answers through this app's interface.
+        crate::protected_transport::require_physical_resolver();
         let jnix_env = JnixEnv::from(env);
         if let Err(e) = register_socket_protector(&jnix_env, vpn_service) {
             log::error!("socket protector registration failed: {e}");
@@ -1326,7 +1330,8 @@ pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_entryOutsidePin(
 /// by the list Kotlin holds (`relays_json`) as a candidate, and routed by this
 /// network, probed as the dial probes
 /// (`crate::exit_pin::entry_country_serves_a_return`). With no directory held,
-/// nothing is known of the entries: true, so the exit pin alone decides.
+/// nothing is known of the entries: false, so no return fires (and no notice is
+/// announced again) on a country nothing says serves.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_entryCountryServable<'local>(
     env: JNIEnv<'local>,
@@ -1340,7 +1345,7 @@ pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_entryCountryServa
     let exit_hex = String::from_java(&jnix_env, exit_pubkey_hex);
     let relays = String::from_java(&jnix_env, relays_json);
     let Some(directory) = cached_directory() else {
-        return jboolean::from(true);
+        return jboolean::from(false);
     };
     let nodes: Vec<([u8; 32], String)> = directory
         .nodes
