@@ -389,10 +389,54 @@ struct SavedRead {
 /// time unknown and none of its stale marks believed.
 #[must_use]
 pub fn saved_read(cache_dir: &Path, verified: &VerifiedRelayList) -> Option<ListRead> {
-    let raw = std::fs::read_to_string(cache_dir.join(WARREN_RELAYS_READ_FILENAME)).ok()?;
+    let raw = read_saved_read_file(
+        &cache_dir.join(WARREN_RELAYS_READ_FILENAME),
+        #[cfg(unix)]
+        nix::unistd::geteuid().as_raw(),
+    )?;
     let saved: SavedRead = serde_json::from_str(&raw).ok()?;
     (saved.generation == verified.generation && saved.signed_at == verified.signed_at)
         .then(|| ListRead::from_saved_wall(saved.read_at_unix))
+}
+
+/// Longest saved read file believed: a few dozen bytes are written.
+const SAVED_READ_BYTES_MAX: u64 = 256;
+
+/// The saved read file at `path`, when it can be trusted: a regular file, not
+/// reached through a symbolic link, at most [`SAVED_READ_BYTES_MAX`] long and,
+/// on Unix, owned by `owner` (the daemon's own user). The cache directory of
+/// some builds may belong to a user, who could otherwise plant a read time
+/// that keeps stale marks believed.
+fn read_saved_read_file(path: &Path, #[cfg(unix)] owner: u32) -> Option<String> {
+    use std::io::Read;
+    let metadata = std::fs::symlink_metadata(path).ok()?;
+    if !metadata.file_type().is_file() || metadata.len() > SAVED_READ_BYTES_MAX {
+        return None;
+    }
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+        if metadata.uid() != owner {
+            return None;
+        }
+        options.custom_flags(libc::O_NOFOLLOW);
+    }
+    let file = options.open(path).ok()?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let opened = file.metadata().ok()?;
+        if opened.ino() != metadata.ino() || opened.uid() != owner {
+            return None;
+        }
+    }
+    let mut raw = String::new();
+    file.take(SAVED_READ_BYTES_MAX + 1)
+        .read_to_string(&mut raw)
+        .ok()?;
+    (raw.len() as u64 <= SAVED_READ_BYTES_MAX).then_some(raw)
 }
 
 /// Saves beside the cache that `verified` was read from the API at
@@ -1477,6 +1521,59 @@ mod tests {
         let reads = reads.lock().unwrap();
         assert_eq!(reads[1], reads[0], "the same list keeps its first read");
         assert_ne!(reads[2], reads[0], "a newer signature is a new read");
+    }
+
+    #[test]
+    fn a_saved_read_is_believed_only_from_a_small_regular_file_the_daemon_owns() {
+        let key = SigningKey::from_bytes(&[0x42; 32]);
+        let dir = isolated_tempdir();
+        let verified = verify_signed_relay_list_any(&signed_body(&key, 5), &[]).unwrap();
+        save_read(&dir.join(WARREN_RELAYS_FILENAME), &verified, 1_700_000_000).unwrap();
+        let saved = dir.join(WARREN_RELAYS_READ_FILENAME);
+        #[cfg(unix)]
+        let me = nix::unistd::geteuid().as_raw();
+        let read = |path: &Path, #[cfg(unix)] owner: u32| {
+            read_saved_read_file(
+                path,
+                #[cfg(unix)]
+                owner,
+            )
+        };
+        assert!(
+            read(
+                &saved,
+                #[cfg(unix)]
+                me
+            )
+            .is_some()
+        );
+
+        #[cfg(unix)]
+        assert!(
+            read(&saved, me.wrapping_add(1)).is_none(),
+            "another user's file"
+        );
+
+        #[cfg(unix)]
+        {
+            let link = dir.join("linked");
+            std::os::unix::fs::symlink(&saved, &link).unwrap();
+            assert!(read(&link, me).is_none(), "a symbolic link");
+        }
+
+        let padded = dir.join("padded");
+        let mut body = std::fs::read_to_string(&saved).unwrap();
+        body.push_str(&" ".repeat(4096));
+        std::fs::write(&padded, body).unwrap();
+        assert!(
+            read(
+                &padded,
+                #[cfg(unix)]
+                me
+            )
+            .is_none(),
+            "an oversized file"
+        );
     }
 
     #[test]
