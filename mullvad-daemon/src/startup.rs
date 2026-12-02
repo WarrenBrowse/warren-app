@@ -1114,7 +1114,7 @@ impl Daemon {
             let request_reconnect: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
                 let tx = reconnect_event_tx.clone();
                 let (otx, orx) = oneshot::channel();
-                if tx.send(DaemonCommand::Reconnect(otx)).is_ok() {
+                if tx.send(DaemonCommand::ReconnectIfWanted(otx)).is_ok() {
                     // Keep the receiver alive until `on_reconnect` replies,
                     // mirroring `schedule_reconnect`. Dropping it makes the
                     // reply send fail and log a spurious "Unable to send
@@ -1193,6 +1193,7 @@ impl Daemon {
                 online_edge_rx: Some(warren_online_edge_rx.clone()),
                 drain_migration_rx: Some(warren_drain_migration_rx),
                 roster_changed_rx: Some(warren_roster_swapped_rx),
+                roster_answered_rx: Some(warren_roster_updater.answers()),
                 on_pin_fallback: Some({
                     let cache = warren_status_cache.clone();
                     Arc::new(move |active| cache.set_pin_fallback(active))

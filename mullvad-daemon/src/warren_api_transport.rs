@@ -75,13 +75,42 @@ pub(crate) fn route_changes() -> &'static RouteChanges {
     ROUTES.get_or_init(RouteChanges::new)
 }
 
+/// A value built for the routes of the moment, built again once they moved:
+/// a connection pool kept from before a route change sits on a path that no
+/// longer exists.
+pub(crate) struct PerRoutes<T> {
+    routes: RouteChanges,
+    build: Box<dyn Fn() -> T + Send + Sync>,
+    current: Mutex<(u64, Arc<T>)>,
+}
+
+impl<T> PerRoutes<T> {
+    pub(crate) fn new(routes: RouteChanges, build: impl Fn() -> T + Send + Sync + 'static) -> Self {
+        let current = Mutex::new((routes.current(), Arc::new(build())));
+        Self {
+            routes,
+            build: Box::new(build),
+            current,
+        }
+    }
+
+    /// The value for the routes of now.
+    pub(crate) fn get(&self) -> Arc<T> {
+        let epoch = self.routes.current();
+        let mut guard = self.current.lock().unwrap_or_else(PoisonError::into_inner);
+        if guard.0 != epoch {
+            *guard = (epoch, Arc::new((self.build)()));
+        }
+        Arc::clone(&guard.1)
+    }
+}
+
 /// Shared, cheap to clone: every clone reuses the same connection pool, so a
 /// per-call `WarrenApiClient` rebuild costs no extra TLS handshake.
 #[derive(Clone)]
 pub(crate) struct WarrenApiTransport {
-    resolver: Option<Arc<dyn reqwest::dns::Resolve>>,
     routes: RouteChanges,
-    clients: Arc<Mutex<(u64, Arc<Clients>)>>,
+    clients: Arc<PerRoutes<Clients>>,
 }
 
 impl WarrenApiTransport {
@@ -98,27 +127,15 @@ impl WarrenApiTransport {
     }
 
     fn with_routes(resolver: Option<Arc<dyn reqwest::dns::Resolve>>, routes: RouteChanges) -> Self {
-        let epoch = routes.current();
-        let clients = Arc::new(Mutex::new((
-            epoch,
-            Arc::new(build_clients(resolver.as_ref())),
-        )));
-        Self {
-            resolver,
-            routes,
-            clients,
-        }
+        let clients = Arc::new(PerRoutes::new(routes.clone(), move || {
+            build_clients(resolver.as_ref())
+        }));
+        Self { routes, clients }
     }
 
-    /// The connection pool of the current routes: a connection kept alive
-    /// from before a route change sits on a path that no longer exists.
+    /// The connection pool of the current routes.
     fn clients(&self) -> Arc<Clients> {
-        let epoch = self.routes.current();
-        let mut guard = self.clients.lock().unwrap_or_else(PoisonError::into_inner);
-        if guard.0 != epoch {
-            *guard = (epoch, Arc::new(build_clients(self.resolver.as_ref())));
-        }
-        Arc::clone(&guard.1)
+        self.clients.get()
     }
 }
 

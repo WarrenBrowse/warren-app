@@ -58,14 +58,8 @@ const UPDATE_INTERVAL: Duration = Duration::from_secs(60 * 60);
 fn build_http_client(api_url: &str) -> reqwest::Client {
     use mullvad_api_constants::{API_HOST_DEFAULT, API_PINNED_IP};
 
-    // No connection is kept between reads: one kept alive would sit on the
-    // routes it was opened on, a tunnel since gone for one. Reads come hourly,
-    // or a few apart during a rollout, so the handshake each costs is nothing.
-    let mut builder = crate::warren_api_dns::with_api_resolver(
-        reqwest::Client::builder()
-            .timeout(FETCH_TIMEOUT)
-            .pool_max_idle_per_host(0),
-    );
+    let mut builder =
+        crate::warren_api_dns::with_api_resolver(reqwest::Client::builder().timeout(FETCH_TIMEOUT));
     let mut sni = true;
     if let Some(addr) = pin_target(api_url, API_PINNED_IP) {
         // No DNS query (resolve the host to the pinned IP) and no SNI on the
@@ -468,7 +462,9 @@ pub struct WarrenRelayListUpdater {
     /// bricking a working client.
     published_nonempty: bool,
     last_check: SystemTime,
-    http: reqwest::Client,
+    /// The client of the routes of now (see
+    /// [`crate::warren_api_transport::PerRoutes`]).
+    http: Arc<crate::warren_api_transport::PerRoutes<reqwest::Client>>,
     fetch: Fetch,
     backoff: Backoff,
     on_update: OnUpdate,
@@ -504,14 +500,20 @@ impl WarrenRelayListUpdater {
     ) -> WarrenRelayListUpdaterHandle {
         let (tx, rx) = mpsc::channel(1);
         let (answers, answers_rx) = tokio::sync::watch::channel(0);
-        let http = build_http_client(&api_url);
+        let http = {
+            let api_url = api_url.clone();
+            Arc::new(crate::warren_api_transport::PerRoutes::new(
+                crate::warren_api_transport::route_changes().clone(),
+                move || build_http_client(&api_url),
+            ))
+        };
         let highest_roster_generation = initial_roster.as_ref().map_or(0, |r| r.generation);
         let fetch: Fetch = {
             let (http, api_url, pin) =
                 (http.clone(), api_url.clone(), pinned_server_pubkey.clone());
             let url = exit_list_url(&api_url);
             Arc::new(move |etag| {
-                Self::fetch_once(http.clone(), url.clone(), etag, pin.clone()).boxed()
+                Self::fetch_once(http.get(), url.clone(), etag, pin.clone()).boxed()
             })
         };
         let updater = Self {
@@ -570,6 +572,10 @@ impl WarrenRelayListUpdater {
         // Callers waiting on the attempt in flight.
         let mut waiters: Vec<RefreshAck> = Vec::new();
         let mut routes_watched = true;
+        // Whether the attempt in flight was already sent again for a route
+        // move: once per attempt, or a retry loop faster than one read
+        // would restart it for ever.
+        let mut resent_for_routes = false;
         loop {
             let next_check = tokio::time::sleep(UPDATE_CHECK_INTERVAL).fuse();
             let parked_until = retry_at;
@@ -610,14 +616,17 @@ impl WarrenRelayListUpdater {
                     // into a tunnel that is gone, or around one that just
                     // came up. It is sent again on the routes of now, rather
                     // than left to hang out its whole budget with every
-                    // request riding on it. Routes move a few times per
-                    // connection, so this never keeps a slow read from ending.
-                    if moved && !download.is_terminated() {
+                    // request riding on it. Once per attempt, so a retry loop
+                    // that moves the routes faster than one read never keeps
+                    // that read from ending.
+                    if moved && !download.is_terminated() && !resent_for_routes {
+                        resent_for_routes = true;
                         download = Box::pin((self.fetch)(self.etag.clone()).fuse());
                         self.last_check = SystemTime::now();
                     }
                 }
                 outcome = download => {
+                    resent_for_routes = false;
                     let answered = outcome.is_ok();
                     if is_transient(&outcome) {
                         let delay = delays.next().unwrap_or(Duration::from_secs(7200));
@@ -673,7 +682,7 @@ impl WarrenRelayListUpdater {
     async fn refresh_roster(&mut self) {
         let url = format!("{}/v1/exits/roster", self.api_url.trim_end_matches('/'));
         match Self::fetch_roster_once(
-            self.http.clone(),
+            self.http.get(),
             url,
             self.roster_etag.clone(),
             self.roster_pin.clone(),
@@ -709,7 +718,7 @@ impl WarrenRelayListUpdater {
     }
 
     async fn fetch_roster_once(
-        http: reqwest::Client,
+        http: Arc<reqwest::Client>,
         url: String,
         etag: Option<String>,
         pin: Option<String>,
@@ -730,7 +739,7 @@ impl WarrenRelayListUpdater {
     }
 
     async fn fetch_once(
-        http: reqwest::Client,
+        http: Arc<reqwest::Client>,
         url: String,
         etag: Option<String>,
         pin: Option<String>,
@@ -1255,7 +1264,10 @@ mod tests {
         let (answers, answers_rx) = tokio::sync::watch::channel(0);
         let api_url = "http://127.0.0.1:9".to_owned();
         let updater = WarrenRelayListUpdater {
-            http: build_http_client(&api_url),
+            http: Arc::new(crate::warren_api_transport::PerRoutes::new(
+                crate::warren_api_transport::RouteChanges::new(),
+                || build_http_client("http://127.0.0.1:9"),
+            )),
             api_url,
             cache_path: isolated_tempdir().join(WARREN_RELAYS_FILENAME),
             etag: None,
@@ -1303,6 +1315,28 @@ mod tests {
         assert!(handle.refresh_and_wait(Duration::from_secs(5)).await);
 
         assert_eq!(*answers.borrow(), 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_attempt_is_sent_again_once_however_often_the_routes_move() {
+        // A retry loop faster than one read moves the routes at each lap:
+        // restarting the read each time, it would never end.
+        let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = Arc::clone(&calls);
+        let fetch: Fetch = Arc::new(move |_etag| {
+            counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            futures::future::pending().boxed()
+        });
+        let (routes_tx, routes) = tokio::sync::watch::channel(0u64);
+        let _handle = updater_on_routes(fetch, routes);
+        tokio::time::sleep(Duration::from_millis(100)).await;
+
+        for _ in 0..5 {
+            routes_tx.send_modify(|moves| *moves += 1);
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 2);
     }
 
     #[tokio::test(start_paused = true)]
@@ -1357,7 +1391,7 @@ mod tests {
         assert_eq!(both, Ok((false, false)));
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn a_requested_refresh_does_not_wait_behind_a_fetch_parked_in_its_backoff() {
         // A fetch that failed waits out a jittered backoff of up to 2 h before
         // its next attempt. A refresh asked for meanwhile (a drained exit just

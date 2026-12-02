@@ -505,8 +505,12 @@ pub enum DaemonCommand {
         ResponseTx<bool, warren_session_gate::ConnectRefusal>,
         TargetState,
     ),
-    /// Reconnect the tunnel, if one is connecting/connected.
+    /// Reconnect the tunnel, if one is connecting/connected, or lift an
+    /// error state: the user asked for it.
     Reconnect(oneshot::Sender<bool>),
+    /// Reconnect the tunnel only if the user wants one: the daemon's own
+    /// retries and circuit changes, which a disconnect may race.
+    ReconnectIfWanted(oneshot::Sender<bool>),
     /// Request the current state.
     GetState(oneshot::Sender<TunnelState>),
     CreateNewAccount(ResponseTx<String, Error>),
@@ -1886,7 +1890,7 @@ impl Daemon {
                     self.warren_roster_updater.request_refresh();
                 }
                 if reschedules_reconnect(error_state.cause()) {
-                    self.schedule_reconnect(Duration::from_secs(60))
+                    self.schedule_reconnect(BLOCKED_RETRY_AFTER)
                 }
             }
             _ => {}
@@ -2082,7 +2086,7 @@ impl Daemon {
             tokio::time::sleep(delay).await;
             log::debug!("Attempting to reconnect");
             let (tx, rx) = oneshot::channel();
-            let _ = daemon_command_tx.send(DaemonCommand::Reconnect(tx));
+            let _ = daemon_command_tx.send(DaemonCommand::ReconnectIfWanted(tx));
             // suppress "unable to send" warning:
             let _ = rx.await;
         }));
@@ -2105,7 +2109,8 @@ impl Daemon {
 
         match command {
             SetTargetState(tx, state) => self.on_set_target_state(tx, state).await,
-            Reconnect(tx) => self.on_reconnect(tx),
+            Reconnect(tx) => self.on_reconnect(tx, true),
+            ReconnectIfWanted(tx) => self.on_reconnect(tx, false),
             GetState(tx) => self.on_get_state(tx),
             CreateNewAccount(tx) => self.on_create_new_account(tx),
             GetAccountData(tx, account_number) => self.on_get_account_data(tx, account_number),
@@ -2670,7 +2675,7 @@ impl Daemon {
         Self::oneshot_send(tx, Ok(state_change_initated), "state change initiated");
     }
 
-    fn on_reconnect(&mut self, tx: oneshot::Sender<bool>) {
+    fn on_reconnect(&mut self, tx: oneshot::Sender<bool>, asked_by_user: bool) {
         // The error-state arm below brings the tunnel up whatever the target
         // state says, which is the one way a reconnect could put this build
         // back on the machine after it stood down. The user-facing connect
@@ -2691,7 +2696,11 @@ impl Daemon {
             Self::oneshot_send(tx, false, "reconnect refused by the session gate");
             return;
         }
-        if *self.target_state == TargetState::Secured || self.tunnel_state.is_in_error_state() {
+        if reconnect_connects(
+            *self.target_state == TargetState::Secured,
+            self.tunnel_state.is_in_error_state(),
+            asked_by_user,
+        ) {
             self.connect_tunnel();
             Self::oneshot_send(tx, true, "reconnect issued");
         } else {
@@ -3322,8 +3331,6 @@ impl Daemon {
         Self::oneshot_send(tx, result, "logout_account response");
     }
 
-    /// A secured tunnel parked on `[NO_SESSION_TOKEN]` dials again once a
-    /// refresh round brings tokens: nothing else would lift the block.
     /// A tunnel parked because selection found no exit is dialled as soon as
     /// a read of the signed roster is answered and the roster held names an
     /// exit the pin policy allows, rather than at its 60 s timer, which stays
@@ -3342,9 +3349,14 @@ impl Daemon {
             .parameters_generator
             .warren_selection_has_candidate()
             .await;
+        let found_no_exit = self
+            .parameters_generator
+            .warren_last_dial_found_no_exit()
+            .await;
         if roster_answer_redials(
             secured,
             cause.as_ref(),
+            found_no_exit,
             has_candidate,
             self.warren_roster_answer_redial_at,
         ) {
@@ -3357,6 +3369,8 @@ impl Daemon {
         }
     }
 
+    /// A secured tunnel parked on `[NO_SESSION_TOKEN]` dials again once a
+    /// refresh round brings tokens: nothing else would lift the block.
     fn on_warren_session_tokens_at_hand(&mut self) {
         if *self.target_state == TargetState::Secured
             && let TunnelState::Error(state) = &self.tunnel_state
@@ -4784,6 +4798,9 @@ const fn reschedules_reconnect(cause: &ErrorStateCause) -> bool {
     }
 }
 
+/// When a blocking error state that clears on its own dials again.
+const BLOCKED_RETRY_AFTER: Duration = Duration::from_secs(60);
+
 /// Floor between two dials an answered roster read starts in the error state
 /// of a selection that found no exit: the dial that fails parks the tunnel in
 /// the same state, whose entry asks for a read, whose answer would dial again.
@@ -4796,13 +4813,21 @@ const ROSTER_ANSWER_REDIAL_INTERVAL: Duration = Duration::from_secs(10);
 fn roster_answer_redials(
     secured: bool,
     cause: Option<&ErrorStateCause>,
+    found_no_exit: bool,
     has_candidate: bool,
     last_redial: Option<tokio::time::Instant>,
 ) -> bool {
     secured
+        && found_no_exit
         && cause.is_some_and(refreshes_roster_before_retry)
         && has_candidate
         && last_redial.is_none_or(|at| at.elapsed() >= ROSTER_ANSWER_REDIAL_INTERVAL)
+}
+
+/// Whether a reconnect starts a tunnel: when the user wants one, or, from an
+/// error state, when the user asked for this reconnect.
+fn reconnect_connects(target_secured: bool, in_error_state: bool, asked_by_user: bool) -> bool {
+    target_secured || (in_error_state && asked_by_user)
 }
 
 /// Whether a blocking error state should refresh the exit roster before its
@@ -5480,8 +5505,8 @@ mod macos_split_tunnel_gate_tests {
 #[cfg(test)]
 mod blocking_error_retry_tests {
     use super::{
-        ROSTER_ANSWER_REDIAL_INTERVAL, refreshes_roster_before_retry, reschedules_reconnect,
-        roster_answer_redials,
+        ROSTER_ANSWER_REDIAL_INTERVAL, reconnect_connects, refreshes_roster_before_retry,
+        reschedules_reconnect, roster_answer_redials,
     };
     use talpid_types::tunnel::{ErrorStateCause, ParameterGenerationError};
 
@@ -5543,23 +5568,47 @@ mod blocking_error_retry_tests {
     async fn an_answered_read_dials_a_tunnel_parked_for_want_of_an_exit() {
         let parked =
             ErrorStateCause::TunnelParameterError(ParameterGenerationError::NoMatchingRelay);
-        assert!(roster_answer_redials(true, Some(&parked), true, None));
+        assert!(roster_answer_redials(true, Some(&parked), true, true, None));
         // Only a tunnel the user wants, parked for that reason, and only on a
         // roster that names an exit.
-        assert!(!roster_answer_redials(false, Some(&parked), true, None));
+        assert!(!roster_answer_redials(
+            false,
+            Some(&parked),
+            true,
+            true,
+            None
+        ));
         assert!(!roster_answer_redials(
             true,
             Some(&ErrorStateCause::StartTunnelError),
             true,
+            true,
             None
         ));
-        assert!(!roster_answer_redials(true, None, true, None));
-        assert!(!roster_answer_redials(true, Some(&parked), false, None));
+        assert!(!roster_answer_redials(true, None, true, true, None));
+        assert!(!roster_answer_redials(
+            true,
+            Some(&parked),
+            true,
+            false,
+            None
+        ));
+        // The same cause also stands for a missing login, device or key, or
+        // a broken custom exit: no roster answers those, and a dial on each
+        // answer would cost two dials and three reads a minute.
+        assert!(!roster_answer_redials(
+            true,
+            Some(&parked),
+            false,
+            true,
+            None
+        ));
         // Not again until the floor has passed.
         let dialled = tokio::time::Instant::now();
         assert!(!roster_answer_redials(
             true,
             Some(&parked),
+            true,
             true,
             Some(dialled)
         ));
@@ -5568,8 +5617,21 @@ mod blocking_error_retry_tests {
             true,
             Some(&parked),
             true,
+            true,
             Some(dialled)
         ));
+    }
+
+    #[test]
+    fn a_reconnect_from_an_error_state_starts_a_tunnel_only_when_wanted_or_asked() {
+        // The disconnect landed while the directory's pass ran and the state
+        // was still Error: its reconnect must not start a tunnel, which
+        // would block the user's network if it failed.
+        assert!(!reconnect_connects(false, true, false));
+        // The user's own `reconnect` still lifts an error state.
+        assert!(reconnect_connects(false, true, true));
+        assert!(reconnect_connects(true, false, false));
+        assert!(!reconnect_connects(false, false, true));
     }
 
     #[test]
