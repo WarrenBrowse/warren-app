@@ -3732,7 +3732,7 @@ async fn run_nat_pmp_controller_with_consent(
     /// rules, and live-reconfigure changed ones (debounced).
     async fn reconcile(
         managers: &mut HashMap<NatPmpRuleId, ManagerState>,
-        retiring: &mut Vec<(NatPmpRuleId, NatPmpManager)>,
+        retiring: &mut Vec<(NatPmpRuleId, ManagerState)>,
         desired: Option<&NatPmpConfig>,
         ctx: &SpawnContext,
         debounce: std::time::Duration,
@@ -3777,11 +3777,13 @@ async fn run_nat_pmp_controller_with_consent(
             .filter(|id| !wanted_ids.contains(id))
             .collect();
         // A removed rule waits in `retiring` until its deletes are through,
-        // so a teardown that preempts this wait still finishes them.
+        // so a teardown that preempts this wait still finishes them. It keeps
+        // its slot and entitlement meanwhile: neither may back another
+        // mapping while its own may still stand at the exit.
         for id in gone {
             if let Some(st) = managers.remove(&id) {
                 log::info!("Warren NAT-PMP controller: releasing removed rule {id:?}");
-                retiring.push((id, st.manager));
+                retiring.push((id, st));
             }
         }
         // While the tunnel stays up a lost delete is sent again: the removed
@@ -3790,7 +3792,7 @@ async fn run_nat_pmp_controller_with_consent(
         futures::future::join_all(
             retiring
                 .iter_mut()
-                .map(|(_, manager)| manager.release_confirmed()),
+                .map(|(_, st)| st.manager.release_confirmed()),
         )
         .await;
         for (id, _) in retiring.drain(..) {
@@ -3990,15 +3992,14 @@ async fn run_nat_pmp_controller_with_consent(
     /// way out included, all at once, and reports each rule `Cancelled`.
     async fn delete_all(
         managers: &mut HashMap<NatPmpRuleId, ManagerState>,
-        retiring: &mut Vec<(NatPmpRuleId, NatPmpManager)>,
+        retiring: &mut Vec<(NatPmpRuleId, ManagerState)>,
         mapping_observer: &NatPmpMappingObserver,
     ) {
         let releases = managers
             .drain()
-            .map(|(id, st)| (id, st.manager))
             .chain(retiring.drain(..))
-            .map(|(id, mut manager)| async move {
-                manager.release().await;
+            .map(|(id, mut st)| async move {
+                st.manager.release().await;
                 id
             });
         for id in futures::future::join_all(releases).await {
@@ -4015,7 +4016,7 @@ async fn run_nat_pmp_controller_with_consent(
     }
 
     let mut managers: HashMap<NatPmpRuleId, ManagerState> = HashMap::new();
-    let mut retiring: Vec<(NatPmpRuleId, NatPmpManager)> = Vec::new();
+    let mut retiring: Vec<(NatPmpRuleId, ManagerState)> = Vec::new();
     let (signals, mut signals_rx) = tokio::sync::mpsc::unbounded_channel::<RuleSignal>();
     let ctx = SpawnContext {
         runtime,

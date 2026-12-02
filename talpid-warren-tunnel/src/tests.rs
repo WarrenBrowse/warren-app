@@ -3599,3 +3599,51 @@ fn a_teardown_during_a_removed_rules_retries_keeps_its_bound() {
     assert_eq!(count_events(&log, 40_601, true), 1, "the removed rule");
     assert_eq!(count_events(&log, 40_602, true), 1, "and the other");
 }
+
+// Every slot full and a removed rule's deletes unanswered: its slot, and the
+// entitlement the slot presents, back no other mapping until its retries
+// are over, while the old mapping may still stand at the exit.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_removed_rules_slot_backs_nothing_else_until_its_deletes_end() {
+    let gateway = crate::test_gateway::ConsentGateway {
+        external_port: 55_000,
+        silent_on_deletes: true,
+        ..Default::default()
+    };
+    let slots = warren_standing::entitlements::RuleSlots::new();
+    let (observer, log) = collector_observer();
+    let mut cfg = natpmp_cfg(60);
+    cfg.rules = (40_701..=40_705).map(|p| stable_rule(p, true)).collect();
+    let (tx, rx) = tokio::sync::watch::channel(Some(cfg.clone()));
+    let shutdown = Arc::new(tokio::sync::Notify::new());
+    let task = tokio::spawn(run_nat_pmp_controller_with_consent(
+        tokio::runtime::Handle::current(),
+        "127.0.0.1:9".parse().expect("addr"),
+        None,
+        observer,
+        Some(cfg.clone()),
+        rx,
+        None,
+        Arc::clone(&shutdown),
+        Some(Arc::new(gateway.clone())),
+        Some(slots.clone()),
+        None,
+    ));
+    assert!(wait_for(|| (40_701..=40_705).all(|p| count_events(&log, p, false) == 1)).await);
+
+    cfg.rules = (40_701..=40_704).map(|p| stable_rule(p, true)).collect();
+    tx.send(Some(cfg)).expect("push");
+    // Past the first delete's window, while it is sent again.
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert_eq!(
+        slots.acquire().slot(),
+        direct_p2p::SLOT_BUDGET,
+        "every slot still held, the removed rule's too"
+    );
+
+    assert!(wait_for(|| count_events(&log, 40_705, true) == 1).await);
+    assert_eq!(slots.acquire().slot(), 4, "back once its deletes ended");
+
+    shutdown.notify_one();
+    task.await.expect("controller");
+}
