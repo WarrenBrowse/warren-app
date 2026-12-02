@@ -15,8 +15,16 @@ pub enum Error {
 }
 
 pub async fn initialize_firewall() -> Result<(), Error> {
+    initialize_firewall_with(mullvad_paths::settings_dir()).await
+}
+
+/// [`initialize_firewall`], with the local network sharing read from the
+/// settings in `settings_dir`.
+async fn initialize_firewall_with(
+    settings_dir: Result<std::path::PathBuf, mullvad_paths::Error>,
+) -> Result<(), Error> {
     let mut firewall = Firewall::new(mullvad_types::TUNNEL_FWMARK, None, None)?;
-    let (allow_lan, lan_networks) = get_lan_sharing().await.unwrap_or_else(|err| {
+    let (allow_lan, lan_networks) = get_lan_sharing(settings_dir).await.unwrap_or_else(|err| {
         log::info!(
             "Not allowing LAN traffic due to failing to read settings: {}",
             err
@@ -35,8 +43,10 @@ pub async fn initialize_firewall() -> Result<(), Error> {
     Ok(())
 }
 
-async fn get_lan_sharing() -> Result<(bool, Vec<IpNetwork>), Error> {
-    let path = mullvad_paths::settings_dir()?;
+async fn get_lan_sharing(
+    settings_dir: Result<std::path::PathBuf, mullvad_paths::Error>,
+) -> Result<(bool, Vec<IpNetwork>), Error> {
+    let path = settings_dir?;
     // NOTE: This may fail if the daemon has not been restarted after an upgrade.
     //       This will cause `allow_lan` to be disabled during early boot. This
     //       is probably acceptable.
@@ -64,7 +74,10 @@ mod tests {
     #[tokio::test]
     #[ignore = "needs CAP_NET_ADMIN"]
     async fn the_early_boot_block_outlives_the_process_that_applies_it() {
-        initialize_firewall().await.unwrap();
+        // No settings: the block applies with local network sharing off.
+        let settings_dir =
+            std::env::temp_dir().join(format!("warren-early-boot-settings-{}", std::process::id()));
+        initialize_firewall_with(Ok(settings_dir)).await.unwrap();
 
         let present = table_present();
         Firewall::new(mullvad_types::TUNNEL_FWMARK, None, None)
