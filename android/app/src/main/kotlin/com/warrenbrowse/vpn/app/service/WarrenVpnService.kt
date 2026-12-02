@@ -79,8 +79,13 @@ class WarrenVpnService : LifecycleVpnService() {
     // attribute again rather than keep the route of the one before.
     private val packagesChanged =
         object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) =
+            override fun onReceive(context: Context, intent: Intent) {
                 WarrenJni.notifyPackagesChanged()
+                // The tunnel's interface captures the UIDs its listed apps
+                // had when it was established: one installed or reinstalled
+                // since needs a new interface.
+                if (::quinnAdapter.isInitialized) quinnAdapter.onPackagesChanged()
+            }
         }
 
     /** The always-on and lockdown state last written to the preferences, so a connected state

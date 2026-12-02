@@ -61,6 +61,7 @@ class WarrenQuinnAdapterTest {
         const val NOTIFY_NETWORK_CHANGED = "notifyNetworkChanged"
         const val CLOSE_ACTIVE = "close(activeTun)"
         const val RETIRE_API_POOL = "retireApiPool"
+        const val NO_INTERFACE = "noInterfaceOpen"
 
         const val STATUS_CONNECTED = 2
         const val STATUS_DISCONNECTED = 0
@@ -125,24 +126,66 @@ class WarrenQuinnAdapterTest {
                 if (wakeOnChange) changed.signalAll()
             }
 
-        /** The fd the adapter keeps as `activeFd` (a dup of the live one). */
-        private val activeTun: ParcelFileDescriptor = fd("activeTun")
-        private val liveTun: ParcelFileDescriptor = fd("liveTun", dupTo = activeTun)
-        private val blackholeTun: ParcelFileDescriptor = fd("blackhole")
-        private val lockGuardTun: ParcelFileDescriptor = fd("lockGuard")
+        /**
+         * One interface of this app, kept up by every handle open on it: the adapter's, their
+         * dups, and the one handed to the native session until that session stops. Android keeps
+         * an interface for as long as one handle is open, and drops it with the last.
+         */
+        private inner class Interface(val kind: String) {
+            var open = 0
+        }
 
-        private fun fd(tag: String, dupTo: ParcelFileDescriptor? = null): ParcelFileDescriptor {
+        private val interfaces = java.util.Collections.synchronizedList(mutableListOf<Interface>())
+
+        /** The handles detached for the native side, by the number handed over. */
+        private val detached = mutableMapOf<Int, Interface>()
+        private var nextFd = 7
+
+        /** The interface the native session reads, closed by its stop. */
+        @Volatile private var nativeInterface: Interface? = null
+
+        /**
+         * Records [NO_INTERFACE] when no interface of this app is open any more (the lock guard,
+         * which holds only the locked apps, does not count): from there every app's traffic is on
+         * the physical network.
+         */
+        private fun noteOpen() {
+            if (interfaces.none { it.kind != "lockGuard" && it.open > 0 }) calls += NO_INTERFACE
+        }
+
+        /**
+         * A handle on [iface], recorded as `close(tag)` when closed. A dup of a live interface's
+         * handle is the adapter's own (`activeTun`); the handle `establish()` returns is `liveTun`.
+         */
+        private fun handle(iface: Interface, tag: String): ParcelFileDescriptor {
+            iface.open++
+            var owned = true
             val descriptor = mockk<ParcelFileDescriptor>(relaxed = true)
-            every { descriptor.close() } answers { calls += "close($tag)" }
-            every { descriptor.detachFd() } returns 7
-            if (dupTo != null) every { descriptor.dup() } returns dupTo
+            every { descriptor.close() } answers {
+                if (owned) {
+                    owned = false
+                    calls += "close($tag)"
+                    iface.open--
+                    noteOpen()
+                }
+            }
+            every { descriptor.dup() } answers {
+                handle(iface, if (iface.kind == "live") "activeTun" else tag)
+            }
+            every { descriptor.detachFd() } answers {
+                // The number now owns the handle: the native session closes it at its stop.
+                owned = false
+                val number = nextFd++
+                detached[number] = iface
+                number
+            }
             return descriptor
         }
 
-        init {
-            // The next session dials on the held interface through a dup of
-            // this handle: the same handle, so its closes stay recorded.
-            every { activeTun.dup() } returns activeTun
+        private fun establishInterface(kind: String, tag: String): ParcelFileDescriptor {
+            val iface = Interface(kind)
+            interfaces += iface
+            return handle(iface, tag)
         }
 
         /** When set, the blocking interface cannot be established. */
@@ -160,6 +203,12 @@ class WarrenQuinnAdapterTest {
 
         override fun isAppInstalled(packageName: String): Boolean = packageName in installed
 
+        /** The UID each installed app runs under; a reinstall may give it another one. */
+        val uids = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
+        override fun uidOf(packageName: String): Int? =
+            if (packageName in installed) uids.getOrPut(packageName) { 10_000 + uids.size } else null
+
         override fun establish(plan: WarrenTunInterfacePlan): ParcelFileDescriptor? {
             val call =
                 when {
@@ -171,10 +220,10 @@ class WarrenQuinnAdapterTest {
             plans += plan
             threads[call] = Thread.currentThread().name
             return when {
-                plan.lockGuard -> lockGuardTun
+                plan.lockGuard -> establishInterface("lockGuard", "lockGuard")
                 plan.blocking && blackholeFails -> null
-                plan.blocking -> blackholeTun
-                else -> liveTun
+                plan.blocking -> establishInterface("blackhole", "blackhole")
+                else -> establishInterface("live", "liveTun")
             }
         }
 
@@ -194,6 +243,7 @@ class WarrenQuinnAdapterTest {
         var beforeConnect: ((Int) -> Unit)? = null
 
         override fun connectTunnel(tunFd: Int, mnemonic: String, configJson: String): Int {
+            nativeInterface = detached.remove(tunFd)
             calls += CONNECT_TUNNEL
             configs += configJson
             threads[CONNECT_TUNNEL] = Thread.currentThread().name
@@ -205,6 +255,11 @@ class WarrenQuinnAdapterTest {
         }
 
         override fun disconnectTunnel() {
+            nativeInterface?.let {
+                it.open--
+                nativeInterface = null
+                noteOpen()
+            }
             calls += DISCONNECT_TUNNEL
             threads[DISCONNECT_TUNNEL] = Thread.currentThread().name
             publish()
@@ -940,6 +995,10 @@ class WarrenQuinnAdapterTest {
         val dial = calls.indexOf(CONNECT_TUNNEL)
         assertTrue(stop in 0 until dial, "the session stops, then the next one dials, got: $calls")
         assertFalse(
+            NO_INTERFACE in calls.subList(stop, dial),
+            "an interface of this app stays open from the stop to the next dial, got: $calls",
+        )
+        assertFalse(
             calls.subList(0, dial).any { it.startsWith("establish(") },
             "no interface is established before the next dial, got: $calls",
         )
@@ -1049,10 +1108,15 @@ class WarrenQuinnAdapterTest {
             adapter.reconnectWith(config().copy(allowLan = true))
 
             val calls = platform.calls.toList()
+            val stop = calls.indexOf(DISCONNECT_TUNNEL)
             val established = calls.indexOf(ESTABLISH_LIVE)
             assertTrue(
-                established in calls.indexOf(DISCONNECT_TUNNEL) until calls.lastIndexOf(CLOSE_ACTIVE),
+                established in stop until calls.lastIndexOf(CLOSE_ACTIVE),
                 "the new interface replaces the old one before it closes, got: $calls",
+            )
+            assertFalse(
+                NO_INTERFACE in calls.subList(stop, calls.indexOf(CONNECT_TUNNEL)),
+                "an interface of this app stays open throughout, got: $calls",
             )
             adapter.disconnect()
         }
@@ -1128,6 +1192,87 @@ class WarrenQuinnAdapterTest {
             assertTrue(ESTABLISH_BLACKHOLE in lan.calls.toList(), "${lan.calls}")
             shared.disconnect()
         }
+
+    /**
+     * A drop, then the retry: the kill switch is the session's own interface, and the retry dials
+     * on it, so an interface of this app is open from the drop to the next session.
+     */
+    @Test
+    fun `ensure a drop retry dials on the interface the kill switch held`() = runTest {
+        val platform = RecordingPlatform()
+        val adapter = adapterWith(platform, dropRetryGraceMs = 200L)
+        adapter.connect(config(), Mnemonic(PHRASE))
+        awaitReal("the session must reach Connected") {
+            adapter.state.value is WarrenTunnelState.Connected
+        }
+        platform.calls.clear()
+        platform.statusOnConnect = STATUS_CONNECTED
+
+        platform.status = STATUS_DISCONNECTED
+        awaitReal("the retry must redial") { CONNECT_TUNNEL in platform.calls.toList() }
+
+        assertNoInterfaceSwap(platform.calls.toList())
+        adapter.disconnect()
+    }
+
+    /**
+     * With local network sharing on, the session's interface lets that network through, so the
+     * kill switch is a blackhole; when that blackhole cannot be established, the session's
+     * interface stays rather than nothing: blocked, its handle kept.
+     */
+    @Test
+    fun `ensure a kill switch whose blackhole fails keeps the session's interface`() = runTest {
+        val platform = RecordingPlatform()
+        platform.blackholeFails = true
+        val adapter = adapterWith(platform, dropRetryGraceMs = 600_000L)
+        adapter.connect(config().copy(allowLan = true), Mnemonic(PHRASE))
+        awaitReal("the session must reach Connected") {
+            adapter.state.value is WarrenTunnelState.Connected
+        }
+        platform.calls.clear()
+
+        platform.status = STATUS_DISCONNECTED
+        awaitReal("the drop must engage the kill switch") {
+            adapter.state.value is WarrenTunnelState.Blocking
+        }
+        val calls = platform.calls.toList()
+        assertTrue(ESTABLISH_BLACKHOLE in calls, "a blackhole was asked for, got: $calls")
+        assertFalse(CLOSE_ACTIVE in calls, "the session's interface stays, got: $calls")
+        assertFalse(NO_INTERFACE in calls, "an interface stays open, got: $calls")
+        adapter.disconnect()
+    }
+
+    /**
+     * A reconnect while a real blackhole is the kill switch (local network sharing on): the
+     * blackhole stays until the next session's interface is established, and closes after.
+     */
+    @Test
+    fun `ensure a reconnect from a blackhole keeps it until the next interface is up`() = runTest {
+        val platform = RecordingPlatform()
+        val adapter = adapterWith(platform, dropRetryGraceMs = 600_000L)
+        adapter.connect(config().copy(allowLan = true), Mnemonic(PHRASE))
+        awaitReal("the session must reach Connected") {
+            adapter.state.value is WarrenTunnelState.Connected
+        }
+        platform.status = STATUS_DISCONNECTED
+        awaitReal("the drop must engage the kill switch") {
+            adapter.state.value is WarrenTunnelState.Blocking
+        }
+        platform.calls.clear()
+        platform.statusOnConnect = STATUS_CONNECTED
+
+        adapter.reconnect()
+        awaitReal("the reconnect must come back up") {
+            adapter.state.value is WarrenTunnelState.Connected
+        }
+
+        val calls = platform.calls.toList()
+        val live = calls.indexOf(ESTABLISH_LIVE)
+        val released = calls.indexOf("close(blackhole)")
+        assertTrue(live >= 0 && released > live, "the blackhole goes after the new interface: $calls")
+        assertFalse(NO_INTERFACE in calls.subList(0, released), "an interface stays open: $calls")
+        adapter.disconnect()
+    }
 
     /**
      * The status used to be polled four times a second for the life of the
@@ -1660,6 +1805,47 @@ class WarrenQuinnAdapterTest {
         }
         return adapter
     }
+
+    /**
+     * Android captures the UIDs an include-only interface's apps had when it was established, and
+     * does not follow an app installed or reinstalled since (measured on the emulator: an included
+     * app installed after the connect stayed outside the VPN). So such a change re-establishes the
+     * tunnel's interface; one that leaves the listed apps as they were does nothing.
+     */
+    @Test
+    fun `ensure an included app installed or reinstalled after the connect gets a new interface`() =
+        runTest {
+            val platform = RecordingPlatform()
+            val adapter =
+                includeOnlyAdapter(
+                    platform,
+                    MutableStateFlow(setOf("org.bank", "org.mail")),
+                    installed = setOf("org.bank"),
+                )
+            platform.statusOnConnect = STATUS_CONNECTED
+            platform.calls.clear()
+
+            adapter.onPackagesChanged()
+            withContext(Dispatchers.Default) { delay(300) }
+            assertFalse(CONNECT_TUNNEL in platform.calls.toList(), "nothing changed, nothing moves")
+
+            platform.installed = setOf("org.bank", "org.mail")
+            adapter.onPackagesChanged()
+            awaitReal("an included app installed since must get an interface that captures it") {
+                ESTABLISH_LIVE in platform.calls.toList()
+            }
+            awaitReal("and the session must come back") {
+                adapter.state.value is WarrenTunnelState.Connected
+            }
+            platform.calls.clear()
+
+            platform.uids["org.bank"] = 20_000
+            adapter.onPackagesChanged()
+            awaitReal("a listed app back under another UID must get a new interface") {
+                ESTABLISH_LIVE in platform.calls.toList()
+            }
+            adapter.disconnect()
+        }
 
     /**
      * Include-only hands Android an allow list, and the blackhole a drop brings

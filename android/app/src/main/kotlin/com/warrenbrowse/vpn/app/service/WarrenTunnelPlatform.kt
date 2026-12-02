@@ -128,6 +128,13 @@ interface WarrenTunnelPlatform {
 
     /** Whether [packageName] is installed on the device right now. */
     fun isAppInstalled(packageName: String): Boolean
+
+    /**
+     * The UID [packageName] runs under right now, null when it is not installed. An interface
+     * captures the UIDs its listed apps had when it was established, and Android does not follow
+     * a listed app installed or reinstalled since.
+     */
+    fun uidOf(packageName: String): Int? = null
 }
 
 /** The production [WarrenTunnelPlatform]: real `VpnService`, real JNI. */
@@ -332,6 +339,13 @@ class AndroidTunnelPlatform(
             true
         } catch (_: PackageManager.NameNotFoundException) {
             false
+        }
+
+    override fun uidOf(packageName: String): Int? =
+        try {
+            vpnService.packageManager.getApplicationInfo(packageName, 0).uid
+        } catch (_: PackageManager.NameNotFoundException) {
+            null
         }
 }
 

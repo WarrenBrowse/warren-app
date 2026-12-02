@@ -173,9 +173,11 @@ class WarrenQuinnAdapter(
     private var activeMnemonic: Mnemonic? = null
     private var activeFd: ParcelFileDescriptor? = null
 
-    // The plan [activeFd]'s interface was established with: the next session
-    // dials on that interface when its own plan is the same.
+    // The plan [activeFd]'s interface was established with, and the UIDs its
+    // listed apps had then: the next session dials on that interface when its
+    // own plan and those UIDs are the same.
     private var activePlan: WarrenTunInterfacePlan? = null
+    private var activeUids: Map<String, Int?> = emptyMap()
     private var statusWatchJob: Job? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     // The network believed to carry the datapath, `null` once it is lost and
@@ -323,11 +325,17 @@ class WarrenQuinnAdapter(
         config.lockdownMode || currentAppRouting() is AppRouting.OnlyFor
 
     /**
-     * Whether the interface [activeFd] holds blocks what [config]'s blackhole would: every app,
-     * every address, LAN included. Then it is the kill switch as it stands.
+     * Whether the interface [activeFd] holds blocks what a blackhole would, read from the plan it
+     * was established with: every app, and every IPv4 and IPv6 address, the local network
+     * included. Then it is the kill switch as it stands.
      */
-    private fun holdsLikeBlackhole(config: WarrenTunnelConfig): Boolean =
-        activeFd != null && !config.allowLan && currentAppRouting() == AppRouting.AllApps
+    private fun holdsLikeBlackhole(): Boolean {
+        val plan = activePlan ?: return false
+        return activeFd != null &&
+            plan.appRouting == AppRouting.AllApps &&
+            plan.routes.any { it.address == WarrenTunDefaults.IPV4_DEFAULT_ROUTE && it.prefixLength == 0 } &&
+            plan.routes.any { it.address == WarrenTunDefaults.IPV6_DEFAULT_ROUTE && it.prefixLength == 0 }
+    }
 
     private fun blackholePlan(config: WarrenTunnelConfig): WarrenTunInterfacePlan =
         planTunInterface(config, blocking = true, appRouting = currentAppRouting())
@@ -433,6 +441,7 @@ class WarrenQuinnAdapter(
         platform.disconnectTunnel()
 
         val plan = planTunInterface(config, appRouting = currentAppRouting())
+        val reused = holdsPlan(plan)
         val fd = interfaceFor(plan) ?: run {
             onSessionDown(config, "VpnService.Builder.establish() returned null")
             return@withLock
@@ -449,7 +458,17 @@ class WarrenQuinnAdapter(
             fd.dup()
         } catch (e: IOException) {
             Logger.e(throwable = e) { "failed to dup TUN fd; aborting connect" }
-            fd.close()
+            if (reused) {
+                // A second handle on the interface still held: the held one stays.
+                fd.close()
+            } else {
+                // The only handle of the interface that just replaced the held
+                // one: it becomes the hold, and the replaced one's handle goes.
+                activeFd?.close()
+                activeFd = fd
+                activePlan = plan
+                activeUids = uidsOf(plan)
+            }
             onSessionDown(config, "TUN fd dup failed")
             return@withLock
         }
@@ -457,6 +476,7 @@ class WarrenQuinnAdapter(
         // reuses (the new handle keeps it), or one a new interface just replaced.
         activeFd?.close()
         activeFd = liveDup
+        if (!reused) activeUids = uidsOf(plan)
         activePlan = plan
         // The live interface holds the locked apps from here (they are never
         // outside the tunnel), so their own blackhole can go.
@@ -471,6 +491,9 @@ class WarrenQuinnAdapter(
             // (re)connect, e.g. a user disconnect raced an automatic retry.
             // Fail closed instead of crashing the VPN service.
             Logger.w(throwable = e) { "connect: mnemonic unavailable, aborting" }
+            // Never handed to the native side: the adapter's own handle holds
+            // the interface, this one goes now rather than at collection.
+            fd.close()
             onSessionDown(config, "mnemonic unavailable")
             return@withLock
         } catch (e: RuntimeException) {
@@ -898,8 +921,8 @@ class WarrenQuinnAdapter(
         if (!reconnecting || blockingFd != null) {
             activeFd?.close()
             activeFd = null
-        activePlan = null
             activePlan = null
+            activeUids = emptyMap()
         }
         if (!reconnecting) exitBlockingMode()
         activeConfig = null
@@ -926,7 +949,49 @@ class WarrenQuinnAdapter(
      * everything), and the next session dials on it.
      */
     private fun interfaceFor(plan: WarrenTunInterfacePlan): ParcelFileDescriptor? =
-        activeFd?.takeIf { plan == activePlan }?.let(::dupOrNull) ?: platform.establish(plan)
+        activeFd?.takeIf { holdsPlan(plan) }?.let(::dupOrNull) ?: platform.establish(plan)
+
+    /**
+     * Whether the held interface routes as [plan] would: the same plan, and the same UIDs for the
+     * apps it lists, since Android captured those UIDs when it was established and does not follow
+     * a listed app installed or reinstalled since (measured on the emulator, 2026-12-02: an
+     * included app installed after the connect stayed outside the VPN).
+     */
+    private fun holdsPlan(plan: WarrenTunInterfacePlan): Boolean =
+        activeFd != null && plan == activePlan && uidsOf(plan) == activeUids
+
+    /** The UIDs of the apps [plan] lists by name, null for one not installed. */
+    private fun uidsOf(plan: WarrenTunInterfacePlan): Map<String, Int?> =
+        when (val routing = plan.appRouting) {
+            is AppRouting.OnlyFor -> routing.packages.associateWith(platform::uidOf)
+            is AppRouting.Bypass -> routing.packages.associateWith(platform::uidOf)
+            AppRouting.AllApps -> emptyMap()
+        }
+
+    /**
+     * An app was installed, removed or reinstalled. When the held interface no longer routes as
+     * the current selection would (a listed app appeared, left, or came back under another UID),
+     * the session dials again on an interface established for it, or the blackhole up is replaced:
+     * otherwise an app the user put in the tunnel would run outside it until the next manual
+     * reconnect.
+     */
+    fun onPackagesChanged() {
+        scope.launch {
+            val stale =
+                lock.withLock {
+                    val config = activeConfig ?: return@withLock false
+                    activeFd != null &&
+                        !holdsPlan(planTunInterface(config, appRouting = currentAppRouting()))
+                }
+            when {
+                stale && _state.value is WarrenTunnelState.Connected -> {
+                    Logger.i("an app the tunnel lists changed; re-establishing tunnel")
+                    reconnect()
+                }
+                else -> refreshBlackhole()
+            }
+        }
+    }
 
     private fun dupOrNull(fd: ParcelFileDescriptor): ParcelFileDescriptor? =
         try {
@@ -1004,7 +1069,7 @@ class WarrenQuinnAdapter(
         expired: Boolean = false,
         banLapsesAtUnixSecs: Long? = null,
     ) {
-        if (blockingFd == null && holdsLikeBlackhole(config)) {
+        if (blockingFd == null && holdsLikeBlackhole()) {
             // The dead session's interface captures every app and every
             // address, as the blackhole would: it stays as the kill switch, so
             // no interface is swapped (see [interfaceFor]).
@@ -1037,8 +1102,8 @@ class WarrenQuinnAdapter(
             // or an include-only list they are on), so their own one can go.
             activeFd?.close()
             activeFd = null
-        activePlan = null
             activePlan = null
+            activeUids = emptyMap()
             releaseLockGuard()
             Logger.w("WarrenQuinnAdapter: lockdown engaged, traffic blocked ($reason)")
         }
@@ -1354,8 +1419,6 @@ class WarrenQuinnAdapter(
                     activeFd?.close()
                     activeFd = null
                     activePlan = null
-        activePlan = null
-            activePlan = null
                 }
                 _state.value = WarrenTunnelState.Disconnected
             }
@@ -1407,9 +1470,7 @@ class WarrenQuinnAdapter(
                     if (blockingFd != null) {
                         activeFd?.close()
                         activeFd = null
-                    activePlan = null
-        activePlan = null
-            activePlan = null
+                        activePlan = null
                     }
                     _state.value = WarrenTunnelState.Disconnected
                     true
