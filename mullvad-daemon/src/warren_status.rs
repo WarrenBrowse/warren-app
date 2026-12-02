@@ -100,17 +100,25 @@ pub struct NatPmpMappingSnapshot {
     pub protocol: NatPmpProto,
     /// Lifecycle state of this rule's mapping.
     pub state: NatPmpStateSnapshot,
-    /// The internal port is held by an application that cannot answer on
-    /// it (excluded from the tunnel, or routed to another exit). Absent
-    /// where the host cannot tell (`warren_forward_holder`).
-    pub held_outside: Option<crate::warren_forward_holder::HeldOutside>,
+    /// Whether the rule's port is held by an application that cannot
+    /// answer on it (outside the tunnel, or routed to another exit), as
+    /// last judged: [`Verdict::Untold`] until it is, and where the host does
+    /// not tell (`warren_forward_holder`).
+    ///
+    /// [`Verdict::Untold`]: crate::warren_forward_holder::Verdict::Untold
+    pub holder: crate::warren_forward_holder::Verdict,
 }
 
-/// Judges a rule's port: see [`WarrenStatusCache::set_forward_judge`].
+/// Judges the ports of every rule at once, in the order given: see
+/// [`WarrenStatusCache::set_forward_judge`]. It reads host tables, so it runs
+/// off the async runtime.
+/// The judgement of a set of ports, one verdict per port in order.
+type JudgePorts = dyn Fn(&[crate::warren_forward_holder::PortQuery]) -> Vec<crate::warren_forward_holder::Verdict>
+    + Send
+    + Sync;
+
 #[derive(Clone)]
-pub struct ForwardJudge(
-    pub Arc<dyn Fn(NatPmpRuleId) -> Option<crate::warren_forward_holder::HeldOutside> + Send + Sync>,
-);
+pub struct ForwardJudge(pub Arc<JudgePorts>);
 
 impl std::fmt::Debug for ForwardJudge {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -409,8 +417,8 @@ struct InternalState {
     /// Per-rule NAT-PMP mappings keyed by rule identity. Materialised
     /// into a sorted `Vec` in [`WarrenStatusCache::snapshot_of`].
     nat_pmp: HashMap<NatPmpRuleId, NatPmpStateSnapshot>,
-    /// The rules whose port an application that cannot answer holds.
-    nat_pmp_held_outside: HashMap<NatPmpRuleId, crate::warren_forward_holder::HeldOutside>,
+    /// What the last judgement of each rule's port came to.
+    nat_pmp_holders: HashMap<NatPmpRuleId, crate::warren_forward_holder::Verdict>,
     forward_judge: Option<ForwardJudge>,
     failover_count: u32,
     last_failover_at: Option<Instant>,
@@ -440,7 +448,7 @@ impl Default for InternalState {
             last_reconnect_at: None,
             obfuscation_active: true,
             nat_pmp: HashMap::new(),
-            nat_pmp_held_outside: HashMap::new(),
+            nat_pmp_holders: HashMap::new(),
             forward_judge: None,
             failover_count: 0,
             last_failover_at: None,
@@ -476,7 +484,15 @@ pub struct WarrenStatusCache {
     /// Lives here because the frontend that reports it is the one holding
     /// the status subscription the digest is published on.
     forum_digest_demand: watch::Sender<ForumDigestDemand>,
+    /// The judgement of the forwarded ports' holders in flight, if any:
+    /// [`HOLDERS_IDLE`], [`HOLDERS_RUNNING`], or [`HOLDERS_AGAIN`] when one
+    /// was asked for while it ran.
+    holder_refresh: Arc<std::sync::atomic::AtomicU8>,
 }
+
+const HOLDERS_IDLE: u8 = 0;
+const HOLDERS_RUNNING: u8 = 1;
+const HOLDERS_AGAIN: u8 = 2;
 
 impl WarrenStatusCache {
     /// Create a fresh cache with default state. The internal watch
@@ -489,6 +505,7 @@ impl WarrenStatusCache {
             state: Arc::new(RwLock::new(InternalState::default())),
             tx,
             forum_digest_demand,
+            holder_refresh: Arc::new(std::sync::atomic::AtomicU8::new(HOLDERS_IDLE)),
         }
     }
 
@@ -534,10 +551,7 @@ impl WarrenStatusCache {
             reconnect_count: inner.reconnect_count,
             last_reconnect_age: inner.last_reconnect_at.map(|t| t.elapsed()),
             obfuscation_active: inner.obfuscation_active,
-            nat_pmp_mappings: Self::nat_pmp_mappings_of(
-                &inner.nat_pmp,
-                &inner.nat_pmp_held_outside,
-            ),
+            nat_pmp_mappings: Self::nat_pmp_mappings_of(&inner.nat_pmp, &inner.nat_pmp_holders),
             failover_count: inner.failover_count,
             last_failover_age: inner.last_failover_at.map(|t| t.elapsed()),
             pubkey_mismatch_pending: inner.pubkey_mismatch_pending.clone(),
@@ -571,7 +585,7 @@ impl WarrenStatusCache {
     /// regardless of `HashMap` iteration order.
     fn nat_pmp_mappings_of(
         map: &HashMap<NatPmpRuleId, NatPmpStateSnapshot>,
-        held_outside: &HashMap<NatPmpRuleId, crate::warren_forward_holder::HeldOutside>,
+        holders: &HashMap<NatPmpRuleId, crate::warren_forward_holder::Verdict>,
     ) -> Vec<NatPmpMappingSnapshot> {
         let mut v: Vec<NatPmpMappingSnapshot> = map
             .iter()
@@ -579,7 +593,10 @@ impl WarrenStatusCache {
                 internal_port: id.internal_port,
                 protocol: id.protocol,
                 state: state.clone(),
-                held_outside: held_outside.get(id).cloned(),
+                holder: holders
+                    .get(id)
+                    .cloned()
+                    .unwrap_or(crate::warren_forward_holder::Verdict::Untold),
             })
             .collect();
         v.sort_by_key(|m| {
@@ -688,20 +705,77 @@ impl WarrenStatusCache {
         let _ = self.tx.send_replace(snapshot);
     }
 
-    /// Judge each rule's port with `judge`, now and whenever
-    /// [`Self::refresh_forward_holders`] runs.
+    /// Judge the rules' ports with `judge` from now on.
     pub fn set_forward_judge(&self, judge: ForwardJudge) {
         self.state
             .write()
             .expect("warren_status state lock poisoned")
             .forward_judge = Some(judge);
-        self.refresh_forward_holders();
+        self.request_holder_refresh();
     }
 
-    /// Judge again which rules' ports an application that cannot answer
-    /// holds, and publish when that changed. The judge reads host tables, so
-    /// it runs outside the lock.
-    pub fn refresh_forward_holders(&self) {
+    /// Judge again who holds the rules' ports, off the async runtime, one
+    /// judgement at a time: one asked for while another runs runs once after
+    /// it, however many were asked for. Without a runtime (tests) it runs
+    /// here.
+    pub fn request_holder_refresh(&self) {
+        use std::sync::atomic::Ordering;
+        if self
+            .state
+            .read()
+            .expect("warren_status state lock poisoned")
+            .forward_judge
+            .is_none()
+        {
+            return;
+        }
+        if self
+            .holder_refresh
+            .compare_exchange(
+                HOLDERS_IDLE,
+                HOLDERS_RUNNING,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            )
+            .is_err()
+        {
+            self.holder_refresh.store(HOLDERS_AGAIN, Ordering::Release);
+            return;
+        }
+        let cache = self.clone();
+        let run = move || {
+            loop {
+                cache.refresh_holders_now();
+                if cache
+                    .holder_refresh
+                    .compare_exchange(
+                        HOLDERS_RUNNING,
+                        HOLDERS_IDLE,
+                        Ordering::AcqRel,
+                        Ordering::Acquire,
+                    )
+                    .is_ok()
+                {
+                    return;
+                }
+                cache
+                    .holder_refresh
+                    .store(HOLDERS_RUNNING, Ordering::Release);
+            }
+        };
+        match tokio::runtime::Handle::try_current() {
+            Ok(runtime) => {
+                runtime.spawn_blocking(run);
+            }
+            Err(_) => run(),
+        }
+    }
+
+    /// One judgement of every rule's port, published when it changed. A rule
+    /// with internal port 0 binds the external port its grant names, so that
+    /// port is judged once granted.
+    fn refresh_holders_now(&self) {
+        use crate::warren_forward_holder::{PortQuery, Verdict};
         let (judge, rules) = {
             let inner = self
                 .state
@@ -710,21 +784,45 @@ impl WarrenStatusCache {
             let Some(judge) = inner.forward_judge.clone() else {
                 return;
             };
-            (judge, inner.nat_pmp.keys().copied().collect::<Vec<_>>())
+            let rules: Vec<(NatPmpRuleId, PortQuery)> = inner
+                .nat_pmp
+                .iter()
+                .filter_map(|(id, state)| {
+                    let port = match (id.internal_port, state) {
+                        (0, NatPmpStateSnapshot::Mapped { external_port, .. }) => *external_port,
+                        (0, _) => return None,
+                        (port, _) => port,
+                    };
+                    Some((
+                        *id,
+                        PortQuery {
+                            port,
+                            tcp: matches!(id.protocol, NatPmpProto::Tcp | NatPmpProto::Both),
+                            udp: matches!(id.protocol, NatPmpProto::Udp | NatPmpProto::Both),
+                        },
+                    ))
+                })
+                .collect();
+            (judge, rules)
         };
-        let held: HashMap<_, _> = rules
-            .into_iter()
-            .filter_map(|id| Some((id, (judge.0)(id)?)))
-            .collect();
+        let queries: Vec<PortQuery> = rules.iter().map(|(_, query)| *query).collect();
+        let verdicts = (judge.0)(&queries);
         let snapshot = {
             let mut inner = self
                 .state
                 .write()
                 .expect("warren_status state lock poisoned");
-            if inner.nat_pmp_held_outside == held {
+            // Rules gone or changed while the judgement ran are left out.
+            let held: HashMap<NatPmpRuleId, Verdict> = rules
+                .iter()
+                .zip(verdicts)
+                .filter(|((id, _), _)| inner.nat_pmp.contains_key(id))
+                .map(|((id, _), verdict)| (*id, verdict))
+                .collect();
+            if inner.nat_pmp_holders == held {
                 return;
             }
-            inner.nat_pmp_held_outside = held;
+            inner.nat_pmp_holders = held;
             Self::snapshot_of(&inner)
         };
         let _ = self.tx.send_replace(snapshot);
@@ -753,7 +851,7 @@ impl WarrenStatusCache {
         );
         self.record_nat_pmp_event_inner(id, event);
         if granted {
-            self.refresh_forward_holders();
+            self.request_holder_refresh();
         }
     }
 
@@ -792,6 +890,7 @@ impl WarrenStatusCache {
                         .insert(id, NatPmpStateSnapshot::RateLimited { retry_after_secs });
                 }
                 NatPmpEvent::Failed { error, reason } => {
+                    inner.nat_pmp_holders.remove(&id);
                     inner
                         .nat_pmp
                         .insert(id, NatPmpStateSnapshot::Failed { error, reason });
@@ -800,6 +899,7 @@ impl WarrenStatusCache {
                 // removed, or tunnel down): drop it from the list.
                 NatPmpEvent::Cancelled => {
                     inner.nat_pmp.remove(&id);
+                    inner.nat_pmp_holders.remove(&id);
                 }
             }
             Self::snapshot_of(&inner)
@@ -820,6 +920,7 @@ impl WarrenStatusCache {
                 .state
                 .write()
                 .expect("warren_status state lock poisoned");
+            inner.nat_pmp_holders.remove(&id);
             inner.nat_pmp.insert(
                 id,
                 NatPmpStateSnapshot::Refused {
@@ -847,6 +948,7 @@ impl WarrenStatusCache {
                 .expect("warren_status state lock poisoned");
             let wanted: std::collections::HashSet<NatPmpRuleId> = rules.iter().copied().collect();
             inner.nat_pmp.retain(|id, _| wanted.contains(id));
+            inner.nat_pmp_holders.retain(|id, _| wanted.contains(id));
             for id in rules {
                 match origin {
                     NatPmpRequestOrigin::SettingsChanged => {
@@ -878,6 +980,7 @@ impl WarrenStatusCache {
                 return;
             }
             inner.nat_pmp.clear();
+            inner.nat_pmp_holders.clear();
             Self::snapshot_of(&inner)
         };
         let _ = self.tx.send_replace(snapshot);
@@ -1589,37 +1692,137 @@ mod tests {
         mappings[0].state.clone()
     }
 
-    #[test]
-    fn a_rule_whose_port_an_application_outside_the_tunnel_holds_says_so() {
-        use crate::warren_forward_holder::HeldOutside;
-        let cache = WarrenStatusCache::new();
-        let held = std::sync::Arc::new(std::sync::Mutex::new(None));
-        let judged = std::sync::Arc::clone(&held);
-        cache.set_forward_judge(ForwardJudge(std::sync::Arc::new(move |_rule| {
-            judged.lock().unwrap().clone()
-        })));
-        let mapped = NatPmpEvent::Mapped {
-            external_port: 49152,
+    fn mapped(external_port: u16) -> NatPmpEvent {
+        NatPmpEvent::Mapped {
+            external_port,
             lifetime_secs: 3600,
             attempts_remaining: None,
             window_reset_secs: 0,
-        };
-        cache.record_nat_pmp_event(rule(22), mapped.clone());
-        assert_eq!(cache.snapshot().nat_pmp_mappings[0].held_outside, None);
+        }
+    }
 
-        let excluded = HeldOutside::Excluded {
+    /// A judge that answers `verdict` for every port, and records the ports
+    /// it was asked about.
+    fn judging(
+        verdict: std::sync::Arc<std::sync::Mutex<crate::warren_forward_holder::Verdict>>,
+        asked: std::sync::Arc<std::sync::Mutex<Vec<crate::warren_forward_holder::PortQuery>>>,
+    ) -> ForwardJudge {
+        ForwardJudge(std::sync::Arc::new(move |queries| {
+            asked.lock().unwrap().extend_from_slice(queries);
+            vec![verdict.lock().unwrap().clone(); queries.len()]
+        }))
+    }
+
+    #[test]
+    fn a_rule_whose_port_an_application_outside_the_tunnel_holds_says_so() {
+        use crate::warren_forward_holder::{HeldOutside, Verdict};
+        let cache = WarrenStatusCache::new();
+        let verdict = std::sync::Arc::new(std::sync::Mutex::new(Verdict::Inside));
+        let asked = std::sync::Arc::default();
+        cache.set_forward_judge(judging(verdict.clone(), asked));
+        cache.record_nat_pmp_event(rule(22), mapped(49152));
+        assert_eq!(cache.snapshot().nat_pmp_mappings[0].holder, Verdict::Inside);
+
+        let excluded = Verdict::Outside(HeldOutside::Excluded {
             app: "peer-app".to_owned(),
-        };
-        *held.lock().unwrap() = Some(excluded.clone());
-        cache.record_nat_pmp_event(rule(22), mapped);
-        assert_eq!(
-            cache.snapshot().nat_pmp_mappings[0].held_outside,
-            Some(excluded)
-        );
+        });
+        *verdict.lock().unwrap() = excluded.clone();
+        cache.record_nat_pmp_event(rule(22), mapped(49152));
+        assert_eq!(cache.snapshot().nat_pmp_mappings[0].holder, excluded);
 
-        *held.lock().unwrap() = None;
-        cache.refresh_forward_holders();
-        assert_eq!(cache.snapshot().nat_pmp_mappings[0].held_outside, None);
+        *verdict.lock().unwrap() = Verdict::Inside;
+        cache.request_holder_refresh();
+        assert_eq!(cache.snapshot().nat_pmp_mappings[0].holder, Verdict::Inside);
+    }
+
+    #[test]
+    fn a_rule_on_port_zero_is_judged_on_the_port_its_grant_names() {
+        use crate::warren_forward_holder::Verdict;
+        let cache = WarrenStatusCache::new();
+        let asked = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        cache.set_forward_judge(judging(
+            std::sync::Arc::new(std::sync::Mutex::new(Verdict::Inside)),
+            asked.clone(),
+        ));
+
+        cache.record_nat_pmp_event(rule(0), mapped(51413));
+
+        let asked = asked.lock().unwrap();
+        assert_eq!(asked.len(), 1, "{asked:?}");
+        assert_eq!(asked[0].port, 51413);
+    }
+
+    #[test]
+    fn a_rule_that_fails_or_goes_is_no_longer_said_to_be_held() {
+        use crate::warren_forward_holder::{HeldOutside, Verdict};
+        let cache = WarrenStatusCache::new();
+        let excluded = Verdict::Outside(HeldOutside::Excluded {
+            app: "peer-app".to_owned(),
+        });
+        cache.set_forward_judge(judging(
+            std::sync::Arc::new(std::sync::Mutex::new(excluded.clone())),
+            std::sync::Arc::default(),
+        ));
+        cache.record_nat_pmp_event(rule(22), mapped(49152));
+        assert_eq!(cache.snapshot().nat_pmp_mappings[0].holder, excluded);
+
+        cache.record_nat_pmp_event(
+            rule(22),
+            NatPmpEvent::Failed {
+                error: "server returned error: OutOfResources".to_owned(),
+                reason: NatPmpFailureReason::OutOfResources,
+            },
+        );
+        assert_eq!(cache.snapshot().nat_pmp_mappings[0].holder, Verdict::Untold);
+
+        cache.record_nat_pmp_event(rule(22), mapped(49152));
+        cache.record_nat_pmp_event(rule(22), NatPmpEvent::Cancelled);
+        cache.record_nat_pmp_event(
+            rule(22),
+            NatPmpEvent::RateLimited {
+                retry_after_secs: 5,
+            },
+        );
+        assert_eq!(cache.snapshot().nat_pmp_mappings[0].holder, Verdict::Untold);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn the_judgement_runs_off_the_runtime_and_one_at_a_time() {
+        use crate::warren_forward_holder::Verdict;
+        let cache = WarrenStatusCache::new();
+        let running = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let most = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let runs = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let (running_in, most_in, runs_in) = (running.clone(), most.clone(), runs.clone());
+        cache.set_forward_judge(ForwardJudge(std::sync::Arc::new(move |queries| {
+            use std::sync::atomic::Ordering;
+            let now = running_in.fetch_add(1, Ordering::SeqCst) + 1;
+            most_in.fetch_max(now, Ordering::SeqCst);
+            runs_in.fetch_add(1, Ordering::SeqCst);
+            // A slow `/proc` walk.
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            running_in.fetch_sub(1, Ordering::SeqCst);
+            vec![Verdict::Inside; queries.len()]
+        })));
+        cache.record_nat_pmp_event(rule(22), mapped(49152));
+
+        let started = std::time::Instant::now();
+        for _ in 0..20 {
+            cache.request_holder_refresh();
+        }
+        assert!(
+            started.elapsed() < std::time::Duration::from_millis(40),
+            "the requests waited on the judgement"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+
+        use std::sync::atomic::Ordering;
+        assert_eq!(most.load(Ordering::SeqCst), 1, "two judgements ran at once");
+        assert!(
+            runs.load(Ordering::SeqCst) <= 4,
+            "twenty requests ran {} judgements",
+            runs.load(Ordering::SeqCst)
+        );
     }
 
     #[test]

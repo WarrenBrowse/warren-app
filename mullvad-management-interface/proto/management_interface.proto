@@ -194,6 +194,9 @@ service ManagementService {
   // daemon starts at NONE and counts the demand only while a status stream
   // is open, so a GUI resends it after every reconnect.
   rpc SetWarrenForumDigestDemand(WarrenForumDigestDemand) returns (google.protobuf.Empty) {}
+  // Judge again who holds the forwarded ports, as the port forwarding view
+  // opens. Nothing for an account that may not see them.
+  rpc JudgeForwardHolders(google.protobuf.Empty) returns (google.protobuf.Empty) {}
 
   // Manual re-enable after this build stood down for a higher-priority
   // product environment: restores the `auto_connect` and `lockdown_mode` the
@@ -1458,12 +1461,24 @@ message NatPmpStatus {
     optional uint32 attempts_remaining = 9;
     optional uint32 window_reset_secs = 10;
     optional sint64 clock_offset_secs = 11;
-    // The rule's internal port is held by an application that cannot answer
-    // on it: the name of an application excluded from the tunnel, or of one
-    // routed to another exit. At most one is set. Both absent where the host
-    // cannot tell who holds the port (only Linux tells today).
-    optional string held_by_excluded_app = 12;
-    optional string held_by_routed_app = 13;
+    // The rule's port is held by an application that cannot answer on it:
+    // one outside the tunnel, or one routed to another exit, by name. Set
+    // only when `holders` is HOLDERS_TOLD.
+    oneof held_by {
+      string held_by_excluded_app = 12;
+      string held_by_routed_app = 13;
+    }
+    // Whether the daemon tells who holds the rule's port.
+    enum Holders {
+      // This system does not say, or the port was not judged yet.
+      HOLDERS_UNTOLD = 0;
+      // Told: `held_by` names the application, or none that cannot answer
+      // holds the port.
+      HOLDERS_TOLD = 1;
+      // Who holds the port is not shown to this account.
+      HOLDERS_WITHHELD = 2;
+    }
+    Holders holders = 14;
   }
   // Multi-port: one entry per active rule. Empty == no active mappings
   // (feature off or all rules removed). New clients read this; the

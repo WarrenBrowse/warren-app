@@ -202,8 +202,12 @@ fn clock_refusal_message(offset_secs: Option<i64>) -> String {
 fn nat_pmp_mapping_to_proto(
     m: &crate::warren_status::NatPmpMappingSnapshot,
 ) -> types::nat_pmp_status::Mapping {
+    use crate::warren_forward_holder::{HeldOutside, Verdict};
     use talpid_warren_tunnel::NatPmpProto;
-    use types::nat_pmp_status::{Mapping, State};
+    use types::nat_pmp_status::{
+        Mapping, State,
+        mapping::{HeldBy, Holders},
+    };
 
     let protocol = match m.protocol {
         NatPmpProto::Udp => types::nat_pmp_settings::Proto::Udp as i32,
@@ -223,21 +227,23 @@ fn nat_pmp_mapping_to_proto(
         attempts_remaining: None,
         window_reset_secs: None,
         clock_offset_secs: None,
-        held_by_excluded_app: None,
-        held_by_routed_app: None,
+        held_by: None,
+        holders: Holders::Untold as i32,
     };
-    let mapping = nat_pmp_mapping_state_to_proto(m, base);
-    use crate::warren_forward_holder::HeldOutside;
-    match &m.held_outside {
-        Some(HeldOutside::Excluded { app }) => Mapping {
-            held_by_excluded_app: Some(app.clone()),
-            ..mapping
-        },
-        Some(HeldOutside::Routed { app }) => Mapping {
-            held_by_routed_app: Some(app.clone()),
-            ..mapping
-        },
-        None => mapping,
+    let (held_by, holders) = match &m.holder {
+        Verdict::Outside(HeldOutside::Excluded { app }) => {
+            (Some(HeldBy::HeldByExcludedApp(app.clone())), Holders::Told)
+        }
+        Verdict::Outside(HeldOutside::Routed { app }) => {
+            (Some(HeldBy::HeldByRoutedApp(app.clone())), Holders::Told)
+        }
+        Verdict::Inside => (None, Holders::Told),
+        Verdict::Untold => (None, Holders::Untold),
+    };
+    Mapping {
+        held_by,
+        holders: holders as i32,
+        ..nat_pmp_mapping_state_to_proto(m, base)
     }
 }
 
@@ -532,9 +538,21 @@ fn withhold_forwarded_ports(status: &mut types::NatPmpStatus, may_see_identity: 
         mapping.external_port = None;
         mapping.internal_port = 0;
         // Which of the owner's applications holds the port is theirs too.
-        mapping.held_by_excluded_app = None;
-        mapping.held_by_routed_app = None;
+        mapping.held_by = None;
+        mapping.holders = types::nat_pmp_status::mapping::Holders::Withheld as i32;
     }
+}
+
+/// `status`, unless it is the one the subscriber was last sent.
+fn unseen(
+    last_sent: &mut Option<types::NatPmpStatus>,
+    status: types::NatPmpStatus,
+) -> Option<types::NatPmpStatus> {
+    if last_sent.as_ref() == Some(&status) {
+        return None;
+    }
+    *last_sent = Some(status.clone());
+    Some(status)
 }
 
 /// The ports of the forwarding rules, like those the exit granted: another
@@ -1314,9 +1332,6 @@ impl ManagementService for ManagementServiceImpl {
     /// the daemon-shared cache.
     async fn get_warren_status(&self, request: Request<()>) -> ServiceResult<types::WarrenStatus> {
         log::debug!("get_warren_status");
-        // Who holds a forwarded port changes with no event the daemon hears.
-        let cache = self.warren_status_cache.clone();
-        let _ = tokio::task::spawn_blocking(move || cache.refresh_forward_holders()).await;
         let snapshot = self.warren_status_cache.snapshot();
         let mut status = warren_status_snapshot_to_proto(snapshot);
         withhold_account_secrets(&mut status, self.may_see_identity(&request));
@@ -1392,6 +1407,14 @@ impl ManagementService for ManagementServiceImpl {
         ))
     }
 
+    async fn judge_forward_holders(&self, request: Request<()>) -> ServiceResult<()> {
+        log::debug!("judge_forward_holders");
+        if self.may_see_identity(&request) {
+            self.warren_status_cache.request_holder_refresh();
+        }
+        Ok(Response::new(()))
+    }
+
     async fn set_warren_forum_digest_demand(
         &self,
         request: Request<types::WarrenForumDigestDemand>,
@@ -1442,23 +1465,25 @@ impl ManagementService for ManagementServiceImpl {
         request: Request<()>,
     ) -> ServiceResult<Self::NatPmpStatusUpdatesStream> {
         log::debug!("nat_pmp_status_updates subscribe");
-        // A subscriber reads its first snapshot at once, so judge the
-        // holders of the forwarded ports first, as `get_warren_status` does.
-        let cache = self.warren_status_cache.clone();
-        let _ = tokio::task::spawn_blocking(move || cache.refresh_forward_holders()).await;
+        // Who holds a forwarded port changes with no event the daemon hears:
+        // judge it again for a subscriber that may see it. The judgement
+        // lands on this stream when it is done.
+        if self.may_see_identity(&request) {
+            self.warren_status_cache.request_holder_refresh();
+        }
         let rx = self.warren_status_cache.subscribe();
         // Decided per item, like the status stream: an owner can become known
         // while the subscription lives.
         let wallet_access = Arc::clone(&self.wallet_access);
         let peer = Self::peer_of(&request);
-        #[expect(
-            clippy::result_large_err,
-            reason = "tonic stream requires Result<T, Status>; the cache only emits Ok values."
-        )]
-        let stream = tokio_stream::wrappers::WatchStream::new(rx).map(move |snap| {
+        // A subscriber is sent a status only when it differs from the last
+        // one it was sent: with the ports withheld, a frame for each change
+        // it cannot see would still tell it when that change happened.
+        let mut last_sent: Option<types::NatPmpStatus> = None;
+        let stream = tokio_stream::wrappers::WatchStream::new(rx).filter_map(move |snap| {
             let mut status = nat_pmp_state_to_proto(&snap.nat_pmp_mappings);
             withhold_forwarded_ports(&mut status, wallet_access.may_see_identity(peer.as_ref()));
-            Ok(status)
+            std::future::ready(unseen(&mut last_sent, status).map(Ok))
         });
         Ok(Response::new(
             Box::new(Box::pin(stream)) as Self::NatPmpStatusUpdatesStream
@@ -3700,20 +3725,66 @@ mod tests {
 
     #[test]
     fn a_rule_held_outside_the_tunnel_names_the_application_to_its_owner_only() {
+        use types::nat_pmp_status::mapping::{HeldBy, Holders};
         let mut snapshot = refused_rule(talpid_warren_tunnel::NatPmpRefusal::NoEntitlement);
-        snapshot.held_outside = Some(crate::warren_forward_holder::HeldOutside::Routed {
-            app: "peer-app".to_owned(),
-        });
+        snapshot.holder = crate::warren_forward_holder::Verdict::Outside(
+            crate::warren_forward_holder::HeldOutside::Routed {
+                app: "peer-app".to_owned(),
+            },
+        );
         let mapping = super::nat_pmp_mapping_to_proto(&snapshot);
-        assert_eq!(mapping.held_by_routed_app.as_deref(), Some("peer-app"));
-        assert_eq!(mapping.held_by_excluded_app, None);
+        assert_eq!(
+            mapping.held_by,
+            Some(HeldBy::HeldByRoutedApp("peer-app".to_owned()))
+        );
+        assert_eq!(mapping.holders, Holders::Told as i32);
 
         let mut status = types::NatPmpStatus {
             mappings: vec![mapping],
             ..Default::default()
         };
         super::withhold_forwarded_ports(&mut status, false);
-        assert_eq!(status.mappings[0].held_by_routed_app, None);
+        assert_eq!(status.mappings[0].held_by, None);
+        assert_eq!(status.mappings[0].holders, Holders::Withheld as i32);
+    }
+
+    #[test]
+    fn another_account_is_sent_no_frame_for_a_change_it_cannot_see() {
+        // The owner's application starting to hold the forwarded port changes
+        // nothing another account is shown: a frame for it would still tell
+        // that account when it happened.
+        let mut snapshot = refused_rule(talpid_warren_tunnel::NatPmpRefusal::NoEntitlement);
+        let frame = |snapshot: &crate::warren_status::NatPmpMappingSnapshot| {
+            let mut status = super::nat_pmp_state_to_proto(std::slice::from_ref(snapshot));
+            super::withhold_forwarded_ports(&mut status, false);
+            status
+        };
+        let mut last_sent = None;
+        assert!(super::unseen(&mut last_sent, frame(&snapshot)).is_some());
+
+        snapshot.holder = crate::warren_forward_holder::Verdict::Outside(
+            crate::warren_forward_holder::HeldOutside::Excluded {
+                app: "peer-app".to_owned(),
+            },
+        );
+
+        assert_eq!(super::unseen(&mut last_sent, frame(&snapshot)), None);
+    }
+
+    #[test]
+    fn a_port_the_host_does_not_judge_is_untold_not_free() {
+        use types::nat_pmp_status::mapping::Holders;
+        let mut snapshot = refused_rule(talpid_warren_tunnel::NatPmpRefusal::NoEntitlement);
+        snapshot.holder = crate::warren_forward_holder::Verdict::Untold;
+        assert_eq!(
+            super::nat_pmp_mapping_to_proto(&snapshot).holders,
+            Holders::Untold as i32
+        );
+        snapshot.holder = crate::warren_forward_holder::Verdict::Inside;
+        assert_eq!(
+            super::nat_pmp_mapping_to_proto(&snapshot).holders,
+            Holders::Told as i32
+        );
     }
 
     fn refused_rule(
@@ -3726,7 +3797,7 @@ mod tests {
                 refusal,
                 retry_in_secs: 30,
             },
-            held_outside: None,
+            holder: crate::warren_forward_holder::Verdict::Untold,
         }
     }
 

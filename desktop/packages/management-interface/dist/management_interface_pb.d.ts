@@ -2776,13 +2776,17 @@ export namespace NatPmpStatus {
 
         hasHeldByExcludedApp(): boolean;
         clearHeldByExcludedApp(): void;
-        getHeldByExcludedApp(): string | undefined;
+        getHeldByExcludedApp(): string;
         setHeldByExcludedApp(value: string): Mapping;
 
         hasHeldByRoutedApp(): boolean;
         clearHeldByRoutedApp(): void;
-        getHeldByRoutedApp(): string | undefined;
+        getHeldByRoutedApp(): string;
         setHeldByRoutedApp(value: string): Mapping;
+        getHolders(): NatPmpStatus.Mapping.Holders;
+        setHolders(value: NatPmpStatus.Mapping.Holders): Mapping;
+
+        getHeldByCase(): Mapping.HeldByCase;
 
         serializeBinary(): Uint8Array;
         toObject(includeInstance?: boolean): Mapping.AsObject;
@@ -2807,9 +2811,24 @@ export namespace NatPmpStatus {
             attemptsRemaining?: number,
             windowResetSecs?: number,
             clockOffsetSecs?: number,
-            heldByExcludedApp?: string,
-            heldByRoutedApp?: string,
+            heldByExcludedApp: string,
+            heldByRoutedApp: string,
+            holders: NatPmpStatus.Mapping.Holders,
         }
+
+        export enum Holders {
+    HOLDERS_UNTOLD = 0,
+    HOLDERS_TOLD = 1,
+    HOLDERS_WITHHELD = 2,
+        }
+
+
+        export enum HeldByCase {
+            HELD_BY_NOT_SET = 0,
+            HELD_BY_EXCLUDED_APP = 12,
+            HELD_BY_ROUTED_APP = 13,
+        }
+
     }
 
 

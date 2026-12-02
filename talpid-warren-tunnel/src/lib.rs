@@ -48,6 +48,11 @@ pub use warrenguard_natpmp_client::ForwardProtos as NatPmpProto;
 // denied by our own leak protection. Re-exported so talpid-core reads the
 // address from the crate that owns the probe instead of restating it.
 pub use warrenguard_config::TUNNEL_GATEWAY_IP;
+// The tunnel's address pools, for the daemon to tell a socket bound to a
+// tunnel address from one bound to another interface.
+pub use warrenguard_config::{
+    TUNNEL_POOL_NETWORK, TUNNEL_POOL_NETWORK_V6, TUNNEL_POOL_PREFIX, TUNNEL_POOL_PREFIX_V6,
+};
 // ADR 36 (Option A): the daemon stores a per-tunnel migrate handle and builds
 // migration targets from the directory's selected circuit, so re-export both
 // types from this crate (it owns `MultiHopConfig`).

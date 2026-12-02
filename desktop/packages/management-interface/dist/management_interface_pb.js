@@ -118,6 +118,8 @@ goog.exportSymbol('proto.mullvad_daemon.management_interface.NatPmpSettings.Rule
 goog.exportSymbol('proto.mullvad_daemon.management_interface.NatPmpStatus', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.NatPmpStatus.ErrorReason', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping', null, global);
+goog.exportSymbol('proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.HeldByCase', null, global);
+goog.exportSymbol('proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.Holders', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.NatPmpStatus.State', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.NewAccessMethodSetting', null, global);
 goog.exportSymbol('proto.mullvad_daemon.management_interface.NewCustomList', null, global);
@@ -1959,7 +1961,7 @@ if (goog.DEBUG && !COMPILED) {
  * @constructor
  */
 proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping = function(opt_data) {
-  jspb.Message.initialize(this, opt_data, 0, -1, null, null);
+  jspb.Message.initialize(this, opt_data, 0, -1, null, proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.oneofGroups_);
 };
 goog.inherits(proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping, jspb.Message);
 if (goog.DEBUG && !COMPILED) {
@@ -22167,6 +22169,32 @@ proto.mullvad_daemon.management_interface.NatPmpStatus.ErrorReason = {
 };
 
 
+/**
+ * Oneof group definitions for this message. Each group defines the field
+ * numbers belonging to that group. When of these fields' value is set, all
+ * other fields in the group are cleared. During deserialization, if multiple
+ * fields are encountered for a group, only the last value seen will be kept.
+ * @private {!Array<!Array<number>>}
+ * @const
+ */
+proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.oneofGroups_ = [[12,13]];
+
+/**
+ * @enum {number}
+ */
+proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.HeldByCase = {
+  HELD_BY_NOT_SET: 0,
+  HELD_BY_EXCLUDED_APP: 12,
+  HELD_BY_ROUTED_APP: 13
+};
+
+/**
+ * @return {proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.HeldByCase}
+ */
+proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.prototype.getHeldByCase = function() {
+  return /** @type {proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.HeldByCase} */(jspb.Message.computeOneofCase(this, proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.oneofGroups_[0]));
+};
+
 
 
 if (jspb.Message.GENERATE_TO_OBJECT) {
@@ -22210,7 +22238,8 @@ proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.toObject = functi
     windowResetSecs: jspb.Message.getFieldWithDefault(msg, 10, 0),
     clockOffsetSecs: jspb.Message.getFieldWithDefault(msg, 11, 0),
     heldByExcludedApp: jspb.Message.getFieldWithDefault(msg, 12, ""),
-    heldByRoutedApp: jspb.Message.getFieldWithDefault(msg, 13, "")
+    heldByRoutedApp: jspb.Message.getFieldWithDefault(msg, 13, ""),
+    holders: jspb.Message.getFieldWithDefault(msg, 14, 0)
   };
 
   if (includeInstance) {
@@ -22298,6 +22327,10 @@ proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.deserializeBinary
     case 13:
       var value = /** @type {string} */ (reader.readString());
       msg.setHeldByRoutedApp(value);
+      break;
+    case 14:
+      var value = /** @type {!proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.Holders} */ (reader.readEnum());
+      msg.setHolders(value);
       break;
     default:
       reader.skipField();
@@ -22419,8 +22452,24 @@ proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.serializeBinaryTo
       f
     );
   }
+  f = message.getHolders();
+  if (f !== 0.0) {
+    writer.writeEnum(
+      14,
+      f
+    );
+  }
 };
 
+
+/**
+ * @enum {number}
+ */
+proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.Holders = {
+  HOLDERS_UNTOLD: 0,
+  HOLDERS_TOLD: 1,
+  HOLDERS_WITHHELD: 2
+};
 
 /**
  * optional uint32 internal_port = 1;
@@ -22778,7 +22827,7 @@ proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.prototype.getHeld
  * @return {!proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping} returns this
  */
 proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.prototype.setHeldByExcludedApp = function(value) {
-  return jspb.Message.setField(this, 12, value);
+  return jspb.Message.setOneofField(this, 12, proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.oneofGroups_[0], value);
 };
 
 
@@ -22787,7 +22836,7 @@ proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.prototype.setHeld
  * @return {!proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping} returns this
  */
 proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.prototype.clearHeldByExcludedApp = function() {
-  return jspb.Message.setField(this, 12, undefined);
+  return jspb.Message.setOneofField(this, 12, proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.oneofGroups_[0], undefined);
 };
 
 
@@ -22814,7 +22863,7 @@ proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.prototype.getHeld
  * @return {!proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping} returns this
  */
 proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.prototype.setHeldByRoutedApp = function(value) {
-  return jspb.Message.setField(this, 13, value);
+  return jspb.Message.setOneofField(this, 13, proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.oneofGroups_[0], value);
 };
 
 
@@ -22823,7 +22872,7 @@ proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.prototype.setHeld
  * @return {!proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping} returns this
  */
 proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.prototype.clearHeldByRoutedApp = function() {
-  return jspb.Message.setField(this, 13, undefined);
+  return jspb.Message.setOneofField(this, 13, proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.oneofGroups_[0], undefined);
 };
 
 
@@ -22833,6 +22882,24 @@ proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.prototype.clearHe
  */
 proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.prototype.hasHeldByRoutedApp = function() {
   return jspb.Message.getField(this, 13) != null;
+};
+
+
+/**
+ * optional Holders holders = 14;
+ * @return {!proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.Holders}
+ */
+proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.prototype.getHolders = function() {
+  return /** @type {!proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.Holders} */ (jspb.Message.getFieldWithDefault(this, 14, 0));
+};
+
+
+/**
+ * @param {!proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.Holders} value
+ * @return {!proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping} returns this
+ */
+proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.prototype.setHolders = function(value) {
+  return jspb.Message.setProto3EnumField(this, 14, value);
 };
 
 

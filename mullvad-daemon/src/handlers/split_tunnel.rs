@@ -57,6 +57,8 @@ impl Daemon {
         let result = result.inspect_err(|error| {
             log::error!("{}", error.display_chain_with_msg("Unable to add PID"));
         });
+        // A process moved in or out of the tunnel may hold a forwarded port.
+        self.warren_status_cache.request_holder_refresh();
         Self::oneshot_send(tx, result, "add_split_tunnel_process response");
     }
 
@@ -74,6 +76,8 @@ impl Daemon {
         let result = result.inspect_err(|error| {
             log::error!("{}", error.display_chain_with_msg("Unable to remove PID"));
         });
+        // A process moved in or out of the tunnel may hold a forwarded port.
+        self.warren_status_cache.request_holder_refresh();
         Self::oneshot_send(tx, result, "remove_split_tunnel_process response");
     }
 
@@ -90,6 +94,8 @@ impl Daemon {
         let result = result.inspect_err(|error| {
             log::error!("{}", error.display_chain_with_msg("Unable to clear PIDs"));
         });
+        // A process moved in or out of the tunnel may hold a forwarded port.
+        self.warren_status_cache.request_holder_refresh();
         Self::oneshot_send(tx, result, "clear_split_tunnel_processes response");
     }
 

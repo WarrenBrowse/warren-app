@@ -1420,6 +1420,19 @@ setWarrenForumDigestDemand: {
     responseSerialize: serialize_google_protobuf_Empty,
     responseDeserialize: deserialize_google_protobuf_Empty,
   },
+  // Judge again who holds the forwarded ports, as the port forwarding view
+// opens. Nothing for an account that may not see them.
+judgeForwardHolders: {
+    path: '/mullvad_daemon.management_interface.ManagementService/JudgeForwardHolders',
+    requestStream: false,
+    responseStream: false,
+    requestType: google_protobuf_empty_pb.Empty,
+    responseType: google_protobuf_empty_pb.Empty,
+    requestSerialize: serialize_google_protobuf_Empty,
+    requestDeserialize: deserialize_google_protobuf_Empty,
+    responseSerialize: serialize_google_protobuf_Empty,
+    responseDeserialize: deserialize_google_protobuf_Empty,
+  },
   // Manual re-enable after this build stood down for a higher-priority
 // product environment: restores the `auto_connect` and `lockdown_mode` the
 // user had at the instant of the stand-down and drops the yield, so

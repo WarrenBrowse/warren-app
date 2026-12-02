@@ -340,46 +340,28 @@ impl Daemon {
         let split_tunneling_pid_manager = split_tunnel::PidManager::default();
 
         // Tell when a port-forward rule's port is held by an application that
-        // cannot answer on it. Judged on a grant or renewal, on a status read,
-        // and when the split tunnel or app exit settings change.
+        // cannot answer on it. Judged off the runtime, all rules in one pass,
+        // on a grant or renewal, when the split tunnel or app exit settings
+        // or the split processes change, and when a client that may see it
+        // asks (the port forwarding view, the status stream).
         #[cfg(target_os = "linux")]
         {
             let app_routing = Arc::new(std::sync::RwLock::new(settings.app_routing.clone()));
-            let excluded = std::sync::Mutex::new(split_tunneling_pid_manager.excluded_cgroup());
+            let excluded = split_tunneling_pid_manager.excluded_cgroup_path();
+            // Include-only that cannot run tunnels everything.
+            let included = split_tunneling_pid_manager.included_cgroup_path();
             let judged_routing = Arc::clone(&app_routing);
             warren_status_cache.set_forward_judge(warren_status::ForwardJudge(Arc::new(
-                move |rule: talpid_warren_tunnel::NatPmpRuleId| {
-                    use talpid_warren_tunnel::NatPmpProto;
-                    if rule.internal_port == 0 {
-                        return None;
-                    }
-                    let transports: &[bool] = match rule.protocol {
-                        NatPmpProto::Udp => &[false],
-                        NatPmpProto::Tcp => &[true],
-                        NatPmpProto::Both => &[false, true],
-                    };
-                    let holders: Vec<_> = transports
-                        .iter()
-                        .flat_map(|tcp| warren_forward_holder::holders(*tcp, rule.internal_port))
-                        .collect();
-                    if holders.is_empty() {
-                        return None;
-                    }
-                    let excluded_pids: Vec<u32> = excluded
-                        .lock()
-                        .ok()
-                        .and_then(|mut cgroup| cgroup.as_mut()?.list_pids().ok())
-                        .unwrap_or_default()
-                        .into_iter()
-                        .filter_map(|pid| u32::try_from(pid).ok())
-                        .collect();
-                    let app_routing = judged_routing.read().ok()?;
-                    warren_forward_holder::judge(
-                        &holders,
-                        &warren_forward_holder::Placement {
-                            excluded_pids: &excluded_pids,
-                            app_routing: &app_routing,
-                        },
+                move |queries: &[warren_forward_holder::PortQuery]| {
+                    let routing = judged_routing
+                        .read()
+                        .map(|routing| routing.clone())
+                        .unwrap_or_default();
+                    warren_forward_holder::linux_forward_judge(
+                        &routing,
+                        excluded.as_deref(),
+                        included.as_deref(),
+                        queries,
                     )
                 },
             )));
@@ -394,8 +376,7 @@ impl Daemon {
                     })
                     .unwrap_or(false);
                 if changed {
-                    let cache = cache.clone();
-                    tokio::task::spawn_blocking(move || cache.refresh_forward_holders());
+                    cache.request_holder_refresh();
                 }
             });
         }

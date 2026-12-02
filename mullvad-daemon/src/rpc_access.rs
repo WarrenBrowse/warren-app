@@ -113,6 +113,8 @@ rpc_classes! {
         GetNatPmpSettings => ReadPublic,
         SetNatPmpSettings => ControlMachine,
         NatPmpStatusUpdates => ReadPublic,
+        // Starts a root walk of every process for what only the owner sees.
+        JudgeForwardHolders => Identity,
         // The strikes name the ports the owner forwarded and the cases
         // against the account.
         GetWarrenAccountStanding => Identity,

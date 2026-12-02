@@ -62,6 +62,7 @@ interface IManagementServiceService extends grpc.ServiceDefinition<grpc.UntypedS
     getWarrenStatus: IManagementServiceService_IGetWarrenStatus;
     warrenStatusUpdates: IManagementServiceService_IWarrenStatusUpdates;
     setWarrenForumDigestDemand: IManagementServiceService_ISetWarrenForumDigestDemand;
+    judgeForwardHolders: IManagementServiceService_IJudgeForwardHolders;
     clearEnvYield: IManagementServiceService_IClearEnvYield;
     trustNewExitKey: IManagementServiceService_ITrustNewExitKey;
     resetPinnedExitKeys: IManagementServiceService_IResetPinnedExitKeys;
@@ -593,6 +594,15 @@ interface IManagementServiceService_ISetWarrenForumDigestDemand extends grpc.Met
     responseStream: false;
     requestSerialize: grpc.serialize<management_interface_pb.WarrenForumDigestDemand>;
     requestDeserialize: grpc.deserialize<management_interface_pb.WarrenForumDigestDemand>;
+    responseSerialize: grpc.serialize<google_protobuf_empty_pb.Empty>;
+    responseDeserialize: grpc.deserialize<google_protobuf_empty_pb.Empty>;
+}
+interface IManagementServiceService_IJudgeForwardHolders extends grpc.MethodDefinition<google_protobuf_empty_pb.Empty, google_protobuf_empty_pb.Empty> {
+    path: "/mullvad_daemon.management_interface.ManagementService/JudgeForwardHolders";
+    requestStream: false;
+    responseStream: false;
+    requestSerialize: grpc.serialize<google_protobuf_empty_pb.Empty>;
+    requestDeserialize: grpc.deserialize<google_protobuf_empty_pb.Empty>;
     responseSerialize: grpc.serialize<google_protobuf_empty_pb.Empty>;
     responseDeserialize: grpc.deserialize<google_protobuf_empty_pb.Empty>;
 }
@@ -1388,6 +1398,7 @@ export interface IManagementServiceServer extends grpc.UntypedServiceImplementat
     getWarrenStatus: grpc.handleUnaryCall<google_protobuf_empty_pb.Empty, management_interface_pb.WarrenStatus>;
     warrenStatusUpdates: grpc.handleServerStreamingCall<google_protobuf_empty_pb.Empty, management_interface_pb.WarrenStatus>;
     setWarrenForumDigestDemand: grpc.handleUnaryCall<management_interface_pb.WarrenForumDigestDemand, google_protobuf_empty_pb.Empty>;
+    judgeForwardHolders: grpc.handleUnaryCall<google_protobuf_empty_pb.Empty, google_protobuf_empty_pb.Empty>;
     clearEnvYield: grpc.handleUnaryCall<google_protobuf_empty_pb.Empty, google_protobuf_empty_pb.Empty>;
     trustNewExitKey: grpc.handleUnaryCall<management_interface_pb.TrustNewExitKeyRequest, management_interface_pb.TrustNewExitKeyResponse>;
     resetPinnedExitKeys: grpc.handleUnaryCall<google_protobuf_empty_pb.Empty, management_interface_pb.ResetPinnedExitKeysResponse>;
@@ -1621,6 +1632,9 @@ export interface IManagementServiceClient {
     setWarrenForumDigestDemand(request: management_interface_pb.WarrenForumDigestDemand, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
     setWarrenForumDigestDemand(request: management_interface_pb.WarrenForumDigestDemand, metadata: grpc.Metadata, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
     setWarrenForumDigestDemand(request: management_interface_pb.WarrenForumDigestDemand, metadata: grpc.Metadata, options: Partial<grpc.CallOptions>, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
+    judgeForwardHolders(request: google_protobuf_empty_pb.Empty, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
+    judgeForwardHolders(request: google_protobuf_empty_pb.Empty, metadata: grpc.Metadata, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
+    judgeForwardHolders(request: google_protobuf_empty_pb.Empty, metadata: grpc.Metadata, options: Partial<grpc.CallOptions>, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
     clearEnvYield(request: google_protobuf_empty_pb.Empty, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
     clearEnvYield(request: google_protobuf_empty_pb.Empty, metadata: grpc.Metadata, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
     clearEnvYield(request: google_protobuf_empty_pb.Empty, metadata: grpc.Metadata, options: Partial<grpc.CallOptions>, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
@@ -2014,6 +2028,9 @@ export class ManagementServiceClient extends grpc.Client implements IManagementS
     public setWarrenForumDigestDemand(request: management_interface_pb.WarrenForumDigestDemand, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
     public setWarrenForumDigestDemand(request: management_interface_pb.WarrenForumDigestDemand, metadata: grpc.Metadata, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
     public setWarrenForumDigestDemand(request: management_interface_pb.WarrenForumDigestDemand, metadata: grpc.Metadata, options: Partial<grpc.CallOptions>, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
+    public judgeForwardHolders(request: google_protobuf_empty_pb.Empty, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
+    public judgeForwardHolders(request: google_protobuf_empty_pb.Empty, metadata: grpc.Metadata, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
+    public judgeForwardHolders(request: google_protobuf_empty_pb.Empty, metadata: grpc.Metadata, options: Partial<grpc.CallOptions>, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
     public clearEnvYield(request: google_protobuf_empty_pb.Empty, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
     public clearEnvYield(request: google_protobuf_empty_pb.Empty, metadata: grpc.Metadata, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
     public clearEnvYield(request: google_protobuf_empty_pb.Empty, metadata: grpc.Metadata, options: Partial<grpc.CallOptions>, callback: (error: grpc.ServiceError | null, response: google_protobuf_empty_pb.Empty) => void): grpc.ClientUnaryCall;
