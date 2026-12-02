@@ -49,6 +49,11 @@ impl RouteChanges {
     fn current(&self) -> u64 {
         *self.0.borrow()
     }
+
+    /// Told each time the routes change.
+    pub(crate) fn subscribe(&self) -> watch::Receiver<u64> {
+        self.0.subscribe()
+    }
 }
 
 /// Whether going from `previous` to `next` may move the host's routes: the
