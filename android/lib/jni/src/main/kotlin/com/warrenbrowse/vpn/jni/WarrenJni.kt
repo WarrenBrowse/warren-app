@@ -294,6 +294,12 @@ object WarrenJni {
      *   connect + handshake happens asynchronously; wait on [awaitStatusChange] and read
      *   [getTunnelStatus] for transitions.
      */
+    /**
+     * Closes the app's own API pool, its connections and the requests under way on it, while the
+     * session that carries them still runs: called before a reconnect or a move stops the session.
+     */
+    external fun retireApiPool()
+
     external fun connectTunnel(
         vpnService: VpnService,
         tunFd: Int,

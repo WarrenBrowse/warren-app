@@ -867,7 +867,12 @@ class WarrenQuinnAdapter(
         unregisterNetworkCallback()
         pendingHandover?.cancel()
         pendingHandover = null
-        if (behindBlackholeOf != null) blackholeBeforeTeardownLocked(behindBlackholeOf)
+        if (behindBlackholeOf != null) {
+            // The app's own API connections close while the session still
+            // carries them, before the blackhole and the stop below.
+            platform.retireApiPool()
+            blackholeBeforeTeardownLocked(behindBlackholeOf)
+        }
         platform.disconnectTunnel()
         // Up before the interfaces below close, so the locked apps never reach
         // the bare network in between. A re-dial's blackhole holds them already
@@ -1313,6 +1318,7 @@ class WarrenQuinnAdapter(
             lock.withLock {
                 if (userInitiatedDisconnect) return@withLock
                 _state.value = reconnectingFrom(config)
+                platform.retireApiPool()
                 // Establish the blackhole BEFORE tearing the tunnel down so
                 // traffic stays captured across the reconnect gap: establish()
                 // atomically replaces the live interface, so there is never a
@@ -1379,6 +1385,7 @@ class WarrenQuinnAdapter(
             val proceed =
                 lock.withLock {
                     if (userInitiatedDisconnect) return@withLock false
+                    platform.retireApiPool()
                     // Blackhole first: establish() atomically replaces the
                     // live interface, so traffic stays captured until the
                     // failover exit is up (connect() drops the blackhole).

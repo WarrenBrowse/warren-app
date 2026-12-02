@@ -726,6 +726,19 @@ pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_disconnectTunnel(
     }
 }
 
+/// Closes the app's own API pool, the connections and the requests under way
+/// on it, while the session that carries them still runs: the Kotlin adapter
+/// calls it before a reconnect or a move stops the session, so their close
+/// goes through the tunnel instead of leaving on the physical network once the
+/// interface is gone.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_retireApiPool(
+    _env: JNIEnv<'_>,
+    _class: JClass<'_>,
+) {
+    retire_api_transport();
+}
+
 /// Report an underlying-network handover (Wi-Fi to cellular and back) to the
 /// migration watchdog, which rebinds the live QUIC endpoint and revalidates the
 /// path instead of re-handshaking. When the path cannot be recovered the

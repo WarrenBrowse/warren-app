@@ -13,6 +13,7 @@
 //! next request opens a fresh connection on the network it will actually use.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use parking_lot::Mutex;
 use warren_api::transport::{HttpRequest, HttpResponse, HttpTransport, TransportError};
@@ -21,6 +22,10 @@ use warren_api::transport::{HttpRequest, HttpResponse, HttpTransport, TransportE
 pub(crate) struct TransportSlot<T> {
     current: Mutex<Option<Arc<T>>>,
     build: fn() -> T,
+    /// Advanced by every [`Self::retire`]: a request that began before it is
+    /// abandoned, so its connection closes at once.
+    retirements: AtomicU64,
+    retired: tokio::sync::Notify,
 }
 
 impl<T> TransportSlot<T> {
@@ -28,6 +33,19 @@ impl<T> TransportSlot<T> {
         Self {
             current: Mutex::new(None),
             build,
+            retirements: AtomicU64::new(0),
+            retired: tokio::sync::Notify::const_new(),
+        }
+    }
+
+    /// Resolves once the slot is retired after `seen` retirements.
+    async fn retired_after(&self, seen: u64) {
+        loop {
+            let notified = self.retired.notified();
+            if self.retirements.load(Ordering::SeqCst) != seen {
+                return;
+            }
+            notified.await;
         }
     }
 
@@ -44,10 +62,15 @@ impl<T> TransportSlot<T> {
         }
     }
 
-    /// Drops the live stack and its pooled connections; requests in flight
-    /// keep their own handle and finish on it.
+    /// Drops the live stack and its pooled connections, and abandons the
+    /// requests in flight on it, whose connections close with them. Called
+    /// while the session that carries them still runs, their close goes
+    /// through it; a connection closed after its interface is gone would leave
+    /// on the physical network with the tunnel's address as its source.
     pub(crate) fn retire(&self) {
         self.current.lock().take();
+        self.retirements.fetch_add(1, Ordering::SeqCst);
+        self.retired.notify_waiters();
     }
 }
 
@@ -65,8 +88,14 @@ impl<T: 'static> SharedTransport<T> {
 
 impl<T: HttpTransport + 'static> HttpTransport for SharedTransport<T> {
     async fn execute(&self, request: HttpRequest) -> Result<HttpResponse, TransportError> {
+        let seen = self.slot.retirements.load(Ordering::SeqCst);
         let transport = self.slot.current();
-        transport.execute(request).await
+        tokio::select! {
+            response = transport.execute(request) => response,
+            () = self.slot.retired_after(seen) => Err(TransportError::Io(
+                "the network under the request changed".to_owned(),
+            )),
+        }
     }
 }
 
@@ -108,6 +137,37 @@ mod tests {
         }
     }
     static SLOT_A: TransportSlot<Probe> = TransportSlot::new(build_a);
+
+    /// A stack whose requests never answer.
+    struct Hang;
+
+    impl HttpTransport for Hang {
+        async fn execute(&self, _request: HttpRequest) -> Result<HttpResponse, TransportError> {
+            std::future::pending().await
+        }
+    }
+
+    fn build_hang() -> Hang {
+        Hang
+    }
+    static SLOT_HANG: TransportSlot<Hang> = TransportSlot::new(build_hang);
+
+    /// A request under way when the pool is retired is abandoned at once, so
+    /// its connection closes while the session that carries it still runs.
+    #[tokio::test]
+    async fn retiring_the_stack_abandons_a_request_in_flight() {
+        let shared = SharedTransport::new(&SLOT_HANG);
+        let in_flight = tokio::spawn(async move { shared.execute(request()).await });
+        tokio::task::yield_now().await;
+
+        SLOT_HANG.retire();
+        let ended = tokio::time::timeout(std::time::Duration::from_secs(1), in_flight)
+            .await
+            .expect("abandoned at the retirement")
+            .expect("joined");
+
+        assert!(matches!(ended, Err(TransportError::Io(_))), "{ended:?}");
+    }
 
     #[test]
     fn the_stack_is_built_once_and_shared() {

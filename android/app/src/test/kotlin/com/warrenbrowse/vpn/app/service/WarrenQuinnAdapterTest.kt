@@ -60,6 +60,7 @@ class WarrenQuinnAdapterTest {
         const val AWAIT_CLOSED = "awaitTunnelClosed"
         const val NOTIFY_NETWORK_CHANGED = "notifyNetworkChanged"
         const val CLOSE_ACTIVE = "close(activeTun)"
+        const val RETIRE_API_POOL = "retireApiPool"
 
         const val STATUS_CONNECTED = 2
         const val STATUS_DISCONNECTED = 0
@@ -206,6 +207,10 @@ class WarrenQuinnAdapterTest {
         /** When set, the close wait parks until it is opened. */
         @Volatile
         var closeGate: CountDownLatch? = null
+
+        override fun retireApiPool() {
+            calls += RETIRE_API_POOL
+        }
 
         override fun awaitTunnelClosed(timeoutMs: Long): Boolean {
             calls += AWAIT_CLOSED
@@ -994,6 +999,27 @@ class WarrenQuinnAdapterTest {
             "the old interface may close only behind the blackhole, got: $calls",
         )
     }
+
+    /**
+     * The app's own API pool closes before the blackhole goes up and before the session stops:
+     * its connections' close goes through the tunnel that still carries them, never out on the
+     * physical network with the tunnel's address once the interface is gone.
+     */
+    @Test
+    fun `ensure a reconnect closes the app's api pool while the session still carries it`() =
+        runTest {
+            val platform = RecordingPlatform()
+            val (adapter, _) = connectedAdapter(platform)
+
+            adapter.reconnect()
+
+            val calls = platform.calls.toList()
+            val retired = calls.indexOf(RETIRE_API_POOL)
+            assertTrue(retired >= 0, "the pool must be retired, got: $calls")
+            assertTrue(retired < calls.indexOf(ESTABLISH_BLACKHOLE), "before the blackhole: $calls")
+            assertTrue(retired < calls.indexOf(DISCONNECT_TUNNEL), "before the stop: $calls")
+            adapter.disconnect()
+        }
 
     /** A user reconnect keeps the session's traffic captured from the old tunnel to the new one. */
     @Test

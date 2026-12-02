@@ -76,6 +76,12 @@ interface WarrenTunnelPlatform {
 
     fun autoRecoveryCount(): Int
 
+    /**
+     * Close the app's own API pool while the session still carries it, so the close of its
+     * connections goes through the tunnel.
+     */
+    fun retireApiPool() {}
+
     /** Engine datapath verdict; see the `PATH_HEALTH_*` constants. */
     fun pathHealth(): Int
 
@@ -254,6 +260,8 @@ class AndroidTunnelPlatform(
     override fun banVerdict(): String = WarrenJni.getBanVerdict()
 
     override fun autoRecoveryCount(): Int = WarrenJni.getAutoRecoveryCount()
+
+    override fun retireApiPool() = WarrenJni.retireApiPool()
 
     override fun pathHealth(): Int = WarrenJni.getPathHealth()
 
