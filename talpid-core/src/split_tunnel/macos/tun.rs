@@ -499,6 +499,15 @@ async fn run_egress_task(
     }
 }
 
+/// The addresses of the VPN interface.
+fn tunnel_addresses(vpn: &VpnInterface) -> Vec<IpAddr> {
+    vpn.v4_address
+        .map(IpAddr::V4)
+        .into_iter()
+        .chain(vpn.v6_address.map(IpAddr::V6))
+        .collect()
+}
+
 /// Open a BPF device for the specified VPN interface
 fn open_vpn_bpf(vpn_interface: &VpnInterface) -> Result<bpf::Bpf, Error> {
     let vpn_dev = bpf::Bpf::open().map_err(Error::CreateVpnBpf)?;
@@ -518,7 +527,17 @@ fn classify_and_send(
     default_write: &mut bpf::WriteHalf,
     vpn_interface: Option<(&VpnInterface, &mut bpf::Bpf)>,
 ) {
-    match classify(packet) {
+    let decision = classify(packet);
+    if decision == RoutingDecision::DefaultInterface
+        && let Some((vpn, _)) = vpn_interface.as_ref()
+        && super::forwarded::must_not_leave(packet.frame.payload(), &tunnel_addresses(vpn))
+    {
+        // An answer from a forwarded port, or a fragment that may be one: it
+        // would leave the physical interface with the user's own address.
+        log::trace!("Dropped an excluded packet from a forwarded port of the tunnel address");
+        return;
+    }
+    match decision {
         RoutingDecision::DefaultInterface => match packet.frame.get_ethertype() {
             EtherTypes::Ipv4 => {
                 let Some(ref addrs) = default_interface.v4_addrs else {

@@ -636,6 +636,10 @@ impl ParametersGenerator {
     /// Wired from `management_interface.rs::on_set_nat_pmp_settings`
     /// after persisting the setting to `settings.json`.
     pub async fn set_warren_nat_pmp(&self, cfg: Option<NatPmpConfig>) {
+        // Before the controller maps anything: a port is in the split
+        // tunnel's set by the time the exit can forward to it.
+        #[cfg(target_os = "macos")]
+        talpid_core::split_tunnel::set_forwarded_ports(&forwarded_ports(cfg.as_ref()));
         let mut inner = self.0.lock().await;
         inner.warren_nat_pmp = cfg.clone();
         // `send` returns Err iff no receivers exist; that's fine -
@@ -2252,6 +2256,72 @@ mod warren_preswap_tests {
             "a dead handle must not leave stale candidates behind"
         );
         assert_eq!(cache.snapshot().port_migration_cancellations, 1);
+    }
+}
+
+/// The internal ports `cfg` forwards to, by transport: what an excluded
+/// application must not answer from outside the tunnel.
+#[cfg(any(target_os = "macos", test))]
+fn forwarded_ports(cfg: Option<&NatPmpConfig>) -> Vec<(talpid_types::net::TransportProtocol, u16)> {
+    use talpid_types::net::TransportProtocol::{Tcp, Udp};
+    use talpid_warren_tunnel::NatPmpProto;
+    let Some(cfg) = cfg.filter(|cfg| cfg.enabled) else {
+        return Vec::new();
+    };
+    cfg.effective_rules()
+        .iter()
+        .filter(|rule| rule.internal_port != 0)
+        .flat_map(|rule| {
+            let protocols: &[_] = match rule.protocol {
+                NatPmpProto::Udp => &[Udp],
+                NatPmpProto::Tcp => &[Tcp],
+                NatPmpProto::Both => &[Udp, Tcp],
+            };
+            protocols
+                .iter()
+                .map(move |protocol| (*protocol, rule.internal_port))
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod warren_forwarded_ports_tests {
+    use talpid_types::net::TransportProtocol::{Tcp, Udp};
+    use talpid_warren_tunnel::{NatPmpConfig, NatPmpProto, NatPmpRule};
+
+    use super::forwarded_ports;
+
+    fn rule(protocol: NatPmpProto, internal_port: u16) -> NatPmpRule {
+        NatPmpRule {
+            protocol,
+            suggested_external_port: 0,
+            internal_port,
+            sticky_suggestion: false,
+        }
+    }
+
+    #[test]
+    fn every_rule_forwards_its_internal_port_on_its_transports() {
+        let mut cfg = NatPmpConfig::default_enabled();
+        cfg.rules = vec![
+            rule(NatPmpProto::Udp, 47001),
+            rule(NatPmpProto::Both, 8080),
+            rule(NatPmpProto::Tcp, 0),
+        ];
+
+        assert_eq!(
+            forwarded_ports(Some(&cfg)),
+            vec![(Udp, 47001), (Udp, 8080), (Tcp, 8080)]
+        );
+    }
+
+    #[test]
+    fn port_forwarding_off_forwards_nothing() {
+        let mut cfg = NatPmpConfig::default_disabled();
+        cfg.rules = vec![rule(NatPmpProto::Udp, 47001)];
+
+        assert!(forwarded_ports(Some(&cfg)).is_empty());
+        assert!(forwarded_ports(None).is_empty());
     }
 }
 
