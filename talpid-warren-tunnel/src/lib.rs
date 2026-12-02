@@ -3317,15 +3317,16 @@ async fn run_nat_pmp_controller_until(
 ) {
     use std::collections::{HashMap, HashSet};
 
-    // A duplicate push (same rule properties) within this window is
-    // swallowed: the renderer can emit the same settings twice in quick
-    // succession (e.g. an input's change + blur), and each redundant
-    // reconfigure is a wasted release(old)+request(new) round-trip that
-    // also spends a per-client rate-limit slot on the exit. Beyond the
-    // window an identical push IS honoured - that is a deliberate user
-    // action (e.g. re-applying the same port to RETRY after a failure);
-    // skipping it indefinitely would strand the user in `Failed` with no
-    // recovery path.
+    // A rule pushed again unchanged is left alone while its loop runs,
+    // whatever its age: every settings write carries every rule, and
+    // restarting the unchanged ones would release and map them again for
+    // nothing, spending a rate-limit slot on the exit each time. A rule whose
+    // loop ended (failed) is started again by an unchanged push, so
+    // re-applying a rule retries it, except inside this window, where the
+    // renderer can emit the same settings twice in quick succession (an
+    // input's change and blur). A refused rule keeps its scheduled retry and
+    // back-off. An intended re-map changes `remap_epoch`, which makes the
+    // per-rule config differ.
     const RECONFIGURE_DEBOUNCE: std::time::Duration = std::time::Duration::from_secs(2);
 
     /// Per-rule manager state keyed by [`NatPmpRuleId`]. `applied_cfg` is
@@ -3436,15 +3437,15 @@ async fn run_nat_pmp_controller_until(
             let per_rule_cfg = cfg.for_rule(&rule);
             match managers.get_mut(&id) {
                 Some(st) => {
-                    // Skip only a byte-identical per-rule config re-pushed
-                    // inside the debounce window; honour everything else (a
-                    // real change or an intentional retry past the window).
-                    let recent_duplicate =
-                        st.applied_cfg == per_rule_cfg && st.applied_at.elapsed() < debounce;
-                    if recent_duplicate {
-                        log::debug!(
-                            "Warren NAT-PMP controller: duplicate rule {id:?} within debounce - skipping"
-                        );
+                    // An unchanged rule is skipped while its loop runs, or a
+                    // retry after a refusal is scheduled, and inside the
+                    // debounce window even once it ended.
+                    let unchanged = st.applied_cfg == per_rule_cfg
+                        && (st.applied_at.elapsed() < debounce
+                            || !st.manager.is_finished()
+                            || st.retry_at.is_some());
+                    if unchanged {
+                        log::debug!("Warren NAT-PMP controller: unchanged rule {id:?} - skipping");
                     } else {
                         log::info!("Warren NAT-PMP controller: live reconfigure rule {id:?}");
                         st.restart(&per_rule_cfg).await;
