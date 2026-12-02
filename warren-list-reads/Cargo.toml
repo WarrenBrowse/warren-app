@@ -1,0 +1,15 @@
+[package]
+name = "warren-list-reads"
+edition.workspace = true
+rust-version.workspace = true
+description = "When a Warren client reads the signed exit list again after a dial refusal or during an outage, shared by the desktop daemon and the Android client"
+repository.workspace = true
+license.workspace = true
+
+# Pure, host-tested schedules, no dependency: the desktop daemon
+# (`mullvad-daemon`) and the Android library (`warren-jni`) read the list on
+# the same timings from this one copy.
+[dependencies]
+
+[lints]
+workspace = true

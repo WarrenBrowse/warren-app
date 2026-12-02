@@ -2862,6 +2862,7 @@ dependencies = [
  "warren-discovery-core",
  "warren-forum",
  "warren-identity",
+ "warren-list-reads",
  "warren-pin-return",
  "warren-product-env",
  "warren-standing",
@@ -6311,6 +6312,8 @@ dependencies = [
  "warren-forum",
  "warren-identity",
  "warren-incidents",
+ "warren-list-reads",
+ "warren-pin-return",
  "warren-product-env",
  "warren-quinn",
  "warren-standing",
@@ -6329,6 +6332,10 @@ dependencies = [
  "webpki-roots",
  "zeroize",
 ]
+
+[[package]]
+name = "warren-list-reads"
+version = "0.0.0"
 
 [[package]]
 name = "warren-nm-vpn-service"

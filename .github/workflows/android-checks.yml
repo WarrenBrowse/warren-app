@@ -33,6 +33,7 @@ on:
       - "warren-standing/**"
       - "warren-forum/**"
       - "warren-incidents/**"
+      - "warren-list-reads/**"
       - "warren-product-env/**"
       - "warren-app-routes/**"
       - "talpid-app-routing/**"

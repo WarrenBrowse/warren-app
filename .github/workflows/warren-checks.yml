@@ -62,6 +62,7 @@ on:
       - "mullvad-version/**"
       - "mullvad-nsis/**"
       - "warren-incidents/**"
+      - "warren-list-reads/**"
       - "warren-nm-vpn-service/**"
       # The Windows leg (warren-tests.yml `windows-daemon`) builds winfw from
       # windows/ and links every Windows test binary against it, then lints

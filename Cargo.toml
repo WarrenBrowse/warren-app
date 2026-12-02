@@ -34,6 +34,7 @@ members = [
   "talpid-windows",
   "warren-app-routes",
   "warren-jni",
+  "warren-list-reads",
   "warren-forum",
   "warren-incidents",
   "warren-nm-vpn-service",

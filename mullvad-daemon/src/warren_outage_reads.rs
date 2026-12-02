@@ -22,40 +22,13 @@ use talpid_types::tunnel::TunnelStateTransition;
 use tokio::sync::watch;
 use tokio::time::Instant;
 
-/// The first read after the tunnel went down.
-pub const FIRST_READ: Duration = Duration::from_secs(15);
-/// The cadence while the stale mark is not expected yet, and once the window
-/// where it is expected is over; also how recent an answer skips a read.
-pub const READ_EVERY: Duration = Duration::from_secs(30);
-/// The cadence from 60 s to 105 s into the outage, where the mark appears.
-pub const READ_EVERY_WHILE_EXPECTED: Duration = Duration::from_secs(15);
-/// The cadence of a long outage, after about 5 min.
-pub const READ_EVERY_LATER: Duration = Duration::from_secs(120);
+// The schedule itself, shared with the Android library.
+pub use warren_list_reads::outage::{due, gap_before};
+
 /// A tunnel up this long ends the outage.
 pub const HELD_UP: Duration = Duration::from_secs(15);
 /// How long one read waits for its answer.
 pub const READ_WAIT: Duration = Duration::from_secs(10);
-/// The share of a read's gap it may move by, either way.
-const SPREAD: f64 = 0.2;
-
-/// The gap before the read numbered `read` (0 for the first) of one outage.
-pub fn gap_before(read: u32) -> Duration {
-    match read {
-        0 => FIRST_READ,
-        1 => READ_EVERY,
-        2..=5 => READ_EVERY_WHILE_EXPECTED,
-        6..=12 => READ_EVERY,
-        _ => READ_EVERY_LATER,
-    }
-}
-
-/// When the read numbered `read` is due, from the start of the outage.
-/// `jitter`, from -1 to 1, moves it by up to [`SPREAD`] of its gap.
-pub fn due(read: u32, jitter: f64) -> Duration {
-    let nominal: Duration = (0..=read).map(gap_before).sum();
-    let moved = gap_before(read).as_secs_f64() * SPREAD * jitter.clamp(-1.0, 1.0);
-    Duration::from_secs_f64((nominal.as_secs_f64() + moved).max(0.0))
-}
 
 /// What a tunnel state says of the outage.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -273,25 +246,6 @@ mod tests {
             phase_of(false, &TunnelStateTransition::Connecting(endpoint())),
             Phase::Unwanted
         );
-    }
-
-    #[test]
-    fn the_list_is_read_every_15_s_where_the_stale_mark_is_expected() {
-        let at: Vec<u64> = (0..15).map(|read| due(read, 0.0).as_secs()).collect();
-        assert_eq!(
-            at,
-            vec![
-                15, 45, 60, 75, 90, 105, 135, 165, 195, 225, 255, 285, 315, 435, 555
-            ]
-        );
-    }
-
-    #[test]
-    fn a_read_moves_by_at_most_a_fifth_of_its_gap() {
-        assert_eq!(due(0, 1.0), Duration::from_secs(18));
-        assert_eq!(due(0, -1.0), Duration::from_secs(12));
-        assert_eq!(due(2, 1.0), Duration::from_secs(63));
-        assert_eq!(due(13, -5.0), Duration::from_secs(435 - 24));
     }
 
     type Shared<T> = Arc<watch::Sender<T>>;

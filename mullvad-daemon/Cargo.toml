@@ -95,6 +95,8 @@ clap = { workspace = true }
 either = "1.11"
 futures = { workspace = true }
 libc = "0.2"
+# The list-read schedules, shared with the Android library.
+warren-list-reads = { path = "../warren-list-reads" }
 log = { workspace = true }
 log-panics = "2.0.0"
 mullvad-api = { path = "../mullvad-api" }

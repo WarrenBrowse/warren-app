@@ -424,25 +424,8 @@ pub enum TrustNewExitKeyOutcome {
     ExitNotFound,
 }
 
-/// Floor between two roster fetches requested by dial refusals, once one was
-/// answered. Every client of a draining node is refused at its supervisor's
-/// backoff rate, and those fetches land on the API during the rollout itself.
-const REFUSAL_ROSTER_FETCH_INTERVAL: std::time::Duration = std::time::Duration::from_secs(30);
-
-/// Floor between two roster fetches requested by dial refusals while the last
-/// one was not answered, before the first failure. A client whose exit
-/// refuses it has no circuit until the signed roster is read, so a failed
-/// read is asked for again within seconds rather than at the updater's next
-/// periodic attempt; each further failure doubles the floor, up to
-/// [`REFUSAL_ROSTER_RETRY_MAX`], with up to half of it added at random, so
-/// the refused clients of a rollout do not keep a degraded API answering
-/// them in step.
-const REFUSAL_ROSTER_RETRY: std::time::Duration = std::time::Duration::from_secs(2);
-
-/// Ceiling of the floor between two failed fetches.
-const REFUSAL_ROSTER_RETRY_MAX: std::time::Duration = std::time::Duration::from_secs(30);
-
-/// The last roster fetch a dial refusal asked for.
+/// The last roster fetch a dial refusal asked for. When a refusal asks for
+/// another is the shared rule of [`warren_list_reads::refusal`].
 #[derive(Debug, Clone, Copy)]
 struct RefusalRead {
     at: tokio::time::Instant,
@@ -455,14 +438,6 @@ struct RefusalRead {
     jitter: f64,
 }
 
-/// The floor before a fetch after `failures` failed ones in a row.
-fn refusal_retry_after(failures: u32, jitter: f64) -> std::time::Duration {
-    let base = REFUSAL_ROSTER_RETRY
-        .saturating_mul(1 << failures.saturating_sub(1).min(8))
-        .min(REFUSAL_ROSTER_RETRY_MAX);
-    base.mul_f64(1.0 + 0.5 * jitter.clamp(0.0, 1.0))
-}
-
 /// Floor between two re-selection passes requested by dial refusals: the
 /// refusals of one rollout wave run one pass, whose answer stands for them.
 const REFUSAL_PASS_INTERVAL: std::time::Duration = std::time::Duration::from_secs(20);
@@ -470,13 +445,12 @@ const REFUSAL_PASS_INTERVAL: std::time::Duration = std::time::Duration::from_sec
 /// Whether a dial refusal asks for a roster fetch, given the last one it asked
 /// for.
 fn refusal_roster_fetch_due(last: Option<RefusalRead>) -> bool {
-    match last {
-        None => true,
-        Some(read) if read.answered == Some(true) => {
-            read.at.elapsed() >= REFUSAL_ROSTER_FETCH_INTERVAL
-        }
-        Some(read) => read.at.elapsed() >= refusal_retry_after(read.failures, read.jitter),
-    }
+    warren_list_reads::refusal::read_due(last.map(|read| warren_list_reads::refusal::LastRead {
+        elapsed: read.at.elapsed(),
+        answered: read.answered,
+        failures: read.failures,
+        jitter: read.jitter,
+    }))
 }
 
 /// Fetches the signed exit roster now; resolves `true` once the fetched
