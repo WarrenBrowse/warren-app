@@ -464,7 +464,7 @@ mod tests {
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
             .as_secs();
-        ListRead::from_saved_wall(now - secs)
+        ListRead::from_saved_wall(now.saturating_sub(secs))
     }
 
     fn bootstrap_with_inactive_nl(expires_at: u64) -> VerifiedRelayList {
