@@ -115,7 +115,9 @@ class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
 
         newAppVersionSystemNoticationHandler = NewAppVersionSystemNotificationHandler(
             appVersionService: AppVersionService(
-                urlSession: URLSession.shared,
+                // Outside the tunnel like every request of the extension: the
+                // version lookup host is resolved before the tunnel starts.
+                urlSession: WarrenOutsideTunnelSession(),
                 appPreferences: AppPreferences(),
                 mainAppBundleIdentifier: ApplicationTarget.mainApp.bundleIdentifier
             ),
@@ -130,6 +132,25 @@ class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
     ) {
         let startOptions = parseStartOptions(options ?? [:])
 
+        // The extension's own requests leave outside the tunnel, so their hosts
+        // are resolved here, before the tunnel's DNS settings exist, and frozen
+        // for as long as the tunnel runs: no address the tunnel's resolver
+        // could answer is ever dialled outside it. Blocking, so off the
+        // provider's queue.
+        DispatchQueue.global(qos: .userInitiated).async {
+            WarrenOutsideTunnelSession.pinBeforeTunnel(
+                stateDirectory: ApplicationConfiguration.containerURL.path,
+                extraHosts: [AppVersionService.lookupURL.absoluteString]
+            )
+            self.applyInitialSettingsAndStart(
+                startOptions: startOptions, completionHandler: completionHandler)
+        }
+    }
+
+    private func applyInitialSettingsAndStart(
+        startOptions: StartOptions,
+        completionHandler: @escaping @Sendable ((any Error)?) -> Void
+    ) {
         setTunnelNetworkSettings(
             initialTunnelNetworkSettings(),
             completionHandler: { error in
@@ -155,6 +176,9 @@ class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
         pathObserver?.stop()
         pathObserver = nil
         await implementation.stopTunnel()
+        // Only the user's stop ends the way back to a pin left for
+        // maintenance; a system stop followed by an on-demand start keeps it.
+        WarrenQuinnAdapter.exitListStopped(reason: reason)
     }
 
     /// Start (or restart) NWPath observation and forward each debounced

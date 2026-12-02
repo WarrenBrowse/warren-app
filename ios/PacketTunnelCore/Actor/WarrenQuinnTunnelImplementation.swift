@@ -217,17 +217,18 @@ public final class WarrenQuinnTunnelImplementation: TunnelImplementation, @unche
         // inside the detached task.
         let suiteName = appGroupSuiteName
         let exitListReads = exitListReads
-        statsBroadcastTask = Task.detached(priority: .background) {
+        // `.utility`, not `.background`: the tick also starts the exit list
+        // reads, and Low Power Mode throttles the background priority past a
+        // tick.
+        statsBroadcastTask = Task.detached(priority: .utility) {
             let defaults = suiteName.flatMap { UserDefaults(suiteName: $0) }
             while !Task.isCancelled {
                 let snapshot = adapter.status()
                 Self.broadcastStats(snapshot, into: defaults)
                 // The same tick asks the engine whether to read the exit list:
-                // no second periodic wake-up. The read itself runs apart, and
-                // the engine hands out one at a time.
-                if let reader = exitListReads.current(), reader.readDue() {
-                    Task.detached(priority: .utility) { await reader.read() }
-                }
+                // no second periodic wake-up. The read runs apart, one at a
+                // time, and is cancelled when the session ends.
+                exitListReads.readIfDue()
                 try? await Task.sleep(nanoseconds: 2_000_000_000)
             }
         }
@@ -489,26 +490,26 @@ public final class WarrenQuinnTunnelImplementation: TunnelImplementation, @unche
     /// Fetches the signed exit list (`/v2/exits`), whose marks say which of
     /// the directory's exits serve. Verified Rust-side, like the directory.
     ///
-    /// Never from the local HTTP cache: the API answers `max-age=60`, and a
-    /// read a refusal asked for must see the drain that caused it, not the
-    /// list of a minute ago. URLSession rather than the app's REST client,
-    /// whose relay call hands back the list already projected for the location
-    /// picker, not the signed body the engine verifies.
+    /// Not the app's REST client, whose relay call hands back the list already
+    /// projected for the location picker, not the signed body the engine
+    /// verifies.
     private static func fetchExitList() async -> String? {
-        await fetchDirectory(atPath: "/v2/exits", cachePolicy: .reloadIgnoringLocalCacheData)
+        await fetchDirectory(atPath: "/v2/exits")
     }
 
-    private static func fetchDirectory(
-        atPath path: String,
-        cachePolicy: URLRequest.CachePolicy = .useProtocolCachePolicy
-    ) async -> String? {
+    /// The extension's own requests leave outside the tunnel, so they go
+    /// through the outside session: an address resolved before the tunnel's
+    /// settings applied, never one the tunnel's resolver could have answered.
+    /// It keeps no HTTP cache, so a read a refusal asked for sees the drain
+    /// that caused it.
+    private static func fetchDirectory(atPath path: String) async -> String? {
         guard let url = URL(string: "\(warrenApiBaseURL)\(path)") else {
             return nil
         }
-        var request = URLRequest(url: url, cachePolicy: cachePolicy, timeoutInterval: 15)
+        var request = URLRequest(url: url, timeoutInterval: 15)
         request.httpMethod = "GET"
         do {
-            let (data, response) = try await URLSession.shared.data(for: request)
+            let (data, response) = try await WarrenOutsideTunnelSession().data(for: request)
             guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
                 return nil
             }
@@ -524,10 +525,6 @@ public final class WarrenQuinnTunnelImplementation: TunnelImplementation, @unche
         exitListReads.end()
         actor.stop()
         await actor.waitUntilDisconnected()
-        // The user's stop, said apart from a restart (which leaves the engine
-        // with no session for a moment too): the schedule drops what it had
-        // pending, and a pin left for maintenance is the pin again.
-        WarrenQuinnAdapter.exitListUserStopped()
         // Clear the flag synchronously instead of relying on the next
         // 2 s stats tick: iOS may kill the extension right after stop,
         // which would strand a stale `true` in the App Group container
@@ -685,6 +682,8 @@ private final class ExtensionRelaySelector: @unchecked Sendable {
         return try selector.selectRelays(tunnelSettings: settings, connectionAttemptCount: 0)
     }
 }
+
+extension WarrenOutsideTunnelSession: @retroactive URLSessionProtocol {}
 
 /// Gets the signed multi-hop directory a tunnel start needs: the engine
 /// refuses to start without one.

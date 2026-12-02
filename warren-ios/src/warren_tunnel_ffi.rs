@@ -1386,7 +1386,7 @@ fn pins_admit(
     }
 }
 
-/// [`warren_tunnel_offer_exit_list`] and [`warren_tunnel_exit_list_read_failed`]:
+/// [`warren_tunnel_exit_list_verdict`]:
 /// the session carries on.
 #[cfg_attr(
     not(all(target_os = "ios", feature = "tunnel")),
@@ -1396,7 +1396,7 @@ fn pins_admit(
     )
 )]
 pub const EXIT_LIST_KEEP: c_int = 0;
-/// [`warren_tunnel_offer_exit_list`] and [`warren_tunnel_exit_list_read_failed`]:
+/// [`warren_tunnel_exit_list_verdict`]:
 /// the list withdraws a node of the circuit in use, or the pin a session left
 /// has served for its whole hold, or some exit serves a session that had
 /// none; Swift restarts the session so it is selected again.
@@ -3036,9 +3036,9 @@ pub unsafe extern "C" fn warren_tunnel_reconnect(handle: *mut WarrenTunnelHandle
 /// Whether Swift should read the signed exit list (`GET /v2/exits`) now, on
 /// the schedule a refusal, a connect, an outage, an aged list or the way back
 /// to a pin the session left asks for. Asked on the extension's 2 s stats
-/// tick; a `true` is answered with [`warren_tunnel_offer_exit_list`] or
-/// [`warren_tunnel_exit_list_read_failed`]. `false` without a session, which
-/// changes nothing: a restart passes through that state, and only
+/// tick; a `true` is answered with [`warren_exit_list_answered`]. `false`
+/// without a session, which changes nothing: a restart passes through that
+/// state, and only
 /// [`warren_tunnel_exit_list_user_stopped`] ends what the schedule holds.
 ///
 /// # Safety
@@ -3080,59 +3080,46 @@ pub extern "C" fn warren_tunnel_exit_list_user_stopped() {
     });
 }
 
-/// Hands the tunnel the signed exit list body Swift read for
-/// [`warren_tunnel_exit_list_read_due`]. The list is verified once against
-/// the baked server pin and held in the App Group when newer than every list
-/// held before and not expired, with or without a session. Returns
-/// [`EXIT_LIST_SELECT_AGAIN`] when the session must be restarted to be
-/// selected again, [`EXIT_LIST_KEEP`] otherwise (a body that does not verify
-/// included: it counts as a failed read), `-1` on invalid input.
+/// Hands the tunnel the answer to the read [`warren_tunnel_exit_list_read_due`]
+/// asked for: the signed exit list body Swift read, or null when the read
+/// failed. The list is verified once against the baked server pin and held in
+/// the App Group when newer than the lists held before and not expired. No
+/// session is needed, and none is touched: the verdict on the session is
+/// [`warren_tunnel_exit_list_verdict`]. Returns whether the body was taken as
+/// an answer.
 ///
 /// # Safety
-/// `handle` may be null. When non-null it must be a valid pointer from
-/// [`warren_tunnel_start`], live for the whole call. `body` must be a valid
-/// null-terminated string.
+/// `body` is null or a valid null-terminated string.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn warren_tunnel_offer_exit_list(
-    handle: *mut WarrenTunnelHandle,
-    body: *const c_char,
-) -> c_int {
-    crate::ffi_guard(RC_INTERNAL_ERROR, || {
-        if body.is_null() {
-            return RC_INVALID_INPUT;
-        }
+pub unsafe extern "C" fn warren_exit_list_answered(body: *const c_char) -> bool {
+    crate::ffi_guard(false, || {
         #[cfg(all(target_os = "ios", feature = "tunnel"))]
         {
-            // SAFETY: caller guarantees a valid null-terminated string.
-            let raw = unsafe { std::ffi::CStr::from_ptr(body) }.to_str().ok();
-            exit_list().answered(raw, std::time::Instant::now(), now_secs());
-            // SAFETY: caller upholds the handle invariant (null or live).
-            unsafe { clone_arc_from_raw(handle) }
-                .map_or(EXIT_LIST_KEEP, |arc| exit_list_verdict(&arc))
+            // SAFETY: caller guarantees null or a valid null-terminated string.
+            let raw = (!body.is_null())
+                .then(|| unsafe { std::ffi::CStr::from_ptr(body) }.to_str().ok())
+                .flatten();
+            exit_list().answered(raw, std::time::Instant::now(), now_secs())
         }
         #[cfg(not(all(target_os = "ios", feature = "tunnel")))]
         {
-            let _ = handle;
-            RC_TUNNEL_FEATURE_DISABLED
+            let _ = body;
+            false
         }
     })
 }
 
-/// Reports that the read [`warren_tunnel_exit_list_read_due`] asked for
-/// failed. The list held is judged again, since its marks age with time.
-/// Returns as [`warren_tunnel_offer_exit_list`] does.
+/// Whether the session must be selected again under the exit list held now:
+/// [`EXIT_LIST_SELECT_AGAIN`] or [`EXIT_LIST_KEEP`] (also with no session).
 ///
 /// # Safety
 /// `handle` may be null. When non-null it must be a valid pointer from
 /// [`warren_tunnel_start`], live for the whole call.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn warren_tunnel_exit_list_read_failed(
-    handle: *mut WarrenTunnelHandle,
-) -> c_int {
+pub unsafe extern "C" fn warren_tunnel_exit_list_verdict(handle: *mut WarrenTunnelHandle) -> c_int {
     crate::ffi_guard(RC_INTERNAL_ERROR, || {
         #[cfg(all(target_os = "ios", feature = "tunnel"))]
         {
-            exit_list().answered(None, std::time::Instant::now(), now_secs());
             // SAFETY: caller upholds the handle invariant (null or live).
             unsafe { clone_arc_from_raw(handle) }
                 .map_or(EXIT_LIST_KEEP, |arc| exit_list_verdict(&arc))

@@ -19,7 +19,7 @@
 use std::ffi::CString;
 use std::os::raw::c_char;
 
-use warren_api::{HttpRequest, HttpTransport, Method, ReqwestTransport};
+use warren_api::{HttpRequest, HttpTransport, Method};
 
 /// Fetches the environment descriptor.
 ///
@@ -59,7 +59,7 @@ fn fetch_network_info_json() -> String {
         body: Vec::new(),
         use_sni: true,
     };
-    match handle.block_on(ReqwestTransport::new().execute(request)) {
+    match handle.block_on(crate::warren_outside_tunnel::transport().execute(request)) {
         Ok(response) if response.status == 200 => {
             match serde_json::from_slice::<warren_contract::dto::NetworkInfoResponse>(
                 &response.body,

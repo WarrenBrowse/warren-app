@@ -24,6 +24,10 @@ public final class AppVersionService: @unchecked Sendable {
     private let mainAppBundleIdentifier: String
     private let iTunesLink: URL
 
+    /// Where the App Store version is looked up; the packet tunnel resolves
+    /// its host before the tunnel starts, as for every request it sends.
+    public static let lookupURL = URL(string: "https://itunes.apple.com/lookup")!
+
     public var onNewAppVersion: (() -> Void)?
 
     /// The App Store version the last check found newer than this one, nil before any did.
@@ -42,7 +46,7 @@ public final class AppVersionService: @unchecked Sendable {
         self.mainAppBundleIdentifier = mainAppBundleIdentifier
 
         var urlComponents = URLComponents(
-            url: URL(string: "https://itunes.apple.com/lookup")!,
+            url: Self.lookupURL,
             resolvingAgainstBaseURL: true
         )!
         urlComponents.queryItems = [URLQueryItem(name: "bundleId", value: mainAppBundleIdentifier)]

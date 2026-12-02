@@ -31,7 +31,7 @@ use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
 use std::time::Duration;
 
-use warren_api::{HttpRequest, HttpTransport, Method, ReqwestTransport};
+use warren_api::{HttpRequest, HttpTransport, Method};
 use warren_identity::WarrenIdentity;
 use zeroize::Zeroizing;
 
@@ -273,10 +273,11 @@ pub unsafe extern "C" fn warren_forum_login(
             body: signed.body,
             use_sni: true,
         };
-        let outcome = match handle.block_on(ReqwestTransport::new().execute(request)) {
-            Ok(response) => forum::outcome_for_response(response.status, &response.body, &sid),
-            Err(_) => ForumLoginOutcome::Failed(FailReason::Transport),
-        };
+        let outcome =
+            match handle.block_on(crate::warren_outside_tunnel::transport().execute(request)) {
+                Ok(response) => forum::outcome_for_response(response.status, &response.body, &sid),
+                Err(_) => ForumLoginOutcome::Failed(FailReason::Transport),
+            };
         envelope_cstring(outcome)
     })
 }
@@ -298,7 +299,7 @@ fn post_best_effort(url: Option<String>) {
         body: Vec::new(),
         use_sni: true,
     };
-    let _ = handle.block_on(ReqwestTransport::new().execute(request));
+    let _ = handle.block_on(crate::warren_outside_tunnel::transport().execute(request));
 }
 
 /// Best-effort: notify the connect `host` that the user declined the forum login
@@ -825,7 +826,7 @@ fn signed_forum_post(
         use_sni: true,
     };
     handle
-        .block_on(ReqwestTransport::new().execute(request))
+        .block_on(crate::warren_outside_tunnel::transport().execute(request))
         .map(|response| (response.status, response.body))
         .map_err(|_| FailReason::Transport)
 }

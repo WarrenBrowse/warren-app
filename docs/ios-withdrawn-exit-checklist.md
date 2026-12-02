@@ -25,10 +25,11 @@ alone moves no exit. With no usable exit anywhere the app shows "No server is
 available right now. Check your connection, or try again in a few minutes."
 and connects once a read serves an exit.
 
-The reads ride the extension's 2 s stats tick and go to the API host over
-URLSession from the extension, outside the tunnel, like the directory's: an
-observer on the local network sees a DNS lookup of the API host and a TLS
-connection to it at each read, the same as for a directory refresh.
+The reads ride the extension's 2 s stats tick and go to the API host from
+the extension, outside the tunnel, like the directory's, at the address the
+extension resolved before the tunnel started: an observer on the local
+network sees a TLS connection to the API host at each read, and a DNS lookup
+of it only when a tunnel starts.
 
 None of this can be observed in the simulator, which cannot run the packet
 tunnel. It needs a real iPhone with a beta build of this branch, and bench
@@ -74,7 +75,7 @@ this branch.
    as in check 2. Expected: within about 10 s the app is connected with an
    egress address of `A1` or `A2`, shows "SERVER MAINTENANCE" with "The
    servers of the location you chose are under maintenance. You are connected
-   through another country until they are back.", and the location picker
+   through another location until they are back.", and the location picker
    still shows `B`. Undrain `B1`. Expected: the notice goes and the egress is
    `B1`'s again between about 60 s and 3 min after the undrain (a list read,
    then the 60 s hold confirmed by a read). Red run: "Reconnecting" for the
@@ -127,24 +128,26 @@ this branch.
     French, redo check 3: the notice reads "MAINTENANCE DU SERVEUR"; redo
     check 8: the error is the French text, not the English one.
 
-13. **No API address from the tunnel's resolver reaches a socket outside it.**
-    The extension's own requests (the exit list and directory reads over
-    URLSession, the token mint, the port entitlements, the device registry
-    and the clock over the SDK's reqwest client) leave outside the tunnel, and
-    every one of them resolves the API host through the system resolver
-    (getaddrinfo, mDNSResponder). The tunnel's DNS settings claim every domain
-    (`matchDomains = [""]`, `PacketTunnelProvider.swift:321-325`), so if
-    the system answers the extension's lookups from the tunnel's resolver,
-    an exit can choose the address the phone then connects to from its own
-    IP. Setup: a bench exit whose DNS forwarder answers the API host with a
+13. **No address from the tunnel's resolver reaches a socket outside it.**
+    The extension's own requests (the exit list and directory reads, the
+    token mint, the port entitlements, the device registry, the clock, the
+    App Store version lookup) leave outside the tunnel. They dial only
+    addresses the extension resolved right before it applied the tunnel's
+    settings, kept frozen while the tunnel runs
+    (`warren-ios/src/warren_outside_tunnel.rs`), so this holds whatever the
+    system does with the extension's lookups under the tunnel's DNS settings
+    (`matchDomains = [""]`). The capture checks both. Setup: a bench exit
+    whose DNS forwarder answers the API host and `itunes.apple.com` with a
     sentinel address `S` that nothing serves, a capture of the phone's
     physical interface from the Mac (`rvictl -s <udid>`, then
     `tcpdump -ni rvi0 -w "$S_DIR/phys.pcap"`). Connect through that exit,
     browse for a minute (so the exit's answer could be cached), then make
     the exit refuse the session (drain it), which makes the extension read
-    the list at once. Expected (no leak): no packet from the phone to `S` in
-    the capture, and the extension's DNS queries for the API host, if any,
-    leave on the physical interface to the network's resolver. A SYN to `S`
-    from the phone's own address is the leak: stop and report it.
+    the list at once; wait for a token refresh. Expected: no packet from the
+    phone to `S` in the capture; the extension's connections to the API go
+    to the address it resolved before the tunnel started; and the
+    extension's DNS queries for the API host appear only at the start of a
+    tunnel, before its settings apply. A SYN to `S` from the phone's own
+    address is the leak: stop and report it.
 
 Clean up: undrain every bench exit, and leave the bench list as it was found.

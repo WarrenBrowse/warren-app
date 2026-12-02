@@ -100,7 +100,7 @@ mod ios {
             warren_standing::server_clock::attach(WarrenApiClient::new(
                 warren_product_env::API_URL.to_owned(),
                 WarrenIdentity::from_signing_key(signing_key),
-                ReqwestTransport::new(),
+                crate::warren_outside_tunnel::transport(),
             ))
         })
     }

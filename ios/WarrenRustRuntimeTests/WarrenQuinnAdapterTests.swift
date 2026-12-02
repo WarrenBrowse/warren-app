@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import NetworkExtension
 import XCTest
 
 @testable import WarrenRustRuntime
@@ -277,7 +278,7 @@ final class TunnelHandleCellTests: XCTestCase {
                 for round in 0..<40 {
                     let alive =
                         round.isMultiple(of: 2)
-                        ? cell.withHandle(Self.use) : cell.withHandleFiringEvents(Self.use)
+                        ? cell.withHandle(Self.use) : cell.withHandleApart(Self.use)
                     if !alive { witness.record() }
                 }
             }
@@ -294,12 +295,143 @@ final class TunnelHandleCellTests: XCTestCase {
         let done = expectation(description: "the nested call returns")
 
         DispatchQueue.global().async {
-            cell.withHandleFiringEvents { _ in
+            cell.withHandleApart { _ in
                 cell.withHandle { _ in }
             }
             done.fulfill()
         }
 
         wait(for: [done], timeout: 5)
+    }
+}
+
+/// What the provider's stop says, and what the outside session refuses.
+final class WarrenTunnelStopAndOutsideSessionTests: XCTestCase {
+    /// Only a stop the user asked for ends the way back to a pin left for
+    /// maintenance: a system stop with an on-demand restart to come keeps the
+    /// hold.
+    func testOnlyAStopTheUserAskedForEndsTheWayBackToThePin() {
+        XCTAssertTrue(WarrenQuinnAdapter.stopEndsTheWayBack(.userInitiated))
+        XCTAssertTrue(WarrenQuinnAdapter.stopEndsTheWayBack(.configurationDisabled))
+        for reason: NEProviderStopReason in [
+            .none, .providerFailed, .noNetworkAvailable, .unrecoverableNetworkChange,
+            .superceded, .idleTimeout, .connectionFailed, .sleep, .appUpdate,
+        ] {
+            XCTAssertFalse(WarrenQuinnAdapter.stopEndsTheWayBack(reason), "\(reason.rawValue)")
+        }
+    }
+
+    /// The outside session only reads: anything else is refused unsent.
+    func testTheOutsideSessionRefusesAnythingButAGet() async {
+        var request = URLRequest(url: URL(string: "https://api.example.test/v1/thing")!)
+        request.httpMethod = "POST"
+
+        do {
+            _ = try await WarrenOutsideTunnelSession().data(for: request)
+            XCTFail("a POST went out")
+        } catch {}
+    }
+
+    /// Every call of the adapter into Rust with the tunnel handle goes
+    /// through the cell, which is what keeps a stop from freeing the handle
+    /// under it. Read from the adapter's source, so a method added later that
+    /// reaches Rust with a copied handle fails here.
+    func testEveryAdapterCallWithTheHandleGoesThroughTheCell() throws {
+        let source = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("WarrenRustRuntime/WarrenQuinnAdapter.swift")
+        let lines = try String(contentsOf: source, encoding: .utf8)
+            .components(separatedBy: "\n")
+
+        var outsideTheCell: [Int] = []
+        var calls = 0
+        for (index, line) in lines.enumerated() where line.contains("rawTunnelHandle") {
+            let code = line.trimmingCharacters(in: .whitespaces)
+            if code.hasPrefix("///") || code.hasPrefix("private func rawTunnelHandle") { continue }
+            calls += 1
+            if !Self.insideCellClosure(lines, at: index) { outsideTheCell.append(index + 1) }
+        }
+
+        XCTAssertGreaterThan(calls, 5, "the scan found the adapter's calls")
+        XCTAssertEqual(outsideTheCell, [], "lines reaching Rust with a handle taken out of the cell")
+    }
+
+    /// Whether the closure opened at the last `handle.withHandle...` or
+    /// `handle.take` within the eight lines up to `index` is still open where
+    /// line `index` reaches the raw handle. A handle carried out of the cell
+    /// (`let h = handle.withHandle { $0 }`) closes the closure first.
+    private static func insideCellClosure(_ lines: [String], at index: Int) -> Bool {
+        for start in stride(from: index, through: max(0, index - 8), by: -1) {
+            let line = lines[start]
+            let entries = ["handle.withHandle", "handle.take"].compactMap {
+                line.range(of: $0, options: .backwards)
+            }
+            guard let entry = entries.max(by: { $0.lowerBound < $1.lowerBound }) else { continue }
+            var text = String(line[entry.lowerBound...])
+            if start < index {
+                text += "\n" + lines[(start + 1)...index].joined(separator: "\n")
+            }
+            guard let call = text.range(of: "rawTunnelHandle", options: .backwards) else { continue }
+            var depth = 0
+            var opened = false
+            for character in text[..<call.lowerBound] {
+                if character == "{" {
+                    depth += 1
+                    opened = true
+                } else if character == "}" {
+                    depth -= 1
+                    if opened, depth == 0 { return false }
+                }
+            }
+            return opened && depth > 0
+        }
+        return false
+    }
+}
+
+/// A read the slot started is cancelled when its session ends.
+final class WarrenExitListReadSlotTests: XCTestCase {
+    private final class Seen: @unchecked Sendable {
+        private let lock = NSLock()
+        private var offers = 0
+        private var fetchEnded = false
+        var offered: Int { lock.withLock { offers } }
+        var fetchReturned: Bool { lock.withLock { fetchEnded } }
+        func offer() { lock.withLock { offers += 1 } }
+        func endFetch() { lock.withLock { fetchEnded = true } }
+    }
+
+    func testAReadStillOnTheNetworkWhenTheSessionEndsIsCancelled() async throws {
+        let slot = WarrenExitListReadSlot()
+        let seen = Seen()
+        slot.begin { isCurrent in
+            WarrenExitListReader(
+                due: { true },
+                fetch: {
+                    try? await Task.sleep(nanoseconds: 5_000_000_000)
+                    seen.endFetch()
+                    return "list"
+                },
+                offer: { _ in
+                    seen.offer()
+                    return .keep
+                },
+                failed: { .keep },
+                selectAgain: {},
+                isCurrent: isCurrent
+            )
+        }
+        slot.readIfDue()
+        try await Task.sleep(nanoseconds: 100_000_000)
+
+        slot.end()
+        let deadline = Date().addingTimeInterval(2)
+        while !seen.fetchReturned, Date() < deadline {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+
+        XCTAssertTrue(seen.fetchReturned, "the fetch was not cancelled")
+        XCTAssertEqual(seen.offered, 0)
     }
 }

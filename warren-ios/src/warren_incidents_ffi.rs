@@ -26,7 +26,6 @@ use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use warren_api::ReqwestTransport;
 use warren_identity::WarrenIdentity;
 use warren_incidents::NotSent;
 use zeroize::Zeroizing;
@@ -99,7 +98,7 @@ fn send(
     let client = warren_standing::server_clock::attach(warren_api::WarrenApiClient::new(
         warren_product_env::API_URL.to_owned(),
         identity,
-        ReqwestTransport::new(),
+        crate::warren_outside_tunnel::transport(),
     ));
     handle
         .block_on(client.report_pubkey_mismatch(request))

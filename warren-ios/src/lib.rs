@@ -42,6 +42,10 @@ mod warren_exit_list;
 // a pin it left. Needs the multihop selection, so it is gated like it.
 #[cfg(all(feature = "tunnel", any(target_os = "ios", test)))]
 mod warren_exit_list_state;
+// Where this process's requests connect when they leave outside the tunnel:
+// never at an address the tunnel's resolver could have answered.
+#[cfg(any(target_os = "ios", test))]
+mod warren_outside_tunnel;
 // Persistent anti-rollback high-water mark for the multi-hop directory
 // generation. Backs the iOS tunnel path; also compiled under `test` so its
 // pure std::fs round-trip tests run on the host (`cargo test`).

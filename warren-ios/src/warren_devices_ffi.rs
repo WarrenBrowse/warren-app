@@ -96,7 +96,7 @@ mod ffi {
         let client = warren_standing::server_clock::attach(WarrenApiClient::new(
             warren_product_env::API_URL.to_owned(),
             WarrenIdentity::from_seed(&bytes),
-            ReqwestTransport::new(),
+            crate::warren_outside_tunnel::transport(),
         ));
         into_cstring(runtime.block_on(call(client)))
     }

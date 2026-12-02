@@ -348,6 +348,56 @@ public struct WarrenExitListReader: Sendable {
     }
 }
 
+/// The extension's HTTP session for requests that leave outside the tunnel:
+/// every one connects to an address resolved before the tunnel's network
+/// settings applied (`warren_outside_tunnel` in warren-ios), never to one the
+/// tunnel's resolver could have answered, with the host's own TLS identity.
+public struct WarrenOutsideTunnelSession: Sendable {
+    public init() {}
+
+    /// Resolves the API host and `extraHosts` and freezes the answers. Call
+    /// it right before applying the tunnel's network settings, off the main
+    /// thread: it may block on the system resolver.
+    public static func pinBeforeTunnel(stateDirectory: String?, extraHosts: [String]) {
+        let extra = extraHosts.joined(separator: "\n")
+        withOptionalCString(stateDirectory) { dir in
+            extra.withCString { hosts in
+                warren_outside_pin_before_tunnel(dir, hosts)
+            }
+        }
+    }
+
+    /// GETs `request`'s URL; any other method is refused unsent.
+    public func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+        guard let url = request.url, (request.httpMethod ?? "GET") == "GET" else {
+            throw URLError(.unsupportedURL)
+        }
+        let (status, body) = await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .utility).async {
+                var status: Int32 = 0
+                let raw = url.absoluteString.withCString { warren_outside_get($0, &status) }
+                let body = raw.map { String(cString: $0) }
+                warren_outside_get_free(raw)
+                continuation.resume(returning: (status, body))
+            }
+        }
+        guard status != 0, let body,
+            let response = HTTPURLResponse(
+                url: url, statusCode: Int(status), httpVersion: nil, headerFields: nil)
+        else {
+            throw URLError(.cannotConnectToHost)
+        }
+        return (Data(body.utf8), response)
+    }
+
+    private static func withOptionalCString<R>(
+        _ string: String?, _ body: (UnsafePointer<CChar>?) -> R
+    ) -> R {
+        guard let string else { return body(nil) }
+        return string.withCString { body($0) }
+    }
+}
+
 /// Hands each tunnel session its own exit list reader, so a read that
 /// outlives its session (the user stopped the tunnel while it was on the
 /// network) is told so and reaches nothing.
@@ -355,8 +405,22 @@ public final class WarrenExitListReadSlot: @unchecked Sendable {
     private let lock = NSLock()
     private var generation: UInt64 = 0
     private var reader: WarrenExitListReader?
+    private var running: Task<Void, Never>?
 
     public init() {}
+
+    /// Starts a read when the engine's schedule asks for one and none of this
+    /// session is running. The read is cancelled when the session ends.
+    public func readIfDue() {
+        guard let reader = current(), reader.readDue() else { return }
+        lock.withLock {
+            guard running == nil, self.reader != nil else { return }
+            running = Task.detached(priority: .utility) { [weak self] in
+                await reader.read()
+                self?.lock.withLock { self?.running = nil }
+            }
+        }
+    }
 
     /// A new session: `make` builds its reader from the test of its
     /// currency.
@@ -378,10 +442,14 @@ public final class WarrenExitListReadSlot: @unchecked Sendable {
 
     /// The session ended.
     public func end() {
-        lock.withLock {
+        let stopped = lock.withLock {
             generation &+= 1
             reader = nil
+            let stopped = running
+            running = nil
+            return stopped
         }
+        stopped?.cancel()
     }
 
     /// The reader of the current session, if any.
@@ -469,15 +537,17 @@ public protocol WarrenQuinnAdapting: AnyObject {
 /// that copied the pointer before the stop and entered Rust after it read
 /// freed memory, which ends the extension and the VPN with it.
 ///
-/// A call that fires no event synchronously runs with the handle under
-/// `lock`. A call that may fire the event callback synchronously
-/// (`reconnect`, `resume`) cannot hold `lock` across it: the callback
-/// takes `lock` itself (`takePinMismatch` on a disconnect) while Rust holds
-/// the callback slot the call waits for. Those calls, and the free, run under
-/// `eventingLock` instead, so the free still waits for them.
+/// A short call that fires no event synchronously runs with the handle under
+/// `lock`, which the data path (the inbound pump) takes once per batch. A
+/// call that may fire the event callback synchronously (`reconnect`,
+/// `resume`) cannot hold `lock` across it: the callback takes `lock` itself
+/// (`takePinMismatch` on a disconnect) while Rust holds the callback slot the
+/// call waits for. Neither should a long call (judging an exit list), which
+/// would stall the data path. Those run apart, under `apartLock`, and so does
+/// the free, which therefore still waits for them.
 final class TunnelHandleCell<Handle>: @unchecked Sendable {
     private let lock = NSLock()
-    private let eventingLock = NSLock()
+    private let apartLock = NSLock()
     private var handle: Handle?
 
     /// Whether no handle is held.
@@ -493,17 +563,18 @@ final class TunnelHandleCell<Handle>: @unchecked Sendable {
         lock.withLock { body(handle) }
     }
 
-    /// Runs `body` with the live handle (`nil` when none), for a call that
-    /// may fire the event callback synchronously.
-    func withHandleFiringEvents<Result>(_ body: (Handle?) -> Result) -> Result {
-        eventingLock.withLock { body(lock.withLock { handle }) }
+    /// Runs `body` with the live handle (`nil` when none), apart from the
+    /// data path: for a call that may fire the event callback synchronously,
+    /// or that takes long.
+    func withHandleApart<Result>(_ body: (Handle?) -> Result) -> Result {
+        apartLock.withLock { body(lock.withLock { handle }) }
     }
 
     /// Takes the handle out and frees it with `free` once no call holds it.
     /// The free runs outside `lock`: it waits for an event callback in flight,
     /// which may take `lock`.
     func take(free: (Handle) -> Void) {
-        eventingLock.withLock {
+        apartLock.withLock {
             let old = lock.withLock {
                 let old = handle
                 handle = nil
@@ -656,7 +727,7 @@ public final class WarrenQuinnAdapter: @unchecked Sendable, WarrenQuinnAdapting 
     /// Returns silently when the tunnel is currently disconnected
     /// (reconnect makes no sense in that state).
     public func reconnect() {
-        handle.withHandleFiringEvents { h in
+        handle.withHandleApart { h in
             guard let h else { return }
             _ = warren_tunnel_reconnect(rawTunnelHandle(h))
         }
@@ -674,7 +745,7 @@ public final class WarrenQuinnAdapter: @unchecked Sendable, WarrenQuinnAdapting 
 
     /// Resumes the inbound pump after [`pause()`]. Idempotent.
     public func resume() {
-        handle.withHandleFiringEvents { h in
+        handle.withHandleApart { h in
             guard let h else { return }
             _ = warren_tunnel_resume(rawTunnelHandle(h))
         }
@@ -687,26 +758,46 @@ public final class WarrenQuinnAdapter: @unchecked Sendable, WarrenQuinnAdapting 
         handle.withHandle { h in warren_tunnel_exit_list_read_due(h.map(rawTunnelHandle)) }
     }
 
-    /// The user stopped the tunnel: the engine's schedule of exit list reads
-    /// drops what it had pending, and a pin left for maintenance is the pin
-    /// again at the next connect.
-    public static func exitListUserStopped() {
-        warren_tunnel_exit_list_user_stopped()
+    /// Whether a provider stop with `reason` ends the way back to a pin left
+    /// for maintenance: only a stop the user asked for. A stop the system
+    /// made (sleep, a network change, a superseding start, an on-demand
+    /// restart to come) keeps it, so the next start still waits for the hold.
+    public static func stopEndsTheWayBack(_ reason: NEProviderStopReason) -> Bool {
+        switch reason {
+        case .userInitiated, .configurationDisabled, .configurationRemoved:
+            true
+        default:
+            false
+        }
     }
 
-    /// Hands the engine the signed exit list body just read. With no session
-    /// (a restart under way) the engine still holds the list for the next one.
-    public func offerExitList(_ body: String) -> WarrenExitListVerdict {
-        let code = handle.withHandle { h in
-            body.withCString { warren_tunnel_offer_exit_list(h.map(rawTunnelHandle), $0) }
+    /// The provider stopped with `reason`: when the user asked for it, the
+    /// engine's schedule of exit list reads drops what it had pending, and a
+    /// pin left for maintenance is the pin again at the next connect.
+    public static func exitListStopped(reason: NEProviderStopReason) {
+        if stopEndsTheWayBack(reason) {
+            warren_tunnel_exit_list_user_stopped()
         }
-        return WarrenExitListVerdict(code: code)
+    }
+
+    /// Hands the engine the signed exit list body just read. The list is
+    /// verified and held without the handle (no session is needed for that,
+    /// and the data path is not held while it runs); only the verdict on the
+    /// session runs with it, apart from the data path.
+    public func offerExitList(_ body: String) -> WarrenExitListVerdict {
+        body.withCString { _ = warren_exit_list_answered($0) }
+        return verdictOnExitList()
     }
 
     /// Reports that the read of the signed exit list failed.
     public func exitListReadFailed() -> WarrenExitListVerdict {
-        let code = handle.withHandle { h in
-            warren_tunnel_exit_list_read_failed(h.map(rawTunnelHandle))
+        _ = warren_exit_list_answered(nil)
+        return verdictOnExitList()
+    }
+
+    private func verdictOnExitList() -> WarrenExitListVerdict {
+        let code = handle.withHandleApart { h in
+            warren_tunnel_exit_list_verdict(h.map(rawTunnelHandle))
         }
         return WarrenExitListVerdict(code: code)
     }

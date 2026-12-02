@@ -134,7 +134,7 @@ pub(crate) fn provider_for(
                 let client = warren_standing::server_clock::attach(WarrenApiClient::new(
                     WARREN_API_URL.to_owned(),
                     WarrenIdentity::from_signing_key(signing_key),
-                    ReqwestTransport::new(),
+                    crate::warren_outside_tunnel::transport(),
                 ));
                 let manager = Arc::new(warren_standing::device::with_install_device(
                     warren_standing::token_rotation::with_install_rotation(

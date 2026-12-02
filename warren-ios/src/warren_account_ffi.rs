@@ -123,7 +123,7 @@ fn client_for_seed(seed: &[u8; SEED_LEN]) -> WarrenApiClient<ReqwestTransport> {
     warren_standing::server_clock::attach(WarrenApiClient::new(
         WARREN_API_URL.to_owned(),
         WarrenIdentity::from_seed(seed),
-        ReqwestTransport::new(),
+        crate::warren_outside_tunnel::transport(),
     ))
 }
 
@@ -406,7 +406,7 @@ pub unsafe extern "C" fn warren_account_standing(
         let client = warren_standing::server_clock::attach(WarrenApiClient::new(
             WARREN_API_URL.to_owned(),
             identity,
-            ReqwestTransport::new(),
+            crate::warren_outside_tunnel::transport(),
         ));
         let result = handle.block_on(client.account_standing());
         if let Err(ClientError::ServerStatus { status, .. }) = &result

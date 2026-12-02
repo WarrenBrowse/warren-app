@@ -6,13 +6,13 @@
 #include <stdlib.h>
 
 /**
- * [`warren_tunnel_offer_exit_list`] and [`warren_tunnel_exit_list_read_failed`]:
+ * [`warren_tunnel_exit_list_verdict`]:
  * the session carries on.
  */
 #define EXIT_LIST_KEEP 0
 
 /**
- * [`warren_tunnel_offer_exit_list`] and [`warren_tunnel_exit_list_read_failed`]:
+ * [`warren_tunnel_exit_list_verdict`]:
  * the list withdraws a node of the circuit in use, or the pin a session left
  * has served for its whole hold, or some exit serves a session that had
  * none; Swift restarts the session so it is selected again.
@@ -645,9 +645,9 @@ int warren_tunnel_reconnect(struct WarrenTunnelHandle *handle);
  * Whether Swift should read the signed exit list (`GET /v2/exits`) now, on
  * the schedule a refusal, a connect, an outage, an aged list or the way back
  * to a pin the session left asks for. Asked on the extension's 2 s stats
- * tick; a `true` is answered with [`warren_tunnel_offer_exit_list`] or
- * [`warren_tunnel_exit_list_read_failed`]. `false` without a session, which
- * changes nothing: a restart passes through that state, and only
+ * tick; a `true` is answered with [`warren_exit_list_answered`]. `false`
+ * without a session, which changes nothing: a restart passes through that
+ * state, and only
  * [`warren_tunnel_exit_list_user_stopped`] ends what the schedule holds.
  *
  * # Safety
@@ -664,31 +664,28 @@ bool warren_tunnel_exit_list_read_due(struct WarrenTunnelHandle *handle);
 void warren_tunnel_exit_list_user_stopped(void);
 
 /**
- * Hands the tunnel the signed exit list body Swift read for
- * [`warren_tunnel_exit_list_read_due`]. The list is verified once against
- * the baked server pin and held in the App Group when newer than every list
- * held before and not expired, with or without a session. Returns
- * [`EXIT_LIST_SELECT_AGAIN`] when the session must be restarted to be
- * selected again, [`EXIT_LIST_KEEP`] otherwise (a body that does not verify
- * included: it counts as a failed read), `-1` on invalid input.
+ * Hands the tunnel the answer to the read [`warren_tunnel_exit_list_read_due`]
+ * asked for: the signed exit list body Swift read, or null when the read
+ * failed. The list is verified once against the baked server pin and held in
+ * the App Group when newer than the lists held before and not expired. No
+ * session is needed, and none is touched: the verdict on the session is
+ * [`warren_tunnel_exit_list_verdict`]. Returns whether the body was taken as
+ * an answer.
  *
  * # Safety
- * `handle` may be null. When non-null it must be a valid pointer from
- * [`warren_tunnel_start`], live for the whole call. `body` must be a valid
- * null-terminated string.
+ * `body` is null or a valid null-terminated string.
  */
-int warren_tunnel_offer_exit_list(struct WarrenTunnelHandle *handle, const char *body);
+bool warren_exit_list_answered(const char *body);
 
 /**
- * Reports that the read [`warren_tunnel_exit_list_read_due`] asked for
- * failed. The list held is judged again, since its marks age with time.
- * Returns as [`warren_tunnel_offer_exit_list`] does.
+ * Whether the session must be selected again under the exit list held now:
+ * [`EXIT_LIST_SELECT_AGAIN`] or [`EXIT_LIST_KEEP`] (also with no session).
  *
  * # Safety
  * `handle` may be null. When non-null it must be a valid pointer from
  * [`warren_tunnel_start`], live for the whole call.
  */
-int warren_tunnel_exit_list_read_failed(struct WarrenTunnelHandle *handle);
+int warren_tunnel_exit_list_verdict(struct WarrenTunnelHandle *handle);
 
 /**
  * Whether the session runs outside the location the user pinned, because
@@ -885,6 +882,37 @@ char *warren_higher_priority_product_anchors(void);
  * have been freed already.
  */
 void warren_product_anchors_free(char *ptr);
+
+/**
+ * Resolves the API host and `extra_hosts` (newline-separated, may be null)
+ * on the system resolver and freezes the answers, keeping them in
+ * `state_dir` (the App Group container, may be null). Called by the packet
+ * tunnel provider right before it applies the tunnel's network settings, on
+ * a thread that may block.
+ *
+ * # Safety
+ * `state_dir` and `extra_hosts` are null or valid null-terminated strings.
+ */
+void warren_outside_pin_before_tunnel(const char *state_dir, const char *extra_hosts);
+
+/**
+ * GETs `url` on the transport of [`transport`] and returns the body,
+ * `null` on a transport failure or a body that is not text; the HTTP status
+ * goes to `out_status` (0 on failure). Blocking. Free the result with
+ * [`warren_outside_get_free`].
+ *
+ * # Safety
+ * `url` is a valid null-terminated string; `out_status` is null or writable.
+ */
+char *warren_outside_get(const char *url, int32_t *out_status);
+
+/**
+ * Frees a body returned by [`warren_outside_get`].
+ *
+ * # Safety
+ * `ptr` is null or a pointer returned by [`warren_outside_get`], freed once.
+ */
+void warren_outside_get_free(char *ptr);
 
 /**
  * Generates a new BIP39 mnemonic with `word_count` words (12 or 24).
