@@ -261,13 +261,28 @@ fn dial_refusal_cooldown_throttles_reactions() {
     // cooldown must not (the supervisor redials every 0.3-2 s); past the
     // cooldown it
     // reacts again; a future `last` (clock skew) stays quiet.
-    assert!(dial_refusal_reaction_due(1_000, 0));
-    assert!(!dial_refusal_reaction_due(1_001, 1_000));
-    assert!(dial_refusal_reaction_due(
-        1_000 + WARREN_DIAL_REFUSAL_COOLDOWN.as_secs(),
-        1_000
-    ));
-    assert!(!dial_refusal_reaction_due(900, 1_000));
+    assert!(dial_refusal_reaction_due(1_000_000, 0));
+    // Milliseconds: two seconds mean two, not anything from one to three.
+    assert!(!dial_refusal_reaction_due(1_001_999, 1_000_000));
+    assert!(!dial_refusal_reaction_due(1_002_500, 1_000_600));
+    assert!(dial_refusal_reaction_due(1_002_000, 1_000_000));
+    assert!(!dial_refusal_reaction_due(900_000, 1_000_000));
+}
+
+#[test]
+fn a_refusal_no_retarget_answered_reaches_the_session_guard_and_is_logged_once_a_wave() {
+    let (refusals, seen) = tokio::sync::watch::channel(0u64);
+    let start = 5_000_000_000;
+
+    let logged_first = after_refusal_reaction(false, &refusals, start);
+    let logged_soon = after_refusal_reaction(true, &refusals, start + 2_000);
+    let logged_later = after_refusal_reaction(false, &refusals, start + 20_000);
+
+    assert_eq!(*seen.borrow(), 2, "only the refusals no retarget answered");
+    assert_eq!(
+        (logged_first, logged_soon, logged_later),
+        (true, false, true)
+    );
 }
 
 #[test]
