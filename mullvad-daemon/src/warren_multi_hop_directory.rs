@@ -1249,6 +1249,18 @@ pub(crate) const ROSTER_REFRESH_WAIT: Duration = Duration::from_secs(2);
 const RETURN_LAND_WAIT: Duration = Duration::from_secs(20);
 
 /// How often a hold checks that the fallback it keeps still carries traffic.
+///
+/// What a fallback that dies during the hold costs, measured on the bench
+/// (2026-12-02): 12.5 s without traffic, from the
+/// last packet on the fallback to the first on the pin. It adds up as:
+/// - 6.3 s for the hold to notice: two missed checks in a row, this far apart,
+///   so between 5 and 10 s after the loss depending on where the checks fall;
+/// - 5.6 s for the reconnect attempt already dialling the stopped fallback to
+///   fail: the return to the pin retargets the supervisor, and a retarget
+///   takes effect at the next attempt, by design (the engine's tests pin it:
+///   a refusal is charged to the node the attempt dialled);
+/// - 0.4 s to rebuild the tunnel, the pin's exit having assigned another
+///   inner IPv4.
 const HOLD_SESSION_CHECK: Duration = Duration::from_secs(5);
 
 /// The circuit a session runs on when it is on `c`.
