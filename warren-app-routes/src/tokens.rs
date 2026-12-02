@@ -89,10 +89,13 @@ impl<T: HttpTransport> SessionLead<T> {
         {
             stack[..=at].rotate_right(1);
         }
+        let follows_previous = previous.is_some_and(|previous| stack.first() == Some(&previous));
         // Another session may have claimed a token of this stack since the
         // manager built it: the first one still free leads.
+        let mut passed_over = None;
         for at in 0..stack.len() {
             if let Some(lease) = self.manager.claim(&stack[at]) {
+                passed_over = Some(at);
                 *lead = Some((stack[at], lease));
                 stack[..=at].rotate_right(1);
                 break;
@@ -102,8 +105,61 @@ impl<T: HttpTransport> SessionLead<T> {
             .into_iter()
             .filter(|token| !stack.contains(token))
             .collect();
+        // Tokens live sessions of this process claim: left out of the stack
+        // the manager built, or passed over since.
+        let claimed = held.len() + passed_over.unwrap_or(0);
+        let choice = match passed_over {
+            None => LeadChoice::AllClaimed,
+            Some(0) if follows_previous => LeadChoice::Previous,
+            Some(_) if claimed == 0 => LeadChoice::InstallPlace,
+            Some(_) => LeadChoice::SkippedClaimed(claimed),
+        };
+        log::info!("{}", choice.line());
         stack.extend(held);
         stack
+    }
+}
+
+/// Which token a session's establishment leads with, as the line it logs
+/// says it: never a serial nor any token material, which would tie the log to
+/// the session an exit leased it to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LeadChoice {
+    /// The token this session led with at its previous establishment.
+    Previous,
+    /// The first token at the install's place in the batch.
+    InstallPlace,
+    /// The first token no live session of this process claims, from the
+    /// install's place: this many tokens of the batch are claimed and were
+    /// skipped wherever they came first.
+    SkippedClaimed(usize),
+    /// Every token of the batch is claimed by a live session of this process.
+    AllClaimed,
+}
+
+impl LeadChoice {
+    fn line(self) -> String {
+        match self {
+            LeadChoice::Previous => {
+                "session token: this establishment leads with the token its previous one led with"
+                    .to_owned()
+            }
+            LeadChoice::InstallPlace => {
+                "session token: this establishment leads with the token at the install's place in \
+                 the batch"
+                    .to_owned()
+            }
+            LeadChoice::SkippedClaimed(claimed) => format!(
+                "session token: this establishment leads with the first free token from the \
+                 install's place, skipping the {claimed} token(s) live sessions of this process \
+                 still claim"
+            ),
+            LeadChoice::AllClaimed => {
+                "session token: every token of the batch is claimed by a live session of this \
+                 process"
+                    .to_owned()
+            }
+        }
     }
 }
 
@@ -769,6 +825,80 @@ mod tests {
 
     fn lead(provider: &SessionTokenProvider) -> [u8; SESSION_TOKEN_LEN] {
         provider().first().expect("a token").0
+    }
+
+    /// The lines this thread logged under this module.
+    mod captured {
+        use std::cell::RefCell;
+
+        thread_local! {
+            static LINES: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+        }
+
+        struct Capture;
+
+        impl log::Log for Capture {
+            fn enabled(&self, _metadata: &log::Metadata<'_>) -> bool {
+                true
+            }
+
+            fn log(&self, record: &log::Record<'_>) {
+                if record.target().ends_with("::tokens") {
+                    LINES.with(|lines| lines.borrow_mut().push(record.args().to_string()));
+                }
+            }
+
+            fn flush(&self) {}
+        }
+
+        static CAPTURE: Capture = Capture;
+
+        /// Starts capturing this thread's lines, dropping what it held.
+        pub(super) fn start() {
+            let _ = log::set_logger(&CAPTURE);
+            log::set_max_level(log::LevelFilter::Info);
+            LINES.with(|lines| lines.borrow_mut().clear());
+        }
+
+        pub(super) fn take() -> Vec<String> {
+            LINES.with(|lines| std::mem::take(&mut *lines.borrow_mut()))
+        }
+    }
+
+    /// Each establishment logs which token it leads with: at the install's
+    /// place, the one its previous establishment led with, or a later one
+    /// past those live sessions claim. The line never carries a serial, nor
+    /// any byte of a token.
+    #[test]
+    fn each_establishment_logs_which_token_it_leads_with_and_no_serial() {
+        captured::start();
+        let open = batch_of_three();
+        let first = open();
+
+        let _ = first();
+        let _ = first();
+        let second = open();
+        let _ = second();
+
+        let lines = captured::take();
+        assert_eq!(
+            lines,
+            [
+                "session token: this establishment leads with the token at the install's place \
+                 in the batch",
+                "session token: this establishment leads with the token its previous one led with",
+                "session token: this establishment leads with the first free token from the \
+                 install's place, skipping the 1 token(s) live sessions of this process still \
+                 claim",
+            ]
+        );
+        for fill in [1u8, 2, 3] {
+            let serial_bytes = hex::encode([fill; 8]);
+            assert!(
+                lines.iter().all(|line| !line.contains(&serial_bytes)),
+                "no token material in {lines:?}"
+            );
+        }
     }
 
     #[test]
