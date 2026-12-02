@@ -6,6 +6,9 @@
     <string name="foreground_notification_channel_name">Status VPN-tunnel</string>
     <string name="foreground_notification_channel_description">Toont de huidige status van de VPN-tunnel</string>
     <string name="connecting_to_daemon">Verbinden met Warren-systeemdienst...</string>
+    <string name="connect_no_server_available">Er is op dit moment geen server beschikbaar. Controleer je verbinding of probeer het over een paar minuten opnieuw.</string>
+    <string name="pin_fallback_title">SERVERONDERHOUD</string>
+    <string name="pin_fallback_message">De servers van de locatie die u hebt gekozen, zijn in onderhoud. U bent verbonden via een ander land totdat ze terug zijn.</string>
     <string name="error_occurred">Er is een fout opgetreden.</string>
     <string name="settings">Instellingen</string>
     <string name="settings_account">Account</string>

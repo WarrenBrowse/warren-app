@@ -14,6 +14,7 @@ import androidx.lifecycle.lifecycleScope
 import arrow.atomic.AtomicInt
 import co.touchlab.kermit.Logger
 import com.warrenbrowse.talpid.LifecycleVpnService
+import com.warrenbrowse.vpn.app.connect.RelayCatalog
 import com.warrenbrowse.vpn.app.connect.WarrenConnectUseCase
 import com.warrenbrowse.vpn.app.connectivity.WarrenConnectivityMonitor
 import com.warrenbrowse.vpn.app.standing.WarrenAccountStandingPoller
@@ -69,6 +70,8 @@ class WarrenVpnService : LifecycleVpnService() {
     private lateinit var quinnStateProxy: WarrenQuinnStateProxy
 
     private lateinit var connectivityMonitor: WarrenConnectivityMonitor
+
+    private lateinit var relayCatalog: RelayCatalog
 
     // Count number of binds to know if the service is needed. If user actively using the VPN, a
     // bind from the system, should always be present.
@@ -126,6 +129,7 @@ class WarrenVpnService : LifecycleVpnService() {
 
             quinnStateProxy = get()
             warrenConnectUseCase = get()
+            relayCatalog = get()
             connectivityMonitor = get()
         }
 
@@ -146,6 +150,14 @@ class WarrenVpnService : LifecycleVpnService() {
                 connectivity = connectivityMonitor.connectivity,
                 failoverConfig = warrenConnectUseCase::buildFailoverConfig,
                 hasFailoverExit = warrenConnectUseCase::hasFailoverExit,
+                listReadSchedule = JniListReadSchedule,
+                readListOutsideTunnel = relayCatalog::refreshOutsideTunnel,
+                exitWithdrawn = warrenConnectUseCase::exitWithdrawn,
+                pinReturnRule = JniPinReturnRule,
+                offPinKey = warrenConnectUseCase::offPinKey,
+                readListInTunnel = relayCatalog::refreshInTunnel,
+                pinServable = warrenConnectUseCase::pinServable,
+                pinnedConfig = warrenConnectUseCase::pinnedConfig,
             )
 
         // Observe Quinn tunnel transitions:
@@ -204,6 +216,11 @@ class WarrenVpnService : LifecycleVpnService() {
         }
         lifecycleScope.launch {
             quinnAdapter.pathWedged.collect { wedged -> quinnStateProxy.updatePathWedged(wedged) }
+        }
+        lifecycleScope.launch {
+            quinnAdapter.pinFallbackActive.collect { active ->
+                quinnStateProxy.updatePinFallbackActive(active)
+            }
         }
         lifecycleScope.launch {
             quinnAdapter.effectiveMtu.collect { mtu -> quinnStateProxy.updateEffectiveMtu(mtu) }

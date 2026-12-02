@@ -138,6 +138,23 @@ class WarrenConnectUseCase(
         return verdict !is ExitKeyVerdict.Mismatch && built.exitPubkeyHex != previous.exitPubkeyHex
     }
 
+    /**
+     * Whether the catalogue held now withdraws [config]'s exit (a read since it was dialled showed
+     * it drained, marked stale or gone): a session redialling it moves to another exit the pin
+     * allows, when [hasFailoverExit] has one.
+     */
+    fun exitWithdrawn(config: WarrenTunnelConfig): Boolean =
+        configBuilder.exitWithdrawn(config.exitPubkeyHex)
+
+    /** The pin key [config] runs outside of, or null on the pin (see the builder's `offPinKey`). */
+    fun offPinKey(config: WarrenTunnelConfig): String? = configBuilder.offPinKey(config.exitPubkeyHex)
+
+    /** Whether the catalogue held now lets a dial pick an exit in the pinned location. */
+    fun pinServable(): Boolean = configBuilder.pinServable()
+
+    /** A fresh config on the pin, for the return to it; null when none can be built. */
+    fun pinnedConfig(): WarrenTunnelConfig? = (buildFreshConfig() as? ConfigResult.Ready)?.config
+
     private fun walletPubkey(): WalletAddress? =
         when (val state = walletRepository.state.value) {
             is WalletState.Ready -> state.pubkey

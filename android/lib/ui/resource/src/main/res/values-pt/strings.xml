@@ -6,6 +6,9 @@
     <string name="foreground_notification_channel_name">Estado do túnel VPN</string>
     <string name="foreground_notification_channel_description">Indica o estado atual do túnel VPN</string>
     <string name="connecting_to_daemon">A ligar-se ao serviço de sistema Mulvad...</string>
+    <string name="connect_no_server_available">Nenhum servidor está disponível neste momento. Verifique a sua ligação ou tente novamente dentro de alguns minutos.</string>
+    <string name="pin_fallback_title">MANUTENÇÃO DO SERVIDOR</string>
+    <string name="pin_fallback_message">Os servidores da localização que escolheu estão em manutenção. Está ligado através de outro país até que voltem.</string>
     <string name="error_occurred">Ocorreu um erro.</string>
     <string name="settings">Definições</string>
     <string name="settings_account">Conta</string>

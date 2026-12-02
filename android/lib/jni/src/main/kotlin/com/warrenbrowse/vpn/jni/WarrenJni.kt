@@ -486,11 +486,59 @@ object WarrenJni {
     external fun listRelays(): String
 
     /**
-     * Registers [vpnService]'s socket protector and physical resolver with the engine, so the
-     * protected requests of a kill switch up before the first connect leave on the physical network
-     * and resolve there. Connecting registers them again.
+     * [listRelays] over a socket that leaves on the physical network (`VpnService.protect`), for
+     * the reads the list takes while no tunnel carries traffic: after a dial refusal and during an
+     * outage, when the kill-switch blackhole captures this app's ordinary sockets. Never called
+     * while a tunnel is up. Blocks on the round trip: call it off the main thread.
      */
-    external fun registerVpnService(vpnService: android.net.VpnService)
+    external fun listRelaysOutsideTunnel(): String
+
+    /**
+     * Milliseconds from the start of an outage to the list read numbered [read] (0 for the first),
+     * [jitter] from -1 to 1 moving it by up to a fifth of its gap: the desktop daemon's schedule,
+     * from the crate both clients share. Pure.
+     */
+    external fun outageReadDueMillis(read: Int, jitter: Double): Long
+
+    /** Milliseconds between the outage read numbered [read] and the one before it. Pure. */
+    external fun outageReadGapMillis(read: Int): Long
+
+    /**
+     * Whether a dial refusal asks for a list read, given the last one a refusal asked for:
+     * [elapsedMs] ago (below zero: none yet), [answered] -1 while it runs, 0 failed, 1 answered,
+     * after [failures] failed ones in a row, drawn [jitter] in `[0, 1)`. The desktop rule. Pure.
+     */
+    external fun refusalReadDue(elapsedMs: Long, answered: Int, failures: Int, jitter: Double): Boolean
+
+    /**
+     * [listRelaysOutsideTunnel] on the app's ordinary socket, which a tunnel that is up carries:
+     * the reads taken off a location pin while the session runs elsewhere. Same answer shape.
+     */
+    external fun listRelaysInTunnel(): String
+
+    /** The session connected outside the location pin [pin] (an encoded `ExitPin`). */
+    external fun pinLeft(pin: String)
+
+    /** The session is back on its location pin. */
+    external fun pinReturned()
+
+    /**
+     * What the session may do about the pin it left: -1 free, -2 stay, -3 return, or the
+     * milliseconds the hold has left. The shared `warren-pin-return` rule.
+     */
+    external fun pinDecide(pin: String, servable: Boolean, fresh: Boolean): Long
+
+    /** Milliseconds to the next read of the list off the pin, -1 on the pin. */
+    external fun pinPollDelayMillis(jitter: Double): Long
+
+    /** The dial refusals the engine reported in this process, a count. Pure. */
+    external fun dialRefusals(): Long
+
+    /**
+     * Whether the exit of [exitPubkeyHex] may still be dialled over [relaysJson] (the
+     * [listRelays] array), its stale marks judged now. Pure.
+     */
+    external fun exitDialable(relaysJson: String, exitPubkeyHex: String): Boolean
 
     /**
      * The exit a location pin dials, chosen in Rust over the relay list. `pinJson` is the

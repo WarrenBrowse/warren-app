@@ -6,6 +6,9 @@
     <string name="foreground_notification_channel_name">وضعیت تونل VPN</string>
     <string name="foreground_notification_channel_description">وضعیت فعلی تونل VPN را نمایش می‌دهد</string>
     <string name="connecting_to_daemon">در حال اتصال به سرویس سیستم Warren...</string>
+    <string name="connect_no_server_available">در حال حاضر هیچ سروری در دسترس نیست. اتصال خود را بررسی کنید یا چند دقیقه دیگر دوباره تلاش کنید.</string>
+    <string name="pin_fallback_title">تعمیر و نگهداری سرور</string>
+    <string name="pin_fallback_message">سرورهای مکانی که انتخاب کرده‌اید در حال تعمیر و نگهداری هستند. تا بازگشت آن‌ها از طریق کشور دیگری متصل هستید.</string>
     <string name="error_occurred">خطایی رخ داد.</string>
     <string name="settings">تنظیمات</string>
     <string name="settings_account">حساب</string>

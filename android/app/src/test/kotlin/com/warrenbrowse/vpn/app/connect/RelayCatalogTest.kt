@@ -255,6 +255,41 @@ class RelayCatalogTest {
         assertTrue(captured.lines.any { it.contains("${body.length}") }, "${captured.lines}")
         captured.lines.forEach { assertFalse(it.contains("sentinel"), "the body reached the log: $it") }
     }
+
+    @Test
+    fun `ensure a read outside the tunnel publishes what it served and says whether it was answered`() =
+        runTest {
+            val catalog =
+                RelayCatalog(
+                    fetchRelaysJson = { error("the tunnel's own read is not taken") },
+                    fetchRelaysOutsideTunnelJson = { """{"answered":true,"relays":$sampleJson}""" },
+                )
+
+            assertTrue(catalog.refreshOutsideTunnel())
+            assertEquals(listOf(sample.toSummary()), catalog.list())
+        }
+
+    @Test
+    fun `ensure an unanswered read outside the tunnel keeps the snapshot it holds`() = runTest {
+        val answers =
+            ArrayDeque(
+                listOf(
+                    """{"answered":true,"relays":$sampleJson}""",
+                    """{"answered":false,"relays":[]}""",
+                    "not json",
+                )
+            )
+        val catalog =
+            RelayCatalog(
+                fetchRelaysJson = { error("the tunnel's own read is not taken") },
+                fetchRelaysOutsideTunnelJson = { answers.removeFirst() },
+            )
+        catalog.refreshOutsideTunnel()
+
+        assertFalse(catalog.refreshOutsideTunnel())
+        assertFalse(catalog.refreshOutsideTunnel())
+        assertEquals(listOf(sample.toSummary()), catalog.list())
+    }
 }
 
 /** Kermit sink that keeps what was rendered, message and throwable together. */

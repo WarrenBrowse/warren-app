@@ -34,6 +34,11 @@ class WarrenTunnelConfigBuilder(
     // config is built, so constructing the builder in a JVM test loads no
     // native library. Tests pass a scripted resolver.
     private val exitPins: ExitPinResolver = JniExitPinResolver(),
+    // Whether an exit may still be dialled over a `listRelays` array, judged
+    // in Rust; a lambda, so constructing the builder in a JVM test loads no
+    // native library.
+    private val exitDialable: (relaysJson: String, exitPubkeyHex: String) -> Boolean =
+        { relays, exit -> WarrenJni.exitDialable(relays, exit) },
     // Injectable so the builder stays unit-testable without the native lib.
     // Production binds the JNI prefetch (signed multi-hop directory, fetched on
     // the physical network before the TUN is up); tests pass a stub. Wrapped in
@@ -161,6 +166,58 @@ class WarrenTunnelConfigBuilder(
     }
 
     /**
+     * Whether the signed list withdraws every exit of [pin]: the pin names a location, and the
+     * catalogue, which holds exits, lets the dial pick none in it (drained, parked, marked stale
+     * while the list is believed, or no longer carried). An automatic pin withdraws nothing.
+     */
+    private fun pinWithdrawn(pin: ExitPin, relays: List<WarrenRelaySummary>): Boolean =
+        pin != ExitPin.Automatic &&
+            relays.isNotEmpty() &&
+            exitPins.resolve(pin, relays) == ExitChoice.NoneInScope
+
+    /**
+     * The pin key of the location [exitPubkeyHex] lies outside of, when the session runs there
+     * because the signed list withdrew the pin; null when it is on the pin or nothing is pinned.
+     */
+    fun offPinKey(exitPubkeyHex: String): String? {
+        val pin = localSettings.exitPin.value
+        val row =
+            relayCatalog.list().firstOrNull {
+                it.exitPubkeyHex.equals(exitPubkeyHex, ignoreCase = true)
+            }
+        val onPin = pin == ExitPin.Automatic || (row != null && pinAdmits(pin, row))
+        return if (onPin) null else JniExitPinResolver.encodePin(pin)
+    }
+
+    /** Whether the catalogue held now lets the dial pick an exit in the pinned location. */
+    fun pinServable(): Boolean {
+        val pin = localSettings.exitPin.value
+        return pin == ExitPin.Automatic ||
+            exitPins.resolve(pin, relayCatalog.list()) is ExitChoice.Picked
+    }
+
+    private fun pinAdmits(pin: ExitPin, row: WarrenRelaySummary): Boolean =
+        when (pin) {
+            ExitPin.Automatic -> true
+            is ExitPin.Country -> row.country.equals(pin.country, ignoreCase = true)
+            is ExitPin.City ->
+                row.country.equals(pin.country, ignoreCase = true) &&
+                    row.city.equals(pin.city, ignoreCase = true)
+            is ExitPin.Exit -> row.exitId.equals(pin.exitId, ignoreCase = true)
+        }
+
+    /**
+     * Whether the catalogue held now withdraws [exitPubkeyHex]: a drain, a stale mark the list is
+     * believed on, or an exit it no longer carries. Read from memory; an empty catalogue withdraws
+     * nothing, since it says nothing.
+     */
+    fun exitWithdrawn(exitPubkeyHex: String): Boolean {
+        val relays = relayCatalog.list()
+        if (relays.isEmpty()) return false
+        return !exitDialable(JniExitPinResolver.encodeRelays(relays), exitPubkeyHex)
+    }
+
+    /**
      * The config a drop retry dials instead of [previous]: the same session
      * moved to an alternative exit the pin admits, or `null` when the
      * catalogue snapshot holds none (the retry then redials [previous]).
@@ -177,13 +234,18 @@ class WarrenTunnelConfigBuilder(
     fun buildFailover(previous: WarrenTunnelConfig): WarrenTunnelConfig? {
         // Both a refusal and a failure leave the retry on `previous`, which is
         // the fail-safe move here: the session redials the exit it was on.
+        val pin = localSettings.exitPin.value
+        val relays = relayCatalog.list()
         val alternative =
-            exitPins.failover(
-                localSettings.exitPin.value,
-                localSettings.exitCountry.value,
-                relayCatalog.list(),
-                previous.exitPubkeyHex,
-            ).relayOrNull() ?: return null
+            exitPins.failover(pin, localSettings.exitCountry.value, relays, previous.exitPubkeyHex)
+                .relayOrNull()
+                // The pinned location yields to a withdrawal the signed list
+                // made of every exit it has, for as long as it lasts: the
+                // alternative is then any exit the list lets the session dial.
+                ?: exitPins.failover(ExitPin.Automatic, null, relays, previous.exitPubkeyHex)
+                    .relayOrNull()
+                    ?.takeIf { pinWithdrawn(pin, relays) }
+                ?: return null
         return previous.copy(
             exitPubkeyHex = alternative.exitPubkeyHex,
             exitEndpoint = alternative.endpoint,

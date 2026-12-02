@@ -6,6 +6,9 @@
     <string name="foreground_notification_channel_name">VPN 터널 상태</string>
     <string name="foreground_notification_channel_description">현재 VPN 터널 상태 표시</string>
     <string name="connecting_to_daemon">Warren 시스템 서비스에 연결하는 중...</string>
+    <string name="connect_no_server_available">지금 사용할 수 있는 서버가 없습니다. 연결을 확인하거나 몇 분 후에 다시 시도하세요.</string>
+    <string name="pin_fallback_title">서버 유지 관리</string>
+    <string name="pin_fallback_message">선택한 위치의 서버가 점검 중입니다. 서버가 복구될 때까지 다른 국가를 통해 연결됩니다.</string>
     <string name="error_occurred">오류가 발생했습니다.</string>
     <string name="settings">설정</string>
     <string name="settings_account">계정</string>

@@ -6,6 +6,9 @@
     <string name="foreground_notification_channel_name">Stato del tunnel VPN</string>
     <string name="foreground_notification_channel_description">Mostra lo stato attuale del tunnel VPN</string>
     <string name="connecting_to_daemon">Connessione al servizio del sistema Warren...</string>
+    <string name="connect_no_server_available">Nessun server è disponibile al momento. Controlla la connessione o riprova tra qualche minuto.</string>
+    <string name="pin_fallback_title">MANUTENZIONE DEL SERVER</string>
+    <string name="pin_fallback_message">I server della posizione che hai scelto sono in manutenzione. Sei connesso tramite un altro paese finché non tornano disponibili.</string>
     <string name="error_occurred">Si è verificato un errore.</string>
     <string name="settings">Impostazioni</string>
     <string name="settings_account">Account</string>

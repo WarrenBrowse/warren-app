@@ -38,6 +38,19 @@ import kotlinx.serialization.json.Json
 class RelayCatalog(
     // Injectable so a test can age the snapshot without waiting an hour.
     private val timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic,
+    // The read that leaves on the physical network, for the reads taken while
+    // no tunnel carries traffic: `{"answered":bool,"relays":[...]}`.
+    private val fetchRelaysOutsideTunnelJson: () -> String = {
+        WarrenNativeRuntime.awaitReadyBlocking()
+        WarrenJni.listRelaysOutsideTunnel()
+    },
+    // The same read on the app's ordinary socket, which a tunnel that is up
+    // carries: for the reads taken off a location pin.
+    private val fetchRelaysInTunnelJson: () -> String = {
+        WarrenNativeRuntime.awaitReadyBlocking()
+        WarrenJni.listRelaysInTunnel()
+    },
+    // Last, so a test passes it as a trailing lambda.
     private val fetchRelaysJson: () -> String = {
         WarrenNativeRuntime.awaitReadyBlocking()
         WarrenJni.listRelays()
@@ -86,6 +99,42 @@ class RelayCatalog(
      * round trip when it fetches, so call it off the main thread.
      */
     fun relaysForDial(): List<WarrenRelaySummary> = if (isFresh) list() else fetchAndPublish()
+
+    /**
+     * Read the list on a socket that leaves on the physical network, for the reads taken while no
+     * tunnel carries traffic (a dial refusal, an outage), and publish what it served. Off the main
+     * thread. True when the API answered with a verified list.
+     */
+    suspend fun refreshOutsideTunnel(): Boolean = readAndPublish(fetchRelaysOutsideTunnelJson)
+
+    /**
+     * [refreshOutsideTunnel] on the app's ordinary socket, which the tunnel carries: for the reads
+     * taken while the session runs outside its pinned location. Never beside a tunnel that is up.
+     */
+    suspend fun refreshInTunnel(): Boolean = readAndPublish(fetchRelaysInTunnelJson)
+
+    private suspend fun readAndPublish(fetch: () -> String): Boolean =
+        withContext(Dispatchers.IO) {
+            val read =
+                try {
+                    json.decodeFromString<OutsideTunnelRead>(fetch())
+                } catch (e: Exception) {
+                    Logger.e { "list read answer did not decode: ${e::class.simpleName}" }
+                    return@withContext false
+                }
+            val fetched = read.relays.map { it.toSummary() }
+            if (fetched.isNotEmpty()) {
+                fetchedAt = timeSource.markNow()
+                cache.value = fetched
+            }
+            read.answered
+        }
+
+    @kotlinx.serialization.Serializable
+    private data class OutsideTunnelRead(
+        val answered: Boolean = false,
+        val relays: List<RelayInfo> = emptyList(),
+    )
 
     private fun fetchAndPublish(): List<WarrenRelaySummary> {
         val fetched = listRelays().map { it.toSummary() }

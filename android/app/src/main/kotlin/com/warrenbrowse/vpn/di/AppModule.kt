@@ -82,6 +82,7 @@ import com.warrenbrowse.vpn.lib.repository.WarrenIncidentReporter
 import com.warrenbrowse.vpn.lib.repository.WarrenJniBridge
 import com.warrenbrowse.vpn.lib.repository.WarrenLocalSettingsRepository
 import com.warrenbrowse.vpn.lib.repository.WarrenLockGuardProvider
+import com.warrenbrowse.vpn.lib.repository.WarrenPinFallbackProvider
 import com.warrenbrowse.vpn.lib.repository.WarrenNatPmpStatusProvider
 import com.warrenbrowse.vpn.lib.repository.WarrenNetworkInfoProvider
 import com.warrenbrowse.vpn.lib.repository.WarrenNetworkStatsProvider
@@ -161,6 +162,7 @@ val appModule = module {
             WarrenPathMetricsProvider::class,
             WarrenAppRoutesStatusProvider::class,
             WarrenLockGuardProvider::class,
+            WarrenPinFallbackProvider::class,
         )
 
     // Process-wide truthful connectivity source: feeds the adapter's

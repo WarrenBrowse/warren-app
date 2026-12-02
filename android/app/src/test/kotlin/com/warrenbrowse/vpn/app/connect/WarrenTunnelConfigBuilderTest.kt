@@ -106,6 +106,9 @@ class WarrenTunnelConfigBuilderTest {
     private class ScriptedExitPins(
         private val resolveAnswer: String? = null,
         private val failoverAnswer: String? = null,
+        // What the failover names when asked with no pin, the widening of a
+        // withdrawn pinned location; null answers as the pinned one does.
+        private val unpinnedFailoverAnswer: String? = null,
         private val resolveFails: Boolean = false,
         private val automaticFails: Boolean = false,
     ) : ExitPinResolver {
@@ -145,6 +148,9 @@ class WarrenTunnelConfigBuilderTest {
             failedExitPubkeyHex: String,
         ): ExitChoice {
             failoverAsked = listOf(pin, exitCountry, relays, failedExitPubkeyHex)
+            if (pin == ExitPin.Automatic && unpinnedFailoverAnswer != null) {
+                return choose(relays, unpinnedFailoverAnswer)
+            }
             return choose(relays, failoverAnswer)
         }
 
@@ -647,4 +653,106 @@ class WarrenTunnelConfigBuilderTest {
                 """"endpoint":"${it.endpoint}","country":"${it.country}","city":"${it.city}",""" +
                 """"active":${it.active},"weight":${it.weight}}"""
         }
+
+    @Test
+    fun `an exit is withdrawn when the catalogue held no longer lets it be dialled`() {
+        val asked = mutableListOf<String>()
+        val builder =
+            WarrenTunnelConfigBuilder(
+                mockRepo(),
+                WarrenProductFlags(isBeta = false),
+                mockCatalog(),
+                ScriptedExitPins(),
+                { relays, exit ->
+                    asked += relays
+                    exit != sampleRelay.exitPubkeyHex
+                },
+            ) { stubDirectory }
+
+        assertTrue(builder.exitWithdrawn(sampleRelay.exitPubkeyHex))
+        assertFalse(builder.exitWithdrawn("ef".repeat(32)))
+        assertEquals(JniExitPinResolver.encodeRelays(listOf(sampleRelay.toSummary())), asked[0])
+    }
+
+    @Test
+    fun `an empty catalogue withdraws nothing`() {
+        val builder =
+            WarrenTunnelConfigBuilder(
+                mockRepo(),
+                WarrenProductFlags(isBeta = false),
+                mockCatalog(emptyList()),
+                ScriptedExitPins(),
+                { _, _ -> error("nothing to judge") },
+            ) { stubDirectory }
+
+        assertFalse(builder.exitWithdrawn(sampleRelay.exitPubkeyHex))
+    }
+
+    @Test
+    fun `a pinned location the list withdraws yields to an exit elsewhere on failover`() {
+        // Germany's exits are drained: the pin resolves to nothing, and the
+        // failover inside it names nothing either.
+        val exitPins = ScriptedExitPins(unpinnedFailoverAnswer = frenchRelay.exitId)
+        val builder =
+            cfgBuilder(
+                mockRepo(exitPin = ExitPin.Country("DE")),
+                mockCatalog(listOf(sampleRelay.copy(active = false), frenchRelay)),
+                exitPins = exitPins,
+            )
+
+        assertEquals(frenchRelay.exitPubkeyHex, builder.buildFailover(previous)?.exitPubkeyHex)
+    }
+
+    @Test
+    fun `a pinned location with an exit to dial never yields`() {
+        // Only the exit that dropped is gone: a drop is not a withdrawal.
+        val exitPins =
+            ScriptedExitPins(
+                resolveAnswer = sampleRelay.exitId,
+                unpinnedFailoverAnswer = frenchRelay.exitId,
+            )
+        val builder =
+            cfgBuilder(
+                mockRepo(exitPin = ExitPin.Country("DE")),
+                mockCatalog(listOf(sampleRelay, frenchRelay)),
+                exitPins = exitPins,
+            )
+
+        assertNull(builder.buildFailover(previous))
+    }
+
+    @Test
+    fun `a session outside the pinned location names the pin it left`() {
+        val builder =
+            cfgBuilder(
+                mockRepo(exitPin = ExitPin.Country("DE")),
+                mockCatalog(listOf(sampleRelay, frenchRelay)),
+            )
+
+        assertEquals(
+            JniExitPinResolver.encodePin(ExitPin.Country("DE")),
+            builder.offPinKey(frenchRelay.exitPubkeyHex),
+        )
+        assertNull(builder.offPinKey(sampleRelay.exitPubkeyHex), "on the pin")
+        val unpinned = cfgBuilder(mockRepo(), mockCatalog(listOf(sampleRelay, frenchRelay)))
+        assertNull(unpinned.offPinKey(frenchRelay.exitPubkeyHex), "nothing pinned")
+    }
+
+    @Test
+    fun `the pin serves again once the list lets the dial pick an exit in it`() {
+        val withdrawn =
+            cfgBuilder(
+                mockRepo(exitPin = ExitPin.Country("DE")),
+                mockCatalog(listOf(frenchRelay)),
+            )
+        val back =
+            cfgBuilder(
+                mockRepo(exitPin = ExitPin.Country("DE")),
+                mockCatalog(listOf(sampleRelay, frenchRelay)),
+                exitPins = ScriptedExitPins(resolveAnswer = sampleRelay.exitId),
+            )
+
+        assertFalse(withdrawn.pinServable())
+        assertTrue(back.pinServable())
+    }
 }

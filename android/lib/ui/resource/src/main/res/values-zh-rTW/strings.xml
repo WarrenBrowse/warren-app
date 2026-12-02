@@ -6,6 +6,9 @@
     <string name="foreground_notification_channel_name">VPN 通道狀態</string>
     <string name="foreground_notification_channel_description">顯示目前的 VPN 通道狀態</string>
     <string name="connecting_to_daemon">連線 Warren 系統服務中…</string>
+    <string name="connect_no_server_available">目前沒有可用的伺服器。請檢查您的連線，或幾分鐘後再試。</string>
+    <string name="pin_fallback_title">伺服器維護</string>
+    <string name="pin_fallback_message">您所選位置的伺服器正在維護。在其恢復之前，您將透過另一個國家/地區連線。</string>
     <string name="error_occurred">發生錯誤了。</string>
     <string name="settings">設定</string>
     <string name="settings_account">帳戶</string>

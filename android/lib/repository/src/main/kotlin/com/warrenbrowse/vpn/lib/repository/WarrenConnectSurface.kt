@@ -238,6 +238,15 @@ interface WarrenPathMetricsProvider {
 }
 
 /**
+ * Lib-side surface for the location fallback: `true` while the session runs outside the pinned
+ * location because the signed exit list withdrew every exit there (a maintenance drain), until it
+ * goes back. The pin itself is unchanged, so the picker still reads it.
+ */
+interface WarrenPinFallbackProvider {
+    val pinFallbackActive: StateFlow<Boolean>
+}
+
+/**
  * Lib-side surface for the engine's datapath verdict. `true` while the tunnel is up and carrying
  * nothing (the goodput prober's wedge verdict), which the UI must not render as protection.
  */

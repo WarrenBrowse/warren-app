@@ -50,6 +50,7 @@ import com.warrenbrowse.vpn.lib.usecase.inappnotification.AccountExpiryNotificat
 import com.warrenbrowse.vpn.lib.usecase.inappnotification.Android16UpdateWarningUseCase
 import com.warrenbrowse.vpn.lib.usecase.inappnotification.ConnectingStuckNotificationUseCase
 import com.warrenbrowse.vpn.lib.usecase.inappnotification.ExitEgressNotificationUseCase
+import com.warrenbrowse.vpn.lib.usecase.inappnotification.PinFallbackNotificationUseCase
 import com.warrenbrowse.vpn.lib.usecase.inappnotification.EnvStandDownUseCase
 import com.warrenbrowse.vpn.lib.usecase.inappnotification.ExitSwitchedNotificationUseCase
 import com.warrenbrowse.vpn.lib.usecase.inappnotification.DeviceRevocationUnconfirmedNotificationUseCase
@@ -132,6 +133,9 @@ val uiModule = module {
     // The connect card ORs the wedge verdict into its offline flag; only the
     // banner keeps the two causes apart.
     single { ExitEgressNotificationUseCase(get(), get()) } bind
+        InAppNotificationUseCase::class
+    // The pinned location is under maintenance and the session runs elsewhere.
+    single { PinFallbackNotificationUseCase(get(), get()) } bind
         InAppNotificationUseCase::class
     single { ConnectingStuckNotificationUseCase(get()) } bind
         InAppNotificationUseCase::class

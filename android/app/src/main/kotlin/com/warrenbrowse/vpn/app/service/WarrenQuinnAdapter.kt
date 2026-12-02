@@ -88,9 +88,59 @@ class WarrenQuinnAdapter(
     // still running from an earlier test read the unmocked stub and failed
     // whichever test was running then.
     private val elapsedRealtimeMs: () -> Long = SystemClock::elapsedRealtime,
+    // When the list is read again while no tunnel carries traffic (see
+    // [ListReads]); null takes no read, which keeps a JVM test off the native
+    // schedule.
+    listReadSchedule: ListReadSchedule? = null,
+    // Reads the list on a socket that leaves on the physical network and
+    // publishes it: true when the API answered.
+    private val readListOutsideTunnel: suspend () -> Boolean = { false },
+    // Whether the catalogue held now withdraws the exit of a config.
+    private val exitWithdrawn: (WarrenTunnelConfig) -> Boolean = { false },
+    // The way back to a location pin a withdrawal moved the session off (see
+    // [PinFallback]); null keeps it off, as above.
+    pinReturnRule: PinReturnRule? = null,
+    // The pin key a config runs outside of, null on the pin.
+    private val offPinKey: (WarrenTunnelConfig) -> String? = { null },
+    // Reads the list through the tunnel and publishes it.
+    readListInTunnel: suspend () -> Boolean = { false },
+    // Whether the list held now lets a dial pick an exit in the pin.
+    pinServable: () -> Boolean = { false },
+    // A fresh config on the pin, for the return.
+    private val pinnedConfig: () -> WarrenTunnelConfig? = { null },
 ) {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val lock = Mutex()
+
+    private val listReads: ListReads? =
+        listReadSchedule?.let { schedule ->
+            ListReads(
+                scope = scope,
+                read = readListOutsideTunnel,
+                onRead = ::onListRead,
+                schedule = schedule,
+                nowMs = elapsedRealtimeMs,
+            )
+        }
+
+    private val pinFallback: PinFallback? =
+        pinReturnRule?.let { rule ->
+            PinFallback(
+                scope = scope,
+                rule = rule,
+                readList = readListInTunnel,
+                pinServable = pinServable,
+                returnToPin = {
+                    pinnedConfig()?.let { reconnectWith(it) }
+                },
+            )
+        }
+
+    /** True while the session runs outside the pinned location the signed list withdrew. */
+    val pinFallbackActive: StateFlow<Boolean> = pinFallback?.active ?: MutableStateFlow(false)
+
+    // The engine's refusal count last seen: a rise is a refused dial.
+    private var refusalsSeen = platform.dialRefusals()
 
     private val _state = MutableStateFlow<WarrenTunnelState>(WarrenTunnelState.Disconnected)
     val state: StateFlow<WarrenTunnelState> = _state.asStateFlow()
@@ -570,6 +620,13 @@ class WarrenQuinnAdapter(
                 if (reducedMtu != _effectiveMtu.value) _effectiveMtu.value = reducedMtu
                 val sealed = platform.postQuantumSealed()
                 if (sealed != _postQuantumSealed.value) _postQuantumSealed.value = sealed
+                // A refused dial (a drain closing the setup) reads the list, so
+                // the drain it may show moves the session.
+                val refusals = platform.dialRefusals()
+                if (refusals > refusalsSeen) {
+                    refusalsSeen = refusals
+                    if (code != STATUS_CONNECTED) listReads?.onRefusal()
+                }
                 if (code != lastSeen) {
                     lastSeen = code
                     Logger.i("WarrenQuinnAdapter: native status $code")
@@ -719,7 +776,19 @@ class WarrenQuinnAdapter(
                             // A real connection settles the network: forget
                             // prior drops so a later isolated drop is not
                             // mistaken for the tail of an earlier flap.
+                            // The engine redials a lost session: the
+                            // outage reads start, as on the desktop.
+                            if (code == STATUS_RECONNECTING) {
+                                listReads?.onOutage()
+                                pinFallback?.pause()
+                            }
                             if (code == STATUS_CONNECTED) {
+                                // A tunnel carries traffic: no read goes out
+                                // beside it.
+                                listReads?.stop()
+                                // Outside the pin the user chose, the way back
+                                // starts; on it, it ends.
+                                pinFallback?.onConnected(offPinKey(sessionConfig))
                                 // The migration landed (or a redial did): a
                                 // later disconnect is no longer this handover's
                                 // escalation.
@@ -854,6 +923,9 @@ class WarrenQuinnAdapter(
      * destruction, which would leave an interface with no owner.
      */
     suspend fun disconnect(holdLockedApps: Boolean = true) = withContext(dispatcher) {
+        // No tunnel is wanted: no read of the list goes out.
+        listReads?.stop()
+        pinFallback?.stop()
         lock.withLock {
             userStops++
             teardownLocked(holdLockedApps = holdLockedApps)
@@ -1079,9 +1151,12 @@ class WarrenQuinnAdapter(
                 // handover or a user reconnect resumes the normal flow.
                 Logger.w("WarrenQuinnAdapter: tunnel flapping, parking ($reason)")
                 enterBlockingMode(config, reason, flapping = true)
+                listReads?.onOutage()
             }
             KillSwitchAction.BLOCK_AND_RETRY -> {
                 enterBlockingMode(config, reason)
+                listReads?.onOutage()
+                pinFallback?.pause()
                 scheduleDropReconnect(config)
             }
         }
@@ -1336,6 +1411,27 @@ class WarrenQuinnAdapter(
                 pendingFailover = next.exitPubkeyHex != config.exitPubkeyHex
             }
             if (!userInitiatedDisconnect) connectLocked(next, mnemonic)
+        }
+    }
+
+    /**
+     * A read of the list landed while no tunnel carries traffic: when it withdraws the exit the
+     * session keeps redialling (a drain, a stale mark, an exit it dropped) and the pin allows
+     * another, the session moves there at once, the same way as off a leaving exit. When the pin
+     * allows no other the session stays on its exit: Android never leaves a pinned location.
+     */
+    private suspend fun onListRead() {
+        val move =
+            lock.withLock {
+                val config = activeConfig ?: return@withLock false
+                !userInitiatedDisconnect &&
+                    _state.value !is WarrenTunnelState.Connected &&
+                    exitWithdrawn(config) &&
+                    hasFailoverExit(config)
+            }
+        if (move) {
+            Logger.i("WarrenQuinnAdapter: the list read withdraws the exit; moving to another")
+            scheduleExitFailover()
         }
     }
 

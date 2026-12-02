@@ -183,6 +183,12 @@ fun InAppNotification.toNotificationData(
                 message = stringResource(id = R.string.device_revocation_unconfirmed_message),
                 statusLevel = statusLevel,
             )
+        InAppNotification.PinFallback ->
+            NotificationData(
+                title = stringResource(id = R.string.pin_fallback_title),
+                message = stringResource(id = R.string.pin_fallback_message),
+                statusLevel = statusLevel,
+            )
         InAppNotification.ExitEgressDead ->
             NotificationData(
                 title = stringResource(id = R.string.exit_egress_dead_title),

@@ -347,6 +347,17 @@ class WarrenQuinnAdapterTest {
 
         override fun autoRecoveryCount(): Int = 0
 
+        /** The engine's dial refusal count; [refuse] raises it as a drained exit refuses. */
+        @Volatile var refusals = 0L
+
+        override fun dialRefusals(): Long = refusals
+
+        /** The exit refused a redial: counted, and the watch woken as the engine wakes it. */
+        fun refuse() {
+            refusals += 1
+            publish()
+        }
+
         @Volatile
         var health: Int = PATH_HEALTH_HEALTHY
             set(value) {
@@ -424,6 +435,11 @@ class WarrenQuinnAdapterTest {
         appExits: MutableStateFlow<Map<String, AppExit>> = MutableStateFlow(emptyMap()),
         lockedApps: MutableStateFlow<Set<String>> = MutableStateFlow(emptySet()),
         elapsedRealtimeMs: () -> Long = { 0L },
+        listReadSchedule: ListReadSchedule? = null,
+        readListOutsideTunnel: suspend () -> Boolean = { false },
+        exitWithdrawn: (WarrenTunnelConfig) -> Boolean = { false },
+        pinReturnRule: PinReturnRule? = null,
+        offPinKey: (WarrenTunnelConfig) -> String? = { null },
     ): WarrenQuinnAdapter {
         val settings = mockk<WarrenLocalSettingsRepository>(relaxed = true)
         every { settings.lockedApps } returns lockedApps
@@ -443,7 +459,63 @@ class WarrenQuinnAdapterTest {
             hasFailoverExit = hasFailoverExit,
             dropRetryGraceMs = dropRetryGraceMs,
             elapsedRealtimeMs = elapsedRealtimeMs,
+            listReadSchedule = listReadSchedule,
+            readListOutsideTunnel = readListOutsideTunnel,
+            exitWithdrawn = exitWithdrawn,
+            pinReturnRule = pinReturnRule,
+            offPinKey = offPinKey,
         )
+    }
+
+    /** A rule that records the episode and never asks for a read within a test. */
+    private class RecordedPinRule : PinReturnRule {
+        val left = mutableListOf<String>()
+        var returns = 0
+
+        override fun left(pin: String) {
+            left += pin
+        }
+
+        override fun returned() {
+            returns++
+        }
+
+        override fun decide(pin: String, servable: Boolean, fresh: Boolean) = PinReturnRule.STAY
+
+        override fun pollDelayMs(jitter: Double) = 3_600_000L
+    }
+
+    /**
+     * The desktop rules on a test clock: a refusal reads at once, an outage reads 50 ms in and
+     * every 50 ms after.
+     */
+    private object fastReads : ListReadSchedule {
+        override fun outageDueMs(read: Int, jitter: Double): Long = 50L * (read + 1)
+
+        override fun outageGapMs(read: Int): Long = 50L
+
+        override fun refusalReadDue(
+            elapsedMs: Long,
+            answered: Int,
+            failures: Int,
+            jitter: Double,
+        ): Boolean = elapsedMs < 0 || elapsedMs >= 200
+    }
+
+    /** Counts the list reads a test's adapter takes, each answered. */
+    private class ListReader {
+        val reads = AtomicInteger()
+
+        /** What the next answered read shows of the exit dialled. */
+        @Volatile var withdraws = false
+
+        @Volatile var answeredWithdrawal = false
+
+        suspend fun read(): Boolean {
+            reads.incrementAndGet()
+            if (withdraws) answeredWithdrawal = true
+            return true
+        }
     }
 
     /** A dispatcher whose only thread carries a name an assertion can read. */
@@ -1574,6 +1646,158 @@ class WarrenQuinnAdapterTest {
                 platform.configs.last(),
         )
         adapter.disconnect()
+    }
+
+    /**
+     * A drained pinned exit with a sibling in its location: the refused dials read the list, and
+     * the read that shows the drain moves the session to the sibling at once, without the drop
+     * grace and with the blocking TUN up first. The redials of the refused exit never wait on the
+     * read.
+     */
+    @Test
+    fun `ensure a refused dial reads the list and moves off the exit it withdraws`() = runTest {
+        val platform = RecordingPlatform()
+        val sibling =
+            config().copy(exitPubkeyHex = "ef".repeat(32), exitEndpoint = "exit2.example:443")
+        val list = ListReader()
+        val adapter =
+            adapterWith(
+                platform,
+                failoverConfig = { sibling },
+                hasFailoverExit = { true },
+                dropRetryGraceMs = 600_000L,
+                listReadSchedule = fastReads,
+                readListOutsideTunnel = list::read,
+                // The drain withdraws the pinned exit, never its sibling.
+                exitWithdrawn = {
+                    list.answeredWithdrawal && it.exitPubkeyHex != sibling.exitPubkeyHex
+                },
+            )
+        adapter.connect(config(), Mnemonic(PHRASE))
+        awaitReal("the session must reach Connected") {
+            adapter.state.value is WarrenTunnelState.Connected
+        }
+        assertEquals(0, list.reads.get(), "no read beside a tunnel that carries traffic")
+        platform.calls.clear()
+
+        // The sibling takes the session it is dialled for.
+        platform.statusOnConnect = STATUS_CONNECTED
+        // The exit is drained: the engine's redials are refused.
+        list.withdraws = true
+        platform.status = STATUS_RECONNECTING
+        platform.refuse()
+
+        awaitReal("the refusal must read the list") { list.reads.get() >= 1 }
+        awaitReal("the read must move the session to the sibling") {
+            platform.configs.lastOrNull()?.contains("ef".repeat(32)) == true
+        }
+        val calls = platform.calls.toList()
+        assertTrue(
+            calls.indexOf(ESTABLISH_BLACKHOLE) in 0 until calls.indexOf(CONNECT_TUNNEL),
+            "the blocking TUN must be up before the sibling is dialled, got: $calls",
+        )
+        awaitReal("the sibling must carry the session") {
+            adapter.state.value is WarrenTunnelState.Connected
+        }
+        val readsWhenUp = list.reads.get()
+        delay(300)
+        assertEquals(readsWhenUp, list.reads.get(), "no read once a tunnel is up again")
+        adapter.disconnect()
+    }
+
+    /**
+     * A drained pinned exit alone in its location: the read shows the drain and the session stays
+     * on its exit, redialling it, since Android never leaves a pinned location; the undrained exit
+     * takes the next redial.
+     */
+    @Test
+    fun `ensure a refused dial alone in its location stays on its exit`() = runTest {
+        val platform = RecordingPlatform()
+        val list = ListReader()
+        val adapter =
+            adapterWith(
+                platform,
+                failoverConfig = { null },
+                hasFailoverExit = { false },
+                dropRetryGraceMs = 600_000L,
+                listReadSchedule = fastReads,
+                readListOutsideTunnel = list::read,
+                exitWithdrawn = { list.answeredWithdrawal },
+            )
+        adapter.connect(config(), Mnemonic(PHRASE))
+        awaitReal("the session must reach Connected") {
+            adapter.state.value is WarrenTunnelState.Connected
+        }
+        val dials = platform.configs.size
+
+        list.withdraws = true
+        platform.status = STATUS_RECONNECTING
+        platform.refuse()
+        awaitReal("the refusal must read the list") { list.answeredWithdrawal }
+        delay(300)
+
+        assertEquals(dials, platform.configs.size, "no dial elsewhere: the pin has no other exit")
+        assertTrue(adapter.state.value is WarrenTunnelState.Reconnecting)
+        // The exit is undrained: the engine's own redial lands.
+        platform.status = STATUS_CONNECTED
+        awaitReal("the redial onto the undrained exit must land") {
+            adapter.state.value is WarrenTunnelState.Connected
+        }
+        adapter.disconnect()
+    }
+
+    /**
+     * A session that connected outside its pinned location (the signed list withdrew it) tells the
+     * user and starts the way back; a session on its pin ends it.
+     */
+    @Test
+    fun `ensure a session outside its withdrawn location is named and one on it is not`() = runTest {
+        val platform = RecordingPlatform()
+        val rule = RecordedPinRule()
+        val elsewhere =
+            config().copy(exitPubkeyHex = "ef".repeat(32), exitEndpoint = "exit2.example:443")
+        val adapter =
+            adapterWith(
+                platform,
+                pinReturnRule = rule,
+                offPinKey = { if (it.exitPubkeyHex == elsewhere.exitPubkeyHex) "EE" else null },
+            )
+
+        adapter.connect(elsewhere, Mnemonic(PHRASE))
+        awaitReal("the session elsewhere must be named") { adapter.pinFallbackActive.value }
+        assertEquals(listOf("EE"), rule.left)
+
+        adapter.reconnectWith(config())
+        awaitReal("the session back on its pin must clear the notice") {
+            !adapter.pinFallbackActive.value
+        }
+        assertEquals(1, rule.returns)
+        adapter.disconnect()
+    }
+
+    /** A tunnel that went down reads the list on the outage schedule, and stops once one is up. */
+    @Test
+    fun `ensure an outage reads the list until a tunnel is up`() = runTest {
+        val platform = RecordingPlatform()
+        val list = ListReader()
+        val adapter =
+            adapterWith(
+                platform,
+                dropRetryGraceMs = 600_000L,
+                listReadSchedule = fastReads,
+                readListOutsideTunnel = list::read,
+            )
+        adapter.connect(config(), Mnemonic(PHRASE))
+        awaitReal("the session must reach Connected") {
+            adapter.state.value is WarrenTunnelState.Connected
+        }
+
+        platform.status = STATUS_DISCONNECTED
+        awaitReal("the outage must read the list more than once") { list.reads.get() >= 3 }
+        adapter.disconnect()
+        val readsAtTeardown = list.reads.get()
+        delay(300)
+        assertTrue(list.reads.get() <= readsAtTeardown + 1, "no read once no tunnel is wanted")
     }
 
     /** With no alternative the retry redials the same exit and reports no switch. */

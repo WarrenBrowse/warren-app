@@ -6,6 +6,9 @@
     <string name="foreground_notification_channel_name">สถานะอุโมงค์ VPN</string>
     <string name="foreground_notification_channel_description">แสดงสถานะอุโมงค์ VPN ในปัจจุบัน</string>
     <string name="connecting_to_daemon">กำลังเชื่อมต่อบริการของระบบ Warren...</string>
+    <string name="connect_no_server_available">ขณะนี้ไม่มีเซิร์ฟเวอร์ที่ใช้งานได้ ตรวจสอบการเชื่อมต่อ หรือลองอีกครั้งในอีกไม่กี่นาที</string>
+    <string name="pin_fallback_title">การบำรุงรักษาเซิร์ฟเวอร์</string>
+    <string name="pin_fallback_message">เซิร์ฟเวอร์ของตำแหน่งที่คุณเลือกอยู่ระหว่างการบำรุงรักษา คุณเชื่อมต่อผ่านประเทศอื่นจนกว่าเซิร์ฟเวอร์จะกลับมา</string>
     <string name="error_occurred">เกิดข้อผิดพลาดขึ้น</string>
     <string name="settings">การตั้งค่า</string>
     <string name="settings_account">บัญชี</string>

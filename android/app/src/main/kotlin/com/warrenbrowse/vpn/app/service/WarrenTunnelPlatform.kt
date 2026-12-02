@@ -76,6 +76,8 @@ interface WarrenTunnelPlatform {
 
     fun autoRecoveryCount(): Int
 
+    /** The dial refusals the engine reported in this process, a count. */
+    fun dialRefusals(): Long = 0L
     /**
      * Close the app's own API pool while the session still carries it, so the close of its
      * connections goes through the tunnel.
@@ -274,6 +276,8 @@ class AndroidTunnelPlatform(
     override fun banVerdict(): String = WarrenJni.getBanVerdict()
 
     override fun autoRecoveryCount(): Int = WarrenJni.getAutoRecoveryCount()
+
+    override fun dialRefusals(): Long = WarrenJni.dialRefusals()
 
     override fun retireApiPool() = WarrenJni.retireApiPool()
 

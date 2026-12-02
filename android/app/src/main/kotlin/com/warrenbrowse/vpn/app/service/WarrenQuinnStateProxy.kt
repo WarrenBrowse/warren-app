@@ -6,6 +6,7 @@ import com.warrenbrowse.vpn.lib.repository.WarrenAutoRecoveryProvider
 import com.warrenbrowse.vpn.lib.repository.WarrenConnectedInfo
 import com.warrenbrowse.vpn.lib.repository.WarrenFailoverProvider
 import com.warrenbrowse.vpn.lib.repository.WarrenLockGuardProvider
+import com.warrenbrowse.vpn.lib.repository.WarrenPinFallbackProvider
 import com.warrenbrowse.vpn.lib.repository.WarrenNatPmpStatusProvider
 import com.warrenbrowse.vpn.lib.repository.WarrenPathHealthProvider
 import com.warrenbrowse.vpn.lib.repository.WarrenPathMetricsProvider
@@ -41,7 +42,8 @@ class WarrenQuinnStateProxy :
     WarrenFailoverProvider,
     WarrenPathMetricsProvider,
     WarrenAppRoutesStatusProvider,
-    WarrenLockGuardProvider {
+    WarrenLockGuardProvider,
+    WarrenPinFallbackProvider {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val _state = MutableStateFlow<WarrenTunnelState>(WarrenTunnelState.Disconnected)
@@ -83,6 +85,14 @@ class WarrenQuinnStateProxy :
 
     private val _appRoutes = MutableStateFlow<List<AppRouteStatus>>(emptyList())
     override val appRoutes: StateFlow<List<AppRouteStatus>> = _appRoutes.asStateFlow()
+
+    private val _pinFallbackActive = MutableStateFlow(false)
+    override val pinFallbackActive: StateFlow<Boolean> = _pinFallbackActive.asStateFlow()
+
+    /** Called by [WarrenVpnService] as the session leaves its pinned location or goes back. */
+    fun updatePinFallbackActive(active: Boolean) {
+        _pinFallbackActive.value = active
+    }
 
     private val _lockGuardActive = MutableStateFlow(false)
     override val lockGuardActive: StateFlow<Boolean> = _lockGuardActive.asStateFlow()

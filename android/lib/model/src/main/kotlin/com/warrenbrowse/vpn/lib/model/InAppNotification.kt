@@ -94,6 +94,14 @@ sealed class InAppNotification {
         override val priority: Long = 1006
     }
 
+    // The session runs outside the pinned location while the signed list
+    // withdraws every exit there (desktop "SERVER MAINTENANCE"): a warning,
+    // since traffic is protected and only the location differs.
+    data object PinFallback : InAppNotification() {
+        override val statusLevel = StatusLevel.Warning
+        override val priority: Long = 1004
+    }
+
     // The API refused this device as disconnected without the account
     // wallet's signature over that: the session ended and the wallet stayed
     // (desktop WarrenRevocationUnconfirmedNotificationProvider). No credential

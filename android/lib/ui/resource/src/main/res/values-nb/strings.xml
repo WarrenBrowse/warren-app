@@ -6,6 +6,9 @@
     <string name="foreground_notification_channel_name">VPN-tunnelstatus</string>
     <string name="foreground_notification_channel_description">Viser gjeldende VPN-tunnelstatus</string>
     <string name="connecting_to_daemon">Kobler til Warrens systemtjeneste ...</string>
+    <string name="connect_no_server_available">Ingen server er tilgjengelig akkurat nå. Sjekk tilkoblingen, eller prøv igjen om noen minutter.</string>
+    <string name="pin_fallback_title">SERVERVEDLIKEHOLD</string>
+    <string name="pin_fallback_message">Serverne på stedet du valgte, er under vedlikehold. Du er koblet til gjennom et annet land til de er tilbake.</string>
     <string name="error_occurred">Det oppstod en feil.</string>
     <string name="settings">Innstillinger</string>
     <string name="settings_account">Konto</string>

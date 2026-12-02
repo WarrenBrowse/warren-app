@@ -6,6 +6,9 @@
     <string name="foreground_notification_channel_name">Status des VPN-Tunnels</string>
     <string name="foreground_notification_channel_description">Zeigt den aktuellen Status des VPN-Tunnels an</string>
     <string name="connecting_to_daemon">Verbindung zum Warren-Systemdienst wird hergestellt...</string>
+    <string name="connect_no_server_available">Derzeit ist kein Server verfügbar. Überprüfen Sie Ihre Verbindung oder versuchen Sie es in ein paar Minuten erneut.</string>
+    <string name="pin_fallback_title">SERVERWARTUNG</string>
+    <string name="pin_fallback_message">Die Server des von Ihnen gewählten Standorts werden gewartet. Sie sind über ein anderes Land verbunden, bis sie wieder verfügbar sind.</string>
     <string name="error_occurred">Ein Fehler ist aufgetreten.</string>
     <string name="settings">Einstellungen</string>
     <string name="settings_account">Konto</string>

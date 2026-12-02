@@ -6,6 +6,9 @@
     <string name="foreground_notification_channel_name">VPN-tunnelin tila</string>
     <string name="foreground_notification_channel_description">Näyttää VPN-tunnelin nykyisen tilan</string>
     <string name="connecting_to_daemon">Yhdistetään Warren-järjestelmäpalveluun...</string>
+    <string name="connect_no_server_available">Yhtään palvelinta ei ole nyt saatavilla. Tarkista yhteytesi tai yritä uudelleen muutaman minuutin kuluttua.</string>
+    <string name="pin_fallback_title">PALVELIMEN HUOLTO</string>
+    <string name="pin_fallback_message">Valitsemasi sijainnin palvelimia huolletaan. Yhteytesi kulkee toisen maan kautta, kunnes ne ovat taas käytössä.</string>
     <string name="error_occurred">Ilmeni virhe.</string>
     <string name="settings">Asetukset</string>
     <string name="settings_account">Tili</string>

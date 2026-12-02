@@ -6,6 +6,9 @@
     <string name="foreground_notification_channel_name">Состояние туннеля VPN</string>
     <string name="foreground_notification_channel_description">Показывает текущее состояние VPN-туннеля</string>
     <string name="connecting_to_daemon">Подключение к системному сервису Warren...</string>
+    <string name="connect_no_server_available">Сейчас нет доступных серверов. Проверьте подключение или повторите попытку через несколько минут.</string>
+    <string name="pin_fallback_title">ОБСЛУЖИВАНИЕ СЕРВЕРА</string>
+    <string name="pin_fallback_message">Серверы выбранного вами местоположения находятся на обслуживании. Пока они не вернутся, вы подключены через другую страну.</string>
     <string name="error_occurred">Произошла ошибка.</string>
     <string name="settings">Настройки</string>
     <string name="settings_account">Учетная запись</string>

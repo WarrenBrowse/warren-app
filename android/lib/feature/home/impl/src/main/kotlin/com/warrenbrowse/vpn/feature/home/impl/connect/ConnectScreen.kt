@@ -129,6 +129,7 @@ import com.warrenbrowse.vpn.lib.model.wallet.shortWarrenAddress
 import com.warrenbrowse.vpn.lib.repository.ExitPin
 import com.warrenbrowse.vpn.lib.repository.ForumActivityState
 import com.warrenbrowse.vpn.lib.repository.WalletRepository
+import com.warrenbrowse.vpn.lib.repository.ConnectFailure
 import com.warrenbrowse.vpn.lib.repository.WarrenConnectResult
 import com.warrenbrowse.vpn.lib.repository.WarrenIncidentReporter
 import com.warrenbrowse.vpn.lib.repository.WarrenLocalSettingsRepository
@@ -261,6 +262,7 @@ fun Connect(navigator: Navigator, animatedVisibilityScope: AnimatedVisibilitySco
     val walletNotReadyMessage = stringResource(R.string.connect_wallet_not_ready)
     val authDeniedMessage = stringResource(R.string.connect_authorization_denied)
     val genericErrorMessage = stringResource(R.string.error_occurred)
+    val noServerMessage = stringResource(R.string.connect_no_server_available)
     val walletActionLabel = stringResource(R.string.wallet_settings_section)
 
     // Every connect outcome reaches the user: a dispatch that never happened is
@@ -283,7 +285,13 @@ fun Connect(navigator: Navigator, animatedVisibilityScope: AnimatedVisibilitySco
             WarrenConnectResult.AuthorizationDenied ->
                 snackbarHostState.showSnackbarImmediately(message = authDeniedMessage)
             is WarrenConnectResult.Failure ->
-                snackbarHostState.showSnackbarImmediately(message = genericErrorMessage)
+                snackbarHostState.showSnackbarImmediately(
+                    message =
+                        when (connectFailureMessage(result.reason)) {
+                            R.string.connect_no_server_available -> noServerMessage
+                            else -> genericErrorMessage
+                        }
+                )
         }
     }
 
@@ -1396,3 +1404,13 @@ private fun FeatureIndicator.navKey(): NavKey2 =
         FeatureIndicator.CUSTOM_MTU -> WarrenTunnelSettingsNavKey
     }
 
+/**
+ * The message a connect that never reached the tunnel shows: the catalogue holding no exit a dial
+ * may go to says so (no exit listed, or every one drained or withdrawn), rather than a generic
+ * error.
+ */
+internal fun connectFailureMessage(reason: ConnectFailure): Int =
+    when (reason) {
+        ConnectFailure.NoRelayAvailable -> R.string.connect_no_server_available
+        ConnectFailure.WalletRead -> R.string.error_occurred
+    }
