@@ -19,7 +19,10 @@ use mullvad_management_interface::{
     types::{
         NatPmpSettings, NatPmpStatus,
         nat_pmp_settings::{Proto, Rule},
-        nat_pmp_status::{ErrorReason, Mapping, State},
+        nat_pmp_status::{
+            ErrorReason, Mapping, State,
+            mapping::{HeldBy, Holders},
+        },
     },
 };
 use serde::Serialize;
@@ -457,13 +460,21 @@ fn mapping_line(m: &Mapping) -> String {
 /// who holds a port says.
 pub fn held_outside_line(m: &Mapping) -> Option<String> {
     let head = format!("{}/{}", m.internal_port, proto_label(m.protocol));
-    let (app, placement) = match (&m.held_by_excluded_app, &m.held_by_routed_app) {
-        (Some(app), _) => (app, "split tunneling keeps outside the tunnel"),
-        (None, Some(app)) => (app, "goes through another exit"),
-        (None, None) => return None,
+    let (app, placement, remedy) = match m.held_by.as_ref()? {
+        HeldBy::HeldByExcludedApp(app) => (
+            app,
+            "split tunneling keeps outside the tunnel",
+            "put it back in the tunnel to use this rule",
+        ),
+        HeldBy::HeldByRoutedApp(app) => (
+            app,
+            "goes through another exit",
+            "remove its exit to use this rule",
+        ),
     };
     Some(format!(
-        "{head}: held by {app}, which {placement}, so it cannot answer port forwarding traffic"
+        "{head}: held by {app}, which {placement}, so it cannot answer port forwarding \
+         traffic; {remedy}"
     ))
 }
 
@@ -549,6 +560,15 @@ fn state_json_label(state: i32) -> &'static str {
     }
 }
 
+/// Machine-readable word for whether the daemon tells who holds a port.
+fn holders_json_label(holders: i32) -> &'static str {
+    match Holders::try_from(holders) {
+        Ok(Holders::Told) => "told",
+        Ok(Holders::Withheld) => "withheld",
+        Ok(Holders::Untold) | Err(_) => "untold",
+    }
+}
+
 /// Machine-readable failure category, the stable key a script branches
 /// on instead of matching the free-form `error_message`.
 fn error_reason_json_label(reason: i32) -> &'static str {
@@ -607,6 +627,11 @@ struct MappingJson<'a> {
     retry_after_secs: Option<u32>,
     attempts_remaining: Option<u32>,
     window_reset_secs: Option<u32>,
+    /// Whether the daemon tells who holds the port: `told`, `untold` (this
+    /// system does not say), or `withheld` (not shown to this account).
+    holders: &'a str,
+    held_by_excluded_app: Option<&'a str>,
+    held_by_routed_app: Option<&'a str>,
 }
 
 /// The one-line JSON object `port-forward get --json` prints.
@@ -645,6 +670,15 @@ fn status_json(mappings: &[Mapping], standing: Option<&Standing>) -> Result<Stri
                 retry_after_secs: m.retry_after_secs,
                 attempts_remaining: m.attempts_remaining,
                 window_reset_secs: m.window_reset_secs,
+                holders: holders_json_label(m.holders),
+                held_by_excluded_app: match &m.held_by {
+                    Some(HeldBy::HeldByExcludedApp(app)) => Some(app.as_str()),
+                    _ => None,
+                },
+                held_by_routed_app: match &m.held_by {
+                    Some(HeldBy::HeldByRoutedApp(app)) => Some(app.as_str()),
+                    _ => None,
+                },
             })
             .collect(),
     };
@@ -1119,7 +1153,25 @@ mod tests {
             "{\"mappings\":[{\"internal_port\":6881,\"protocol\":\"both\",\"state\":\"mapped\",\
              \"external_port\":58291,\"lifetime_granted_secs\":3600,\"error_reason\":null,\
              \"error_message\":null,\"retry_after_secs\":null,\"attempts_remaining\":null,\
-             \"window_reset_secs\":null}],\"standing\":null}"
+             \"window_reset_secs\":null,\"holders\":\"untold\",\"held_by_excluded_app\":null,\
+             \"held_by_routed_app\":null}],\"standing\":null}"
+        );
+    }
+
+    #[test]
+    fn status_json_names_the_application_that_holds_a_port() {
+        let m = Mapping {
+            holders: Holders::Told as i32,
+            held_by: Some(HeldBy::HeldByRoutedApp("transmission".to_owned())),
+            ..mapped(51413, Proto::Udp, 40000)
+        };
+        let json = status_json(&[m], None).expect("status must serialize");
+        assert!(
+            json.contains(
+                "\"holders\":\"told\",\"held_by_excluded_app\":null,\
+                 \"held_by_routed_app\":\"transmission\""
+            ),
+            "{json}"
         );
     }
 
@@ -1138,7 +1190,8 @@ mod tests {
             "{\"mappings\":[{\"internal_port\":6881,\"protocol\":\"tcp\",\"state\":\"failed\",\
              \"external_port\":null,\"lifetime_granted_secs\":null,\
              \"error_reason\":\"suggested_port_in_use\",\"error_message\":\"port in use\",\
-             \"retry_after_secs\":null,\"attempts_remaining\":null,\"window_reset_secs\":null}],\
+             \"retry_after_secs\":null,\"attempts_remaining\":null,\"window_reset_secs\":null,\
+             \"holders\":\"untold\",\"held_by_excluded_app\":null,\"held_by_routed_app\":null}],\
              \"standing\":null}"
         );
     }
@@ -1180,11 +1233,13 @@ mod tests {
     #[test]
     fn a_port_held_outside_the_tunnel_is_told_after_the_mapping_lines() {
         let excluded = Mapping {
-            held_by_excluded_app: Some("qbittorrent".to_owned()),
+            holders: Holders::Told as i32,
+            held_by: Some(HeldBy::HeldByExcludedApp("qbittorrent".to_owned())),
             ..mapped(6881, Proto::Tcp, 58291)
         };
         let routed = Mapping {
-            held_by_routed_app: Some("transmission".to_owned()),
+            holders: Holders::Told as i32,
+            held_by: Some(HeldBy::HeldByRoutedApp("transmission".to_owned())),
             ..mapped(51413, Proto::Udp, 40000)
         };
 
@@ -1194,9 +1249,10 @@ mod tests {
                 "6881/TCP: MAPPED, public port 58291",
                 "51413/UDP: MAPPED, public port 40000",
                 "6881/TCP: held by qbittorrent, which split tunneling keeps outside the \
-                 tunnel, so it cannot answer port forwarding traffic",
+                 tunnel, so it cannot answer port forwarding traffic; put it back in the tunnel \
+                 to use this rule",
                 "51413/UDP: held by transmission, which goes through another exit, so it \
-                 cannot answer port forwarding traffic",
+                 cannot answer port forwarding traffic; remove its exit to use this rule",
             ]
         );
     }
