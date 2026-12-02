@@ -172,6 +172,10 @@ class WarrenQuinnAdapter(
     // Do NOT switch this back to a String, it would defeat zeroization.
     private var activeMnemonic: Mnemonic? = null
     private var activeFd: ParcelFileDescriptor? = null
+
+    // The plan [activeFd]'s interface was established with: the next session
+    // dials on that interface when its own plan is the same.
+    private var activePlan: WarrenTunInterfacePlan? = null
     private var statusWatchJob: Job? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     // The network believed to carry the datapath, `null` once it is lost and
@@ -318,6 +322,13 @@ class WarrenQuinnAdapter(
     private fun failsClosed(config: WarrenTunnelConfig): Boolean =
         config.lockdownMode || currentAppRouting() is AppRouting.OnlyFor
 
+    /**
+     * Whether the interface [activeFd] holds blocks what [config]'s blackhole would: every app,
+     * every address, LAN included. Then it is the kill switch as it stands.
+     */
+    private fun holdsLikeBlackhole(config: WarrenTunnelConfig): Boolean =
+        activeFd != null && !config.allowLan && currentAppRouting() == AppRouting.AllApps
+
     private fun blackholePlan(config: WarrenTunnelConfig): WarrenTunInterfacePlan =
         planTunInterface(config, blocking = true, appRouting = currentAppRouting())
 
@@ -421,7 +432,8 @@ class WarrenQuinnAdapter(
         // a no-op on the first connect (slot empty).
         platform.disconnectTunnel()
 
-        val fd = buildTunInterface(config) ?: run {
+        val plan = planTunInterface(config, appRouting = currentAppRouting())
+        val fd = interfaceFor(plan) ?: run {
             onSessionDown(config, "VpnService.Builder.establish() returned null")
             return@withLock
         }
@@ -441,11 +453,11 @@ class WarrenQuinnAdapter(
             onSessionDown(config, "TUN fd dup failed")
             return@withLock
         }
-        // A handle still here is a dead session's TUN a fallback kept as the
-        // blackhole because the blocking one could not be established; the
-        // interface just established replaced it.
+        // A handle still here is the held interface: either the one this dial
+        // reuses (the new handle keeps it), or one a new interface just replaced.
         activeFd?.close()
         activeFd = liveDup
+        activePlan = plan
         // The live interface holds the locked apps from here (they are never
         // outside the tunnel), so their own blackhole can go.
         releaseLockGuard()
@@ -755,7 +767,7 @@ class WarrenQuinnAdapter(
             return@withContext
         }
         val stops = lock.withLock {
-            teardownLocked(behindBlackholeOf = config)
+            teardownLocked(redialOf = config)
             userStops
         }
         awaitPreviousSessionClosed()
@@ -781,7 +793,7 @@ class WarrenQuinnAdapter(
             return@withContext
         }
         val stops = lock.withLock {
-            teardownLocked(behindBlackholeOf = newConfig)
+            teardownLocked(redialOf = newConfig)
             userStops
         }
         awaitPreviousSessionClosed()
@@ -834,22 +846,19 @@ class WarrenQuinnAdapter(
      * Must be called holding [lock]. Does NOT wipe [activeMnemonic] so the
      * reconnect path can reuse it; the public [disconnect] wipes it after.
      *
-     * [behindBlackholeOf] marks a teardown a re-dial of that config is already
-     * queued behind: the card reads it as a connection in progress rather than a
+     * [redialOf] marks a teardown a re-dial of that config is already queued
+     * behind: the card reads it as a connection in progress rather than a
      * disconnect, and the user still wants the VPN, so the session's interface
-     * is replaced by that config's blackhole BEFORE the native session stops
-     * (establish() swaps interfaces atomically), and the blackhole stays up
-     * until [connectLocked] has the next tunnel's interface up. A kill-switch
-     * blackhole already up is kept as it is. If the blackhole cannot be
-     * established, the live interface stays as the blackhole instead (its pump
-     * stops with the session, so it drops everything), the rule of
-     * [scheduleExitFailover].
+     * stays as the hold (its pump stops with the session, so it drops
+     * everything) until [connectLocked] dials the next session on it, and no
+     * interface is swapped (see [interfaceFor]). A kill-switch blackhole up
+     * already is kept as it is.
      */
     private fun teardownLocked(
-        behindBlackholeOf: WarrenTunnelConfig? = null,
+        redialOf: WarrenTunnelConfig? = null,
         holdLockedApps: Boolean = true,
     ) {
-        val reconnecting = behindBlackholeOf != null
+        val reconnecting = redialOf != null
         // The native teardown and the fd juggling below take real time, and the
         // card must not keep offering a live Connect (or a green Connected)
         // while the tunnel is coming down.
@@ -867,12 +876,9 @@ class WarrenQuinnAdapter(
         unregisterNetworkCallback()
         pendingHandover?.cancel()
         pendingHandover = null
-        if (behindBlackholeOf != null) {
-            // The app's own API connections close while the session still
-            // carries them, before the blackhole and the stop below.
-            platform.retireApiPool()
-            blackholeBeforeTeardownLocked(behindBlackholeOf)
-        }
+        // The app's own API connections close while the session still carries
+        // them, before the stop below.
+        if (redialOf != null) platform.retireApiPool()
         platform.disconnectTunnel()
         // Up before the interfaces below close, so the locked apps never reach
         // the bare network in between. A re-dial's blackhole holds them already
@@ -880,16 +886,20 @@ class WarrenQuinnAdapter(
         // established now would replace it.
         when {
             !reconnecting -> if (holdLockedApps) holdLockedAppsLocked() else releaseLockGuard()
-            // A re-dial from no interface at all, whose blackhole failed.
+            // A re-dial from no interface at all.
             blockingFd == null && activeFd == null -> holdLockedAppsLocked()
         }
         statusWatchJob?.cancel()
         statusWatchJob = null
-        // Without a blackhole the live interface is the only one holding the
-        // routes for a re-dial: it stays until connectLocked() replaces it.
+        // Before a re-dial the session's interface stays as the hold: its pump
+        // stops with the session, so it drops everything, and no interface is
+        // swapped (see [interfaceFor]). A kill-switch blackhole up already
+        // is the hold instead.
         if (!reconnecting || blockingFd != null) {
             activeFd?.close()
             activeFd = null
+        activePlan = null
+            activePlan = null
         }
         if (!reconnecting) exitBlockingMode()
         activeConfig = null
@@ -903,27 +913,28 @@ class WarrenQuinnAdapter(
     }
 
     /**
-     * The first step of a teardown a re-dial is queued behind: [config]'s
-     * blackhole replaces the session's interface, unless a kill-switch one is
-     * up already. The interface it replaced is closed by the caller; a lock
-     * guard it replaced is closed here. Must be called holding [lock].
+     * The interface a dial goes on: the one the session before held, when this dial's [plan] is
+     * the same, and a new one otherwise.
+     *
+     * No interface is swapped while the user wants the VPN. Every `establish()` over an interface
+     * of this app replaces it in place, and while Android moves the VPN's per-app rules from the
+     * old interface to the new one there is a moment, a few milliseconds, in which a packet finds
+     * no rule and leaves on the physical network: a capture on the emulator showed a shell user's
+     * ICMP echo leave on wlan0 3.5 ms after a blackhole replaced the live interface, and other
+     * apps' resets and a DNS query at a multihop reconnect. So a reconnect, a move and a handover
+     * keep the session's own interface as the hold (its pump stops with the session, so it drops
+     * everything), and the next session dials on it.
      */
-    private fun blackholeBeforeTeardownLocked(config: WarrenTunnelConfig) {
-        if (blockingFd != null) return
-        val fd = platform.establish(blackholePlan(config))
-        if (fd == null) {
-            Logger.w(
-                "WarrenQuinnAdapter: re-dial blackhole establish failed; keeping the " +
-                    "session's interface as the blackhole"
-            )
-            return
-        }
-        blockingFd = fd
-        releaseLockGuard()
-    }
+    private fun interfaceFor(plan: WarrenTunInterfacePlan): ParcelFileDescriptor? =
+        activeFd?.takeIf { plan == activePlan }?.let(::dupOrNull) ?: platform.establish(plan)
 
-    private fun buildTunInterface(config: WarrenTunnelConfig): ParcelFileDescriptor? =
-        platform.establish(planTunInterface(config, appRouting = currentAppRouting()))
+    private fun dupOrNull(fd: ParcelFileDescriptor): ParcelFileDescriptor? =
+        try {
+            fd.dup()
+        } catch (e: IOException) {
+            Logger.w(throwable = e) { "could not reuse the held interface; establishing one" }
+            null
+        }
 
     /**
      * Handle the active tunnel going down. Must be called holding [lock].
@@ -993,7 +1004,13 @@ class WarrenQuinnAdapter(
         expired: Boolean = false,
         banLapsesAtUnixSecs: Long? = null,
     ) {
-        if (blockingFd == null) {
+        if (blockingFd == null && holdsLikeBlackhole(config)) {
+            // The dead session's interface captures every app and every
+            // address, as the blackhole would: it stays as the kill switch, so
+            // no interface is swapped (see [interfaceFor]).
+            releaseLockGuard()
+            Logger.w("WarrenQuinnAdapter: lockdown engaged on the session's own interface ($reason)")
+        } else if (blockingFd == null) {
             val fd = platform.establish(blackholePlan(config))
             if (fd == null) {
                 // Could not stand up the dedicated blackhole. Keep whatever
@@ -1020,6 +1037,8 @@ class WarrenQuinnAdapter(
             // or an include-only list they are on), so their own one can go.
             activeFd?.close()
             activeFd = null
+        activePlan = null
+            activePlan = null
             releaseLockGuard()
             Logger.w("WarrenQuinnAdapter: lockdown engaged, traffic blocked ($reason)")
         }
@@ -1151,6 +1170,7 @@ class WarrenQuinnAdapter(
         holdLockedAppsLocked()
         activeFd?.close()
         activeFd = null
+        activePlan = null
         exitBlockingMode()
         unregisterNetworkCallback()
         activeMnemonic?.close()
@@ -1319,22 +1339,9 @@ class WarrenQuinnAdapter(
                 if (userInitiatedDisconnect) return@withLock
                 _state.value = reconnectingFrom(config)
                 platform.retireApiPool()
-                // Establish the blackhole BEFORE tearing the tunnel down so
-                // traffic stays captured across the reconnect gap: establish()
-                // atomically replaces the live interface, so there is never a
-                // window without a TUN. The blackhole is torn down by
-                // connect() -> exitBlockingMode() on success.
-                if (blockingFd == null) {
-                    val fd = platform.establish(blackholePlan(config))
-                    if (fd != null) {
-                        blockingFd = fd
-                    } else {
-                        Logger.w(
-                            "scheduleHandoverReconnect: blackhole establish failed; keeping " +
-                                "the dead tunnel's interface as the blackhole"
-                        )
-                    }
-                }
+                // The session's interface stays as the hold across the reconnect
+                // gap: its pump stops with the session, so it drops everything,
+                // and no interface is swapped (see [interfaceFor]).
                 // Stop the watch before the intentional teardown so the status
                 // loop does not observe the DISCONNECTED transition and trip the
                 // kill switch (this is an expected handover, not a drop).
@@ -1346,6 +1353,9 @@ class WarrenQuinnAdapter(
                 if (blockingFd != null) {
                     activeFd?.close()
                     activeFd = null
+                    activePlan = null
+        activePlan = null
+            activePlan = null
                 }
                 _state.value = WarrenTunnelState.Disconnected
             }
@@ -1386,20 +1396,9 @@ class WarrenQuinnAdapter(
                 lock.withLock {
                     if (userInitiatedDisconnect) return@withLock false
                     platform.retireApiPool()
-                    // Blackhole first: establish() atomically replaces the
-                    // live interface, so traffic stays captured until the
-                    // failover exit is up (connect() drops the blackhole).
-                    if (blockingFd == null) {
-                        val fd = platform.establish(blackholePlan(config))
-                        if (fd != null) {
-                            blockingFd = fd
-                        } else {
-                            Logger.w(
-                                "scheduleExitFailover: blackhole establish failed; keeping the " +
-                                    "dead tunnel's interface as the blackhole"
-                            )
-                        }
-                    }
+                    // The session's interface stays as the hold until the next
+                    // session dials on it: no interface is swapped (see
+                    // [interfaceFor]).
                     statusWatchJob?.cancel()
                     statusWatchJob = null
                     platform.disconnectTunnel()
@@ -1408,6 +1407,9 @@ class WarrenQuinnAdapter(
                     if (blockingFd != null) {
                         activeFd?.close()
                         activeFd = null
+                    activePlan = null
+        activePlan = null
+            activePlan = null
                     }
                     _state.value = WarrenTunnelState.Disconnected
                     true
@@ -1463,10 +1465,11 @@ class WarrenQuinnAdapter(
             when {
                 previous is WarrenTunnelState.Blocking ->
                     _state.value = previous.copy(noDialableNetwork = true)
-                // The handover path parks with the blackhole up and the state
-                // already reset to Disconnected, so the blocked phone has no
-                // Blocking state to decorate: state one.
-                blockingFd != null ->
+                // A move or a handover parks with the session's interface held
+                // (or a blackhole up) and the state already reset to
+                // Disconnected, so the blocked phone has no Blocking state to
+                // decorate: state one.
+                blockingFd != null || activeFd != null ->
                     _state.value = WarrenTunnelState.Blocking(
                         reason = NO_DIALABLE_NETWORK,
                         noDialableNetwork = true,

@@ -139,6 +139,12 @@ class WarrenQuinnAdapterTest {
             return descriptor
         }
 
+        init {
+            // The next session dials on the held interface through a dup of
+            // this handle: the same handle, so its closes stay recorded.
+            every { activeTun.dup() } returns activeTun
+        }
+
         /** When set, the blocking interface cannot be established. */
         @Volatile
         var blackholeFails = false
@@ -510,76 +516,28 @@ class WarrenQuinnAdapterTest {
         }
 
     /**
-     * The fallback, taken when the watchdog escalated and the native status
-     * went disconnected: the order is the whole safety property. A blocking TUN
-     * must hold the routes BEFORE the session is torn down and BEFORE the live
-     * fd is closed, because a closed TUN with no successor hands every packet
-     * straight back to the physical network. Swapping these calls must fail
-     * this test.
+     * The fallback, taken when the watchdog escalated and the native status went disconnected:
+     * the session's interface holds the routes until the next session is dialled on it. A closed
+     * TUN with no successor hands every packet straight back to the physical network, and an
+     * interface established over it opens the moment of a swap.
      */
     @Test
-    fun `fallback poses blackhole before closing the tun`() = runTest {
+    fun `fallback keeps the session's interface until the next session holds it`() = runTest {
         val platform = RecordingPlatform()
         val (adapter, callback) = connectedAdapter(platform)
 
         callback.onAvailable(mockk<Network>())
+        platform.statusOnConnect = STATUS_CONNECTED
         // The watchdog could neither migrate nor redial the path, so it ended
         // the session: that is what Kotlin sees as a disconnect.
         platform.status = STATUS_DISCONNECTED
 
-        awaitReal("the escalation must trigger the handover fallback") {
-            CLOSE_ACTIVE in platform.calls.toList()
-        }
-        val calls = platform.calls.toList()
-
-        val blackhole = calls.indexOf(ESTABLISH_BLACKHOLE)
-        val disconnect = calls.indexOf(DISCONNECT_TUNNEL)
-        val closed = calls.indexOf(CLOSE_ACTIVE)
-        assertTrue(blackhole >= 0, "the fallback must establish a blocking TUN, got: $calls")
-        assertTrue(
-            blackhole < disconnect,
-            "the blocking TUN must hold the routes before the session is torn down, got: $calls"
-        )
-        assertTrue(
-            blackhole < closed,
-            "closing the live TUN before its successor is up is the leak, got: $calls"
-        )
-        assertTrue(
-            disconnect < closed,
-            "the native side must release its fd copy before the adapter drops its own, got: $calls"
-        )
-        adapter.disconnect()
-    }
-
-    /**
-     * When the blocking TUN cannot be established, the dead session's TUN is
-     * the only interface holding the routes: the handover fallback keeps it
-     * until the reconnect's own interface replaces it.
-     */
-    @Test
-    fun `fallback keeps the live tun when the blackhole cannot be established`() = runTest {
-        val platform = RecordingPlatform()
-        val (adapter, callback) = connectedAdapter(platform)
-        platform.blackholeFails = true
-
-        callback.onAvailable(mockk<Network>())
-        platform.statusOnConnect = STATUS_CONNECTED
-        platform.status = STATUS_DISCONNECTED
-
-        awaitReal("the fallback must reconnect") {
+        awaitReal("the escalation must reconnect on the held interface") {
             CONNECT_TUNNEL in platform.calls.toList()
         }
-        val calls = platform.calls.toList()
-        val replaced = calls.indexOf(ESTABLISH_LIVE)
-        val closed = calls.indexOf(CLOSE_ACTIVE)
-        assertTrue(
-            replaced >= 0 && closed > replaced,
-            "the dead session's TUN must hold the routes until the reconnect's " +
-                "interface replaced it, got: $calls",
-        )
+        assertNoInterfaceSwap(platform.calls.toList().dropWhile { it != RETIRE_API_POOL })
         adapter.disconnect()
     }
-
     /**
      * The same device, the same IPv6-only network, and a fleet that now
      * publishes an IPv6 entry: the retry must NOT park, because the dial can
@@ -971,32 +929,23 @@ class WarrenQuinnAdapterTest {
     }
 
     /**
-     * A move from one tunnel to the next while the user still wants the VPN: the
-     * blackhole is up before the native session stops and before the next dial,
-     * nothing closes it until the next tunnel's interface has replaced it, and the
-     * old interface closes only once the blackhole holds the routes. [calls] starts
-     * at the move.
+     * A move from one tunnel to the next while the user still wants the VPN: the session stops and
+     * the next one dials on the same interface. No interface is established in between (every
+     * `establish()` over an interface of this app opens a moment in which a packet leaves on the
+     * physical network), and the session's interface is never closed before the next session is
+     * dialled on it. [calls] starts at the move.
      */
-    private fun assertBehindBlackhole(calls: List<String>) {
-        val up = calls.indexOf(ESTABLISH_BLACKHOLE)
-        assertTrue(up >= 0, "the move must put the blackhole up, got: $calls")
-        assertTrue(
-            up < calls.indexOf(DISCONNECT_TUNNEL),
-            "the blackhole must be up before the session stops, got: $calls",
-        )
-        assertTrue(
-            up < calls.indexOf(CONNECT_TUNNEL),
-            "the blackhole must be up before the next dial, got: $calls",
-        )
-        val live = calls.indexOf(ESTABLISH_LIVE)
-        assertTrue(live > up, "the next tunnel's interface must replace the blackhole, got: $calls")
+    private fun assertNoInterfaceSwap(calls: List<String>) {
+        val stop = calls.indexOf(DISCONNECT_TUNNEL)
+        val dial = calls.indexOf(CONNECT_TUNNEL)
+        assertTrue(stop in 0 until dial, "the session stops, then the next one dials, got: $calls")
         assertFalse(
-            "close(blackhole)" in calls.subList(0, live),
-            "nothing may close the blackhole before the next interface is up, got: $calls",
+            calls.subList(0, dial).any { it.startsWith("establish(") },
+            "no interface is established before the next dial, got: $calls",
         )
         assertFalse(
-            CLOSE_ACTIVE in calls.subList(0, up),
-            "the old interface may close only behind the blackhole, got: $calls",
+            "close(blackhole)" in calls.subList(0, dial),
+            "nothing is closed under the next session, got: $calls",
         )
     }
 
@@ -1016,21 +965,21 @@ class WarrenQuinnAdapterTest {
             val calls = platform.calls.toList()
             val retired = calls.indexOf(RETIRE_API_POOL)
             assertTrue(retired >= 0, "the pool must be retired, got: $calls")
-            assertTrue(retired < calls.indexOf(ESTABLISH_BLACKHOLE), "before the blackhole: $calls")
             assertTrue(retired < calls.indexOf(DISCONNECT_TUNNEL), "before the stop: $calls")
+            assertNoInterfaceSwap(calls)
             adapter.disconnect()
         }
 
     /** A user reconnect keeps the session's traffic captured from the old tunnel to the new one. */
     @Test
-    fun `ensure a reconnect puts the blackhole up before the session stops and keeps it`() =
+    fun `ensure a reconnect dials on the session's own interface and swaps none`() =
         runTest {
             val platform = RecordingPlatform()
             val (adapter, _) = connectedAdapter(platform)
 
             adapter.reconnect()
 
-            assertBehindBlackhole(platform.calls.toList())
+            assertNoInterfaceSwap(platform.calls.toList())
             awaitReal("the reconnect must come back up") {
                 adapter.state.value is WarrenTunnelState.Connected
             }
@@ -1042,7 +991,7 @@ class WarrenQuinnAdapterTest {
      * rebuilds the config and reconnects with it, behind the blackhole of the new one.
      */
     @Test
-    fun `ensure a reconnect with a rebuilt config goes behind the blackhole`() = runTest {
+    fun `ensure a reconnect with a rebuilt config dials on the session's own interface`() = runTest {
         val platform = RecordingPlatform()
         val (adapter, _) = connectedAdapter(platform)
         val elsewhere =
@@ -1050,7 +999,7 @@ class WarrenQuinnAdapterTest {
 
         adapter.reconnectWith(elsewhere)
 
-        assertBehindBlackhole(platform.calls.toList())
+        assertNoInterfaceSwap(platform.calls.toList())
         assertTrue(platform.configs.last().contains("ef".repeat(32)))
         adapter.disconnect()
     }
@@ -1061,7 +1010,7 @@ class WarrenQuinnAdapterTest {
      * tunnel is up; it used to close it at the teardown.
      */
     @Test
-    fun `ensure a reconnect while the kill switch blocks keeps the blackhole throughout`() =
+    fun `ensure a reconnect while the kill switch blocks keeps the interface throughout`() =
         runTest {
             val platform = RecordingPlatform()
             val adapter = adapterWith(platform, dropRetryGraceMs = 600_000L)
@@ -1078,13 +1027,7 @@ class WarrenQuinnAdapterTest {
 
             adapter.reconnect()
 
-            val calls = platform.calls.toList()
-            val live = calls.indexOf(ESTABLISH_LIVE)
-            assertTrue(live in 0 until calls.indexOf(CONNECT_TUNNEL), "got: $calls")
-            assertFalse(
-                "close(blackhole)" in calls.subList(0, live),
-                "the kill switch must hold until the next interface is up, got: $calls",
-            )
+            assertNoInterfaceSwap(platform.calls.toList())
             awaitReal("the reconnect must come back up") {
                 adapter.state.value is WarrenTunnelState.Connected
             }
@@ -1092,28 +1035,27 @@ class WarrenQuinnAdapterTest {
         }
 
     /**
-     * A blackhole that cannot be established leaves the session's own interface up: its pump
-     * stops with the session, so it drops everything until the next one replaces it.
+     * A reconnect whose interface changes (local network sharing the user just allowed, say)
+     * needs a new one: it is established once the session stopped, and the old interface closes
+     * only after the new one replaced it, so some interface of this app holds the routes
+     * throughout.
      */
     @Test
-    fun `ensure a reconnect whose blackhole fails keeps the live interface until the next one`() =
+    fun `ensure a reconnect whose interface changes establishes the new one before the old goes`() =
         runTest {
             val platform = RecordingPlatform()
             val (adapter, _) = connectedAdapter(platform)
-            platform.blackholeFails = true
 
-            adapter.reconnect()
+            adapter.reconnectWith(config().copy(allowLan = true))
 
             val calls = platform.calls.toList()
-            val live = calls.indexOf(ESTABLISH_LIVE)
-            assertTrue(live in 0 until calls.indexOf(CONNECT_TUNNEL), "got: $calls")
-            assertFalse(
-                CLOSE_ACTIVE in calls.subList(0, live),
-                "the session's interface must stay until the next one is up, got: $calls",
+            val established = calls.indexOf(ESTABLISH_LIVE)
+            assertTrue(
+                established in calls.indexOf(DISCONNECT_TUNNEL) until calls.lastIndexOf(CLOSE_ACTIVE),
+                "the new interface replaces the old one before it closes, got: $calls",
             )
             adapter.disconnect()
         }
-
     /**
      * A user who disconnects while a reconnect waits for the old session to close ends
      * disconnected with the network free: the queued dial never runs, and nothing it would have
@@ -1145,6 +1087,47 @@ class WarrenQuinnAdapterTest {
         )
         assertEquals(WarrenTunnelState.Disconnected, adapter.state.value)
     }
+
+    /**
+     * A drop under lockdown, every app in the tunnel and no local network shared: the dead
+     * session's interface already blocks what a blackhole would, so it stays as the kill switch and
+     * no interface is swapped. With the local network shared it lets that network through, so a
+     * blackhole replaces it, as before.
+     */
+    @Test
+    fun `ensure a kill switch keeps the session's interface when it blocks what a blackhole would`() =
+        runTest {
+            val platform = RecordingPlatform()
+            val adapter = adapterWith(platform, dropRetryGraceMs = 600_000L)
+            adapter.connect(config(), Mnemonic(PHRASE))
+            awaitReal("the session must reach Connected") {
+                adapter.state.value is WarrenTunnelState.Connected
+            }
+            platform.calls.clear()
+
+            platform.status = STATUS_DISCONNECTED
+            awaitReal("the drop must engage the kill switch") {
+                adapter.state.value is WarrenTunnelState.Blocking
+            }
+            val calls = platform.calls.toList()
+            assertFalse(calls.any { it.startsWith("establish(") }, "nothing swapped, got: $calls")
+            assertFalse(CLOSE_ACTIVE in calls, "the session's interface stays, got: $calls")
+            adapter.disconnect()
+
+            val lan = RecordingPlatform()
+            val shared = adapterWith(lan, dropRetryGraceMs = 600_000L)
+            shared.connect(config().copy(allowLan = true), Mnemonic(PHRASE))
+            awaitReal("the session must reach Connected") {
+                shared.state.value is WarrenTunnelState.Connected
+            }
+            lan.calls.clear()
+            lan.status = STATUS_DISCONNECTED
+            awaitReal("the drop must engage the kill switch") {
+                shared.state.value is WarrenTunnelState.Blocking
+            }
+            assertTrue(ESTABLISH_BLACKHOLE in lan.calls.toList(), "${lan.calls}")
+            shared.disconnect()
+        }
 
     /**
      * The status used to be polled four times a second for the life of the
@@ -1338,54 +1321,12 @@ class WarrenQuinnAdapterTest {
         }
         awaitReal("the failover must land") { adapter.failoverCount.value == 1 }
 
-        val calls = platform.calls.toList()
-        assertTrue(
-            calls.indexOf(ESTABLISH_BLACKHOLE) in 0 until calls.indexOf(CLOSE_ACTIVE),
-            "the blocking TUN must be up before the live one is closed, got: $calls",
-        )
+        assertNoInterfaceSwap(platform.calls.toList())
         assertTrue(platform.exitDownReports.isEmpty(), "a drained exit is not down")
         val landed = adapter.state.value as WarrenTunnelState.Connected
         assertEquals("exit2.example:443", landed.exitEndpointHost)
         adapter.disconnect()
     }
-
-    /**
-     * The failover must hold the routes on some interface throughout. When the
-     * blocking TUN cannot be established, the dead session's TUN is the only
-     * interface left, and it drops everything, so it stays up until the
-     * failover's own interface replaces it.
-     */
-    @Test
-    fun `ensure a failover keeps the live tun when the blackhole cannot be established`() =
-        runTest {
-            val platform = RecordingPlatform()
-            val alternative =
-                config().copy(exitPubkeyHex = "ef".repeat(32), exitEndpoint = "exit2.example:443")
-            val adapter =
-                adapterWith(platform, failoverConfig = { alternative }, dropRetryGraceMs = 600_000L)
-            adapter.connect(config(), Mnemonic(PHRASE))
-            awaitReal("the session must reach Connected") {
-                adapter.state.value is WarrenTunnelState.Connected
-            }
-            platform.calls.clear()
-            platform.blackholeFails = true
-
-            platform.statusOnConnect = STATUS_CONNECTED
-            platform.status = STATUS_EXIT_LEAVING
-            awaitReal("the failover must dial the alternative") {
-                platform.configs.lastOrNull()?.contains("ef".repeat(32)) == true
-            }
-
-            val calls = platform.calls.toList()
-            val replaced = calls.indexOf(ESTABLISH_LIVE)
-            val closed = calls.indexOf(CLOSE_ACTIVE)
-            assertTrue(
-                replaced >= 0 && closed > replaced,
-                "the dead session's TUN must hold the routes until the failover's " +
-                    "interface replaced it, got: $calls",
-            )
-            adapter.disconnect()
-        }
 
     /**
      * Leaving is a failover, never a drop: the flap guard would release the
