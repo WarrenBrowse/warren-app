@@ -759,6 +759,35 @@ class WarrenQuinnAdapterTest {
         adapter.disconnect()
     }
 
+    /**
+     * Include-only fails closed whatever the lockdown setting: its blackhole holds only the
+     * included apps, so a ban must not release them in clear.
+     */
+    @Test
+    fun `ensure a ban in include-only with lockdown off keeps the included apps blocked`() =
+        runTest {
+            val platform = RecordingPlatform()
+            platform.banVerdict =
+                """{"reason":"[BANNED_PORT_FORWARDING] access suspended","lapses_at_unix_secs":1}"""
+            val adapter =
+                includeOnlyAdapter(
+                    platform,
+                    MutableStateFlow(setOf("org.bank")),
+                    installed = setOf("org.bank"),
+                    lockdown = false,
+                    dropRetryGraceMs = 50L,
+                )
+            platform.calls.clear()
+
+            platform.status = STATUS_BANNED
+            awaitReal("the ban must block", { adapter.state.value.toString() }) {
+                adapter.state.value is WarrenTunnelState.Blocking
+            }
+            assertTrue(ESTABLISH_BLACKHOLE in platform.calls.toList(), "${platform.calls}")
+            assertFalse("close(blackhole)" in platform.calls.toList(), "${platform.calls}")
+            adapter.disconnect()
+        }
+
     @Test
     fun `ensure a device limit blocks with the too-many-connections token and is never redialed`() =
         runTest {

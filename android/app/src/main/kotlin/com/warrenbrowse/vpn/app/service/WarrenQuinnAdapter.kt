@@ -1100,8 +1100,9 @@ class WarrenQuinnAdapter(
 
     /**
      * Handle a suspended wallet, the way [onSessionExpired]
-     * handles a lapsed one: never a reconnect, the kill switch kept under
-     * lockdown, traffic released otherwise. The state carries the verdict's
+     * handles a lapsed one: never a reconnect, the kill switch kept when the
+     * session fails closed (lockdown, or include-only, whose blackhole strands
+     * nobody), traffic released otherwise. The state carries the verdict's
      * `[BANNED*]` reason and lapse, which the card reads the suspension from.
      * Must be called holding [lock].
      */
@@ -1111,7 +1112,7 @@ class WarrenQuinnAdapter(
         _effectiveMtu.value = null
         _postQuantumSealed.value = false
         flapDetector.reset()
-        if (config.lockdownMode) {
+        if (failsClosed(config)) {
             Logger.w("WarrenQuinnAdapter: account banned; blocking")
             enterBlockingMode(
                 config,
