@@ -134,7 +134,9 @@ fn make_wireguard_relay(
         hostname,
         ipv4_addr_in: ipv4,
         ipv6_addr_in: ipv6,
-        active: relay.is_active(),
+        // A stale node stays listed, so it can be told from a retired one, and is
+        // never offered.
+        active: relay.is_active() && !relay.is_stale(),
         weight: relay.weight(),
         location: Location {
             country: country_display_name(country_code),
@@ -317,6 +319,14 @@ mod tests {
         let list = WarrenRelayList::default();
         let out = to_mullvad_relay_list(&list);
         assert!(out.countries.is_empty());
+    }
+
+    #[test]
+    fn a_stale_exit_is_shown_inactive() {
+        let stale = make_warren_relay("DE", "Berlin", "10.0.0.5", 5).with_stale(true);
+        let out = to_mullvad_relay_list(&WarrenRelayList::new(vec![stale]));
+        let relay = &out.countries[0].cities[0].relays[0];
+        assert!(!relay.active, "a stale node is listed but never offered");
     }
 
     #[test]
