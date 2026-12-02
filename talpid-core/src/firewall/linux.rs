@@ -2524,3 +2524,111 @@ mod lan_in_tunnel_kernel_tests {
         );
     }
 }
+
+/// A packet with the tunnel's source address leaves only through the tunnel,
+/// against the real kernel: an application outside the tunnel that answers a
+/// datagram the tunnel delivered to it (a forwarded port) must not answer
+/// beside it.
+#[cfg(test)]
+mod tunnel_source_kernel_tests {
+    use super::*;
+    use std::net::{Ipv4Addr, UdpSocket};
+    use std::process::{Command, Stdio};
+    use talpid_dns::DnsConfig;
+
+    const TUN: &str = "warren-srctun";
+    const LAN: &str = "warren-srclan";
+    const TUNNEL_IP: Ipv4Addr = Ipv4Addr::new(10, 66, 0, 2);
+    const LAN_IP: Ipv4Addr = Ipv4Addr::new(10, 88, 0, 2);
+    /// A peer on the shared LAN, which LAN sharing lets the host reach.
+    const LAN_PEER: &str = "10.88.0.9:9";
+
+    fn ip(args: &[&str]) {
+        let status = Command::new("ip").args(args).status().unwrap();
+        assert!(status.success(), "ip {args:?}");
+    }
+
+    /// A stand-in tunnel and a stand-in physical LAN, both dummies.
+    struct StandIns;
+
+    impl StandIns {
+        fn up() -> Self {
+            for link in [TUN, LAN] {
+                let _ = Command::new("ip")
+                    .args(["link", "del", link])
+                    .stderr(Stdio::null())
+                    .status();
+                ip(&["link", "add", link, "type", "dummy"]);
+            }
+            ip(&["addr", "add", "10.66.0.2/32", "dev", TUN]);
+            ip(&["addr", "add", "10.88.0.2/24", "dev", LAN]);
+            ip(&["link", "set", TUN, "up"]);
+            ip(&["link", "set", LAN, "up"]);
+            StandIns
+        }
+    }
+
+    impl Drop for StandIns {
+        fn drop(&mut self) {
+            for link in [TUN, LAN] {
+                let _ = Command::new("ip").args(["link", "del", link]).status();
+            }
+        }
+    }
+
+    fn connected_sharing_the_lan() -> FirewallPolicy {
+        FirewallPolicy::Connected {
+            peer_endpoints: vec![],
+            tunnel: TunnelMetadata {
+                interface: TUN.to_owned(),
+                ips: vec![IpAddr::V4(TUNNEL_IP)],
+                ipv4_gateway: Ipv4Addr::new(10, 66, 0, 1),
+                ipv6_gateway: None,
+                daita_active: false,
+                effective_mtu: None,
+                legs_bonded: 0,
+                legs_not_delivering: 0,
+            },
+            allow_lan: true,
+            lan_networks: vec!["10.88.0.0/24".parse().unwrap()],
+            dns_config: DnsConfig::default().resolve(&[IpAddr::V4(Ipv4Addr::new(10, 66, 0, 1))]),
+        }
+    }
+
+    fn sent_on_lan() -> u64 {
+        std::fs::read_to_string(format!("/sys/class/net/{LAN}/statistics/tx_packets"))
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap()
+    }
+
+    /// How many of five datagrams from a socket bound to `source` left on the
+    /// LAN toward its peer.
+    fn left_on_lan_from(source: Ipv4Addr) -> u64 {
+        let socket = UdpSocket::bind((source, 0)).unwrap();
+        let before = sent_on_lan();
+        for _ in 0..5 {
+            let _ = socket.send_to(b"reply", LAN_PEER);
+        }
+        sent_on_lan() - before
+    }
+
+    #[test]
+    #[ignore = "needs root"]
+    fn a_packet_with_the_tunnel_source_never_leaves_beside_the_tunnel() {
+        let _stand_ins = StandIns::up();
+        let mut firewall = Firewall::new(0, None, None).unwrap();
+        firewall.apply_policy(connected_sharing_the_lan()).unwrap();
+
+        let tunnel_sourced = left_on_lan_from(TUNNEL_IP);
+        let lan_sourced = left_on_lan_from(LAN_IP);
+
+        firewall.reset_policy().unwrap();
+        assert_eq!(
+            tunnel_sourced, 0,
+            "a packet with the tunnel's address left on the LAN"
+        );
+        assert_eq!(lan_sourced, 5, "LAN sharing was cut");
+    }
+}
