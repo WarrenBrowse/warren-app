@@ -52,7 +52,7 @@ final class WarrenPinMaintenanceNotificationProviderTests: XCTestCase {
             "MAINTENANCE DU SERVEUR"
         )
         let body =
-            "The servers of the location you chose are under maintenance. You are connected through another country until they are back."
+            "The servers of the location you chose are under maintenance. You are connected through another location until they are back."
         XCTAssertNotEqual(french.localizedString(forKey: body, value: nil, table: "Settings"), body)
     }
 
@@ -91,8 +91,36 @@ final class NoServerAvailableReasonTests: XCTestCase {
     private let text =
         "No server is available right now. Check your connection, or try again in a few minutes."
 
+    /// The reason is this sentence in whatever language the device runs.
     func testTheReasonSaysNoServerIsAvailable() {
-        XCTAssertEqual(BlockedStateReason.noServerAvailable.localizedReason, text)
+        XCTAssertEqual(
+            BlockedStateReason.noServerAvailable.localizedReason,
+            Bundle.main.localizedString(forKey: text, value: nil, table: nil)
+        )
+    }
+
+    /// Every language the app ships says it in its own words: a language
+    /// missing the key would show the English sentence.
+    func testEveryShippedLanguageSaysNoServerIsAvailableInItsOwnWords() throws {
+        let shipped: Set<String> = [
+            "ar", "da", "de", "es", "fa", "fi", "fr", "it", "ja", "ko", "my", "nb", "nl", "pl",
+            "pt", "ro", "ru", "sv", "th", "tr", "uk", "zh-Hans", "zh-Hant",
+        ]
+        XCTAssertEqual(
+            Set(Bundle.main.localizations).subtracting(["en", "Base"]), shipped,
+            "the languages the app ships"
+        )
+
+        var untranslated: [String] = []
+        for language in shipped.sorted() {
+            let path = try XCTUnwrap(
+                Bundle.main.path(forResource: language, ofType: "lproj"), language)
+            let bundle = try XCTUnwrap(Bundle(path: path), language)
+            let said = bundle.localizedString(forKey: text, value: nil, table: nil)
+            if said == text || said.isEmpty { untranslated.append(language) }
+        }
+
+        XCTAssertEqual(untranslated, [])
     }
 
     func testTheReasonIsTranslatedAsAndroidTranslatesIt() throws {

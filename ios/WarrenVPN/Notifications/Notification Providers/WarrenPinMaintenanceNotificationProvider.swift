@@ -41,7 +41,7 @@ final class WarrenPinMaintenanceNotificationProvider: NotificationProvider,
 
     static var body: String {
         NSLocalizedString(
-            "The servers of the location you chose are under maintenance. You are connected through another country until they are back.",
+            "The servers of the location you chose are under maintenance. You are connected through another location until they are back.",
             tableName: "Settings",
             comment: ""
         )
