@@ -218,6 +218,11 @@ class WarrenQuinnAdapter(
     // unexpected drop (engage the kill switch).
     private var userInitiatedDisconnect = false
 
+    // How many times the user disconnected. A dial queued behind a wait (the
+    // reconnect's close wait) reads it under [lock] before it runs: one that
+    // moved means the user disconnected meanwhile, and the dial is dropped.
+    private var userStops = 0L
+
     // Detects a flapping tunnel so the lockdown reconnect loop stops hammering
     // a network that is clearly down. Reset on a real connect + user teardown.
     private val flapDetector = FlapDetector()
@@ -376,7 +381,21 @@ class WarrenQuinnAdapter(
     suspend fun connect(config: WarrenTunnelConfig, mnemonic: Mnemonic) =
         withContext(dispatcher) { connectLocked(config, mnemonic) }
 
-    private suspend fun connectLocked(config: WarrenTunnelConfig, mnemonic: Mnemonic) = lock.withLock {
+    /**
+     * [queuedAfterStops] is the [userStops] count a dial queued behind a wait
+     * was asked under: when the user disconnected since, the dial is dropped
+     * before anything is established or blocked on its behalf, so the user
+     * ends disconnected with the network free.
+     */
+    private suspend fun connectLocked(
+        config: WarrenTunnelConfig,
+        mnemonic: Mnemonic,
+        queuedAfterStops: Long? = null,
+    ) = lock.withLock {
+        if (queuedAfterStops != null && queuedAfterStops != userStops) {
+            Logger.i("WarrenQuinnAdapter: the user disconnected during the reconnect; not dialling")
+            return@withLock
+        }
         if (_state.value !is WarrenTunnelState.Disconnected) {
             Logger.w("WarrenQuinnAdapter: connect() called while not disconnected")
             // Never zero the session's own mnemonic; only wipe a foreign one
@@ -735,11 +754,14 @@ class WarrenQuinnAdapter(
             Logger.w("WarrenQuinnAdapter: reconnect() called without an active session")
             return@withContext
         }
-        lock.withLock { teardownLocked(behindBlackholeOf = config) }
+        val stops = lock.withLock {
+            teardownLocked(behindBlackholeOf = config)
+            userStops
+        }
         awaitPreviousSessionClosed()
         // Reuse the same owned Mnemonic instance (connect() detects identity
         // and does not re-store or wipe it).
-        connectLocked(config, mnemonic)
+        connectLocked(config, mnemonic, queuedAfterStops = stops)
     }
 
     /**
@@ -758,12 +780,15 @@ class WarrenQuinnAdapter(
             Logger.w("WarrenQuinnAdapter: reconnectWith() called without an active session")
             return@withContext
         }
-        lock.withLock { teardownLocked(behindBlackholeOf = newConfig) }
+        val stops = lock.withLock {
+            teardownLocked(behindBlackholeOf = newConfig)
+            userStops
+        }
         awaitPreviousSessionClosed()
         // teardownLocked() clears activeConfig but keeps activeMnemonic, so the
         // instance we captured is still the session's own: connect() detects the
         // identity and does not re-store or wipe it.
-        connectLocked(newConfig, mnemonic)
+        connectLocked(newConfig, mnemonic, queuedAfterStops = stops)
     }
 
     /**
@@ -773,6 +798,7 @@ class WarrenQuinnAdapter(
      */
     suspend fun disconnect(holdLockedApps: Boolean = true) = withContext(dispatcher) {
         lock.withLock {
+            userStops++
             teardownLocked(holdLockedApps = holdLockedApps)
             // User teardown is terminal: wipe the cached mnemonic.
             activeMnemonic?.close()

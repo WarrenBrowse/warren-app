@@ -10,7 +10,7 @@
     <ID>CyclomaticComplexMethod:ReportOutcomeTest.kt$ReportOutcomeTest$@Test fun the_shared_outcome_fixture_replays_every_report_envelope()</ID>
     <ID>CyclomaticComplexMethod:TunnelStateNotificationAction.kt$internal fun NotificationTunnelState.notificationTitle(context: Context): String</ID>
     <ID>CyclomaticComplexMethod:WarrenApp.kt$@OptIn( ExperimentalComposeUiApi::class, ExperimentalSharedTransitionApi::class, ExperimentalPermissionsApi::class, ) @Composable @Suppress("LongMethod") fun WarrenApp(serviceConnectionManager: ServiceConnectionManager)</ID>
-    <ID>CyclomaticComplexMethod:WarrenQuinnAdapter.kt$WarrenQuinnAdapter$private suspend fun connectLocked(config: WarrenTunnelConfig, mnemonic: Mnemonic)</ID>
+    <ID>CyclomaticComplexMethod:WarrenQuinnAdapter.kt$WarrenQuinnAdapter$private suspend fun connectLocked( config: WarrenTunnelConfig, mnemonic: Mnemonic, queuedAfterStops: Long? = null, )</ID>
     <ID>CyclomaticComplexMethod:WarrenVpnService.kt$WarrenVpnService$override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int</ID>
     <ID>CyclomaticComplexMethod:WarrenWalletSettingsScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable fun WarrenWalletSettings(navigator: Navigator)</ID>
     <ID>ForbiddenComment:BiometricPromptAuthorizer.kt$BiometricPromptAuthorizer$// TODO: fall back to a passcode prompt via</ID>
@@ -22,7 +22,7 @@
     <ID>LongMethod:OnboardingBetaAccessScreen.kt$@Composable fun OnboardingBetaAccessScreen(navigator: Navigator)</ID>
     <ID>LongMethod:OutOfTimeScreen.kt$@Composable fun OutOfTimeScreen(navigator: Navigator)</ID>
     <ID>LongMethod:RedeemVoucherDialog.kt$@Composable fun RedeemVoucherDialog(onDismiss: () -&gt; Unit)</ID>
-    <ID>LongMethod:WarrenQuinnAdapter.kt$WarrenQuinnAdapter$private suspend fun connectLocked(config: WarrenTunnelConfig, mnemonic: Mnemonic)</ID>
+    <ID>LongMethod:WarrenQuinnAdapter.kt$WarrenQuinnAdapter$private suspend fun connectLocked( config: WarrenTunnelConfig, mnemonic: Mnemonic, queuedAfterStops: Long? = null, )</ID>
     <ID>LongMethod:WarrenRestoreMnemonicScreen.kt$@Composable fun WarrenRestoreMnemonicScreen( onRestored: () -&gt; Unit, onNavigateBack: () -&gt; Unit, modifier: Modifier = Modifier, vm: WarrenWalletViewModel = koinViewModel(), )</ID>
     <ID>LongMethod:WarrenVpnService.kt$WarrenVpnService$override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int</ID>
     <ID>LongMethod:WarrenVpnSettingsScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable fun WarrenVpnSettings(navigator: Navigator)</ID>

@@ -203,8 +203,13 @@ class WarrenQuinnAdapterTest {
             publish()
         }
 
+        /** When set, the close wait parks until it is opened. */
+        @Volatile
+        var closeGate: CountDownLatch? = null
+
         override fun awaitTunnelClosed(timeoutMs: Long): Boolean {
             calls += AWAIT_CLOSED
+            closeGate?.await()
             return true
         }
 
@@ -1053,6 +1058,38 @@ class WarrenQuinnAdapterTest {
             )
             adapter.disconnect()
         }
+
+    /**
+     * A user who disconnects while a reconnect waits for the old session to close ends
+     * disconnected with the network free: the queued dial never runs, and nothing it would have
+     * left behind (its blackhole, a kill switch for its failure) stays up.
+     */
+    @Test
+    fun `ensure a disconnect during a reconnect's close wait drops the queued dial`() = runTest {
+        val platform = RecordingPlatform()
+        val (adapter, _) = connectedAdapter(platform)
+        val closing = CountDownLatch(1)
+        platform.closeGate = closing
+
+        val reconnect = launch(Dispatchers.Default) { adapter.reconnect() }
+        awaitReal("the reconnect must wait for the old session to close") {
+            AWAIT_CLOSED in platform.calls.toList()
+        }
+        withContext(Dispatchers.Default) { adapter.disconnect() }
+        closing.countDown()
+        withContext(Dispatchers.Default) { reconnect.join() }
+        withContext(Dispatchers.Default) { delay(200) }
+
+        val calls = platform.calls.toList()
+        assertFalse(CONNECT_TUNNEL in calls, "the queued dial must not run, got: $calls")
+        assertFalse(ESTABLISH_LIVE in calls, "nor establish a tunnel, got: $calls")
+        assertEquals(
+            calls.count { it == ESTABLISH_BLACKHOLE },
+            calls.count { it == "close(blackhole)" },
+            "no blackhole is left up, got: $calls",
+        )
+        assertEquals(WarrenTunnelState.Disconnected, adapter.state.value)
+    }
 
     /**
      * The status used to be polled four times a second for the life of the
