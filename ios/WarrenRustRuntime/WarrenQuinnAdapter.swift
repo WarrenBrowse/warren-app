@@ -299,34 +299,94 @@ public struct WarrenExitListReader: Sendable {
     var due: @Sendable () -> Bool
     /// The signed body, `nil` when the read failed.
     var fetch: @Sendable () async -> String?
-    var offer: @Sendable (String) -> WarrenExitListVerdict
-    var failed: @Sendable () -> WarrenExitListVerdict
+    var offer: @Sendable (String) async -> WarrenExitListVerdict
+    var failed: @Sendable () async -> WarrenExitListVerdict
     /// Restarts the session so the engine selects again.
     var selectAgain: @Sendable () -> Void
+    /// Whether the session this reader serves is still the one the user
+    /// wants: false once the tunnel stopped, even if it started again.
+    var isCurrent: @Sendable () -> Bool
 
     public init(
         due: @escaping @Sendable () -> Bool,
         fetch: @escaping @Sendable () async -> String?,
-        offer: @escaping @Sendable (String) -> WarrenExitListVerdict,
-        failed: @escaping @Sendable () -> WarrenExitListVerdict,
-        selectAgain: @escaping @Sendable () -> Void
+        offer: @escaping @Sendable (String) async -> WarrenExitListVerdict,
+        failed: @escaping @Sendable () async -> WarrenExitListVerdict,
+        selectAgain: @escaping @Sendable () -> Void,
+        isCurrent: @escaping @Sendable () -> Bool
     ) {
         self.due = due
         self.fetch = fetch
         self.offer = offer
         self.failed = failed
         self.selectAgain = selectAgain
+        self.isCurrent = isCurrent
     }
 
-    /// One tick of the schedule: a read when one is due, its body handed to
-    /// the engine (or its failure reported), and a restart when the engine
-    /// says the session must be selected again.
+    /// Whether the engine's schedule asks for a read now.
+    public func readDue() -> Bool {
+        due()
+    }
+
+    /// One tick of the schedule: a read when one is due.
     public func tick() async {
-        guard due() else { return }
-        let verdict = if let body = await fetch() { offer(body) } else { failed() }
-        if verdict == .selectAgain {
+        guard readDue() else { return }
+        await read()
+    }
+
+    /// One read: its body handed to the engine (or its failure reported),
+    /// and a restart when the engine says the session must be selected again.
+    public func read() async {
+        let body = await fetch()
+        // The answer of a read that outlived its session belongs to none: it
+        // is not credited to the next session's read, and restarts nothing.
+        guard !Task.isCancelled, isCurrent() else { return }
+        let verdict = if let body { await offer(body) } else { await failed() }
+        if verdict == .selectAgain, isCurrent() {
             selectAgain()
         }
+    }
+}
+
+/// Hands each tunnel session its own exit list reader, so a read that
+/// outlives its session (the user stopped the tunnel while it was on the
+/// network) is told so and reaches nothing.
+public final class WarrenExitListReadSlot: @unchecked Sendable {
+    private let lock = NSLock()
+    private var generation: UInt64 = 0
+    private var reader: WarrenExitListReader?
+
+    public init() {}
+
+    /// A new session: `make` builds its reader from the test of its
+    /// currency.
+    public func begin(
+        _ make: (_ isCurrent: @escaping @Sendable () -> Bool) -> WarrenExitListReader
+    ) {
+        let session = lock.withLock {
+            generation &+= 1
+            return generation
+        }
+        let made = make { [weak self] in
+            guard let self else { return false }
+            return self.lock.withLock { self.generation == session && self.reader != nil }
+        }
+        lock.withLock {
+            if generation == session { reader = made }
+        }
+    }
+
+    /// The session ended.
+    public func end() {
+        lock.withLock {
+            generation &+= 1
+            reader = nil
+        }
+    }
+
+    /// The reader of the current session, if any.
+    public func current() -> WarrenExitListReader? {
+        lock.withLock { reader }
     }
 }
 
@@ -404,6 +464,56 @@ public protocol WarrenQuinnAdapting: AnyObject {
     var isPostQuantumSealed: Bool { get }
 }
 
+/// Owns the tunnel's FFI handle so that a stop never frees it under a call
+/// still using it: `warren_tunnel_stop` drops the Rust handle, and a call
+/// that copied the pointer before the stop and entered Rust after it read
+/// freed memory, which ends the extension and the VPN with it.
+///
+/// A call that fires no event synchronously runs with the handle under
+/// `lock`. A call that may fire the event callback synchronously
+/// (`reconnect`, `resume`) cannot hold `lock` across it: the callback
+/// takes `lock` itself (`takePinMismatch` on a disconnect) while Rust holds
+/// the callback slot the call waits for. Those calls, and the free, run under
+/// `eventingLock` instead, so the free still waits for them.
+final class TunnelHandleCell<Handle>: @unchecked Sendable {
+    private let lock = NSLock()
+    private let eventingLock = NSLock()
+    private var handle: Handle?
+
+    /// Whether no handle is held.
+    var isEmpty: Bool { lock.withLock { handle == nil } }
+
+    func set(_ newHandle: Handle) {
+        lock.withLock { handle = newHandle }
+    }
+
+    /// Runs `body` with the live handle (`nil` when none). For a call that
+    /// fires no event synchronously.
+    func withHandle<Result>(_ body: (Handle?) -> Result) -> Result {
+        lock.withLock { body(handle) }
+    }
+
+    /// Runs `body` with the live handle (`nil` when none), for a call that
+    /// may fire the event callback synchronously.
+    func withHandleFiringEvents<Result>(_ body: (Handle?) -> Result) -> Result {
+        eventingLock.withLock { body(lock.withLock { handle }) }
+    }
+
+    /// Takes the handle out and frees it with `free` once no call holds it.
+    /// The free runs outside `lock`: it waits for an event callback in flight,
+    /// which may take `lock`.
+    func take(free: (Handle) -> Void) {
+        eventingLock.withLock {
+            let old = lock.withLock {
+                let old = handle
+                handle = nil
+                return old
+            }
+            if let old { free(old) }
+        }
+    }
+}
+
 public final class WarrenQuinnAdapter: @unchecked Sendable, WarrenQuinnAdapting {
     // `fileprivate` (not `private`) so the file-level @convention(c)
     // callbacks below can access these via the Unmanaged self-ref
@@ -416,7 +526,8 @@ public final class WarrenQuinnAdapter: @unchecked Sendable, WarrenQuinnAdapting 
     fileprivate let ipAssignCallback: (@Sendable (WarrenTunnelIpAssign) -> Void)?
 
     private let lock = NSLock()
-    private var handle: OpaquePointer?
+    /// The FFI handle; every call into Rust goes through it.
+    private let handle = TunnelHandleCell<OpaquePointer>()
     private var inboundTask: Task<Void, Never>?
     /// Retained `Unmanaged` reference used as the FFI callback context.
     /// Released on `stop()` so the adapter can be deinit-ed.
@@ -453,9 +564,7 @@ public final class WarrenQuinnAdapter: @unchecked Sendable, WarrenQuinnAdapting 
         // handle here. The retained `Unmanaged` self-reference is
         // released by `stop()` ; if we hit this path it means a leak
         // already happened upstream, so just clean what we can.
-        if let h = handle {
-            warren_tunnel_stop(rawTunnelHandle(h))
-        }
+        handle.take { warren_tunnel_stop(rawTunnelHandle($0)) }
     }
 
     /// Starts the Warren Quinn tunnel with the given configuration.
@@ -470,7 +579,7 @@ public final class WarrenQuinnAdapter: @unchecked Sendable, WarrenQuinnAdapting 
     public func start(config: WarrenTunnelConfig) throws {
         lock.lock()
         defer { lock.unlock() }
-        guard handle == nil else { throw WarrenQuinnAdapterError.alreadyStarted }
+        guard handle.isEmpty else { throw WarrenQuinnAdapterError.alreadyStarted }
 
         let newHandle = try Self.callTunnelStart(config: config)
         let retainedSelf = Unmanaged.passRetained(self)
@@ -518,32 +627,28 @@ public final class WarrenQuinnAdapter: @unchecked Sendable, WarrenQuinnAdapting 
             }
         }
 
-        handle = newHandle
+        handle.set(newHandle)
         ffiContextRetain = retainedSelf
         inboundTask = Task { [weak self] in
-            await self?.inboundPumpLoop(handle: newHandle)
+            await self?.inboundPumpLoop()
         }
     }
 
     /// Stops the tunnel and releases all resources. Idempotent.
     public func stop() {
         lock.lock()
-        let oldHandle = handle
         let oldTask = inboundTask
         let oldRetain = ffiContextRetain
-        handle = nil
         inboundTask = nil
         ffiContextRetain = nil
         lock.unlock()
 
         oldTask?.cancel()
-        if let h = oldHandle {
-            // `warren_tunnel_stop` drops the Rust-side handle which
-            // includes the outbound dispatcher task ; no late call
-            // into the C callback can fire after this point because
-            // the dispatcher's mpsc receiver gets dropped.
-            warren_tunnel_stop(rawTunnelHandle(h))
-        }
+        // `warren_tunnel_stop` drops the Rust-side handle which includes the
+        // outbound dispatcher task; no late call into the C callback can fire
+        // after this point because the dispatcher's mpsc receiver gets
+        // dropped. The cell runs it once no call holds the handle.
+        handle.take { warren_tunnel_stop(rawTunnelHandle($0)) }
         oldRetain?.release()
     }
 
@@ -551,60 +656,59 @@ public final class WarrenQuinnAdapter: @unchecked Sendable, WarrenQuinnAdapting 
     /// Returns silently when the tunnel is currently disconnected
     /// (reconnect makes no sense in that state).
     public func reconnect() {
-        lock.lock()
-        let h = handle
-        lock.unlock()
-        guard let h else { return }
-        _ = warren_tunnel_reconnect(rawTunnelHandle(h))
+        handle.withHandleFiringEvents { h in
+            guard let h else { return }
+            _ = warren_tunnel_reconnect(rawTunnelHandle(h))
+        }
     }
 
     /// Pauses the inbound pump without tearing down the Quinn
     /// connection. Use on iOS `sleep()` to comply with NetworkExtension
     /// background time budgets. Resume via [`resume()`]. Idempotent.
     public func pause() {
-        lock.lock()
-        let h = handle
-        lock.unlock()
-        guard let h else { return }
-        _ = warren_tunnel_pause(rawTunnelHandle(h))
+        handle.withHandle { h in
+            guard let h else { return }
+            _ = warren_tunnel_pause(rawTunnelHandle(h))
+        }
     }
 
     /// Resumes the inbound pump after [`pause()`]. Idempotent.
     public func resume() {
-        lock.lock()
-        let h = handle
-        lock.unlock()
-        guard let h else { return }
-        _ = warren_tunnel_resume(rawTunnelHandle(h))
+        handle.withHandleFiringEvents { h in
+            guard let h else { return }
+            _ = warren_tunnel_resume(rawTunnelHandle(h))
+        }
     }
 
     /// Whether to read the signed exit list now: a refusal, a connect, an
-    /// outage or an aged list asked for it. A `true` is answered with
-    /// [`offerExitList(_:)`] or [`exitListReadFailed()`]. Asked with no
-    /// session too, so the schedule learns that no tunnel is wanted.
+    /// outage, an aged list or the way back to a pin asked for it. A `true`
+    /// is answered with [`offerExitList(_:)`] or [`exitListReadFailed()`].
     public func exitListReadDue() -> Bool {
-        lock.lock()
-        let h = handle
-        lock.unlock()
-        return warren_tunnel_exit_list_read_due(h.map(rawTunnelHandle))
+        handle.withHandle { h in warren_tunnel_exit_list_read_due(h.map(rawTunnelHandle)) }
+    }
+
+    /// The user stopped the tunnel: the engine's schedule of exit list reads
+    /// drops what it had pending, and a pin left for maintenance is the pin
+    /// again at the next connect.
+    public static func exitListUserStopped() {
+        warren_tunnel_exit_list_user_stopped()
     }
 
     /// Hands the engine the signed exit list body just read. With no session
     /// (a restart under way) the engine still holds the list for the next one.
     public func offerExitList(_ body: String) -> WarrenExitListVerdict {
-        lock.lock()
-        let h = handle
-        lock.unlock()
-        let code = body.withCString { warren_tunnel_offer_exit_list(h.map(rawTunnelHandle), $0) }
+        let code = handle.withHandle { h in
+            body.withCString { warren_tunnel_offer_exit_list(h.map(rawTunnelHandle), $0) }
+        }
         return WarrenExitListVerdict(code: code)
     }
 
     /// Reports that the read of the signed exit list failed.
     public func exitListReadFailed() -> WarrenExitListVerdict {
-        lock.lock()
-        let h = handle
-        lock.unlock()
-        return WarrenExitListVerdict(code: warren_tunnel_exit_list_read_failed(h.map(rawTunnelHandle)))
+        let code = handle.withHandle { h in
+            warren_tunnel_exit_list_read_failed(h.map(rawTunnelHandle))
+        }
+        return WarrenExitListVerdict(code: code)
     }
 
     /// Whether the session runs outside the location the user pinned, because
@@ -641,10 +745,6 @@ public final class WarrenQuinnAdapter: @unchecked Sendable, WarrenQuinnAdapting 
     /// Returns the current tunnel status. Reads from atomic counters
     /// on the Rust side ; safe to call from any thread.
     public func status() -> WarrenTunnelStatus {
-        lock.lock()
-        let h = handle
-        lock.unlock()
-
         var statusC = WarrenTunnelStatusC(
             state: Disconnected,
             bytes_in: 0,
@@ -652,8 +752,10 @@ public final class WarrenQuinnAdapter: @unchecked Sendable, WarrenQuinnAdapting 
             connected_duration_seconds: 0,
             failover_count: 0
         )
-        if let h {
-            _ = warren_tunnel_status(rawTunnelHandle(h), &statusC)
+        handle.withHandle { h in
+            if let h {
+                _ = warren_tunnel_status(rawTunnelHandle(h), &statusC)
+            }
         }
         let mappedState: WarrenTunnelStatus.State
         switch statusC.state {
@@ -694,11 +796,10 @@ public final class WarrenQuinnAdapter: @unchecked Sendable, WarrenQuinnAdapting 
     /// Returns nil when the tunnel was never started, when there is no
     /// pending mismatch, or when the JSON cannot be decoded.
     public func takePinMismatch() -> WarrenPinMismatch? {
-        lock.lock()
-        let h = handle
-        lock.unlock()
-        guard let h else { return nil }
-        guard let raw = warren_tunnel_take_pin_mismatch(rawTunnelHandle(h)) else { return nil }
+        let taken = handle.withHandle { h in
+            h.flatMap { warren_tunnel_take_pin_mismatch(rawTunnelHandle($0)) }
+        }
+        guard let raw = taken else { return nil }
         // The returned heap string is freed via the type-agnostic free
         // routine the account/wallet FFIs use for their C strings.
         defer { warren_wallet_free_mnemonic(raw) }
@@ -721,7 +822,7 @@ public final class WarrenQuinnAdapter: @unchecked Sendable, WarrenQuinnAdapting 
     /// `NEPacketTunnelFlow.readPackets` returns a batch ; we forward
     /// each packet one by one. The loop exits when `inboundTask` is
     /// cancelled (handle reset on `stop()`).
-    private func inboundPumpLoop(handle: OpaquePointer) async {
+    private func inboundPumpLoop() async {
         while !Task.isCancelled {
             let packets: [Data] = await withCheckedContinuation { cont in
                 packetFlow.readPackets { packets, _protocols in
@@ -733,16 +834,23 @@ public final class WarrenQuinnAdapter: @unchecked Sendable, WarrenQuinnAdapting 
                 // with an empty batch ; bail out to avoid a tight loop.
                 break
             }
-            for packet in packets {
-                _ = packet.withUnsafeBytes { bytes -> Int32 in
-                    guard let base = bytes.baseAddress else { return 0 }
-                    return warren_tunnel_inject_inbound_packet(
-                        rawTunnelHandle(handle),
-                        base.assumingMemoryBound(to: UInt8.self),
-                        UInt(packet.count)
-                    )
+            // Under the cell, as every call: a stop between two batches must
+            // not free the handle under an injection.
+            let live = handle.withHandle { h -> Bool in
+                guard let h else { return false }
+                for packet in packets {
+                    _ = packet.withUnsafeBytes { bytes -> Int32 in
+                        guard let base = bytes.baseAddress else { return 0 }
+                        return warren_tunnel_inject_inbound_packet(
+                            rawTunnelHandle(h),
+                            base.assumingMemoryBound(to: UInt8.self),
+                            UInt(packet.count)
+                        )
+                    }
                 }
+                return true
             }
+            if !live { break }
         }
     }
 

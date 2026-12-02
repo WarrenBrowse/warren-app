@@ -84,11 +84,11 @@ public final class WarrenQuinnTunnelImplementation: TunnelImplementation, @unche
     /// and deinit.
     private var directoryRefreshTask: Task<Void, Never>?
 
-    /// Background Task that reads the signed exit list whenever the engine's
-    /// schedule asks (a refusal, a connect, an outage, an aged list) and
-    /// restarts the session when the list changes what it may dial. Cancelled
-    /// in `stopTunnel` and deinit.
-    private var exitListReadTask: Task<Void, Never>?
+    /// The exit list reader of the running session, asked on the stats tick
+    /// whether the engine's schedule wants a read (a refusal, a connect, an
+    /// outage, an aged list, the way back to a pin). A read that outlives its
+    /// session reaches nothing.
+    private let exitListReads = WarrenExitListReadSlot()
 
     /// The trusted directory `generation` the current session was started
     /// with. A periodic refresh that observes a strictly higher generation
@@ -201,7 +201,6 @@ public final class WarrenQuinnTunnelImplementation: TunnelImplementation, @unche
     deinit {
         statsBroadcastTask?.cancel()
         directoryRefreshTask?.cancel()
-        exitListReadTask?.cancel()
     }
 
     /// Spawn the periodic stats snapshot task that drives
@@ -217,11 +216,18 @@ public final class WarrenQuinnTunnelImplementation: TunnelImplementation, @unche
         // name as a String (Sendable) and re-resolve UserDefaults
         // inside the detached task.
         let suiteName = appGroupSuiteName
+        let exitListReads = exitListReads
         statsBroadcastTask = Task.detached(priority: .background) {
             let defaults = suiteName.flatMap { UserDefaults(suiteName: $0) }
             while !Task.isCancelled {
                 let snapshot = adapter.status()
                 Self.broadcastStats(snapshot, into: defaults)
+                // The same tick asks the engine whether to read the exit list:
+                // no second periodic wake-up. The read itself runs apart, and
+                // the engine hands out one at a time.
+                if let reader = exitListReads.current(), reader.readDue() {
+                    Task.detached(priority: .utility) { await reader.read() }
+                }
                 try? await Task.sleep(nanoseconds: 2_000_000_000)
             }
         }
@@ -302,7 +308,7 @@ public final class WarrenQuinnTunnelImplementation: TunnelImplementation, @unche
                 WarrenQuinnAdapter.checkMultihopGeneration(directoryJSON: $0, generationStatePath: statePath)
             } ?? -1
         startDirectoryRefreshTask(statePath: statePath)
-        startExitListReadTask()
+        beginExitListReads()
         bindWalletSeed()
 
         // Forward to the actor ; the actor decides whether to call
@@ -402,31 +408,37 @@ public final class WarrenQuinnTunnelImplementation: TunnelImplementation, @unche
         }
     }
 
-    /// How often the engine's schedule of exit list reads is asked whether a
-    /// read is due. The schedule's shortest gap is 2 s.
-    private static let exitListReadTick: UInt64 = 2 * 1_000_000_000
-
-    private func startExitListReadTask() {
-        exitListReadTask?.cancel()
+    private func beginExitListReads() {
         guard let adapter else { return }
         let actor = _actor
-        let reader = WarrenExitListReader(
-            due: { adapter.exitListReadDue() },
-            fetch: { await Self.fetchExitList() },
-            offer: { adapter.offerExitList($0) },
-            failed: { adapter.exitListReadFailed() },
-            selectAgain: { actor.restartWithCurrentRelays() }
-        )
-        exitListReadTask = Task {
-            while !Task.isCancelled {
-                await reader.tick()
-                try? await Task.sleep(nanoseconds: Self.exitListReadTick)
+        exitListReads.begin { isCurrent in
+            WarrenExitListReader(
+                due: { adapter.exitListReadDue() },
+                fetch: { await Self.fetchExitList() },
+                // Verification and the App Group write, off the cooperative
+                // pool.
+                offer: { body in
+                    await Self.offPool { adapter.offerExitList(body) }
+                },
+                failed: { await Self.offPool { adapter.exitListReadFailed() } },
+                selectAgain: { actor.restartWithCurrentRelays() },
+                isCurrent: isCurrent
+            )
+        }
+    }
+
+    private static func offPool<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .utility).async {
+                continuation.resume(returning: work())
             }
         }
     }
 
     private func refreshDirectoryOnce(statePath: String?) async {
-        guard let fresh = await Self.fetchMultihopDirectory(),
+        // A fetch outlives a stop: its answer must not restart the session the
+        // user just stopped.
+        guard let fresh = await Self.fetchMultihopDirectory(), !Task.isCancelled,
               let freshGeneration = WarrenQuinnAdapter.checkMultihopGeneration(
                   directoryJSON: fresh,
                   generationStatePath: statePath
@@ -476,15 +488,24 @@ public final class WarrenQuinnTunnelImplementation: TunnelImplementation, @unche
 
     /// Fetches the signed exit list (`/v2/exits`), whose marks say which of
     /// the directory's exits serve. Verified Rust-side, like the directory.
+    ///
+    /// Never from the local HTTP cache: the API answers `max-age=60`, and a
+    /// read a refusal asked for must see the drain that caused it, not the
+    /// list of a minute ago. URLSession rather than the app's REST client,
+    /// whose relay call hands back the list already projected for the location
+    /// picker, not the signed body the engine verifies.
     private static func fetchExitList() async -> String? {
-        await fetchDirectory(atPath: "/v2/exits")
+        await fetchDirectory(atPath: "/v2/exits", cachePolicy: .reloadIgnoringLocalCacheData)
     }
 
-    private static func fetchDirectory(atPath path: String) async -> String? {
+    private static func fetchDirectory(
+        atPath path: String,
+        cachePolicy: URLRequest.CachePolicy = .useProtocolCachePolicy
+    ) async -> String? {
         guard let url = URL(string: "\(warrenApiBaseURL)\(path)") else {
             return nil
         }
-        var request = URLRequest(url: url, timeoutInterval: 15)
+        var request = URLRequest(url: url, cachePolicy: cachePolicy, timeoutInterval: 15)
         request.httpMethod = "GET"
         do {
             let (data, response) = try await URLSession.shared.data(for: request)
@@ -500,13 +521,13 @@ public final class WarrenQuinnTunnelImplementation: TunnelImplementation, @unche
     public func stopTunnel() async {
         directoryRefreshTask?.cancel()
         directoryRefreshTask = nil
-        exitListReadTask?.cancel()
-        exitListReadTask = nil
+        exitListReads.end()
         actor.stop()
         await actor.waitUntilDisconnected()
-        // Asked with no session left, so the engine's schedule of exit list
-        // reads learns that no tunnel is wanted and drops what it had pending.
-        _ = adapter?.exitListReadDue()
+        // The user's stop, said apart from a restart (which leaves the engine
+        // with no session for a moment too): the schedule drops what it had
+        // pending, and a pin left for maintenance is the pin again.
+        WarrenQuinnAdapter.exitListUserStopped()
         // Clear the flag synchronously instead of relying on the next
         // 2 s stats tick: iOS may kill the extension right after stop,
         // which would strand a stale `true` in the App Group container

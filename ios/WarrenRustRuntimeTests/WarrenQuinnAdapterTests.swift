@@ -131,7 +131,8 @@ final class WarrenExitListReaderTests: XCTestCase {
         func reader(
             due: Bool,
             body: String?,
-            verdict: WarrenExitListVerdict
+            verdict: WarrenExitListVerdict,
+            isCurrent: @escaping @Sendable () -> Bool = { true }
         ) -> WarrenExitListReader {
             WarrenExitListReader(
                 due: { due },
@@ -144,7 +145,8 @@ final class WarrenExitListReaderTests: XCTestCase {
                     self.lock.withLock { self.failures += 1 }
                     return verdict
                 },
-                selectAgain: { self.lock.withLock { self.restarts += 1 } }
+                selectAgain: { self.lock.withLock { self.restarts += 1 } },
+                isCurrent: isCurrent
             )
         }
     }
@@ -187,6 +189,40 @@ final class WarrenExitListReaderTests: XCTestCase {
         XCTAssertEqual(probe.selections, 0)
     }
 
+    /// The user stopped the tunnel while the read was on the network: its
+    /// answer belongs to no session, and restarting one would start a tunnel
+    /// the user just stopped.
+    func test_aReadThatReturnsAfterTheSessionStoppedReachesNothing() async {
+        let probe = Probe()
+
+        await probe.reader(
+            due: true, body: "list", verdict: .selectAgain, isCurrent: { false }
+        ).tick()
+
+        XCTAssertEqual(probe.offered, [])
+        XCTAssertEqual(probe.failedReads, 0)
+        XCTAssertEqual(probe.selections, 0)
+    }
+
+    /// A slot hands each session its own reader: one begun before a stop is
+    /// no longer current after it, nor after the next start.
+    func test_aReaderIsCurrentOnlyUntilItsSessionStops() {
+        let slot = WarrenExitListReadSlot()
+        let probe = Probe()
+        var first: (@Sendable () -> Bool)?
+        slot.begin { isCurrent in
+            first = isCurrent
+            return probe.reader(due: true, body: nil, verdict: .keep, isCurrent: isCurrent)
+        }
+        XCTAssertEqual(first?(), true)
+
+        slot.end()
+        slot.begin { probe.reader(due: true, body: nil, verdict: .keep, isCurrent: $0) }
+
+        XCTAssertEqual(first?(), false)
+        XCTAssertNotNil(slot.current())
+    }
+
     func test_tick_reportsAFailedReadToTheEngine() async {
         let probe = Probe()
 
@@ -194,5 +230,76 @@ final class WarrenExitListReaderTests: XCTestCase {
 
         XCTAssertEqual(probe.offered, [])
         XCTAssertEqual(probe.failedReads, 1)
+    }
+}
+
+/// A stop racing the calls that use the tunnel handle never frees it under
+/// one of them, and a call that fires an event can run the event callback
+/// that takes the handle itself.
+final class TunnelHandleCellTests: XCTestCase {
+    /// Stands in for the Rust handle: freeing it marks it, and a call that
+    /// sees the mark has read freed memory.
+    private final class FakeHandle: @unchecked Sendable {
+        private let lock = NSLock()
+        private var freedFlag = false
+        var freed: Bool { lock.withLock { freedFlag } }
+        func free() { lock.withLock { freedFlag = true } }
+    }
+
+    /// A call into Rust that takes a while: it must see a live handle from
+    /// its first instruction to its last.
+    private static func use(_ handle: FakeHandle?) -> Bool {
+        guard let handle else { return true }
+        let aliveAtEntry = !handle.freed
+        usleep(200)
+        return aliveAtEntry && !handle.freed
+    }
+
+    /// Set from any thread when a call saw its handle freed.
+    private final class Witness: @unchecked Sendable {
+        private let lock = NSLock()
+        private var seen = false
+        var sawFreed: Bool { lock.withLock { seen } }
+        func record() { lock.withLock { seen = true } }
+    }
+
+    func testAStopNeverFreesTheHandleUnderACall() {
+        let witness = Witness()
+        for _ in 0..<20 {
+            let cell = TunnelHandleCell<FakeHandle>()
+            cell.set(FakeHandle())
+            DispatchQueue.concurrentPerform(iterations: 6) { worker in
+                if worker == 0 {
+                    usleep(1_000)
+                    cell.take { $0.free() }
+                    return
+                }
+                for round in 0..<40 {
+                    let alive =
+                        round.isMultiple(of: 2)
+                        ? cell.withHandle(Self.use) : cell.withHandleFiringEvents(Self.use)
+                    if !alive { witness.record() }
+                }
+            }
+        }
+
+        XCTAssertFalse(witness.sawFreed, "a call ran on a freed handle")
+    }
+
+    /// `reconnect` fires the event callback synchronously, and on a disconnect
+    /// the callback asks for the pin mismatch, which takes the handle again.
+    func testAnEventFiredDuringACallMayTakeTheHandleAgain() {
+        let cell = TunnelHandleCell<FakeHandle>()
+        cell.set(FakeHandle())
+        let done = expectation(description: "the nested call returns")
+
+        DispatchQueue.global().async {
+            cell.withHandleFiringEvents { _ in
+                cell.withHandle { _ in }
+            }
+            done.fulfill()
+        }
+
+        wait(for: [done], timeout: 5)
     }
 }
