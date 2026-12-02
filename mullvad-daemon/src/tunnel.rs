@@ -191,8 +191,9 @@ struct InnerParametersGenerator {
     /// `on_path_rtt` observer (an RTT sample only exists if packets came
     /// back). Consulted when relay selection finds no candidate at all.
     ///
-    /// The roster is authoritative about policy, not about reachability: an
-    /// exit leaves `GET /v1/exits` merely by missing heartbeats. On
+    /// The roster is authoritative about policy; about reachability, only as
+    /// far as the contract's judge of it says (an exit it drops while most of
+    /// the fleet is listed fresh is withdrawn). On
     /// 2026-08-29 a stalled API host expired the whole fleet's heartbeats
     /// while every node was serving traffic, the client cached a list without
     /// its pinned country's only exit, and the next reconnect had nothing to
@@ -771,8 +772,8 @@ impl ParametersGenerator {
             .collect()
     }
 
-    /// Exits the signed roster currently withholds (drained by a rollout,
-    /// deactivated, weighted to zero), for the directory updater's selection.
+    /// Exits a client with no session may not dial, as the contract's judge
+    /// of the signed exit list says, for the directory updater's selection.
     pub async fn warren_roster_unavailable_exits(&self) -> Vec<[u8; 16]> {
         self.0
             .lock()
@@ -780,6 +781,19 @@ impl ParametersGenerator {
             .warren_relay_selector
             .as_ref()
             .map(|selector| selector.unavailable_exit_ids(warren_now_unix_secs()))
+            .unwrap_or_default()
+    }
+
+    /// Exits that do not count as served for a return to the pin from a
+    /// working fallback: those [`Self::warren_roster_unavailable_exits`]
+    /// names, and those the judge knows nothing of.
+    pub async fn warren_roster_unserved_exits(&self) -> Vec<[u8; 16]> {
+        self.0
+            .lock()
+            .await
+            .warren_relay_selector
+            .as_ref()
+            .map(|selector| selector.unserved_exit_ids(warren_now_unix_secs()))
             .unwrap_or_default()
     }
 
@@ -1105,9 +1119,42 @@ impl ParametersGenerator {
     /// or reconnect) selects from the new list; an in-progress tunnel is
     /// left untouched. Mirrors the runtime-mutation pattern of
     /// [`Self::set_warren_nat_pmp`].
-    pub async fn set_warren_relay_selector(&self, selector: DaemonWarrenRelaySelector) {
+    ///
+    /// The selector is judged over the multihop directory held, if any, and
+    /// the one installed is returned.
+    pub async fn set_warren_relay_selector(
+        &self,
+        selector: DaemonWarrenRelaySelector,
+    ) -> DaemonWarrenRelaySelector {
         let mut inner = self.0.lock().await;
-        inner.warren_relay_selector = Some(selector);
+        let held = inner
+            .warren_relay_selector
+            .as_ref()
+            .and_then(|held| held.directory().cloned());
+        let selector = match held {
+            Some(directory) => selector.with_directory(directory),
+            None => selector,
+        };
+        inner.warren_relay_selector = Some(selector.clone());
+        selector
+    }
+
+    /// The exits the signed multihop directory names, the fleet the signed
+    /// exit list is judged over from now on: an exit the directory names and
+    /// the list no longer carries is judged with it.
+    pub async fn set_warren_directory_exits(
+        &self,
+        exits: Arc<[crate::warren_relay_selector::DirectoryExit]>,
+    ) {
+        let mut inner = self.0.lock().await;
+        if let Some(selector) = inner.warren_relay_selector.take() {
+            inner.warren_relay_selector =
+                Some(if selector.directory().is_some_and(|held| *held == exits) {
+                    selector
+                } else {
+                    selector.with_directory(exits)
+                });
+        }
     }
 
     /// Sets the user's DAITA v2 preference. Mirrors Mullvad
@@ -1277,8 +1324,10 @@ impl ParametersGenerator {
         // fallback below can rebuild parameters without re-running selection.
         let fallback_inputs = (signing_key.clone(), multi_hop.clone(), nat_pmp.clone());
         let last_good_slot = Arc::clone(&inner.warren_last_good_exit);
-        // A proven exit may outrank the roster's silence, never its policy:
-        // in-band drains and the exits the signed roster withdrew both veto it.
+        // A proven exit may outrank what the signed list does not say, never
+        // what the contract's judge of it withdraws: in-band drains and the
+        // exits it withdraws (an exit the directory names and a list showing
+        // most of the fleet fresh dropped among them) both veto it.
         let mut drained_now = inner
             .warren_drained_exits
             .iter()
