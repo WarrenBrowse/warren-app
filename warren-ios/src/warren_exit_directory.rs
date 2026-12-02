@@ -57,6 +57,9 @@ pub fn verify_and_project(
 }
 
 fn project(relays: &[WarrenRelay]) -> String {
+    // The Swift selector reads `active` alone, so it carries the contract's
+    // candidacy rule, on the list as just fetched.
+    let stale_marks = warren_discovery_core::stale_marks(0, relays.iter().map(WarrenRelay::marks));
     let mut locations = serde_json::Map::new();
     let mut wg_relays: Vec<serde_json::Value> = Vec::with_capacity(relays.len());
 
@@ -105,7 +108,7 @@ fn project(relays: &[WarrenRelay]) -> String {
                 .fleet_name()
                 .map(str::to_owned)
                 .unwrap_or_else(|| format!("warren-{}", &hex::encode(pubkey_bytes)[..16])),
-            "active": relay.is_active(),
+            "active": relay.marks().candidacy(stale_marks).may_dial(),
             "owned": true,
             "provider": "warren",
             "weight": relay.weight(),
@@ -297,6 +300,55 @@ mod tests {
         assert_eq!(
             relays[1]["hostname"],
             format!("warren-{}", &hex::encode([6u8; 32])[..16])
+        );
+    }
+
+    fn projected_active(nodes: Vec<JsonNode>) -> Vec<(String, bool)> {
+        let key = SigningKey::from_bytes(&[0xab; 32]);
+        let body = signed_body(&key, nodes, FAR_FUTURE);
+        let projected =
+            verify_and_project(&body, Some(&pubkey_hex(&key)), NOW).expect("must verify");
+        let json: serde_json::Value = serde_json::from_str(&projected).expect("valid JSON");
+        json["wireguard"]["relays"]
+            .as_array()
+            .expect("relays")
+            .iter()
+            .map(|relay| {
+                (
+                    relay["location"].as_str().unwrap().to_owned(),
+                    relay["active"].as_bool().unwrap(),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_stale_exit_beside_a_live_one_is_exported_inactive() {
+        // The Swift selector reads `active` alone: a dead exit the list
+        // marks stale must not reach it as a candidate.
+        let mut dead = node(6, "de", "Berlin", "198.51.100.6", "ipv4");
+        dead.stale = Some(true);
+        let active = projected_active(vec![
+            node(5, "se", "Stockholm", "198.51.100.1", "ipv4"),
+            dead,
+        ]);
+        assert!(
+            active.contains(&("se-stockholm".to_owned(), true)),
+            "{active:?}"
+        );
+        assert!(
+            active.contains(&("de-berlin".to_owned(), false)),
+            "{active:?}"
+        );
+    }
+
+    #[test]
+    fn a_list_where_every_exit_is_stale_exports_them_all_active() {
+        let mut dead = node(6, "de", "Berlin", "198.51.100.6", "ipv4");
+        dead.stale = Some(true);
+        assert_eq!(
+            projected_active(vec![dead]),
+            vec![("de-berlin".to_owned(), true)]
         );
     }
 

@@ -41,6 +41,8 @@ use warren_discovery_core::{WarrenRelay, WarrenRelayList};
 /// (useful for GUI regression tests).
 #[must_use]
 pub fn to_mullvad_relay_list(warren: &WarrenRelayList) -> RelayList {
+    // Built as each list is read, so its stale marks are as young as they get.
+    let stale_marks = warren.stale_marks(0);
     // country_code -> (display_name, city -> (display_name, Vec<&WarrenRelay>))
     let mut by_country: BTreeMap<String, BTreeMap<String, Vec<&WarrenRelay>>> = BTreeMap::new();
     for relay in warren.relays() {
@@ -62,6 +64,7 @@ pub fn to_mullvad_relay_list(warren: &WarrenRelayList) -> RelayList {
             for r in relays {
                 wg_relays.push(make_wireguard_relay(
                     r,
+                    stale_marks,
                     &country_code,
                     &city_name,
                     &city_code,
@@ -98,6 +101,7 @@ pub fn to_mullvad_relay_list(warren: &WarrenRelayList) -> RelayList {
 
 fn make_wireguard_relay(
     relay: &WarrenRelay,
+    stale_marks: warren_discovery_core::StaleMarks,
     country_code: &str,
     city_name: &str,
     city_code: &str,
@@ -134,9 +138,10 @@ fn make_wireguard_relay(
         hostname,
         ipv4_addr_in: ipv4,
         ipv6_addr_in: ipv6,
-        // A stale node stays listed, so it can be told from a retired one, and is
-        // never offered.
-        active: relay.is_active() && !relay.is_stale(),
+        // A node the contract's candidacy rule withdraws stays listed, so it
+        // can be told from a retired one, and is never offered; a stale mark
+        // the list cannot be believed on withdraws nothing.
+        active: relay.marks().candidacy(stale_marks).may_dial(),
         weight: relay.weight(),
         location: Location {
             country: country_display_name(country_code),
@@ -322,11 +327,24 @@ mod tests {
     }
 
     #[test]
-    fn a_stale_exit_is_shown_inactive() {
+    fn a_stale_exit_beside_a_live_one_is_shown_inactive() {
+        let live = make_warren_relay("FR", "Paris", "10.0.0.1", 1);
+        let stale = make_warren_relay("DE", "Berlin", "10.0.0.5", 5).with_stale(true);
+        let out = to_mullvad_relay_list(&WarrenRelayList::new(vec![live, stale]));
+        let de = out.countries.iter().find(|c| c.code == "de").unwrap();
+        assert!(
+            !de.cities[0].relays[0].active,
+            "a stale node is listed but never offered"
+        );
+    }
+
+    #[test]
+    fn a_list_where_every_exit_is_stale_shows_them_all() {
+        // The API stopped hearing every heartbeat: that says nothing of the
+        // exits, so none is shown withdrawn.
         let stale = make_warren_relay("DE", "Berlin", "10.0.0.5", 5).with_stale(true);
         let out = to_mullvad_relay_list(&WarrenRelayList::new(vec![stale]));
-        let relay = &out.countries[0].cities[0].relays[0];
-        assert!(!relay.active, "a stale node is listed but never offered");
+        assert!(out.countries[0].cities[0].relays[0].active);
     }
 
     #[test]
