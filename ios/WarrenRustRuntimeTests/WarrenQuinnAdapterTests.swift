@@ -113,3 +113,86 @@ final class WarrenQuinnAdapterTests: XCTestCase {
         XCTAssertEqual(tuple.31, 0)
     }
 }
+
+/// The signed exit list is read when the engine's schedule asks, and the
+/// session is selected again when the list changes what it may dial.
+final class WarrenExitListReaderTests: XCTestCase {
+    /// Records what one tick of the reader did.
+    private final class Probe: @unchecked Sendable {
+        private let lock = NSLock()
+        private var offeredBodies: [String] = []
+        private var failures = 0
+        private var restarts = 0
+
+        var offered: [String] { lock.withLock { offeredBodies } }
+        var failedReads: Int { lock.withLock { failures } }
+        var selections: Int { lock.withLock { restarts } }
+
+        func reader(
+            due: Bool,
+            body: String?,
+            verdict: WarrenExitListVerdict
+        ) -> WarrenExitListReader {
+            WarrenExitListReader(
+                due: { due },
+                fetch: { body },
+                offer: { body in
+                    self.lock.withLock { self.offeredBodies.append(body) }
+                    return verdict
+                },
+                failed: {
+                    self.lock.withLock { self.failures += 1 }
+                    return verdict
+                },
+                selectAgain: { self.lock.withLock { self.restarts += 1 } }
+            )
+        }
+    }
+
+    /// The engine's return codes: only its select-again restarts the session,
+    /// and a failure code (a bad handle, a panic caught at the boundary)
+    /// keeps it, since a read that went wrong is no reason to drop a tunnel.
+    func test_verdict_restartsOnlyOnTheEnginesSelectAgain() {
+        XCTAssertEqual(WarrenExitListVerdict(code: EXIT_LIST_SELECT_AGAIN), .selectAgain)
+        XCTAssertEqual(WarrenExitListVerdict(code: EXIT_LIST_KEEP), .keep)
+        XCTAssertEqual(WarrenExitListVerdict(code: -1), .keep)
+        XCTAssertEqual(WarrenExitListVerdict(code: -2), .keep)
+    }
+
+    func test_tick_readsNothingWhileNoReadIsDue() async {
+        let probe = Probe()
+
+        await probe.reader(due: false, body: "list", verdict: .selectAgain).tick()
+
+        XCTAssertEqual(probe.offered, [])
+        XCTAssertEqual(probe.failedReads, 0)
+        XCTAssertEqual(probe.selections, 0)
+    }
+
+    func test_tick_handsTheListReadToTheEngineAndSelectsAgainWhenItSaysSo() async {
+        let probe = Probe()
+
+        await probe.reader(due: true, body: "list", verdict: .selectAgain).tick()
+
+        XCTAssertEqual(probe.offered, ["list"])
+        XCTAssertEqual(probe.selections, 1)
+    }
+
+    func test_tick_keepsTheSessionWhenTheListLeavesItsCircuitAlone() async {
+        let probe = Probe()
+
+        await probe.reader(due: true, body: "list", verdict: .keep).tick()
+
+        XCTAssertEqual(probe.offered, ["list"])
+        XCTAssertEqual(probe.selections, 0)
+    }
+
+    func test_tick_reportsAFailedReadToTheEngine() async {
+        let probe = Probe()
+
+        await probe.reader(due: true, body: nil, verdict: .keep).tick()
+
+        XCTAssertEqual(probe.offered, [])
+        XCTAssertEqual(probe.failedReads, 1)
+    }
+}

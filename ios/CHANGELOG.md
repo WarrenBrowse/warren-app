@@ -38,3 +38,7 @@ Line wrap the file at 100 chars.                                              Th
   shares with it, readable after the first unlock, while the recovery phrase stays private to
   the app.
 - End the previous tunnel session when the tunnel stops or changes location.
+- Never dial an exit the signed exit list withdraws (drained, dead past its heartbeats, or
+  evicted). An exit's refusal or an outage reads the list again, and when every exit of the
+  pinned country is withdrawn the app says no server matches and keeps the pin, reconnecting
+  once the list serves it again.

@@ -235,6 +235,10 @@ public enum WarrenTunnelEvent: Sendable {
     /// The API refused this device as revoked without the account wallet's
     /// signature over that. Terminal; the app keeps the wallet and says so.
     case deviceRevocationUnconfirmed
+    /// The signed exit list withdraws every exit of the pinned location: the
+    /// tunnel dials nothing and leaves no pin. Not terminal: a later read of
+    /// the list that serves the pin selects the session again.
+    case pinUnserved
     case reconnecting
     case failover(toExit: String)
     case natPmpMapped(internalPort: UInt16, externalPort: UInt16, lifetime: UInt32)
@@ -275,6 +279,63 @@ public enum WarrenBanReason: Equatable, Sendable {
 /// can see the class where the transport stays up while nothing crosses the
 /// datapath. This is the one signal that can, and until it was read the app
 /// said "You are protected" over a tunnel carrying nothing.
+/// What a read of the signed exit list means for the running session.
+public enum WarrenExitListVerdict: Sendable, Equatable {
+    /// The session carries on.
+    case keep
+    /// The list withdraws a node of the circuit in use, or serves the pin of
+    /// a session that was waiting for one: restart the session so the engine
+    /// selects again.
+    case selectAgain
+
+    /// The verdict a `warren_tunnel_offer_exit_list` or
+    /// `warren_tunnel_exit_list_read_failed` return code carries. A failure
+    /// code keeps the session: a read that went wrong is no reason to drop it.
+    public init(code: Int32) {
+        self = code == EXIT_LIST_SELECT_AGAIN ? .selectAgain : .keep
+    }
+}
+
+/// Reads the signed exit list when the engine's schedule asks for it, and
+/// restarts the session when the list changes what it may dial. The engine
+/// decides both; this only carries the read, over URLSession like the
+/// directory's.
+public struct WarrenExitListReader: Sendable {
+    /// Whether the engine's schedule asks for a read now.
+    var due: @Sendable () -> Bool
+    /// The signed body, `nil` when the read failed.
+    var fetch: @Sendable () async -> String?
+    var offer: @Sendable (String) -> WarrenExitListVerdict
+    var failed: @Sendable () -> WarrenExitListVerdict
+    /// Restarts the session so the engine selects again.
+    var selectAgain: @Sendable () -> Void
+
+    public init(
+        due: @escaping @Sendable () -> Bool,
+        fetch: @escaping @Sendable () async -> String?,
+        offer: @escaping @Sendable (String) -> WarrenExitListVerdict,
+        failed: @escaping @Sendable () -> WarrenExitListVerdict,
+        selectAgain: @escaping @Sendable () -> Void
+    ) {
+        self.due = due
+        self.fetch = fetch
+        self.offer = offer
+        self.failed = failed
+        self.selectAgain = selectAgain
+    }
+
+    /// One tick of the schedule: a read when one is due, its body handed to
+    /// the engine (or its failure reported), and a restart when the engine
+    /// says the session must be selected again.
+    public func tick() async {
+        guard due() else { return }
+        let verdict = if let body = await fetch() { offer(body) } else { failed() }
+        if verdict == .selectAgain {
+            selectAgain()
+        }
+    }
+}
+
 public enum WarrenPathHealth: Int32, Sendable, Equatable {
     /// Paired probes deliver at both size classes.
     case healthy = 0
@@ -515,6 +576,36 @@ public final class WarrenQuinnAdapter: @unchecked Sendable, WarrenQuinnAdapting 
         lock.unlock()
         guard let h else { return }
         _ = warren_tunnel_resume(rawTunnelHandle(h))
+    }
+
+    /// Whether to read the signed exit list now: a refusal, a connect, an
+    /// outage or an aged list asked for it. A `true` is answered with
+    /// [`offerExitList(_:)`] or [`exitListReadFailed()`]. Asked with no
+    /// session too, so the schedule learns that no tunnel is wanted.
+    public func exitListReadDue() -> Bool {
+        lock.lock()
+        let h = handle
+        lock.unlock()
+        return warren_tunnel_exit_list_read_due(h.map(rawTunnelHandle))
+    }
+
+    /// Hands the engine the signed exit list body just read.
+    public func offerExitList(_ body: String) -> WarrenExitListVerdict {
+        lock.lock()
+        let h = handle
+        lock.unlock()
+        guard let h else { return .keep }
+        let code = body.withCString { warren_tunnel_offer_exit_list(rawTunnelHandle(h), $0) }
+        return WarrenExitListVerdict(code: code)
+    }
+
+    /// Reports that the read of the signed exit list failed.
+    public func exitListReadFailed() -> WarrenExitListVerdict {
+        lock.lock()
+        let h = handle
+        lock.unlock()
+        guard let h else { return .keep }
+        return WarrenExitListVerdict(code: warren_tunnel_exit_list_read_failed(rawTunnelHandle(h)))
     }
 
     /// Whether the exit granted a DAITA machine for the live session.
@@ -993,6 +1084,7 @@ private let eventCallbackBridge:
         case EventNoSessionToken: mapped = .noSessionToken
         case EventClockSkew: mapped = .clockSkew
         case EventDeviceRevocationUnconfirmed: mapped = .deviceRevocationUnconfirmed
+        case EventPinUnserved: mapped = .pinUnserved
         case EventBanned:
             let reason = event.data_ban_reason.flatMap { String(cString: $0) } ?? ""
             let lapses = event.data_ban_lapses_at_unix_secs

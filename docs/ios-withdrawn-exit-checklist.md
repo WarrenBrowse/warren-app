@@ -1,0 +1,94 @@
+# iOS: an exit the fleet withdraws, the live check
+
+The iOS engine dials what the signed multihop directory names, and the
+directory names every node the operator published: a drained exit, a dead one
+and an evicted one alike. Since this change the tunnel judges the directory's
+nodes by the signed exit list (`GET /v2/exits`), with the contract's
+`ListJudge`, before every first selection and every move
+(`warren-ios/src/warren_multihop_directory.rs`, `withdrawn_exits`), holds the
+last list it read in the App Group with the time of that read
+(`warren-ios/src/warren_exit_list.rs`), and reads it again on the desktop
+daemon's schedule: at once after a refusal, then on a 2, 4, 8, 16, 30 s
+backoff while reads fail; 15 s and 45 s into an outage, every 15 s from 60 s
+to 105 s, every 30 s to about 5 min, then every 2 min; beside a connect on a
+list older than 30 s; and while connected on a list an hour old.
+
+A pinned location is never left: when the list withdraws every exit of the
+pinned country, the tunnel dials nothing, shows "No servers match your
+settings, try changing server or other settings.", and is selected again once
+a read of the list serves the pin.
+
+None of this can be observed in the simulator, which cannot run the packet
+tunnel. It needs a real iPhone with a beta build of this branch, and bench
+exits whose drain the tester controls. Never run it against the beta fleet:
+draining a fleet exit cuts every client pinned to it. Run every check twice,
+once on a build of the base branch (the red run, where the defect must show)
+and once on this branch.
+
+## Setup
+
+- Two bench exits in one country `A` (`A1`, `A2`) and one in a country `B`
+  (`B1`), all listed in the bench directory and in the bench exit list, each
+  drainable and undrainable from the bench control plane.
+- The iPhone, on Wi-Fi, logged in with a bench test wallet, the app pointed at
+  the bench API.
+- The extension's log, read from the Mac with the phone attached:
+  `log stream --device --predicate 'subsystem CONTAINS "warren"'`, or
+  Console.app filtered on the extension's process.
+- A way to see where traffic leaves: open `https://api.ipify.org` in Safari
+  on the phone and compare with the exits' egress addresses.
+- On the Mac, the bench list, read-only:
+  `curl -s "$BENCH_API/v2/exits" | jq -r '.nodes[] | "\(.name) active=\(.active) stale=\(.stale)"'`.
+
+## Checks
+
+1. **A drained exit is never the first circuit.** Pin `A`. Drain `A1` and
+   wait until the bench list shows `active=false` for it. Connect.
+   Expected on this branch: the app connects, the egress address is `A2`'s.
+   Red run: the first circuit may be `A1`, and the connect never completes
+   while it is drained.
+
+2. **A refusal by a drained exit moves the session within the pin.** Pin `A`,
+   undrain everything, connect, and note which of `A1` and `A2` serves (say
+   `A1`). Drain `A1`, then force a redial with the network toggle (Wi-Fi off,
+   on). Expected: the log shows "the signed exit list changed what the
+   session may dial; selecting again" within about 5 s of the first refusal,
+   and the app reconnects on `A2` within about 10 s, still in country `A`.
+   Red run: the app stays on "Reconnecting" for as long as `A1` is drained.
+
+3. **The only exit of a pinned country drained: the pin is kept and the user
+   is told.** Pin `B`, connect on `B1`. Drain `B1`, force a redial as in
+   check 2. Expected: within about 5 s the app shows the blocked state "No
+   servers match your settings, try changing server or other settings.", the
+   log shows "the signed exit list withdraws every exit of the pinned
+   location", and no address of `A1` or `A2` is ever the egress (the pin is
+   not left). Undrain `B1`. Expected: the app is connected on `B1` again at
+   the next scheduled read, within 2 min 30 s at most (sooner early in the
+   outage). Red run: "Reconnecting" for the whole drain, then connected
+   within a few seconds of the undrain.
+
+4. **A dead exit's stale mark moves the session.** Pin `A`, connect on `A1`.
+   Stop `A1`'s service without a drain (power it off). Expected: the app
+   shows "Reconnecting", the bench list shows `stale=true` for `A1` 61 to
+   91 s later, and the app is connected on `A2` within about 30 s of the
+   mark appearing. Red run: "Reconnecting" until `A1` returns.
+
+5. **An evicted exit is not dialled.** Pin `A`, disconnected. Evict `A1` on the
+   bench, leaving it in the directory. Connect. Expected: connected on `A2`.
+   Red run: the first circuit may be `A1`.
+
+6. **A list that drops most of the fleet withdraws nothing** (the 2026-08-29
+   class). Pin `A`. Make the bench API drop most of its exits from the list
+   while they keep serving (stop the heartbeat recorder, or evict all but one
+   other node). Connect. Expected: the app connects on `A1` or `A2` as usual.
+   This is a non-regression check: the base branch connects too.
+
+7. **A cached list is not taken for a fresh one.** Pin `A`, read the list
+   while `A1` is marked stale, then put the phone in airplane mode for 11
+   minutes, so the held list is older than the API's 600 s stale window.
+   Leave airplane mode with the API unreachable from the phone (block it on
+   the router) and connect. Expected: `A1` may be dialled (a stale mark older
+   than 600 s says nothing), while a drained `A1` (`active=false`) is still
+   never dialled.
+
+Clean up: undrain every bench exit, and leave the bench list as it was found.

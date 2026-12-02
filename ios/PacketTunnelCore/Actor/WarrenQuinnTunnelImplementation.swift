@@ -84,6 +84,12 @@ public final class WarrenQuinnTunnelImplementation: TunnelImplementation, @unche
     /// and deinit.
     private var directoryRefreshTask: Task<Void, Never>?
 
+    /// Background Task that reads the signed exit list whenever the engine's
+    /// schedule asks (a refusal, a connect, an outage, an aged list) and
+    /// restarts the session when the list changes what it may dial. Cancelled
+    /// in `stopTunnel` and deinit.
+    private var exitListReadTask: Task<Void, Never>?
+
     /// The trusted directory `generation` the current session was started
     /// with. A periodic refresh that observes a strictly higher generation
     /// triggers a re-selection. `-1` until the first fetch.
@@ -195,6 +201,7 @@ public final class WarrenQuinnTunnelImplementation: TunnelImplementation, @unche
     deinit {
         statsBroadcastTask?.cancel()
         directoryRefreshTask?.cancel()
+        exitListReadTask?.cancel()
     }
 
     /// Spawn the periodic stats snapshot task that drives
@@ -289,6 +296,7 @@ public final class WarrenQuinnTunnelImplementation: TunnelImplementation, @unche
                 WarrenQuinnAdapter.checkMultihopGeneration(directoryJSON: $0, generationStatePath: statePath)
             } ?? -1
         startDirectoryRefreshTask(statePath: statePath)
+        startExitListReadTask()
         bindWalletSeed()
 
         // Forward to the actor ; the actor decides whether to call
@@ -388,6 +396,29 @@ public final class WarrenQuinnTunnelImplementation: TunnelImplementation, @unche
         }
     }
 
+    /// How often the engine's schedule of exit list reads is asked whether a
+    /// read is due. The schedule's shortest gap is 2 s.
+    private static let exitListReadTick: UInt64 = 2 * 1_000_000_000
+
+    private func startExitListReadTask() {
+        exitListReadTask?.cancel()
+        guard let adapter else { return }
+        let actor = _actor
+        let reader = WarrenExitListReader(
+            due: { adapter.exitListReadDue() },
+            fetch: { await Self.fetchExitList() },
+            offer: { adapter.offerExitList($0) },
+            failed: { adapter.exitListReadFailed() },
+            selectAgain: { actor.restartWithCurrentRelays() }
+        )
+        exitListReadTask = Task {
+            while !Task.isCancelled {
+                await reader.tick()
+                try? await Task.sleep(nanoseconds: Self.exitListReadTick)
+            }
+        }
+    }
+
     private func refreshDirectoryOnce(statePath: String?) async {
         guard let fresh = await Self.fetchMultihopDirectory(),
               let freshGeneration = WarrenQuinnAdapter.checkMultihopGeneration(
@@ -437,6 +468,12 @@ public final class WarrenQuinnTunnelImplementation: TunnelImplementation, @unche
         return await fetchDirectory(atPath: "/v1/multihop/directory")
     }
 
+    /// Fetches the signed exit list (`/v2/exits`), whose marks say which of
+    /// the directory's exits serve. Verified Rust-side, like the directory.
+    private static func fetchExitList() async -> String? {
+        await fetchDirectory(atPath: "/v2/exits")
+    }
+
     private static func fetchDirectory(atPath path: String) async -> String? {
         guard let url = URL(string: "\(warrenApiBaseURL)\(path)") else {
             return nil
@@ -457,8 +494,13 @@ public final class WarrenQuinnTunnelImplementation: TunnelImplementation, @unche
     public func stopTunnel() async {
         directoryRefreshTask?.cancel()
         directoryRefreshTask = nil
+        exitListReadTask?.cancel()
+        exitListReadTask = nil
         actor.stop()
         await actor.waitUntilDisconnected()
+        // Asked with no session left, so the engine's schedule of exit list
+        // reads learns that no tunnel is wanted and drops what it had pending.
+        _ = adapter?.exitListReadDue()
         // Clear the flag synchronously instead of relying on the next
         // 2 s stats tick: iOS may kill the extension right after stop,
         // which would strand a stale `true` in the App Group container
@@ -548,7 +590,7 @@ public final class WarrenQuinnTunnelImplementation: TunnelImplementation, @unche
             }
             Self.clearNatPmpKeys(in: defaults)
         case .disconnected, .unauthorized, .deviceLimit, .tokensRefused, .deviceRevoked, .noSessionToken,
-            .clockSkew, .deviceRevocationUnconfirmed:
+            .clockSkew, .deviceRevocationUnconfirmed, .pinUnserved:
             // The mapping dies with the session (the exit frees the lease
             // and the refresh loop is torn down), so a stale "open" must
             // not survive into the next session or app launch. A refusal ends

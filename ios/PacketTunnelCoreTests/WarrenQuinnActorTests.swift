@@ -206,6 +206,21 @@ final class WarrenQuinnActorTests: XCTestCase {
         XCTAssertFalse(blocked.reason.recoverableError(), "a redial meets the same refusal")
     }
 
+    /// The signed exit list withdraws every exit of the pinned location: the
+    /// tunnel dials nothing and stays on the pin, and the user is told that no
+    /// server matches the location chosen, a state the tunnel recovers from.
+    func test_applyEvent_pinUnserved_surfacesNoServerMatchingTheSettings() async {
+        let actor = makeStartedActor()
+        actor.applyEvent(.connected)
+        actor.applyEvent(.pinUnserved)
+        let state = await actor.observedState
+        guard case let .error(blocked) = state else {
+            return XCTFail("Expected .error, got \(state)")
+        }
+        XCTAssertEqual(blocked.reason, .noRelaysSatisfyingConstraints)
+        XCTAssertTrue(blocked.reason.recoverableError())
+    }
+
     /// No token the exit admits, for another reason than the device limit:
     /// its own reason, on which the screens offer the account's devices.
     func test_applyEvent_noSessionToken_surfacesNoSessionToken() async {
