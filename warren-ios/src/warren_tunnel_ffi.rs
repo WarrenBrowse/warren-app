@@ -1700,10 +1700,10 @@ fn spawn_multi_hop(
         if let Some(list) = held_list.as_ref() {
             // Counts only: a directory and a list that disagree on the exits'
             // keys would otherwise withdraw nothing, with no sign of it.
+            let carried = list.carries(dir.nodes.iter().map(|node| node.exit.exit_ed25519_pubkey));
+            let named = dir.nodes.len();
             tracing::info!(
-                "Warren exit list: carries {} of the {} exits the multihop directory names",
-                list.carries(dir.nodes.iter().map(|node| node.exit.exit_ed25519_pubkey)),
-                dir.nodes.len()
+                "Warren exit list: carries {carried} of the {named} exits the multihop directory names"
             );
         }
         let withdrawn = crate::warren_multihop_directory::withdrawn_exits(
