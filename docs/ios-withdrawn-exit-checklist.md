@@ -21,9 +21,14 @@ the location picker keeps the pinned country. Off its pin the tunnel reads
 the list 30 s after leaving, then 60 s later, then every 2 min (every 30 min
 after an hour), and returns once the pin has shown serving for a 60 s hold,
 which doubles up to 16 min on a pin that keeps being withdrawn. A refusal
-alone moves no exit. With no usable exit anywhere the app shows "No servers
-match your settings, try changing server or other settings." and connects
-once a read serves an exit.
+alone moves no exit. With no usable exit anywhere the app shows "No server is
+available right now. Check your connection, or try again in a few minutes."
+and connects once a read serves an exit.
+
+The reads ride the extension's 2 s stats tick and go to the API host over
+URLSession from the extension, outside the tunnel, like the directory's: an
+observer on the local network sees a DNS lookup of the API host and a TLS
+connection to it at each read, the same as for a directory refresh.
 
 None of this can be observed in the simulator, which cannot run the packet
 tunnel. It needs a real iPhone with a beta build of this branch, and bench
@@ -97,9 +102,29 @@ this branch.
    non-regression check: the base branch connects too.
 
 8. **No usable exit anywhere: the error stands.** Drain `A1`, `A2` and `B1`.
-   Connect with any pin. Expected: "No servers match your settings, try
-   changing server or other settings.", no egress through any exit. Undrain
-   `A1`. Expected: connected within the outage schedule (at most about
-   2 min 30 s).
+   Connect with any pin. Expected: "No server is available right now. Check
+   your connection, or try again in a few minutes.", no egress through any
+   exit. Undrain `A1`. Expected: connected within the outage schedule (at
+   most about 2 min 30 s).
+
+9. **A restart during the hold keeps the hold.** Redo check 3 up to the
+   undrain of `B1`, then within 30 s toggle Wi-Fi off and on (a restart of
+   the session). Expected: still on `A1` or `A2` with the notice until the
+   60 s hold is over, then back on `B1`; never back on `B1` within 30 s of
+   the undrain.
+
+10. **A stop during a read stays a stop.** Pin `A`, connect on `A1`, drain
+    `A1`, force a redial (a refusal asks for a read at once) and stop the
+    tunnel from the app within 2 s. Expected: the tunnel stays disconnected;
+    no session starts on `A2` afterwards. Then connect again: the app
+    connects on `A2` without an error about a tunnel already started.
+
+11. **A user stop ends the way back.** Redo check 3 up to the notice, stop
+    the tunnel from the app, undrain `B1`, connect. Expected: connected on
+    `B1` at once, no notice, no hold.
+
+12. **The notice and the error in another language.** With the phone in
+    French, redo check 3: the notice reads "MAINTENANCE DU SERVEUR"; redo
+    check 8: the error is the French text, not the English one.
 
 Clean up: undrain every bench exit, and leave the bench list as it was found.

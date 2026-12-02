@@ -28,11 +28,18 @@ private final class MockWarrenQuinnAdapter: WarrenQuinnAdapting {
     private(set) var reconnectCount = 0
     private(set) var lastStartConfig: WarrenTunnelConfig?
     var isPostQuantumSealed = false
+    /// Runs inside the next `stop()`, once: what lands while it runs.
+    var duringNextStop: (() -> Void)?
     func start(config: WarrenTunnelConfig) throws {
         startCount += 1
         lastStartConfig = config
     }
-    func stop() { stopCount += 1 }
+    func stop() {
+        stopCount += 1
+        let during = duringNextStop
+        duringNextStop = nil
+        during?()
+    }
     func reconnect() { reconnectCount += 1 }
     func pause() {}
     func resume() {}
@@ -207,9 +214,9 @@ final class WarrenQuinnActorTests: XCTestCase {
     }
 
     /// The signed exit list withdraws every usable exit, pin and widenings
-    /// alike: the tunnel dials nothing, and the user is told that no server
-    /// matches, a state the tunnel recovers from.
-    func test_applyEvent_everyExitWithdrawn_surfacesNoServerMatchingTheSettings() async {
+    /// alike: the tunnel dials nothing, and the user is told no server is
+    /// available (no setting would help), a state the tunnel recovers from.
+    func test_applyEvent_everyExitWithdrawn_surfacesNoServerAvailable() async {
         let actor = makeStartedActor()
         actor.applyEvent(.connected)
         actor.applyEvent(.everyExitWithdrawn)
@@ -217,7 +224,7 @@ final class WarrenQuinnActorTests: XCTestCase {
         guard case let .error(blocked) = state else {
             return XCTFail("Expected .error, got \(state)")
         }
-        XCTAssertEqual(blocked.reason, .noRelaysSatisfyingConstraints)
+        XCTAssertEqual(blocked.reason, .noServerAvailable)
         XCTAssertTrue(blocked.reason.recoverableError())
     }
 
@@ -600,6 +607,19 @@ final class WarrenQuinnActorTests: XCTestCase {
         XCTAssertEqual(adapter.stopCount, 1)
         XCTAssertEqual(adapter.startCount, 2)
         XCTAssertEqual(adapter.lastStartConfig?.multihopDirectoryJSON, "{}")
+    }
+
+    /// The user stops the tunnel while a restart (a directory refresh, a
+    /// read of the exit list) is under way: nothing starts after the stop.
+    func test_restartOvertakenByAStop_startsNoSessionAfterIt() {
+        let adapter = MockWarrenQuinnAdapter()
+        let actor = makeStartedActor(adapter: adapter)
+        let startsBefore = adapter.startCount
+        adapter.duringNextStop = { actor.stop() }
+
+        actor.restartWithCurrentRelays()
+
+        XCTAssertEqual(adapter.startCount, startsBefore)
     }
 
     func test_start_withoutSeedBound_doesNotCrash() async {

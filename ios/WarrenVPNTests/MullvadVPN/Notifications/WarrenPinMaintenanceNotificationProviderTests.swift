@@ -6,6 +6,7 @@
 //
 
 import Network
+import PacketTunnelCore
 import WarrenREST
 import WarrenRustRuntime
 import WarrenTypes
@@ -40,9 +41,19 @@ final class WarrenPinMaintenanceNotificationProviderTests: XCTestCase {
                 tunnelState: .disconnected))
     }
 
-    func testTheNoticeSaysWhatTheDesktopSays() {
-        XCTAssertEqual(WarrenPinMaintenanceNotificationProvider.title, "SERVER MAINTENANCE")
-        XCTAssertFalse(WarrenPinMaintenanceNotificationProvider.body.isEmpty)
+    /// The catalog carries the desktop's translations: an entry missing from
+    /// it would show the English key, which an English-only check cannot see.
+    func testTheNoticeIsTranslatedAsTheDesktopTranslatesIt() throws {
+        let path = try XCTUnwrap(Bundle.main.path(forResource: "fr", ofType: "lproj"))
+        let french = try XCTUnwrap(Bundle(path: path))
+
+        XCTAssertEqual(
+            french.localizedString(forKey: "SERVER MAINTENANCE", value: nil, table: "Settings"),
+            "MAINTENANCE DU SERVEUR"
+        )
+        let body =
+            "The servers of the location you chose are under maintenance. You are connected through another country until they are back."
+        XCTAssertNotEqual(french.localizedString(forKey: body, value: nil, table: "Settings"), body)
     }
 
     private func relays() -> SelectedRelays {
@@ -69,6 +80,28 @@ final class WarrenPinMaintenanceNotificationProviderTests: XCTestCase {
                 features: nil
             ),
             retryAttempt: 0
+        )
+    }
+}
+
+/// Every usable exit withdrawn, outside the pin too: the user is told no
+/// server is available, in the words the Android app uses, rather than to
+/// change a setting that would not help.
+final class NoServerAvailableReasonTests: XCTestCase {
+    private let text =
+        "No server is available right now. Check your connection, or try again in a few minutes."
+
+    func testTheReasonSaysNoServerIsAvailable() {
+        XCTAssertEqual(BlockedStateReason.noServerAvailable.localizedReason, text)
+    }
+
+    func testTheReasonIsTranslatedAsAndroidTranslatesIt() throws {
+        let path = try XCTUnwrap(Bundle.main.path(forResource: "fr", ofType: "lproj"))
+        let french = try XCTUnwrap(Bundle(path: path))
+
+        XCTAssertEqual(
+            french.localizedString(forKey: text, value: nil, table: nil),
+            "Aucun serveur n'est disponible pour le moment. Vérifiez votre connexion ou réessayez dans quelques minutes."
         )
     }
 }

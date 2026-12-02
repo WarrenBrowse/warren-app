@@ -85,6 +85,10 @@ public final class WarrenQuinnActor: PacketTunnelActorProtocol, @unchecked Senda
     /// Cleared by [`stop()`].
     private var walletSigningSeed: Data?
 
+    /// How many times the tunnel was stopped, under `stateLock`: a restart
+    /// begun before a stop must not start a session after it.
+    private var stops: UInt64 = 0
+
     /// Connection details captured at [`start(options:)`] so the Rust-side
     /// `.connected`/`.reconnecting`/`.failover` events (which carry no payload)
     /// can be surfaced as a real `ObservedConnectionState` (relay + IP + port)
@@ -245,11 +249,9 @@ public final class WarrenQuinnActor: PacketTunnelActorProtocol, @unchecked Senda
             nextState = .disconnected
         case .everyExitWithdrawn:
             // The signed exit list withdraws every usable exit, in the pinned
-            // location and outside it. The existing "no server matches"
-            // state says so in every language the app ships, and stays
-            // recoverable: the tunnel selects again once a read of the list
-            // serves an exit.
-            nextState = .error(ObservedBlockedState(reason: .noRelaysSatisfyingConstraints))
+            // location and outside it: no setting helps, and the tunnel
+            // selects again once a read of the list serves an exit.
+            nextState = .error(ObservedBlockedState(reason: .noServerAvailable))
         case .tokensRefused where activeSubscription:
             // The exit refused every session token without saying why,
             // although the subscription is active: an exit too old to name the
@@ -464,6 +466,7 @@ public final class WarrenQuinnActor: PacketTunnelActorProtocol, @unchecked Senda
 
     public func stop() {
         stateLock.lock()
+        stops &+= 1
         let adapter = self.adapter
         // Clear the wallet seed so its memory window is narrow.
         // bindWalletSigningSeed will re-push on next start. Dropping the
@@ -616,6 +619,7 @@ public final class WarrenQuinnActor: PacketTunnelActorProtocol, @unchecked Senda
         stateLock.lock()
         let adapter = self.adapter
         let seed = self.walletSigningSeed
+        let generation = stops
         stateLock.unlock()
 
         guard let adapter, let seed, seed.count == 32 else {
@@ -629,12 +633,30 @@ public final class WarrenQuinnActor: PacketTunnelActorProtocol, @unchecked Senda
         stateLock.unlock()
 
         adapter.stop()
-        do {
-            try adapter.start(config: config)
-            logger.info("Warren tunnel reconnected to a new exit via WarrenQuinnAdapter")
-        } catch {
-            logger.error("WarrenQuinnAdapter.start (relay change) failed: \(error)")
+        // A stop that ran since this restart began wins: starting now would
+        // bring up a tunnel the user just stopped. Checked and started under
+        // the lock `stop()` takes, so a stop either comes first and is seen,
+        // or comes after and stops the session started here.
+        stateLock.lock()
+        let stillWanted = stops == generation
+        var startError: Error?
+        if stillWanted {
+            do {
+                try adapter.start(config: config)
+            } catch {
+                startError = error
+            }
+        }
+        stateLock.unlock()
+        guard stillWanted else {
+            logger.info("Restart overtaken by a stop; nothing started")
+            return
+        }
+        if let startError {
+            logger.error("WarrenQuinnAdapter.start (relay change) failed: \(startError)")
             applyEvent(.disconnected)
+        } else {
+            logger.info("Warren tunnel reconnected to a new exit via WarrenQuinnAdapter")
         }
     }
 

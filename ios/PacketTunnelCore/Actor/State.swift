@@ -270,6 +270,12 @@ public enum BlockedStateReason: String, Codable, Equatable, Sendable {
     /// Device is offline
     case offline
 
+    /// The signed exit list withdraws every usable exit, in the location the
+    /// user chose and outside it: no setting helps, the fleet is under
+    /// maintenance or unreachable. The tunnel connects again on its own once a
+    /// read of the list serves an exit.
+    case noServerAvailable
+
     /// Unidentified reason.
     case unknown
 
@@ -281,7 +287,9 @@ public enum BlockedStateReason: String, Codable, Equatable, Sendable {
             .noRelaysSatisfyingFilterConstraints, .noRelaysSatisfyingObfuscationSettings, .readSettings,
             .invalidRelayPublicKey, .noRelaysSatisfyingObfuscationPortConstraints, .offline,
             // The next token refresh can bring a token the exit admits.
-            .noSessionToken:
+            .noSessionToken,
+            // The next read of the exit list can serve an exit.
+            .noServerAvailable:
             return true
         case .deviceRevoked, .deviceLoggedOut, .tunnelAdapter, .accountExpired, .invalidAccount, .unknown,
             .accountBanned, .accountBannedPortForwarding, .tooManyDevices, .clockSkew,

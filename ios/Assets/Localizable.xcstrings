@@ -107514,6 +107514,155 @@
           }
         }
       }
+    },
+    "No server is available right now. Check your connection, or try again in a few minutes.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا يتوفر أي خادم حاليًا. تحقق من اتصالك، أو أعد المحاولة بعد بضع دقائق."
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingen server er tilgængelig lige nu. Tjek din forbindelse, eller prøv igen om et par minutter."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Derzeit ist kein Server verfügbar. Überprüfen Sie Ihre Verbindung oder versuchen Sie es in ein paar Minuten erneut."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No server is available right now. Check your connection, or try again in a few minutes."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay ningún servidor disponible en este momento. Comprueba tu conexión o inténtalo de nuevo en unos minutos."
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "در حال حاضر هیچ سروری در دسترس نیست. اتصال خود را بررسی کنید یا چند دقیقه دیگر دوباره تلاش کنید."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yhtään palvelinta ei ole nyt saatavilla. Tarkista yhteytesi tai yritä uudelleen muutaman minuutin kuluttua."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun serveur n'est disponible pour le moment. Vérifiez votre connexion ou réessayez dans quelques minutes."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nessun server è disponibile al momento. Controlla la connessione o riprova tra qualche minuto."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "現在利用できるサーバーがありません。接続を確認するか、数分後にもう一度お試しください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지금 사용할 수 있는 서버가 없습니다. 연결을 확인하거나 몇 분 후에 다시 시도하세요."
+          }
+        },
+        "my": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ယခု အသုံးပြုနိုင်သော ဆာဗာ မရှိပါ။ သင့်ချိတ်ဆက်မှုကို စစ်ဆေးပါ၊ သို့မဟုတ် မိနစ်အနည်းငယ်အကြာတွင် ထပ်ကြိုးစားပါ။"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingen server er tilgjengelig akkurat nå. Sjekk tilkoblingen, eller prøv igjen om noen minutter."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er is op dit moment geen server beschikbaar. Controleer je verbinding of probeer het over een paar minuten opnieuw."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Żaden serwer nie jest teraz dostępny. Sprawdź połączenie lub spróbuj ponownie za kilka minut."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nenhum servidor está disponível neste momento. Verifique a sua ligação ou tente novamente dentro de alguns minutos."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niciun server nu este disponibil acum. Verificați conexiunea sau încercați din nou peste câteva minute."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сейчас нет доступных серверов. Проверьте подключение или повторите попытку через несколько минут."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingen server är tillgänglig just nu. Kontrollera anslutningen eller försök igen om några minuter."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ขณะนี้ไม่มีเซิร์ฟเวอร์ที่ใช้งานได้ ตรวจสอบการเชื่อมต่อ หรือลองอีกครั้งในอีกไม่กี่นาที"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Şu anda kullanılabilir sunucu yok. Bağlantınızı kontrol edin veya birkaç dakika sonra yeniden deneyin."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Зараз немає доступних серверів. Перевірте з'єднання або спробуйте ще раз за кілька хвилин."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前没有可用的服务器。请检查您的连接，或几分钟后再试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前沒有可用的伺服器。請檢查您的連線，或幾分鐘後再試。"
+          }
+        }
+      }
     }
   },
   "version": "1.1"

@@ -36,6 +36,11 @@ extension BlockedStateReason {
             )
         case .noRelaysSatisfyingConstraints:
             NSLocalizedString("No servers match your settings, try changing server or other settings.", comment: "")
+        case .noServerAvailable:
+            NSLocalizedString(
+                "No server is available right now. Check your connection, or try again in a few minutes.",
+                comment: ""
+            )
         case .noRelaysSatisfyingPortConstraints:
             NSLocalizedString(
                 "The selected QUIC port is not supported, please change it under **VPN settings**.",
