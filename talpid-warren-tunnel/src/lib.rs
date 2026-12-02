@@ -129,30 +129,63 @@ pub type WarrenDialRefused = std::sync::Arc<
 /// reactions must keep coming while the refusals do.
 const WARREN_DIAL_REFUSAL_COOLDOWN: std::time::Duration = std::time::Duration::from_secs(2);
 
-/// Unix seconds of the last dial-refusal reaction, process-wide (`0` =
+/// Unix milliseconds of the last dial-refusal reaction, process-wide (`0` =
 /// never). Process-global on purpose, like the drain reactor's cooldown:
 /// a rebuilt tunnel must not reset the throttle while the fleet is mid
 /// rollout.
-static LAST_DIAL_REFUSAL_UNIX: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static LAST_DIAL_REFUSAL_MILLIS: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(0);
 
-/// Wall-clock unix seconds (`0` on a pre-epoch clock, which only makes
+/// Unix milliseconds of the last refusal line logged (`0` = never).
+static LAST_DIAL_REFUSAL_LOG_MILLIS: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(0);
+
+/// How often the refusal line is logged: once per wave of a rollout.
+const WARREN_DIAL_REFUSAL_LOG_EVERY: std::time::Duration = std::time::Duration::from_secs(20);
+
+/// Wall-clock unix milliseconds (`0` on a pre-epoch clock, which only makes
 /// the refusal cooldown more conservative).
-fn warren_now_unix_secs() -> u64 {
+fn warren_now_unix_millis() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
+        .map(|d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
         .unwrap_or(0)
 }
 
-/// `true` when a dial-refusal reaction is due: none ever fired, or the
-/// cooldown elapsed. Robust to clock skew: a `last` in the future reads
-/// as not-elapsed (suppress), erring on the quiet side.
-fn dial_refusal_reaction_due(now_unix: u64, last_unix: u64) -> bool {
-    if last_unix == 0 {
+/// `true` when `every` has passed since `last_ms` (`0` = never), both unix
+/// milliseconds. Robust to clock skew: a `last_ms` in the future reads as
+/// not elapsed, erring on the quiet side.
+fn elapsed_since(now_ms: u64, last_ms: u64, every: std::time::Duration) -> bool {
+    if last_ms == 0 {
         return true;
     }
-    last_unix <= now_unix
-        && now_unix.saturating_sub(last_unix) >= WARREN_DIAL_REFUSAL_COOLDOWN.as_secs()
+    let every_ms = u64::try_from(every.as_millis()).unwrap_or(u64::MAX);
+    last_ms <= now_ms && now_ms.saturating_sub(last_ms) >= every_ms
+}
+
+/// `true` when a dial-refusal reaction is due: none ever fired, or the
+/// cooldown elapsed.
+fn dial_refusal_reaction_due(now_ms: u64, last_ms: u64) -> bool {
+    elapsed_since(now_ms, last_ms, WARREN_DIAL_REFUSAL_COOLDOWN)
+}
+
+/// After a refusal reaction: a refusal no retarget answered is told to the
+/// session-loss guard through `refusals`, which leaves Connected on it.
+/// Returns whether the refusal line is due in the log, once per wave.
+fn after_refusal_reaction(
+    retargeted: bool,
+    refusals: &tokio::sync::watch::Sender<u64>,
+    now_ms: u64,
+) -> bool {
+    if !retargeted {
+        refusals.send_modify(|count| *count = count.wrapping_add(1));
+    }
+    let last = LAST_DIAL_REFUSAL_LOG_MILLIS.load(std::sync::atomic::Ordering::Relaxed);
+    if !elapsed_since(now_ms, last, WARREN_DIAL_REFUSAL_LOG_EVERY) {
+        return false;
+    }
+    LAST_DIAL_REFUSAL_LOG_MILLIS.store(now_ms, std::sync::atomic::Ordering::Relaxed);
+    true
 }
 
 /// Whether a carrier the guard measured dead in BOTH escape configurations
@@ -211,12 +244,12 @@ async fn warren_react_to_dead_carrier(
     let Some(hook) = dial_refused else {
         return;
     };
-    let now = warren_now_unix_secs();
-    let last = LAST_DIAL_REFUSAL_UNIX.load(std::sync::atomic::Ordering::Relaxed);
+    let now = warren_now_unix_millis();
+    let last = LAST_DIAL_REFUSAL_MILLIS.load(std::sync::atomic::Ordering::Relaxed);
     if !dial_refusal_reaction_due(now, last) {
         return;
     }
-    LAST_DIAL_REFUSAL_UNIX.store(now, std::sync::atomic::Ordering::Relaxed);
+    LAST_DIAL_REFUSAL_MILLIS.store(now, std::sync::atomic::Ordering::Relaxed);
     let retargeted = hook(WarrenRefusedEntry(relay_id)).await;
     log::warn!(
         "Warren carrier egress guard: both escapes are dead while the route probe puts the \
@@ -1607,20 +1640,24 @@ impl WarrenTunnelMonitor {
                     move |_hop: warrenguard_transport::multihop::DialRefusedHop,
                           relay_id: [u8; 16],
                           _exit_id: [u8; 16]| {
-                        let now = warren_now_unix_secs();
+                        let now = warren_now_unix_millis();
                         let last =
-                            LAST_DIAL_REFUSAL_UNIX.load(std::sync::atomic::Ordering::Relaxed);
+                            LAST_DIAL_REFUSAL_MILLIS.load(std::sync::atomic::Ordering::Relaxed);
                         if !dial_refusal_reaction_due(now, last) {
                             return;
                         }
-                        LAST_DIAL_REFUSAL_UNIX.store(now, std::sync::atomic::Ordering::Relaxed);
+                        LAST_DIAL_REFUSAL_MILLIS.store(now, std::sync::atomic::Ordering::Relaxed);
                         let refused = WarrenRefusedEntry(relay_id);
                         let hook = hook.clone();
                         let refusals_tx = Arc::clone(&refusals_tx);
                         tokio::spawn(async move {
                             let retargeted = hook(refused).await;
-                            if !retargeted {
-                                refusals_tx.send_modify(|count| *count = count.wrapping_add(1));
+                            if !after_refusal_reaction(
+                                retargeted,
+                                &refusals_tx,
+                                warren_now_unix_millis(),
+                            ) {
+                                return;
                             }
                             log::info!(
                                 "Warren dial refused by a drained node: retarget {}",

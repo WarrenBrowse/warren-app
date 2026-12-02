@@ -259,6 +259,32 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn the_real_io_leaves_connected_on_a_refusal_while_the_session_is_lost() {
+        // The production bindings, not a mock: no session published, then one
+        // redial refused with no retarget.
+        let (session_tx, client_rx) = tokio::sync::watch::channel(None);
+        let (refusals_tx, refusals_rx) = tokio::sync::watch::channel(0u64);
+        let (pump_error_tx, pump_error) = tokio::sync::oneshot::channel();
+        let mut io = RealLivenessIo {
+            client_rx,
+            pump_error_tx: Arc::new(std::sync::Mutex::new(Some(pump_error_tx))),
+            refusals_rx,
+        };
+        let guard = tokio::spawn(async move { run_session_liveness(&mut io).await });
+        tokio::time::sleep(Duration::from_millis(500)).await;
+
+        refusals_tx.send_modify(|n| *n += 1);
+
+        let reason = tokio::time::timeout(Duration::from_secs(1), pump_error)
+            .await
+            .expect("left Connected at once")
+            .unwrap();
+        assert!(reason.contains("drained node"), "{reason}");
+        guard.await.unwrap();
+        drop(session_tx);
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn a_refusal_from_before_the_loss_ends_nothing() {
         let (mut io, tx, refusals) = mock_refused();
         let driver = tokio::spawn(async move {
