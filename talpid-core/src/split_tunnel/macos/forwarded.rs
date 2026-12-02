@@ -26,7 +26,7 @@
 use std::{
     collections::{HashMap, HashSet},
     net::{IpAddr, Ipv4Addr, Ipv6Addr},
-    path::{Path, PathBuf},
+    path::Path,
     sync::{OnceLock, RwLock},
     time::{Duration, Instant},
 };
@@ -191,6 +191,19 @@ impl ForwardedPorts {
                 self.hold((protocol, port), until);
             }
         }
+    }
+
+    /// When the last port held lapses, if no rule names one: the kept set
+    /// is empty from then on.
+    pub fn lapses_at(&self, now: Instant) -> Option<Instant> {
+        if !self.configured.is_empty() {
+            return None;
+        }
+        self.until
+            .values()
+            .filter(|until| **until > now)
+            .max()
+            .copied()
     }
 
     /// Whether nothing is forwarded, now or for a while yet.
@@ -421,20 +434,18 @@ impl ExcludedEgress {
 
 struct Shared {
     ports: RwLock<ForwardedPorts>,
-    store: OnceLock<PathBuf>,
+    writer: OnceLock<StoreWriter>,
     /// Bumped under the `ports` lock with each change; the writer drops a
     /// state older than the one it last wrote.
     generation: std::sync::atomic::AtomicU64,
-    written: std::sync::Mutex<u64>,
 }
 
 fn shared() -> &'static Shared {
     static SHARED: OnceLock<Shared> = OnceLock::new();
     SHARED.get_or_init(|| Shared {
         ports: RwLock::default(),
-        store: OnceLock::new(),
+        writer: OnceLock::new(),
         generation: std::sync::atomic::AtomicU64::new(0),
-        written: std::sync::Mutex::new(0),
     })
 }
 
@@ -502,7 +513,8 @@ fn write_store(path: &Path, lines: &str) -> std::io::Result<()> {
 
 /// Keep the set in `cache_dir`, and take back what a previous run left there:
 /// its ports may still be forwarded to. A file whose ports have all lapsed is
-/// removed.
+/// removed now, and one whose ports are still held is removed when they
+/// lapse.
 pub fn keep_forwarded_ports_in(cache_dir: &Path) {
     let path = cache_dir.join(STORE_FILE);
     let (now, now_unix) = (Instant::now(), unix_now());
@@ -519,48 +531,141 @@ pub fn keep_forwarded_ports_in(cache_dir: &Path) {
         log::warn!("Failed to remove the lapsed forwarded ports: {error}");
     }
     drop(ports);
-    let _ = shared().store.set(path);
+    let writer = StoreWriter::spawn(
+        move |lines: &str| {
+            if let Err(error) = write_store(&path, lines) {
+                log::warn!("Failed to keep the forwarded ports: {error}");
+            }
+        },
+        current_snapshot,
+    );
+    let _ = shared().writer.set(writer);
+    // Arms the removal of what was taken back, once it lapses.
+    if let Some(writer) = shared().writer.get() {
+        writer.submit(current_snapshot());
+    }
 }
 
 fn changed(update: impl FnOnce(&mut ForwardedPorts, Instant)) {
     use std::sync::atomic::Ordering;
-    let (now, now_unix) = (Instant::now(), unix_now());
-    let (generation, lines) = {
+    let snapshot = {
         let mut ports = shared()
             .ports
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        update(&mut ports, now);
-        let generation = shared().generation.fetch_add(1, Ordering::SeqCst) + 1;
-        let lines = if ports.is_empty(now) {
+        update(&mut ports, Instant::now());
+        snapshot_of(
+            &ports,
+            shared().generation.fetch_add(1, Ordering::SeqCst) + 1,
+        )
+    };
+    if let Some(writer) = shared().writer.get() {
+        writer.submit(snapshot);
+    }
+}
+
+/// One state of the kept set, as the writer puts it on disk.
+#[derive(Debug, Clone, PartialEq)]
+struct Snapshot {
+    /// Bumped under the set's lock with each change.
+    generation: u64,
+    lines: String,
+    lapses_at: Option<Instant>,
+}
+
+/// Puts the kept set on disk from a thread of its own, so a change never
+/// waits for the disk: the changes come from the daemon's async runtime.
+/// Each state is built under the set's lock and sent after it is released,
+/// so two changes may arrive out of order: a state older than the one last
+/// written is dropped. When the last port held lapses, the writer reads the
+/// set again, which then writes nothing and removes the file.
+struct StoreWriter {
+    states: std::sync::mpsc::Sender<Snapshot>,
+}
+
+impl StoreWriter {
+    /// `write` puts lines on disk, an empty set meaning none; `current` is
+    /// the set's state now.
+    fn spawn(
+        write: impl FnMut(&str) + Send + 'static,
+        current: impl Fn() -> Snapshot + Send + 'static,
+    ) -> Self {
+        let (states, received) = std::sync::mpsc::channel();
+        if let Err(error) = std::thread::Builder::new()
+            .name("forwarded-ports-store".to_owned())
+            .spawn(move || write_states(&received, write, current))
+        {
+            log::warn!("Failed to start keeping the forwarded ports: {error}");
+        }
+        Self { states }
+    }
+
+    fn submit(&self, snapshot: Snapshot) {
+        // A writer that could not start: the set is kept in memory only.
+        let _ = self.states.send(snapshot);
+    }
+}
+
+fn write_states(
+    received: &std::sync::mpsc::Receiver<Snapshot>,
+    mut write: impl FnMut(&str),
+    current: impl Fn() -> Snapshot,
+) {
+    use std::sync::mpsc::RecvTimeoutError;
+    let mut written = 0;
+    let mut lapses_at = None;
+    loop {
+        let next = match lapses_at {
+            Some(at) => {
+                match received.recv_timeout(Instant::saturating_duration_since(&at, Instant::now()))
+                {
+                    Ok(snapshot) => snapshot,
+                    Err(RecvTimeoutError::Timeout) => current(),
+                    Err(RecvTimeoutError::Disconnected) => return,
+                }
+            }
+            None => match received.recv() {
+                Ok(snapshot) => snapshot,
+                Err(_) => return,
+            },
+        };
+        let latest = received.try_iter().fold(next, |latest, snapshot| {
+            if snapshot.generation > latest.generation {
+                snapshot
+            } else {
+                latest
+            }
+        });
+        if latest.generation < written {
+            continue;
+        }
+        write(&latest.lines);
+        written = latest.generation;
+        lapses_at = latest.lapses_at;
+    }
+}
+
+/// The set's state now, as [`changed`] would hand it to the writer.
+fn snapshot_of(ports: &ForwardedPorts, generation: u64) -> Snapshot {
+    let (now, now_unix) = (Instant::now(), unix_now());
+    Snapshot {
+        generation,
+        lines: if ports.is_empty(now) {
             String::new()
         } else {
             ports.to_lines(now, now_unix)
-        };
-        (generation, lines)
-    };
-    let Some(path) = shared().store.get() else {
-        return;
-    };
-    write_in_order(&shared().written, generation, || {
-        if let Err(error) = write_store(path, &lines) {
-            log::warn!("Failed to keep the forwarded ports: {error}");
-        }
-    });
+        },
+        lapses_at: ports.lapses_at(now),
+    }
 }
 
-/// Run `write` for the state of `generation`, unless a later one was written
-/// already: the content is built under the set's lock and written after it is
-/// released, so two writers may reach the disk out of order.
-fn write_in_order(written: &std::sync::Mutex<u64>, generation: u64, write: impl FnOnce()) {
-    let mut written = written
-        .lock()
+fn current_snapshot() -> Snapshot {
+    use std::sync::atomic::Ordering;
+    let ports = shared()
+        .ports
+        .read()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    if generation <= *written {
-        return;
-    }
-    write();
-    *written = generation;
+    snapshot_of(&ports, shared().generation.load(Ordering::SeqCst))
 }
 
 /// The daemon's port-forward rules now forward to `ports`.

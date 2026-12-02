@@ -322,7 +322,7 @@ fn a_kept_set_longer_than_its_bound_is_read_up_to_the_bound() {
     assert!(!held(u16::try_from(RESTORED_MAX + 1).unwrap()));
 }
 
-fn scratch() -> PathBuf {
+fn scratch() -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(format!(
         "warren-forwarded-{}-{}",
         std::process::id(),
@@ -386,16 +386,146 @@ fn a_huge_kept_set_is_read_only_up_to_its_byte_bound() {
     assert_eq!(read.len() as u64, STORE_BYTES_MAX);
 }
 
+fn snapshot(generation: u64, lines: &str, lapses_at: Option<Instant>) -> Snapshot {
+    Snapshot {
+        generation,
+        lines: lines.to_owned(),
+        lapses_at,
+    }
+}
+
+/// A writer whose writes are recorded, each one waiting for `gate` to let it
+/// through, and which says on `entered` when a write starts.
+struct Gated {
+    writer: StoreWriter,
+    record: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+    gate: std::sync::mpsc::Sender<()>,
+    entered: std::sync::mpsc::Receiver<()>,
+}
+
+fn gated_writer(current: Snapshot) -> Gated {
+    let record = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let (gate, gate_rx) = std::sync::mpsc::channel::<()>();
+    let (entered_tx, entered) = std::sync::mpsc::channel::<()>();
+    let recorded = std::sync::Arc::clone(&record);
+    let writer = StoreWriter::spawn(
+        move |lines: &str| {
+            let _ = entered_tx.send(());
+            let _ = gate_rx.recv();
+            recorded.lock().unwrap().push(lines.to_owned());
+        },
+        move || current.clone(),
+    );
+    Gated {
+        writer,
+        record,
+        gate,
+        entered,
+    }
+}
+
+fn eventually(what: impl Fn() -> bool) -> bool {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < deadline {
+        if what() {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    false
+}
+
+#[test]
+fn a_change_returns_while_the_disk_is_still_writing() {
+    let Gated {
+        writer,
+        record,
+        gate,
+        ..
+    } = gated_writer(snapshot(0, "", None));
+    let (done_tx, done) = std::sync::mpsc::channel();
+
+    std::thread::spawn(move || {
+        writer.submit(snapshot(1, "u 47001 1800000000\n", None));
+        let _ = done_tx.send(writer);
+    });
+
+    let returned = done.recv_timeout(Duration::from_secs(2));
+    let _ = gate.send(());
+    assert!(returned.is_ok(), "the change waited for the disk");
+    assert!(eventually(|| record.lock().unwrap().len() == 1));
+}
+
 #[test]
 fn an_earlier_state_never_overwrites_a_later_one_on_disk() {
-    let written = std::sync::Mutex::new(0);
-    let order = std::cell::RefCell::new(Vec::new());
+    let Gated {
+        writer,
+        record,
+        gate,
+        entered,
+    } = gated_writer(snapshot(0, "", None));
 
-    write_in_order(&written, 2, || order.borrow_mut().push(2));
-    write_in_order(&written, 1, || order.borrow_mut().push(1));
-    write_in_order(&written, 3, || order.borrow_mut().push(3));
+    writer.submit(snapshot(2, "two", None));
+    entered.recv_timeout(Duration::from_secs(5)).unwrap();
+    writer.submit(snapshot(1, "one", None));
+    writer.submit(snapshot(3, "three", None));
+    for _ in 0..3 {
+        let _ = gate.send(());
+    }
 
-    assert_eq!(*order.borrow(), vec![2, 3]);
+    assert!(eventually(|| record.lock().unwrap().len() == 2));
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(*record.lock().unwrap(), vec!["two", "three"]);
+}
+
+#[test]
+fn the_kept_set_is_removed_when_its_last_port_lapses() {
+    let Gated {
+        writer,
+        record,
+        gate,
+        ..
+    } = gated_writer(snapshot(1, "", None));
+    for _ in 0..2 {
+        let _ = gate.send(());
+    }
+
+    writer.submit(snapshot(
+        1,
+        "u 47001 1800000000\n",
+        Some(Instant::now() + Duration::from_millis(100)),
+    ));
+
+    assert!(
+        eventually(|| record.lock().unwrap().len() == 2),
+        "{:?}",
+        record.lock().unwrap()
+    );
+    assert_eq!(*record.lock().unwrap(), vec!["u 47001 1800000000\n", ""]);
+}
+
+#[test]
+fn a_set_lapses_when_its_last_held_port_does_and_never_while_a_rule_names_one() {
+    let now = Instant::now();
+    let mut ports = ForwardedPorts::default();
+    assert_eq!(ports.lapses_at(now), None);
+
+    ports.grant(
+        TransportProtocol::Udp,
+        FORWARDED,
+        Duration::from_secs(10),
+        now,
+    );
+    ports.grant(TransportProtocol::Tcp, OTHER, Duration::from_secs(20), now);
+    assert_eq!(ports.lapses_at(now), Some(now + Duration::from_secs(20)));
+    assert_eq!(ports.lapses_at(now + Duration::from_secs(20)), None);
+
+    ports.set_configured(
+        &[(TransportProtocol::Udp, FORWARDED)],
+        MAPPING_LIFETIME_MAX,
+        now,
+    );
+    assert_eq!(ports.lapses_at(now), None);
 }
 
 #[test]
