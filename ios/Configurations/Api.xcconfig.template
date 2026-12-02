@@ -16,6 +16,10 @@ API_HOST_NAME = $(WARREN_API_HOST)
 // with the production box.
 API_ENDPOINT = $(WARREN_API_ENDPOINT)
 
+// The same host's IPv6 address, which the packet tunnel extension bakes
+// beside the IPv4 seed for its requests outside the tunnel.
+API_ENDPOINT_V6 = $(WARREN_API_ENDPOINT_V6)
+
 AM_I_JSON_URL[config=Debug] = https:/${}/am.i.warrenbrowse.com/json
 AM_I_JSON_URL[config=Release] = https:/${}/am.i.warrenbrowse.com/json
 AM_I_JSON_URL[config=MockRelease] = https:/${}/am.i.warrenbrowse.com/json

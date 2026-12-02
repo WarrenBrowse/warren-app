@@ -21,6 +21,10 @@ extension REST {
     /// Default API endpoint.
     public static let defaultAPIEndpoint = AnyIPEndpoint(string: infoDictionary["ApiEndpoint"] as! String)!
 
+    /// The same host's IPv6 endpoint, when the build names one.
+    public static let defaultAPIEndpointV6 = (infoDictionary["ApiEndpointV6"] as? String)
+        .flatMap { AnyIPEndpoint(string: $0) }
+
     /// Disables API IP address cache when in staging environment and sticks to using default API endpoint instead.
     public static let isStagingEnvironment = false
 

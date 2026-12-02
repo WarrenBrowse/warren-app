@@ -28,13 +28,16 @@
 //!
 //! The third tier is handed out only when the first two are empty, or once a
 //! request found none of them taking a connection; the first address of any
-//! tier that answers is proven and the tiers close again. A start-time lookup
-//! could be answered from a system cache filled through an earlier tunnel's
-//! resolver; an address planted that way is dialled only when the API is
-//! unreachable at every proven and baked address, which nothing on the
-//! tunnel's side can arrange. A synthesized NAT64 address (the well-known
-//! prefix, or any address embedding one of the host's IPv4 addresses) is
-//! used on the network that made it but never saved.
+//! tier that answers is proven and the tiers close again. The baked addresses
+//! cover both families (the API's IPv4 and IPv6 endpoints), so an IPv6-only
+//! network reaches the API at a baked address too. A start-time lookup could
+//! be answered from a system cache filled through an earlier tunnel's
+//! resolver; an address planted that way is dialled only once a request found
+//! no proven or baked address of either family taking a connection: the
+//! network blocks the API on both families, or the API left every one of
+//! them. A synthesized NAT64 address (the well-known prefix, or any address
+//! embedding one of the host's IPv4 addresses) is used on the network that
+//! made it but never saved.
 //!
 //! An API that moves while a tunnel runs is reached through the widening above
 //! when its old addresses refuse connections; one whose old addresses go dark
@@ -574,14 +577,36 @@ impl warren_api::reqwest_transport::AddressBook for FrozenResolver {
     }
 }
 
-/// The transport of every API request this crate sends: the SDK's, asking
-/// [`FrozenResolver`] for its addresses.
+/// The transport of every API request this crate sends: one SDK transport
+/// for the process, asking [`FrozenResolver`] for its addresses, so its
+/// clients and their connection pools are built once.
 #[cfg(target_os = "ios")]
-pub(crate) fn transport() -> warren_api::reqwest_transport::ReqwestTransport {
-    warren_api::reqwest_transport::ReqwestTransport::try_with_address_book(std::sync::Arc::new(
-        FrozenResolver,
-    ))
-    .expect("reqwest client builds with a working TLS backend")
+#[derive(Clone, Copy)]
+pub(crate) struct OutsideTransport(&'static warren_api::reqwest_transport::ReqwestTransport);
+
+#[cfg(target_os = "ios")]
+impl warren_api::transport::HttpTransport for OutsideTransport {
+    fn execute(
+        &self,
+        request: warren_api::transport::HttpRequest,
+    ) -> impl std::future::Future<
+        Output = Result<warren_api::transport::HttpResponse, warren_api::transport::TransportError>,
+    > + Send {
+        self.0.execute(request)
+    }
+}
+
+/// The process's [`OutsideTransport`].
+#[cfg(target_os = "ios")]
+pub(crate) fn transport() -> OutsideTransport {
+    static TRANSPORT: std::sync::OnceLock<warren_api::reqwest_transport::ReqwestTransport> =
+        std::sync::OnceLock::new();
+    OutsideTransport(TRANSPORT.get_or_init(|| {
+        warren_api::reqwest_transport::ReqwestTransport::try_with_address_book(std::sync::Arc::new(
+            FrozenResolver,
+        ))
+        .expect("reqwest client builds with a working TLS backend")
+    }))
 }
 
 /// Reads a null or valid null-terminated string.
@@ -1069,6 +1094,26 @@ mod tests {
             outside.route(API),
             Route::Pinned(vec![addr(99), addr(1), addr(50)])
         );
+    }
+
+    #[test]
+    fn on_a_v6_only_path_with_nothing_proven_the_baked_v6_address_opens_no_lookup() {
+        let baked_v6 = SocketAddr::from((Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 0x50), 443));
+        let outside = OutsideAddresses::new();
+        outside.pin_before_tunnel(
+            &hosts(),
+            &[(API.to_owned(), addr(50)), (API.to_owned(), baked_v6)],
+            None,
+            NOW,
+            answering(vec![], vec![addr6(99)]),
+        );
+        assert_eq!(outside.route(API), Route::Pinned(vec![addr(50), baked_v6]));
+
+        // The IPv4 seed fails on this path and the IPv6 one answers: no
+        // request found every vouched address dead.
+        outside.reached(API, baked_v6, NOW);
+
+        assert_eq!(outside.route(API), Route::Pinned(vec![baked_v6, addr(50)]));
     }
 
     #[test]

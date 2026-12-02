@@ -8,5 +8,7 @@
 	<string>$(API_HOST_NAME)</string>
 	<key>ApiEndpoint</key>
 	<string>$(API_ENDPOINT)</string>
+	<key>ApiEndpointV6</key>
+	<string>$(API_ENDPOINT_V6)</string>
 </dict>
 </plist>

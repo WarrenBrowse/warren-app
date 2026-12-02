@@ -141,7 +141,8 @@ class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
             WarrenOutsideTunnelSession.pinBeforeTunnel(
                 stateDirectory: ApplicationConfiguration.containerURL.path,
                 extraHosts: [AppVersionService.lookupURL.absoluteString],
-                bakedAPIEndpoints: [REST.defaultAPIEndpoint.description]
+                bakedAPIEndpoints: [REST.defaultAPIEndpoint, REST.defaultAPIEndpointV6]
+                    .compactMap { $0?.description }
             )
             self.applyInitialSettingsAndStart(
                 startOptions: startOptions, completionHandler: completionHandler)

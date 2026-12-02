@@ -52,12 +52,12 @@ mod ios {
     use std::sync::{Arc, OnceLock};
 
     use ed25519_dalek::SigningKey;
-    use warren_api::reqwest_transport::ReqwestTransport;
     use warren_api::{BlindingKey, WarrenApiClient};
     use warren_identity::WarrenIdentity;
     use warren_standing::entitlements::{EntitlementMint, SlotSource};
 
-    static MINT: OnceLock<EntitlementMint<ReqwestTransport>> = OnceLock::new();
+    static MINT: OnceLock<EntitlementMint<crate::warren_outside_tunnel::OutsideTransport>> =
+        OnceLock::new();
 
     fn now_unix_secs() -> u64 {
         std::time::SystemTime::now()

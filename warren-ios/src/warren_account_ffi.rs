@@ -46,7 +46,6 @@ use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
 
 use serde_json::json;
-use warren_api::reqwest_transport::ReqwestTransport;
 use warren_api::{ClientError, PubkeySs58, RegisterAccountRequest, WarrenApiClient};
 use warren_identity::WarrenIdentity;
 use zeroize::Zeroizing;
@@ -119,7 +118,9 @@ fn err_client_json(err: &ClientError) -> *mut c_char {
 /// Builds a `WarrenApiClient` around the seed-derived identity. Cheap: no
 /// hot-swap to worry about since the FFI boundary is stateless (the
 /// caller hands in the current seed on every call).
-fn client_for_seed(seed: &[u8; SEED_LEN]) -> WarrenApiClient<ReqwestTransport> {
+fn client_for_seed(
+    seed: &[u8; SEED_LEN],
+) -> WarrenApiClient<crate::warren_outside_tunnel::OutsideTransport> {
     warren_standing::server_clock::attach(WarrenApiClient::new(
         WARREN_API_URL.to_owned(),
         WarrenIdentity::from_seed(seed),

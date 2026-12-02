@@ -48,7 +48,6 @@ mod ffi {
     use std::os::raw::c_char;
 
     use warren_api::WarrenApiClient;
-    use warren_api::reqwest_transport::ReqwestTransport;
     use warren_identity::WarrenIdentity;
     use warren_standing::device_registry::{Failure, failure};
     use zeroize::Zeroizing;
@@ -81,7 +80,7 @@ mod ffi {
     /// `seed`, when non-null, must point to at least 32 readable bytes.
     unsafe fn device_call<F, Fut>(seed: *const u8, call: F) -> *mut c_char
     where
-        F: FnOnce(WarrenApiClient<ReqwestTransport>) -> Fut,
+        F: FnOnce(WarrenApiClient<crate::warren_outside_tunnel::OutsideTransport>) -> Fut,
         Fut: std::future::Future<Output = String>,
     {
         if seed.is_null() {

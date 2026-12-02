@@ -20,6 +20,7 @@ const IOS_PRODUCT_ENV_XCCONFIG: &str = "ios/Configurations/ProductEnv.xcconfig";
 const IOS_INFO_PLIST: &str = "ios/WarrenVPN/Supporting Files/Info.plist";
 const IOS_BASE_XCCONFIG: &str = "ios/Configurations/Base.xcconfig.template";
 const IOS_API_XCCONFIG: &str = "ios/Configurations/Api.xcconfig.template";
+const IOS_REST_INFO_PLIST: &str = "ios/WarrenREST/Info.plist";
 const IOS_PBXPROJ: &str = "ios/WarrenVPN.xcodeproj/project.pbxproj";
 const IOS_ASSET_CATALOG: &str = "ios/WarrenVPN/Supporting Files/Assets.xcassets";
 const WARREN_CHECKS_WORKFLOW: &str = ".github/workflows/warren-checks.yml";
@@ -389,6 +390,7 @@ fn the_ios_xcconfig_table_is_the_crates() {
         "WARREN_DISPLAY_NAME",
         "WARREN_APP_ID_SUFFIX",
         "WARREN_API_ENDPOINT",
+        "WARREN_API_ENDPOINT_V6",
         "WARREN_APPICON_NAME",
     ] {
         let line = format!("\n{selector} = $({selector}_$(WARREN_PRODUCT_ENV))\n");
@@ -481,6 +483,47 @@ fn the_ios_api_seed_follows_the_product_environment() {
             "{name}: shares the production seed, so a build of it dials the prod box"
         );
         seeds.push(seed);
+    }
+}
+
+/// The packet tunnel extension bakes the API host's IPv6 address beside the
+/// IPv4 seed, and dials either before anything a start-time lookup returned:
+/// every environment has both, each a literal of its family on port 443, each
+/// its own, and the framework's plist carries the IPv6 one.
+#[test]
+fn the_ios_api_seed_has_an_ipv6_address_in_every_environment() {
+    let api = repo_file(IOS_API_XCCONFIG);
+    let product_env = repo_file(IOS_PRODUCT_ENV_XCCONFIG);
+    let rest_plist = repo_file(IOS_REST_INFO_PLIST);
+
+    assert!(
+        api.contains("\nAPI_ENDPOINT_V6 = $(WARREN_API_ENDPOINT_V6)\n"),
+        "API_ENDPOINT_V6 must resolve through WARREN_API_ENDPOINT_V6"
+    );
+    assert!(
+        rest_plist.contains("<key>ApiEndpointV6</key>\n\t<string>$(API_ENDPOINT_V6)</string>"),
+        "the REST framework's plist carries the IPv6 seed"
+    );
+
+    let mut seeds: Vec<std::net::SocketAddr> = Vec::new();
+    for env in ALL {
+        let name = env.name();
+        let v4 = xcconfig_value(&product_env, "WARREN_API_ENDPOINT", env);
+        let v6 = xcconfig_value(&product_env, "WARREN_API_ENDPOINT_V6", env);
+        let v4: std::net::SocketAddr = v4
+            .parse()
+            .unwrap_or_else(|_| panic!("{name}: WARREN_API_ENDPOINT does not parse: `{v4}`"));
+        let v6: std::net::SocketAddr = v6
+            .parse()
+            .unwrap_or_else(|_| panic!("{name}: WARREN_API_ENDPOINT_V6 does not parse: `{v6}`"));
+        assert!(v4.is_ipv4(), "{name}: WARREN_API_ENDPOINT is IPv4");
+        assert!(v6.is_ipv6(), "{name}: WARREN_API_ENDPOINT_V6 is IPv6");
+        assert_eq!(v6.port(), 443, "{name}: the API is dialed on 443");
+        assert!(
+            !seeds.contains(&v6),
+            "{name}: shares another environment's IPv6 seed"
+        );
+        seeds.push(v6);
     }
 }
 

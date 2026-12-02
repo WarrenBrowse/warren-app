@@ -65,3 +65,11 @@ WARREN_API_ENDPOINT_prod = 204.168.244.76:443
 WARREN_API_ENDPOINT_staging = 37.27.198.240:443
 WARREN_API_ENDPOINT_beta = 185.146.232.126:443
 WARREN_API_ENDPOINT = $(WARREN_API_ENDPOINT_$(WARREN_PRODUCT_ENV))
+
+// The same host's published IPv6 address, `[ip]:port`. The packet tunnel
+// extension dials a baked address of either family before anything its
+// start-time lookup returned, so an IPv6-only network needs one of its own.
+WARREN_API_ENDPOINT_V6_prod = [2a01:4f9:c014:a5a9::1]:443
+WARREN_API_ENDPOINT_V6_staging = [2a01:4f9:c013:2967::1]:443
+WARREN_API_ENDPOINT_V6_beta = [2a06:1700:0:909::f6a6:7e98]:443
+WARREN_API_ENDPOINT_V6 = $(WARREN_API_ENDPOINT_V6_$(WARREN_PRODUCT_ENV))

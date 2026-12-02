@@ -22,7 +22,6 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use ed25519_dalek::SigningKey;
-use warren_api::reqwest_transport::ReqwestTransport;
 use warren_api::{BlindingKey, TokenManager, WarrenApiClient};
 use warren_identity::WarrenIdentity;
 use warrenguard_transport::supervisor::SessionTokenProvider;
@@ -31,7 +30,7 @@ use warrenguard_wire::SessionToken;
 /// warren-api base, matching `warren_account_ffi`'s subscription/issuance host.
 const WARREN_API_URL: &str = warren_product_env::API_URL;
 
-type Manager = TokenManager<ReqwestTransport>;
+type Manager = TokenManager<crate::warren_outside_tunnel::OutsideTransport>;
 
 /// A wallet's public key, and the device its manager asks as.
 type WalletKey = ([u8; 32], Option<warren_api::DeviceId>);
