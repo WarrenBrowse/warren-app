@@ -1239,6 +1239,7 @@ impl Daemon {
             warren_relay_list_view,
             warren_roster_updater,
             warren_roster_answer_redial_at: None,
+            warren_outage_reads: None,
             shutdown_tasks: vec![],
             tunnel_state_machine_handle,
             #[cfg(target_os = "windows")]
