@@ -29,6 +29,10 @@ pub(crate) struct NodeSel<'a> {
     /// ISO 3166-1 alpha-2 country, matched case-insensitively against the
     /// entry-country hint.
     pub country: &'a str,
+    /// The signed exit list withdraws this node, as the contract's judge says
+    /// (drained, parked, marked stale while the list is believed, or dropped
+    /// while most of the fleet is fresh): never an entry.
+    pub withdrawn: bool,
 }
 
 /// Why circuit selection failed. Both variants are fail-closed: the caller
@@ -54,16 +58,42 @@ pub(crate) enum CircuitSelectError {
 /// into `nodes`, in order of preference: the pubkey hint first when it names
 /// a node distinct from the exit, then the nodes of the entry country, or
 /// every distinct node when the country is unset or has no node that can
-/// front this exit.
+/// front this exit. A node the signed list withdraws is never one.
 ///
 /// A country that does have such nodes is a hard bound: nodes outside it are
 /// not candidates, so a network that reaches none of them ends in
 /// [`CircuitSelectError::NoReachableEntry`] rather than in a silent move to a
-/// country the user did not choose.
+/// country the user did not choose. A country whose every node the signed list
+/// withdraws yields to the other countries, for as long as the withdrawal
+/// lasts, the desktop rule: the exit is chosen first, so a withdrawn entry
+/// country never costs the user their exit country.
 pub(crate) fn entry_candidates(
     nodes: &[NodeSel<'_>],
     exit_idx: usize,
     want_entry: Option<&[u8; 32]>,
+    want_country: Option<&str>,
+) -> Vec<usize> {
+    let hinted = want_entry.and_then(|w| {
+        entry_pool(nodes, exit_idx, None)
+            .into_iter()
+            .find(|i| nodes[*i].relay_ed25519 == w)
+    });
+    let mut out: Vec<usize> = hinted.into_iter().collect();
+    out.extend(
+        entry_pool(nodes, exit_idx, want_country)
+            .into_iter()
+            .filter(|i| Some(*i) != hinted),
+    );
+    out
+}
+
+/// The nodes that may front `nodes[exit_idx]`, in directory order: distinct
+/// from the exit and not withdrawn, within `want_country` while that country
+/// has a node to front the exit, and anywhere when it has none, or when the
+/// signed list withdraws every one it has.
+pub(crate) fn entry_pool(
+    nodes: &[NodeSel<'_>],
+    exit_idx: usize,
     want_country: Option<&str>,
 ) -> Vec<usize> {
     let exit_relay_id = nodes[exit_idx].relay_id;
@@ -71,8 +101,6 @@ pub(crate) fn entry_candidates(
     // Trim/empty-filter the country hint here so an empty string means "any"
     // rather than matching a blank country field.
     let want_country = want_country.map(str::trim).filter(|s| !s.is_empty());
-    let hinted = want_entry
-        .and_then(|w| (0..nodes.len()).find(|i| distinct(i) && nodes[*i].relay_ed25519 == w));
     let in_country: Vec<usize> = want_country
         .map(|c| {
             (0..nodes.len())
@@ -80,14 +108,17 @@ pub(crate) fn entry_candidates(
                 .collect()
         })
         .unwrap_or_default();
-    let rest: Vec<usize> = if in_country.is_empty() {
-        (0..nodes.len()).filter(distinct).collect()
+    let serving: Vec<usize> = in_country
+        .into_iter()
+        .filter(|i| !nodes[*i].withdrawn)
+        .collect();
+    if serving.is_empty() {
+        (0..nodes.len())
+            .filter(|i| distinct(i) && !nodes[*i].withdrawn)
+            .collect()
     } else {
-        in_country
-    };
-    let mut out: Vec<usize> = hinted.into_iter().collect();
-    out.extend(rest.into_iter().filter(|i| Some(*i) != hinted));
-    out
+        serving
+    }
 }
 
 /// Resolve `(entry_idx, exit_idx)` into `nodes` for the requested circuit.
@@ -164,6 +195,7 @@ mod tests {
         relay_id: [u8; 16],
         relay_ed: [u8; 32],
         country: String,
+        withdrawn: bool,
     }
 
     impl OwnedNode {
@@ -173,6 +205,15 @@ mod tests {
                 relay_id: &self.relay_id,
                 relay_ed25519: &self.relay_ed,
                 country: &self.country,
+                withdrawn: self.withdrawn,
+            }
+        }
+
+        /// The same node, withdrawn by the signed list.
+        fn withdrawn(self) -> Self {
+            Self {
+                withdrawn: true,
+                ..self
             }
         }
     }
@@ -186,6 +227,7 @@ mod tests {
             relay_id: [tag; 16],
             relay_ed: [tag.wrapping_add(1); 32],
             country: country.to_owned(),
+            withdrawn: false,
         }
     }
 
@@ -209,6 +251,59 @@ mod tests {
                 .filter(|i| !unroutable.contains(i))
                 .collect()
         }
+    }
+
+    #[test]
+    fn a_withdrawn_entry_is_never_picked_with_no_preference() {
+        // The first distinct node is drained, stale or evicted.
+        let nodes = [node(1, "DE").withdrawn(), node(2, "FR"), node(3, "SG")];
+        let v = views(&nodes);
+        let got = select_circuit_indices(&v, &[2; 32], true, None, None, all_reachable)
+            .expect("another entry serves");
+        assert_eq!(got, (2, 1));
+    }
+
+    #[test]
+    fn a_withdrawn_hint_is_never_picked() {
+        let nodes = [node(1, "DE"), node(2, "FR"), node(3, "SG").withdrawn()];
+        let v = views(&nodes);
+        let got = select_circuit_indices(&v, &[1; 32], true, Some(&[4; 32]), None, all_reachable)
+            .expect("another entry serves");
+        assert_eq!(got, (1, 0));
+    }
+
+    #[test]
+    fn a_pinned_entry_country_the_list_withdraws_yields_and_the_exit_stays() {
+        // The only SG entry is withdrawn: the entry moves, the FR exit stays.
+        let nodes = [node(1, "DE"), node(2, "FR"), node(3, "SG").withdrawn()];
+        let v = views(&nodes);
+        let got = select_circuit_indices(&v, &[2; 32], true, None, Some("SG"), all_reachable)
+            .expect("an entry elsewhere serves");
+        assert_eq!(got, (0, 1));
+    }
+
+    #[test]
+    fn a_pinned_entry_country_with_one_serving_node_keeps_it() {
+        let nodes = [
+            node(1, "DE"),
+            node(2, "FR"),
+            node(3, "SG").withdrawn(),
+            node(4, "SG"),
+        ];
+        let v = views(&nodes);
+        let got = select_circuit_indices(&v, &[2; 32], true, None, Some("SG"), all_reachable)
+            .expect("the serving SG entry");
+        assert_eq!(got, (3, 1));
+    }
+
+    #[test]
+    fn with_every_entry_withdrawn_the_circuit_fails_closed() {
+        let nodes = [node(1, "DE").withdrawn(), node(2, "FR")];
+        let v = views(&nodes);
+        assert_eq!(
+            select_circuit_indices(&v, &[2; 32], true, None, None, all_reachable),
+            Err(CircuitSelectError::NoDistinctEntry)
+        );
     }
 
     #[test]

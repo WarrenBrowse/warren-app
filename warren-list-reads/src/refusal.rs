@@ -41,7 +41,9 @@ pub fn retry_after(failures: u32, jitter: f64) -> Duration {
     let base = RETRY
         .saturating_mul(1 << failures.saturating_sub(1).min(8))
         .min(RETRY_MAX);
-    base.mul_f64(1.0 + 0.5 * jitter.clamp(0.0, 1.0))
+    // A jitter that is not a finite number adds nothing (`mul_f64` panics on NaN).
+    let jitter = if jitter.is_finite() { jitter.clamp(0.0, 1.0) } else { 0.0 };
+    base.mul_f64(1.0 + 0.5 * jitter)
 }
 
 /// Whether a refusal asks for a read, given the last one a refusal asked for.
@@ -57,6 +59,13 @@ pub fn read_due(last: Option<LastRead>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_jitter_that_is_not_a_number_adds_nothing() {
+        for jitter in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            assert_eq!(retry_after(1, jitter), RETRY, "{jitter}");
+        }
+    }
 
     #[test]
     fn failed_reads_are_asked_for_again_after_2_4_8_16_then_30_s() {

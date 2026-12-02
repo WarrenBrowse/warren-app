@@ -58,6 +58,10 @@ pub(crate) fn candidate_families(
             relay_id: &n.relay.relay_id,
             relay_ed25519: &n.relay.relay_ed25519_pubkey,
             country: &n.country,
+            // The families a network must carry for the entries of the pin,
+            // withdrawal aside: the retry parks on them, and a withdrawal
+            // lasts minutes while a network change is what it waits for.
+            withdrawn: false,
         })
         .collect();
     let Some(exit_idx) = views.iter().position(|n| n.exit_ed25519 == want_exit) else {

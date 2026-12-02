@@ -2,16 +2,21 @@
 //! per verified exit, in the schema `RelayInfo` decodes. Host-tested here
 //! because the JNI export that serves it only compiles for Android.
 
-use warren_discovery_core::{Candidacy, ListJudge, WarrenRelay};
+use warren_discovery_core::{Candidacy, ListJudge, ListVersion, VerifiedRelayList, WarrenRelay};
 
 /// Projects each verified exit to its Kotlin row: `exit_id`,
 /// `exit_pubkey_hex`, `endpoint` (the first entry address, the Kotlin schema
 /// being single-endpoint), `country`, `city`, `active`, `weight`, `name`,
 /// the fleet name the exit is shown by (`null` for an unnamed node), `stale`,
-/// the list's mark that the API stopped hearing the exit, and
-/// `read_at_unix`, when the list was read from the API. The dial judges the
-/// stale marks on the last two (`crate::exit_pin`), at its own time.
-pub(crate) fn project_relays(relays: &[WarrenRelay], read_at_unix: u64) -> Vec<serde_json::Value> {
+/// the list's mark that the API stopped hearing the exit, `read_at_unix`,
+/// when the list was read from the API, and `expires_at_unix`, the list's
+/// signed expiry. The dial judges the rows on the last three
+/// (`crate::exit_pin`), at its own time.
+pub(crate) fn project_relays(
+    relays: &[WarrenRelay],
+    read_at_unix: u64,
+    expires_at_unix: u64,
+) -> Vec<serde_json::Value> {
     relays
         .iter()
         .map(|r| {
@@ -32,14 +37,16 @@ pub(crate) fn project_relays(relays: &[WarrenRelay], read_at_unix: u64) -> Vec<s
                 "name": r.fleet_name(),
                 "stale": r.is_stale(),
                 "read_at_unix": read_at_unix,
+                "expires_at_unix": expires_at_unix,
             })
         })
         .collect()
 }
 
-/// What `listRelaysOutsideTunnel` answers: whether the API answered with a
-/// verified list, and the rows served (`relays_json`, a `listRelays` array).
-/// Rows that are not an array read as none.
+/// What `listRelaysOutsideTunnel` answers: whether the read replaced the list
+/// held (a verified list newer than it, [`admit`]), and the rows served
+/// (`relays_json`, a `listRelays` array). Rows that are not an array read as
+/// none.
 pub(crate) fn read_envelope(answered: bool, relays_json: &str) -> String {
     let relays = serde_json::from_str::<Vec<serde_json::Value>>(relays_json).unwrap_or_default();
     serde_json::json!({ "answered": answered, "relays": relays }).to_string()
@@ -76,7 +83,11 @@ pub(crate) fn reference_fleet(
 /// stopped recording heartbeats (2026-08-29), not that the exits died, so the
 /// held list keeps serving the dials. A list that lists no exit is its limit
 /// case.
-pub(crate) fn keeps_held_list(fresh: &[WarrenRelay], reference: &[[u8; 32]]) -> bool {
+pub(crate) fn keeps_held_list(
+    fresh: &[WarrenRelay],
+    reference: &[[u8; 32]],
+    expired: bool,
+) -> bool {
     let listed: std::collections::HashSet<[u8; 32]> = fresh
         .iter()
         .map(|relay| *relay.endpoint_id().as_bytes())
@@ -87,11 +98,60 @@ pub(crate) fn keeps_held_list(fresh: &[WarrenRelay], reference: &[[u8; 32]]) -> 
             .iter()
             .map(|relay| (*relay.endpoint_id().as_bytes(), relay.marks())),
         0,
-        false,
+        expired,
     );
     reference
         .iter()
         .any(|key| !listed.contains(key) && judge.candidacy(key) == Candidacy::Unknown)
+}
+
+/// The list `listRelays` serves, and the version a later read is ordered
+/// against.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct HeldList {
+    /// The rows served, a `listRelays` array, each carrying the list's read
+    /// time and signed expiry.
+    pub json: String,
+    /// The held list's version: only a newer read replaces it.
+    pub version: ListVersion,
+}
+
+/// Why a verified read leaves the held list serving.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Kept {
+    /// The read is not newer than the held list (a shared cache re-serving it,
+    /// or a rollback): it renews nothing, its read time included.
+    NotNewer,
+    /// Most of the fleet left the read at once ([`keeps_held_list`]).
+    StallShape,
+}
+
+/// What a verified read does to the list held: the list that replaces it, or
+/// why the held one keeps serving. A read replaces the held list only when it
+/// is newer ([`ListVersion::is_newer_than`]) and does not have the stall
+/// shape; with nothing held it is served whatever its shape, since an empty
+/// catalogue would leave the dial nothing at all. `reference` is the fleet it
+/// is judged over ([`reference_fleet`]), `now_unix` the read time its rows
+/// carry.
+pub(crate) fn admit(
+    held: Option<&HeldList>,
+    read: &VerifiedRelayList,
+    reference: &[[u8; 32]],
+    now_unix: u64,
+) -> Result<HeldList, Kept> {
+    let version = read.version();
+    if !version.is_newer_than(held.map(|held| held.version)) {
+        return Err(Kept::NotNewer);
+    }
+    let relays = read.relays.relays();
+    if held.is_some() && keeps_held_list(relays, reference, read.is_expired(now_unix)) {
+        return Err(Kept::StallShape);
+    }
+    let rows = project_relays(relays, now_unix, read.expires_at);
+    Ok(HeldList {
+        json: serde_json::Value::Array(rows).to_string(),
+        version,
+    })
 }
 
 #[cfg(test)]
@@ -157,7 +217,7 @@ mod tests {
         let raw = serde_json::to_string(&signed).expect("serialize");
         let verified = verify_signed_relay_list(&raw, None).expect("verifies");
 
-        let rows = project_relays(verified.relays.relays(), 1_700_000_100);
+        let rows = project_relays(verified.relays.relays(), 1_700_000_100, 4_000_000_000);
 
         assert_eq!(rows[0]["name"], "fi-hel-bveh1");
         assert!(rows[1]["name"].is_null());
@@ -180,9 +240,10 @@ mod tests {
         let raw = serde_json::to_string(&signed).expect("serialize");
         let verified = verify_signed_relay_list(&raw, None).expect("verifies");
 
-        let rows = project_relays(verified.relays.relays(), 1_700_000_100);
+        let rows = project_relays(verified.relays.relays(), 1_700_000_100, 4_000_000_000);
 
         assert_eq!(rows[0]["stale"], false);
+        assert_eq!(rows[1]["expires_at_unix"], 4_000_000_000_u64);
         assert_eq!(rows[1]["stale"], true);
         assert_eq!(rows[1]["read_at_unix"], 1_700_000_100);
         assert_eq!(rows[1]["active"], true, "the operator's word, unjudged");
@@ -218,12 +279,14 @@ mod tests {
         // Dead past the API's window: the exit leaves the list, the rest is fresh.
         assert!(!keeps_held_list(
             &listed(&[1, 2, 3], &[]),
-            &fleet(&[1, 2, 3, 4])
+            &fleet(&[1, 2, 3, 4]),
+            false
         ));
         // Exactly half the fleet fresh is still the ordinary case.
         assert!(!keeps_held_list(
             &listed(&[1, 2], &[]),
-            &fleet(&[1, 2, 3, 4])
+            &fleet(&[1, 2, 3, 4]),
+            false
         ));
     }
 
@@ -231,19 +294,118 @@ mod tests {
     fn a_list_that_loses_most_of_the_fleet_at_once_keeps_the_held_one_serving() {
         // The API stopped recording heartbeats: most of the fleet left, or is
         // marked stale, in one read.
-        assert!(keeps_held_list(&listed(&[1], &[]), &fleet(&[1, 2, 3, 4])));
+        assert!(keeps_held_list(
+            &listed(&[1], &[]),
+            &fleet(&[1, 2, 3, 4]),
+            false
+        ));
         assert!(keeps_held_list(
             &listed(&[1, 2, 3], &[2, 3]),
-            &fleet(&[1, 2, 3, 4])
+            &fleet(&[1, 2, 3, 4]),
+            false
         ));
         // Its limit case: a list with no exit at all.
-        assert!(keeps_held_list(&[], &fleet(&[1, 2])));
+        assert!(keeps_held_list(&[], &fleet(&[1, 2]), false));
     }
 
     #[test]
     fn a_list_that_drops_nothing_or_has_nothing_to_be_judged_over_is_served() {
-        assert!(!keeps_held_list(&listed(&[1, 2], &[1, 2]), &fleet(&[1, 2])));
-        assert!(!keeps_held_list(&[], &[]));
+        assert!(!keeps_held_list(
+            &listed(&[1, 2], &[1, 2]),
+            &fleet(&[1, 2]),
+            false
+        ));
+        assert!(!keeps_held_list(&[], &[], false));
+    }
+
+    /// A verified list of the exits of `seeds`, of `generation`, signed at
+    /// `signed_at`.
+    fn read(seeds: &[u8], generation: u64, signed_at: u64) -> VerifiedRelayList {
+        let key = SigningKey::from_bytes(&[0xab; 32]);
+        let nodes = seeds.iter().map(|&seed| node(seed, None)).collect();
+        let signed = sign_relay_list_v2(nodes, &key, generation, signed_at, 4_000_000_000);
+        let raw = serde_json::to_string(&signed).expect("serialize");
+        verify_signed_relay_list(&raw, None).expect("verifies")
+    }
+
+    fn held(read: &VerifiedRelayList) -> HeldList {
+        admit(None, read, &[], 1_700_000_500).expect("nothing held")
+    }
+
+    #[test]
+    fn a_read_not_newer_than_the_held_list_never_replaces_it() {
+        let held = held(&read(&[1, 2], 2, 1_700_000_000));
+
+        for (generation, signed_at) in [(1, 1_700_000_900), (2, 1_700_000_000), (2, 1_699_999_999)]
+        {
+            assert_eq!(
+                admit(
+                    Some(&held),
+                    &read(&[1, 2], generation, signed_at),
+                    &fleet(&[1, 2]),
+                    1_700_001_000
+                ),
+                Err(Kept::NotNewer),
+                "generation {generation} signed at {signed_at}"
+            );
+        }
+        let later = admit(
+            Some(&held),
+            &read(&[1, 2], 2, 1_700_000_001),
+            &fleet(&[1, 2]),
+            1_700_001_000,
+        )
+        .expect("signed later");
+        assert_eq!(
+            later.version,
+            ListVersion {
+                generation: 2,
+                signed_at: 1_700_000_001
+            }
+        );
+        assert!(
+            admit(
+                Some(&held),
+                &read(&[1], 3, 1_699_000_000),
+                &fleet(&[1, 2]),
+                1_700_001_000
+            )
+            .is_ok()
+        );
+    }
+
+    #[test]
+    fn a_read_that_lost_most_of_the_fleet_keeps_the_held_list_and_is_not_fresh() {
+        let held = held(&read(&[1, 2, 3, 4], 1, 1_700_000_000));
+
+        assert_eq!(
+            admit(
+                Some(&held),
+                &read(&[1], 2, 1_700_000_100),
+                &fleet(&[1, 2, 3, 4]),
+                1_700_000_200
+            ),
+            Err(Kept::StallShape)
+        );
+    }
+
+    /// A process that starts during a stall has nothing to keep serving: the
+    /// verified read is served rather than an empty catalogue.
+    #[test]
+    fn with_nothing_held_a_read_that_lost_most_of_the_fleet_is_served() {
+        let served = admit(
+            None,
+            &read(&[1], 2, 1_700_000_100),
+            &fleet(&[1, 2, 3, 4]),
+            1_700_000_200,
+        )
+        .expect("served");
+
+        let rows: Vec<serde_json::Value> = serde_json::from_str(&served.json).expect("rows");
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["exit_pubkey_hex"], hex::encode([1u8; 32]));
+        assert_eq!(rows[0]["read_at_unix"], 1_700_000_200_u64);
+        assert_eq!(rows[0]["expires_at_unix"], 4_000_000_000_u64);
     }
 
     #[test]

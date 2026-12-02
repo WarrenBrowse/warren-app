@@ -51,21 +51,52 @@ pub(crate) struct RelayRow {
     /// seconds), `None` for a row cached before rows carried it.
     #[serde(default)]
     pub read_at_unix: Option<u64>,
+    /// The signed expiry of the list this row came from (unix seconds),
+    /// `None` for a row cached before rows carried it: past it, the list
+    /// withdraws nothing it lists.
+    #[serde(default)]
+    pub expires_at_unix: Option<u64>,
 }
 
-/// `relays` with each row's `active` replaced by what the contract's judge of
-/// the list says at `now_unix`: whether a client with no session may dial it.
-/// A stale mark withdraws an exit only while the list is young and most of
-/// it is fresh, judged here at the dial: the catalogue Kotlin holds can be an
-/// hour old, so the judgement cannot be made when it is fetched. Android
-/// dials only exits the list carries, so the list is judged over itself.
-fn judged(mut relays: Vec<RelayRow>, now_unix: u64) -> Vec<RelayRow> {
-    let age = relays
+/// What a judged row's `active` answers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Judgement {
+    /// Whether a client with no session may dial the exit
+    /// ([`warren_discovery_core::Candidacy::may_dial`]): a candidate, or an
+    /// exit the list cannot say anything of.
+    Dial,
+    /// Whether the exit may draw a session back from a working fallback
+    /// ([`warren_discovery_core::Candidacy::serves_a_return`]): a candidate
+    /// only, since leaving a tunnel that works for an exit of unknown standing
+    /// risks the outage the fallback avoided.
+    Return,
+}
+
+/// The age of the list `rows` came from at `now_unix` (`u64::MAX` when its
+/// read time is unknown), and whether it is past its signed expiry.
+fn list_age_and_expiry(rows: &[RelayRow], now_unix: u64) -> (u64, bool) {
+    let age = rows
         .iter()
         .find_map(|row| row.read_at_unix)
         .map_or(u64::MAX, |read_at| {
             ListRead::from_saved_wall(read_at).age_secs_at(ListRead::from_saved_wall(now_unix))
         });
+    let expired = rows
+        .iter()
+        .find_map(|row| row.expires_at_unix)
+        .is_some_and(|expires_at| now_unix >= expires_at);
+    (age, expired)
+}
+
+/// `relays` with each row's `active` replaced by what the contract's judge of
+/// the list says at `now_unix`, as `judgement` asks it. A stale mark
+/// withdraws an exit only while the list is young and most of it is fresh,
+/// and a list past its signed expiry withdraws nothing it lists, judged here
+/// at the dial: the catalogue Kotlin holds can be an hour old, so the
+/// judgement cannot be made when it is fetched. Android dials only exits the
+/// list carries, so the list is judged over itself.
+fn judged(mut relays: Vec<RelayRow>, now_unix: u64, judgement: Judgement) -> Vec<RelayRow> {
+    let (age, expired) = list_age_and_expiry(&relays, now_unix);
     // The rows' positions are their keys: the judge needs one per row, and
     // the list is judged over its own rows only.
     let key = |i: usize| {
@@ -80,19 +111,22 @@ fn judged(mut relays: Vec<RelayRow>, now_unix: u64) -> Vec<RelayRow> {
                 key(i),
                 NodeMarks {
                     active: row.active,
-                    // A zero weight stays the shared pick's matter here, as it
-                    // was (`pick_exit` takes a lone parked exit): only the
-                    // stale mark is judged.
-                    weight: row.weight.max(1),
+                    // A zero weight is the operator's withdrawal, the same
+                    // authority as a drain: never dialled.
+                    weight: row.weight,
                     stale: row.stale,
                 },
             )
         }),
         age,
-        false,
+        expired,
     );
     for (i, row) in relays.iter_mut().enumerate() {
-        row.active = judge.candidacy(&key(i)).may_dial();
+        let candidacy = judge.candidacy(&key(i));
+        row.active = match judgement {
+            Judgement::Dial => candidacy.may_dial(),
+            Judgement::Return => candidacy.serves_a_return(),
+        };
     }
     relays
 }
@@ -103,9 +137,10 @@ fn now_unix() -> u64 {
         .map_or(0, |since| since.as_secs())
 }
 
-/// The relay rows Kotlin handed over, judged now.
+/// The relay rows Kotlin handed over, judged now for a dial.
 fn decode_relays(relays_json: &str) -> Option<Vec<RelayRow>> {
-    decode::<Vec<RelayRow>>("relay list", relays_json).map(|rows| judged(rows, now_unix()))
+    decode::<Vec<RelayRow>>("relay list", relays_json)
+        .map(|rows| judged(rows, now_unix(), Judgement::Dial))
 }
 
 /// Index into `relays` of the exit `pin` dials, or `None` when the pin
@@ -285,6 +320,22 @@ pub(crate) fn resolve_exit_pin_json(pin_json: &str, relays_json: &str) -> String
     index_json(picked)
 }
 
+/// [`resolve_exit_pin_json`] for the return to a pin a withdrawal moved the
+/// session off: only an exit the list shows as a candidate counts, never one
+/// it can say nothing of (`Candidacy::serves_a_return`).
+#[must_use]
+pub(crate) fn resolve_exit_pin_for_return_json(pin_json: &str, relays_json: &str) -> String {
+    let picked = match (
+        decode::<ExitPinSpec>("pin", pin_json),
+        decode::<Vec<RelayRow>>("relay list", relays_json)
+            .map(|rows| judged(rows, now_unix(), Judgement::Return)),
+    ) {
+        (Some(pin), Some(relays)) => resolve_exit_pin(&pin, &relays),
+        _ => None,
+    };
+    index_json(picked)
+}
+
 /// [`resolve_automatic_exit`] over the JSON Kotlin hands the JNI export; an
 /// empty `exit_country` is "none preferred". Returns [`index_json`].
 #[must_use]
@@ -319,6 +370,42 @@ pub(crate) fn resolve_failover_exit_json(
     index_json(picked)
 }
 
+/// Which nodes of a multihop directory the signed list withdraws, by the
+/// directory's exit keys (`directory_keys`, the nodes in directory order), over
+/// the `listRelays` rows Kotlin dialled with (`relays_json`), judged at
+/// `now_unix` with the contract's [`ListJudge`] over the directory's fleet: a
+/// node drained or parked, marked stale while the list is believed, or dropped
+/// from the list while most of the fleet is fresh. No list, or one Rust cannot
+/// read, withdraws nothing: there is no evidence.
+#[must_use]
+pub(crate) fn withdrawn_nodes(
+    directory_keys: &[[u8; 32]],
+    relays_json: Option<&str>,
+    now_unix: u64,
+) -> Vec<bool> {
+    let Some(rows) = relays_json.and_then(|json| decode::<Vec<RelayRow>>("relay list", json))
+    else {
+        return vec![false; directory_keys.len()];
+    };
+    let (age, expired) = list_age_and_expiry(&rows, now_unix);
+    let listed = rows.iter().filter_map(|row| {
+        let key: [u8; 32] = hex::decode(&row.exit_pubkey_hex).ok()?.try_into().ok()?;
+        Some((
+            key,
+            NodeMarks {
+                active: row.active,
+                weight: row.weight,
+                stale: row.stale,
+            },
+        ))
+    });
+    let judge = ListJudge::new(directory_keys.iter().copied(), listed, age, expired);
+    directory_keys
+        .iter()
+        .map(|key| !judge.candidacy(key).may_dial())
+        .collect()
+}
+
 /// Whether the exit of `exit_pubkey_hex` may still be dialled over the relay
 /// list Kotlin holds, judged now: listed and not withdrawn. A read of the list
 /// that withdraws the exit a session keeps redialling (a drain, a stale mark,
@@ -336,6 +423,54 @@ pub(crate) fn exit_dialable_json(relays_json: &str, exit_pubkey_hex: &str) -> bo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A row of exit key `[n; 32]`, read `ago` seconds before now.
+    fn keyed_row(n: u8, active: bool, weight: u64, stale: bool, ago: u64) -> serde_json::Value {
+        serde_json::json!({
+            "exit_id": id(n), "exit_pubkey_hex": hex::encode([n; 32]), "endpoint": "10.0.0.1:443",
+            "country": "DE", "city": "Berlin", "active": active, "weight": weight,
+            "stale": stale, "read_at_unix": now_unix() - ago,
+        })
+    }
+
+    #[test]
+    fn the_directory_nodes_the_list_withdraws_are_named() {
+        // Four nodes: 1 fresh, 2 drained, 3 marked stale, 4 dropped, 5 and 6
+        // fresh, so most of the fleet is fresh and the marks are believed.
+        let directory: Vec<[u8; 32]> = (1..=6).map(|n| [n; 32]).collect();
+        let rows = serde_json::Value::Array(vec![
+            keyed_row(1, true, 100, false, 10),
+            keyed_row(2, false, 100, false, 10),
+            keyed_row(3, true, 100, true, 10),
+            keyed_row(5, true, 100, false, 10),
+            keyed_row(6, true, 0, false, 10),
+        ])
+        .to_string();
+
+        let withdrawn = withdrawn_nodes(&directory, Some(&rows), now_unix());
+
+        assert_eq!(withdrawn, vec![false, true, true, true, false, true]);
+    }
+
+    #[test]
+    fn a_list_that_lost_most_of_the_fleet_or_no_list_withdraws_no_node() {
+        let directory: Vec<[u8; 32]> = (1..=4).map(|n| [n; 32]).collect();
+        let stalled =
+            serde_json::Value::Array(vec![keyed_row(1, true, 100, false, 10)]).to_string();
+
+        assert_eq!(
+            withdrawn_nodes(&directory, Some(&stalled), now_unix()),
+            vec![false; 4]
+        );
+        assert_eq!(
+            withdrawn_nodes(&directory, None, now_unix()),
+            vec![false; 4]
+        );
+        assert_eq!(
+            withdrawn_nodes(&directory, Some("{"), now_unix()),
+            vec![false; 4]
+        );
+    }
 
     #[test]
     fn an_exit_is_dialable_only_while_the_list_carries_it_and_withdraws_nothing_of_it() {
@@ -369,6 +504,7 @@ mod tests {
             weight,
             stale: false,
             read_at_unix: None,
+            expires_at_unix: None,
         }
     }
 
@@ -433,6 +569,98 @@ mod tests {
             resolve_exit_pin_json(PIN_COUNTRY_DE, &rows),
             r#"{"index":1}"#
         );
+    }
+
+    /// The pin's exit is marked stale in a list too old for the mark to be
+    /// believed: a dial may go to it, nothing may draw a working fallback back
+    /// to it.
+    #[test]
+    fn an_exit_of_unknown_standing_is_dialled_but_never_returned_to() {
+        let window = warren_discovery_core::STALE_MARK_MAX_AGE_SECS;
+        let read_at = now_unix() - window;
+        let rows = serde_json::json!([
+            {"exit_id": id(1), "exit_pubkey_hex": "aa", "endpoint": "10.0.0.1:443", "country": "DE",
+             "city": "Berlin", "active": true, "weight": 10, "stale": true, "read_at_unix": read_at},
+            {"exit_id": id(2), "exit_pubkey_hex": "bb", "endpoint": "10.0.0.2:443", "country": "FR",
+             "city": "Paris", "active": true, "weight": 30, "read_at_unix": read_at},
+        ])
+        .to_string();
+
+        assert_eq!(
+            resolve_exit_pin_json(PIN_COUNTRY_DE, &rows),
+            r#"{"index":0}"#
+        );
+        assert_eq!(
+            resolve_exit_pin_for_return_json(PIN_COUNTRY_DE, &rows),
+            r#"{"index":null}"#
+        );
+        assert_eq!(
+            resolve_exit_pin_for_return_json(r#"{"kind":"country","country":"FR"}"#, &rows),
+            r#"{"index":1}"#,
+            "a candidate serves a return"
+        );
+    }
+
+    /// Past its signed expiry a list withdraws nothing it lists, the
+    /// contract's rule: the pin wins over a list nobody can refresh.
+    #[test]
+    fn a_list_past_its_expiry_withdraws_nothing_it_lists() {
+        let mut rows: Vec<serde_json::Value> =
+            serde_json::from_str(&stale_heavier_german(Some(10))).expect("rows");
+        for row in &mut rows {
+            row["expires_at_unix"] = serde_json::json!(now_unix() - 1);
+        }
+        let expired = serde_json::Value::Array(rows.clone()).to_string();
+        assert_eq!(
+            resolve_exit_pin_json(PIN_COUNTRY_DE, &expired),
+            r#"{"index":1}"#
+        );
+        assert!(exit_dialable_json(&expired, "bb"));
+
+        for row in &mut rows {
+            row["expires_at_unix"] = serde_json::json!(now_unix() + 3_600);
+        }
+        let valid = serde_json::Value::Array(rows).to_string();
+        assert_eq!(
+            resolve_exit_pin_json(PIN_COUNTRY_DE, &valid),
+            r#"{"index":0}"#
+        );
+    }
+
+    /// A fresh connect to a pinned country whose only exit the list drains:
+    /// the pin answers nothing and the unpinned rule, which Kotlin runs next,
+    /// names the exit elsewhere.
+    #[test]
+    fn a_pin_the_list_withdraws_answers_nothing_and_the_unpinned_rule_goes_elsewhere() {
+        let rows = serde_json::json!([
+            {"exit_id": id(1), "exit_pubkey_hex": "aa", "endpoint": "10.0.0.1:443", "country": "DE",
+             "city": "Berlin", "active": false, "weight": 100, "read_at_unix": now_unix()},
+            {"exit_id": id(2), "exit_pubkey_hex": "bb", "endpoint": "10.0.0.2:443", "country": "FR",
+             "city": "Paris", "active": true, "weight": 10, "read_at_unix": now_unix()},
+        ])
+        .to_string();
+
+        assert_eq!(
+            resolve_exit_pin_json(PIN_COUNTRY_DE, &rows),
+            r#"{"index":null}"#
+        );
+        assert_eq!(resolve_automatic_exit_json("DE", &rows), r#"{"index":1}"#);
+    }
+
+    #[test]
+    fn a_lone_parked_exit_is_never_dialled() {
+        // Weight 0 in the signed list is the operator's withdrawal.
+        let rows = serde_json::json!([
+            {"exit_id": id(1), "exit_pubkey_hex": "aa", "endpoint": "10.0.0.1:443", "country": "DE",
+             "city": "Frankfurt", "active": true, "weight": 0},
+        ])
+        .to_string();
+        assert_eq!(
+            resolve_exit_pin_json(PIN_COUNTRY_DE, &rows),
+            r#"{"index":null}"#
+        );
+        assert_eq!(resolve_automatic_exit_json("", &rows), r#"{"index":null}"#);
+        assert!(!exit_dialable_json(&rows, "aa"));
     }
 
     #[test]
@@ -812,6 +1040,17 @@ mod tests {
         assert!(cases.len() >= 8, "the exit section must keep its cases");
         for case in cases {
             let name = case["name"].as_str().expect("case name");
+            // A weight of zero parks an exit: the dial withdraws it before the
+            // pick runs (`a_lone_parked_exit_is_never_dialled`), so the cases
+            // that hand the pick a parked candidate are the pick's own.
+            if case["candidates"]
+                .as_array()
+                .expect("candidates")
+                .iter()
+                .any(|c| c["weight"] == 0)
+            {
+                continue;
+            }
             let rows: Vec<serde_json::Value> = case["candidates"]
                 .as_array()
                 .expect("candidates")

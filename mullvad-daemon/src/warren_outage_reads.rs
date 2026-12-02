@@ -23,10 +23,8 @@ use tokio::sync::watch;
 use tokio::time::Instant;
 
 // The schedule itself, shared with the Android library.
-pub use warren_list_reads::outage::{due, gap_before};
+pub use warren_list_reads::outage::{HELD_UP, due, gap_before};
 
-/// A tunnel up this long ends the outage.
-pub const HELD_UP: Duration = Duration::from_secs(15);
 /// How long one read waits for its answer.
 pub const READ_WAIT: Duration = Duration::from_secs(10);
 

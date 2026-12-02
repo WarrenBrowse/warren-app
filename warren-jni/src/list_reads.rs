@@ -6,7 +6,7 @@
 //! catalogue); the timings are the desktop daemon's, from the one crate both
 //! clients depend on.
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
 use warren_list_reads::refusal::LastRead;
@@ -15,6 +15,30 @@ use warren_list_reads::refusal::LastRead;
 /// closing the setup), whatever node refused. Kotlin reads it with each
 /// status and reads the list when it moves.
 static REFUSALS: AtomicU64 = AtomicU64::new(0);
+
+/// Whether a tunnel carries traffic, as the Kotlin adapter last said: set on
+/// the session's Connected, cleared on every other status and on a teardown.
+/// The outside reads connect only while it is clear, asked just before the
+/// connect, so a read started as a tunnel came up is not sent beside it.
+static TUNNEL_UP: AtomicBool = AtomicBool::new(false);
+
+/// The adapter's word that a tunnel carries traffic (`up`) or does not.
+#[cfg_attr(
+    not(target_os = "android"),
+    expect(dead_code, reason = "only the Android JNI exports call it")
+)]
+pub(crate) fn set_tunnel_up(up: bool) {
+    TUNNEL_UP.store(up, Ordering::SeqCst);
+}
+
+/// Whether a tunnel carries traffic ([`set_tunnel_up`]).
+#[cfg_attr(
+    not(all(target_os = "android", feature = "tunnel")),
+    expect(dead_code, reason = "only the Android outside client reads it")
+)]
+pub(crate) fn tunnel_up() -> bool {
+    TUNNEL_UP.load(Ordering::SeqCst)
+}
 
 /// Counts one dial refusal.
 pub(crate) fn note_refusal() {
@@ -42,6 +66,13 @@ pub(crate) fn outage_read_gap_ms(read: i32) -> i64 {
     millis(warren_list_reads::outage::gap_before(
         u32::try_from(read).unwrap_or(0),
     ))
+}
+
+/// Milliseconds a tunnel must stay up to end an outage
+/// ([`warren_list_reads::outage::HELD_UP`]); one that drops sooner keeps the
+/// outage's schedule.
+pub(crate) fn outage_held_up_ms() -> i64 {
+    millis(warren_list_reads::outage::HELD_UP)
 }
 
 /// Whether a refusal asks for a read ([`warren_list_reads::refusal::read_due`]),
@@ -86,6 +117,7 @@ mod tests {
             "a fifth of the gap later"
         );
         assert_eq!(outage_read_gap_ms(3), 15_000);
+        assert_eq!(outage_held_up_ms(), 15_000);
         assert_eq!(outage_read_gap_ms(20), 120_000);
     }
 

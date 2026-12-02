@@ -77,6 +77,7 @@ async fn dial(
         on_overlap_swapped: None,
         on_dial_refused: Some(refusal_hook(
             Arc::clone(dir),
+            Arc::new(Vec::new()),
             Arc::clone(&retarget),
             Arc::clone(&migrate),
             exit,
@@ -157,7 +158,7 @@ async fn every_exit_is_reached_through_an_entry_this_network_routes() {
             .find(|&i| dir.nodes[i].relay.relay_id != exit_relay)
             .expect("a distinct node");
         let want_exit = dir.nodes[exit].exit.exit_ed25519_pubkey;
-        let chosen = select_dial_circuit(&dir, &want_exit, true, None, None, bind)
+        let chosen = select_dial_circuit(&dir, &[], &want_exit, true, None, None, bind)
             .expect("an entry this network routes");
         println!(
             "exit {}: first distinct entry {} ({}), chosen entry {} ({})",

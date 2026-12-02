@@ -20,6 +20,9 @@ pub const READ_EVERY: Duration = Duration::from_secs(30);
 pub const READ_EVERY_WHILE_EXPECTED: Duration = Duration::from_secs(15);
 /// The cadence of a long outage, after about 5 min.
 pub const READ_EVERY_LATER: Duration = Duration::from_secs(120);
+/// A tunnel up this long ends the outage; one that goes down sooner keeps its
+/// schedule.
+pub const HELD_UP: Duration = Duration::from_secs(15);
 /// The share of a read's gap it may move by, either way.
 const SPREAD: f64 = 0.2;
 
@@ -36,17 +39,26 @@ pub fn gap_before(read: u32) -> Duration {
 }
 
 /// When the read numbered `read` is due, from the start of the outage.
-/// `jitter`, from -1 to 1, moves it by up to [`SPREAD`] of its gap.
+/// `jitter`, from -1 to 1, moves it by up to [`SPREAD`] of its gap; one that
+/// is not a finite number moves nothing.
 #[must_use]
 pub fn due(read: u32, jitter: f64) -> Duration {
     let nominal: Duration = (0..=read).map(gap_before).sum();
-    let moved = gap_before(read).as_secs_f64() * SPREAD * jitter.clamp(-1.0, 1.0);
+    let jitter = if jitter.is_finite() { jitter.clamp(-1.0, 1.0) } else { 0.0 };
+    let moved = gap_before(read).as_secs_f64() * SPREAD * jitter;
     Duration::from_secs_f64((nominal.as_secs_f64() + moved).max(0.0))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_jitter_that_is_not_a_number_moves_nothing() {
+        for jitter in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            assert_eq!(due(0, jitter), FIRST_READ, "{jitter}");
+        }
+    }
 
     #[test]
     fn the_list_is_read_every_15_s_where_the_stale_mark_is_expected() {

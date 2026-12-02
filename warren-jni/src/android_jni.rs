@@ -1054,8 +1054,10 @@ pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_listRelays(
 /// leaves on the physical network (`VpnService.protect`), for the reads the
 /// list takes while no tunnel carries traffic: after a dial refusal and
 /// during an outage, when the kill-switch blackhole captures every ordinary
-/// socket of this app. Kotlin never calls it while a tunnel is up, so it
-/// never goes out beside one. Blocks on the round trip: call it off the main
+/// socket of this app. Its socket connects only while the adapter says no
+/// tunnel is up (`setTunnelUp`), checked just before the connect: a read whose
+/// connect came first finishes beside the tunnel that came up after it, for at
+/// most the transport's 15 s. Blocks on the round trip: call it off the main
 /// thread. Answers `{"answered":bool,"relays":[...]}`: whether the API
 /// answered with a verified list, and the rows served.
 #[unsafe(no_mangle)]
@@ -1160,6 +1162,28 @@ pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_outageReadGapMill
     read: jint,
 ) -> jlong {
     crate::list_reads::outage_read_gap_ms(read)
+}
+
+/// How long a tunnel must stay up to end an outage
+/// (`crate::list_reads::outage_held_up_ms`). Pure.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_outageHeldUpMillis(
+    _env: JNIEnv<'_>,
+    _class: JClass<'_>,
+) -> jlong {
+    crate::list_reads::outage_held_up_ms()
+}
+
+/// The adapter's word that a tunnel carries traffic, or no longer does
+/// (`crate::list_reads::set_tunnel_up`): the outside reads connect only while
+/// none does.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_setTunnelUp(
+    _env: JNIEnv<'_>,
+    _class: JClass<'_>,
+    up: jboolean,
+) {
+    crate::list_reads::set_tunnel_up(up != 0);
 }
 
 /// Whether a dial refusal asks for a list read
@@ -1295,6 +1319,27 @@ pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_resolveExitPin<'l
     let pin = String::from_java(&jnix_env, pin_json);
     let relays = String::from_java(&jnix_env, relays_json);
     let json = crate::exit_pin::resolve_exit_pin_json(&pin, &relays);
+    match jnix_env.new_string(json) {
+        Ok(s) => s.into_inner() as jstring,
+        Err(_) => std::ptr::null_mut(),
+    }
+}
+
+/// [`Java_com_warrenbrowse_vpn_jni_WarrenJni_resolveExitPin`] for the return
+/// to a pin a withdrawal moved the session off: only an exit the list shows
+/// as a candidate counts (`crate::exit_pin::resolve_exit_pin_for_return_json`).
+/// Same shapes. Pure.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_resolveExitPinForReturn<'local>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    pin_json: JString<'local>,
+    relays_json: JString<'local>,
+) -> jstring {
+    let jnix_env = JnixEnv::from(env);
+    let pin = String::from_java(&jnix_env, pin_json);
+    let relays = String::from_java(&jnix_env, relays_json);
+    let json = crate::exit_pin::resolve_exit_pin_for_return_json(&pin, &relays);
     match jnix_env.new_string(json) {
         Ok(s) => s.into_inner() as jstring,
         Err(_) => std::ptr::null_mut(),
@@ -1481,12 +1526,14 @@ use crate::purchase_claim::RedeemError;
 const EMPTY_RELAYS_JSON: &str = "[]";
 
 /// Last successfully fetched + verified relay list, already projected to the
-/// Kotlin schema. Reused when a later fetch fails (e.g. the kill-switch is
-/// blocking the network during a reconnect, so `GET /v1/exits` cannot land):
-/// returning the last good list keeps the real 64-hex exit pubkeys instead of
-/// falling back to nothing. In-memory only; empty until the first success.
+/// Kotlin schema, with its version: only a newer read replaces it
+/// (`crate::relay_catalog::admit`). Reused when a later fetch fails (e.g. the
+/// kill-switch is blocking the network during a reconnect, so `GET /v1/exits`
+/// cannot land): returning the last good list keeps the real 64-hex exit
+/// pubkeys instead of falling back to nothing. In-memory only; empty until the
+/// first success.
 #[cfg(target_os = "android")]
-static LAST_GOOD_RELAYS: Mutex<Option<String>> = Mutex::new(None);
+static LAST_GOOD_RELAYS: Mutex<Option<crate::relay_catalog::HeldList>> = Mutex::new(None);
 
 /// The cached relay list if a previous fetch ever succeeded, else an empty
 /// catalogue. Never a non-connectable placeholder.
@@ -1494,22 +1541,31 @@ static LAST_GOOD_RELAYS: Mutex<Option<String>> = Mutex::new(None);
 fn cached_relays_or_empty() -> String {
     LAST_GOOD_RELAYS
         .lock()
-        .clone()
-        .unwrap_or_else(|| EMPTY_RELAYS_JSON.to_owned())
+        .as_ref()
+        .map_or_else(|| EMPTY_RELAYS_JSON.to_owned(), |held| held.json.clone())
 }
 
 /// The unsigned API client whose socket leaves on the physical network
-/// (`VpnService.protect`): the transport of the incident reports, which fire
-/// while the kill-switch blackhole is up, as the list reads it serves do.
+/// (`VpnService.protect`), for the list reads taken while no tunnel carries
+/// traffic: the transport of the incident reports, which fire while the
+/// kill-switch blackhole is up too. It connects only while the adapter says no
+/// tunnel is up (`crate::list_reads::tunnel_up`), asked just before each
+/// connect, so a read the schedule started as a tunnel came up is not sent
+/// beside it.
 #[cfg(target_os = "android")]
 fn outside_tunnel_client() -> &'static warren_api::WarrenApiClient<IncidentTransport> {
     static OUTSIDE_CLIENT: OnceLock<warren_api::WarrenApiClient<IncidentTransport>> =
         OnceLock::new();
     OUTSIDE_CLIENT.get_or_init(|| {
+        #[cfg(feature = "tunnel")]
+        let transport = incident_transport()
+            .with_connect_gate(std::sync::Arc::new(|| !crate::list_reads::tunnel_up()));
+        #[cfg(not(feature = "tunnel"))]
+        let transport = incident_transport();
         warren_api::WarrenApiClient::new(
             PRODUCT_API_URL.to_owned(),
             warren_identity::WarrenIdentity::from_seed(&[0u8; 32]),
-            IncidentTransport::new(),
+            transport,
         )
     })
 }
@@ -1531,10 +1587,11 @@ fn cached_directory_exit_keys() -> Option<Vec<[u8; 32]>> {
 }
 
 /// Fetch + verify the signed relay list with `client`, projecting the result
-/// to the Kotlin-side JSON shape, with whether the API answered with a
-/// verified list. On any error returns the last good list (if any), else an
-/// empty catalogue; a list that lost most of the fleet at once leaves the
-/// last good one serving (`crate::relay_catalog::keeps_held_list`).
+/// to the Kotlin-side JSON shape, with whether the read replaced the list held
+/// (fresh). On any error returns the last good list (if any), else an empty
+/// catalogue, not fresh; a read that is not newer than the held list, or that
+/// lost most of the fleet at once, leaves the held one serving, not fresh
+/// either (`crate::relay_catalog::admit`).
 #[cfg(target_os = "android")]
 fn fetch_relays_or_fallback<T: warren_api::transport::HttpTransport>(
     client: &warren_api::WarrenApiClient<T>,
@@ -1572,30 +1629,38 @@ fn fetch_relays_or_fallback<T: warren_api::transport::HttpTransport>(
         }
     };
 
-    let read_at_unix = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs());
+    // Verified before the lock: the held list is judged and replaced under it,
+    // so two reads landing together are ordered by version, not by arrival.
+    let directory_keys = cached_directory_exit_keys();
+    let mut held = LAST_GOOD_RELAYS.lock();
     let reference = crate::relay_catalog::reference_fleet(
-        cached_directory_exit_keys(),
-        LAST_GOOD_RELAYS.lock().as_deref(),
+        directory_keys,
+        held.as_ref().map(|held| held.json.as_str()),
     );
-    if crate::relay_catalog::keeps_held_list(signed.relays.relays(), &reference) {
-        log::warn!(
-            "listRelays: the verified list lost most of the fleet at once; keeping the last list"
-        );
-        return (true, cached_relays_or_empty());
-    }
-    let projected = crate::relay_catalog::project_relays(signed.relays.relays(), read_at_unix);
-
-    match serde_json::to_string(&projected) {
-        Ok(json) => {
+    let served = |held: &Option<crate::relay_catalog::HeldList>| {
+        held.as_ref()
+            .map_or_else(|| EMPTY_RELAYS_JSON.to_owned(), |held| held.json.clone())
+    };
+    let verdict = crate::relay_catalog::admit(held.as_ref(), &signed, &reference, now_unix_secs());
+    match verdict {
+        Ok(next) => {
             // Cache the freshly verified list so a later fetch failure (e.g. a
             // reconnect while the kill-switch blocks the network) can reuse the
             // real exit pubkeys instead of falling back to an empty catalogue.
-            *LAST_GOOD_RELAYS.lock() = Some(json.clone());
+            let json = next.json.clone();
+            *held = Some(next);
             (true, json)
         }
-        Err(_) => (false, cached_relays_or_empty()),
+        Err(crate::relay_catalog::Kept::NotNewer) => {
+            log::info!("listRelays: the list read is not newer than the one held; keeping it");
+            (false, served(&held))
+        }
+        Err(crate::relay_catalog::Kept::StallShape) => {
+            log::warn!(
+                "listRelays: the verified list lost most of the fleet at once; keeping the last list"
+            );
+            (false, served(&held))
+        }
     }
 }
 
@@ -2165,6 +2230,20 @@ type IncidentTransport = crate::protected_transport::ProtectedTransport;
 #[cfg(not(feature = "tunnel"))]
 type IncidentTransport = warren_api::reqwest_transport::ReqwestTransport;
 
+/// A transport of the requests made while no tunnel may carry them: protected,
+/// and reading the API host's last resolution rather than asking the system
+/// resolver, which answers through the blackhole then
+/// (`crate::protected_transport::ProtectedTransport::outside_tunnel`).
+#[cfg(feature = "tunnel")]
+fn incident_transport() -> IncidentTransport {
+    IncidentTransport::outside_tunnel()
+}
+
+#[cfg(not(feature = "tunnel"))]
+fn incident_transport() -> IncidentTransport {
+    IncidentTransport::new()
+}
+
 /// The token bucket over `POST /v1/incidents/exit-down`, one per process like
 /// the daemon's one per run. Built on first use because its epoch is an
 /// `Instant`, which no `static` can name.
@@ -2288,7 +2367,7 @@ fn incident_client(
     let client = warren_standing::server_clock::attach(warren_api::WarrenApiClient::new(
         PRODUCT_API_URL.to_owned(),
         identity,
-        IncidentTransport::new(),
+        incident_transport(),
     ));
     Ok((runtime, client))
 }
@@ -2369,7 +2448,7 @@ fn account_standing(mnemonic: &str) -> String {
     let client = warren_standing::server_clock::attach(warren_api::WarrenApiClient::new(
         PRODUCT_API_URL.to_owned(),
         identity,
-        IncidentTransport::new(),
+        incident_transport(),
     ));
     let result = runtime.block_on(client.account_standing());
     if let Err(error) = &result {
@@ -2441,7 +2520,7 @@ where
             let client = warren_standing::server_clock::attach(warren_api::WarrenApiClient::new(
                 PRODUCT_API_URL.to_owned(),
                 identity,
-                IncidentTransport::new(),
+                incident_transport(),
             ));
             runtime.block_on(call(client))
         }

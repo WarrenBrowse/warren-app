@@ -87,6 +87,12 @@ pub struct WarrenTunnelConfig {
     /// to 1-hop (that would be a privacy downgrade).
     #[serde(default)]
     pub multihop_two_hop: Option<bool>,
+    /// The relay list the dial was chosen from (the `listRelays` rows Kotlin
+    /// holds, with their stale marks and read time): the entry is judged
+    /// against it as the exit was (`crate::exit_pin::withdrawn_nodes`).
+    /// `None` from an older payload withdraws no entry.
+    #[serde(default)]
+    pub relay_list: Option<String>,
     /// Client-side DAITA toggle: when present the multi-hop setup requests
     /// DAITA and the pump builds a `DaitaState` from the curated pool (see
     /// `build_multihop_daita_state`). The exit accepts and emits the `0xFF`
@@ -383,8 +389,21 @@ async fn run_multi_hop_session(
     // topic 210). The probe carries the dial socket's own protect escape.
     let bind_addr: SocketAddr = "0.0.0.0:0".parse().expect("static bind addr");
     let two_hop = config.multihop_two_hop.unwrap_or(true);
+    // The entries the signed list withdraws, judged as the exit was: never
+    // dialled, and a pinned entry country they all belong to yields.
+    let withdrawn = Arc::new(crate::exit_pin::withdrawn_nodes(
+        &dir.nodes
+            .iter()
+            .map(|node| node.exit.exit_ed25519_pubkey)
+            .collect::<Vec<_>>(),
+        config.relay_list.as_deref(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| since.as_secs()),
+    ));
     let (entry_idx, exit_idx) = match crate::circuit_retarget::select_dial_circuit(
         &dir,
+        &withdrawn,
         want_exit.as_bytes(),
         two_hop,
         want_entry.as_ref().map(WarrenPubkey::as_bytes),
@@ -555,6 +574,7 @@ async fn run_multi_hop_session(
             on_overlap_swapped: None,
             on_dial_refused: Some(crate::circuit_retarget::refusal_hook(
                 Arc::clone(&dir),
+                Arc::clone(&withdrawn),
                 Arc::clone(&retarget),
                 Arc::clone(&migrate_slot),
                 exit_idx,

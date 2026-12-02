@@ -77,29 +77,13 @@ impl EntryRetarget {
             i != refused && now_unix.saturating_sub(at) < DRAINED_EXIT_AVOID_TTL.as_secs()
         });
         self.avoided.push((refused, now_unix));
-        let exit_relay_id = nodes[self.exit].relay_id;
-        let distinct = |i: &usize| nodes[*i].relay_id != exit_relay_id;
-        let country = self
-            .entry_country
-            .as_deref()
-            .map(str::trim)
-            .filter(|c| !c.is_empty());
         // The country bounds the pool whenever it has a node that can front
         // the exit, avoided or not, as `circuit_select::entry_candidates`
         // decides it: a pinned country whose only entry refused is not left
-        // for another country.
-        let in_country: Vec<usize> = country
-            .map(|c| {
-                (0..nodes.len())
-                    .filter(|i| distinct(i) && nodes[*i].country.eq_ignore_ascii_case(c))
-                    .collect()
-            })
-            .unwrap_or_default();
-        let pool: Vec<usize> = if in_country.is_empty() {
-            (0..nodes.len()).filter(distinct).collect()
-        } else {
-            in_country
-        };
+        // for another country (a refusal is unauthenticated). Only the signed
+        // list's withdrawal of every node there lifts that bound.
+        let pool =
+            crate::circuit_select::entry_pool(nodes, self.exit, self.entry_country.as_deref());
         let candidates: Vec<usize> = pool
             .into_iter()
             .filter(|i| !self.avoided.iter().any(|&(a, _)| a == *i))
@@ -119,6 +103,7 @@ impl EntryRetarget {
 /// recorded for the problem report.
 pub(crate) fn select_dial_circuit(
     dir: &warren_discovery_core::VerifiedMultiHopDirectory,
+    withdrawn: &[bool],
     want_exit: &[u8; 32],
     two_hop: bool,
     want_entry: Option<&[u8; 32]>,
@@ -126,7 +111,7 @@ pub(crate) fn select_dial_circuit(
     bind_addr: std::net::SocketAddr,
 ) -> Result<(usize, usize), crate::circuit_select::CircuitSelectError> {
     crate::circuit_select::select_circuit_indices(
-        &node_views(dir),
+        &node_views(dir, withdrawn),
         want_exit,
         two_hop,
         want_entry,
@@ -144,17 +129,21 @@ pub(crate) fn select_dial_circuit(
 }
 
 /// The per-node fields circuit selection reads, borrowed from the verified
-/// directory.
-pub(crate) fn node_views(
-    dir: &warren_discovery_core::VerifiedMultiHopDirectory,
-) -> Vec<crate::circuit_select::NodeSel<'_>> {
+/// directory, each node marked as `withdrawn` says (indexed like the
+/// directory's nodes; a missing entry withdraws nothing).
+pub(crate) fn node_views<'a>(
+    dir: &'a warren_discovery_core::VerifiedMultiHopDirectory,
+    withdrawn: &[bool],
+) -> Vec<crate::circuit_select::NodeSel<'a>> {
     dir.nodes
         .iter()
-        .map(|n| crate::circuit_select::NodeSel {
+        .enumerate()
+        .map(|(i, n)| crate::circuit_select::NodeSel {
             exit_ed25519: &n.exit.exit_ed25519_pubkey,
             relay_id: &n.relay.relay_id,
             relay_ed25519: &n.relay.relay_ed25519_pubkey,
             country: &n.country,
+            withdrawn: withdrawn.get(i).copied().unwrap_or(false),
         })
         .collect()
 }
@@ -170,6 +159,7 @@ pub(crate) fn node_views(
 /// one it can, from inside the call.
 pub(crate) fn refusal_hook(
     dir: std::sync::Arc<warren_discovery_core::VerifiedMultiHopDirectory>,
+    withdrawn: std::sync::Arc<Vec<bool>>,
     retarget: std::sync::Arc<parking_lot::Mutex<crate::circuit_retarget::EntryRetarget>>,
     migrate: std::sync::Arc<std::sync::OnceLock<warrenguard_transport::supervisor::MigrateHandle>>,
     exit_idx: usize,
@@ -197,11 +187,12 @@ pub(crate) fn refusal_hook(
                 .filter(|i| routed.contains(i))
                 .collect()
         };
-        let Some(entry) =
-            retarget
-                .lock()
-                .on_refusal(&node_views(&dir), &relay_id, unix_now(), reachable)
-        else {
+        let Some(entry) = retarget.lock().on_refusal(
+            &node_views(&dir, &withdrawn),
+            &relay_id,
+            unix_now(),
+            reachable,
+        ) else {
             return;
         };
         // No-logs: the category of the reaction, never the node.
@@ -291,6 +282,7 @@ mod tests {
 
         let got = select_dial_circuit(
             &dir,
+            &[],
             &exit,
             true,
             None,
@@ -309,6 +301,7 @@ mod tests {
         let retarget = std::sync::Arc::new(parking_lot::Mutex::new(EntryRetarget::new(0, 3, None)));
         let hook = refusal_hook(
             std::sync::Arc::clone(&dir),
+            std::sync::Arc::new(Vec::new()),
             std::sync::Arc::clone(&retarget),
             std::sync::Arc::new(std::sync::OnceLock::new()),
             3,
@@ -330,6 +323,7 @@ mod tests {
         relay_id: [u8; 16],
         relay_ed: [u8; 32],
         country: String,
+        withdrawn: bool,
     }
 
     fn node(tag: u8, country: &str) -> OwnedNode {
@@ -338,7 +332,35 @@ mod tests {
             relay_id: [tag; 16],
             relay_ed: [tag.wrapping_add(1); 32],
             country: country.to_owned(),
+            withdrawn: false,
         }
+    }
+
+    #[test]
+    fn a_refused_entry_of_a_pinned_country_the_list_withdraws_yields_to_another_country() {
+        // The SG entry refused the dial and the list read since withdraws it:
+        // the entry moves, the exit (FR) stays.
+        let mut sg = node(3, "SG");
+        sg.withdrawn = true;
+        let nodes = [node(1, "DE"), node(2, "FR"), sg];
+        let v = views(&nodes);
+        let mut retarget = EntryRetarget::new(2, 1, Some("SG"));
+
+        assert_eq!(
+            retarget.on_refusal(&v, &[3; 16], NOW, all_reachable),
+            Some(0)
+        );
+    }
+
+    #[test]
+    fn a_refusal_alone_never_leaves_a_pinned_entry_country() {
+        // Unauthenticated: with the list still serving SG, the refused SG
+        // entry is the pool, and the session stays on its backoff.
+        let nodes = [node(1, "DE"), node(2, "FR"), node(3, "SG")];
+        let v = views(&nodes);
+        let mut retarget = EntryRetarget::new(2, 1, Some("SG"));
+
+        assert_eq!(retarget.on_refusal(&v, &[3; 16], NOW, all_reachable), None);
     }
 
     fn views(nodes: &[OwnedNode]) -> Vec<NodeSel<'_>> {
@@ -349,6 +371,7 @@ mod tests {
                 relay_id: &n.relay_id,
                 relay_ed25519: &n.relay_ed,
                 country: &n.country,
+                withdrawn: n.withdrawn,
             })
             .collect()
     }

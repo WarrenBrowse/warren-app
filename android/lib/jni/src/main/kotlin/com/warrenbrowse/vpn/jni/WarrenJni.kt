@@ -488,8 +488,9 @@ object WarrenJni {
     /**
      * [listRelays] over a socket that leaves on the physical network (`VpnService.protect`), for
      * the reads the list takes while no tunnel carries traffic: after a dial refusal and during an
-     * outage, when the kill-switch blackhole captures this app's ordinary sockets. Never called
-     * while a tunnel is up. Blocks on the round trip: call it off the main thread.
+     * outage, when the kill-switch blackhole captures this app's ordinary sockets. Its socket
+     * connects only while [setTunnelUp] last said no tunnel is up. Blocks on the round trip: call
+     * it off the main thread.
      */
     external fun listRelaysOutsideTunnel(): String
 
@@ -502,6 +503,15 @@ object WarrenJni {
 
     /** Milliseconds between the outage read numbered [read] and the one before it. Pure. */
     external fun outageReadGapMillis(read: Int): Long
+
+    /** How long a tunnel must stay up to end an outage, in milliseconds. Pure. */
+    external fun outageHeldUpMillis(): Long
+
+    /**
+     * Whether a tunnel carries traffic now: [listRelaysOutsideTunnel] connects only while none
+     * does, checked just before its connect.
+     */
+    external fun setTunnelUp(up: Boolean)
 
     /**
      * Whether a dial refusal asks for a list read, given the last one a refusal asked for:
@@ -552,6 +562,12 @@ object WarrenJni {
      * same node on every platform. Pure: needs neither [initLogger] nor the runtime.
      */
     external fun resolveExitPin(pinJson: String, relaysJson: String): String
+
+    /**
+     * [resolveExitPin] for the return to a pin a withdrawal moved the session off: only an exit the
+     * list shows as a candidate counts, never one it can say nothing of. Same shapes. Pure.
+     */
+    external fun resolveExitPinForReturn(pinJson: String, relaysJson: String): String
 
     /**
      * The exit an unpinned dial goes to, chosen in Rust: the shared pick among the active rows

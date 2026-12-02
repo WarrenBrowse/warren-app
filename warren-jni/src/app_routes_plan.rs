@@ -236,6 +236,8 @@ impl PlanRules for AndroidRules {
                     relay_id: &node.relay.relay_id,
                     relay_ed25519: &node.relay.relay_ed25519_pubkey,
                     country: &node.country,
+                    // `usable` already leaves out what the route plan avoids.
+                    withdrawn: false,
                 }
             })
             .collect();

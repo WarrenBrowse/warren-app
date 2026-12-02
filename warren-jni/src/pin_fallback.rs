@@ -66,6 +66,12 @@ pub(crate) fn poll_delay_ms(jitter: f64) -> i64 {
     with(|rule| poll_delay_at(rule, Instant::now(), jitter))
 }
 
+/// `jitter` when it is a finite number, else the middle of `[0, 1)`: a NaN
+/// crossing the bridge would panic the shared rule's `Duration::mul_f64`.
+fn finite_jitter(jitter: f64) -> f64 {
+    if jitter.is_finite() { jitter } else { 0.5 }
+}
+
 fn left_at(rule: &mut PinReturn<String>, pin: &str, now: Instant) {
     rule.left_pin(pin.to_owned(), now);
 }
@@ -86,7 +92,7 @@ fn decide_at(
 }
 
 fn poll_delay_at(rule: &mut PinReturn<String>, now: Instant, jitter: f64) -> i64 {
-    rule.poll_deadline(None, now, jitter)
+    rule.poll_deadline(None, now, finite_jitter(jitter))
         .map_or(-1, |at| millis(at.saturating_duration_since(now)))
 }
 
@@ -117,6 +123,16 @@ mod tests {
             96_000,
             "moved by up to a fifth"
         );
+    }
+
+    #[test]
+    fn a_jitter_that_is_not_a_number_never_panics_the_poll() {
+        let start = Instant::now();
+        for jitter in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            let mut rule = PinReturn::default();
+            left_at(&mut rule, PIN, start);
+            assert_eq!(poll_delay_at(&mut rule, start, jitter), 30_000, "{jitter}");
+        }
     }
 
     #[test]
