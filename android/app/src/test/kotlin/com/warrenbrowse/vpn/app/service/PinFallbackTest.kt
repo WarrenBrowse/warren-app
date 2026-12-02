@@ -60,6 +60,9 @@ class PinFallbackTest {
         val readsAtMs = mutableListOf<Long>()
         var servable = false
         var returnedAtMs: Long? = null
+        /** Whether a config on the pin can be built when the return comes. */
+        var pinBuildable = true
+        val returnsAsked = mutableListOf<Long>()
         val fallback =
             PinFallback(
                 scope = scope.backgroundScope,
@@ -69,7 +72,11 @@ class PinFallbackTest {
                     true
                 },
                 pinServable = { servable },
-                returnToPin = { returnedAtMs = scope.testScheduler.currentTime },
+                returnToPin = {
+                    returnsAsked += scope.testScheduler.currentTime
+                    if (pinBuildable) returnedAtMs = scope.testScheduler.currentTime
+                    pinBuildable
+                },
             )
     }
 
@@ -127,12 +134,34 @@ class PinFallbackTest {
     }
 
     @Test
-    fun `a disconnect clears the notice`() = runTest {
+    fun `a disconnect clears the notice and ends the episode in the shared rule`() = runTest {
         val h = Harness(this)
         h.fallback.onConnected("EE")
 
         h.fallback.stop()
 
         assertFalse(h.fallback.active.value)
+        assertEquals(1, h.rule.returns, "the rule forgets the pin it was holding")
+        h.fallback.stop()
+        assertEquals(1, h.rule.returns, "nothing to forget the second time")
+    }
+
+    /** A return with no config to dial leaves the session named and keeps reading. */
+    @Test
+    fun `a return that cannot be dialled keeps reading and tries again`() = runTest {
+        val h = Harness(this)
+        h.pinBuildable = false
+        h.fallback.onConnected("EE")
+        advanceTimeBy(31_000)
+        h.servable = true
+        advanceTimeBy(120_000)
+        assertEquals(listOf(150_000L), h.returnsAsked)
+        assertEquals(null, h.returnedAtMs)
+        assertTrue(h.fallback.active.value, "still off the pin, still told")
+
+        h.pinBuildable = true
+        advanceTimeBy(31_000)
+
+        assertEquals(180_000L, h.returnedAtMs, "the next read takes the return")
     }
 }

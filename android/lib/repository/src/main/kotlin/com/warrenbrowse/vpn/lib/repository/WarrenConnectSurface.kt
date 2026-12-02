@@ -317,6 +317,8 @@ data class WarrenRelaySummary(
     val stale: Boolean = false,
     /** When the list this row came from was read from the API, unix seconds. */
     val readAtUnix: Long? = null,
+    /** The signed expiry of that list, unix seconds: past it, the list withdraws nothing it lists. */
+    val expiresAtUnix: Long? = null,
 )
 
 /**

@@ -7,7 +7,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Test
 
 /**
@@ -42,6 +42,8 @@ class ListReadsTest {
                 else -> elapsedMs >= floor + (floor * 0.5 * jitter).toLong()
             }
         }
+
+        override fun heldUpMs(): Long = 15_000
     }
 
     private class Harness(scope: TestScope, answers: () -> Boolean = { true }) {
@@ -73,6 +75,35 @@ class ListReadsTest {
 
         assertEquals(listOf(15_000L, 45_000L, 60_000L, 75_000L, 90_000L, 105_000L), h.readsAtMs)
         assertEquals(6, h.told, "each answered read is told")
+    }
+
+    @Test
+    fun `a tunnel up for less than 15 s keeps the outage schedule`() = runTest {
+        val h = Harness(this)
+
+        h.reads.onOutage()
+        advanceTimeBy(40_000)
+        h.reads.onTunnelUp()
+        advanceTimeBy(10_000)
+        h.reads.onOutage()
+        advanceTimeBy(26_000)
+
+        // The read due at 45 s comes as the tunnel goes down again, at 50 s.
+        assertEquals(listOf(15_000L, 50_000L, 60_000L, 75_000L), h.readsAtMs)
+    }
+
+    @Test
+    fun `a tunnel that stays up 15 s ends the outage and the next one starts afresh`() = runTest {
+        val h = Harness(this)
+
+        h.reads.onOutage()
+        advanceTimeBy(20_000)
+        h.reads.onTunnelUp()
+        advanceTimeBy(80_000)
+        h.reads.onOutage()
+        advanceTimeBy(16_000)
+
+        assertEquals(listOf(15_000L, 115_000L), h.readsAtMs)
     }
 
     @Test
@@ -121,13 +152,21 @@ class ListReadsTest {
         assertEquals(listOf(5_000L, 45_000L), h.readsAtMs)
     }
 
+    /**
+     * The refusal and the outage hand their reads to coroutines of their own: both calls return
+     * while both reads hang, so the dial that asked goes on.
+     */
     @Test
     fun `a read never holds the dial that asked for it`() = runTest {
         val never = CompletableDeferred<Boolean>()
+        val inFlight = java.util.concurrent.atomic.AtomicInteger()
         val reads =
             ListReads(
                 scope = backgroundScope,
-                read = { never.await() },
+                read = {
+                    inFlight.incrementAndGet()
+                    never.await()
+                },
                 onRead = {},
                 schedule = desktopRules,
                 nowMs = { testScheduler.currentTime },
@@ -135,19 +174,23 @@ class ListReadsTest {
 
         reads.onRefusal()
         reads.onOutage()
+        advanceTimeBy(16_000)
 
-        assertTrue(true, "both returned while the read hangs")
+        assertEquals(2, inFlight.get(), "the refusal's read and the outage's first one are out")
+        assertFalse(never.isCompleted, "and neither has an answer")
     }
 
+    /** Past a read that went out, a tunnel that comes up parks every read due after it. */
     @Test
     fun `no outage read goes out once a tunnel is up`() = runTest {
         val h = Harness(this)
 
         h.reads.onOutage()
-        advanceTimeBy(10_000)
-        h.reads.stop()
+        advanceTimeBy(16_000)
+        assertEquals(listOf(15_000L), h.readsAtMs, "the first read went out")
+        h.reads.onTunnelUp()
         advanceTimeBy(600_000)
 
-        assertTrue(h.readsAtMs.isEmpty())
+        assertEquals(listOf(15_000L), h.readsAtMs)
     }
 }

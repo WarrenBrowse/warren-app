@@ -118,6 +118,9 @@ class WarrenTunnelConfigBuilder(
             exitPubkeyHex = exit.exitPubkeyHex,
             exitEndpoint = exit.endpoint,
             exitId = exit.exitId,
+            exitLocationCountry = exit.country,
+            exitLocationCity = exit.city,
+            relayList = JniExitPinResolver.encodeRelays(relays),
             walletPubkeyHex = walletPubkey.value,
             entryHop = WarrenTunnelConfig.EntryHop(),
             // Preferred entry country (null = auto). Honoured natively by
@@ -176,34 +179,55 @@ class WarrenTunnelConfigBuilder(
             exitPins.resolve(pin, relays) == ExitChoice.NoneInScope
 
     /**
-     * The pin key of the location [exitPubkeyHex] lies outside of, when the session runs there
+     * The pin key of the location [config]'s exit lies outside of, when the session runs there
      * because the signed list withdrew the pin; null when it is on the pin or nothing is pinned.
+     * The exit's place is read from the catalogue row, else from the config's own location (an
+     * exit the list stopped carrying is still where it was); a config that carries neither is
+     * taken as on the pin, so nothing is announced that cannot be told.
      */
-    fun offPinKey(exitPubkeyHex: String): String? {
+    fun offPinKey(config: WarrenTunnelConfig): String? {
         val pin = localSettings.exitPin.value
+        if (pin == ExitPin.Automatic) return null
         val row =
             relayCatalog.list().firstOrNull {
-                it.exitPubkeyHex.equals(exitPubkeyHex, ignoreCase = true)
+                it.exitPubkeyHex.equals(config.exitPubkeyHex, ignoreCase = true)
             }
-        val onPin = pin == ExitPin.Automatic || (row != null && pinAdmits(pin, row))
+        val onPin =
+            when {
+                row != null -> pinAdmits(pin, row)
+                config.exitLocationCountry == null -> true
+                else ->
+                    pinAdmits(
+                        pin,
+                        country = config.exitLocationCountry,
+                        city = config.exitLocationCity.orEmpty(),
+                        exitId = config.exitId.orEmpty(),
+                    )
+            }
         return if (onPin) null else JniExitPinResolver.encodePin(pin)
     }
 
-    /** Whether the catalogue held now lets the dial pick an exit in the pinned location. */
+    /**
+     * Whether the catalogue held now shows an exit in the pinned location the session may go back
+     * to: a candidate, never an exit of unknown standing.
+     */
     fun pinServable(): Boolean {
         val pin = localSettings.exitPin.value
         return pin == ExitPin.Automatic ||
-            exitPins.resolve(pin, relayCatalog.list()) is ExitChoice.Picked
+            exitPins.resolveForReturn(pin, relayCatalog.list()) is ExitChoice.Picked
     }
 
     private fun pinAdmits(pin: ExitPin, row: WarrenRelaySummary): Boolean =
+        pinAdmits(pin, row.country, row.city, row.exitId)
+
+    private fun pinAdmits(pin: ExitPin, country: String, city: String, exitId: String): Boolean =
         when (pin) {
             ExitPin.Automatic -> true
-            is ExitPin.Country -> row.country.equals(pin.country, ignoreCase = true)
+            is ExitPin.Country -> country.equals(pin.country, ignoreCase = true)
             is ExitPin.City ->
-                row.country.equals(pin.country, ignoreCase = true) &&
-                    row.city.equals(pin.city, ignoreCase = true)
-            is ExitPin.Exit -> row.exitId.equals(pin.exitId, ignoreCase = true)
+                country.equals(pin.country, ignoreCase = true) &&
+                    city.equals(pin.city, ignoreCase = true)
+            is ExitPin.Exit -> exitId.equals(pin.exitId, ignoreCase = true)
         }
 
     /**
@@ -250,6 +274,9 @@ class WarrenTunnelConfigBuilder(
             exitPubkeyHex = alternative.exitPubkeyHex,
             exitEndpoint = alternative.endpoint,
             exitId = alternative.exitId,
+            exitLocationCountry = alternative.country,
+            exitLocationCity = alternative.city,
+            relayList = JniExitPinResolver.encodeRelays(relays),
         )
     }
 

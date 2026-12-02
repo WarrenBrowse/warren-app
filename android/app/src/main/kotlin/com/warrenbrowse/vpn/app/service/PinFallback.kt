@@ -66,8 +66,8 @@ class PinFallback(
     private val readList: suspend () -> Boolean,
     /** Whether the list held now finds an exit in the pin to dial. */
     private val pinServable: () -> Boolean,
-    /** Dials the pin again. */
-    private val returnToPin: suspend () -> Unit,
+    /** Dials the pin again: false when no config on the pin could be built, so nothing moved. */
+    private val returnToPin: suspend () -> Boolean,
     private val jitter: () -> Double = { Random.nextDouble() },
 ) {
     private val _active = MutableStateFlow(false)
@@ -109,28 +109,46 @@ class PinFallback(
         }
     }
 
-    /** The user disconnected: nothing is shown, and the next connect decides afresh. */
+    /**
+     * No session will carry traffic again without the user (a disconnect, a refusal no redial
+     * lifts): nothing is shown, the shared rule forgets the episode, and the next connect decides
+     * afresh.
+     */
     fun stop() {
         synchronized(lock) {
             polls?.cancel()
             polls = null
+            if (pin != null) rule.returned()
             pin = null
             _active.value = false
         }
     }
 
+    /**
+     * Reads on the shared cadence until the rule says to go back, then goes back. A return that
+     * cannot be dialled (no config on the pin could be built) leaves the session where it is, still
+     * named, and the reads go on.
+     */
     private suspend fun readUntilReturn(offPin: String) {
-        var pace = PinReturnRule.STAY
-        while (pace != PinReturnRule.RETURN && pace != PinReturnRule.FREE) {
+        var reading = true
+        while (reading) {
             val wait = rule.pollDelayMs(jitter())
             if (wait < 0) break
             delay(wait)
             val fresh = readList()
-            pace = rule.decide(offPin, pinServable(), fresh)
+            reading =
+                when (rule.decide(offPin, pinServable(), fresh)) {
+                    PinReturnRule.FREE -> false
+                    PinReturnRule.RETURN -> !goBack()
+                    else -> true
+                }
         }
-        if (pace == PinReturnRule.RETURN) {
-            Logger.i("PinFallback: the pinned location served through the hold; returning")
-            returnToPin()
-        }
+    }
+
+    private suspend fun goBack(): Boolean {
+        Logger.i("PinFallback: the pinned location served through the hold; returning")
+        val moved = returnToPin()
+        if (!moved) Logger.w("PinFallback: no config on the pinned location could be built; staying")
+        return moved
     }
 }

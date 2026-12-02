@@ -102,14 +102,16 @@ class RelayCatalog(
 
     /**
      * Read the list on a socket that leaves on the physical network, for the reads taken while no
-     * tunnel carries traffic (a dial refusal, an outage), and publish what it served. Off the main
-     * thread. True when the API answered with a verified list.
+     * tunnel carries traffic (a dial refusal, an outage), and publish what it served. The socket
+     * connects only while the adapter says no tunnel is up, checked natively just before the
+     * connect. Off the main thread. True when the API answered with a list newer than the one held.
      */
     suspend fun refreshOutsideTunnel(): Boolean = readAndPublish(fetchRelaysOutsideTunnelJson)
 
     /**
-     * [refreshOutsideTunnel] on the app's ordinary socket, which the tunnel carries: for the reads
-     * taken while the session runs outside its pinned location. Never beside a tunnel that is up.
+     * [refreshOutsideTunnel] on the app's ordinary socket, which a tunnel that is up carries: for
+     * the reads taken while the session runs outside its pinned location. With no tunnel up the
+     * socket is captured by the app's own interface and the read fails.
      */
     suspend fun refreshInTunnel(): Boolean = readAndPublish(fetchRelaysInTunnelJson)
 
@@ -179,6 +181,7 @@ internal fun RelayInfo.toSummary(): WarrenRelaySummary =
         name = name,
         stale = stale,
         readAtUnix = readAtUnix,
+        expiresAtUnix = expiresAtUnix,
     )
 
 /** The inverse of [toSummary]: the row back in the wire schema the native side reads. */
@@ -194,4 +197,5 @@ internal fun WarrenRelaySummary.toRelayInfo(): RelayInfo =
         name = name,
         stale = stale,
         readAtUnix = readAtUnix,
+        expiresAtUnix = expiresAtUnix,
     )

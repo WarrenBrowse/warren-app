@@ -111,6 +111,8 @@ class WarrenTunnelConfigBuilderTest {
         private val unpinnedFailoverAnswer: String? = null,
         private val resolveFails: Boolean = false,
         private val automaticFails: Boolean = false,
+        // What the return asks for names only a candidate; null answers as resolve does.
+        private val returnAnswer: String? = null,
     ) : ExitPinResolver {
         var resolveAsked: Pair<ExitPin, List<WarrenRelaySummary>>? = null
         var automaticAsked: Pair<String?, List<WarrenRelaySummary>>? = null
@@ -139,6 +141,13 @@ class WarrenTunnelConfigBuilderTest {
                     compareByDescending<WarrenRelaySummary> { it.weight }.thenBy { it.exitId }
                 )
                 ?.let(ExitChoice::Picked) ?: ExitChoice.NoneInScope
+        }
+
+        var returnAsked: Pair<ExitPin, List<WarrenRelaySummary>>? = null
+
+        override fun resolveForReturn(pin: ExitPin, relays: List<WarrenRelaySummary>): ExitChoice {
+            returnAsked = pin to relays
+            return choose(relays, returnAnswer ?: resolveAnswer)
         }
 
         override fun failover(
@@ -731,11 +740,100 @@ class WarrenTunnelConfigBuilderTest {
 
         assertEquals(
             JniExitPinResolver.encodePin(ExitPin.Country("DE")),
-            builder.offPinKey(frenchRelay.exitPubkeyHex),
+            builder.offPinKey(on(frenchRelay)),
         )
-        assertNull(builder.offPinKey(sampleRelay.exitPubkeyHex), "on the pin")
+        assertNull(builder.offPinKey(on(sampleRelay)), "on the pin")
         val unpinned = cfgBuilder(mockRepo(), mockCatalog(listOf(sampleRelay, frenchRelay)))
-        assertNull(unpinned.offPinKey(frenchRelay.exitPubkeyHex), "nothing pinned")
+        assertNull(unpinned.offPinKey(on(frenchRelay)), "nothing pinned")
+    }
+
+    /** The session dialled on [relay], with the location the builder records. */
+    private fun on(relay: RelayInfo): WarrenTunnelConfig =
+        previous.copy(
+            exitPubkeyHex = relay.exitPubkeyHex,
+            exitId = relay.exitId,
+            exitLocationCountry = relay.country,
+            exitLocationCity = relay.city,
+        )
+
+    /**
+     * An exit the catalogue no longer carries is still where it was: its place is read from the
+     * config, so a session on the pinned country is never announced as moved off it.
+     */
+    @Test
+    fun `a session on an exit the catalogue dropped is placed by its own config`() {
+        val builder =
+            cfgBuilder(mockRepo(exitPin = ExitPin.Country("DE")), mockCatalog(listOf(frenchRelay)))
+
+        assertNull(builder.offPinKey(on(sampleRelay)), "a German exit, on the pin")
+        assertEquals(
+            JniExitPinResolver.encodePin(ExitPin.Country("DE")),
+            builder.offPinKey(on(frenchRelay.copy(exitPubkeyHex = "33".repeat(32)))),
+        )
+        assertNull(
+            builder.offPinKey(previous.copy(exitPubkeyHex = "44".repeat(32))),
+            "no location to tell: nothing is announced",
+        )
+    }
+
+    @Test
+    fun `a dial records where its exit is`() {
+        val config = cfgBuilder(mockRepo(), mockCatalog(listOf(frenchRelay))).build(pubkey)!!
+
+        assertEquals("FR", config.exitLocationCountry)
+        assertEquals("Paris", config.exitLocationCity)
+        assertEquals(
+            JniExitPinResolver.encodeRelays(listOf(frenchRelay.toSummary())),
+            config.relayList,
+            "the entry is judged against the catalogue the exit was chosen from",
+        )
+        val failover =
+            cfgBuilder(
+                    mockRepo(),
+                    mockCatalog(listOf(sampleRelay, frenchRelay)),
+                    exitPins = ScriptedExitPins(failoverAnswer = frenchRelay.exitId),
+                )
+                .buildFailover(on(sampleRelay))!!
+        assertEquals("FR", failover.exitLocationCountry)
+    }
+
+    /**
+     * Process start, nothing in memory, a pinned country whose only exit the signed list
+     * withdraws: the fresh connect widens to an exit elsewhere (the pin's own rule answers
+     * nothing, the unpinned rule runs), and the session it dials is named as off the pin, which
+     * is what raises the notice once it connects.
+     */
+    @Test
+    fun `a fresh connect to a pin the list withdraws dials elsewhere and is named off the pin`() {
+        val repo = mockRepo(exitPin = ExitPin.Country("DE"))
+        val catalog = mockCatalog(listOf(sampleRelay.copy(active = false), frenchRelay))
+        val exitPins = ScriptedExitPins()
+        val builder = cfgBuilder(repo, catalog, exitPins = exitPins)
+
+        val config = builder.build(pubkey)!!
+
+        assertEquals(frenchRelay.exitPubkeyHex, config.exitPubkeyHex)
+        assertEquals(ExitPin.Country("DE"), exitPins.resolveAsked?.first, "the pin was asked first")
+        assertEquals(
+            JniExitPinResolver.encodePin(ExitPin.Country("DE")),
+            builder.offPinKey(config),
+        )
+    }
+
+    /** Only a candidate draws the session back: an exit the list can say nothing of does not. */
+    @Test
+    fun `the return to the pin asks for a candidate rather than a dialable exit`() {
+        val exitPins =
+            ScriptedExitPins(resolveAnswer = sampleRelay.exitId, returnAnswer = "not-a-candidate")
+        val builder =
+            cfgBuilder(
+                mockRepo(exitPin = ExitPin.Country("DE")),
+                mockCatalog(listOf(sampleRelay, frenchRelay)),
+                exitPins = exitPins,
+            )
+
+        assertFalse(builder.pinServable())
+        assertEquals(ExitPin.Country("DE"), exitPins.returnAsked?.first)
     }
 
     @Test

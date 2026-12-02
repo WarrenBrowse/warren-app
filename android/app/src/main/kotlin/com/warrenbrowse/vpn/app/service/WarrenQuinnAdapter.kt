@@ -130,8 +130,12 @@ class WarrenQuinnAdapter(
                 rule = rule,
                 readList = readListInTunnel,
                 pinServable = pinServable,
+                // Behind the blackhole, as a failover: a reconnect of a few
+                // seconds, blocked, with nothing leaving outside a tunnel.
                 returnToPin = {
-                    pinnedConfig()?.let { reconnectWith(it) }
+                    val pinned = pinnedConfig()
+                    if (pinned != null) moveBehindBlackhole(failover = false) { pinned }
+                    pinned != null
                 },
             )
         }
@@ -504,7 +508,7 @@ class WarrenQuinnAdapter(
         // ACTIVE_TUNNEL slot is cleared only by disconnectTunnel(), so a
         // reconnect would otherwise hit "Tunnel already running". Idempotent:
         // a no-op on the first connect (slot empty).
-        platform.disconnectTunnel()
+        stopNativeTunnel()
 
         val plan = planTunInterface(config, appRouting = currentAppRouting())
         // Read once per dial, under the lock: what the interface routes.
@@ -629,6 +633,9 @@ class WarrenQuinnAdapter(
                 }
                 if (code != lastSeen) {
                     lastSeen = code
+                    // Before anything reacts to the code: the outside reads
+                    // check it just before they connect.
+                    platform.setTunnelUp(code == STATUS_CONNECTED)
                     Logger.i("WarrenQuinnAdapter: native status $code")
                     if (code == STATUS_DISCONNECTED || code == STATUS_NO_SESSION_TOKEN || code < 0) {
                         // Rust task ended (clean exit or error). Engage the
@@ -713,6 +720,7 @@ class WarrenQuinnAdapter(
                         // no account. The tunnel comes down as on a
                         // disconnect, lockdown or not.
                         Logger.w("WarrenQuinnAdapter: device revoked; tearing the tunnel down")
+                        endListWork()
                         lock.withLock {
                             teardownLocked()
                             activeMnemonic?.close()
@@ -783,9 +791,11 @@ class WarrenQuinnAdapter(
                                 pinFallback?.pause()
                             }
                             if (code == STATUS_CONNECTED) {
-                                // A tunnel carries traffic: no read goes out
-                                // beside it.
-                                listReads?.stop()
+                                // A tunnel carries traffic: no outside read
+                                // starts, and the native side refuses the
+                                // connect of one under way (the flag set
+                                // above); one that connected first finishes.
+                                listReads?.onTunnelUp()
                                 // Outside the pin the user chose, the way back
                                 // starts; on it, it ends.
                                 pinFallback?.onConnected(offPinKey(sessionConfig))
@@ -996,7 +1006,7 @@ class WarrenQuinnAdapter(
         // The app's own API connections close while the session still carries
         // them, before the stop below.
         if (redialOf != null) platform.retireApiPool()
-        platform.disconnectTunnel()
+        stopNativeTunnel()
         // Up before the interfaces below close, so the locked apps never reach
         // the bare network in between. A re-dial's blackhole holds them already
         // (every app, or an include-only list they are on), and a guard
@@ -1111,6 +1121,15 @@ class WarrenQuinnAdapter(
         }
 
     /**
+     * Stop the native session. From here no tunnel carries traffic, which the outside reads of the
+     * list are told first: they connect only while none does.
+     */
+    private fun stopNativeTunnel() {
+        platform.setTunnelUp(false)
+        platform.disconnectTunnel()
+    }
+
+    /**
      * Handle the active tunnel going down. Must be called holding [lock].
      *
      * When [WarrenTunnelConfig.lockdownMode] is on and the drop was not
@@ -1152,6 +1171,7 @@ class WarrenQuinnAdapter(
                 Logger.w("WarrenQuinnAdapter: tunnel flapping, parking ($reason)")
                 enterBlockingMode(config, reason, flapping = true)
                 listReads?.onOutage()
+                pinFallback?.pause()
             }
             KillSwitchAction.BLOCK_AND_RETRY -> {
                 enterBlockingMode(config, reason)
@@ -1242,6 +1262,7 @@ class WarrenQuinnAdapter(
      * is surfaced. The user recovers by renewing then reconnecting.
      */
     private fun onSessionExpired(config: WarrenTunnelConfig) {
+        endListWork()
         _natPmpStatus.value = NATPMP_IDLE
         _appRoutesStatus.value = APP_ROUTES_NONE
         _effectiveMtu.value = null
@@ -1267,6 +1288,7 @@ class WarrenQuinnAdapter(
      * [lock].
      */
     private fun onTerminalRefusal(config: WarrenTunnelConfig, reason: String) {
+        endListWork()
         _natPmpStatus.value = NATPMP_IDLE
         _effectiveMtu.value = null
         _postQuantumSealed.value = false
@@ -1312,6 +1334,7 @@ class WarrenQuinnAdapter(
      * Must be called holding [lock].
      */
     private fun onSessionBanned(config: WarrenTunnelConfig, verdict: BanVerdict) {
+        endListWork()
         _natPmpStatus.value = NATPMP_IDLE
         _appRoutesStatus.value = APP_ROUTES_NONE
         _effectiveMtu.value = null
@@ -1345,7 +1368,8 @@ class WarrenQuinnAdapter(
      * and the session's recovery phrase is wiped with them.
      */
     private fun releaseTraffic() {
-        platform.disconnectTunnel()
+        endListWork()
+        stopNativeTunnel()
         // Every app but the locked ones: their blackhole is up before the
         // interfaces holding them close.
         holdLockedAppsLocked()
@@ -1356,6 +1380,15 @@ class WarrenQuinnAdapter(
         unregisterNetworkCallback()
         activeMnemonic?.close()
         activeMnemonic = null
+    }
+
+    /**
+     * No redial will follow (traffic released, or a refusal no redial lifts): the list reads of an
+     * outage and the way back to a pin stop, since no dial would use what they read.
+     */
+    private fun endListWork() {
+        listReads?.stop()
+        pinFallback?.stop()
     }
 
     /** Tear down the kill-switch blackhole interface, if any. */
@@ -1551,7 +1584,7 @@ class WarrenQuinnAdapter(
                 // kill switch (this is an expected handover, not a drop).
                 statusWatchJob?.cancel()
                 statusWatchJob = null
-                platform.disconnectTunnel()
+                stopNativeTunnel()
                 // Without a blocking TUN the live one is the only interface
                 // holding the routes: it stays until connect() replaces it.
                 if (blockingFd != null) {
@@ -1584,7 +1617,18 @@ class WarrenQuinnAdapter(
      * the failover exit with no grace. The exit is not reported down: it was
      * drained by the operator, or refused a dial while draining.
      */
-    private fun scheduleExitFailover() {
+    private fun scheduleExitFailover() = moveBehindBlackhole(failover = true) { failoverConfig(it) }
+
+    /**
+     * Move the session to the config [pick] names (null: the same one), the blackhole-first
+     * sequence of [scheduleExitFailover]: the TUN of the session that ends is replaced by the
+     * blocking one before it closes, so nothing leaves outside a tunnel until the next one is up.
+     * [failover] counts the move as an exit switch once it lands.
+     */
+    private fun moveBehindBlackhole(
+        failover: Boolean,
+        pick: (WarrenTunnelConfig) -> WarrenTunnelConfig?,
+    ) {
         val config = activeConfig
         val mnemonic = activeMnemonic
         if (config == null || mnemonic == null) {
@@ -1603,7 +1647,7 @@ class WarrenQuinnAdapter(
                     // [interfaceFor]).
                     statusWatchJob?.cancel()
                     statusWatchJob = null
-                    platform.disconnectTunnel()
+                    stopNativeTunnel()
                     // Without a blocking TUN the live one is the only interface
                     // holding the routes: it stays until connect() replaces it.
                     if (blockingFd != null) {
@@ -1615,11 +1659,11 @@ class WarrenQuinnAdapter(
                     true
                 }
             if (!proceed) return@launch
-            val next = failoverConfig(config) ?: config
+            val next = pick(config) ?: config
             awaitDialableNetwork()
             lock.withLock {
                 if (userInitiatedDisconnect) return@withLock
-                pendingFailover = next.exitPubkeyHex != config.exitPubkeyHex
+                pendingFailover = failover && next.exitPubkeyHex != config.exitPubkeyHex
             }
             if (!userInitiatedDisconnect) connectLocked(next, mnemonic)
         }

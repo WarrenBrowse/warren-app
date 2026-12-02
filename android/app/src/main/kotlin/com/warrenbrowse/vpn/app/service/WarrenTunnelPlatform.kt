@@ -84,6 +84,12 @@ interface WarrenTunnelPlatform {
      */
     fun retireApiPool() {}
 
+    /**
+     * Whether a tunnel carries traffic now: the reads of the list outside the tunnel connect only
+     * while none does, the native side checking just before each connect.
+     */
+    fun setTunnelUp(up: Boolean) {}
+
     /** Engine datapath verdict; see the `PATH_HEALTH_*` constants. */
     fun pathHealth(): Int
 
@@ -279,6 +285,7 @@ class AndroidTunnelPlatform(
 
     override fun dialRefusals(): Long = WarrenJni.dialRefusals()
 
+    override fun setTunnelUp(up: Boolean) = WarrenJni.setTunnelUp(up)
     override fun retireApiPool() = WarrenJni.retireApiPool()
 
     override fun pathHealth(): Int = WarrenJni.getPathHealth()

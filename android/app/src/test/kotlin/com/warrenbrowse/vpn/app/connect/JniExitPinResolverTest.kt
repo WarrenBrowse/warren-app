@@ -105,6 +105,22 @@ class JniExitPinResolverTest {
         assertEquals(ExitChoice.NoneInScope, resolver.failover(ExitPin.Automatic, null, rows, "bb"))
     }
 
+    /** The return asks the candidate-only rule, never the dial's. */
+    @Test
+    fun `the return to a pin asks its own native rule`() {
+        var sent: Pair<String, String>? = null
+        val resolver =
+            JniExitPinResolver(
+                resolveJson = { _, _ -> error("the dial's rule is not the return's") },
+                returnJson = { pin, relays ->
+                    sent = pin to relays
+                    """{"index":null}"""
+                },
+            )
+        assertEquals(ExitChoice.NoneInScope, resolver.resolveForReturn(ExitPin.Country("DE"), rows))
+        assertEquals("""{"kind":"country","country":"DE"}""" to twoGermanRows, sent)
+    }
+
     @Test
     fun `resolve sends the pin and the snapshot and maps the answer back to a relay`() {
         var sent: Pair<String, String>? = null
@@ -165,20 +181,22 @@ class JniExitPinResolverTest {
     }
 
     @Test
-    fun `a stale mark and the read time of its list reach the dial unchanged`() {
-        // The dial judges the mark at its own time, on these two fields: a
-        // snapshot that dropped them would dial an exit the API stopped hearing.
+    fun `a stale mark, the read time and the expiry of its list reach the dial unchanged`() {
+        // The dial judges the mark at its own time, on these three fields: a
+        // snapshot that dropped them would dial an exit the API stopped hearing,
+        // or withdraw one a list past its expiry no longer may.
         val listed =
             """[{"exit_id":"00000000000000000000000000000002","exit_pubkey_hex":"bb","endpoint":"10.0.0.2:443",""" +
                 """"country":"DE","city":"Berlin","active":true,"weight":30,"name":null,"stale":true,""" +
-                """"read_at_unix":1700000100}]"""
+                """"read_at_unix":1700000100,"expires_at_unix":1700003700}]"""
         val snapshot = listRelaysJson.decodeFromString<List<RelayInfo>>(listed).map { it.toSummary() }
 
         val sent = JniExitPinResolver.encodeRelays(snapshot)
 
         assertEquals(
             """[{"exit_id":"00000000000000000000000000000002","exit_pubkey_hex":"bb","endpoint":"10.0.0.2:443",""" +
-                """"country":"DE","city":"Berlin","active":true,"weight":30,"stale":true,"read_at_unix":1700000100}]""",
+                """"country":"DE","city":"Berlin","active":true,"weight":30,"stale":true,"read_at_unix":1700000100,""" +
+                """"expires_at_unix":1700003700}]""",
             sent,
         )
     }

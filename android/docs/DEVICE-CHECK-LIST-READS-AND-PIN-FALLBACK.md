@@ -32,8 +32,9 @@ process, or block its heartbeat and its data port).
 |---|---|
 | The tunnel is lost (about 15 s after the stop) | The card leaves Connected; the log shows `native status 3` or `0`. |
 | 15 s, 45 s, then every 15 s from 60 s to 105 s into the outage | One list read each (each at most 20 % early or late), on the physical network while the blackhole is up: the bench API's access log shows them from the phone's own address. |
+| The outside read reaches the API while the blackhole is up | Each read appears in the bench API's access log within a second of its due time. It reuses the API host's last resolution and sends no DNS query (a capture on the physical interface shows a TCP connection to the API on 443 and nothing on port 53). A read that does not arrive and a log line `outside request: the API host was never resolved and its lookup failed` mean the process never resolved the host before the blackhole: report it with the time the app was started. |
 | The read after the mark appears (about 75 to 110 s after the stop) | `the list read withdraws the exit; moving to another`, then a dial of A2 and Connected on A2. No `exit-down report` for A1 on this move. |
-| While on A2 | No list read leaves beside the tunnel: the bench API sees none from the phone's own address. |
+| While on A2 | No list read leaves beside the tunnel: the bench API sees none from the phone's own address. A read whose connect came first may finish beside it (at most 15 s); one that had not connected logs `outside request: a tunnel is up, not connecting beside it`. |
 
 ## 2. A stale mark past 600 s
 
@@ -82,7 +83,7 @@ on A1, then `warren-rollout drain --node A1`.
 | Step | Expected observation |
 |---|---|
 | The drain or the refusal | A list read; it shows A1 drained and no exit left in A, so the session moves to an exit in B or C. |
-| Connected elsewhere | The banner `SERVER MAINTENANCE` / `The servers of the location you chose are under maintenance. You are connected through another country until they are back.` (French: `MAINTENANCE DU SERVEUR` / `Les serveurs de l'emplacement que vous avez choisi sont en maintenance. Vous êtes connecté(e) par un autre pays jusqu'à leur retour.`). The location picker still shows country A selected. |
+| Connected elsewhere | The banner `SERVER MAINTENANCE` / `The servers of the location you chose are under maintenance. You are connected through another location until they are back.` (French: `MAINTENANCE DU SERVEUR` / `Les serveurs de l'emplacement que vous avez choisi sont en maintenance. Vous êtes connecté(e) par un autre emplacement jusqu'à leur retour.`). The location picker still shows country A selected. |
 | Off the pin | List reads through the tunnel 30 s after leaving, then 60 s, then every 120 s (each within 20 %), every 30 min after an hour. |
 
 ## 7. Undrain
@@ -93,8 +94,84 @@ From the end of 5 or 6, `warren-rollout undrain --node A1`.
 |---|---|
 | A1's next heartbeat (up to 30 s) | The API lists A1 active again. |
 | From 6, the next read off the pin | The hold of 60 s starts (120 s, then up to 16 min, if A was lost again within 30 min of a return). |
-| The read that ends the hold | `PinFallback: the pinned location served through the hold; returning`, a reconnect onto A1, the banner gone. Expected between 60 s and about 3 min 30 s after the undrain. |
+| The read that ends the hold | `PinFallback: the pinned location served through the hold; returning`, a reconnect onto A1 behind the blackhole (nothing reaches the network between the two sessions), the banner gone. Expected between 60 s and about 3 min 30 s after the undrain. |
+| A capture on the physical interface during the return (procedure in "Leak capture" below) | Nothing but the tunnels' own packets (UDP to the old and the new entry) and the API read (TCP 443 to the API). No packet on port 53, no packet of the test traffic to its destination. |
 | From 5 | The session stays on A2: both exits serve the pin. |
+
+## 8. A withdrawn entry
+
+Multi-hop on, entry country pinned to a country with one node (E1), exit
+country A.
+
+| Step | Expected observation |
+|---|---|
+| E1 drained, marked stale while the list is believed, or dropped from the list (the list read at the dial) | The circuit takes an entry in another country; the exit stays in A. No dial reaches E1. |
+| E1 serves again (a list read since shows it) | The next dial takes E1 again. |
+| Only E1 refuses (a drain the list does not show yet) | The session stays on E1's backoff: a refusal alone never leaves the pinned entry country. |
+
+## 9. A parked exit
+
+`weight: 0` on the pinned exit, the list read since.
+
+| Step | Expected observation |
+|---|---|
+| A dial | It never goes to the parked exit, as for a drained one. |
+
+## 10. A reconnect while the user wants the VPN
+
+Every path that rebuilds the tunnel: the location picker, the shuffle, the
+Reconnect button, the DAITA, multi-hop, port forwarding and VPN settings (DNS
+included) screens, and a reconnect asked while the kill switch blocks (port
+forwarding's "assign a free port" reconnects in any state).
+
+| Step | Expected observation |
+|---|---|
+| Each of them, connected | The blackhole comes up before the old session stops and stays until the new tunnel's interface replaces it: in a capture (below), nothing but the tunnels' own packets and the API between the two sessions. |
+| Asked while blocked | The kill switch holds until the new tunnel is up. |
+
+## Leak capture (emulator on the operator's Mac)
+
+Run only on the coordinator's go, with a wallet they hand over, while the
+memory figure allows an emulator. The emulator's VPN lives inside the guest, so
+the Mac's own network, routes and VPN are not touched.
+
+1. An AVD of `system-images;android-35;google_apis;arm64-v8a` (a
+   `google_apis` image, which `adb root` accepts):
+   `avdmanager create avd -n warren-leak -k "system-images;android-35;google_apis;arm64-v8a" -d pixel_6`.
+2. Start it with at most 3 GiB and a capture of its virtual Ethernet, which is
+   the guest's physical uplink:
+   `emulator -avd warren-leak -memory 3072 -no-snapshot -no-audio -no-boot-anim -tcpdump <dir>/leak-<build>.pcap`.
+   Cross-check, rooted: `adb root`, then `adb shell tcpdump -i wlan0 -w /data/local/tmp/leak.pcap`
+   when the image carries `tcpdump` (the emulator capture alone is enough otherwise).
+3. Install the build under test (`adb install -r <apk>`), sign in with the
+   wallet, pin country A, connect, and wait for Connected.
+4. Start test traffic that needs DNS and leaves continuously:
+   `adb shell 'while true; do ping -c1 -W1 example.org; sleep 0.2; done'`.
+5. Note the device time, then change the location to country B in the picker
+   and wait for Connected; repeat with the Reconnect button, a DAITA toggle and a
+   DNS setting change, noting the time of each.
+6. Stop the emulator, then list what left outside the tunnels in each window,
+   the entry and API addresses read from the bench, never written down here:
+   `tcpdump -nr leak-<build>.pcap "not (host $ENTRY_A or host $ENTRY_B or host $API) and not arp and not port 67 and not port 68"`.
+7. Run it on the build before the fix (`081dc77c9d`) and on the tip. Before:
+   packets to the emulator resolver on port 53 and ICMP to the test destination
+   in each window. After: none.
+
+## Residuals
+
+- The return to the pinned location is a reconnect, not a move of the live
+  session: a few seconds with the blackhole up, nothing leaving outside a
+  tunnel. Android has no gap-free move to another exit (see the report of the
+  branch); the drain failover to a sibling works the same way.
+- The address families the retry parks on are those of the pinned entry
+  country's nodes, withdrawn ones included.
+- The outside reads reuse the API host's last resolution whatever its age (the
+  system resolver answers through the blackhole while they run). It is renewed
+  at each tunnel's bring-up and by each token mint; an API that changed its
+  address since then is out of reach of the outside reads until the next
+  renewal.
+- An outside read whose TCP connect came before the session's Connected
+  finishes beside the tunnel, for at most the transport's 15 s.
 
 ## Record
 

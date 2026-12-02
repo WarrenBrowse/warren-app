@@ -35,9 +35,14 @@ class JniExitPinResolver(
         { pin, exitCountry, relays, failed ->
             WarrenJni.resolveFailoverExit(pin, exitCountry, relays, failed)
         },
+    private val returnJson: (pinJson: String, relaysJson: String) -> String =
+        { pin, relays -> WarrenJni.resolveExitPinForReturn(pin, relays) },
 ) : ExitPinResolver {
     override fun resolve(pin: ExitPin, relays: List<WarrenRelaySummary>): ExitChoice =
         answer(relays) { resolveJson(encodePin(pin), encodeRelays(relays)) }
+
+    override fun resolveForReturn(pin: ExitPin, relays: List<WarrenRelaySummary>): ExitChoice =
+        answer(relays) { returnJson(encodePin(pin), encodeRelays(relays)) }
 
     override fun automatic(exitCountry: String?, relays: List<WarrenRelaySummary>): ExitChoice =
         answer(relays) { automaticJson(exitCountry.orEmpty(), encodeRelays(relays)) }

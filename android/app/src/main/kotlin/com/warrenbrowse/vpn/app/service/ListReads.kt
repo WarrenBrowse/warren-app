@@ -20,6 +20,9 @@ interface ListReadSchedule {
 
     /** Whether a refusal asks for a read, given the last one a refusal asked for. */
     fun refusalReadDue(elapsedMs: Long, answered: Int, failures: Int, jitter: Double): Boolean
+
+    /** How long a tunnel must stay up to end the outage: a shorter one keeps its schedule. */
+    fun heldUpMs(): Long
 }
 
 /** The production [ListReadSchedule]: the shared Rust crate. */
@@ -35,6 +38,8 @@ object JniListReadSchedule : ListReadSchedule {
         failures: Int,
         jitter: Double,
     ): Boolean = WarrenJni.refusalReadDue(elapsedMs, answered, failures, jitter)
+
+    override fun heldUpMs(): Long = WarrenJni.outageHeldUpMillis()
 }
 
 /**
@@ -49,13 +54,17 @@ object JniListReadSchedule : ListReadSchedule {
  * - An outage (the tunnel the user wants went down) reads it 15 s and 45 s in,
  *   every 15 s from 60 s to 105 s, every 30 s to about 5 min, then every 2 min,
  *   each moved by up to a fifth of its gap; a read is skipped when a refusal's
- *   read was answered within that gap. A tunnel that comes up ends it.
+ *   read was answered within that gap. A tunnel that stays up 15 s ends it; one
+ *   that goes down again sooner keeps its schedule, the reads it spanned taken
+ *   as one read when it goes down.
  *
  * A read never gates a dial: it runs in its own coroutine, the dial goes on
  * with the list held, and [onRead] is told once a read is answered so the
  * caller can move a session off an exit the list now withdraws. [read] goes
- * out on a socket that leaves on the physical network, so it is never asked
- * for while a tunnel is up.
+ * out on a socket that leaves on the physical network, so none starts while a
+ * tunnel is up, and the native side refuses the connect of one under way once
+ * the adapter said a tunnel is; a read that connected first may finish beside
+ * it, for at most the transport's 15 s.
  */
 class ListReads(
     private val scope: CoroutineScope,
@@ -76,26 +85,54 @@ class ListReads(
 
     private val lock = Any()
     private var tunnelUp = false
+    // The outage under way: when it started, the read due next, and since when
+    // a tunnel has been up in it (null while it is down).
+    private var outageStartMs: Long? = null
+    private var nextRead = 0
+    private var upSinceMs: Long? = null
     private var outage: Job? = null
     private var lastRefusalRead: RefusalRead? = null
     private var refusalAnsweredAtMs: Long? = null
 
-    /** The tunnel the user wants went down: read on the outage schedule until one comes up. */
+    /**
+     * The tunnel the user wants went down: read on the outage schedule. A tunnel that came up for
+     * less than the held time keeps the outage it interrupted.
+     */
     fun onOutage() {
         synchronized(lock) {
             tunnelUp = false
-            if (outage?.isActive == true) return
-            val startMs = nowMs()
-            outage = scope.launch { readThroughOutage(startMs) }
+            val upFor = upSinceMs?.let { nowMs() - it }
+            upSinceMs = null
+            val resumes = outageStartMs != null && (upFor == null || upFor < schedule.heldUpMs())
+            if (resumes && outage?.isActive == true) return
+            if (!resumes) {
+                outageStartMs = nowMs()
+                nextRead = 0
+            }
+            outage?.cancel()
+            outage = scope.launch { readThroughOutage() }
         }
     }
 
-    /** A tunnel carries traffic again, or none is wanted: no read goes out until the next outage. */
+    /**
+     * A tunnel carries traffic: no read starts beside it. The outage ends once it has stayed up for
+     * the held time, and goes on if it drops sooner.
+     */
+    fun onTunnelUp() {
+        synchronized(lock) {
+            tunnelUp = true
+            if (upSinceMs == null) upSinceMs = nowMs()
+        }
+    }
+
+    /** No tunnel is wanted: no read goes out until the next outage, which starts afresh. */
     fun stop() {
         synchronized(lock) {
             tunnelUp = true
             outage?.cancel()
             outage = null
+            outageStartMs = null
+            upSinceMs = null
         }
     }
 
@@ -134,20 +171,31 @@ class ListReads(
         }
     }
 
-    private suspend fun readThroughOutage(startMs: Long) {
-        var next = 0
+    private suspend fun readThroughOutage() {
         while (true) {
+            val (startMs, next) =
+                synchronized(lock) {
+                    val start = outageStartMs ?: return
+                    // The reads a tunnel spanned are one read now.
+                    while (start + schedule.outageDueMs(nextRead + 1, 0.0) <= nowMs()) nextRead++
+                    start to nextRead
+                }
             val dueMs = startMs + schedule.outageDueMs(next, jitter() * 2 - 1)
             val waitMs = dueMs - nowMs()
             if (waitMs > 0) delay(waitMs)
             val skip =
                 synchronized(lock) {
-                    tunnelUp ||
-                        refusalAnsweredAtMs?.let { nowMs() - it < schedule.outageGapMs(next) } ==
-                            true
+                    if (tunnelUp) {
+                        // Parked with the read still due: the next outage
+                        // takes it, or the held time ends the outage.
+                        val heldUp = upSinceMs?.let { nowMs() - it >= schedule.heldUpMs() } == true
+                        if (heldUp) outageStartMs = null
+                        return
+                    }
+                    nextRead = next + 1
+                    refusalAnsweredAtMs?.let { nowMs() - it < schedule.outageGapMs(next) } == true
                 }
             if (!skip && read()) onRead()
-            next++
         }
     }
 }

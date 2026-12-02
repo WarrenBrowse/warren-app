@@ -97,6 +97,13 @@ interface ExitPinResolver {
         relays: List<WarrenRelaySummary>,
         failedExitPubkeyHex: String,
     ): ExitChoice
+
+    /**
+     * [resolve] for the return to [pin] after a withdrawal moved the session off it: only an
+     * exit the list shows as a candidate counts, never one it can say nothing of (a stale mark it
+     * cannot be believed on), since the return leaves a tunnel that works.
+     */
+    fun resolveForReturn(pin: ExitPin, relays: List<WarrenRelaySummary>): ExitChoice
 }
 
 /** True when [country] is exactly what is pinned, with no deeper selection. */

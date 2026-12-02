@@ -102,6 +102,16 @@ data class WarrenTunnelConfig(
     // before serialization, so this is read in-process and intentionally NOT
     // sent over the wire. Do NOT make it @SerialName (it is not a tunnel knob).
     @Transient val exitId: String? = null,
+    // Where the selected exit is, from the catalogue row it was chosen from:
+    // whether a session runs on the user's location pin is read from these
+    // when the catalogue no longer carries the exit. Serialized so they survive
+    // the UI-to-service JSON hop; the Rust side ignores them.
+    @SerialName("exit_location_country") val exitLocationCountry: String? = null,
+    @SerialName("exit_location_city") val exitLocationCity: String? = null,
+    // The catalogue the exit was chosen from, in the `listRelays` schema: the
+    // native dial judges the entry hop against it as the exit was
+    // (`warren-jni/src/exit_pin.rs`, `withdrawn_nodes`). Null withdraws no entry.
+    @SerialName("relay_list") val relayList: String? = null,
 ) {
     // Both fields optional: an EntryHop with no `relayPubkeyHex` requests the
     // multi-hop path with AUTO entry selection. warren-jni `run_multi_hop_session`

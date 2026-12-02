@@ -26,10 +26,11 @@ data class RelayInfo(
     // a node that has not reported every naming component and for rows cached
     // before the v11 list carried it.
     val name: String? = null,
-    // The list's mark that the API stopped hearing the exit, and when that
-    // list was read from the API (unix seconds). The dial judges the mark on
-    // both at its own time (`warren-jni/src/exit_pin.rs`), so they travel with
-    // the row unchanged.
+    // The list's mark that the API stopped hearing the exit, when that list
+    // was read from the API, and its signed expiry (unix seconds). The dial
+    // judges the row on all three at its own time (`warren-jni/src/exit_pin.rs`),
+    // so they travel with the row unchanged.
     val stale: Boolean = false,
     @SerialName("read_at_unix") val readAtUnix: Long? = null,
+    @SerialName("expires_at_unix") val expiresAtUnix: Long? = null,
 )

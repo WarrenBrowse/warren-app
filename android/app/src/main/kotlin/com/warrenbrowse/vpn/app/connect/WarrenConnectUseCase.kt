@@ -147,7 +147,7 @@ class WarrenConnectUseCase(
         configBuilder.exitWithdrawn(config.exitPubkeyHex)
 
     /** The pin key [config] runs outside of, or null on the pin (see the builder's `offPinKey`). */
-    fun offPinKey(config: WarrenTunnelConfig): String? = configBuilder.offPinKey(config.exitPubkeyHex)
+    fun offPinKey(config: WarrenTunnelConfig): String? = configBuilder.offPinKey(config)
 
     /** Whether the catalogue held now lets a dial pick an exit in the pinned location. */
     fun pinServable(): Boolean = configBuilder.pinServable()

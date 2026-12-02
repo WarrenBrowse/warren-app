@@ -282,6 +282,14 @@ class WarrenQuinnAdapterTest {
             return 0
         }
 
+        /** What the adapter last said of a tunnel carrying traffic (`setTunnelUp`). */
+        @Volatile
+        var saidTunnelUp = false
+
+        override fun setTunnelUp(up: Boolean) {
+            saidTunnelUp = up
+        }
+
         override fun disconnectTunnel() {
             nativeInterface?.let {
                 it.open--
@@ -440,6 +448,9 @@ class WarrenQuinnAdapterTest {
         exitWithdrawn: (WarrenTunnelConfig) -> Boolean = { false },
         pinReturnRule: PinReturnRule? = null,
         offPinKey: (WarrenTunnelConfig) -> String? = { null },
+        readListInTunnel: suspend () -> Boolean = { false },
+        pinServable: () -> Boolean = { false },
+        pinnedConfig: () -> WarrenTunnelConfig? = { null },
     ): WarrenQuinnAdapter {
         val settings = mockk<WarrenLocalSettingsRepository>(relaxed = true)
         every { settings.lockedApps } returns lockedApps
@@ -464,25 +475,44 @@ class WarrenQuinnAdapterTest {
             exitWithdrawn = exitWithdrawn,
             pinReturnRule = pinReturnRule,
             offPinKey = offPinKey,
+            readListInTunnel = readListInTunnel,
+            pinServable = pinServable,
+            pinnedConfig = pinnedConfig,
         )
     }
 
-    /** A rule that records the episode and never asks for a read within a test. */
-    private class RecordedPinRule : PinReturnRule {
+    /**
+     * The shared way back on a test clock: the list read every 50 ms off the pin, and a return
+     * once the pin stayed servable for [holdMs], confirmed by a read.
+     */
+    private class HoldRule(private val holdMs: Long) : PinReturnRule {
         val left = mutableListOf<String>()
-        var returns = 0
+        @Volatile var returns = 0
+        @Volatile private var servableSince: Long? = null
+
+        private fun now() = System.nanoTime() / NANOS_PER_MILLI
 
         override fun left(pin: String) {
             left += pin
+            servableSince = null
         }
 
         override fun returned() {
             returns++
         }
 
-        override fun decide(pin: String, servable: Boolean, fresh: Boolean) = PinReturnRule.STAY
+        override fun decide(pin: String, servable: Boolean, fresh: Boolean): Long {
+            if (!servable) {
+                servableSince = null
+                return PinReturnRule.STAY
+            }
+            val since = servableSince ?: now().also { servableSince = it }
+            val held = now() - since
+            return if (held >= holdMs && fresh) PinReturnRule.RETURN else holdMs - held
+        }
 
-        override fun pollDelayMs(jitter: Double) = 3_600_000L
+        override fun pollDelayMs(jitter: Double): Long =
+            servableSince?.let { maxOf(it + holdMs - now(), 1L) } ?: 50L
     }
 
     /**
@@ -500,6 +530,8 @@ class WarrenQuinnAdapterTest {
             failures: Int,
             jitter: Double,
         ): Boolean = elapsedMs < 0 || elapsedMs >= 200
+
+        override fun heldUpMs(): Long = 200L
     }
 
     /** Counts the list reads a test's adapter takes, each answered. */
@@ -1753,7 +1785,8 @@ class WarrenQuinnAdapterTest {
     @Test
     fun `ensure a session outside its withdrawn location is named and one on it is not`() = runTest {
         val platform = RecordingPlatform()
-        val rule = RecordedPinRule()
+        // The pin is never servable here, so the hold rule keeps the session where it is.
+        val rule = HoldRule(holdMs = 600_000L)
         val elsewhere =
             config().copy(exitPubkeyHex = "ef".repeat(32), exitEndpoint = "exit2.example:443")
         val adapter =
@@ -1766,14 +1799,100 @@ class WarrenQuinnAdapterTest {
         adapter.connect(elsewhere, Mnemonic(PHRASE))
         awaitReal("the session elsewhere must be named") { adapter.pinFallbackActive.value }
         assertEquals(listOf("EE"), rule.left)
+        platform.calls.clear()
 
         adapter.reconnectWith(config())
+        assertBehindBlackhole(platform.calls.toList())
         awaitReal("the session back on its pin must clear the notice") {
             !adapter.pinFallbackActive.value
         }
         assertEquals(1, rule.returns)
         adapter.disconnect()
     }
+
+    /**
+     * The whole drain sequence of a pinned exit alone in its country: its first refusal reads the
+     * list outside the tunnel, the read withdraws the pin and the session moves elsewhere behind
+     * the blackhole, the list is read through the tunnel off the pin, it serves the pin again, the
+     * hold runs out, and the session goes back to its pin, behind the blackhole too.
+     */
+    @Test
+    fun `ensure a drained pinned exit alone in its country is left and returned to after the hold`() =
+        runTest {
+            val platform = RecordingPlatform()
+            val pinned = config()
+            val elsewhere =
+                config().copy(exitPubkeyHex = "ef".repeat(32), exitEndpoint = "exit2.example:443")
+            val list = ListReader()
+            val undrained = java.util.concurrent.atomic.AtomicBoolean(false)
+            val inTunnelReads = AtomicInteger()
+            val rule = HoldRule(holdMs = 300L)
+            val drained = { c: WarrenTunnelConfig ->
+                list.answeredWithdrawal && !undrained.get() && c.exitPubkeyHex == pinned.exitPubkeyHex
+            }
+            val adapter =
+                adapterWith(
+                    platform,
+                    // The pin has no other exit: the move widens to another country.
+                    failoverConfig = { if (drained(it)) elsewhere else null },
+                    hasFailoverExit = drained,
+                    dropRetryGraceMs = 600_000L,
+                    listReadSchedule = fastReads,
+                    readListOutsideTunnel = list::read,
+                    exitWithdrawn = drained,
+                    pinReturnRule = rule,
+                    offPinKey = { if (it.exitPubkeyHex == elsewhere.exitPubkeyHex) "A" else null },
+                    readListInTunnel = {
+                        inTunnelReads.incrementAndGet()
+                        true
+                    },
+                    pinServable = { undrained.get() },
+                    pinnedConfig = { pinned },
+                )
+            adapter.connect(pinned, Mnemonic(PHRASE))
+            awaitReal("the session must reach Connected") {
+                adapter.state.value is WarrenTunnelState.Connected
+            }
+            platform.statusOnConnect = STATUS_CONNECTED
+
+            // The drain: the engine's redial of the pinned exit is refused.
+            list.withdraws = true
+            platform.status = STATUS_RECONNECTING
+            platform.refuse()
+            awaitReal("the session must move elsewhere") {
+                platform.configs.lastOrNull()?.contains("ef".repeat(32)) == true
+            }
+            assertTrue(list.reads.get() >= 1, "the refusal read the list outside the tunnel")
+            awaitReal("the user must be told the location is under maintenance") {
+                adapter.pinFallbackActive.value &&
+                    adapter.state.value is WarrenTunnelState.Connected
+            }
+            assertEquals(listOf("A"), rule.left)
+
+            // Off the pin, still drained: the list is read through the tunnel and
+            // the session stays.
+            awaitReal("the list must be read off the pin") { inTunnelReads.get() >= 3 }
+            val dialsWhileDrained = platform.configs.size
+            assertTrue(platform.configs.last().contains("ef".repeat(32)))
+
+            // The undrain: the list serves the pin again.
+            platform.calls.clear()
+            val undrainedAtMs = System.nanoTime() / NANOS_PER_MILLI
+            undrained.set(true)
+            awaitReal("the session must go back to its pin") {
+                platform.configs.size > dialsWhileDrained &&
+                    platform.configs.last().contains(pinned.exitPubkeyHex)
+            }
+            val heldMs = System.nanoTime() / NANOS_PER_MILLI - undrainedAtMs
+            assertTrue(heldMs >= 300L, "not before the hold ran out, returned after $heldMs ms")
+            assertBehindBlackhole(platform.calls.toList())
+            awaitReal("back on its pin, the notice is gone") {
+                !adapter.pinFallbackActive.value &&
+                    adapter.state.value is WarrenTunnelState.Connected
+            }
+            assertEquals(1, rule.returns)
+            adapter.disconnect()
+        }
 
     /** A tunnel that went down reads the list on the outage schedule, and stops once one is up. */
     @Test
@@ -1798,6 +1917,91 @@ class WarrenQuinnAdapterTest {
         val readsAtTeardown = list.reads.get()
         delay(300)
         assertTrue(list.reads.get() <= readsAtTeardown + 1, "no read once no tunnel is wanted")
+    }
+
+    /**
+     * A read the outage started while the engine redialled, still on its way to its connect when
+     * the session comes up: the adapter has said a tunnel is up by then, which is what the native
+     * outside read checks just before it connects, so the read is refused rather than sent beside
+     * the tunnel.
+     */
+    @Test
+    fun `ensure a read in flight when the session comes up finds a tunnel up at its connect`() =
+        runTest {
+            val platform = RecordingPlatform()
+            val atConnect = CountDownLatch(1)
+            val started = CountDownLatch(1)
+            val sentBeside = AtomicInteger()
+            val refused = AtomicInteger()
+            val adapter =
+                adapterWith(
+                    platform,
+                    dropRetryGraceMs = 600_000L,
+                    listReadSchedule = fastReads,
+                    readListOutsideTunnel = {
+                        started.countDown()
+                        // The native read: resolve, then connect only while no
+                        // tunnel is up.
+                        withContext(Dispatchers.IO) { atConnect.await() }
+                        if (platform.saidTunnelUp) refused.incrementAndGet() else sentBeside.incrementAndGet()
+                        false
+                    },
+                )
+            adapter.connect(config(), Mnemonic(PHRASE))
+            awaitReal("the session must reach Connected") {
+                adapter.state.value is WarrenTunnelState.Connected
+            }
+            assertTrue(platform.saidTunnelUp, "a connected session is a tunnel up")
+
+            platform.status = STATUS_RECONNECTING
+            awaitReal("the engine redial must clear the flag") { !platform.saidTunnelUp }
+            awaitReal("the outage read must be under way") { started.count == 0L }
+            platform.status = STATUS_CONNECTED
+            awaitReal("the session must be back") {
+                adapter.state.value is WarrenTunnelState.Connected && platform.saidTunnelUp
+            }
+            atConnect.countDown()
+
+            awaitReal("the read must reach its connect") { refused.get() + sentBeside.get() >= 1 }
+            assertEquals(0, sentBeside.get(), "no read connects beside the tunnel")
+            adapter.disconnect()
+            assertFalse(platform.saidTunnelUp, "a teardown is no tunnel up")
+        }
+
+    /** A refusal no redial lifts ends the outage reads: no dial would use what they read. */
+    @Test
+    fun `ensure a refusal no redial lifts stops the outage reads`() = runTest {
+        for (terminal in listOf(STATUS_DEVICE_LIMIT, STATUS_DEVICE_REVOKED, STATUS_UNAUTHORIZED)) {
+            val platform = RecordingPlatform()
+            val list = ListReader()
+            val adapter =
+                adapterWith(
+                    platform,
+                    dropRetryGraceMs = 600_000L,
+                    listReadSchedule = fastReads,
+                    readListOutsideTunnel = list::read,
+                )
+            adapter.connect(config(), Mnemonic(PHRASE))
+            awaitReal("the session must reach Connected") {
+                adapter.state.value is WarrenTunnelState.Connected
+            }
+            platform.status = STATUS_RECONNECTING
+            awaitReal("the outage must read the list") { list.reads.get() >= 2 }
+
+            platform.status = terminal
+            awaitReal("the refusal must land ($terminal)") {
+                adapter.state.value.let {
+                    it is WarrenTunnelState.Blocking ||
+                        it is WarrenTunnelState.Failed ||
+                        it is WarrenTunnelState.Disconnected
+                }
+            }
+            withContext(Dispatchers.Default) { delay(100) }
+            val readsAtRefusal = list.reads.get()
+            withContext(Dispatchers.Default) { delay(300) }
+            assertEquals(readsAtRefusal, list.reads.get(), "no read after status $terminal")
+            adapter.disconnect()
+        }
     }
 
     /** With no alternative the retry redials the same exit and reports no switch. */
