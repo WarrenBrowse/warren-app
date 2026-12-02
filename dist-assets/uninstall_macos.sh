@@ -63,7 +63,8 @@ osascript -e 'tell application "System Events" to delete login item "Warren VPN"
 
 [[ $ASSUMEYES == "y" ]] || read -r -p "Do you want to delete the log and cache files the app has created? (y/n) "
 if [[ $ASSUMEYES == "y" || "$REPLY" =~ [Yy]$ ]]; then
-    sudo rm -rf /var/log/warren-vpn /var/root/Library/Caches/warren-vpn /Library/Caches/warren-vpn
+    sudo rm -rf /var/log/warren-vpn /var/root/Library/Caches/warren-vpn /Library/Caches/warren-vpn \
+        /etc/warren-vpn/cache
     for user in /Users/*; do
         user_log_dir="$user/Library/Logs/Warren VPN"
         if [[ -d "$user_log_dir" ]]; then

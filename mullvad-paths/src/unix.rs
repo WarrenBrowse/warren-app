@@ -144,11 +144,14 @@ mod test {
         ));
         fs::create_dir(&parent).unwrap();
         let dir = parent.join("taken");
-        fs::create_dir(&dir).unwrap();
-        if fs::metadata(&dir).unwrap().uid() == 0 {
-            // Run as root, the planted directory is root's: nothing to refuse.
-            return;
-        }
+        // Planted by another account: as root, handed to `nobody`.
+        let plant = |dir: &Path| {
+            fs::create_dir(dir).unwrap();
+            if fs::metadata(dir).unwrap().uid() == 0 {
+                std::os::unix::fs::chown(dir, Some(65534), Some(65534)).unwrap();
+            }
+        };
+        plant(&dir);
         let mut removals = 0;
 
         let result = create_dir_with(dir.clone(), None, &mut || {
@@ -157,10 +160,12 @@ mod test {
                 removals <= 10,
                 "kept removing a directory another account keeps recreating"
             );
-            fs::create_dir(&dir).unwrap();
+            plant(&dir);
         });
 
         assert!(matches!(result, Err(Error::DirTakenOver(_))), "{result:?}");
+        assert_eq!(removals, CREATE_ATTEMPTS);
+        fs::remove_dir_all(&parent).unwrap();
     }
 
     #[test]

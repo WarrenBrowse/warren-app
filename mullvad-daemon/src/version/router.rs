@@ -702,6 +702,7 @@ where
                 let downloader_handle = spawn_downloader::<D>(
                     upgrading_to_version.clone(),
                     self.app_upgrade_broadcast.clone(),
+                    self.cache_dir.clone(),
                 );
 
                 self.state = State::Downloading {

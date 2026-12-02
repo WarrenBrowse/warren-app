@@ -7,7 +7,7 @@ use mullvad_update::app::{
 use mullvad_update::version::Metadata;
 use rand::seq::IndexedRandom;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use talpid_types::ErrorExt;
 use tokio::fs;
@@ -75,13 +75,14 @@ impl std::future::Future for DownloaderHandle {
 pub fn spawn_downloader<D>(
     metadata: Metadata,
     event_tx: broadcast::Sender<AppUpgradeEvent>,
+    cache_dir: PathBuf,
 ) -> DownloaderHandle
 where
     D: AppDownloader + Send + 'static,
     D: From<AppDownloaderParameters<ProgressUpdater>>,
 {
     DownloaderHandle {
-        task: tokio::spawn(start::<D>(metadata, event_tx.clone())),
+        task: tokio::spawn(start::<D>(metadata, event_tx.clone(), cache_dir)),
         dropped_tx: Some(event_tx),
     }
 }
@@ -90,6 +91,7 @@ where
 async fn start<D>(
     metadata: Metadata,
     event_tx: broadcast::Sender<AppUpgradeEvent>,
+    cache_dir: PathBuf,
 ) -> Result<PathBuf>
 where
     D: AppDownloader + Send + 'static,
@@ -104,7 +106,7 @@ where
     let download_dir = if cfg!(test) {
         PathBuf::new()
     } else {
-        create_download_dir().await.inspect_err(|err| {
+        create_download_dir(&cache_dir).await.inspect_err(|err| {
             log::error!("Failed to get download directory: {}", err.display_chain());
             let _ = event_tx.send(AppUpgradeEvent::Error(AppUpgradeError::GeneralError));
         })?
@@ -159,8 +161,8 @@ where
 /// Directory of the cache directory that holds downloaded installers.
 pub const DOWNLOAD_DIR_NAME: &str = "mullvad-update";
 
-async fn create_download_dir() -> Result<PathBuf> {
-    let download_dir = mullvad_paths::cache_dir()?.join(DOWNLOAD_DIR_NAME);
+async fn create_download_dir(cache_dir: &Path) -> Result<PathBuf> {
+    let download_dir = cache_dir.join(DOWNLOAD_DIR_NAME);
     log::trace!("Download directory: {download_dir:?}");
     fs::create_dir_all(&download_dir)
         .await

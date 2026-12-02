@@ -1170,6 +1170,8 @@ pub struct Daemon {
     api_runtime: mullvad_api::Runtime,
     api_handle: mullvad_api::rest::MullvadRestHandle,
     version_handle: version::router::VersionRouterHandle,
+    /// The cache directory the daemon was started with.
+    cache_dir: PathBuf,
     relay_list_store: RelayListStore,
     relay_list_updater: RelayListUpdaterHandle,
     parameters_generator: tunnel::ParametersGenerator,
@@ -3526,8 +3528,9 @@ impl Daemon {
         // Shut the daemon down.
         let _ = self.tx.send(InternalDaemonEvent::TriggerShutdown(false));
 
+        let cache_dir = self.cache_dir.clone();
         self.shutdown_tasks.push(Box::pin(async move {
-            if let Err(e) = cleanup::clear_directories().await {
+            if let Err(e) = cleanup::clear_directories(&cache_dir).await {
                 log::error!(
                     "{}",
                     e.display_chain_with_msg("Failed to clear cache and log directories")
@@ -5413,6 +5416,24 @@ mod macos_split_tunnel_gate_tests {
                 matches!(refusal, Err(Error::MacosSplitTunnelUnavailable(why)) if why == unavailable),
                 "{refusal:?}"
             );
+        }
+    }
+}
+
+#[cfg(test)]
+mod production_directory_guard_tests {
+    /// The library tests build `mullvad-paths` with `deny-default-dirs`: a
+    /// test that resolves a production directory fails before anything is
+    /// created there.
+    #[test]
+    #[should_panic(expected = "a test resolved the production directory")]
+    fn resolving_a_production_directory_in_a_test_panics() {
+        if std::env::var_os("WARREN_CACHE_DIR").is_none()
+            && std::env::var_os("MULLVAD_CACHE_DIR").is_none()
+        {
+            let _ = mullvad_paths::cache_dir();
+        } else {
+            panic!("a test resolved the production directory: none, an override is set");
         }
     }
 }

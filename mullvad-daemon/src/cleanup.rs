@@ -26,19 +26,14 @@ pub enum Error {
     ReadDir(#[source] io::Error),
 }
 
-pub async fn clear_directories() -> Result<(), Error> {
+pub async fn clear_directories(cache_dir: &Path) -> Result<(), Error> {
     clear_log_directory().await?;
-    clear_cache_directory().await
+    clear_directory(cache_dir).await
 }
 
 async fn clear_log_directory() -> Result<(), Error> {
     let log_dir = mullvad_paths::get_log_dir().map_err(Error::Path)?;
     clear_directory(&log_dir).await
-}
-
-async fn clear_cache_directory() -> Result<(), Error> {
-    let cache_dir = mullvad_paths::cache_dir().map_err(Error::Path)?;
-    clear_directory(&cache_dir).await
 }
 
 async fn clear_directory(path: &Path) -> Result<(), Error> {

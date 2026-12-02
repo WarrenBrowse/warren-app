@@ -1221,6 +1221,7 @@ impl Daemon {
             api_runtime,
             api_handle,
             version_handle,
+            cache_dir: config.cache_dir.clone(),
             relay_list_store,
             relay_list_updater,
             parameters_generator,
