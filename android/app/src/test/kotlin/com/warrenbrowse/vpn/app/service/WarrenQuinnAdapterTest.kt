@@ -932,6 +932,129 @@ class WarrenQuinnAdapterTest {
     }
 
     /**
+     * A move from one tunnel to the next while the user still wants the VPN: the
+     * blackhole is up before the native session stops and before the next dial,
+     * nothing closes it until the next tunnel's interface has replaced it, and the
+     * old interface closes only once the blackhole holds the routes. [calls] starts
+     * at the move.
+     */
+    private fun assertBehindBlackhole(calls: List<String>) {
+        val up = calls.indexOf(ESTABLISH_BLACKHOLE)
+        assertTrue(up >= 0, "the move must put the blackhole up, got: $calls")
+        assertTrue(
+            up < calls.indexOf(DISCONNECT_TUNNEL),
+            "the blackhole must be up before the session stops, got: $calls",
+        )
+        assertTrue(
+            up < calls.indexOf(CONNECT_TUNNEL),
+            "the blackhole must be up before the next dial, got: $calls",
+        )
+        val live = calls.indexOf(ESTABLISH_LIVE)
+        assertTrue(live > up, "the next tunnel's interface must replace the blackhole, got: $calls")
+        assertFalse(
+            "close(blackhole)" in calls.subList(0, live),
+            "nothing may close the blackhole before the next interface is up, got: $calls",
+        )
+        assertFalse(
+            CLOSE_ACTIVE in calls.subList(0, up),
+            "the old interface may close only behind the blackhole, got: $calls",
+        )
+    }
+
+    /** A user reconnect keeps the session's traffic captured from the old tunnel to the new one. */
+    @Test
+    fun `ensure a reconnect puts the blackhole up before the session stops and keeps it`() =
+        runTest {
+            val platform = RecordingPlatform()
+            val (adapter, _) = connectedAdapter(platform)
+
+            adapter.reconnect()
+
+            assertBehindBlackhole(platform.calls.toList())
+            awaitReal("the reconnect must come back up") {
+                adapter.state.value is WarrenTunnelState.Connected
+            }
+            adapter.disconnect()
+        }
+
+    /**
+     * A location pick, a shuffle, a settings change or the notification's Reconnect: each
+     * rebuilds the config and reconnects with it, behind the blackhole of the new one.
+     */
+    @Test
+    fun `ensure a reconnect with a rebuilt config goes behind the blackhole`() = runTest {
+        val platform = RecordingPlatform()
+        val (adapter, _) = connectedAdapter(platform)
+        val elsewhere =
+            config().copy(exitPubkeyHex = "ef".repeat(32), exitEndpoint = "exit2.example:443")
+
+        adapter.reconnectWith(elsewhere)
+
+        assertBehindBlackhole(platform.calls.toList())
+        assertTrue(platform.configs.last().contains("ef".repeat(32)))
+        adapter.disconnect()
+    }
+
+    /**
+     * A reconnect asked while the kill switch blocks (port forwarding's "assign a free
+     * port" reconnects in any state) keeps the kill switch's blackhole until the next
+     * tunnel is up; it used to close it at the teardown.
+     */
+    @Test
+    fun `ensure a reconnect while the kill switch blocks keeps the blackhole throughout`() =
+        runTest {
+            val platform = RecordingPlatform()
+            val adapter = adapterWith(platform, dropRetryGraceMs = 600_000L)
+            adapter.connect(config(), Mnemonic(PHRASE))
+            awaitReal("the session must reach Connected") {
+                adapter.state.value is WarrenTunnelState.Connected
+            }
+            platform.status = STATUS_DISCONNECTED
+            awaitReal("the drop must engage the kill switch") {
+                adapter.state.value is WarrenTunnelState.Blocking
+            }
+            platform.calls.clear()
+            platform.statusOnConnect = STATUS_CONNECTED
+
+            adapter.reconnect()
+
+            val calls = platform.calls.toList()
+            val live = calls.indexOf(ESTABLISH_LIVE)
+            assertTrue(live in 0 until calls.indexOf(CONNECT_TUNNEL), "got: $calls")
+            assertFalse(
+                "close(blackhole)" in calls.subList(0, live),
+                "the kill switch must hold until the next interface is up, got: $calls",
+            )
+            awaitReal("the reconnect must come back up") {
+                adapter.state.value is WarrenTunnelState.Connected
+            }
+            adapter.disconnect()
+        }
+
+    /**
+     * A blackhole that cannot be established leaves the session's own interface up: its pump
+     * stops with the session, so it drops everything until the next one replaces it.
+     */
+    @Test
+    fun `ensure a reconnect whose blackhole fails keeps the live interface until the next one`() =
+        runTest {
+            val platform = RecordingPlatform()
+            val (adapter, _) = connectedAdapter(platform)
+            platform.blackholeFails = true
+
+            adapter.reconnect()
+
+            val calls = platform.calls.toList()
+            val live = calls.indexOf(ESTABLISH_LIVE)
+            assertTrue(live in 0 until calls.indexOf(CONNECT_TUNNEL), "got: $calls")
+            assertFalse(
+                CLOSE_ACTIVE in calls.subList(0, live),
+                "the session's interface must stay until the next one is up, got: $calls",
+            )
+            adapter.disconnect()
+        }
+
+    /**
      * The status used to be polled four times a second for the life of the
      * session, which is a permanent wake source on a phone that is otherwise
      * idle. The engine now wakes the watch on every change, so with nothing
