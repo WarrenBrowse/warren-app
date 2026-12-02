@@ -69,6 +69,8 @@ pub(crate) struct ConsentSession {
     direct_mapper: Option<tokio::task::JoinHandle<()>>,
     /// The controller's handle on the mapper, taken back at teardown.
     direct_handle: Option<SharedHandle>,
+    /// The applications' destroy-event reader, joined at teardown.
+    close_reader: Option<Arc<crate::direct_p2p::CloseReader>>,
 }
 
 /// A handle on the applications' mapper that its owner can drop for everyone.
@@ -88,6 +90,7 @@ impl ConsentSession {
             direct_tasks: Vec::new(),
             direct_mapper: None,
             direct_handle: None,
+            close_reader: None,
         }
     }
 
@@ -206,7 +209,7 @@ impl ConsentSession {
         }
         self.start_direct_p2p_with(
             talpid_app_routing::udp_sockets::SystemUdp,
-            destroyed_sockets(),
+            Some(kernel_close_reader()),
             runtime,
             tunnel_ip,
             entitlements,
@@ -225,7 +228,7 @@ impl ConsentSession {
     pub(crate) fn start_direct_p2p_with<H: talpid_app_routing::udp_sockets::HostUdp + 'static>(
         &mut self,
         host: H,
-        closes: Option<tokio::sync::mpsc::UnboundedReceiver<crate::direct_p2p::Closed>>,
+        closes: Option<Arc<crate::direct_p2p::CloseReader>>,
         runtime: &tokio::runtime::Handle,
         tunnel_ip: Ipv4Addr,
         entitlements: Option<warren_standing::entitlements::SlotSource>,
@@ -264,10 +267,19 @@ impl ConsentSession {
 
         self.direct_mapper = Some(runtime.spawn(mapper.run()));
         let releasing = handle.clone();
+        let feed = match &closes {
+            Some(reader) => crate::direct_p2p::CloseFeed::Reader(Arc::clone(reader)),
+            None => crate::direct_p2p::CloseFeed::None,
+        };
+        self.close_reader = closes;
         self.direct_tasks.push(runtime.spawn(release_on_close(
-            closes,
+            feed,
             Arc::clone(&scanner),
             leases.clone(),
+            crate::direct_p2p::CloseHolder {
+                owner: Arc::clone(&scope.owner),
+                tunnel_ip,
+            },
             move |port| {
                 let _ = releasing.release(port);
             },
@@ -340,52 +352,21 @@ impl ConsentSession {
                 log::debug!("Direct peer-to-peer: deletes unanswered within the teardown bound");
             }
         }
+        // The watcher is gone: its reader thread ends within one wait.
+        if let Some(reader) = self.close_reader.take() {
+            reader.shutdown();
+        }
     }
 }
 
-/// The kernel's destroy events of UDP sockets, read on a thread of their
-/// own; `None` when the kernel refuses them, and the leases are then
-/// compared with their sockets every
-/// [`crate::direct_p2p::CLOSE_CHECK_EVERY`] alone. The thread ends within
-/// one wait once the receiver is gone.
-fn destroyed_sockets() -> Option<tokio::sync::mpsc::UnboundedReceiver<crate::direct_p2p::Closed>> {
+/// The kernel's destroy events of UDP sockets, opened on the reader thread
+/// only while a lease exists.
+fn kernel_close_reader() -> Arc<crate::direct_p2p::CloseReader> {
     use talpid_app_routing::udp_sockets::DestroyEvents;
-    let mut events = match DestroyEvents::subscribe() {
-        Ok(events) => events,
-        Err(error) => {
-            log::warn!(
-                "Direct peer-to-peer: no socket destroy events ({}), comparing the leased sockets every {} ms",
-                error.kind(),
-                crate::direct_p2p::CLOSE_CHECK_EVERY.as_millis()
-            );
-            return None;
-        }
-    };
-    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
-    let spawned = std::thread::Builder::new()
-        .name("direct-p2p-closes".to_owned())
-        .spawn(move || {
-            while !tx.is_closed() {
-                match events.wait(crate::direct_p2p::CLOSE_CHECK_EVERY) {
-                    Ok(closed) => {
-                        for event in closed {
-                            if tx.send(event).is_err() {
-                                return;
-                            }
-                        }
-                    }
-                    // Dropping `tx` leaves the comparisons alone.
-                    Err(error) => {
-                        log::warn!(
-                            "Direct peer-to-peer: socket destroy events stopped ({})",
-                            error.kind()
-                        );
-                        return;
-                    }
-                }
-            }
-        });
-    spawned.is_ok().then_some(rx)
+    crate::direct_p2p::CloseReader::new(Arc::new(|| {
+        DestroyEvents::subscribe()
+            .map(|events| Box::new(events) as Box<dyn crate::direct_p2p::DestroyReader>)
+    }))
 }
 
 /// The applications' mapper: at most [`crate::direct_p2p::MAX_APP_LEASES`]
@@ -452,6 +433,9 @@ impl Drop for ConsentSession {
         }
         if let Some(mapper) = self.direct_mapper.take() {
             mapper.abort();
+        }
+        if let Some(reader) = self.close_reader.take() {
+            reader.shutdown();
         }
         self.path.session_down();
     }

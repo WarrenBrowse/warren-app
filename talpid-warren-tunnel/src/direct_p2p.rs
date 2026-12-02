@@ -44,17 +44,23 @@
 //! the port next does not inherit the mapping: on the kernel's destroy event
 //! (`SKNLGRP_INET_UDP_DESTROY`, which the daemon's `CAP_NET_ADMIN` allows),
 //! and on a comparison of each leased port's sockets with those the lease
-//! was granted for every [`CLOSE_CHECK_EVERY`], at once when the kernel says
-//! it dropped events, and alone when the kernel refuses the subscription.
+//! was granted for every [`CLOSE_CHECK_EVERY`], run before any event, at once
+//! when the kernel says it dropped events, and alone when the kernel refuses
+//! the subscription. Only the owner's close of a leased socket the tunnel
+//! reaches counts (a non-zero inode must be the lease's): another account
+//! that binds `[::]:P` and closes it ends nothing. The events are read on one
+//! thread per session, only while a lease exists, which drops every other
+//! close as it reads it, reads at most [`CLOSE_BATCH`] messages per wait and
+//! queues at most [`CLOSE_QUEUE`], a full queue becoming one dropped-events
+//! notice: a flood of closes from any account grows nothing.
 //! What remains: the kernel frees the port when the socket closes and sends
 //! the event once the socket is destroyed, after an RCU grace period and a
 //! workqueue hop (typically milliseconds, not bounded by the kernel); then the
 //! delete takes half a round trip to the exit. For that time a socket another
 //! account bound on the port receives what the owner's peers send to the
 //! public port, and leaves from the owner's stable port. The comparison bounds
-//! the first part at [`CLOSE_CHECK_EVERY`]. The delete is one datagram: lost
-//! on the way, it leaves the mapping until its lifetime ends
-//! ([`APP_LEASE_LIFETIME_SECS`]).
+//! the first part at [`CLOSE_CHECK_EVERY`]; a lost delete is sent again within
+//! about 2 s.
 //!
 //! Rules and applications draw from one batch of [`SLOT_BUDGET`] places,
 //! the lowest free one first. A rule keeps its place, and with it the
@@ -264,8 +270,17 @@ impl Snapshot {
 
     /// Reads the tables for `apps`.
     pub fn take<H: HostUdp + ?Sized>(host: &mut H, apps: &[OsString], scope: &Scope) -> Self {
-        // A reading is as old as its first read.
-        let taken_at = Instant::now();
+        Self::take_at(host, apps, scope, Instant::now())
+    }
+
+    /// [`Self::take`], started at `taken_at`: a reading is as old as its
+    /// first read.
+    pub fn take_at<H: HostUdp + ?Sized>(
+        host: &mut H,
+        apps: &[OsString],
+        scope: &Scope,
+        taken_at: Instant,
+    ) -> Self {
         // Root as the owner would let any account's setuid-root listed
         // binary pass as the owner's.
         let owner = (scope.owner)().filter(|uid| *uid != 0);
@@ -418,15 +433,38 @@ pub struct Scanner<H> {
     latest: Mutex<Option<Arc<Snapshot>>>,
     /// The sockets on each port when its lease was last granted.
     granted: Mutex<HashMap<u16, Vec<u64>>>,
+    clock: Clock,
 }
+
+/// What time it is, for the freshness of a reading.
+pub type Clock = Arc<dyn Fn() -> Instant + Send + Sync>;
 
 impl<H: HostUdp> Scanner<H> {
     pub fn new(host: H) -> Arc<Self> {
+        Self::with_clock(host, Arc::new(Instant::now))
+    }
+
+    /// [`Self::new`], telling the time by `clock`.
+    pub fn with_clock(host: H, clock: Clock) -> Arc<Self> {
         Arc::new(Self {
             host: Mutex::new(host),
             latest: Mutex::new(None),
             granted: Mutex::new(HashMap::new()),
+            clock,
         })
+    }
+
+    /// The sockets each of `leased` was granted with.
+    fn granted_for(&self, leased: &[LocalPort]) -> HashMap<u16, Vec<u64>> {
+        let granted = self.granted.lock();
+        leased
+            .iter()
+            .filter_map(|port| {
+                granted
+                    .get(&port.get())
+                    .map(|inodes| (port.get(), inodes.clone()))
+            })
+            .collect()
     }
 
     /// Records that `port` was granted while `inodes` were the sockets on it.
@@ -438,7 +476,16 @@ impl<H: HostUdp> Scanner<H> {
     /// granted for: closed, or closed and bound again by another socket.
     /// Every one of them when the sockets cannot be read. Blocking.
     pub fn changed_leases(&self, leased: &[LocalPort]) -> Vec<LocalPort> {
-        let sockets = self.host.lock().sockets();
+        // An interrupted dump is read again: it says nothing of the leases.
+        let mut sockets = self.host.lock().sockets();
+        for _ in 0..3 {
+            match &sockets {
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {
+                    sockets = self.host.lock().sockets();
+                }
+                _ => break,
+            }
+        }
         let Ok(sockets) = sockets else {
             return leased.to_vec();
         };
@@ -470,7 +517,7 @@ impl<H: HostUdp> Scanner<H> {
     pub fn current(&self, apps: &[OsString], scope: &Scope) -> Arc<Snapshot> {
         let mut host = self.host.lock();
         if let Some(latest) = self.latest.lock().as_ref()
-            && latest.taken_at.elapsed() <= FRESH
+            && (self.clock)().saturating_duration_since(latest.taken_at) <= FRESH
         {
             return Arc::clone(latest);
         }
@@ -478,7 +525,7 @@ impl<H: HostUdp> Scanner<H> {
     }
 
     fn read(&self, host: &mut H, apps: &[OsString], scope: &Scope) -> Arc<Snapshot> {
-        let snapshot = Arc::new(Snapshot::take(host, apps, scope));
+        let snapshot = Arc::new(Snapshot::take_at(host, apps, scope, (self.clock)()));
         *self.latest.lock() = Some(Arc::clone(&snapshot));
         snapshot
     }
@@ -692,12 +739,22 @@ pub const CLOSE_CHECK_EVERY: Duration = Duration::from_millis(250);
 /// leased ports' sockets every [`CLOSE_CHECK_EVERY`], and at once when the
 /// kernel says it dropped events.
 pub async fn release_on_close<H: HostUdp + 'static>(
-    events: Option<mpsc::UnboundedReceiver<Closed>>,
+    feed: CloseFeed,
     scanner: Arc<Scanner<H>>,
-    leases: watch::Receiver<LeaseTable>,
+    mut leases: watch::Receiver<LeaseTable>,
+    holder: CloseHolder,
     release: impl Fn(LocalPort) + Send + 'static,
 ) {
-    let mut events = events;
+    let filter = Arc::new(Mutex::new(CloseFilter::default()));
+    let (reader, mut events) = match feed {
+        CloseFeed::None => (None, None),
+        CloseFeed::Reader(reader) => (Some(reader), None),
+        #[cfg(test)]
+        CloseFeed::Channel(events) => (None, Some(CloseEvents::Channel(events))),
+    };
+    // A reader that could not be opened, or that stopped, is not opened
+    // again: the comparisons go on alone.
+    let mut reader_failed = false;
     // The first comparison one period in: a lease is compared with the
     // sockets it was just granted for.
     let mut check = tokio::time::interval_at(
@@ -706,31 +763,64 @@ pub async fn release_on_close<H: HostUdp + 'static>(
     );
     check.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
+        let leased: Vec<LocalPort> = leases.borrow_and_update().leases.keys().copied().collect();
+        {
+            let mut filter = filter.lock();
+            filter.owner = (holder.owner)().filter(|uid| *uid != 0);
+            filter.tunnel_ip = Some(holder.tunnel_ip);
+            filter.leased = scanner.granted_for(&leased);
+        }
+        // The reader runs only while a lease exists: with an empty list, or
+        // no lease, nothing is subscribed.
+        if let Some(reader) = &reader {
+            let subscribed = matches!(events, Some(CloseEvents::Subscription(_)));
+            if leased.is_empty() {
+                if subscribed {
+                    events = None;
+                }
+            } else if !subscribed && !reader_failed {
+                let reader = Arc::clone(reader);
+                let shared = Arc::clone(&filter);
+                match tokio::task::spawn_blocking(move || reader.subscribe(shared))
+                    .await
+                    .ok()
+                    .flatten()
+                {
+                    Some(subscription) => events = Some(CloseEvents::Subscription(subscription)),
+                    None => reader_failed = true,
+                }
+            }
+        }
+        // The comparison first: a steady stream of events never holds it
+        // off.
         let compare = tokio::select! {
             biased;
+            _ = check.tick() => true,
+            changed = leases.changed() => {
+                if changed.is_err() {
+                    return;
+                }
+                false
+            }
             event = next_event(&mut events) => match event {
                 Some(Closed::Socket(socket)) => {
-                    if let Some(port) = LocalPort::new(socket.local.port())
-                        && leases.borrow().leases.contains_key(&port)
+                    if closes_a_lease(&filter.lock(), &socket)
+                        && let Some(port) = LocalPort::new(socket.local.port())
                     {
                         release(port);
                     }
                     false
                 }
                 Some(Closed::Lost) => true,
-                // No more events: the comparisons go on alone.
+                // The reader stopped: the comparisons go on alone.
                 None => {
                     events = None;
+                    reader_failed = true;
                     false
                 }
             },
-            _ = check.tick() => true,
         };
-        if !compare {
-            continue;
-        }
-        let leased: Vec<LocalPort> = leases.borrow().leases.keys().copied().collect();
-        if leased.is_empty() {
+        if !compare || leased.is_empty() {
             continue;
         }
         let scanner = Arc::clone(&scanner);
@@ -743,10 +833,201 @@ pub async fn release_on_close<H: HostUdp + 'static>(
     }
 }
 
-async fn next_event(events: &mut Option<mpsc::UnboundedReceiver<Closed>>) -> Option<Closed> {
+async fn next_event(events: &mut Option<CloseEvents>) -> Option<Closed> {
     match events {
-        Some(events) => events.recv().await,
+        Some(CloseEvents::Subscription(subscription)) => subscription.events.recv().await,
+        #[cfg(test)]
+        Some(CloseEvents::Channel(events)) => events.recv().await,
         None => std::future::pending().await,
+    }
+}
+
+/// Where a session's lease watcher hears of closed sockets.
+pub enum CloseFeed {
+    /// Nowhere: the comparisons every [`CLOSE_CHECK_EVERY`] alone.
+    None,
+    /// The kernel's destroy events, read on a thread while a lease exists.
+    Reader(Arc<CloseReader>),
+    /// Events a test hands over.
+    #[cfg(test)]
+    Channel(mpsc::Receiver<Closed>),
+}
+
+enum CloseEvents {
+    Subscription(Subscription),
+    #[cfg(test)]
+    Channel(mpsc::Receiver<Closed>),
+}
+
+/// Whose closes end a lease: the wallet owner's, on an address the tunnel
+/// reaches.
+#[derive(Clone)]
+pub struct CloseHolder {
+    pub owner: OwnerUid,
+    pub tunnel_ip: Ipv4Addr,
+}
+
+/// What a destroy event must be to end a lease, shared with the reader
+/// thread, which drops every other event as it reads it.
+#[derive(Clone, Debug, Default)]
+pub struct CloseFilter {
+    pub owner: Option<u32>,
+    pub tunnel_ip: Option<Ipv4Addr>,
+    /// Each leased port, with the socket inodes it was granted with.
+    pub leased: HashMap<u16, Vec<u64>>,
+}
+
+/// Whether the destroyed `socket` ends a lease.
+pub fn closes_a_lease(filter: &CloseFilter, socket: &UdpBinding) -> bool {
+    let (Some(owner), Some(tunnel_ip)) = (filter.owner, filter.tunnel_ip) else {
+        return false;
+    };
+    socket.uid == owner
+        && reachable_from_the_tunnel(socket.local.ip(), tunnel_ip)
+        && filter
+            .leased
+            .get(&socket.local.port())
+            // The kernel may already read the inode as 0 when it destroys
+            // the socket; a non-zero one must be the lease's.
+            .is_some_and(|inodes| socket.inode == 0 || inodes.contains(&socket.inode))
+}
+
+/// A destroy-event reader: [`talpid_app_routing::udp_sockets::DestroyEvents`]
+/// on a real host.
+pub trait DestroyReader: Send {
+    /// See [`talpid_app_routing::udp_sockets::DestroyEvents::wait`].
+    fn wait(
+        &mut self,
+        timeout: Duration,
+        max: usize,
+        keep: &mut dyn FnMut(&UdpBinding) -> bool,
+    ) -> std::io::Result<Vec<Closed>>;
+}
+
+impl DestroyReader for talpid_app_routing::udp_sockets::DestroyEvents {
+    fn wait(
+        &mut self,
+        timeout: Duration,
+        max: usize,
+        keep: &mut dyn FnMut(&UdpBinding) -> bool,
+    ) -> std::io::Result<Vec<Closed>> {
+        talpid_app_routing::udp_sockets::DestroyEvents::wait(self, timeout, max, keep)
+    }
+}
+
+/// Opens a destroy-event reader.
+pub type ReaderFactory = Arc<dyn Fn() -> std::io::Result<Box<dyn DestroyReader>> + Send + Sync>;
+
+/// Messages a reader keeps per wait, at most.
+pub const CLOSE_BATCH: usize = 256;
+/// Events queued for the lease watcher, at most; past that, one `Lost`.
+pub const CLOSE_QUEUE: usize = 64;
+/// How long the reader waits for events before it looks whether to end.
+pub const CLOSE_READ_WAIT: Duration = Duration::from_millis(100);
+
+/// The reader thread's loop: it keeps only the closes `filter` says end a
+/// lease, at most [`CLOSE_BATCH`] messages per wait, queues them without
+/// waiting, a full queue becoming one `Lost`, and ends as soon as it is told
+/// or its receiver is gone.
+fn read_closes(
+    mut reader: Box<dyn DestroyReader>,
+    filter: &Mutex<CloseFilter>,
+    tx: &mpsc::Sender<Closed>,
+    stop: &std::sync::atomic::AtomicBool,
+) {
+    let ended = || stop.load(std::sync::atomic::Ordering::Acquire) || tx.is_closed();
+    let mut lost = false;
+    while !ended() {
+        let mut keep = |socket: &UdpBinding| closes_a_lease(&filter.lock(), socket);
+        let Ok(batch) = reader.wait(CLOSE_READ_WAIT, CLOSE_BATCH, &mut keep) else {
+            log::warn!("Direct peer-to-peer: socket destroy events stopped");
+            return;
+        };
+        for event in batch {
+            if ended() {
+                return;
+            }
+            match tx.try_send(event) {
+                Ok(()) => {}
+                Err(mpsc::error::TrySendError::Full(_)) => lost = true,
+                Err(mpsc::error::TrySendError::Closed(_)) => return,
+            }
+        }
+        if lost && tx.try_send(Closed::Lost).is_ok() {
+            lost = false;
+        }
+    }
+}
+
+/// The destroy-event reader thread of one session: at most one at a time,
+/// joined at teardown.
+pub struct CloseReader {
+    factory: ReaderFactory,
+    thread: Mutex<Option<std::thread::JoinHandle<()>>>,
+    stop: Mutex<Option<Arc<std::sync::atomic::AtomicBool>>>,
+}
+
+/// A reader thread's events while its holder keeps it; dropping it ends the
+/// thread within [`CLOSE_READ_WAIT`].
+pub struct Subscription {
+    events: mpsc::Receiver<Closed>,
+    stop: Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl Drop for Subscription {
+    fn drop(&mut self) {
+        self.stop.store(true, std::sync::atomic::Ordering::Release);
+    }
+}
+
+impl CloseReader {
+    pub fn new(factory: ReaderFactory) -> Arc<Self> {
+        Arc::new(Self {
+            factory,
+            thread: Mutex::new(None),
+            stop: Mutex::new(None),
+        })
+    }
+
+    /// Starts a reader thread keeping the events `filter` lets through, once
+    /// the previous one ended. `None` when no reader can be opened. Blocking.
+    pub fn subscribe(&self, filter: Arc<Mutex<CloseFilter>>) -> Option<Subscription> {
+        // The previous thread was told to end when its subscription went:
+        // it ends within one wait, and only then does another start.
+        if let Some(previous) = self.thread.lock().take() {
+            let _ = previous.join();
+        }
+        let reader = match (self.factory)() {
+            Ok(reader) => reader,
+            Err(error) => {
+                log::warn!(
+                    "Direct peer-to-peer: no socket destroy events ({}), comparing the leased sockets every {} ms",
+                    error.kind(),
+                    CLOSE_CHECK_EVERY.as_millis()
+                );
+                return None;
+            }
+        };
+        let (tx, events) = mpsc::channel(CLOSE_QUEUE);
+        let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let thread_stop = Arc::clone(&stop);
+        let thread = std::thread::Builder::new()
+            .name("direct-p2p-closes".to_owned())
+            .spawn(move || read_closes(reader, &filter, &tx, &thread_stop))
+            .ok()?;
+        *self.thread.lock() = Some(thread);
+        *self.stop.lock() = Some(Arc::clone(&stop));
+        Some(Subscription { events, stop })
+    }
+
+    /// Ends the reader thread and waits for it. Blocking.
+    pub fn shutdown(&self) {
+        if let Some(stop) = self.stop.lock().take() {
+            stop.store(true, std::sync::atomic::Ordering::Release);
+        }
+        if let Some(thread) = self.thread.lock().take() {
+            let _ = thread.join();
+        }
     }
 }
 
@@ -833,8 +1114,10 @@ mod tests {
         read_uids: Vec<u32>,
         /// Reports every socket a process holds, not only those asked for.
         reports_all: bool,
-        /// How long a socket dump takes.
-        slow: Option<Duration>,
+        /// How long a socket dump takes, on the test's clock.
+        slow: Option<(Arc<Mutex<Instant>>, Duration)>,
+        /// Dumps interrupted before one goes through.
+        interrupt_next: u32,
         /// Paths on a filesystem whose mode bits say nothing.
         foreign: HashSet<PathBuf>,
     }
@@ -853,6 +1136,7 @@ mod tests {
                 read_uids: Vec::new(),
                 reports_all: false,
                 slow: None,
+                interrupt_next: 0,
                 foreign: HashSet::new(),
             }
         }
@@ -885,8 +1169,12 @@ mod tests {
 
     impl HostUdp for FakeHost {
         fn sockets(&mut self) -> io::Result<Vec<UdpBinding>> {
-            if let Some(slow) = self.slow {
-                std::thread::sleep(slow);
+            if self.interrupt_next > 0 {
+                self.interrupt_next -= 1;
+                return Err(io::ErrorKind::Interrupted.into());
+            }
+            if let Some((time, slow)) = &self.slow {
+                *time.lock() += *slow;
             }
             Ok(self.sockets.clone())
         }
@@ -1083,13 +1371,21 @@ mod tests {
         assert!(decide(&mut host, 47_001).is_none());
     }
 
+    /// A clock the test moves by hand.
+    fn manual_clock() -> (Arc<Mutex<Instant>>, Clock) {
+        let time = Arc::new(Mutex::new(Instant::now()));
+        let read = Arc::clone(&time);
+        (time, Arc::new(move || *read.lock()))
+    }
+
     // A reading is as old as its start: a slow one is not fresh for longer
     // than `FRESH` from when its data was read.
     #[test]
     fn a_slow_reading_is_as_old_as_its_start() {
+        let (time, clock) = manual_clock();
         let mut host = sendme();
-        host.slow = Some(FRESH + Duration::from_millis(50));
-        let scanner = Scanner::new(host);
+        host.slow = Some((Arc::clone(&time), FRESH + Duration::from_millis(50)));
+        let scanner = Scanner::with_clock(host, clock);
         let scope = scope(Some(OWNER), false);
         let first = scanner.scan(&listing().apps, &scope);
         assert!(
@@ -1111,14 +1407,18 @@ mod tests {
         table
     }
 
-    fn closed(local: &str) -> Closed {
-        Closed::Socket(UdpBinding {
+    fn binding(local: &str, uid: u32, inode: u64) -> UdpBinding {
+        UdpBinding {
             local: local.parse::<SocketAddr>().expect("addr"),
-            inode: 0,
-            uid: OWNER,
+            inode,
+            uid,
             cgroup: None,
             classid: None,
-        })
+        }
+    }
+
+    fn closed(local: &str) -> Closed {
+        Closed::Socket(binding(local, OWNER, 0))
     }
 
     type Released = Arc<Mutex<Vec<(u16, tokio::time::Instant)>>>;
@@ -1138,25 +1438,113 @@ mod tests {
         scanner
     }
 
+    fn holder() -> CloseHolder {
+        CloseHolder {
+            owner: Arc::new(|| Some(OWNER)),
+            tunnel_ip: TUNNEL,
+        }
+    }
+
+    // Only a close of the owner's own leased socket, on an address the
+    // tunnel reaches, ends a lease. Another account that binds `[::]:P` or
+    // another address on P, then closes it, ends nothing.
+    #[test]
+    fn only_the_owners_close_of_a_leased_socket_ends_its_lease() {
+        let filter = CloseFilter {
+            owner: Some(OWNER),
+            tunnel_ip: Some(TUNNEL),
+            leased: HashMap::from([(47_001, vec![11])]),
+        };
+        let ends = |local: &str, uid: u32, inode: u64| {
+            closes_a_lease(&filter, &binding(local, uid, inode))
+        };
+        assert!(ends("0.0.0.0:47001", OWNER, 0), "its inode already 0");
+        assert!(ends("0.0.0.0:47001", OWNER, 11));
+        assert!(ends("10.66.3.7:47001", OWNER, 0), "the tunnel address");
+        assert!(!ends("[::]:47001", STRANGER, 0), "another account's socket");
+        assert!(
+            !ends("192.168.1.4:47001", OWNER, 0),
+            "an address the tunnel does not reach"
+        );
+        assert!(
+            !ends("0.0.0.0:47001", OWNER, 12),
+            "another socket on the port"
+        );
+        assert!(!ends("0.0.0.0:47002", OWNER, 0), "a port with no lease");
+        let no_owner = CloseFilter {
+            owner: None,
+            ..filter.clone()
+        };
+        assert!(!closes_a_lease(
+            &no_owner,
+            &binding("0.0.0.0:47001", OWNER, 0)
+        ));
+    }
+
     // The leased socket closes: the release is asked in the very tick its
-    // destroy event arrives, before any other account can be served by the
-    // mapping for longer than the event took. An event on another port
-    // releases nothing.
+    // destroy event arrives. An event of another port, or of another
+    // account on the same port, releases nothing.
     #[tokio::test(start_paused = true)]
     async fn a_closed_leased_socket_is_released_in_the_tick_its_event_arrives() {
         let (released, release) = recorder();
         let (_table, leases) = watch::channel(leased(&[47_001]));
-        let (events, rx) = mpsc::unbounded_channel();
-        let task = tokio::spawn(release_on_close(Some(rx), leased_sendme(), leases, release));
+        let (events, rx) = mpsc::channel(CLOSE_QUEUE);
+        let task = tokio::spawn(release_on_close(
+            CloseFeed::Channel(rx),
+            leased_sendme(),
+            leases,
+            holder(),
+            release,
+        ));
         tokio::task::yield_now().await;
 
         let sent = tokio::time::Instant::now();
-        events.send(closed("0.0.0.0:47002")).expect("send");
-        events.send(closed("[::]:47001")).expect("send");
+        events.send(closed("0.0.0.0:47002")).await.expect("send");
+        events
+            .send(Closed::Socket(binding("[::]:47001", STRANGER, 0)))
+            .await
+            .expect("send");
+        events.send(closed("[::]:47001")).await.expect("send");
         for _ in 0..20 {
             tokio::task::yield_now().await;
         }
         assert_eq!(*released.lock(), vec![(47_001, sent)]);
+        task.abort();
+    }
+
+    // A steady stream of events that end nothing never holds off the
+    // comparison: a port bound again is released at the next check. The
+    // watcher runs unconstrained, so no cooperative budget makes it yield
+    // between events: only the order it looks in lets the check through.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+    async fn a_steady_stream_of_events_does_not_hold_off_the_comparison() {
+        let (released, release) = recorder();
+        let (_table, leases) = watch::channel(leased(&[47_001]));
+        let scanner = leased_sendme();
+        let (events, rx) = mpsc::channel(1024);
+        let flood =
+            tokio::spawn(
+                async move { while events.send(closed("0.0.0.0:47002")).await.is_ok() {} },
+            );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let task = tokio::spawn(tokio::task::unconstrained(release_on_close(
+            CloseFeed::Channel(rx),
+            Arc::clone(&scanner),
+            leases,
+            holder(),
+            release,
+        )));
+        {
+            let mut host = scanner.host.lock();
+            host.sockets.clear();
+            host.bind("0.0.0.0:47001", 13, STRANGER);
+        }
+        let took = first_release(&released, CLOSE_CHECK_EVERY * 4).await;
+        assert!(
+            took.is_some_and(|took| took <= CLOSE_CHECK_EVERY + Duration::from_millis(150)),
+            "{took:?}"
+        );
+        flood.abort();
         task.abort();
     }
 
@@ -1180,9 +1568,10 @@ mod tests {
         let (_table, leases) = watch::channel(leased(&[47_001]));
         let scanner = leased_sendme();
         let task = tokio::spawn(release_on_close(
-            None,
+            CloseFeed::None,
             Arc::clone(&scanner),
             leases,
+            holder(),
             release,
         ));
         assert_eq!(
@@ -1212,22 +1601,189 @@ mod tests {
         let (released, release) = recorder();
         let (_table, leases) = watch::channel(leased(&[47_001]));
         let scanner = leased_sendme();
-        let (events, rx) = mpsc::unbounded_channel();
+        let (events, rx) = mpsc::channel(CLOSE_QUEUE);
         let task = tokio::spawn(release_on_close(
-            Some(rx),
+            CloseFeed::Channel(rx),
             Arc::clone(&scanner),
             leases,
+            holder(),
             release,
         ));
         tokio::time::sleep(Duration::from_millis(20)).await;
         scanner.host.lock().sockets.clear();
-        events.send(Closed::Lost).expect("send");
+        events.send(Closed::Lost).await.expect("send");
         let took = first_release(&released, CLOSE_CHECK_EVERY).await;
         assert!(
             took.is_some_and(|took| took < Duration::from_millis(150)),
             "{took:?}"
         );
         task.abort();
+    }
+
+    // An interrupted dump is read again: it ends no lease.
+    #[test]
+    fn an_interrupted_dump_is_read_again_and_ends_nothing() {
+        let scanner = leased_sendme();
+        scanner.host.lock().interrupt_next = 1;
+        assert!(scanner.changed_leases(&[local(47_001)]).is_empty());
+    }
+
+    /// A destroy-event reader under a flood of other accounts' closes, and
+    /// the leased socket's close once told.
+    #[derive(Clone, Default)]
+    struct Flood {
+        opened: Arc<std::sync::atomic::AtomicUsize>,
+        produced: Arc<std::sync::atomic::AtomicUsize>,
+        kept: Arc<std::sync::atomic::AtomicUsize>,
+        leased_close: Arc<std::sync::atomic::AtomicBool>,
+        dropped: Arc<std::sync::atomic::AtomicUsize>,
+    }
+
+    struct FloodReader(Flood);
+
+    impl DestroyReader for FloodReader {
+        fn wait(
+            &mut self,
+            _timeout: Duration,
+            max: usize,
+            keep: &mut dyn FnMut(&UdpBinding) -> bool,
+        ) -> io::Result<Vec<Closed>> {
+            use std::sync::atomic::Ordering::SeqCst;
+            let mut out = Vec::new();
+            for n in 0..max {
+                let port = 30_000 + u16::try_from(n % 1_000).expect("small");
+                let foreign = binding(&format!("0.0.0.0:{port}"), STRANGER, 0);
+                self.0.produced.fetch_add(1, SeqCst);
+                if keep(&foreign) {
+                    self.0.kept.fetch_add(1, SeqCst);
+                    out.push(Closed::Socket(foreign));
+                }
+                let squatter = binding("[::]:47001", STRANGER, 0);
+                if keep(&squatter) {
+                    self.0.kept.fetch_add(1, SeqCst);
+                    out.push(Closed::Socket(squatter));
+                }
+            }
+            if self.0.leased_close.swap(false, SeqCst) {
+                let own = binding("0.0.0.0:47001", OWNER, 0);
+                if keep(&own) {
+                    self.0.kept.fetch_add(1, SeqCst);
+                    out.push(Closed::Socket(own));
+                }
+            }
+            std::thread::yield_now();
+            Ok(out)
+        }
+    }
+
+    impl Drop for FloodReader {
+        fn drop(&mut self) {
+            self.0
+                .dropped
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+
+    impl Flood {
+        fn reader(&self) -> Arc<CloseReader> {
+            let flood = self.clone();
+            CloseReader::new(Arc::new(move || {
+                flood
+                    .opened
+                    .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                Ok(Box::new(FloodReader(flood.clone())) as Box<dyn DestroyReader>)
+            }))
+        }
+
+        fn count(counter: &std::sync::atomic::AtomicUsize) -> usize {
+            counter.load(std::sync::atomic::Ordering::SeqCst)
+        }
+    }
+
+    async fn until(limit: Duration, mut done: impl FnMut() -> bool) -> bool {
+        let start = std::time::Instant::now();
+        while start.elapsed() < limit {
+            if done() {
+                return true;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        done()
+    }
+
+    // An unprivileged loop of `socket(UDP)` and `close` floods the destroy
+    // events: none of it is kept, so nothing grows, and the leased socket's
+    // own close is still released well inside the comparison period.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_flood_of_other_closes_keeps_nothing_and_the_leased_close_still_releases() {
+        let flood = Flood::default();
+        let reader = flood.reader();
+        let (released, release) = recorder();
+        let (_table, leases) = watch::channel(leased(&[47_001]));
+        let task = tokio::spawn(release_on_close(
+            CloseFeed::Reader(Arc::clone(&reader)),
+            leased_sendme(),
+            leases,
+            holder(),
+            release,
+        ));
+        assert!(
+            until(Duration::from_secs(3), || Flood::count(&flood.produced)
+                >= 100_000)
+            .await
+        );
+        assert_eq!(
+            Flood::count(&flood.kept),
+            0,
+            "every other close dropped as read"
+        );
+        assert!(released.lock().is_empty());
+
+        flood
+            .leased_close
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        let took = first_release(&released, CLOSE_CHECK_EVERY).await;
+        assert!(
+            took.is_some_and(|took| took < Duration::from_millis(150)),
+            "{took:?}"
+        );
+        assert_eq!(released.lock()[0].0, 47_001);
+
+        task.abort();
+        reader.shutdown();
+        assert_eq!(Flood::count(&flood.opened), 1, "one reader for the session");
+        assert_eq!(Flood::count(&flood.dropped), 1, "and it ended with it");
+    }
+
+    // The reader exists only while a lease does: nothing is subscribed with
+    // no lease, and the thread ends when the last lease goes.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn the_reader_runs_only_while_a_lease_exists() {
+        let flood = Flood::default();
+        let reader = flood.reader();
+        let (released, release) = recorder();
+        let (table, leases) = watch::channel(LeaseTable::default());
+        let task = tokio::spawn(release_on_close(
+            CloseFeed::Reader(Arc::clone(&reader)),
+            leased_sendme(),
+            leases,
+            holder(),
+            release,
+        ));
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert_eq!(Flood::count(&flood.opened), 0, "no lease, no reader");
+
+        table.send_replace(leased(&[47_001]));
+        assert!(until(Duration::from_secs(1), || Flood::count(&flood.opened) == 1).await);
+
+        table.send_replace(LeaseTable::default());
+        assert!(
+            until(Duration::from_secs(1), || Flood::count(&flood.dropped) == 1).await,
+            "the thread ended with the last lease"
+        );
+        task.abort();
+        reader.shutdown();
+        assert!(released.lock().is_empty());
     }
 
     // Excluded when it opened its socket, un-excluded since: the socket keeps
@@ -1367,14 +1923,15 @@ mod tests {
     // An examination answers from a reading no older than `FRESH`.
     #[test]
     fn an_examination_never_answers_from_a_stale_reading() {
-        let scanner = Scanner::new(sendme());
+        let (time, clock) = manual_clock();
+        let scanner = Scanner::with_clock(sendme(), clock);
         let scope = scope(Some(OWNER), false);
         let first = scanner.current(&listing().apps, &scope);
         assert!(
             Arc::ptr_eq(&first, &scanner.current(&listing().apps, &scope)),
             "fresh"
         );
-        std::thread::sleep(FRESH + Duration::from_millis(20));
+        *time.lock() += FRESH + Duration::from_millis(20);
         assert!(
             !Arc::ptr_eq(&first, &scanner.current(&listing().apps, &scope)),
             "read again once stale"

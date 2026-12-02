@@ -374,16 +374,22 @@ impl DestroyEvents {
         }
     }
 
-    /// The events that arrive within `timeout`, every one already queued
-    /// included; empty when none did.
-    pub fn wait(&mut self, timeout: std::time::Duration) -> io::Result<Vec<Closed>> {
+    /// The events that arrive within `timeout`, at most `max` messages read,
+    /// of which only those `keep` lets through are held; one [`Closed::Lost`]
+    /// when the kernel dropped some. Empty when none arrived.
+    pub fn wait(
+        &mut self,
+        timeout: std::time::Duration,
+        max: usize,
+        keep: &mut dyn FnMut(&UdpBinding) -> bool,
+    ) -> io::Result<Vec<Closed>> {
         #[cfg(target_os = "linux")]
         {
-            linux::wait_destroyed(&self.socket, timeout)
+            linux::wait_destroyed(&self.socket, timeout, max, keep)
         }
         #[cfg(not(target_os = "linux"))]
         {
-            let _ = timeout;
+            let _ = (timeout, max, keep);
             Err(io::ErrorKind::Unsupported.into())
         }
     }
@@ -410,10 +416,16 @@ mod linux {
         let socket = unsafe { <std::os::fd::OwnedFd as std::os::fd::FromRawFd>::from_raw_fd(fd) };
         let raw = std::os::fd::AsRawFd::as_raw_fd(&socket);
         let request = sock_diag::request(family, sequence);
-        // SAFETY: `request` outlives the call; the kernel reads its length.
-        let sent = unsafe { libc::send(raw, request.as_ptr().cast(), request.len(), 0) };
-        if sent < 0 {
-            return Err(io::Error::last_os_error());
+        loop {
+            // SAFETY: `request` outlives the call; the kernel reads its length.
+            let sent = unsafe { libc::send(raw, request.as_ptr().cast(), request.len(), 0) };
+            if sent >= 0 {
+                break;
+            }
+            let error = io::Error::last_os_error();
+            if error.kind() != io::ErrorKind::Interrupted {
+                return Err(error);
+            }
         }
         let mut sockets = Vec::new();
         let mut buf = vec![0u8; 64 * 1024];
@@ -421,7 +433,11 @@ mod linux {
             // SAFETY: the kernel writes at most `buf.len()` bytes into `buf`.
             let read = unsafe { libc::recv(raw, buf.as_mut_ptr().cast(), buf.len(), 0) };
             if read < 0 {
-                return Err(io::Error::last_os_error());
+                let error = io::Error::last_os_error();
+                if error.kind() == io::ErrorKind::Interrupted {
+                    continue;
+                }
+                return Err(error);
             }
             let part = sock_diag::parse(&buf[..read as usize]);
             if let Some(errno) = part.error {
@@ -575,6 +591,8 @@ mod linux {
     pub(super) fn wait_destroyed(
         socket: &std::os::fd::OwnedFd,
         timeout: std::time::Duration,
+        max: usize,
+        keep: &mut dyn FnMut(&UdpBinding) -> bool,
     ) -> io::Result<Vec<Closed>> {
         let raw = std::os::fd::AsRawFd::as_raw_fd(socket);
         let mut poll = libc::pollfd {
@@ -593,19 +611,24 @@ mod linux {
                 Err(error)
             };
         }
+        // Only what `keep` lets through is held, and at most `max` messages
+        // are read per call: a flood of closes waits in the socket, whose
+        // buffer the kernel bounds, and an overflow is one `Lost`.
         let mut closed = Vec::new();
+        let mut lost = false;
+        let mut read_messages = 0usize;
         let mut buf = vec![0u8; 64 * 1024];
-        loop {
+        while read_messages < max {
             // SAFETY: the kernel writes at most `buf.len()` bytes into `buf`.
             let read = unsafe { libc::recv(raw, buf.as_mut_ptr().cast(), buf.len(), 0) };
             if read < 0 {
                 let error = io::Error::last_os_error();
                 match error.raw_os_error() {
-                    Some(libc::EAGAIN) => return Ok(closed),
+                    Some(libc::EAGAIN) => break,
                     // The kernel dropped events: whatever closed meanwhile
                     // must be found another way.
                     Some(libc::ENOBUFS) => {
-                        closed.push(Closed::Lost);
+                        lost = true;
                         continue;
                     }
                     Some(libc::EINTR) => continue,
@@ -613,13 +636,17 @@ mod linux {
                 }
             }
             let read = usize::try_from(read).unwrap_or(0);
-            closed.extend(
-                sock_diag::parse(&buf[..read])
-                    .sockets
-                    .into_iter()
-                    .map(Closed::Socket),
-            );
+            for socket in sock_diag::parse(&buf[..read]).sockets {
+                read_messages += 1;
+                if keep(&socket) {
+                    closed.push(Closed::Socket(socket));
+                }
+            }
         }
+        if lost {
+            closed.push(Closed::Lost);
+        }
+        Ok(closed)
     }
 }
 
