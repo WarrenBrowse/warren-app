@@ -56,7 +56,18 @@ pub const FRAGMENT_MEMORY: Duration = Duration::from_secs(30);
 /// Datagrams remembered at most. Full, every later fragment carrying the
 /// tunnel address is dropped until the oldest entry lapses: at most
 /// [`FRAGMENT_MEMORY`] after the table filled.
+///
+/// A peer that makes an application send more than `FRAGMENT_CAPACITY`
+/// fragmented answers from a forwarded port within [`FRAGMENT_MEMORY`] (about
+/// 34 a second) keeps the table full, and with it the drop of every later
+/// fragment carrying the tunnel address. That costs only fragmented traffic
+/// that already has the tunnel source; each time the table fills a trace line
+/// says so.
 pub const FRAGMENT_CAPACITY: usize = 1024;
+/// Lines read back from the kept set at most.
+pub const RESTORED_MAX: usize = 4096;
+/// Bytes read from the kept set at most.
+pub const STORE_BYTES_MAX: u64 = 64 * 1024;
 
 type Key = (u8, u16);
 
@@ -126,9 +137,10 @@ impl ForwardedPorts {
                 .is_some_and(|until| *until > now)
     }
 
-    /// The set as lines `<u|t> <port> <seconds left>`: a configured port for
-    /// the linger it would get, a held one for what is left of it.
-    pub fn to_lines(&self, now: Instant) -> String {
+    /// The set as lines `<u|t> <port> <expiry>`, the expiry in Unix seconds
+    /// so a restart cannot extend a hold: a configured port with the linger it
+    /// would get, a held one with what is left of it.
+    pub fn to_lines(&self, now: Instant, now_unix: u64) -> String {
         let mut entries: HashMap<Key, Duration> = self
             .until
             .iter()
@@ -145,7 +157,7 @@ impl ForwardedPorts {
                 Some(format!(
                     "{} {port} {}\n",
                     protocol_letter(protocol)?,
-                    left.as_secs()
+                    now_unix.saturating_add(left.as_secs())
                 ))
             })
             .collect();
@@ -153,26 +165,37 @@ impl ForwardedPorts {
         lines.concat()
     }
 
-    /// Ports read back from [`Self::to_lines`], each held for what it had
-    /// left. A line that does not parse is skipped.
-    pub fn restore_lines(&mut self, lines: &str, now: Instant) {
-        for line in lines.lines() {
+    /// Ports read back from [`Self::to_lines`], each held until its expiry,
+    /// and never longer than [`GRANT_HOLD`] from now whatever the file says.
+    /// A line that does not parse is skipped, and so is every line past
+    /// [`RESTORED_MAX`].
+    pub fn restore_lines(&mut self, lines: &str, now: Instant, now_unix: u64) {
+        for line in lines.lines().take(RESTORED_MAX) {
             let mut fields = line.split_whitespace();
             let protocol = match fields.next() {
                 Some("u") => UDP,
                 Some("t") => TCP,
                 _ => continue,
             };
-            let (Some(Ok(port)), Some(Ok(left))) = (
+            let (Some(Ok(port)), Some(Ok(expiry))) = (
                 fields.next().map(str::parse::<u16>),
                 fields.next().map(str::parse::<u64>),
             ) else {
                 continue;
             };
-            if port != 0 && left > 0 {
-                self.hold((protocol, port), now + Duration::from_secs(left));
+            let left = Duration::from_secs(expiry.saturating_sub(now_unix)).min(GRANT_HOLD);
+            if port != 0
+                && !left.is_zero()
+                && let Some(until) = now.checked_add(left)
+            {
+                self.hold((protocol, port), until);
             }
         }
+    }
+
+    /// Whether nothing is forwarded, now or for a while yet.
+    pub fn is_empty(&self, now: Instant) -> bool {
+        self.configured.is_empty() && self.until.values().all(|until| *until <= now)
     }
 }
 
@@ -185,6 +208,8 @@ pub struct DroppedFragments {
     /// the tunnel address is dropped, which errs toward the leak's side only
     /// for traffic that already has the tunnel source.
     full_until: Option<Instant>,
+    /// How many times the table filled.
+    full_events: u64,
 }
 
 impl DroppedFragments {
@@ -192,6 +217,15 @@ impl DroppedFragments {
         self.datagrams
             .retain(|_, at| now.saturating_duration_since(*at) < FRAGMENT_MEMORY);
         if self.datagrams.len() >= FRAGMENT_CAPACITY && !self.datagrams.contains_key(&datagram) {
+            if self.full_until.is_none_or(|until| until <= now) {
+                self.full_events += 1;
+                log::trace!(
+                    "Fragment table full ({} times): dropping every later fragment of the tunnel \
+                     address for {}s",
+                    self.full_events,
+                    FRAGMENT_MEMORY.as_secs()
+                );
+            }
             self.full_until = Some(now + FRAGMENT_MEMORY);
             return;
         }
@@ -337,6 +371,11 @@ pub struct ExcludedEgress {
 }
 
 impl ExcludedEgress {
+    /// The addresses of the tunnel this egress task serves.
+    pub fn tunnel_addresses(&self) -> &[IpAddr] {
+        &self.tunnel_addresses
+    }
+
     pub fn new(tunnel_addresses: Vec<IpAddr>) -> Self {
         Self {
             tunnel_addresses,
@@ -383,6 +422,10 @@ impl ExcludedEgress {
 struct Shared {
     ports: RwLock<ForwardedPorts>,
     store: OnceLock<PathBuf>,
+    /// Bumped under the `ports` lock with each change; the writer drops a
+    /// state older than the one it last wrote.
+    generation: std::sync::atomic::AtomicU64,
+    written: std::sync::Mutex<u64>,
 }
 
 fn shared() -> &'static Shared {
@@ -390,40 +433,134 @@ fn shared() -> &'static Shared {
     SHARED.get_or_init(|| Shared {
         ports: RwLock::default(),
         store: OnceLock::new(),
+        generation: std::sync::atomic::AtomicU64::new(0),
+        written: std::sync::Mutex::new(0),
     })
 }
 
 const STORE_FILE: &str = "forwarded-ports";
 
-/// Keep the set in `cache_dir`, and take back what a previous run left there:
-/// its ports may still be forwarded to.
-pub fn keep_forwarded_ports_in(cache_dir: &Path) {
-    let path = cache_dir.join(STORE_FILE);
-    if let Ok(lines) = std::fs::read_to_string(&path) {
-        shared()
-            .ports
-            .write()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .restore_lines(&lines, Instant::now());
-    }
-    let _ = shared().store.set(path);
+fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs())
 }
 
-fn changed(update: impl FnOnce(&mut ForwardedPorts, Instant)) {
-    let now = Instant::now();
+/// The kept set at `path`, when it can be trusted: a regular file, not
+/// reached through a symbolic link, owned by `owner` (root for the daemon).
+/// The cache directory of a build can belong to a user, who could otherwise
+/// plant ports there. At most [`STORE_BYTES_MAX`] bytes are read.
+fn read_store(path: &Path, owner: u32) -> Option<String> {
+    use std::io::Read;
+    use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+    let metadata = std::fs::symlink_metadata(path).ok()?;
+    if !metadata.file_type().is_file() || metadata.uid() != owner {
+        return None;
+    }
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW)
+        .open(path)
+        .ok()?;
+    let opened = file.metadata().ok()?;
+    if opened.ino() != metadata.ino() || opened.uid() != owner {
+        return None;
+    }
+    let mut lines = String::new();
+    file.take(STORE_BYTES_MAX).read_to_string(&mut lines).ok()?;
+    Some(lines)
+}
+
+/// Replace the kept set at `path` with `lines`, or remove it when the set is
+/// empty. The file is created mode 0600 under a name nothing else holds, and
+/// renamed into place, so it is never readable by others and never written
+/// through a link a user planted.
+fn write_store(path: &Path, lines: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+    if lines.is_empty() {
+        return match std::fs::remove_file(path) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            result => result,
+        };
+    }
+    let temporary = path.with_extension("tmp");
+    match std::fs::remove_file(&temporary) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error),
+        _ => {}
+    }
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .custom_flags(libc::O_NOFOLLOW)
+        .open(&temporary)?;
+    file.write_all(lines.as_bytes())?;
+    file.sync_all()?;
+    std::fs::rename(&temporary, path)
+}
+
+/// Keep the set in `cache_dir`, and take back what a previous run left there:
+/// its ports may still be forwarded to. A file whose ports have all lapsed is
+/// removed.
+pub fn keep_forwarded_ports_in(cache_dir: &Path) {
+    let path = cache_dir.join(STORE_FILE);
+    let (now, now_unix) = (Instant::now(), unix_now());
     let mut ports = shared()
         .ports
         .write()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    update(&mut ports, now);
-    if let Some(path) = shared().store.get() {
-        let temporary = path.with_extension("tmp");
-        let written = std::fs::write(&temporary, ports.to_lines(now))
-            .and_then(|()| std::fs::rename(&temporary, path));
-        if let Err(error) = written {
+    if let Some(lines) = read_store(&path, 0) {
+        ports.restore_lines(&lines, now, now_unix);
+    }
+    if ports.is_empty(now)
+        && let Err(error) = write_store(&path, "")
+    {
+        log::warn!("Failed to remove the lapsed forwarded ports: {error}");
+    }
+    drop(ports);
+    let _ = shared().store.set(path);
+}
+
+fn changed(update: impl FnOnce(&mut ForwardedPorts, Instant)) {
+    use std::sync::atomic::Ordering;
+    let (now, now_unix) = (Instant::now(), unix_now());
+    let (generation, lines) = {
+        let mut ports = shared()
+            .ports
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        update(&mut ports, now);
+        let generation = shared().generation.fetch_add(1, Ordering::SeqCst) + 1;
+        let lines = if ports.is_empty(now) {
+            String::new()
+        } else {
+            ports.to_lines(now, now_unix)
+        };
+        (generation, lines)
+    };
+    let Some(path) = shared().store.get() else {
+        return;
+    };
+    write_in_order(&shared().written, generation, || {
+        if let Err(error) = write_store(path, &lines) {
             log::warn!("Failed to keep the forwarded ports: {error}");
         }
+    });
+}
+
+/// Run `write` for the state of `generation`, unless a later one was written
+/// already: the content is built under the set's lock and written after it is
+/// released, so two writers may reach the disk out of order.
+fn write_in_order(written: &std::sync::Mutex<u64>, generation: u64, write: impl FnOnce()) {
+    let mut written = written
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if generation <= *written {
+        return;
     }
+    write();
+    *written = generation;
 }
 
 /// The daemon's port-forward rules now forward to `ports`.

@@ -262,22 +262,159 @@ fn a_removed_rule_keeps_its_port_for_a_mapping_lifetime() {
     assert!(!egress().must_not_leave(&answer, &ports, now + MAPPING_LIFETIME_MAX));
 }
 
+const UNIX_NOW: u64 = 1_800_000_000;
+
 #[test]
-fn the_set_survives_a_restart_with_what_each_port_has_left() {
+fn the_set_survives_a_restart_and_a_restart_extends_nothing() {
     let now = Instant::now();
     let mut before = forwarded(now);
     before.grant(TransportProtocol::Tcp, 61234, GRANT_HOLD, now);
-    let lines = before.to_lines(now);
+    let lines = before.to_lines(now, UNIX_NOW);
 
+    // Restarted ten seconds later: what is left is ten seconds less.
     let later = now + Duration::from_secs(10);
     let mut after = ForwardedPorts::default();
-    after.restore_lines(&lines, later);
+    after.restore_lines(&lines, later, UNIX_NOW + 10);
 
     assert!(egress().must_not_leave(&ipv4(UDP, TUNNEL, FORWARDED, WHOLE), &after, later));
     assert!(egress().must_not_leave(&ipv4(TCP, TUNNEL, 61234, WHOLE), &after, later));
-    assert!(!egress().must_not_leave(
-        &ipv4(UDP, TUNNEL, FORWARDED, WHOLE),
-        &after,
-        later + MAPPING_LIFETIME_MAX
+    let udp_lapse = later + MAPPING_LIFETIME_MAX - Duration::from_secs(10);
+    assert!(!egress().must_not_leave(&ipv4(UDP, TUNNEL, FORWARDED, WHOLE), &after, udp_lapse));
+}
+
+#[test]
+fn a_hostile_kept_set_neither_crashes_nor_holds_a_port_past_the_hold() {
+    let now = Instant::now();
+    let mut ports = ForwardedPorts::default();
+    let lines = format!(
+        "u 1000 {}\nu 1001 -5\nu 1002 garbage\nx 1003 {}\nu 0 {}\nu 99999 {}\n\u{0}\u{fffd}",
+        u64::MAX,
+        UNIX_NOW + 60,
+        UNIX_NOW + 60,
+        UNIX_NOW + 60,
+    );
+
+    ports.restore_lines(&lines, now, UNIX_NOW);
+
+    let held = |port| egress().must_not_leave(&ipv4(UDP, TUNNEL, port, WHOLE), &ports, now);
+    assert!(held(1000), "a huge expiry holds the port");
+    assert!(
+        !egress().must_not_leave(&ipv4(UDP, TUNNEL, 1000, WHOLE), &ports, now + GRANT_HOLD),
+        "but no longer than the hold"
+    );
+    for port in [1001, 1002, 1003] {
+        assert!(!held(port), "line for {port} is not a port held");
+    }
+}
+
+#[test]
+fn a_kept_set_longer_than_its_bound_is_read_up_to_the_bound() {
+    let now = Instant::now();
+    let mut ports = ForwardedPorts::default();
+    let lines: String = (1..=u16::try_from(RESTORED_MAX + 10).unwrap())
+        .map(|port| format!("u {port} {}\n", UNIX_NOW + 60))
+        .collect();
+
+    ports.restore_lines(&lines, now, UNIX_NOW);
+
+    let held = |port| egress().must_not_leave(&ipv4(UDP, TUNNEL, port, WHOLE), &ports, now);
+    assert!(held(u16::try_from(RESTORED_MAX).unwrap()));
+    assert!(!held(u16::try_from(RESTORED_MAX + 1).unwrap()));
+}
+
+fn scratch() -> PathBuf {
+    let dir = std::env::temp_dir().join(format!(
+        "warren-forwarded-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
     ));
+    std::fs::create_dir(&dir).unwrap();
+    dir
+}
+
+fn my_uid() -> u32 {
+    // SAFETY: getuid has no preconditions.
+    unsafe { libc::getuid() }
+}
+
+#[test]
+fn the_kept_set_is_created_readable_by_its_owner_only_and_removed_when_empty() {
+    use std::os::unix::fs::PermissionsExt;
+    let path = scratch().join(STORE_FILE);
+
+    write_store(&path, "u 47001 1800000000\n").unwrap();
+    let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode, 0o600);
+    assert_eq!(
+        read_store(&path, my_uid()).as_deref(),
+        Some("u 47001 1800000000\n")
+    );
+
+    write_store(&path, "").unwrap();
+    assert!(!path.exists());
+}
+
+#[test]
+fn a_kept_set_is_trusted_only_as_a_regular_file_of_its_owner() {
+    let dir = scratch();
+    let path = dir.join(STORE_FILE);
+    std::fs::write(&path, "u 47001 1800000000\n").unwrap();
+    assert!(
+        read_store(&path, my_uid() + 1).is_none(),
+        "another owner's file"
+    );
+
+    let link = dir.join("linked");
+    std::os::unix::fs::symlink(&path, &link).unwrap();
+    assert!(read_store(&link, my_uid()).is_none(), "a symbolic link");
+
+    let directory = dir.join("directory");
+    std::fs::create_dir(&directory).unwrap();
+    assert!(read_store(&directory, my_uid()).is_none(), "a directory");
+}
+
+#[test]
+fn a_huge_kept_set_is_read_only_up_to_its_byte_bound() {
+    let path = scratch().join(STORE_FILE);
+    std::fs::write(&path, vec![b'u'; 10 * 1024 * 1024]).unwrap();
+
+    let read = read_store(&path, my_uid()).unwrap();
+
+    assert_eq!(read.len() as u64, STORE_BYTES_MAX);
+}
+
+#[test]
+fn an_earlier_state_never_overwrites_a_later_one_on_disk() {
+    let written = std::sync::Mutex::new(0);
+    let order = std::cell::RefCell::new(Vec::new());
+
+    write_in_order(&written, 2, || order.borrow_mut().push(2));
+    write_in_order(&written, 1, || order.borrow_mut().push(1));
+    write_in_order(&written, 3, || order.borrow_mut().push(3));
+
+    assert_eq!(*order.borrow(), vec![2, 3]);
+}
+
+#[test]
+fn each_time_the_fragment_table_fills_it_is_counted_once() {
+    let now = Instant::now();
+    let ports = forwarded(now);
+    let mut egress = egress();
+    let fill = |egress: &mut ExcludedEgress, at: Instant, base: u16| {
+        for id in 0..=u16::try_from(FRAGMENT_CAPACITY).unwrap() + 5 {
+            egress.must_not_leave(
+                &ipv4(UDP, TUNNEL, FORWARDED, (base.wrapping_add(id), true, 0)),
+                &ports,
+                at,
+            );
+        }
+    };
+
+    fill(&mut egress, now, 0);
+    assert_eq!(egress.fragments.full_events, 1);
+    fill(&mut egress, now + FRAGMENT_MEMORY, 30_000);
+    assert_eq!(egress.fragments.full_events, 2);
 }
