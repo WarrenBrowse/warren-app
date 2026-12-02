@@ -37,6 +37,7 @@ const ST_IFACE_IPV4: Ipv4Addr = Ipv4Addr::new(10, 123, 123, 123);
 const ST_IFACE_IPV6: Ipv6Addr = Ipv6Addr::new(0xfd, 0x12, 0x12, 0x12, 0xfe, 0xfe, 0xfe, 0xfe);
 
 const DEFAULT_BUFFER_SIZE: c_uint = 16 * 1024 * 1024;
+const VPN_BUFFER_SIZE: c_uint = 1024 * 1024;
 
 /// Errors related to split tunneling.
 #[derive(thiserror::Error, Debug)]
@@ -469,10 +470,15 @@ async fn run_egress_task(
     vpn_interface: Option<VpnInterface>,
     mut abort_rx: broadcast::Receiver<()>,
 ) -> Result<EgressResult, Error> {
-    let mut vpn_dev = if let Some(ref vpn_interface) = vpn_interface {
-        Some(open_vpn_bpf(vpn_interface)?)
-    } else {
-        None
+    let (mut vpn_dev, mut arrivals) = match vpn_interface {
+        Some(ref vpn_interface) => {
+            let (vpn_dev, buffer_size) = open_vpn_bpf(vpn_interface)?;
+            (
+                Some(vpn_dev),
+                Some(ArrivalWatch::new(vpn_interface, buffer_size)),
+            )
+        }
+        None => (None, None),
     };
 
     loop {
@@ -493,22 +499,83 @@ async fn run_egress_task(
                     _ => unreachable!("missing tun interface or addresses"),
                 };
 
-                classify_and_send(&classify, &mut packet, &default_interface, &mut default_write, vpn_device)
+                classify_and_send(
+                    &classify,
+                    &mut packet,
+                    &default_interface,
+                    &mut default_write,
+                    vpn_device,
+                    arrivals.as_mut(),
+                )
             }
         }
     }
 }
 
+/// The flows the VPN interface delivered, read off its BPF device, which sees
+/// what the interface receives (see [`arrivals`]).
+struct ArrivalWatch {
+    addresses: Vec<IpAddr>,
+    table: super::arrivals::TunnelArrivals,
+    buffer: Vec<u8>,
+}
+
+impl ArrivalWatch {
+    /// `buffer_size` is the device's: a BPF read takes exactly that.
+    fn new(vpn_interface: &VpnInterface, buffer_size: usize) -> Self {
+        let addresses = vpn_interface
+            .v4_address
+            .map(IpAddr::V4)
+            .into_iter()
+            .chain(vpn_interface.v6_address.map(IpAddr::V6))
+            .collect();
+        Self {
+            addresses,
+            table: super::arrivals::TunnelArrivals::default(),
+            buffer: vec![0u8; buffer_size],
+        }
+    }
+
+    /// Whether `packet`, an excluded process's, answers a flow the tunnel
+    /// delivered, after recording everything the device holds: the kernel
+    /// tapped the packet it answers before delivering it, so it is there.
+    fn answers_tunnel(&mut self, vpn_dev: &mut bpf::Bpf, packet: &[u8]) -> bool {
+        let now = std::time::Instant::now();
+        loop {
+            let read = match io::Read::read(vpn_dev, &mut self.buffer) {
+                Ok(0) => break,
+                Ok(read) => read,
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => break,
+                Err(error) => {
+                    log::trace!("Failed to read the VPN interface's arrivals: {error}");
+                    break;
+                }
+            };
+            let mut frames = bpf::BpfIterMut::new(&mut self.buffer[..read]);
+            while let Some(frame) = frames.next() {
+                if let Some(arrived) = super::arrivals::utun_payload(frame) {
+                    self.table.record(arrived, &self.addresses, now);
+                }
+            }
+        }
+        self.table.answers(packet, now)
+    }
+}
+
 /// Open a BPF device for the specified VPN interface
-fn open_vpn_bpf(vpn_interface: &VpnInterface) -> Result<bpf::Bpf, Error> {
+fn open_vpn_bpf(vpn_interface: &VpnInterface) -> Result<(bpf::Bpf, usize), Error> {
     let vpn_dev = bpf::Bpf::open().map_err(Error::CreateVpnBpf)?;
+    // Read too: what it receives is what the tunnel delivered (see `ArrivalWatch`).
+    let buffer_size = vpn_dev
+        .set_buffer_size(VPN_BUFFER_SIZE)
+        .map_err(Error::ConfigVpnBpf)?;
     vpn_dev
         .set_interface(&vpn_interface.name)
         .map_err(Error::ConfigVpnBpf)?;
     vpn_dev.set_immediate(true).map_err(Error::ConfigVpnBpf)?;
     vpn_dev.set_see_sent(false).map_err(Error::ConfigVpnBpf)?;
     vpn_dev.set_nonblocking(true).map_err(Error::ConfigVpnBpf)?;
-    Ok(vpn_dev)
+    Ok((vpn_dev, buffer_size))
 }
 
 fn classify_and_send(
@@ -516,9 +583,19 @@ fn classify_and_send(
     packet: &mut PktapPacket,
     default_interface: &DefaultInterface,
     default_write: &mut bpf::WriteHalf,
-    vpn_interface: Option<(&VpnInterface, &mut bpf::Bpf)>,
+    mut vpn_interface: Option<(&VpnInterface, &mut bpf::Bpf)>,
+    arrivals: Option<&mut ArrivalWatch>,
 ) {
-    match classify(packet) {
+    let decision = classify(packet);
+    if decision == RoutingDecision::DefaultInterface
+        && let (Some((_, vpn_dev)), Some(arrivals)) = (vpn_interface.as_mut(), arrivals)
+        && arrivals.answers_tunnel(vpn_dev, packet.frame.payload())
+    {
+        // It would leave the physical interface with the user's own address.
+        log::trace!("Dropped an excluded answer to a flow the tunnel delivered");
+        return;
+    }
+    match decision {
         RoutingDecision::DefaultInterface => match packet.frame.get_ethertype() {
             EtherTypes::Ipv4 => {
                 let Some(ref addrs) = default_interface.v4_addrs else {
