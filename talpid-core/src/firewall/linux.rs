@@ -87,6 +87,7 @@ const PREROUTING_CHAIN_NAME: &CStr = c"prerouting";
 const MANGLE_CHAIN_NAME: &CStr = c"mangle";
 const NAT_CHAIN_NAME: &CStr = c"nat";
 const POSTROUTING_CHAIN_NAME: &CStr = c"postrouting";
+const POSTNAT_CHAIN_NAME: &CStr = c"postnat";
 
 /// Allows controlling whether firewall rules should have packet counters or not from an env
 /// variable. Useful for debugging the rules.
@@ -372,6 +373,8 @@ struct PolicyBatch<'a> {
     mangle_chain: Chain<'a>,
     nat_chain: Chain<'a>,
     postrouting_chain: Chain<'a>,
+    /// After source NAT, so it judges the address a packet leaves with.
+    postnat_chain: Chain<'a>,
 }
 
 impl<'a> PolicyBatch<'a> {
@@ -425,6 +428,14 @@ impl<'a> PolicyBatch<'a> {
         postrouting_chain.set_policy(nftnl::Policy::Accept);
         batch.add(&postrouting_chain, nftnl::MsgType::Add);
 
+        // Past the masquerade of the nat chain: a packet that leaves through
+        // it with a physical source is not judged by the address it had.
+        let mut postnat_chain = Chain::new(POSTNAT_CHAIN_NAME, table);
+        postnat_chain.set_hook(nftnl::Hook::PostRouting, libc::NF_IP_PRI_NAT_SRC + 1);
+        postnat_chain.set_type(nftnl::ChainType::Filter);
+        postnat_chain.set_policy(nftnl::Policy::Accept);
+        batch.add(&postnat_chain, nftnl::MsgType::Add);
+
         PolicyBatch {
             batch,
             in_chain,
@@ -434,6 +445,7 @@ impl<'a> PolicyBatch<'a> {
             mangle_chain,
             nat_chain,
             postrouting_chain,
+            postnat_chain,
         }
     }
 
@@ -911,6 +923,7 @@ impl<'a> PolicyBatch<'a> {
                 self.add_drop_dns_rule();
 
                 if let Some(tunnel) = tunnel {
+                    self.add_drop_tunnel_source_off_tunnel(tunnel)?;
                     match allowed_tunnel_traffic {
                         AllowedTunnelTraffic::All => {
                             self.add_block_lan_in_tunnel_rules(&tunnel.interface)?;
@@ -979,6 +992,7 @@ impl<'a> PolicyBatch<'a> {
                         DnsGate::DropElsewhere => self.add_drop_dns_rule(),
                     }
                 }
+                self.add_drop_tunnel_source_off_tunnel(tunnel)?;
                 // Private destinations stay out of the tunnel, past the DNS rules above.
                 self.add_block_lan_in_tunnel_rules(&tunnel.interface)?;
                 self.add_allow_tunnel_rules(&tunnel.interface)?;
@@ -1336,6 +1350,30 @@ impl<'a> PolicyBatch<'a> {
     /// the tunnel IP the device used if the device was set to not filter reverse path (rp_filter.)
     /// These rules stops all packets coming in to the tunnel IP. As such, these rules must come
     /// after the rule allowing the tunnel, otherwise even the tunnel can't talk to that IP.
+    /// A packet that still carries the tunnel's address after source NAT
+    /// leaves only through the tunnel (or stays on the host). The reply of an
+    /// application outside the tunnel to a connection the tunnel delivered to
+    /// it, a forwarded port above all, is one: that connection was not opened
+    /// by the excluded process, so the split-tunnel masquerade never binds it,
+    /// the reply is routed off the tunnel by the split-tunnel mark, and it
+    /// would leave the physical interface with the tunnel's address, which a
+    /// masquerading router then sends on with the user's own. Judged on the
+    /// address, whichever process sent it.
+    fn add_drop_tunnel_source_off_tunnel(&mut self, tunnel: &TunnelMetadata) -> Result<()> {
+        for tunnel_ip in &tunnel.ips {
+            let mut rule = Rule::new(&self.postnat_chain);
+            check_not_iface(&mut rule, Direction::Out, &tunnel.interface)?;
+            check_not_iface(&mut rule, Direction::Out, "lo")?;
+            check_ip(&mut rule, End::Src, *tunnel_ip);
+            if *ADD_COUNTERS {
+                rule.add_expr(&nft_expr!(counter));
+            }
+            add_verdict(&mut rule, &Verdict::Drop);
+            self.batch.add(&rule, nftnl::MsgType::Add);
+        }
+        Ok(())
+    }
+
     fn add_block_cve_2019_14899(&mut self, tunnel: &TunnelMetadata) {
         for tunnel_ip in &tunnel.ips {
             let mut rule = Rule::new(&self.in_chain);
