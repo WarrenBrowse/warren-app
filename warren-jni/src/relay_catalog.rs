@@ -2,7 +2,7 @@
 //! per verified exit, in the schema `RelayInfo` decodes. Host-tested here
 //! because the JNI export that serves it only compiles for Android.
 
-use warren_discovery_core::WarrenRelay;
+use warren_discovery_core::{Candidacy, ListJudge, WarrenRelay};
 
 /// Projects each verified exit to its Kotlin row: `exit_id`,
 /// `exit_pubkey_hex`, `endpoint` (the first entry address, the Kotlin schema
@@ -37,15 +37,61 @@ pub(crate) fn project_relays(relays: &[WarrenRelay], read_at_unix: u64) -> Vec<s
         .collect()
 }
 
-/// Whether `listRelays` keeps serving `last_good` rather than a verified read
-/// that projected no exit: a list that drops every exit says the API stopped
-/// recording heartbeats (2026-08-29), not that the fleet is gone, and the
-/// daemon keeps its last non-empty list on the same rule (`should_publish`).
-pub(crate) fn keeps_last_good(fresh: &[serde_json::Value], last_good: Option<&str>) -> bool {
-    fresh.is_empty()
-        && last_good.is_some_and(|json| {
-            serde_json::from_str::<Vec<serde_json::Value>>(json).is_ok_and(|rows| !rows.is_empty())
+/// What `listRelaysOutsideTunnel` answers: whether the API answered with a
+/// verified list, and the rows served (`relays_json`, a `listRelays` array).
+/// Rows that are not an array read as none.
+pub(crate) fn read_envelope(answered: bool, relays_json: &str) -> String {
+    let relays = serde_json::from_str::<Vec<serde_json::Value>>(relays_json).unwrap_or_default();
+    serde_json::json!({ "answered": answered, "relays": relays }).to_string()
+}
+
+/// The fleet a newly read list is judged over: the exit keys of the signed
+/// multihop directory when one is held, otherwise those of the last list
+/// served (its `exit_pubkey_hex` rows).
+pub(crate) fn reference_fleet(
+    directory_keys: Option<Vec<[u8; 32]>>,
+    last_good: Option<&str>,
+) -> Vec<[u8; 32]> {
+    if let Some(keys) = directory_keys.filter(|keys| !keys.is_empty()) {
+        return keys;
+    }
+    last_good
+        .and_then(|json| serde_json::from_str::<Vec<serde_json::Value>>(json).ok())
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|row| {
+            hex::decode(row["exit_pubkey_hex"].as_str()?)
+                .ok()?
+                .try_into()
+                .ok()
         })
+        .collect()
+}
+
+/// Whether `listRelays` keeps serving the list it holds rather than `fresh`,
+/// a verified read, by the contract's rule for an exit the list drops
+/// ([`ListJudge`] over `reference`): a dropped exit is withdrawn while the new
+/// list still shows at least half the reference fleet fresh, and nothing is
+/// known of it when most of the fleet left at once. That shape says the API
+/// stopped recording heartbeats (2026-08-29), not that the exits died, so the
+/// held list keeps serving the dials. A list that lists no exit is its limit
+/// case.
+pub(crate) fn keeps_held_list(fresh: &[WarrenRelay], reference: &[[u8; 32]]) -> bool {
+    let listed: std::collections::HashSet<[u8; 32]> = fresh
+        .iter()
+        .map(|relay| *relay.endpoint_id().as_bytes())
+        .collect();
+    let judge = ListJudge::new(
+        reference.iter().copied(),
+        fresh
+            .iter()
+            .map(|relay| (*relay.endpoint_id().as_bytes(), relay.marks())),
+        0,
+        false,
+    );
+    reference
+        .iter()
+        .any(|key| !listed.contains(key) && judge.candidacy(key) == Candidacy::Unknown)
 }
 
 #[cfg(test)]
@@ -142,12 +188,89 @@ mod tests {
         assert_eq!(rows[1]["active"], true, "the operator's word, unjudged");
     }
 
+    /// The verified relays of a list carrying the exits of `seeds`, those of
+    /// `stale` marked stale.
+    fn listed(seeds: &[u8], stale: &[u8]) -> Vec<WarrenRelay> {
+        let key = SigningKey::from_bytes(&[0xab; 32]);
+        let nodes = seeds
+            .iter()
+            .map(|&seed| {
+                let mut node = node(seed, None);
+                node.stale = Some(stale.contains(&seed));
+                node
+            })
+            .collect();
+        let signed = sign_relay_list_v2(nodes, &key, 1, 1_700_000_000, 4_000_000_000);
+        let raw = serde_json::to_string(&signed).expect("serialize");
+        verify_signed_relay_list(&raw, None)
+            .expect("verifies")
+            .relays
+            .relays()
+            .to_vec()
+    }
+
+    fn fleet(seeds: &[u8]) -> Vec<[u8; 32]> {
+        seeds.iter().map(|&seed| [seed; 32]).collect()
+    }
+
     #[test]
-    fn a_read_that_lists_no_exit_does_not_replace_a_list_that_did() {
-        let row = serde_json::json!({"exit_id": "01"});
-        assert!(keeps_last_good(&[], Some(r#"[{"exit_id":"01"}]"#)));
-        assert!(!keeps_last_good(&[], Some("[]")));
-        assert!(!keeps_last_good(&[], None));
-        assert!(!keeps_last_good(&[row], Some(r#"[{"exit_id":"01"}]"#)));
+    fn a_list_that_drops_one_exit_while_most_of_the_fleet_is_fresh_replaces_the_held_one() {
+        // Dead past the API's window: the exit leaves the list, the rest is fresh.
+        assert!(!keeps_held_list(
+            &listed(&[1, 2, 3], &[]),
+            &fleet(&[1, 2, 3, 4])
+        ));
+        // Exactly half the fleet fresh is still the ordinary case.
+        assert!(!keeps_held_list(
+            &listed(&[1, 2], &[]),
+            &fleet(&[1, 2, 3, 4])
+        ));
+    }
+
+    #[test]
+    fn a_list_that_loses_most_of_the_fleet_at_once_keeps_the_held_one_serving() {
+        // The API stopped recording heartbeats: most of the fleet left, or is
+        // marked stale, in one read.
+        assert!(keeps_held_list(&listed(&[1], &[]), &fleet(&[1, 2, 3, 4])));
+        assert!(keeps_held_list(
+            &listed(&[1, 2, 3], &[2, 3]),
+            &fleet(&[1, 2, 3, 4])
+        ));
+        // Its limit case: a list with no exit at all.
+        assert!(keeps_held_list(&[], &fleet(&[1, 2])));
+    }
+
+    #[test]
+    fn a_list_that_drops_nothing_or_has_nothing_to_be_judged_over_is_served() {
+        assert!(!keeps_held_list(&listed(&[1, 2], &[1, 2]), &fleet(&[1, 2])));
+        assert!(!keeps_held_list(&[], &[]));
+    }
+
+    #[test]
+    fn a_read_outside_the_tunnel_says_whether_it_was_answered_beside_its_rows() {
+        assert_eq!(
+            read_envelope(true, r#"[{"exit_id":"01"}]"#),
+            r#"{"answered":true,"relays":[{"exit_id":"01"}]}"#
+        );
+        assert_eq!(
+            read_envelope(false, "{"),
+            r#"{"answered":false,"relays":[]}"#
+        );
+    }
+
+    #[test]
+    fn the_reference_fleet_is_the_directory_else_the_last_list_served() {
+        let last = serde_json::json!([
+            {"exit_pubkey_hex": hex::encode([7u8; 32])},
+            {"exit_pubkey_hex": "not hex"},
+        ])
+        .to_string();
+        assert_eq!(
+            reference_fleet(Some(fleet(&[1, 2])), Some(&last)),
+            fleet(&[1, 2])
+        );
+        assert_eq!(reference_fleet(None, Some(&last)), fleet(&[7]));
+        assert_eq!(reference_fleet(Some(Vec::new()), Some(&last)), fleet(&[7]));
+        assert!(reference_fleet(None, None).is_empty());
     }
 }

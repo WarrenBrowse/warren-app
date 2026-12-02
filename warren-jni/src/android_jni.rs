@@ -36,7 +36,7 @@ use jnix::{
     jni::{
         JNIEnv,
         objects::{JClass, JObject, JString, JValue},
-        sys::{jboolean, jbyteArray, jint, jlong, jstring},
+        sys::{jboolean, jbyteArray, jdouble, jint, jlong, jstring},
     },
 };
 use tokio::sync::oneshot;
@@ -1043,11 +1043,165 @@ pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_listRelays(
     env: JNIEnv<'_>,
     _class: JClass<'_>,
 ) -> jstring {
-    let json = fetch_relays_or_fallback();
+    let (_, json) = fetch_relays_or_fallback(unsigned_warren_client());
     match env.new_string(json) {
         Ok(s) => s.into_inner() as jstring,
         Err(_) => std::ptr::null_mut(),
     }
+}
+
+/// [`Java_com_warrenbrowse_vpn_jni_WarrenJni_listRelays`] over a socket that
+/// leaves on the physical network (`VpnService.protect`), for the reads the
+/// list takes while no tunnel carries traffic: after a dial refusal and
+/// during an outage, when the kill-switch blackhole captures every ordinary
+/// socket of this app. Kotlin never calls it while a tunnel is up, so it
+/// never goes out beside one. Blocks on the round trip: call it off the main
+/// thread. Answers `{"answered":bool,"relays":[...]}`: whether the API
+/// answered with a verified list, and the rows served.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_listRelaysOutsideTunnel(
+    env: JNIEnv<'_>,
+    _class: JClass<'_>,
+) -> jstring {
+    let (answered, relays) = fetch_relays_or_fallback(outside_tunnel_client());
+    let json = crate::relay_catalog::read_envelope(answered, &relays);
+    match env.new_string(json) {
+        Ok(s) => s.into_inner() as jstring,
+        Err(_) => std::ptr::null_mut(),
+    }
+}
+
+/// [`Java_com_warrenbrowse_vpn_jni_WarrenJni_listRelaysOutsideTunnel`] on the
+/// app's ordinary socket, which a tunnel that is up carries: the reads taken
+/// off a location pin while the session runs elsewhere, so they never go out
+/// beside the tunnel. Same answer shape. Blocks on the round trip.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_listRelaysInTunnel(
+    env: JNIEnv<'_>,
+    _class: JClass<'_>,
+) -> jstring {
+    let (answered, relays) = fetch_relays_or_fallback(unsigned_warren_client());
+    let json = crate::relay_catalog::read_envelope(answered, &relays);
+    match env.new_string(json) {
+        Ok(s) => s.into_inner() as jstring,
+        Err(_) => std::ptr::null_mut(),
+    }
+}
+
+/// The session connected outside the location pin `pin` (Kotlin's encoded
+/// `ExitPin`): the way back starts (`crate::pin_fallback::left`).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_pinLeft<'local>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    pin: JString<'local>,
+) {
+    let jnix_env = JnixEnv::from(env);
+    crate::pin_fallback::left(&String::from_java(&jnix_env, pin));
+}
+
+/// The session is back on its location pin (`crate::pin_fallback::returned`).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_pinReturned(
+    _env: JNIEnv<'_>,
+    _class: JClass<'_>,
+) {
+    crate::pin_fallback::returned();
+}
+
+/// What the session may do about the pin it left
+/// (`crate::pin_fallback::decide`): -1 free, -2 stay, -3 return, or the
+/// milliseconds the hold has left.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_pinDecide<'local>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    pin: JString<'local>,
+    servable: jboolean,
+    fresh: jboolean,
+) -> jlong {
+    let jnix_env = JnixEnv::from(env);
+    crate::pin_fallback::decide(
+        &String::from_java(&jnix_env, pin),
+        servable != 0,
+        fresh != 0,
+    )
+}
+
+/// Milliseconds to the next read of the list off the pin
+/// (`crate::pin_fallback::poll_delay_ms`), -1 on the pin.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_pinPollDelayMillis(
+    _env: JNIEnv<'_>,
+    _class: JClass<'_>,
+    jitter: jdouble,
+) -> jlong {
+    crate::pin_fallback::poll_delay_ms(jitter)
+}
+
+/// Milliseconds from the start of an outage to the list read numbered `read`
+/// (`crate::list_reads::outage_read_due_ms`). Pure.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_outageReadDueMillis(
+    _env: JNIEnv<'_>,
+    _class: JClass<'_>,
+    read: jint,
+    jitter: jdouble,
+) -> jlong {
+    crate::list_reads::outage_read_due_ms(read, jitter)
+}
+
+/// Milliseconds between the outage read numbered `read` and the one before
+/// (`crate::list_reads::outage_read_gap_ms`). Pure.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_outageReadGapMillis(
+    _env: JNIEnv<'_>,
+    _class: JClass<'_>,
+    read: jint,
+) -> jlong {
+    crate::list_reads::outage_read_gap_ms(read)
+}
+
+/// Whether a dial refusal asks for a list read
+/// (`crate::list_reads::refusal_read_due`). Pure.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_refusalReadDue(
+    _env: JNIEnv<'_>,
+    _class: JClass<'_>,
+    elapsed_ms: jlong,
+    answered: jint,
+    failures: jint,
+    jitter: jdouble,
+) -> jboolean {
+    jboolean::from(crate::list_reads::refusal_read_due(
+        elapsed_ms, answered, failures, jitter,
+    ))
+}
+
+/// The dial refusals the engine reported in this process
+/// (`crate::list_reads::refusals`). Pure.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_dialRefusals(
+    _env: JNIEnv<'_>,
+    _class: JClass<'_>,
+) -> jlong {
+    i64::try_from(crate::list_reads::refusals()).unwrap_or(i64::MAX)
+}
+
+/// Whether the exit of `exit_pubkey_hex` may still be dialled over the
+/// `listRelays` array Kotlin holds, judged now
+/// (`crate::exit_pin::exit_dialable_json`). Pure.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_exitDialable<'local>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    relays_json: JString<'local>,
+    exit_pubkey_hex: JString<'local>,
+) -> jboolean {
+    let jnix_env = JnixEnv::from(env);
+    let relays = String::from_java(&jnix_env, relays_json);
+    let exit = String::from_java(&jnix_env, exit_pubkey_hex);
+    jboolean::from(crate::exit_pin::exit_dialable_json(&relays, &exit))
 }
 
 /// The raw signed multi-hop directory (`GET /v2/multihop/directory`, frozen
@@ -1344,29 +1498,63 @@ fn cached_relays_or_empty() -> String {
         .unwrap_or_else(|| EMPTY_RELAYS_JSON.to_owned())
 }
 
-/// Fetch + verify the signed relay list, projecting the result to the
-/// Kotlin-side JSON shape. On any error returns the last good list (if any),
-/// else an empty catalogue.
+/// The unsigned API client whose socket leaves on the physical network
+/// (`VpnService.protect`): the transport of the incident reports, which fire
+/// while the kill-switch blackhole is up, as the list reads it serves do.
 #[cfg(target_os = "android")]
-fn fetch_relays_or_fallback() -> String {
+fn outside_tunnel_client() -> &'static warren_api::WarrenApiClient<IncidentTransport> {
+    static OUTSIDE_CLIENT: OnceLock<warren_api::WarrenApiClient<IncidentTransport>> =
+        OnceLock::new();
+    OUTSIDE_CLIENT.get_or_init(|| {
+        warren_api::WarrenApiClient::new(
+            PRODUCT_API_URL.to_owned(),
+            warren_identity::WarrenIdentity::from_seed(&[0u8; 32]),
+            IncidentTransport::new(),
+        )
+    })
+}
+
+/// The exit keys of the verified multihop directory this process holds, if
+/// any: the fleet a newly read list is judged over.
+#[cfg(target_os = "android")]
+fn cached_directory_exit_keys() -> Option<Vec<[u8; 32]>> {
+    let raw = DIRECTORY_CACHE.unexpired(now_unix_secs())?;
+    crate::product::verify_multihop_directory(&raw)
+        .ok()
+        .map(|directory| {
+            directory
+                .nodes
+                .iter()
+                .map(|node| node.exit.exit_ed25519_pubkey)
+                .collect()
+        })
+}
+
+/// Fetch + verify the signed relay list with `client`, projecting the result
+/// to the Kotlin-side JSON shape, with whether the API answered with a
+/// verified list. On any error returns the last good list (if any), else an
+/// empty catalogue; a list that lost most of the fleet at once leaves the
+/// last good one serving (`crate::relay_catalog::keeps_held_list`).
+#[cfg(target_os = "android")]
+fn fetch_relays_or_fallback<T: warren_api::transport::HttpTransport>(
+    client: &warren_api::WarrenApiClient<T>,
+) -> (bool, String) {
     let runtime = match RUNTIME.get() {
         Some(rt) => rt,
         None => {
             log::warn!("listRelays called before initLogger; returning cached/empty");
-            return cached_relays_or_empty();
+            return (false, cached_relays_or_empty());
         }
     };
 
-    // `/v2/exits` is unsigned (response is server-signed); use the
-    // placeholder-identity client so the code path never accidentally
-    // relies on a real mnemonic being available here.
-    let client = unsigned_warren_client();
-
+    // `/v2/exits` is unsigned (response is server-signed): the caller's
+    // client carries a placeholder identity, so the code path never relies
+    // on a real mnemonic being available here.
     let raw = match runtime.block_on(client.list_exits()) {
         Ok(s) => s,
         Err(_) => {
             log::warn!("listRelays: GET /v2/exits failed; returning cached/empty");
-            return cached_relays_or_empty();
+            return (false, cached_relays_or_empty());
         }
     };
 
@@ -1380,18 +1568,24 @@ fn fetch_relays_or_fallback() -> String {
                 "listRelays: exit directory verify failed: reason={}; returning cached/empty",
                 e.reason_code()
             );
-            return cached_relays_or_empty();
+            return (false, cached_relays_or_empty());
         }
     };
 
     let read_at_unix = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_secs());
-    let projected = crate::relay_catalog::project_relays(signed.relays.relays(), read_at_unix);
-    if crate::relay_catalog::keeps_last_good(&projected, LAST_GOOD_RELAYS.lock().as_deref()) {
-        log::warn!("listRelays: the verified list carries no exit; keeping the last list that did");
-        return cached_relays_or_empty();
+    let reference = crate::relay_catalog::reference_fleet(
+        cached_directory_exit_keys(),
+        LAST_GOOD_RELAYS.lock().as_deref(),
+    );
+    if crate::relay_catalog::keeps_held_list(signed.relays.relays(), &reference) {
+        log::warn!(
+            "listRelays: the verified list lost most of the fleet at once; keeping the last list"
+        );
+        return (true, cached_relays_or_empty());
     }
+    let projected = crate::relay_catalog::project_relays(signed.relays.relays(), read_at_unix);
 
     match serde_json::to_string(&projected) {
         Ok(json) => {
@@ -1399,16 +1593,10 @@ fn fetch_relays_or_fallback() -> String {
             // reconnect while the kill-switch blocks the network) can reuse the
             // real exit pubkeys instead of falling back to an empty catalogue.
             *LAST_GOOD_RELAYS.lock() = Some(json.clone());
-            json
+            (true, json)
         }
-        Err(_) => cached_relays_or_empty(),
+        Err(_) => (false, cached_relays_or_empty()),
     }
-}
-
-#[cfg(not(target_os = "android"))]
-#[allow(dead_code)]
-fn fetch_relays_or_fallback() -> String {
-    EMPTY_RELAYS_JSON.to_owned()
 }
 
 // ---------------------------------------------------------------------------

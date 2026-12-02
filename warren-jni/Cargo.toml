@@ -22,6 +22,12 @@ warren-forum = { path = "../warren-forum" }
 # The incident request builders and the exit-down budget, shared with the iOS
 # FFI so one client cannot drift from the other on either.
 warren-incidents = { path = "../warren-incidents" }
+# When the list is read again after a refusal and during an outage: the
+# desktop daemon's schedules, from the one crate both clients depend on.
+warren-list-reads = { path = "../warren-list-reads" }
+# When a session that left a withdrawn location pin goes back to it: the hold
+# and the re-read cadence the desktop daemon and the SDK run.
+warren-pin-return = { path = "../../warren-sdk-rs/crates/warren-pin-return" }
 # Explicit versions (rather than `{ workspace = true }`): warren-app's
 # workspace.dependencies does not pin bip39 / ed25519-dalek. Both are
 # pinned with `=` to the same exact versions that warren-core uses so

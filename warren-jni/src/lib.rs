@@ -187,6 +187,17 @@ mod exit_pin;
 #[cfg(any(test, target_os = "android"))]
 mod relay_catalog;
 
+// When the list is read again after a refusal and during an outage, the
+// desktop schedules in the shapes Kotlin calls, and the refusal count it
+// starts them on; host-tested.
+#[cfg(any(test, target_os = "android"))]
+mod list_reads;
+
+// The way back to a location pin a withdrawal moved the session off, the
+// shared `warren-pin-return` rule in the shapes Kotlin calls; host-tested.
+#[cfg(any(test, target_os = "android"))]
+mod pin_fallback;
+
 #[cfg(target_os = "android")]
 mod android_jni;
 

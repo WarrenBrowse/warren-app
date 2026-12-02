@@ -177,6 +177,8 @@ pub(crate) fn refusal_hook(
     bind_addr: std::net::SocketAddr,
 ) -> warrenguard_transport::supervisor::DialRefusedObserver {
     std::sync::Arc::new(move |_hop, relay_id: [u8; 16], _exit_id| {
+        // Kotlin reads the list on the refusal (a drain the list may say).
+        crate::list_reads::note_refusal();
         // Probed once, before the retarget lock: each probe socket takes a
         // `VpnService.protect` upcall into the JVM, which must not run under
         // the lock the supervisor's observer holds.

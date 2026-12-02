@@ -319,9 +319,40 @@ pub(crate) fn resolve_failover_exit_json(
     index_json(picked)
 }
 
+/// Whether the exit of `exit_pubkey_hex` may still be dialled over the relay
+/// list Kotlin holds, judged now: listed and not withdrawn. A read of the list
+/// that withdraws the exit a session keeps redialling (a drain, a stale mark,
+/// an exit the list dropped) is what moves that session elsewhere; one that
+/// does not withdraw it moves nothing. `false` for an input Rust cannot read.
+#[must_use]
+pub(crate) fn exit_dialable_json(relays_json: &str, exit_pubkey_hex: &str) -> bool {
+    decode_relays(relays_json).is_some_and(|relays| {
+        relays
+            .iter()
+            .any(|row| row.active && row.exit_pubkey_hex.eq_ignore_ascii_case(exit_pubkey_hex))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_exit_is_dialable_only_while_the_list_carries_it_and_withdraws_nothing_of_it() {
+        let rows = stale_heavier_german(Some(10));
+        assert!(exit_dialable_json(&rows, "aa"));
+        assert!(
+            !exit_dialable_json(&rows, "bb"),
+            "marked stale in a young list"
+        );
+        assert!(!exit_dialable_json(&rows, "dd"), "not in the list");
+        let window = warren_discovery_core::STALE_MARK_MAX_AGE_SECS;
+        assert!(exit_dialable_json(
+            &stale_heavier_german(Some(window)),
+            "BB"
+        ));
+        assert!(!exit_dialable_json("{", "aa"));
+    }
 
     /// A 16-byte exit id whose last byte is `n`, as lowercase hex.
     fn id(n: u8) -> String {
