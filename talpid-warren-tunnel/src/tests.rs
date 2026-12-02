@@ -2300,3 +2300,169 @@ async fn controller_reports_exactly_one_cancelled_for_a_removed_rule() {
         "a removed rule must report its teardown exactly once; events: {snapshot:?}"
     );
 }
+
+/// Answers every Map with a grant, and records `(internal port, lifetime)`
+/// of each request.
+async fn spawn_port_lifetime_stub() -> (std::net::SocketAddr, Arc<StdMutex<Vec<(u16, u32)>>>) {
+    spawn_port_lifetime_stub_answering(ResultCode::Success).await
+}
+
+/// [`spawn_port_lifetime_stub`] answering `code` to every Map.
+async fn spawn_port_lifetime_stub_answering(
+    code: ResultCode,
+) -> (std::net::SocketAddr, Arc<StdMutex<Vec<(u16, u32)>>>) {
+    let seen: Arc<StdMutex<Vec<(u16, u32)>>> = Arc::default();
+    let sink = Arc::clone(&seen);
+    let sock = UdpSocket::bind("127.0.0.1:0").await.expect("bind");
+    let addr = sock.local_addr().expect("addr");
+    tokio::spawn(async move {
+        let mut buf = [0u8; 1024];
+        loop {
+            let Ok((n, peer)) = sock.recv_from(&mut buf).await else {
+                return;
+            };
+            let Ok(warrenguard_natpmp_protocol::Request::Map {
+                internal_port,
+                lifetime_secs,
+                ..
+            }) = parse_request(&buf[..n])
+            else {
+                continue;
+            };
+            sink.lock()
+                .expect("sink")
+                .push((internal_port, lifetime_secs));
+            let granted = code == ResultCode::Success;
+            let resp = serialize_response(&NatPmpResponse::Map {
+                proto: MapProto::Udp,
+                result_code: code,
+                epoch_secs: 0,
+                internal_port,
+                external_port: if granted {
+                    49_000u16.saturating_add(internal_port % 1_000)
+                } else {
+                    0
+                },
+                lifetime_secs: if granted { lifetime_secs } else { 0 },
+                rate_limit: None,
+            });
+            let _ = sock.send_to(&resp, peer).await;
+        }
+    });
+    (addr, seen)
+}
+
+// Editing one rule leaves the others alone, however long after they were
+// applied: a settings write that keeps a rule as it was does not release and
+// map it again.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_unchanged_rule_is_not_released_when_another_is_edited_later() {
+    let (server, seen) = spawn_port_lifetime_stub().await;
+    let (observer, log) = collector_observer();
+    let rule = |internal_port, suggested_external_port| NatPmpRule {
+        protocol: NatPmpProto::Udp,
+        suggested_external_port,
+        internal_port,
+        sticky_suggestion: false,
+    };
+    let mut cfg = natpmp_cfg(60);
+    cfg.rules = vec![rule(40_801, 0), rule(40_802, 0)];
+    let (tx, rx) = tokio::sync::watch::channel(Some(cfg.clone()));
+    let task = tokio::spawn(run_nat_pmp_controller(
+        tokio::runtime::Handle::current(),
+        server,
+        None,
+        observer,
+        Some(cfg.clone()),
+        rx,
+        None,
+    ));
+    let mapped = |port: u16| {
+        log.lock()
+            .expect("log")
+            .iter()
+            .any(|(id, e)| id.internal_port == port && matches!(e, NatPmpEvent::Mapped { .. }))
+    };
+    for _ in 0..250 {
+        if mapped(40_801) && mapped(40_802) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(mapped(40_801) && mapped(40_802), "both rules mapped");
+
+    // Past the window that swallows a repeated push.
+    tokio::time::sleep(Duration::from_millis(2_500)).await;
+    cfg.rules = vec![rule(40_801, 0), rule(40_802, 41_000)];
+    tx.send(Some(cfg)).expect("push");
+    let deleted = |port: u16| {
+        seen.lock()
+            .expect("seen")
+            .iter()
+            .any(|&(p, l)| p == port && l == 0)
+    };
+    for _ in 0..250 {
+        if deleted(40_802) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(deleted(40_802), "the edited rule is mapped again");
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(!deleted(40_801), "the unchanged rule is left alone");
+
+    task.abort();
+}
+
+// A rule whose loop ended (here the exit refused it for good) is started
+// again when the same settings are applied past the debounce window: that
+// is how a user retries it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_unchanged_rule_whose_loop_ended_is_retried_when_applied_again() {
+    let (server, seen) = spawn_port_lifetime_stub_answering(ResultCode::OutOfResources).await;
+    let (observer, log) = collector_observer();
+    let mut cfg = natpmp_cfg(60);
+    cfg.rules = vec![NatPmpRule {
+        protocol: NatPmpProto::Udp,
+        suggested_external_port: 0,
+        internal_port: 40_811,
+        sticky_suggestion: false,
+    }];
+    let (tx, rx) = tokio::sync::watch::channel(Some(cfg.clone()));
+    let task = tokio::spawn(run_nat_pmp_controller(
+        tokio::runtime::Handle::current(),
+        server,
+        None,
+        observer,
+        Some(cfg.clone()),
+        rx,
+        None,
+    ));
+    let failed = || {
+        log.lock()
+            .expect("log")
+            .iter()
+            .any(|(_, e)| matches!(e, NatPmpEvent::Failed { .. }))
+    };
+    for _ in 0..250 {
+        if failed() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(failed(), "the exit refused the rule for good");
+    let asked = || seen.lock().expect("seen").len();
+    let before = asked();
+
+    tokio::time::sleep(Duration::from_millis(2_500)).await;
+    tx.send(Some(cfg)).expect("push");
+    for _ in 0..100 {
+        if asked() > before {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(asked() > before, "asked again");
+
+    task.abort();
+}
