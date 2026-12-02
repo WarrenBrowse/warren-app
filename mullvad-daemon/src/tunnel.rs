@@ -789,6 +789,21 @@ impl ParametersGenerator {
             .unwrap_or_default()
     }
 
+    /// Seconds since the signed exit list held was read from the API, `None`
+    /// when that is unknown or no list is held.
+    pub async fn warren_list_read_age_secs(&self) -> Option<u64> {
+        self.0
+            .lock()
+            .await
+            .warren_relay_selector
+            .as_ref()
+            .and_then(|selector| {
+                selector
+                    .read()
+                    .map(warren_discovery_core::ListRead::age_secs)
+            })
+    }
+
     /// Exits that do not count as served for a return to the pin from a
     /// working fallback: those [`Self::warren_roster_unavailable_exits`]
     /// names, and those the judge knows nothing of.

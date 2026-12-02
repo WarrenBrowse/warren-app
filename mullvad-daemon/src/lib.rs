@@ -3346,23 +3346,10 @@ impl Daemon {
     /// mark may move a pinned client off it.
     fn follow_outage_with_list_reads(&mut self, next: &TunnelStateTransition) {
         let phase = warren_outage_reads::phase_of(*self.target_state == TargetState::Secured, next);
-        let updater = self.warren_roster_updater.clone();
-        self.warren_outage_reads.follow(phase, move |up| {
-            let answers = updater.answers();
-            tokio::spawn(warren_outage_reads::read_through_outage(
-                up,
-                answers,
-                move || {
-                    let mut updater = updater.clone();
-                    async move {
-                        updater
-                            .refresh_and_wait(warren_outage_reads::READ_WAIT)
-                            .await;
-                    }
-                },
-                || rand::random::<f64>() * 2.0 - 1.0,
-            ))
-        });
+        self.warren_outage_reads.follow(
+            phase,
+            warren_outage_reads::start_with(self.warren_roster_updater.clone()),
+        );
     }
 
     /// A tunnel parked because selection found no exit is dialled as soon as

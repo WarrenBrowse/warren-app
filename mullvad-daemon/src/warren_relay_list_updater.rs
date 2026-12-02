@@ -491,6 +491,16 @@ pub struct WarrenRelayListUpdaterHandle {
 }
 
 impl WarrenRelayListUpdaterHandle {
+    /// A handle on no updater: what it asks for arrives on the receiver, and
+    /// `answers` is the count its reads see.
+    #[cfg(test)]
+    pub(crate) fn for_test(
+        answers: tokio::sync::watch::Receiver<u64>,
+    ) -> (Self, mpsc::Receiver<Option<RefreshAck>>) {
+        let (tx, rx) = mpsc::channel(1);
+        (Self { tx, answers }, rx)
+    }
+
     /// Counts the reads the server answered, a list unchanged since the last
     /// one included.
     pub fn answers(&self) -> tokio::sync::watch::Receiver<u64> {
@@ -893,8 +903,11 @@ impl WarrenRelayListUpdater {
                 // time, as the contract orders lists: the same list served
                 // again (a cache in front of the API, a lost `ETag`) or an
                 // older one says nothing newer of the fleet, and re-serving
-                // it must not keep stale marks young.
-                if !verified.version().is_newer_than(self.held.version) {
+                // it must not keep stale marks young. A list held with no
+                // read time (a baked one, or a cache an older build wrote) is
+                // replaced by the same list read now, which gives it one.
+                if self.held.read.is_some() && !verified.version().is_newer_than(self.held.version)
+                {
                     log::debug!(
                         "Warren relay list answered with no newer list; keeping the held one"
                     );
@@ -1514,6 +1527,25 @@ mod tests {
         let reads = reads.lock().unwrap();
         assert_eq!(reads.len(), 2, "the same list is not published again");
         assert_ne!(reads[1], reads[0], "a newer signature is a new read");
+    }
+
+    #[tokio::test]
+    async fn the_same_list_read_again_gives_a_read_time_to_one_held_without() {
+        let key = SigningKey::from_bytes(&[0x42; 32]);
+        let (mut updater, reads) = recording_updater();
+        let body = signed_body_signed_at(&key, 5, 1, FAR_FUTURE, 1_700_000_000);
+        let held = verify_signed_relay_list_any(&body, &[]).unwrap();
+        // Booted on that very list, with no read time saved beside it.
+        updater.held = HeldRead::new(Some(held.version()), None);
+
+        updater
+            .consume(decide_outcome(200, &body, None, None))
+            .await;
+
+        let read = reads.lock().unwrap()[0].expect("a read time, now");
+        assert!(read.age_secs() < 5);
+        let cache_dir = updater.cache_path.parent().unwrap();
+        assert!(saved_read(cache_dir, &held).is_some());
     }
 
     #[tokio::test]

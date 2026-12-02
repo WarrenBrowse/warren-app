@@ -12,7 +12,7 @@
 //! Each read is spread by up to 20 % of its gap, so the clients of one dead
 //! exit do not all ask in the same second, and a read is skipped when another
 //! read of the list (a refusal, a reconnect, the hourly one) was answered less
-//! than [`READ_EVERY`] before. A tunnel that comes up and goes down again
+//! than the read's own gap before. A tunnel that comes up and goes down again
 //! within [`HELD_UP`] keeps the outage's schedule; one that stays up ends it.
 
 use std::future::Future;
@@ -93,6 +93,9 @@ pub async fn read_through_outage<F: Future<Output = ()>>(
     answers.borrow_and_update();
     // When a read this loop did not make was last answered.
     let mut other_answered: Option<Instant> = None;
+    // This loop's last read gave up before its answer: the next answer is
+    // that one, late, and no other read's.
+    let mut own_answer_late = false;
     let mut next = 0u32;
     loop {
         // After a tunnel was up, the reads it spanned are one read now.
@@ -118,7 +121,9 @@ pub async fn read_through_outage<F: Future<Output = ()>>(
                             if changed.is_err() {
                                 return;
                             }
-                            other_answered = Some(Instant::now());
+                            if !std::mem::take(&mut own_answer_late) {
+                                other_answered = Some(Instant::now());
+                            }
                         }
                     }
                 }
@@ -135,16 +140,40 @@ pub async fn read_through_outage<F: Future<Output = ()>>(
                     if changed.is_err() {
                         return;
                     }
-                    other_answered = Some(Instant::now());
+                    if !std::mem::take(&mut own_answer_late) {
+                        other_answered = Some(Instant::now());
+                    }
                 }
             }
         }
-        if other_answered.is_none_or(|at| at.elapsed() >= READ_EVERY) {
+        if other_answered.is_none_or(|at| at.elapsed() >= gap_before(next)) {
+            let before = *answers.borrow_and_update();
             read().await;
-            // That answer is this loop's own.
-            answers.borrow_and_update();
+            // That answer is this loop's own, now or when it comes.
+            own_answer_late = *answers.borrow_and_update() == before;
         }
         next += 1;
+    }
+}
+
+/// How the daemon starts the reads of an outage: through `updater`, waiting
+/// [`READ_WAIT`] for each answer, spread at random.
+pub fn start_with(
+    updater: crate::warren_relay_list_updater::WarrenRelayListUpdaterHandle,
+) -> impl FnOnce(watch::Receiver<bool>) -> tokio::task::JoinHandle<()> {
+    move |up| {
+        let answers = updater.answers();
+        tokio::spawn(read_through_outage(
+            up,
+            answers,
+            move || {
+                let mut updater = updater.clone();
+                async move {
+                    updater.refresh_and_wait(READ_WAIT).await;
+                }
+            },
+            || rand::random::<f64>() * 2.0 - 1.0,
+        ))
     }
 }
 
@@ -274,6 +303,16 @@ mod tests {
         drive: impl FnOnce(Shared<bool>, Shared<u64>) -> D,
         until: Duration,
     ) -> (Vec<u64>, bool) {
+        reads_answered_after(Duration::ZERO, drive, until).await
+    }
+
+    /// [`reads_driven_by`], each read of the loop answered `late` after it
+    /// gave up on its answer.
+    async fn reads_answered_after<D: Future<Output = ()>>(
+        late: Duration,
+        drive: impl FnOnce(Shared<bool>, Shared<u64>) -> D,
+        until: Duration,
+    ) -> (Vec<u64>, bool) {
         let start = Instant::now();
         let (up, up_rx) = watch::channel(false);
         let (answers, answers_rx) = watch::channel(0u64);
@@ -288,8 +327,15 @@ mod tests {
                     .lock()
                     .unwrap()
                     .push((Instant::now() - start).as_secs());
-                // The read this loop made is answered at once.
-                own.send_modify(|n| *n += 1);
+                if late.is_zero() {
+                    own.send_modify(|n| *n += 1);
+                } else {
+                    let own = own.clone();
+                    tokio::spawn(async move {
+                        tokio::time::sleep(late).await;
+                        own.send_modify(|n| *n += 1);
+                    });
+                }
                 async {}
             },
             || 0.0,
@@ -320,17 +366,32 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_read_is_skipped_when_another_was_answered_less_than_30_s_before() {
+    async fn a_read_is_skipped_when_another_was_answered_within_its_gap() {
         let (reads, _) = reads_driven_by(
             |_, answers| async move {
                 at(35).await;
+                answers.send_modify(|n| *n += 1);
+                at(30).await;
                 answers.send_modify(|n| *n += 1);
             },
             Duration::from_secs(100),
         )
         .await;
-        // 45 and 60 come 10 and 25 s after that answer.
-        assert_eq!(reads, vec![15, 75, 90]);
+        // 45 comes 10 s after the first answer, under its 30 s gap; 60 comes
+        // 25 s after it, over its 15 s gap; 75 comes 10 s after the second.
+        assert_eq!(reads, vec![15, 60, 90]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_loops_own_answer_that_comes_late_skips_no_read() {
+        // The read gives up after its wait; its answer lands 12 s later.
+        let (reads, _) = reads_answered_after(
+            Duration::from_secs(12),
+            |_, _| async {},
+            Duration::from_secs(100),
+        )
+        .await;
+        assert_eq!(reads, vec![15, 45, 60, 75, 90]);
     }
 
     #[tokio::test(start_paused = true)]
@@ -362,6 +423,28 @@ mod tests {
         .await;
         assert_eq!(reads, vec![15]);
         assert!(ended);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_daemon_reads_the_list_through_its_updater_when_an_outage_begins() {
+        let (_answers, answers_rx) = watch::channel(0u64);
+        let (updater, mut asked) =
+            crate::warren_relay_list_updater::WarrenRelayListUpdaterHandle::for_test(answers_rx);
+        let mut outage = OutageReads::default();
+
+        outage.follow(Phase::Down, start_with(updater));
+
+        let request = tokio::time::timeout(
+            Duration::from_secs(19),
+            futures::StreamExt::next(&mut asked),
+        )
+        .await
+        .expect("a read about 15 s into the outage");
+        assert!(
+            matches!(request, Some(Some(_))),
+            "a read that waits for its answer"
+        );
+        outage.follow(Phase::Unwanted, |_| unreachable!());
     }
 
     #[tokio::test]
