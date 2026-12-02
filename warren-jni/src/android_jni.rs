@@ -2293,6 +2293,9 @@ pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_redeemVoucher<'lo
                 // landed yet), not a failure: at debug, so the 5s poll does not
                 // spam warnings for the whole 10-minute window.
                 RedeemError::PurchasePending => log::debug!("redeemVoucher: purchase pending"),
+                RedeemError::OutcomeUnknown => {
+                    log::warn!("redeemVoucher: an earlier attempt may have redeemed it; kept");
+                }
                 RedeemError::Failed(_) => log::warn!("redeemVoucher failed"),
             }
             error.envelope().to_string()
@@ -2348,8 +2351,46 @@ fn pull_purchase_voucher_inner(claim: &str) -> Result<Option<Zeroizing<String>>,
         .get()
         .ok_or_else(|| "initLogger must be called before pullPurchaseVoucher".to_owned())?;
     let claim = crate::purchase_claim::parse(claim).ok_or_else(|| "not a purchase".to_owned())?;
-    let client = unsigned_warren_client();
-    runtime.block_on(collect_pulled(client, &claim))
+    let client = payment_client(warren_identity::WarrenIdentity::from_seed(&[0u8; 32]));
+    runtime.block_on(collect_pulled(&client, &claim))
+}
+
+/// The API client of the two payment requests that change state on the
+/// server, the single-use voucher pull and the redemption, and of the expiry
+/// reads that tell what a lost redemption did. It rides the VpnService
+/// protected transport, as the token mint does, and never the shared pool a
+/// tunnel transition retires: a retirement abandons the requests in flight,
+/// and an abandoned pull after the server handed the voucher out leaves a
+/// paid purchase with no voucher. The API learns nothing new: the mint
+/// already reaches it from this address.
+#[cfg(target_os = "android")]
+fn payment_client(
+    identity: warren_identity::WarrenIdentity,
+) -> warren_api::WarrenApiClient<IncidentTransport> {
+    warren_api::WarrenApiClient::new(
+        PRODUCT_API_URL.to_owned(),
+        identity,
+        IncidentTransport::new(),
+    )
+}
+
+/// Redemptions this process sent and never heard answered: see
+/// [`crate::purchase_claim::UnansweredRedeems`].
+#[cfg(target_os = "android")]
+static UNANSWERED_REDEEMS: crate::purchase_claim::UnansweredRedeems =
+    crate::purchase_claim::UnansweredRedeems::new();
+
+/// The wallet's subscription expiry, `Ok(None)` when it has none (404),
+/// `Err` when it could not be read.
+#[cfg(target_os = "android")]
+async fn subscription_expiry(mnemonic: &str) -> Result<Option<u64>, ()> {
+    let identity = warren_identity::WarrenIdentity::from_mnemonic(mnemonic).map_err(|_| ())?;
+    let client = warren_standing::server_clock::attach(payment_client(identity));
+    match client.subscription().await {
+        Ok(resp) => Ok(Some(resp.expires_at)),
+        Err(warren_api::ClientError::ServerStatus { status: 404, .. }) => Ok(None),
+        Err(_) => Err(()),
+    }
 }
 
 #[cfg(not(target_os = "android"))]
@@ -2361,8 +2402,8 @@ fn pull_purchase_voucher_inner(_claim: &str) -> Result<Option<Zeroizing<String>>
 /// The voucher `claim` paid for: this process's copy, or a fresh pull, kept
 /// until its redemption or a verdict on it. `None` while nothing is queued.
 #[cfg(target_os = "android")]
-async fn collect_pulled(
-    client: &warren_api::WarrenApiClient<ApiTransport>,
+async fn collect_pulled<T: warren_api::transport::HttpTransport>(
+    client: &warren_api::WarrenApiClient<T>,
     claim: &crate::purchase_claim::PurchaseClaim,
 ) -> Result<Option<Zeroizing<String>>, String> {
     if let Some(voucher) = PULLED_UNREGISTERED.get(claim) {
@@ -2398,12 +2439,12 @@ fn redeem_voucher_inner(mnemonic: &str, voucher_or_claim: &str) -> Result<u64, R
         .map_err(|e| format!("invalid mnemonic: {e}"))?;
     let pubkey = warren_api::PubkeySs58::try_from(pubkey_ss58.as_str())
         .map_err(|e| format!("invalid pubkey: {e}"))?;
-    let client = unsigned_warren_client();
+    let client = payment_client(warren_identity::WarrenIdentity::from_seed(&[0u8; 32]));
     let claim = crate::purchase_claim::parse(voucher_or_claim);
 
     runtime.block_on(async move {
         let voucher_secret = match &claim {
-            Some(claim) => match collect_pulled(client, claim).await? {
+            Some(claim) => match collect_pulled(&client, claim).await? {
                 // The request DTO owns a plain String; this copy leaves with it.
                 Some(secret) => (*secret).clone(),
                 // Webhook not landed yet (or id expired): keep polling.
@@ -2431,20 +2472,62 @@ fn redeem_voucher_inner(mnemonic: &str, voucher_or_claim: &str) -> Result<u64, R
         // server errors a few times (a 4xx is final). On a pulled wpid the
         // cache lets the next poll keep retrying the register even past these
         // attempts, and only a verdict on the voucher itself drops it.
+        //
+        // A transient failure may come after the server redeemed the voucher,
+        // its answer lost: the retry then meets "already redeemed". The
+        // wallet's expiry read before the first attempt tells that case from
+        // a voucher another wallet redeemed (the answer does not), so the user
+        // is told the time was credited, never that the voucher was rejected.
+        let mut before: Option<Option<u64>> = None;
         let mut last_err = None;
         for attempt in 0u32..3 {
             if attempt > 0 {
                 tokio::time::sleep(std::time::Duration::from_secs(2)).await;
             }
+            if !redeemed.is_empty() && UNANSWERED_REDEEMS.before(&redeemed).is_none() {
+                before = Some(match before {
+                    Some(read) => read,
+                    None => subscription_expiry(mnemonic)
+                        .await
+                        .ok()
+                        .map(|e| e.unwrap_or(0)),
+                });
+            }
             let e = match client.register(&req).await {
                 Ok(resp) => {
                     PULLED_UNREGISTERED.forget(&redeemed);
+                    UNANSWERED_REDEEMS.forget(&redeemed);
                     return Ok(resp.expires_at);
                 }
                 Err(e) => e,
             };
+            if !redeemed.is_empty() && crate::purchase_claim::is_already_redeemed(&e) {
+                let after = subscription_expiry(mnemonic).await;
+                match crate::purchase_claim::judge_already_redeemed(
+                    UNANSWERED_REDEEMS.before(&redeemed),
+                    after,
+                ) {
+                    crate::purchase_claim::AlreadyRedeemed::Credited { expires_at } => {
+                        log::info!(
+                            "redeemVoucher: an earlier attempt's lost answer had redeemed it"
+                        );
+                        PULLED_UNREGISTERED.forget(&redeemed);
+                        UNANSWERED_REDEEMS.forget(&redeemed);
+                        return Ok(expires_at);
+                    }
+                    crate::purchase_claim::AlreadyRedeemed::Unknown => {
+                        return Err(RedeemError::OutcomeUnknown);
+                    }
+                    crate::purchase_claim::AlreadyRedeemed::Rejected => {}
+                }
+            }
             match crate::purchase_claim::classify_register_failure(&e) {
-                crate::purchase_claim::RegisterFailure::Transient => last_err = Some(e),
+                crate::purchase_claim::RegisterFailure::Transient => {
+                    if !redeemed.is_empty() {
+                        UNANSWERED_REDEEMS.record(&redeemed, before.flatten());
+                    }
+                    last_err = Some(e);
+                }
                 crate::purchase_claim::RegisterFailure::Banned(ban) => {
                     // The standing store keys the wallet by its public key.
                     #[cfg(feature = "tunnel")]
@@ -2462,6 +2545,7 @@ fn redeem_voucher_inner(mnemonic: &str, voucher_or_claim: &str) -> Result<u64, R
                 }
                 crate::purchase_claim::RegisterFailure::VoucherDead => {
                     PULLED_UNREGISTERED.forget(&redeemed);
+                    UNANSWERED_REDEEMS.forget(&redeemed);
                     return Err(RedeemError::VoucherRejected);
                 }
                 crate::purchase_claim::RegisterFailure::Refused => {

@@ -124,6 +124,11 @@ pub(crate) enum RedeemError {
     VoucherRejected,
     /// The purchase's payment has queued no voucher yet: the poll keeps trying.
     PurchasePending,
+    /// The server says the voucher is already redeemed, an earlier attempt of
+    /// this process lost its answer, and whether that attempt credited this
+    /// wallet could not be read: never told as a rejection, the voucher is
+    /// kept and the next attempt reads again.
+    OutcomeUnknown,
     /// Any other failure, with a loggable class and no secret in it.
     Failed(String),
 }
@@ -141,6 +146,9 @@ impl RedeemError {
             RedeemError::PurchasePending => {
                 serde_json::json!({ "ok": false, "error": PURCHASE_PENDING })
             }
+            RedeemError::OutcomeUnknown => {
+                serde_json::json!({ "ok": false, "error": "redeem outcome unknown" })
+            }
             RedeemError::Failed(error) => serde_json::json!({ "ok": false, "error": error }),
         }
     }
@@ -149,6 +157,91 @@ impl RedeemError {
 impl From<String> for RedeemError {
     fn from(message: String) -> Self {
         Self::Failed(message)
+    }
+}
+
+/// Whether a register refusal says the voucher is already redeemed (409,
+/// `voucher already redeemed`), by this wallet or another: the server tells
+/// them apart in its own records only, never in the answer.
+pub(crate) fn is_already_redeemed(error: &warren_api::ClientError) -> bool {
+    matches!(
+        error,
+        warren_api::ClientError::ServerStatus { status: 409, body } if body.contains("already redeemed")
+    )
+}
+
+/// Register attempts whose answer this process never got (a transport
+/// failure after the request may have left): the voucher, and the wallet's
+/// expiry read before the first of them (`None`: it could not be read). A
+/// later "already redeemed" for that voucher may be this wallet's own
+/// redemption, whose answer was lost.
+pub(crate) struct UnansweredRedeems(parking_lot::Mutex<Vec<(Zeroizing<String>, Option<u64>)>>);
+
+impl UnansweredRedeems {
+    pub(crate) const fn new() -> Self {
+        Self(parking_lot::Mutex::new(Vec::new()))
+    }
+
+    /// The expiry recorded before the first unanswered attempt on `voucher`,
+    /// `None` when no attempt on it went unanswered.
+    pub(crate) fn before(&self, voucher: &str) -> Option<Option<u64>> {
+        self.0
+            .lock()
+            .iter()
+            .find(|(kept, _)| same_secret(kept, voucher))
+            .map(|(_, before)| *before)
+    }
+
+    /// An attempt on `voucher` went unanswered; `before` is kept from the
+    /// first one.
+    pub(crate) fn record(&self, voucher: &str, before: Option<u64>) {
+        let mut kept = self.0.lock();
+        if !kept.iter().any(|(held, _)| same_secret(held, voucher)) {
+            kept.push((Zeroizing::new(voucher.to_owned()), before));
+        }
+    }
+
+    /// The outcome of `voucher` is known.
+    pub(crate) fn forget(&self, voucher: &str) {
+        self.0
+            .lock()
+            .retain(|(held, _)| !same_secret(held, voucher));
+    }
+}
+
+/// What an "already redeemed" answer comes to.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum AlreadyRedeemed {
+    /// This wallet's own earlier attempt redeemed it: its time is credited,
+    /// until `expires_at`.
+    Credited { expires_at: u64 },
+    /// Redeemed elsewhere, or by an attempt of this wallet the process saw
+    /// answered: the verdict on the voucher.
+    Rejected,
+    /// This wallet's lost attempt may have redeemed it, and its expiry could
+    /// not be read to tell.
+    Unknown,
+}
+
+/// Judges "already redeemed" for a voucher: `unanswered` is what
+/// [`UnansweredRedeems::before`] holds for it, `after` the wallet's expiry
+/// read now (`Ok(None)`: no subscription; `Err`: not read). The time an
+/// earlier attempt of this wallet credited shows as an expiry later than the
+/// one read before it.
+pub(crate) fn judge_already_redeemed(
+    unanswered: Option<Option<u64>>,
+    after: Result<Option<u64>, ()>,
+) -> AlreadyRedeemed {
+    let Some(before) = unanswered else {
+        return AlreadyRedeemed::Rejected;
+    };
+    match (before, after) {
+        (_, Err(())) | (None, Ok(Some(_))) => AlreadyRedeemed::Unknown,
+        (_, Ok(None)) => AlreadyRedeemed::Rejected,
+        (Some(before), Ok(Some(expires_at))) if expires_at > before => {
+            AlreadyRedeemed::Credited { expires_at }
+        }
+        (Some(_), Ok(Some(_))) => AlreadyRedeemed::Rejected,
     }
 }
 
@@ -162,7 +255,92 @@ fn same_secret(a: &str, b: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{PulledVouchers, RedeemError, RegisterFailure, classify_register_failure, parse};
+    use super::{
+        AlreadyRedeemed, PulledVouchers, RedeemError, RegisterFailure, UnansweredRedeems,
+        classify_register_failure, is_already_redeemed, judge_already_redeemed, parse,
+    };
+
+    /// A retry after this wallet's own redemption lost its answer meets
+    /// "already redeemed": the time it credited shows, and the user is told
+    /// the voucher worked, never that it was rejected. A voucher no attempt of
+    /// this process left unanswered is the server's verdict.
+    #[test]
+    fn already_redeemed_after_a_lost_answer_is_judged_by_the_wallets_expiry() {
+        assert_eq!(
+            judge_already_redeemed(Some(Some(1_000)), Ok(Some(4_000))),
+            AlreadyRedeemed::Credited { expires_at: 4_000 }
+        );
+        assert_eq!(
+            judge_already_redeemed(Some(Some(0)), Ok(Some(4_000))),
+            AlreadyRedeemed::Credited { expires_at: 4_000 },
+            "a wallet with no subscription before"
+        );
+        assert_eq!(
+            judge_already_redeemed(Some(Some(4_000)), Ok(Some(4_000))),
+            AlreadyRedeemed::Rejected,
+            "nothing credited: another wallet redeemed it"
+        );
+        assert_eq!(
+            judge_already_redeemed(Some(Some(1_000)), Ok(None)),
+            AlreadyRedeemed::Rejected
+        );
+        assert_eq!(
+            judge_already_redeemed(Some(Some(1_000)), Err(())),
+            AlreadyRedeemed::Unknown
+        );
+        assert_eq!(
+            judge_already_redeemed(Some(None), Ok(Some(4_000))),
+            AlreadyRedeemed::Unknown,
+            "no expiry from before to compare with"
+        );
+        assert_eq!(
+            judge_already_redeemed(None, Ok(Some(4_000))),
+            AlreadyRedeemed::Rejected,
+            "no attempt of this process went unanswered"
+        );
+    }
+
+    #[test]
+    fn an_unanswered_attempt_keeps_the_expiry_read_before_the_first() {
+        let unanswered = UnansweredRedeems::new();
+        assert_eq!(unanswered.before("ABCD-EFGH"), None);
+        unanswered.record("ABCD-EFGH", Some(10));
+        unanswered.record("ABCD-EFGH", Some(99));
+        assert_eq!(unanswered.before("ABCD-EFGH"), Some(Some(10)));
+        assert_eq!(unanswered.before("WXYZ-0000"), None);
+        unanswered.forget("ABCD-EFGH");
+        assert_eq!(unanswered.before("ABCD-EFGH"), None);
+    }
+
+    #[test]
+    fn only_a_409_naming_a_redeemed_voucher_is_already_redeemed() {
+        let status = |status, body: &str| warren_api::ClientError::ServerStatus {
+            status,
+            body: body.to_owned(),
+        };
+        assert!(is_already_redeemed(&status(
+            409,
+            r#"{"error":"voucher already redeemed"}"#
+        )));
+        assert!(!is_already_redeemed(&status(
+            409,
+            r#"{"error":"voucher redemption limit reached"}"#
+        )));
+        assert!(!is_already_redeemed(&status(
+            410,
+            r#"{"error":"voucher expired"}"#
+        )));
+    }
+
+    /// A redemption whose outcome could not be told is not a rejection:
+    /// Kotlin keeps the voucher and tries again.
+    #[test]
+    fn an_unknown_outcome_is_not_the_rejection_kotlin_decodes() {
+        assert_eq!(
+            RedeemError::OutcomeUnknown.envelope(),
+            serde_json::json!({ "ok": false, "error": "redeem outcome unknown" })
+        );
+    }
 
     /// Kotlin tells a purchase still being paid, and a voucher the server
     /// refused, from any other failure by these two exact error strings.
