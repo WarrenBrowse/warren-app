@@ -30,7 +30,13 @@ private final class MockWarrenQuinnAdapter: WarrenQuinnAdapting {
     var isPostQuantumSealed = false
     /// Runs inside the next `stop()`, once: what lands while it runs.
     var duringNextStop: (() -> Void)?
+    /// Thrown by the next `start`, once.
+    var failNextStart: Error?
     func start(config: WarrenTunnelConfig) throws {
+        if let failure = failNextStart {
+            failNextStart = nil
+            throw failure
+        }
         startCount += 1
         lastStartConfig = config
     }
@@ -620,6 +626,23 @@ final class WarrenQuinnActorTests: XCTestCase {
         actor.restartWithCurrentRelays()
 
         XCTAssertEqual(adapter.startCount, startsBefore)
+    }
+
+    /// An on-demand start right after a stop brought a session up between a
+    /// restart's stop and its start: the restart finds it started and must
+    /// not report the tunnel disconnected over it.
+    func test_restartThatFindsASessionAlreadyStarted_leavesItConnected() async {
+        let adapter = MockWarrenQuinnAdapter()
+        let actor = makeStartedActor(adapter: adapter)
+        actor.applyEvent(.connected)
+        adapter.failNextStart = WarrenQuinnAdapterError.alreadyStarted
+
+        actor.restartWithCurrentRelays()
+
+        let state = await actor.observedState
+        guard case .connected = state else {
+            return XCTFail("Expected .connected, got \(state)")
+        }
     }
 
     func test_start_withoutSeedBound_doesNotCrash() async {

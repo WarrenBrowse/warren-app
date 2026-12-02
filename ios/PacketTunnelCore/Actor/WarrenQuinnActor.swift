@@ -637,6 +637,12 @@ public final class WarrenQuinnActor: PacketTunnelActorProtocol, @unchecked Senda
         // bring up a tunnel the user just stopped. Checked and started under
         // the lock `stop()` takes, so a stop either comes first and is seen,
         // or comes after and stops the session started here.
+        // `adapter.start` runs under `stateLock`. It fires no event itself, and
+        // a runtime thread delivering an event of the new session waits on
+        // `stateLock` in `applyEvent` while holding Rust's event slot; start
+        // never waits for that slot, except through `warren_tunnel_stop` on a
+        // failed callback registration, which only fails for a null handle
+        // and so never with an event in flight.
         stateLock.lock()
         let stillWanted = stops == generation
         var startError: Error?
@@ -652,7 +658,12 @@ public final class WarrenQuinnActor: PacketTunnelActorProtocol, @unchecked Senda
             logger.info("Restart overtaken by a stop; nothing started")
             return
         }
-        if let startError {
+        if case WarrenQuinnAdapterError.alreadyStarted? = startError as? WarrenQuinnAdapterError {
+            // A start that ran between this restart's stop and its start (an
+            // on-demand start right after a stop) already brought a session
+            // up: saying disconnected would put that over a live tunnel.
+            logger.info("Restart found a session already started; keeping it")
+        } else if let startError {
             logger.error("WarrenQuinnAdapter.start (relay change) failed: \(startError)")
             applyEvent(.disconnected)
         } else {
