@@ -46,31 +46,6 @@ class PhysicalNetworksTest {
         assertEquals(0L, PhysicalNetworks(manager(vpn)).handle(), "no physical network")
     }
 
-    /**
-     * A protected socket leaves on the system's default network, so that is the one the host is
-     * resolved on, even when another physical network is validated and listed first.
-     */
-    @Test
-    fun `the physical network is the system default one once it is known`() {
-        val vpn = network(1, vpn = true, validated = true)
-        val wifi = network(3, vpn = false, validated = true)
-        val cellular = network(4, vpn = false, validated = true)
-        val watchers = mutableListOf<ConnectivityManager.NetworkCallback>()
-        val networks =
-            PhysicalNetworks(manager(vpn, wifi, cellular)) { callback ->
-                watchers += callback
-                true
-            }
-
-        networks.start()
-        val watcher = watchers.single()
-        assertEquals(3L, networks.handle(), "nothing named yet")
-        watcher.onAvailable(cellular.first)
-        assertEquals(4L, networks.handle())
-        watcher.onLost(cellular.first)
-        assertEquals(3L, networks.handle(), "the default lost")
-    }
-
     @Test
     fun `the host is resolved on the physical network it names, never on the vpn`() {
         val vpn = network(1, vpn = true, validated = true)

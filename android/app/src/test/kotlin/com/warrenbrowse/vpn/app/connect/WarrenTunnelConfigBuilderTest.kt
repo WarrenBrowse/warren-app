@@ -820,6 +820,43 @@ class WarrenTunnelConfigBuilderTest {
         )
     }
 
+    /**
+     * On two hops a pinned entry country is part of the pin, as on the desktop: while the list
+     * shows no entry there to go back to, the pin does not serve, whatever its exit country shows.
+     */
+    @Test
+    fun `a pinned entry country with no entry to go back to keeps the pin unservable`() {
+        val asked = mutableListOf<String>()
+        var entryServes = false
+        val builder =
+            WarrenTunnelConfigBuilder(
+                mockRepo(exitPin = ExitPin.Country("DE"), entryCountry = "SE"),
+                WarrenProductFlags(isBeta = false),
+                mockCatalog(listOf(sampleRelay, frenchRelay)),
+                ScriptedExitPins(resolveAnswer = sampleRelay.exitId),
+                { _, _ -> true },
+                { country, _ ->
+                    asked += country
+                    entryServes
+                },
+            ) { stubDirectory }
+
+        assertFalse(builder.pinServable())
+        entryServes = true
+        assertTrue(builder.pinServable())
+        assertEquals(listOf("SE", "SE"), asked)
+        val oneHop =
+            WarrenTunnelConfigBuilder(
+                mockRepo(exitPin = ExitPin.Country("DE"), entryCountry = "SE", multiHop = false),
+                WarrenProductFlags(isBeta = false),
+                mockCatalog(listOf(sampleRelay, frenchRelay)),
+                ScriptedExitPins(resolveAnswer = sampleRelay.exitId),
+                { _, _ -> true },
+                { _, _ -> error("one hop has no entry country to judge") },
+            ) { stubDirectory }
+        assertTrue(oneHop.pinServable())
+    }
+
     /** Only a candidate draws the session back: an exit the list can say nothing of does not. */
     @Test
     fun `the return to the pin asks for a candidate rather than a dialable exit`() {

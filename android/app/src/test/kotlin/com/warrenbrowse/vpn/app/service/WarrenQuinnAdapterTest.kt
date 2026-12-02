@@ -282,13 +282,11 @@ class WarrenQuinnAdapterTest {
             return 0
         }
 
-        /** What the adapter last said of a tunnel carrying traffic (`setTunnelUp`). */
+        /** Whether the engine placed the entry outside the pinned entry country. */
         @Volatile
-        var saidTunnelUp = false
+        var entryOutsidePinned = false
 
-        override fun setTunnelUp(up: Boolean) {
-            saidTunnelUp = up
-        }
+        override fun entryOutsidePin(): Boolean = entryOutsidePinned
 
         override fun disconnectTunnel() {
             nativeInterface?.let {
@@ -1811,6 +1809,35 @@ class WarrenQuinnAdapterTest {
     }
 
     /**
+     * A two-hop session whose entry the engine placed outside the pinned entry country (the list
+     * withdrew every entry there) is named off the pin, as the desktop names it; on one hop the
+     * entry country pins nothing.
+     */
+    @Test
+    fun `ensure an entry outside the pinned entry country is named off the pin`() = runTest {
+        val platform = RecordingPlatform()
+        platform.entryOutsidePinned = true
+        val rule = HoldRule(holdMs = 600_000L)
+        val adapter = adapterWith(platform, pinReturnRule = rule)
+
+        adapter.connect(config().copy(entryCountry = "se", multihopTwoHop = true), Mnemonic(PHRASE))
+        awaitReal("the session off its entry country must be named") {
+            adapter.pinFallbackActive.value
+        }
+        assertEquals(listOf("""{"kind":"entry","country":"SE"}"""), rule.left)
+        adapter.disconnect()
+
+        val oneHop = adapterWith(RecordingPlatform().also { it.entryOutsidePinned = true }, pinReturnRule = HoldRule(600_000L))
+        oneHop.connect(config().copy(entryCountry = "se", multihopTwoHop = false), Mnemonic(PHRASE))
+        awaitReal("the one-hop session must connect") {
+            oneHop.state.value is WarrenTunnelState.Connected
+        }
+        withContext(Dispatchers.Default) { delay(200) }
+        assertFalse(oneHop.pinFallbackActive.value, "one hop has no entry pin")
+        oneHop.disconnect()
+    }
+
+    /**
      * The whole drain sequence of a pinned exit alone in its country: its first refusal reads the
      * list outside the tunnel, the read withdraws the pin and the session moves elsewhere behind
      * the blackhole, the list is read through the tunnel off the pin, it serves the pin again, the
@@ -1918,55 +1945,6 @@ class WarrenQuinnAdapterTest {
         delay(300)
         assertTrue(list.reads.get() <= readsAtTeardown + 1, "no read once no tunnel is wanted")
     }
-
-    /**
-     * A read the outage started while the engine redialled, still on its way to its connect when
-     * the session comes up: the adapter has said a tunnel is up by then, which is what the native
-     * outside read checks just before it connects, so the read is refused rather than sent beside
-     * the tunnel.
-     */
-    @Test
-    fun `ensure a read in flight when the session comes up finds a tunnel up at its connect`() =
-        runTest {
-            val platform = RecordingPlatform()
-            val atConnect = CountDownLatch(1)
-            val started = CountDownLatch(1)
-            val sentBeside = AtomicInteger()
-            val refused = AtomicInteger()
-            val adapter =
-                adapterWith(
-                    platform,
-                    dropRetryGraceMs = 600_000L,
-                    listReadSchedule = fastReads,
-                    readListOutsideTunnel = {
-                        started.countDown()
-                        // The native read: resolve, then connect only while no
-                        // tunnel is up.
-                        withContext(Dispatchers.IO) { atConnect.await() }
-                        if (platform.saidTunnelUp) refused.incrementAndGet() else sentBeside.incrementAndGet()
-                        false
-                    },
-                )
-            adapter.connect(config(), Mnemonic(PHRASE))
-            awaitReal("the session must reach Connected") {
-                adapter.state.value is WarrenTunnelState.Connected
-            }
-            assertTrue(platform.saidTunnelUp, "a connected session is a tunnel up")
-
-            platform.status = STATUS_RECONNECTING
-            awaitReal("the engine redial must clear the flag") { !platform.saidTunnelUp }
-            awaitReal("the outage read must be under way") { started.count == 0L }
-            platform.status = STATUS_CONNECTED
-            awaitReal("the session must be back") {
-                adapter.state.value is WarrenTunnelState.Connected && platform.saidTunnelUp
-            }
-            atConnect.countDown()
-
-            awaitReal("the read must reach its connect") { refused.get() + sentBeside.get() >= 1 }
-            assertEquals(0, sentBeside.get(), "no read connects beside the tunnel")
-            adapter.disconnect()
-            assertFalse(platform.saidTunnelUp, "a teardown is no tunnel up")
-        }
 
     /** A refusal no redial lifts ends the outage reads: no dial would use what they read. */
     @Test

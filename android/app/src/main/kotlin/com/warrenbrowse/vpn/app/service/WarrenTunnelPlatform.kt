@@ -78,17 +78,15 @@ interface WarrenTunnelPlatform {
 
     /** The dial refusals the engine reported in this process, a count. */
     fun dialRefusals(): Long = 0L
+
+    /** Whether the running session's entry sits outside the pinned entry country. */
+    fun entryOutsidePin(): Boolean = false
+
     /**
      * Close the app's own API pool while the session still carries it, so the close of its
      * connections goes through the tunnel.
      */
     fun retireApiPool() {}
-
-    /**
-     * Whether a tunnel carries traffic now: the reads of the list outside the tunnel connect only
-     * while none does, the native side checking just before each connect.
-     */
-    fun setTunnelUp(up: Boolean) {}
 
     /** Engine datapath verdict; see the `PATH_HEALTH_*` constants. */
     fun pathHealth(): Int
@@ -285,7 +283,8 @@ class AndroidTunnelPlatform(
 
     override fun dialRefusals(): Long = WarrenJni.dialRefusals()
 
-    override fun setTunnelUp(up: Boolean) = WarrenJni.setTunnelUp(up)
+    override fun entryOutsidePin(): Boolean = WarrenJni.entryOutsidePin()
+
     override fun retireApiPool() = WarrenJni.retireApiPool()
 
     override fun pathHealth(): Int = WarrenJni.getPathHealth()

@@ -63,8 +63,8 @@ object JniListReadSchedule : ListReadSchedule {
  * caller can move a session off an exit the list now withdraws. [read] goes
  * out on a socket that leaves on the physical network, so none starts while a
  * tunnel is up, and the native side refuses the connect of one under way once
- * the adapter said a tunnel is; a read that connected first may finish beside
- * it, for at most the transport's 15 s.
+ * the engine has published Connected; a read that connected first may finish
+ * beside it, for at most the transport's 15 s.
  */
 class ListReads(
     private val scope: CoroutineScope,

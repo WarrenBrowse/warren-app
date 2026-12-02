@@ -32,9 +32,9 @@ process, or block its heartbeat and its data port).
 |---|---|
 | The tunnel is lost (about 15 s after the stop) | The card leaves Connected; the log shows `native status 3` or `0`. |
 | 15 s, 45 s, then every 15 s from 60 s to 105 s into the outage | One list read each (each at most 20 % early or late), on the physical network while the blackhole is up: the bench API's access log shows them from the phone's own address. |
-| The outside read reaches the API while the blackhole is up | Each read appears in the bench API's access log within a second of its due time. It reuses the API host's last resolution and sends no DNS query (a capture on the physical interface shows a TCP connection to the API on 443 and nothing on port 53). A read that does not arrive and a log line `outside request: the API host was never resolved and its lookup failed` mean the process never resolved the host before the blackhole: report it with the time the app was started. |
+| The outside read reaches the API while the blackhole is up | Each read appears in the bench API's access log within a second of its due time. The API host is resolved on the physical network, never through the tunnel: a capture on the physical interface shows a DNS query for the API host to the network's own resolver (at most one per 5 min per network), then a TCP connection to the API on 443. A read that does not arrive and a log line `protected request: the API host did not resolve on the physical network` mean that network's resolver did not answer: report it with the network the phone was on. |
 | The read after the mark appears (about 75 to 110 s after the stop) | `the list read withdraws the exit; moving to another`, then a dial of A2 and Connected on A2. No `exit-down report` for A1 on this move. |
-| While on A2 | No list read leaves beside the tunnel: the bench API sees none from the phone's own address. A read whose connect came first may finish beside it (at most 15 s); one that had not connected logs `outside request: a tunnel is up, not connecting beside it`. |
+| While on A2 | No list read leaves beside the tunnel: the bench API sees none from the phone's own address. A read whose connect came first may finish beside it (at most 15 s); one that had not connected when the engine published Connected logs `outside request: a tunnel is up, not connecting beside it`. |
 
 ## 2. A stale mark past 600 s
 
@@ -95,6 +95,7 @@ From the end of 5 or 6, `warren-rollout undrain --node A1`.
 | A1's next heartbeat (up to 30 s) | The API lists A1 active again. |
 | From 6, the next read off the pin | The hold of 60 s starts (120 s, then up to 16 min, if A was lost again within 30 min of a return). |
 | The read that ends the hold | `PinFallback: the pinned location served through the hold; returning`, a reconnect onto A1 behind the blackhole (nothing reaches the network between the two sessions), the banner gone. Expected between 60 s and about 3 min 30 s after the undrain. |
+| A read answered from the API's shared cache | Expected, not a failure: the cache in front of the API (`max-age=60`) can hand back the list already held. A read only counts as fresh when its list is newer than the one held, so such a read renews nothing and the return waits for the next read, one poll later. |
 | A capture on the physical interface during the return (procedure in "Leak capture" below) | Nothing but the tunnels' own packets (UDP to the old and the new entry) and the API read (TCP 443 to the API). No packet on port 53, no packet of the test traffic to its destination. |
 | From 5 | The session stays on A2: both exits serve the pin. |
 
@@ -105,8 +106,8 @@ country A.
 
 | Step | Expected observation |
 |---|---|
-| E1 drained, marked stale while the list is believed, or dropped from the list (the list read at the dial) | The circuit takes an entry in another country; the exit stays in A. No dial reaches E1. |
-| E1 serves again (a list read since shows it) | The next dial takes E1 again. |
+| E1 drained, marked stale while the list is believed, or dropped from the list (the list read at the dial) | The circuit takes an entry in another country; the exit stays in A. No dial reaches E1. The maintenance banner shows, as on the desktop, whose pin carries the entry country. |
+| E1 serves again (the list off the pin shows it as a candidate) | After the hold, a reconnect behind the blackhole takes E1 again and the banner goes. |
 | Only E1 refuses (a drain the list does not show yet) | The session stays on E1's backoff: a refusal alone never leaves the pinned entry country. |
 
 ## 9. A parked exit
@@ -165,11 +166,12 @@ the Mac's own network, routes and VPN are not touched.
   branch); the drain failover to a sibling works the same way.
 - The address families the retry parks on are those of the pinned entry
   country's nodes, withdrawn ones included.
-- The outside reads reuse the API host's last resolution whatever its age (the
-  system resolver answers through the blackhole while they run). It is renewed
-  at each tunnel's bring-up and by each token mint; an API that changed its
-  address since then is out of reach of the outside reads until the next
-  renewal.
+- Every protected request (the outside reads, the incident reports, the token
+  and entitlement mints) resolves the API host on the physical network. A local
+  network observer sees that DNS query, which says no more than the QUIC to the
+  relays already does; the exit can no longer choose the address the phone dials from its
+  real IP. A resolution is kept 5 min per physical network and dropped after 3
+  requests in a row that reached none of its addresses.
 - An outside read whose TCP connect came before the session's Connected
   finishes beside the tunnel, for at most the transport's 15 s.
 

@@ -489,8 +489,8 @@ object WarrenJni {
      * [listRelays] over a socket that leaves on the physical network (`VpnService.protect`), for
      * the reads the list takes while no tunnel carries traffic: after a dial refusal and during an
      * outage, when the kill-switch blackhole captures this app's ordinary sockets. Its socket
-     * connects only while [setTunnelUp] last said no tunnel is up. Blocks on the round trip: call
-     * it off the main thread.
+     * connects only while the session status the engine publishes says no tunnel carries traffic,
+     * checked just before the connect. Blocks on the round trip: call it off the main thread.
      */
     external fun listRelaysOutsideTunnel(): String
 
@@ -506,12 +506,6 @@ object WarrenJni {
 
     /** How long a tunnel must stay up to end an outage, in milliseconds. Pure. */
     external fun outageHeldUpMillis(): Long
-
-    /**
-     * Whether a tunnel carries traffic now: [listRelaysOutsideTunnel] connects only while none
-     * does, checked just before its connect.
-     */
-    external fun setTunnelUp(up: Boolean)
 
     /**
      * Whether a dial refusal asks for a list read, given the last one a refusal asked for:
@@ -568,6 +562,18 @@ object WarrenJni {
      * list shows as a candidate counts, never one it can say nothing of. Same shapes. Pure.
      */
     external fun resolveExitPinForReturn(pinJson: String, relaysJson: String): String
+
+    /**
+     * Whether the running session's entry sits outside the entry country the user pinned: the
+     * list withdrew every entry there. Read with Connected. Pure.
+     */
+    external fun entryOutsidePin(): Boolean
+
+    /**
+     * Whether the pinned entry [country] has a node [relaysJson] shows as a candidate, over the
+     * verified directory this process holds: what a session moved off it may go back to. Pure.
+     */
+    external fun entryCountryServable(country: String, relaysJson: String): Boolean
 
     /**
      * The exit an unpinned dial goes to, chosen in Rust: the shared pick among the active rows
