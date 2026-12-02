@@ -200,7 +200,7 @@ impl ExitListStore {
         self.held.as_ref()
     }
 
-    #[cfg(test)]
+    #[cfg(all(test, feature = "tunnel"))]
     pub(crate) fn hold_for_test(&mut self, list: HeldExitList) {
         self.high_water = Some(list.version);
         self.held = Some(list);

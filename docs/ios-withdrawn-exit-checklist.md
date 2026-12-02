@@ -127,4 +127,24 @@ this branch.
     French, redo check 3: the notice reads "MAINTENANCE DU SERVEUR"; redo
     check 8: the error is the French text, not the English one.
 
+13. **No API address from the tunnel's resolver reaches a socket outside it.**
+    The extension's own requests (the exit list and directory reads over
+    URLSession, the token mint, the port entitlements, the device registry
+    and the clock over the SDK's reqwest client) leave outside the tunnel, and
+    every one of them resolves the API host through the system resolver
+    (getaddrinfo, mDNSResponder). The tunnel's DNS settings claim every domain
+    (`matchDomains = [""]`, `PacketTunnelProvider.swift:321-325`), so if
+    the system answers the extension's lookups from the tunnel's resolver,
+    an exit can choose the address the phone then connects to from its own
+    IP. Setup: a bench exit whose DNS forwarder answers the API host with a
+    sentinel address `S` that nothing serves, a capture of the phone's
+    physical interface from the Mac (`rvictl -s <udid>`, then
+    `tcpdump -ni rvi0 -w "$S_DIR/phys.pcap"`). Connect through that exit,
+    browse for a minute (so the exit's answer could be cached), then make
+    the exit refuse the session (drain it), which makes the extension read
+    the list at once. Expected (no leak): no packet from the phone to `S` in
+    the capture, and the extension's DNS queries for the API host, if any,
+    leave on the physical interface to the network's resolver. A SYN to `S`
+    from the phone's own address is the leak: stop and report it.
+
 Clean up: undrain every bench exit, and leave the bench list as it was found.
