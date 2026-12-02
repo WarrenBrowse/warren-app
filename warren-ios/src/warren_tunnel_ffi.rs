@@ -3080,6 +3080,17 @@ pub extern "C" fn warren_tunnel_exit_list_user_stopped() {
     });
 }
 
+/// The tunnel session ended, for any reason (a stop by the user, by the
+/// system, or a restart): the exit list read it had out answers nobody, and
+/// the next session's first read is not held back waiting for it.
+#[unsafe(no_mangle)]
+pub extern "C" fn warren_exit_list_session_ended() {
+    crate::ffi_guard((), || {
+        #[cfg(all(target_os = "ios", feature = "tunnel"))]
+        exit_list().session_ended();
+    });
+}
+
 /// Hands the tunnel the answer to the read [`warren_tunnel_exit_list_read_due`]
 /// asked for: the signed exit list body Swift read, or null when the read
 /// failed. The list is verified once against the baked server pin and held in

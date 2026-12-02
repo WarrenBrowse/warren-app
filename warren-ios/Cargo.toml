@@ -90,7 +90,7 @@ talpid-future = { path = "../talpid-future" }
 # `UIDevice.systemVersion` / `UIDevice.model` directly via Swift, which
 # the Swift side passes to FFI as platform user-agent string.
 talpid-types = { path = "../talpid-types" }
-tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync"] }
 tonic = { workspace = true }
 tracing-subscriber = { workspace = true }
 # Signed HTTP client for warren-api (`warren_account_ffi`), consumed with
@@ -141,6 +141,8 @@ tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
 # on the host, where the `tunnel` feature does not build.
 warrenguard-multihop = { path = "../../warrenguard/crates/warrenguard-multihop" }
 tempfile = "3"
+# The outside-tunnel lookup asks getaddrinfo for one family; tested on the host.
+libc = "0.2"
 
 [features]
 default = []

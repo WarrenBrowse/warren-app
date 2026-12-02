@@ -355,32 +355,50 @@ public struct WarrenExitListReader: Sendable {
 public struct WarrenOutsideTunnelSession: Sendable {
     public init() {}
 
-    /// Resolves the API host and `extraHosts` and freezes the answers. Call
-    /// it right before applying the tunnel's network settings, off the main
-    /// thread: it may block on the system resolver.
-    public static func pinBeforeTunnel(stateDirectory: String?, extraHosts: [String]) {
+    /// Looks the API host and `extraHosts` up in both address families and
+    /// freezes the answers, beside `bakedAPIEndpoints` (the build's API
+    /// endpoints, `address:port`) and the addresses a handshake proved in
+    /// earlier sessions. Call it right before applying the tunnel's network
+    /// settings, off the main thread: it may block on the system resolver,
+    /// for 3 seconds at most.
+    public static func pinBeforeTunnel(
+        stateDirectory: String?, extraHosts: [String], bakedAPIEndpoints: [String]
+    ) {
         let extra = extraHosts.joined(separator: "\n")
+        let baked = bakedAPIEndpoints.joined(separator: "\n")
         withOptionalCString(stateDirectory) { dir in
             extra.withCString { hosts in
-                warren_outside_pin_before_tunnel(dir, hosts)
+                baked.withCString { endpoints in
+                    warren_outside_pin_before_tunnel(dir, hosts, endpoints)
+                }
             }
         }
     }
 
-    /// GETs `request`'s URL; any other method is refused unsent.
+    /// GETs `request`'s URL; any other method is refused unsent. Cancelling
+    /// the calling task ends the request on the network at once.
     public func data(for request: URLRequest) async throws -> (Data, URLResponse) {
         guard let url = request.url, (request.httpMethod ?? "GET") == "GET" else {
             throw URLError(.unsupportedURL)
         }
-        let (status, body) = await withCheckedContinuation { continuation in
-            DispatchQueue.global(qos: .utility).async {
-                var status: Int32 = 0
-                let raw = url.absoluteString.withCString { warren_outside_get($0, &status) }
-                let body = raw.map { String(cString: $0) }
-                warren_outside_get_free(raw)
-                continuation.resume(returning: (status, body))
+        let token = WarrenOutsideCancelToken()
+        let (status, body) = await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                DispatchQueue.global(qos: .utility).async {
+                    var status: Int32 = 0
+                    let raw = url.absoluteString.withCString {
+                        warren_outside_get($0, token.pointer, &status)
+                    }
+                    let body = raw.map { String(cString: $0) }
+                    warren_outside_get_free(raw)
+                    token.free()
+                    continuation.resume(returning: (status, body))
+                }
             }
+        } onCancel: {
+            token.cancel()
         }
+        try Task.checkCancellation()
         guard status != 0, let body,
             let response = HTTPURLResponse(
                 url: url, statusCode: Int(status), httpVersion: nil, headerFields: nil)
@@ -398,6 +416,32 @@ public struct WarrenOutsideTunnelSession: Sendable {
     }
 }
 
+/// The Rust token that cancels one outside GET. Cancel and free take the
+/// same lock, so a cancel never reaches a freed token.
+private final class WarrenOutsideCancelToken: @unchecked Sendable {
+    private let lock = NSLock()
+    private var raw: OpaquePointer? = warren_outside_cancel_new()
+
+    /// The token, for the GET it is made for.
+    var pointer: OpaquePointer? { lock.withLock { raw } }
+
+    func cancel() {
+        lock.withLock {
+            if let raw { warren_outside_cancel(raw) }
+        }
+    }
+
+    /// Once the GET returned.
+    func free() {
+        lock.withLock {
+            if let raw { warren_outside_cancel_free(raw) }
+            raw = nil
+        }
+    }
+
+    deinit { free() }
+}
+
 /// Hands each tunnel session its own exit list reader, so a read that
 /// outlives its session (the user stopped the tunnel while it was on the
 /// network) is told so and reaches nothing.
@@ -406,8 +450,13 @@ public final class WarrenExitListReadSlot: @unchecked Sendable {
     private var generation: UInt64 = 0
     private var reader: WarrenExitListReader?
     private var running: Task<Void, Never>?
+    private let sessionEnded: @Sendable () -> Void
 
-    public init() {}
+    /// `sessionEnded` runs at each `end()`, after the running read is
+    /// cancelled.
+    public init(sessionEnded: @escaping @Sendable () -> Void = {}) {
+        self.sessionEnded = sessionEnded
+    }
 
     /// Starts a read when the engine's schedule asks for one and none of this
     /// session is running. The read is cancelled when the session ends.
@@ -415,9 +464,15 @@ public final class WarrenExitListReadSlot: @unchecked Sendable {
         guard let reader = current(), reader.readDue() else { return }
         lock.withLock {
             guard running == nil, self.reader != nil else { return }
+            let session = generation
             running = Task.detached(priority: .utility) { [weak self] in
                 await reader.read()
-                self?.lock.withLock { self?.running = nil }
+                guard let self else { return }
+                // A read of an ended session finishing late must not untrack
+                // the read of the session after it.
+                self.lock.withLock {
+                    if self.generation == session { self.running = nil }
+                }
             }
         }
     }
@@ -450,6 +505,7 @@ public final class WarrenExitListReadSlot: @unchecked Sendable {
             return stopped
         }
         stopped?.cancel()
+        sessionEnded()
     }
 
     /// The reader of the current session, if any.
@@ -759,12 +815,14 @@ public final class WarrenQuinnAdapter: @unchecked Sendable, WarrenQuinnAdapting 
     }
 
     /// Whether a provider stop with `reason` ends the way back to a pin left
-    /// for maintenance: only a stop the user asked for. A stop the system
-    /// made (sleep, a network change, a superseding start, an on-demand
-    /// restart to come) keeps it, so the next start still waits for the hold.
+    /// for maintenance: only a stop the user asked for, which includes turning
+    /// on another VPN (`superceded`) and disabling the provider. A stop the
+    /// system made (sleep, a network change, an on-demand restart to come)
+    /// keeps it, so the next start still waits for the hold.
     public static func stopEndsTheWayBack(_ reason: NEProviderStopReason) -> Bool {
         switch reason {
-        case .userInitiated, .configurationDisabled, .configurationRemoved:
+        case .userInitiated, .configurationDisabled, .configurationRemoved, .superceded,
+            .providerDisabled:
             true
         default:
             false
@@ -778,6 +836,13 @@ public final class WarrenQuinnAdapter: @unchecked Sendable, WarrenQuinnAdapting 
         if stopEndsTheWayBack(reason) {
             warren_tunnel_exit_list_user_stopped()
         }
+    }
+
+    /// The tunnel session ended, for any reason: the engine drops the exit
+    /// list read it had out, so the next session's first read is not held
+    /// back waiting for an answer that will not come.
+    public static func exitListSessionEnded() {
+        warren_exit_list_session_ended()
     }
 
     /// Hands the engine the signed exit list body just read. The list is

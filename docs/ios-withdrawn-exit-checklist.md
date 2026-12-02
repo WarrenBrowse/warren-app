@@ -131,23 +131,37 @@ this branch.
 13. **No address from the tunnel's resolver reaches a socket outside it.**
     The extension's own requests (the exit list and directory reads, the
     token mint, the port entitlements, the device registry, the clock, the
-    App Store version lookup) leave outside the tunnel. They dial only
-    addresses the extension resolved right before it applied the tunnel's
-    settings, kept frozen while the tunnel runs
-    (`warren-ios/src/warren_outside_tunnel.rs`), so this holds whatever the
-    system does with the extension's lookups under the tunnel's DNS settings
-    (`matchDomains = [""]`). The capture checks both. Setup: a bench exit
-    whose DNS forwarder answers the API host and `itunes.apple.com` with a
-    sentinel address `S` that nothing serves, a capture of the phone's
-    physical interface from the Mac (`rvictl -s <udid>`, then
-    `tcpdump -ni rvi0 -w "$S_DIR/phys.pcap"`). Connect through that exit,
-    browse for a minute (so the exit's answer could be cached), then make
-    the exit refuse the session (drain it), which makes the extension read
-    the list at once; wait for a token refresh. Expected: no packet from the
-    phone to `S` in the capture; the extension's connections to the API go
-    to the address it resolved before the tunnel started; and the
-    extension's DNS queries for the API host appear only at the start of a
-    tunnel, before its settings apply. A SYN to `S` from the phone's own
-    address is the leak: stop and report it.
+    App Store version lookup) leave outside the tunnel. They dial addresses
+    frozen right before the extension applied the tunnel's settings
+    (`warren-ios/src/warren_outside_tunnel.rs`), in three tiers: those a TLS
+    handshake proved (saved in the App Group for 30 days), the build's baked
+    API endpoint, then what the start-time lookup returned, which is dialled
+    only once no proven or baked address takes a connection. Setup: a bench
+    exit whose DNS forwarder answers the API host and `itunes.apple.com`
+    with a sentinel address `S` that nothing serves, a capture of the
+    phone's physical interface from the Mac (`rvictl -s <udid>`, then
+    `tcpdump -ni rvi0 -w "$S_DIR/phys.pcap"`).
+
+    a. Connect through that exit, browse for a minute (so the exit's answer
+       could be cached), then make the exit refuse the session (drain it),
+       which makes the extension read the list at once; wait for a token
+       refresh. Expected: no packet from the phone to `S`; the extension's
+       connections to the API go to a proven or the baked address; its DNS
+       queries for the API host appear only at the start of a tunnel, before
+       its settings apply, and ask for both A and AAAA (the AAAA query
+       appears even on an IPv4-only Wi-Fi; if it does not, the system
+       filters by address configuration despite the explicit family, and
+       the report must say so).
+    b. The start-time lookup after such a session: with the exit still
+       answering `S`, have the phone resolve the API host through the
+       tunnel (open `https://<api host>/v2/exits` in Safari), disconnect, and connect again at once
+       through a healthy exit. Expected: still no packet from the phone to
+       `S`, whatever the start-time lookup returned (it may come from a
+       system cache filled through the previous tunnel, which is what this
+       step probes; note in the report whether the capture shows a fresh
+       DNS query at that start).
+
+    A SYN to `S` from the phone's own address is the leak: stop and report
+    it.
 
 Clean up: undrain every bench exit, and leave the bench list as it was found.

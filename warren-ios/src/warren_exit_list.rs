@@ -612,6 +612,12 @@ impl ListReads {
             self.other_answered = Some(now);
         }
     }
+
+    /// The session ended, for any reason: a read it handed out answers
+    /// nobody, and must not hold the next session's first read back.
+    pub fn session_ended(&mut self) {
+        self.in_flight = None;
+    }
 }
 
 #[cfg(test)]
@@ -825,6 +831,22 @@ mod reads_tests {
         reads.connect_started(AN_HOUR);
 
         assert!(!reads.take_due(start + Duration::from_secs(1), AN_HOUR, &mut || MID));
+    }
+
+    #[test]
+    fn a_read_left_out_by_a_stop_does_not_hold_the_next_sessions_read_back() {
+        // A system stop (sleep, a network change) is not the user's: the
+        // schedule keeps its state, but the read it cancelled is gone.
+        let start = Instant::now();
+        let mut reads = ListReads::new();
+        reads.observe(TunnelPhase::Up, start);
+        reads.refused();
+        assert!(reads.take_due(start, 0, &mut || MID));
+
+        reads.session_ended();
+        reads.connect_started(AN_HOUR);
+
+        assert!(reads.take_due(start + Duration::from_secs(1), AN_HOUR, &mut || MID));
     }
 
     #[test]

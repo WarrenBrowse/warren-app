@@ -165,6 +165,11 @@ impl ExitListState {
         self.pin_poll = None;
     }
 
+    /// The session ended, for any reason: the read it had out is dropped.
+    pub fn session_ended(&mut self) {
+        self.reads.session_ended();
+    }
+
     /// The read handed out was answered with `raw`, or failed (`None`).
     /// Returns whether it was answered with a list that verifies and is not
     /// expired.
@@ -347,6 +352,22 @@ mod tests {
 
         assert!(state.read_fresh(NOW + 100 + FRESH_READ_SECS - 1));
         assert!(!state.read_fresh(NOW + 100 + FRESH_READ_SECS));
+    }
+
+    #[test]
+    fn a_session_that_ends_drops_the_read_it_had_out() {
+        let mut state = ExitListState::new();
+        let now = Instant::now();
+        let t0 = tokio::time::Instant::now();
+        state.refused();
+        assert!(state.tick(Some(TunnelPhase::Down), now, NOW, t0, &mut || 0.5));
+
+        state.session_ended();
+        state.refused();
+
+        // Past the refusal backoff, inside the wait for an answer.
+        let later = now + Duration::from_secs(5);
+        assert!(state.tick(Some(TunnelPhase::Down), later, NOW, t0, &mut || 0.5));
     }
 
     #[test]

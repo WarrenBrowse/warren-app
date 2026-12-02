@@ -88,7 +88,9 @@ public final class WarrenQuinnTunnelImplementation: TunnelImplementation, @unche
     /// whether the engine's schedule wants a read (a refusal, a connect, an
     /// outage, an aged list, the way back to a pin). A read that outlives its
     /// session reaches nothing.
-    private let exitListReads = WarrenExitListReadSlot()
+    private let exitListReads = WarrenExitListReadSlot(sessionEnded: {
+        WarrenQuinnAdapter.exitListSessionEnded()
+    })
 
     /// The trusted directory `generation` the current session was started
     /// with. A periodic refresh that observes a strictly higher generation

@@ -43,6 +43,18 @@
 #define FRESH_READ_SECS 30
 
 /**
+ * How long a proof keeps an address in the first tier.
+ */
+#define PROOF_LIFETIME_SECS ((30 * 24) * 3600)
+
+/**
+ * A proof of the address already first in line, younger than this, is not
+ * written again: every response proves its address, and the file needs no
+ * write per request.
+ */
+#define PROOF_REFRESH_SECS 3600
+
+/**
  * Used by Swift to instruct which access method kind it is trying to convert
  */
 enum SwiftAccessMethodKind {
@@ -210,6 +222,11 @@ typedef struct RequestCancelHandle RequestCancelHandle;
 typedef struct RetryStrategy RetryStrategy;
 
 typedef struct SwiftAccessMethodSettingsContext SwiftAccessMethodSettingsContext;
+
+/**
+ * Stops a request of [`warren_outside_get`] from another thread.
+ */
+typedef struct WarrenOutsideCancel WarrenOutsideCancel;
 
 /**
  * Opaque handle representing an active Warren tunnel. Created by
@@ -664,6 +681,13 @@ bool warren_tunnel_exit_list_read_due(struct WarrenTunnelHandle *handle);
 void warren_tunnel_exit_list_user_stopped(void);
 
 /**
+ * The tunnel session ended, for any reason (a stop by the user, by the
+ * system, or a restart): the exit list read it had out answers nobody, and
+ * the next session's first read is not held back waiting for it.
+ */
+void warren_exit_list_session_ended(void);
+
+/**
  * Hands the tunnel the answer to the read [`warren_tunnel_exit_list_read_due`]
  * asked for: the signed exit list body Swift read, or null when the read
  * failed. The list is verified once against the baked server pin and held in
@@ -884,27 +908,57 @@ char *warren_higher_priority_product_anchors(void);
 void warren_product_anchors_free(char *ptr);
 
 /**
- * Resolves the API host and `extra_hosts` (newline-separated, may be null)
- * on the system resolver and freezes the answers, keeping them in
- * `state_dir` (the App Group container, may be null). Called by the packet
- * tunnel provider right before it applies the tunnel's network settings, on
- * a thread that may block.
+ * Looks the API host and `extra_hosts` (newline-separated, may be null) up
+ * in both families and freezes the answers beside `baked_api` (the build's
+ * API endpoints, `address:port` newline-separated, may be null) and the
+ * proofs saved in `state_dir` (the App Group container, may be null). Called
+ * by the packet tunnel provider right before it applies the tunnel's network
+ * settings, on a thread that may block.
  *
  * # Safety
- * `state_dir` and `extra_hosts` are null or valid null-terminated strings.
+ * `state_dir`, `extra_hosts` and `baked_api` are null or valid
+ * null-terminated strings.
  */
-void warren_outside_pin_before_tunnel(const char *state_dir, const char *extra_hosts);
+void warren_outside_pin_before_tunnel(const char *state_dir,
+                                      const char *extra_hosts,
+                                      const char *baked_api);
+
+/**
+ * A token that cancels [`warren_outside_get`] calls made with it. Free it
+ * with [`warren_outside_cancel_free`] once no call uses it.
+ */
+struct WarrenOutsideCancel *warren_outside_cancel_new(void);
+
+/**
+ * Cancels the calls made with `cancel`: they return at once, as failed.
+ *
+ * # Safety
+ * `cancel` is null or a live pointer from [`warren_outside_cancel_new`].
+ */
+void warren_outside_cancel(const struct WarrenOutsideCancel *cancel);
+
+/**
+ * Frees a token from [`warren_outside_cancel_new`].
+ *
+ * # Safety
+ * `cancel` is null or a pointer from [`warren_outside_cancel_new`], freed
+ * once, with no call using it.
+ */
+void warren_outside_cancel_free(struct WarrenOutsideCancel *cancel);
 
 /**
  * GETs `url` on the transport of [`transport`] and returns the body,
- * `null` on a transport failure or a body that is not text; the HTTP status
- * goes to `out_status` (0 on failure). Blocking. Free the result with
- * [`warren_outside_get_free`].
+ * `null` on a transport failure, a cancellation through `cancel` (may be
+ * null) or a body that is not text; the HTTP status goes to `out_status` (0
+ * on failure). Blocking. Free the result with [`warren_outside_get_free`].
  *
  * # Safety
- * `url` is a valid null-terminated string; `out_status` is null or writable.
+ * `url` is a valid null-terminated string; `cancel` is null or a live token
+ * for the whole call; `out_status` is null or writable.
  */
-char *warren_outside_get(const char *url, int32_t *out_status);
+char *warren_outside_get(const char *url,
+                         const struct WarrenOutsideCancel *cancel,
+                         int32_t *out_status);
 
 /**
  * Frees a body returned by [`warren_outside_get`].

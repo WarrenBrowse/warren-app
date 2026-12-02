@@ -140,7 +140,8 @@ class PacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
         DispatchQueue.global(qos: .userInitiated).async {
             WarrenOutsideTunnelSession.pinBeforeTunnel(
                 stateDirectory: ApplicationConfiguration.containerURL.path,
-                extraHosts: [AppVersionService.lookupURL.absoluteString]
+                extraHosts: [AppVersionService.lookupURL.absoluteString],
+                bakedAPIEndpoints: [REST.defaultAPIEndpoint.description]
             )
             self.applyInitialSettingsAndStart(
                 startOptions: startOptions, completionHandler: completionHandler)

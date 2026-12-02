@@ -308,14 +308,18 @@ final class TunnelHandleCellTests: XCTestCase {
 /// What the provider's stop says, and what the outside session refuses.
 final class WarrenTunnelStopAndOutsideSessionTests: XCTestCase {
     /// Only a stop the user asked for ends the way back to a pin left for
-    /// maintenance: a system stop with an on-demand restart to come keeps the
-    /// hold.
+    /// maintenance (another VPN turned on and the provider disabled count): a
+    /// system stop with an on-demand restart to come keeps the hold.
     func testOnlyAStopTheUserAskedForEndsTheWayBackToThePin() {
-        XCTAssertTrue(WarrenQuinnAdapter.stopEndsTheWayBack(.userInitiated))
-        XCTAssertTrue(WarrenQuinnAdapter.stopEndsTheWayBack(.configurationDisabled))
+        for reason: NEProviderStopReason in [
+            .userInitiated, .configurationDisabled, .configurationRemoved, .superceded,
+            .providerDisabled,
+        ] {
+            XCTAssertTrue(WarrenQuinnAdapter.stopEndsTheWayBack(reason), "\(reason.rawValue)")
+        }
         for reason: NEProviderStopReason in [
             .none, .providerFailed, .noNetworkAvailable, .unrecoverableNetworkChange,
-            .superceded, .idleTimeout, .connectionFailed, .sleep, .appUpdate,
+            .idleTimeout, .connectionFailed, .sleep, .appUpdate,
         ] {
             XCTAssertFalse(WarrenQuinnAdapter.stopEndsTheWayBack(reason), "\(reason.rawValue)")
         }
@@ -390,28 +394,100 @@ final class WarrenTunnelStopAndOutsideSessionTests: XCTestCase {
     }
 }
 
-/// A read the slot started is cancelled when its session ends.
+/// A TCP listener on loopback that takes connections and never answers: a
+/// request to it stays on the network until its timeout.
+private final class SilentListener {
+    let port: UInt16
+    private let socketFD: Int32
+
+    init() throws {
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        var address = sockaddr_in()
+        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        address.sin_port = 0
+        let size = socklen_t(MemoryLayout<sockaddr_in>.size)
+        let bound = withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, size) }
+        }
+        guard fd >= 0, bound == 0, listen(fd, 8) == 0 else {
+            if fd >= 0 { close(fd) }
+            throw POSIXError(.EADDRNOTAVAIL)
+        }
+        var length = size
+        _ = withUnsafeMutablePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                getsockname(fd, $0, &length)
+            }
+        }
+        socketFD = fd
+        port = UInt16(bigEndian: address.sin_port)
+    }
+
+    deinit { close(socketFD) }
+}
+
+/// The slot runs one read per session, cancels it on the network when the
+/// session ends, and tells the engine the session ended.
 final class WarrenExitListReadSlotTests: XCTestCase {
     private final class Seen: @unchecked Sendable {
         private let lock = NSLock()
         private var offers = 0
+        private var fetches = 0
         private var fetchEnded = false
+        private var returns = 0
+        private var ends = 0
+        private var releases: [CheckedContinuation<Void, Never>] = []
         var offered: Int { lock.withLock { offers } }
+        var fetched: Int { lock.withLock { fetches } }
         var fetchReturned: Bool { lock.withLock { fetchEnded } }
+        var sessionsEnded: Int { lock.withLock { ends } }
+        var heldReturned: Int { lock.withLock { returns } }
         func offer() { lock.withLock { offers += 1 } }
+        func fetch() { lock.withLock { fetches += 1 } }
         func endFetch() { lock.withLock { fetchEnded = true } }
+        func endSession() { lock.withLock { ends += 1 } }
+        /// A fetch that ignores cancellation and returns once released.
+        func held() async {
+            await withCheckedContinuation { continuation in
+                lock.withLock { releases.append(continuation) }
+            }
+            lock.withLock { returns += 1 }
+        }
+        var heldCount: Int { lock.withLock { releases.count } }
+        /// Releases the fetch held first.
+        func releaseFirst() {
+            let first: CheckedContinuation<Void, Never>? = lock.withLock {
+                releases.isEmpty ? nil : releases.removeFirst()
+            }
+            first?.resume()
+        }
+        func releaseAll() {
+            let waiting = lock.withLock {
+                let waiting = releases
+                releases = []
+                return waiting
+            }
+            waiting.forEach { $0.resume() }
+        }
     }
 
+    /// The production fetch, the outside session's GET, on a request that
+    /// stays on the network: the end of the session ends it at once rather
+    /// than at its 15 s timeout.
     func testAReadStillOnTheNetworkWhenTheSessionEndsIsCancelled() async throws {
-        let slot = WarrenExitListReadSlot()
+        let listener = try SilentListener()
+        let url = try XCTUnwrap(URL(string: "https://127.0.0.1:\(listener.port)/v2/exits"))
         let seen = Seen()
+        let slot = WarrenExitListReadSlot(sessionEnded: { seen.endSession() })
         slot.begin { isCurrent in
             WarrenExitListReader(
                 due: { true },
                 fetch: {
-                    try? await Task.sleep(nanoseconds: 5_000_000_000)
+                    let answer = try? await WarrenOutsideTunnelSession().data(for: URLRequest(url: url))
                     seen.endFetch()
-                    return "list"
+                    return answer.map { String(decoding: $0.0, as: UTF8.self) }
                 },
                 offer: { _ in
                     seen.offer()
@@ -423,7 +499,8 @@ final class WarrenExitListReadSlotTests: XCTestCase {
             )
         }
         slot.readIfDue()
-        try await Task.sleep(nanoseconds: 100_000_000)
+        try await Task.sleep(nanoseconds: 500_000_000)
+        XCTAssertFalse(seen.fetchReturned, "the request was not held on the network")
 
         slot.end()
         let deadline = Date().addingTimeInterval(2)
@@ -431,7 +508,115 @@ final class WarrenExitListReadSlotTests: XCTestCase {
             try await Task.sleep(nanoseconds: 20_000_000)
         }
 
-        XCTAssertTrue(seen.fetchReturned, "the fetch was not cancelled")
+        XCTAssertTrue(seen.fetchReturned, "the request was not cancelled")
         XCTAssertEqual(seen.offered, 0)
+        XCTAssertEqual(seen.sessionsEnded, 1)
+    }
+
+    /// A read of an ended session that finishes after the next session's read
+    /// started leaves that read tracked: the next tick starts no second one.
+    func testALateReadOfAnEndedSessionLeavesTheNextSessionsReadTracked() async throws {
+        let seen = Seen()
+        let slot = WarrenExitListReadSlot()
+        let reader: (@escaping @Sendable () -> Bool) -> WarrenExitListReader = { isCurrent in
+            WarrenExitListReader(
+                due: { true },
+                fetch: {
+                    seen.fetch()
+                    await seen.held()
+                    return nil
+                },
+                offer: { _ in .keep },
+                failed: { .keep },
+                selectAgain: {},
+                isCurrent: isCurrent
+            )
+        }
+        slot.begin(reader)
+        slot.readIfDue()
+        try await until { seen.heldCount == 1 }
+        slot.end()
+        slot.begin(reader)
+        slot.readIfDue()
+        try await until { seen.heldCount == 2 }
+
+        // The old session's read finishes while the new one's is still out.
+        seen.releaseFirst()
+        try await until { seen.heldReturned == 1 }
+        try await Task.sleep(nanoseconds: 200_000_000)
+        slot.readIfDue()
+        try await Task.sleep(nanoseconds: 300_000_000)
+
+        XCTAssertEqual(seen.fetched, 2, "a second read ran beside the tracked one")
+        seen.releaseAll()
+    }
+
+    /// Waits up to 2 s for `condition`.
+    private func until(_ condition: () -> Bool) async throws {
+        let deadline = Date().addingTimeInterval(2)
+        while !condition() {
+            guard Date() < deadline else { return XCTFail("timed out") }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+    }
+}
+
+/// The extension's requests that leave outside the tunnel, read from its
+/// sources: each goes through the outside session, and the provider freezes
+/// the addresses before it applies any tunnel settings.
+final class WarrenExtensionOutsideRequestsTests: XCTestCase {
+    private var iosDirectory: URL {
+        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+    }
+
+    private func swiftSources(under relative: String) throws -> [(String, String)] {
+        let root = iosDirectory.appendingPathComponent(relative)
+        let walker = try XCTUnwrap(FileManager.default.enumerator(atPath: root.path))
+        var sources: [(String, String)] = []
+        for case let path as String in walker where path.hasSuffix(".swift") {
+            let text = try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+            sources.append(("\(relative)/\(path)", text))
+        }
+        return sources
+    }
+
+    /// No source of the extension opens its own URLSession, nor calls the
+    /// forum's client (the one Rust client not on the frozen addresses, which
+    /// only the app uses).
+    func testNoSourceOfTheExtensionSendsARequestOfItsOwn() throws {
+        let sources =
+            try swiftSources(under: "PacketTunnel") + swiftSources(under: "PacketTunnelCore")
+        XCTAssertGreaterThan(sources.count, 10, "the scan found the extension's sources")
+
+        var found: [String] = []
+        for (name, text) in sources {
+            for needle in ["URLSession.shared", "URLSession(", "NWConnection(", "warren_forum_", "WarrenForum"]
+            where text.contains(needle) {
+                found.append("\(name): \(needle)")
+            }
+        }
+
+        XCTAssertEqual(found, [])
+    }
+
+    /// The provider's start pins the outside addresses before the first
+    /// tunnel settings: its own body applies none, and the one call that
+    /// does comes after the pin.
+    func testTheProviderFreezesTheOutsideAddressesBeforeItAppliesAnySettings() throws {
+        let text = try String(
+            contentsOf: iosDirectory.appendingPathComponent(
+                "PacketTunnel/PacketTunnelProvider/PacketTunnelProvider.swift"),
+            encoding: .utf8)
+        let start = try XCTUnwrap(text.range(of: "override func startTunnel("))
+        let apply = try XCTUnwrap(text.range(of: "private func applyInitialSettingsAndStart("))
+        let startBody = text[start.upperBound..<apply.lowerBound]
+
+        let pin = try XCTUnwrap(startBody.range(of: "WarrenOutsideTunnelSession.pinBeforeTunnel("))
+        let call = try XCTUnwrap(startBody.range(of: "self.applyInitialSettingsAndStart("))
+        XCTAssertLessThan(pin.lowerBound, call.lowerBound)
+        XCTAssertFalse(startBody.contains("setTunnelNetworkSettings("))
+        XCTAssertEqual(
+            text.components(separatedBy: "applyInitialSettingsAndStart(").count, 3,
+            "one declaration and one call")
     }
 }
