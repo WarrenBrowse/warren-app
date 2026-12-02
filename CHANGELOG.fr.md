@@ -30,6 +30,9 @@ par l'application, gardez-le tel quel.
 ### Modifié
 - [iOS] Confirmer la suppression d'un compte avec les quatre derniers caractères de son adresse de
   portefeuille, et appeler la ligne du compte adresse du portefeuille, comme l'application desktop.
+- [macOS] En split tunneling en mode inclusion seule, faire passer par le tunnel les connexions que
+  macOS établit lui-même vers des serveurs sur internet : partages SMB, NFS et AFP, et peut-être le
+  partage Internet. Un serveur qui n'accepte que votre propre adresse les refusera.
 
 ### Corrigé
 - [iOS] Présenter un droit de port avec chaque demande de port redirigé, comme les autres

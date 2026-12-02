@@ -28,6 +28,9 @@ extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`
 ### Modificat
 - [iOS] Ștergerea unui cont se confirmă cu ultimele patru caractere ale adresei portofelului, iar
   rândul contului se numește adresa portofelului, ca în aplicația desktop.
+- [macOS] În split tunneling în modul doar incluse, conexiunile pe care macOS le face singur către
+  servere de pe internet trec prin tunel: partajări SMB, NFS și AFP, și poate Partajarea
+  internetului. Un server care acceptă doar adresa ta proprie le va refuza.
 
 ### Reparat
 - [iOS] Prezintă un drept de port cu fiecare cerere de port redirecționat, ca pe celelalte

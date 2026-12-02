@@ -37,6 +37,9 @@ Line wrap the file at 100 chars.                                              Th
 ### Changed
 - [iOS] Confirm the deletion of an account with the last four characters of its wallet address, and
   call the account row the wallet address, as the desktop app does.
+- [macOS] In include-only split tunneling, send through the tunnel the connections macOS itself
+  makes to servers on the internet: SMB, NFS and AFP shares, and possibly Internet Sharing. A
+  server that accepts only your own address will refuse them.
 
 ### Fixed
 - [iOS] Present a port entitlement with each forwarded port request, as the other platforms do, so
