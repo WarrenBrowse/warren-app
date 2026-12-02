@@ -31,7 +31,56 @@ use mullvad_types::relay_list::{
     WireguardRelayEndpointData,
 };
 use talpid_types::net::wireguard;
-use warren_discovery_core::{WarrenRelay, WarrenRelayList};
+use warren_discovery_core::{ListRead, WarrenRelay, WarrenRelayList};
+
+/// Builds the view of `list`, read from the API at `read`, again once its
+/// stale marks stop being believed, and hands it to `publish`, unless a newer
+/// list is published first (`published` moves): a view built while a mark
+/// was believed shows that exit withdrawn, and the next list may be an hour
+/// away.
+pub fn rebuild_when_stale_marks_lapse(
+    list: WarrenRelayList,
+    read: ListRead,
+    published: tokio::sync::watch::Receiver<u64>,
+    publish: impl FnOnce(RelayList) + Send + 'static,
+) {
+    fn believed(list: &WarrenRelayList, read: &ListRead) -> bool {
+        crate::warren_relay_selector::list_stale_marks(list, Some(read))
+            == warren_discovery_core::StaleMarks::Believed
+    }
+    if !believed(&list, &read) || !list.relays().iter().any(WarrenRelay::is_stale) {
+        return;
+    }
+    let at = *published.borrow();
+    tokio::spawn(async move {
+        // The contract judges the belief; the wait only aims at its end, and
+        // a timer that slept with the host is checked again.
+        while believed(&list, &read) {
+            let left = warren_discovery_core::STALE_MARK_MAX_AGE_SECS
+                .saturating_sub(read.age_secs())
+                .max(1);
+            tokio::time::sleep(std::time::Duration::from_secs(left)).await;
+            if *published.borrow() != at {
+                return;
+            }
+        }
+        publish(to_mullvad_relay_list(&list, Some(&read)));
+    });
+}
+
+/// Publishes a rebuilt view to the shared slot the pull RPC reads, then to
+/// the clients.
+pub fn publish_view(
+    view: std::sync::Arc<std::sync::Mutex<Option<RelayList>>>,
+    notifier: crate::management_interface::ManagementInterfaceEventBroadcaster,
+) -> impl FnOnce(RelayList) + Send + 'static {
+    move |rebuilt| {
+        *view
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(rebuilt.clone());
+        notifier.notify_relay_list(rebuilt);
+    }
+}
 
 /// Builds a [`RelayList`] (upstream Mullvad format) from a
 /// [`WarrenRelayList`].
@@ -39,10 +88,14 @@ use warren_discovery_core::{WarrenRelay, WarrenRelayList};
 /// Deterministic grouping by `country_code` then `city` (alphabetical
 /// order via `BTreeMap`) to produce stable output
 /// (useful for GUI regression tests).
+///
+/// `read` is when the list was read from the API (`None` when unknown): a
+/// stale mark withdraws an exit from the view only while the contract
+/// believes it, judged as the view is built. The daemon builds the view
+/// again when that belief lapses.
 #[must_use]
-pub fn to_mullvad_relay_list(warren: &WarrenRelayList) -> RelayList {
-    // Built as each list is read, so its stale marks are as young as they get.
-    let stale_marks = warren.stale_marks(0);
+pub fn to_mullvad_relay_list(warren: &WarrenRelayList, read: Option<&ListRead>) -> RelayList {
+    let stale_marks = crate::warren_relay_selector::list_stale_marks(warren, read);
     // country_code -> (display_name, city -> (display_name, Vec<&WarrenRelay>))
     let mut by_country: BTreeMap<String, BTreeMap<String, Vec<&WarrenRelay>>> = BTreeMap::new();
     for relay in warren.relays() {
@@ -322,20 +375,105 @@ mod tests {
     #[test]
     fn empty_list_produces_empty_relay_list() {
         let list = WarrenRelayList::default();
-        let out = to_mullvad_relay_list(&list);
+        let out = to_mullvad_relay_list(&list, None);
         assert!(out.countries.is_empty());
     }
 
-    #[test]
-    fn a_stale_exit_beside_a_live_one_is_shown_inactive() {
+    /// Whether the DE exit, marked stale beside a live FR one, is shown
+    /// active in the view of a list read at `read`.
+    fn stale_de_shown_active(read: Option<&ListRead>) -> bool {
         let live = make_warren_relay("FR", "Paris", "10.0.0.1", 1);
         let stale = make_warren_relay("DE", "Berlin", "10.0.0.5", 5).with_stale(true);
-        let out = to_mullvad_relay_list(&WarrenRelayList::new(vec![live, stale]));
+        let out = to_mullvad_relay_list(&WarrenRelayList::new(vec![live, stale]), read);
         let de = out.countries.iter().find(|c| c.code == "de").unwrap();
+        de.cities[0].relays[0].active
+    }
+
+    #[test]
+    fn a_stale_exit_beside_a_live_one_is_shown_inactive_while_its_mark_is_believed() {
         assert!(
-            !de.cities[0].relays[0].active,
+            !stale_de_shown_active(Some(&ListRead::now())),
             "a stale node is listed but never offered"
         );
+    }
+
+    #[test]
+    fn a_stale_mark_of_a_list_read_long_ago_or_at_an_unknown_time_withdraws_nothing() {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        let long_ago =
+            ListRead::from_saved_wall(now - warren_discovery_core::STALE_MARK_MAX_AGE_SECS);
+
+        assert!(stale_de_shown_active(Some(&long_ago)));
+        assert!(stale_de_shown_active(None));
+    }
+
+    fn stale_beside_live() -> WarrenRelayList {
+        WarrenRelayList::new(vec![
+            make_warren_relay("FR", "Paris", "10.0.0.1", 1),
+            make_warren_relay("DE", "Berlin", "10.0.0.5", 5).with_stale(true),
+        ])
+    }
+
+    fn de_active(view: &RelayList) -> bool {
+        let de = view.countries.iter().find(|c| c.code == "de").unwrap();
+        de.cities[0].relays[0].active
+    }
+
+    fn now_unix() -> u64 {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs()
+    }
+
+    /// A read one second short of the window the contract believes a mark.
+    fn read_about_to_lapse() -> ListRead {
+        ListRead::from_saved_wall(now_unix() - (warren_discovery_core::STALE_MARK_MAX_AGE_SECS - 1))
+    }
+
+    #[tokio::test]
+    async fn the_view_is_built_again_once_a_stale_mark_stops_being_believed() {
+        let read = read_about_to_lapse();
+        assert!(!de_active(&to_mullvad_relay_list(
+            &stale_beside_live(),
+            Some(&read)
+        )));
+        let (_published, watched) = tokio::sync::watch::channel(0u64);
+        let (tx, rx) = tokio::sync::oneshot::channel();
+
+        rebuild_when_stale_marks_lapse(stale_beside_live(), read, watched, move |view| {
+            let _ = tx.send(view);
+        });
+
+        let view = tokio::time::timeout(std::time::Duration::from_secs(10), rx)
+            .await
+            .expect("rebuilt once the mark lapsed")
+            .unwrap();
+        assert!(de_active(&view), "the lapsed mark withdraws nothing");
+    }
+
+    #[tokio::test]
+    async fn a_newer_list_published_first_cancels_the_rebuild() {
+        let (published, watched) = tokio::sync::watch::channel(0u64);
+        let (tx, rx) = tokio::sync::oneshot::channel();
+
+        rebuild_when_stale_marks_lapse(
+            stale_beside_live(),
+            read_about_to_lapse(),
+            watched,
+            move |view| {
+                let _ = tx.send(view);
+            },
+        );
+        published.send_modify(|n| *n += 1);
+
+        let answer = tokio::time::timeout(std::time::Duration::from_secs(5), rx)
+            .await
+            .expect("the task ended");
+        assert!(answer.is_err(), "nothing is published over the newer list");
     }
 
     #[test]
@@ -343,7 +481,7 @@ mod tests {
         // The API stopped hearing every heartbeat: that says nothing of the
         // exits, so none is shown withdrawn.
         let stale = make_warren_relay("DE", "Berlin", "10.0.0.5", 5).with_stale(true);
-        let out = to_mullvad_relay_list(&WarrenRelayList::new(vec![stale]));
+        let out = to_mullvad_relay_list(&WarrenRelayList::new(vec![stale]), Some(&ListRead::now()));
         assert!(out.countries[0].cities[0].relays[0].active);
     }
 
@@ -355,7 +493,7 @@ mod tests {
             make_warren_relay("FR", "Lyon", "10.0.0.3", 3),
             make_warren_relay("SE", "Stockholm", "10.0.0.4", 4),
         ]);
-        let out = to_mullvad_relay_list(&list);
+        let out = to_mullvad_relay_list(&list, None);
         assert_eq!(out.countries.len(), 2);
         let fr = out.countries.iter().find(|c| c.code == "fr").unwrap();
         assert_eq!(fr.cities.len(), 2);
@@ -371,7 +509,7 @@ mod tests {
             make_warren_relay("FR", "Paris", "10.0.0.1", 1),
             make_warren_relay("FR", "Paris", "10.0.0.2", 2),
         ]);
-        let out = to_mullvad_relay_list(&list);
+        let out = to_mullvad_relay_list(&list, None);
         let fr_paris = &out.countries[0].cities[0].relays;
         assert_ne!(fr_paris[0].hostname, fr_paris[1].hostname);
     }
@@ -382,7 +520,7 @@ mod tests {
     fn a_named_exit_is_listed_under_its_fleet_name() {
         let named = make_warren_relay("FI", "Helsinki", "10.0.0.1", 1)
             .with_fleet_name(Some("fi-hel-bveh1".to_owned()));
-        let out = to_mullvad_relay_list(&WarrenRelayList::new(vec![named]));
+        let out = to_mullvad_relay_list(&WarrenRelayList::new(vec![named]), None);
         assert_eq!(
             out.countries[0].cities[0].relays[0].hostname,
             "fi-hel-bveh1"
@@ -394,7 +532,7 @@ mod tests {
     #[test]
     fn an_unnamed_exit_keeps_its_key_based_label() {
         let unnamed = make_warren_relay("FI", "Helsinki", "10.0.0.1", 1);
-        let out = to_mullvad_relay_list(&WarrenRelayList::new(vec![unnamed]));
+        let out = to_mullvad_relay_list(&WarrenRelayList::new(vec![unnamed]), None);
         let hostname = &out.countries[0].cities[0].relays[0].hostname;
         assert!(
             hostname.starts_with("warren-") && hostname.len() == 23,

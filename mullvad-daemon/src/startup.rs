@@ -388,6 +388,14 @@ impl Daemon {
         // Seed the updater's anti-rollback high-water mark from the
         // bootstrap so a later fetch cannot roll back below the baked list.
         let warren_bootstrap_generation = warren_bootstrap.generation;
+        // When the bootstrap list was read from the API, from the time saved
+        // beside the cache; unknown for a baked list or an older cache.
+        let warren_bootstrap_read =
+            warren_relay_list_updater::saved_read(&config.cache_dir, &warren_bootstrap);
+        let warren_held_read = warren_relay_list_updater::HeldRead::new(
+            warren_bootstrap.signed_at,
+            warren_bootstrap_read,
+        );
         // Clean up after older clients: they pinned a `<exit_ip>/32` bypass
         // route per exit, and only the exit being connected to ever gets its
         // route cleared. Left alone, a leftover turns into a black hole the
@@ -409,6 +417,7 @@ impl Daemon {
         let (warren_relay_selector, warren_signing_key) = {
             let selector = crate::warren_relay_selector::DaemonWarrenRelaySelector::from_bootstrap(
                 warren_bootstrap,
+                warren_bootstrap_read,
             );
             // Share the SAME swappable key handle with the tunnel (read
             // live at connect) instead of a frozen disk re-read, so a
@@ -470,8 +479,12 @@ impl Daemon {
         // rather than a stale boot snapshot.
         let warren_relay_list_view: Arc<Mutex<Option<RelayList>>> =
             Arc::new(Mutex::new(warren_relay_selector.as_ref().map(|sel| {
-                warren_relay_list_view::to_mullvad_relay_list(sel.list())
+                warren_relay_list_view::to_mullvad_relay_list(sel.list(), sel.read())
             })));
+        // The boot view is built again once its stale marks lapse (below).
+        let warren_boot_view_source = warren_relay_selector
+            .as_ref()
+            .and_then(|sel| sel.read().map(|read| (sel.list().clone(), *read)));
         if let Some(selector) = warren_relay_selector.as_ref() {
             warren_network_stats.set_relay_list(selector.list());
         }
@@ -862,6 +875,17 @@ impl Daemon {
         let (warren_roster_swapped_tx, warren_roster_swapped_rx) =
             tokio::sync::watch::channel(0u64);
         let warren_roster_swapped_tx = Arc::new(warren_roster_swapped_tx);
+        if let Some((list, read)) = warren_boot_view_source {
+            warren_relay_list_view::rebuild_when_stale_marks_lapse(
+                list,
+                read,
+                warren_roster_swapped_rx.clone(),
+                warren_relay_list_view::publish_view(
+                    Arc::clone(&warren_relay_list_view),
+                    management_interface.notifier().clone(),
+                ),
+            );
+        }
 
         // Spawn the dynamic Warren exit-list updater. It
         // refreshes `GET {warren_api_url}/v2/exits` on startup +
@@ -888,6 +912,7 @@ impl Daemon {
                 warren_server_pubkey.clone(),
                 None,
                 warren_bootstrap_generation,
+                warren_held_read,
                 // Optional roster feature, off by default (WARREN_ROSTER_ENABLED).
                 warren_roster_enabled,
                 warren_roster_pin.clone(),
@@ -895,8 +920,8 @@ impl Daemon {
                 // startup refresh_roster() fetches it. Until it lands (or
                 // when disabled), the live list passes through unfiltered.
                 None,
-                move |list, expires_at| {
-                    let view = warren_relay_list_view::to_mullvad_relay_list(&list);
+                move |list, expires_at, read| {
+                    let view = warren_relay_list_view::to_mullvad_relay_list(&list, read.as_ref());
                     warren_stats_for_updater.set_relay_list(&list);
                     let pg = warren_pg.clone();
                     let notifier = warren_notifier.clone();
@@ -909,15 +934,28 @@ impl Daemon {
                     // Awaited by the updater, so a caller of
                     // `refresh_and_wait` selects from this list, not the
                     // previous one.
+                    let view_slot = Arc::clone(&warren_view_for_updater);
                     Box::pin(async move {
-                        pg.set_warren_relay_selector(
+                        let selector =
                             crate::warren_relay_selector::DaemonWarrenRelaySelector::with_expiry(
-                                list, expires_at,
-                            ),
-                        )
+                                list.clone(),
+                                expires_at,
+                            );
+                        pg.set_warren_relay_selector(match read {
+                            Some(read) => selector.read_at(read),
+                            None => selector,
+                        })
                         .await;
                         roster_swapped.send_modify(|n| *n = n.wrapping_add(1));
                         notifier.notify_relay_list(view);
+                        if let Some(read) = read {
+                            warren_relay_list_view::rebuild_when_stale_marks_lapse(
+                                list,
+                                read,
+                                roster_swapped.subscribe(),
+                                warren_relay_list_view::publish_view(view_slot, notifier),
+                            );
+                        }
                     })
                 },
             );

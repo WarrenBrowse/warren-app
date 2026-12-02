@@ -27,7 +27,7 @@ use futures::{FutureExt, SinkExt, StreamExt};
 
 use talpid_future::retry::{ExponentialBackoff, Jittered};
 use warren_discovery_core::{
-    RosterError, SignedError, VerifiedRelayList, VerifiedRoster, WarrenRelayList,
+    ListRead, RosterError, SignedError, VerifiedRelayList, VerifiedRoster, WarrenRelayList,
     verify_roster_any, verify_signed_relay_list_any,
 };
 
@@ -367,12 +367,93 @@ pub type RefreshAck = tokio::sync::oneshot::Sender<bool>;
 type Fetch =
     Arc<dyn Fn(Option<String>) -> BoxFuture<'static, Result<FetchOutcome, Error>> + Send + Sync>;
 
+/// Name of the file saved beside the cached list, saying when that list was
+/// read from the API: the contract believes a list's stale marks only for a
+/// while after its read, and the read of a cached list is not its load.
+pub const WARREN_RELAYS_READ_FILENAME: &str = "warren-relays.read-at.json";
+
+/// When a list was read from the API, saved beside the cached copy. Keyed by
+/// the list's generation and signing time, so it never speaks for another
+/// list: a cache an older build rewrote, or a cache write that failed after
+/// the read was saved, leaves a time that names a different list.
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+struct SavedRead {
+    generation: u64,
+    signed_at: u64,
+    read_at_unix: u64,
+}
+
+/// The read of `verified`, a list loaded at boot, from the time saved beside
+/// the cache in `cache_dir`: `None` when none was saved for this very list
+/// (a baked list, a cache written by an older build), which leaves its read
+/// time unknown and none of its stale marks believed.
+#[must_use]
+pub fn saved_read(cache_dir: &Path, verified: &VerifiedRelayList) -> Option<ListRead> {
+    let raw = std::fs::read_to_string(cache_dir.join(WARREN_RELAYS_READ_FILENAME)).ok()?;
+    let saved: SavedRead = serde_json::from_str(&raw).ok()?;
+    (saved.generation == verified.generation && saved.signed_at == verified.signed_at)
+        .then(|| ListRead::from_saved_wall(saved.read_at_unix))
+}
+
+/// Saves beside the cache that `verified` was read from the API at
+/// `read_at_unix` (wall clock).
+fn save_read(
+    cache_path: &Path,
+    verified: &VerifiedRelayList,
+    read_at_unix: u64,
+) -> Result<(), Error> {
+    let path = cache_path.with_file_name(WARREN_RELAYS_READ_FILENAME);
+    let saved = SavedRead {
+        generation: verified.generation,
+        signed_at: verified.signed_at,
+        read_at_unix,
+    };
+    let raw = serde_json::to_string(&saved)
+        .map_err(|e| Error::Io(path.display().to_string(), e.into()))?;
+    write_cache_atomic(&path, &raw)
+}
+
+/// When the list the daemon holds was read from the API, with the signing
+/// time that says whether a re-read brings a newer list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HeldRead {
+    signed_at: u64,
+    read: Option<ListRead>,
+}
+
+impl HeldRead {
+    /// A list signed at `signed_at`, read at `read` (`None` when unknown).
+    #[must_use]
+    pub fn new(signed_at: u64, read: Option<ListRead>) -> Self {
+        Self { signed_at, read }
+    }
+
+    /// The read after the API answered, at `now`, with a list signed at
+    /// `signed_at`. Only a newer signature is a newer read: the same list
+    /// served again (by a cache in front of the API, or after a lost `ETag`)
+    /// says nothing newer of the fleet, so it keeps the read it was first
+    /// given.
+    #[must_use]
+    fn after_answer(self, signed_at: u64, now: ListRead) -> Self {
+        if signed_at > self.signed_at {
+            Self {
+                signed_at,
+                read: Some(now),
+            }
+        } else {
+            self
+        }
+    }
+}
+
 /// The delays between failed attempts, restarted after an answer.
 type Backoff = Box<dyn Fn() -> Box<dyn Iterator<Item = Duration> + Send> + Send>;
 
-/// Publishes a verified list, with its signed expiry, to the daemon; the
-/// future resolves once the list is live in the selector.
-type OnUpdate = Box<dyn Fn(WarrenRelayList, u64) -> BoxFuture<'static, ()> + Send + 'static>;
+/// Publishes a verified list, with its signed expiry and when it was read
+/// from the API (`None` when unknown), to the daemon; the future resolves
+/// once the list is live in the selector.
+type OnUpdate =
+    Box<dyn Fn(WarrenRelayList, u64, Option<ListRead>) -> BoxFuture<'static, ()> + Send + 'static>;
 
 /// Handle to trigger an immediate refresh (e.g. the on-startup fetch, or
 /// a manual `mullvad warren refresh`).
@@ -434,6 +515,8 @@ pub struct WarrenRelayListUpdater {
     /// Highest `generation` ever accepted (anti-rollback high-water mark).
     /// Seeded from the bootstrap; a fetched list below this is rejected.
     highest_generation: u64,
+    /// When the list held was read from the API.
+    held: HeldRead,
     /// Whether the optional offline-admin roster feature is enabled.
     /// **Off by default** (gated by the daemon via `WARREN_ROSTER_ENABLED`).
     /// When `false`, the updater never fetches or enforces a roster: the
@@ -493,10 +576,13 @@ impl WarrenRelayListUpdater {
         pinned_server_pubkey: Option<String>,
         initial_etag: Option<String>,
         initial_generation: u64,
+        initial_read: HeldRead,
         roster_enabled: bool,
         roster_pin: Option<String>,
         initial_roster: Option<VerifiedRoster>,
-        on_update: impl Fn(WarrenRelayList, u64) -> BoxFuture<'static, ()> + Send + 'static,
+        on_update: impl Fn(WarrenRelayList, u64, Option<ListRead>) -> BoxFuture<'static, ()>
+        + Send
+        + 'static,
     ) -> WarrenRelayListUpdaterHandle {
         let (tx, rx) = mpsc::channel(1);
         let (answers, answers_rx) = tokio::sync::watch::channel(0);
@@ -521,6 +607,7 @@ impl WarrenRelayListUpdater {
             cache_path: cache_dir.join(WARREN_RELAYS_FILENAME),
             etag: initial_etag,
             highest_generation: initial_generation,
+            held: initial_read,
             roster_enabled,
             roster_pin,
             roster: initial_roster,
@@ -775,13 +862,28 @@ impl WarrenRelayListUpdater {
                     self.etag = etag;
                     return;
                 }
-                // Accept: persist verbatim (already verified), advance the
-                // anti-rollback high-water mark, then publish.
-                if let Err(e) = write_cache_atomic(&self.cache_path, &raw) {
-                    log::error!("Failed to write Warren relay cache: {e}");
-                    // Still publish in-memory: a stale disk cache must not
-                    // block a good live update.
+                // Accept: persist verbatim (already verified), with the
+                // time of a newer read beside it, advance the anti-rollback
+                // high-water mark, then publish.
+                let read_at_unix = now_unix();
+                let held = self.held.after_answer(
+                    verified.signed_at,
+                    ListRead::at(std::time::Instant::now(), read_at_unix),
+                );
+                match write_cache_atomic(&self.cache_path, &raw) {
+                    Ok(()) if held != self.held => {
+                        if let Err(e) = save_read(&self.cache_path, &verified, read_at_unix) {
+                            log::warn!("Failed to save when the Warren relay list was read: {e}");
+                        }
+                    }
+                    Ok(()) => {}
+                    Err(e) => {
+                        log::error!("Failed to write Warren relay cache: {e}");
+                        // Still publish in-memory: a stale disk cache must not
+                        // block a good live update.
+                    }
                 }
+                self.held = held;
                 self.etag = etag;
                 self.highest_generation = verified.generation;
                 // Drop any live-list exit the offline-admin roster does
@@ -820,7 +922,7 @@ impl WarrenRelayListUpdater {
                         verified.generation,
                         enf.enforced
                     );
-                    (self.on_update)(enf.list, expires_at).await;
+                    (self.on_update)(enf.list, expires_at, self.held.read).await;
                 } else {
                     log::warn!(
                         "Warren relay list resolved to EMPTY but a non-empty list is already live; keeping last-good (transient drain or roster dropped all exits)"
@@ -942,6 +1044,16 @@ mod tests {
         generation: u64,
         expires_at: u64,
     ) -> String {
+        signed_body_signed_at(server_key, seed, generation, expires_at, 1_700_000_000)
+    }
+
+    fn signed_body_signed_at(
+        server_key: &SigningKey,
+        seed: u8,
+        generation: u64,
+        expires_at: u64,
+        signed_at: u64,
+    ) -> String {
         let relay_pubkey_hex = hex::encode(WarrenPubkey::from_bytes([seed; 32]).as_bytes());
         let signed = sign_relay_list(
             vec![JsonNode {
@@ -982,7 +1094,7 @@ mod tests {
             }],
             server_key,
             generation,
-            1_700_000_000,
+            signed_at,
             expires_at,
         );
         serde_json::to_string(&signed).expect("serialize signed v4")
@@ -1261,6 +1373,21 @@ mod tests {
         routes: tokio::sync::watch::Receiver<u64>,
     ) -> WarrenRelayListUpdaterHandle {
         let (tx, rx) = mpsc::channel(1);
+        let (updater, answers_rx) =
+            bare_updater(fetch, tx.clone(), Box::new(|_, _, _| Box::pin(async {})));
+        tokio::spawn(updater.run(rx, routes));
+        WarrenRelayListUpdaterHandle {
+            tx,
+            answers: answers_rx,
+        }
+    }
+
+    /// An updater that is not running, publishing to `on_update`.
+    fn bare_updater(
+        fetch: Fetch,
+        keepalive: mpsc::Sender<Option<RefreshAck>>,
+        on_update: OnUpdate,
+    ) -> (WarrenRelayListUpdater, tokio::sync::watch::Receiver<u64>) {
         let (answers, answers_rx) = tokio::sync::watch::channel(0);
         let api_url = "http://127.0.0.1:9".to_owned();
         let updater = WarrenRelayListUpdater {
@@ -1272,6 +1399,7 @@ mod tests {
             cache_path: isolated_tempdir().join(WARREN_RELAYS_FILENAME),
             etag: None,
             highest_generation: 0,
+            held: HeldRead::new(0, None),
             roster_enabled: false,
             roster_pin: None,
             roster: None,
@@ -1281,15 +1409,111 @@ mod tests {
             last_check: UNIX_EPOCH,
             fetch,
             backoff: Box::new(|| Box::new(std::iter::repeat(Duration::from_secs(3600)))),
-            on_update: Box::new(|_, _| Box::pin(async {})),
-            _keepalive: tx.clone(),
+            on_update,
+            _keepalive: keepalive,
             answers,
         };
-        tokio::spawn(updater.run(rx, routes));
-        WarrenRelayListUpdaterHandle {
-            tx,
-            answers: answers_rx,
-        }
+        (updater, answers_rx)
+    }
+
+    /// An updater that records the read time of each list it publishes.
+    fn recording_updater() -> (
+        WarrenRelayListUpdater,
+        Arc<std::sync::Mutex<Vec<Option<ListRead>>>>,
+    ) {
+        let reads = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let recorded = Arc::clone(&reads);
+        let never: Fetch = Arc::new(|_| futures::future::pending().boxed());
+        let (updater, _) = bare_updater(
+            never,
+            mpsc::channel(1).0,
+            Box::new(move |_, _, read| {
+                recorded.lock().unwrap().push(read);
+                Box::pin(async {})
+            }),
+        );
+        (updater, reads)
+    }
+
+    #[tokio::test]
+    async fn a_fetched_list_is_read_when_answered_and_its_read_time_is_saved_beside_it() {
+        let key = SigningKey::from_bytes(&[0x42; 32]);
+        let (mut updater, reads) = recording_updater();
+        let body = signed_body_signed_at(&key, 5, 1, FAR_FUTURE, 1_700_000_000);
+
+        updater
+            .consume(decide_outcome(200, &body, None, None))
+            .await;
+
+        let read = reads.lock().unwrap()[0].expect("a list just answered has a read time");
+        assert!(read.age_secs() < 5);
+        let cache_dir = updater.cache_path.parent().unwrap();
+        let verified = verify_signed_relay_list_any(&body, &[]).unwrap();
+        let saved = saved_read(cache_dir, &verified).expect("the read is saved beside the cache");
+        assert!(saved.age_secs() < 5);
+    }
+
+    #[tokio::test]
+    async fn a_list_answered_again_with_no_newer_signature_keeps_its_first_read() {
+        // A cache in front of the API, or a lost ETag, serves the same signed
+        // list again: that is no newer word on the fleet.
+        let key = SigningKey::from_bytes(&[0x42; 32]);
+        let (mut updater, reads) = recording_updater();
+        let first = signed_body_signed_at(&key, 5, 1, FAR_FUTURE, 1_700_000_000);
+        let newer = signed_body_signed_at(&key, 5, 1, FAR_FUTURE, 1_700_000_060);
+
+        updater
+            .consume(decide_outcome(200, &first, None, None))
+            .await;
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        updater
+            .consume(decide_outcome(200, &first, None, None))
+            .await;
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        updater
+            .consume(decide_outcome(200, &newer, None, None))
+            .await;
+
+        let reads = reads.lock().unwrap();
+        assert_eq!(reads[1], reads[0], "the same list keeps its first read");
+        assert_ne!(reads[2], reads[0], "a newer signature is a new read");
+    }
+
+    #[test]
+    fn a_cache_an_older_build_wrote_has_no_read_time() {
+        let key = SigningKey::from_bytes(&[0x42; 32]);
+        let dir = isolated_tempdir();
+        let body = signed_body(&key, 5);
+        std::fs::write(dir.join(WARREN_RELAYS_FILENAME), &body).unwrap();
+        let verified = verify_signed_relay_list_any(&body, &[]).unwrap();
+
+        assert_eq!(saved_read(&dir, &verified), None);
+    }
+
+    #[test]
+    fn a_saved_read_time_speaks_only_for_the_list_it_was_saved_with() {
+        let key = SigningKey::from_bytes(&[0x42; 32]);
+        let dir = isolated_tempdir();
+        let cache = dir.join(WARREN_RELAYS_FILENAME);
+        let saved_for = verify_signed_relay_list_any(
+            &signed_body_signed_at(&key, 5, 1, FAR_FUTURE, 1_000),
+            &[],
+        )
+        .unwrap();
+        let other = verify_signed_relay_list_any(
+            &signed_body_signed_at(&key, 5, 1, FAR_FUTURE, 2_000),
+            &[],
+        )
+        .unwrap();
+
+        save_read(&cache, &saved_for, 1_700_000_000).unwrap();
+
+        let read = saved_read(&dir, &saved_for).expect("saved for this list");
+        assert!(
+            read.age_secs() >= now_unix() - 1_700_000_000,
+            "aged from the saved read, never from the load"
+        );
+        assert_eq!(saved_read(&dir, &other), None);
     }
 
     #[tokio::test]

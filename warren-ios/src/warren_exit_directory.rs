@@ -58,8 +58,12 @@ pub fn verify_and_project(
 
 fn project(relays: &[WarrenRelay]) -> String {
     // The Swift selector reads `active` alone, so it carries the contract's
-    // candidacy rule, on the list as just fetched.
-    let stale_marks = warren_discovery_core::stale_marks(0, relays.iter().map(WarrenRelay::marks));
+    // candidacy rule. The Swift relay cache keeps this projection for an hour
+    // and across launches, with no time of the read beside it, so the read
+    // time is passed as unknown: a stale mark withdraws nothing, while a
+    // drain or a zero weight does.
+    let stale_marks =
+        warren_discovery_core::stale_marks(u64::MAX, relays.iter().map(WarrenRelay::marks));
     let mut locations = serde_json::Map::new();
     let mut wg_relays: Vec<serde_json::Value> = Vec::with_capacity(relays.len());
 
@@ -323,9 +327,10 @@ mod tests {
     }
 
     #[test]
-    fn a_stale_exit_beside_a_live_one_is_exported_inactive() {
-        // The Swift selector reads `active` alone: a dead exit the list
-        // marks stale must not reach it as a candidate.
+    fn a_stale_mark_is_not_baked_into_a_projection_the_swift_cache_keeps() {
+        // The contract believes a stale mark only for a while after the read,
+        // and the Swift cache cannot age the projection: an exit marked stale
+        // stays exported active, as one of a list whose read time is unknown.
         let mut dead = node(6, "de", "Berlin", "198.51.100.6", "ipv4");
         dead.stale = Some(true);
         let active = projected_active(vec![
@@ -336,6 +341,20 @@ mod tests {
             active.contains(&("se-stockholm".to_owned(), true)),
             "{active:?}"
         );
+        assert!(
+            active.contains(&("de-berlin".to_owned(), true)),
+            "{active:?}"
+        );
+    }
+
+    #[test]
+    fn a_drained_exit_is_exported_inactive() {
+        let mut drained = node(6, "de", "Berlin", "198.51.100.6", "ipv4");
+        drained.active = false;
+        let active = projected_active(vec![
+            node(5, "se", "Stockholm", "198.51.100.1", "ipv4"),
+            drained,
+        ]);
         assert!(
             active.contains(&("de-berlin".to_owned(), false)),
             "{active:?}"
