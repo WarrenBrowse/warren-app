@@ -759,7 +759,9 @@ impl ParametersGenerator {
         self.0.lock().await.warren_cache_dir = Some(cache_dir);
     }
 
-    /// The cache directory each tunnel is handed, if the daemon set one.
+    /// The cache directory each tunnel is handed, if the daemon set one: the
+    /// carrier diagnostics read the verdicts the tunnel keeps there.
+    #[cfg(target_os = "macos")]
     pub async fn warren_cache_dir(&self) -> Option<std::path::PathBuf> {
         self.0.lock().await.warren_cache_dir.clone()
     }
