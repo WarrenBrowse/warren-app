@@ -3559,9 +3559,15 @@ async fn run_nat_pmp_controller_with_consent(
                 retiring.push((id, st.manager));
             }
         }
-        for (_, manager) in retiring.iter_mut() {
-            manager.release().await;
-        }
+        // While the tunnel stays up a lost delete is sent again: the removed
+        // rules' deletes go together, and a rule added on one of their ports
+        // starts only once they are through, as before.
+        futures::future::join_all(
+            retiring
+                .iter_mut()
+                .map(|(_, manager)| manager.release_confirmed()),
+        )
+        .await;
         for (id, _) in retiring.drain(..) {
             mapping_observer(id, NatPmpRuleEvent::Engine(NatPmpEvent::Cancelled));
         }
