@@ -37,6 +37,12 @@
 #define PATH_HEALTH_DEGRADED_BOTH 2
 
 /**
+ * A read that succeeded this recently is fresh: the one rule for the
+ * verdict a read answers and for the session start that read asks for.
+ */
+#define FRESH_READ_SECS 30
+
+/**
  * Used by Swift to instruct which access method kind it is trying to convert
  */
 enum SwiftAccessMethodKind {
@@ -638,29 +644,38 @@ int warren_tunnel_reconnect(struct WarrenTunnelHandle *handle);
 /**
  * Whether Swift should read the signed exit list (`GET /v2/exits`) now, on
  * the schedule a refusal, a connect, an outage, an aged list or the way back
- * to a pin the session left asks for. Polled on the extension's stats tick;
- * a `true` is answered with [`warren_tunnel_offer_exit_list`] or
- * [`warren_tunnel_exit_list_read_failed`]. `false` without a tunnel, which
- * tells the schedule that no tunnel is wanted.
+ * to a pin the session left asks for. Asked on the extension's 2 s stats
+ * tick; a `true` is answered with [`warren_tunnel_offer_exit_list`] or
+ * [`warren_tunnel_exit_list_read_failed`]. `false` without a session, which
+ * changes nothing: a restart passes through that state, and only
+ * [`warren_tunnel_exit_list_user_stopped`] ends what the schedule holds.
  *
  * # Safety
  * `handle` may be null. When non-null it must be a valid pointer from
- * [`warren_tunnel_start`].
+ * [`warren_tunnel_start`], live for the whole call.
  */
 bool warren_tunnel_exit_list_read_due(struct WarrenTunnelHandle *handle);
 
 /**
+ * The user stopped the tunnel: the schedule of the exit list's reads drops
+ * what it had pending, and a pin left for maintenance is the pin again at
+ * the next connect, with no hold.
+ */
+void warren_tunnel_exit_list_user_stopped(void);
+
+/**
  * Hands the tunnel the signed exit list body Swift read for
- * [`warren_tunnel_exit_list_read_due`]. The list is verified against the
- * baked server pin and held in the App Group when newer than the one held,
- * with or without a session. Returns [`EXIT_LIST_SELECT_AGAIN`] when the
- * session must be restarted to be selected again, [`EXIT_LIST_KEEP`]
- * otherwise (a body that does not verify included: it counts as a failed
- * read, and no session keeps), `-1` on invalid input.
+ * [`warren_tunnel_exit_list_read_due`]. The list is verified once against
+ * the baked server pin and held in the App Group when newer than every list
+ * held before and not expired, with or without a session. Returns
+ * [`EXIT_LIST_SELECT_AGAIN`] when the session must be restarted to be
+ * selected again, [`EXIT_LIST_KEEP`] otherwise (a body that does not verify
+ * included: it counts as a failed read), `-1` on invalid input.
  *
  * # Safety
  * `handle` may be null. When non-null it must be a valid pointer from
- * [`warren_tunnel_start`]. `body` must be a valid null-terminated string.
+ * [`warren_tunnel_start`], live for the whole call. `body` must be a valid
+ * null-terminated string.
  */
 int warren_tunnel_offer_exit_list(struct WarrenTunnelHandle *handle, const char *body);
 
@@ -671,7 +686,7 @@ int warren_tunnel_offer_exit_list(struct WarrenTunnelHandle *handle, const char 
  *
  * # Safety
  * `handle` may be null. When non-null it must be a valid pointer from
- * [`warren_tunnel_start`].
+ * [`warren_tunnel_start`], live for the whole call.
  */
 int warren_tunnel_exit_list_read_failed(struct WarrenTunnelHandle *handle);
 

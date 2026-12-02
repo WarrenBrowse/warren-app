@@ -9,7 +9,7 @@
 //! look as young as one read now. What the list withdraws is decided by the
 //! contract's [`ListJudge`] alone.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use warren_discovery_core::{
@@ -21,6 +21,11 @@ use warren_discovery_core::{
 /// body.
 pub const LIST_FILE: &str = "warren-exit-list";
 
+/// The App Group file holding the highest (generation, signed_at) of any list
+/// held, as `<generation> <signed_at>`: an older list, validly signed, is
+/// never held again, whatever happened to the list file.
+pub const HIGH_WATER_FILE: &str = "warren-exit-list.high-water";
+
 /// Failure to take a fetched exit list.
 #[derive(Debug, thiserror::Error)]
 pub enum ExitListError {
@@ -28,6 +33,9 @@ pub enum ExitListError {
     /// Display is redacted, so surfacing it leaks no key material.
     #[error("exit list verification failed: {0}")]
     Verify(#[from] SignedError),
+    /// The list is past its signed expiry: a replay, never held.
+    #[error("exit list is expired")]
+    Expired,
 }
 
 /// A verified signed exit list and when it was read.
@@ -82,8 +90,8 @@ impl HeldExitList {
 
     /// When this list was read from the API, unix seconds; `None` when
     /// unknown.
-    #[must_use]
-    pub fn read_at_unix(&self) -> Option<u64> {
+    #[cfg(test)]
+    pub(crate) fn read_at_unix(&self) -> Option<u64> {
         self.read_at_unix
     }
 
@@ -130,44 +138,110 @@ pub fn list_age_secs(read_at_unix: Option<u64>, now_unix: u64) -> u64 {
     })
 }
 
-/// The list held in the App Group directory `dir`, verified again against
-/// `server_pin` since the app process can write there too. The file carries
-/// the read time on its first line and the signed body after it, so the two
-/// are replaced together; a first line that is not a time reads as unknown.
-#[must_use]
-pub fn load(dir: &Path, server_pin: &str) -> Option<HeldExitList> {
-    let stored = std::fs::read_to_string(dir.join(LIST_FILE)).ok()?;
-    let (read_at, raw) = stored.split_once('\n')?;
-    let mut held = HeldExitList::verify(raw, server_pin).ok()?;
-    held.read_at_unix = read_at.trim().parse().ok();
-    Some(held)
+/// The list held in the App Group, with the high-water mark of every list it
+/// ever held.
+///
+/// The list file carries the read time on its first line and the signed body
+/// after it, so the two are replaced together. The body is verified again at
+/// every open, since the app process can write the container too; the read
+/// time cannot be: a writer of the container can make a list it holds look
+/// younger (keeping its stale marks believed for up to the API's 600 s
+/// window) or older, and can roll the held list back to a validly signed one
+/// that is still within the high-water mark's file, which it can also write.
+/// It can never forge a withdrawal: every mark comes from a body the server
+/// key signed.
+#[derive(Debug)]
+pub struct ExitListStore {
+    dir: PathBuf,
+    server_pin: String,
+    held: Option<HeldExitList>,
+    high_water: Option<ListVersion>,
 }
 
-/// Takes the signed body `raw` read from the API at `now_unix`: held, with
-/// that read time, when it is newer than the list held, or when it is the
-/// list held and that one's read time is unknown. Returns whether the list
-/// held or its read time changed.
-///
-/// # Errors
-/// [`ExitListError::Verify`] when `raw` does not verify; the list held stays.
-pub fn offer(
-    dir: &Path,
-    raw: &str,
-    server_pin: &str,
-    now_unix: u64,
-) -> Result<bool, ExitListError> {
-    let fresh = HeldExitList::verify(raw, server_pin)?;
-    let held = load(dir, server_pin);
-    let newer = fresh
-        .version
-        .is_newer_than(held.as_ref().map(|held| held.version));
-    let same_with_no_read_time =
-        held.is_some_and(|held| held.version == fresh.version && held.read_at_unix.is_none());
-    if !newer && !same_with_no_read_time {
-        return Ok(false);
+impl ExitListStore {
+    /// Opens the store in `dir`, reading the list held and the high-water
+    /// mark once. A held list below the mark, or one that does not verify, is
+    /// not held.
+    #[must_use]
+    pub fn open(dir: &Path, server_pin: &str) -> Self {
+        let high_water = std::fs::read_to_string(dir.join(HIGH_WATER_FILE))
+            .ok()
+            .and_then(|mark| {
+                let (generation, signed_at) = mark.trim().split_once(' ')?;
+                Some(ListVersion {
+                    generation: generation.parse().ok()?,
+                    signed_at: signed_at.parse().ok()?,
+                })
+            });
+        let held = std::fs::read_to_string(dir.join(LIST_FILE))
+            .ok()
+            .and_then(|stored| {
+                let (read_at, raw) = stored.split_once('\n')?;
+                let mut held = HeldExitList::verify(raw, server_pin).ok()?;
+                held.read_at_unix = read_at.trim().parse().ok();
+                Some(held)
+            })
+            .filter(|held| high_water.is_none_or(|mark| held.version >= mark));
+        let high_water = match (high_water, held.as_ref().map(|held| held.version)) {
+            (Some(mark), Some(version)) => Some(mark.max(version)),
+            (mark, version) => mark.or(version),
+        };
+        Self {
+            dir: dir.to_path_buf(),
+            server_pin: server_pin.to_owned(),
+            held,
+            high_water,
+        }
     }
-    write_atomically(&dir.join(LIST_FILE), &format!("{now_unix}\n{raw}"));
-    Ok(true)
+
+    /// The list held, if any.
+    #[must_use]
+    pub fn held(&self) -> Option<&HeldExitList> {
+        self.held.as_ref()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn hold_for_test(&mut self, list: HeldExitList) {
+        self.high_water = Some(list.version);
+        self.held = Some(list);
+    }
+
+    /// Takes the signed body `raw` read from the API at `now_unix`: held,
+    /// with that read time, when it is newer than every list held so far,
+    /// or when it is the list held and that one's read time is unknown.
+    /// Returns whether the list held or its read time changed; a list that is
+    /// not newer is an answer all the same.
+    ///
+    /// # Errors
+    /// [`ExitListError::Verify`] when `raw` does not verify,
+    /// [`ExitListError::Expired`] when it is past its signed expiry; the list
+    /// held stays.
+    pub fn offer(&mut self, raw: &str, now_unix: u64) -> Result<bool, ExitListError> {
+        let mut fresh = HeldExitList::verify(raw, &self.server_pin)?;
+        if now_unix >= fresh.expires_at {
+            return Err(ExitListError::Expired);
+        }
+        let newer = fresh.version.is_newer_than(self.high_water);
+        let same_with_no_read_time = self
+            .held
+            .as_ref()
+            .is_some_and(|held| held.version == fresh.version && held.read_at_unix.is_none());
+        if !newer && !same_with_no_read_time {
+            return Ok(false);
+        }
+        fresh.read_at_unix = Some(now_unix);
+        write_atomically(&self.dir.join(LIST_FILE), &format!("{now_unix}\n{raw}"));
+        if newer {
+            let version = fresh.version;
+            write_atomically(
+                &self.dir.join(HIGH_WATER_FILE),
+                &format!("{} {}", version.generation, version.signed_at),
+            );
+            self.high_water = Some(version);
+        }
+        self.held = Some(fresh);
+        Ok(true)
+    }
 }
 
 /// Best effort: a list that cannot be saved is read again at the next read.
@@ -179,6 +253,7 @@ fn write_atomically(path: &Path, contents: &str) {
         let _ = std::fs::remove_file(&staged);
     }
 }
+
 /// What the tunnel is doing, for the schedule of the list's reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TunnelPhase {
@@ -333,6 +408,9 @@ impl ListReads {
                 self.refusal_wanted = false;
                 self.connect_wanted = false;
                 self.pin_return_wanted = false;
+                // A read still out when the tunnel stopped answers nobody:
+                // it must not hold the next session's first read back.
+                self.in_flight = None;
             }
             TunnelPhase::Up => {
                 let up_since = *self.up_since.get_or_insert(now);
@@ -759,6 +837,21 @@ mod reads_tests {
     }
 
     #[test]
+    fn a_read_left_unanswered_when_the_tunnel_stopped_holds_back_no_next_session() {
+        let start = Instant::now();
+        let mut reads = ListReads::new();
+        reads.observe(TunnelPhase::Down, start);
+        reads.refused();
+        assert!(reads.take_due(start, 0, &mut || MID));
+        reads.observe(TunnelPhase::Unwanted, start);
+
+        reads.observe(TunnelPhase::Down, start + Duration::from_secs(1));
+        reads.connect_started(AN_HOUR);
+
+        assert!(reads.take_due(start + Duration::from_secs(1), AN_HOUR, &mut || MID));
+    }
+
+    #[test]
     fn a_tunnel_nobody_wants_reads_nothing() {
         let start = Instant::now();
         let mut reads = ListReads::new();
@@ -772,7 +865,7 @@ mod reads_tests {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use warren_discovery_core::warren_types::{ExitId, SigningKey, WarrenPubkey};
     use warren_discovery_core::{
@@ -825,21 +918,29 @@ mod tests {
         SigningKey::from_bytes(&[0xab; 32])
     }
 
-    fn pin() -> String {
+    pub(crate) fn pin() -> String {
         hex::encode(server_key().verifying_key().to_bytes())
     }
 
     /// A signed `/v2/exits` body of generation `generation`: exits 1 and 2,
     /// with exit 2 marked stale.
-    fn body(generation: u64) -> String {
+    pub(crate) fn body(generation: u64) -> String {
+        body_expiring(generation, FAR_FUTURE)
+    }
+
+    fn body_expiring(generation: u64, expires_at: u64) -> String {
         let signed = sign_relay_list_v2(
             vec![node(1, false), node(2, true)],
             &server_key(),
             generation,
             NOW - 10,
-            FAR_FUTURE,
+            expires_at,
         );
         serde_json::to_string(&signed).expect("serialize")
+    }
+
+    fn store(dir: &Path) -> ExitListStore {
+        ExitListStore::open(dir, &pin())
     }
 
     /// Whether the held list withdraws exit 2 (marked stale) at `now`.
@@ -854,53 +955,143 @@ mod tests {
     fn a_list_read_from_the_api_is_held_with_the_time_of_its_read() {
         let dir = tempfile::tempdir().expect("tempdir");
 
-        assert!(offer(dir.path(), &body(5), &pin(), NOW).expect("verifies"));
+        assert!(store(dir.path()).offer(&body(5), NOW).expect("verifies"));
 
-        let held = load(dir.path(), &pin()).expect("held");
+        let reopened = store(dir.path());
+        let held = reopened.held().expect("held");
         assert_eq!(held.read_at_unix(), Some(NOW));
         assert_eq!(held.age_secs(NOW + 60), 60);
-        assert!(withdraws_the_stale_exit(&held, NOW + 60));
+        assert!(withdraws_the_stale_exit(held, NOW + 60));
     }
 
     #[test]
     fn a_list_no_newer_than_the_one_held_renews_nothing() {
         // Re-serving the same list is no proof its marks are any younger.
         let dir = tempfile::tempdir().expect("tempdir");
-        offer(dir.path(), &body(5), &pin(), NOW).expect("verifies");
+        let mut lists = store(dir.path());
+        lists.offer(&body(5), NOW).expect("verifies");
 
-        assert!(!offer(dir.path(), &body(5), &pin(), NOW + 700).expect("verifies"));
-        assert!(!offer(dir.path(), &body(4), &pin(), NOW + 700).expect("verifies"));
+        assert!(!lists.offer(&body(5), NOW + 700).expect("verifies"));
+        assert!(!lists.offer(&body(4), NOW + 700).expect("verifies"));
 
-        let held = load(dir.path(), &pin()).expect("held");
+        let reopened = store(dir.path());
+        let held = reopened.held().expect("held");
         assert_eq!(held.age_secs(NOW + 700), 700);
-        assert!(!withdraws_the_stale_exit(&held, NOW + 700));
+        assert!(!withdraws_the_stale_exit(held, NOW + 700));
     }
 
     #[test]
     fn a_newer_list_replaces_the_one_held_and_its_read_time() {
         let dir = tempfile::tempdir().expect("tempdir");
-        offer(dir.path(), &body(5), &pin(), NOW).expect("verifies");
+        let mut lists = store(dir.path());
+        lists.offer(&body(5), NOW).expect("verifies");
 
-        assert!(offer(dir.path(), &body(6), &pin(), NOW + 700).expect("verifies"));
+        assert!(lists.offer(&body(6), NOW + 700).expect("verifies"));
 
-        let held = load(dir.path(), &pin()).expect("held");
-        assert_eq!(held.age_secs(NOW + 700), 0);
+        assert_eq!(
+            store(dir.path()).held().expect("held").age_secs(NOW + 700),
+            0
+        );
     }
 
     #[test]
     fn a_list_that_does_not_verify_is_refused_and_the_one_held_kept() {
         let dir = tempfile::tempdir().expect("tempdir");
-        offer(dir.path(), &body(5), &pin(), NOW).expect("verifies");
+        store(dir.path()).offer(&body(5), NOW).expect("verifies");
         let other_pin = hex::encode(
             SigningKey::from_bytes(&[0xcd; 32])
                 .verifying_key()
                 .to_bytes(),
         );
+        let mut foreign = ExitListStore::open(dir.path(), &other_pin);
 
-        assert!(offer(dir.path(), &body(6), &other_pin, NOW + 60).is_err());
+        assert!(foreign.offer(&body(6), NOW + 60).is_err());
 
-        let held = load(dir.path(), &pin()).expect("held");
-        assert_eq!(held.age_secs(NOW + 60), 60, "the list read first is held");
+        let reopened = store(dir.path());
+        assert_eq!(
+            reopened.held().expect("held").age_secs(NOW + 60),
+            60,
+            "the list read first is held"
+        );
+    }
+
+    #[test]
+    fn a_list_past_its_signed_expiry_is_never_held() {
+        // A replay of an old list, whose drains would withdraw exits that
+        // serve again: refused even when nothing is held.
+        let dir = tempfile::tempdir().expect("tempdir");
+
+        assert!(matches!(
+            store(dir.path()).offer(&body_expiring(5, NOW), NOW),
+            Err(ExitListError::Expired)
+        ));
+        assert!(store(dir.path()).held().is_none());
+    }
+
+    #[test]
+    fn a_list_older_than_one_held_before_is_refused_even_once_the_list_file_is_gone() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        store(dir.path()).offer(&body(6), NOW).expect("verifies");
+        std::fs::remove_file(dir.path().join(LIST_FILE)).expect("remove the list");
+
+        assert!(
+            !store(dir.path())
+                .offer(&body(5), NOW + 10)
+                .expect("verifies")
+        );
+        assert!(store(dir.path()).held().is_none());
+    }
+
+    #[test]
+    fn a_held_file_rolled_back_below_the_high_water_is_not_held() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        store(dir.path()).offer(&body(6), NOW).expect("verifies");
+        std::fs::write(dir.path().join(LIST_FILE), format!("{NOW}\n{}", body(5)))
+            .expect("write an older list");
+
+        assert!(store(dir.path()).held().is_none());
+    }
+
+    #[test]
+    fn a_tampered_held_file_is_not_held() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        store(dir.path()).offer(&body(5), NOW).expect("verifies");
+        let stored = std::fs::read_to_string(dir.path().join(LIST_FILE)).expect("read");
+        std::fs::write(
+            dir.path().join(LIST_FILE),
+            stored.replace("\"active\":true", "\"active\":false"),
+        )
+        .expect("tamper");
+
+        assert!(store(dir.path()).held().is_none());
+    }
+
+    #[test]
+    fn a_list_past_its_expiry_withdraws_nothing_it_lists() {
+        // The pin wins over a list nobody can refresh: a drain it carries no
+        // longer holds once the list expired.
+        let drained = NodeMarks {
+            active: false,
+            weight: 100,
+            stale: false,
+        };
+        let held = |expires_at| {
+            HeldExitList::new(
+                vec![([1; 32], drained)],
+                ListVersion {
+                    generation: 1,
+                    signed_at: NOW,
+                },
+                expires_at,
+                Some(NOW),
+            )
+        };
+
+        let live = held(NOW + 1).judge([[1; 32]], NOW).candidacy(&[1; 32]);
+        let expired = held(NOW).judge([[1; 32]], NOW).candidacy(&[1; 32]);
+
+        assert!(!live.may_dial());
+        assert!(expired.may_dial());
     }
 
     /// The list held as an older build or a damaged write leaves it: the
@@ -914,10 +1105,16 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         hold_with_no_read_time(dir.path(), &body(5));
 
-        assert!(offer(dir.path(), &body(5), &pin(), NOW + 700).expect("verifies"));
+        assert!(
+            store(dir.path())
+                .offer(&body(5), NOW + 700)
+                .expect("verifies")
+        );
 
-        let held = load(dir.path(), &pin()).expect("held");
-        assert_eq!(held.read_at_unix(), Some(NOW + 700));
+        assert_eq!(
+            store(dir.path()).held().expect("held").read_at_unix(),
+            Some(NOW + 700)
+        );
     }
 
     #[test]
@@ -925,10 +1122,11 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         hold_with_no_read_time(dir.path(), &body(5));
 
-        let held = load(dir.path(), &pin()).expect("held");
+        let reopened = store(dir.path());
+        let held = reopened.held().expect("held");
 
         assert_eq!(held.age_secs(NOW), u64::MAX);
-        assert!(!withdraws_the_stale_exit(&held, NOW));
+        assert!(!withdraws_the_stale_exit(held, NOW));
     }
 
     #[test]
