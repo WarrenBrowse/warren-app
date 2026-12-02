@@ -4734,5 +4734,5 @@ msgid "%(app)s holds this port, and split tunneling keeps it outside the tunnel,
 msgstr "%(app)s använder den här porten, och split tunneling håller den utanför tunneln, så den kan inte svara på trafik från port forwarding. Lägg tillbaka den i tunneln för att använda den här regeln."
 
 msgctxt "port-forwarding-view"
-msgid "%(app)s holds this port but was not started in the tunnel, which include-only mode leaves it outside of, so it cannot answer port forwarding traffic. Start it with warren-include to use this rule."
-msgstr "%(app)s använder den här porten men startades inte i tunneln, och läget endast inkluderade håller den utanför, så den kan inte svara på trafik från port forwarding. Starta den med warren-include för att använda den här regeln."
+msgid "%(app)s holds this port but was not started in the tunnel, so with \"VPN only for chosen apps\" it stays outside and cannot answer port forwarding traffic. Start it with warren-include to use this rule."
+msgstr "%(app)s använder den här porten men startades inte i tunneln, så med \"VPN endast för valda appar\" stannar den utanför och kan inte svara på trafik från port forwarding. Starta den med warren-include för att använda den här regeln."

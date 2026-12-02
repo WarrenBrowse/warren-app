@@ -19,7 +19,7 @@ import { FlexColumn } from '../../../../lib/components/flex-column';
 import { spacings } from '../../../../lib/foundations';
 import { useHistory } from '../../../../lib/history';
 import { useBoolean } from '../../../../lib/utility-hooks';
-import { heldOutsideNotice } from '../../held-outside';
+import { heldOutsideNotice, whileShown } from '../../held-outside';
 import {
   formatCountdown,
   NATPMP_MAX_RULES,
@@ -221,13 +221,17 @@ export function PortForwardingAdvanced() {
   // No event of the host tells the daemon who holds a port (an application
   // started with `warren-exclude` or `warren-include` places itself, and a
   // holder may start or exit at any time): it judges again as this view
-  // opens, when the window comes back, and every half minute while it shows.
+  // opens, when the window comes back or shows again, and every half minute
+  // while it shows. A hidden window asks for nothing.
   React.useEffect(() => {
+    const judgeWhileShown = whileShown(judgeForwardHolders);
     judgeForwardHolders();
     window.addEventListener('focus', judgeForwardHolders);
-    const timer = setInterval(judgeForwardHolders, HOLDERS_JUDGED_EVERY_MS);
+    document.addEventListener('visibilitychange', judgeWhileShown);
+    const timer = setInterval(judgeWhileShown, HOLDERS_JUDGED_EVERY_MS);
     return () => {
       window.removeEventListener('focus', judgeForwardHolders);
+      document.removeEventListener('visibilitychange', judgeWhileShown);
       clearInterval(timer);
     };
   }, [judgeForwardHolders]);

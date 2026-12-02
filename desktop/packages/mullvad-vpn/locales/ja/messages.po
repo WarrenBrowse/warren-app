@@ -4722,5 +4722,5 @@ msgid "%(app)s holds this port, and split tunneling keeps it outside the tunnel,
 msgstr "%(app)s がこのポートを使用していますが、split tunneling によりトンネルの外にあるため、port forwarding の通信に応答できません。このルールを使うには、トンネルに戻してください。"
 
 msgctxt "port-forwarding-view"
-msgid "%(app)s holds this port but was not started in the tunnel, which include-only mode leaves it outside of, so it cannot answer port forwarding traffic. Start it with warren-include to use this rule."
-msgstr "%(app)s がこのポートを使用していますが、トンネル内で起動されておらず、包含のみモードではトンネルの外にあるため、port forwarding の通信に応答できません。このルールを使うには、warren-include で起動してください。"
+msgid "%(app)s holds this port but was not started in the tunnel, so with \"VPN only for chosen apps\" it stays outside and cannot answer port forwarding traffic. Start it with warren-include to use this rule."
+msgstr "%(app)s がこのポートを使用していますが、トンネル内で起動されていないため、「選択したアプリのみVPNを使用」ではトンネルの外にあり、port forwarding の通信に応答できません。このルールを使うには、warren-include で起動してください。"

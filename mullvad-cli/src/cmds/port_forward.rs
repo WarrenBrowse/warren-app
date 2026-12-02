@@ -478,7 +478,7 @@ pub fn held_outside_line(m: &Mapping) -> Option<String> {
         ),
         HeldBy::HeldByAppNotIncluded(app) => (
             app,
-            "was not started in the tunnel, which include-only mode leaves it outside of",
+            "was not started in the tunnel and stays outside it with \"VPN only for chosen apps\"",
             "start it with warren-include to use this rule",
         ),
     };
@@ -1290,9 +1290,9 @@ mod tests {
 
         assert_eq!(
             held_outside_line(&auto).unwrap(),
-            "51413/TCP: held by qbittorrent, which was not started in the tunnel, which \
-             include-only mode leaves it outside of, so it cannot answer port forwarding traffic; \
-             start it with warren-include to use this rule"
+            "51413/TCP: held by qbittorrent, which was not started in the tunnel and stays \
+             outside it with \"VPN only for chosen apps\", so it cannot answer port forwarding \
+             traffic; start it with warren-include to use this rule"
         );
     }
 

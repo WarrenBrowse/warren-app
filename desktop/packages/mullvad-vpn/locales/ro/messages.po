@@ -4766,5 +4766,5 @@ msgid "%(app)s holds this port, and split tunneling keeps it outside the tunnel,
 msgstr "%(app)s folosește acest port, iar split tunneling îl ține în afara tunelului, deci nu poate răspunde la traficul de port forwarding. Puneți-l înapoi în tunel pentru a folosi această regulă."
 
 msgctxt "port-forwarding-view"
-msgid "%(app)s holds this port but was not started in the tunnel, which include-only mode leaves it outside of, so it cannot answer port forwarding traffic. Start it with warren-include to use this rule."
-msgstr "%(app)s folosește acest port, dar nu a fost pornit în tunel, iar modul doar incluse îl lasă în afara lui, deci nu poate răspunde la traficul de port forwarding. Porniți-l cu warren-include pentru a folosi această regulă."
+msgid "%(app)s holds this port but was not started in the tunnel, so with \"VPN only for chosen apps\" it stays outside and cannot answer port forwarding traffic. Start it with warren-include to use this rule."
+msgstr "%(app)s folosește acest port, dar nu a fost pornit în tunel, deci cu „VPN doar pentru aplicațiile alese” rămâne în afara lui și nu poate răspunde la traficul de port forwarding. Porniți-l cu warren-include pentru a folosi această regulă."

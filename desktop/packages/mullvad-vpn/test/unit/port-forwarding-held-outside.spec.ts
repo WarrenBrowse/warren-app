@@ -2,7 +2,10 @@ import * as grpcTypes from 'management-interface/management-interface/grpc-types
 import { describe, expect, it } from 'vitest';
 
 import { convertFromNatPmpStatus } from '../../src/main/grpc-type-convertions';
-import { heldOutsideNotice } from '../../src/renderer/features/port-forwarding/held-outside';
+import {
+  heldOutsideNotice,
+  whileShown,
+} from '../../src/renderer/features/port-forwarding/held-outside';
 import { NatPmpMapping, NatPmpProto } from '../../src/shared/daemon-rpc-types';
 
 function decoded(mapping: grpcTypes.NatPmpStatus.Mapping): NatPmpMapping {
@@ -65,7 +68,7 @@ describe('a forwarded port held by an application outside the tunnel', () => {
     );
   });
 
-  it('reads the application include-only mode leaves outside', () => {
+  it('reads the application left outside for not being started in the tunnel', () => {
     const mapping = mapped();
     mapping.setHeldByAppNotIncluded('qbittorrent');
 
@@ -75,7 +78,7 @@ describe('a forwarded port held by an application outside the tunnel', () => {
     });
   });
 
-  it('tells an application include-only mode leaves outside how to start it in the tunnel', () => {
+  it('tells an application left outside how to start it in the tunnel, naming the mode as the UI does', () => {
     const notice = heldOutsideNotice({
       internalPort: 6881,
       protocol: NatPmpProto.tcp,
@@ -84,7 +87,7 @@ describe('a forwarded port held by an application outside the tunnel', () => {
     });
 
     expect(notice).to.equal(
-      'qbittorrent holds this port but was not started in the tunnel, which include-only mode leaves it outside of, so it cannot answer port forwarding traffic. Start it with warren-include to use this rule.',
+      'qbittorrent holds this port but was not started in the tunnel, so with "VPN only for chosen apps" it stays outside and cannot answer port forwarding traffic. Start it with warren-include to use this rule.',
     );
   });
 
@@ -97,5 +100,18 @@ describe('a forwarded port held by an application outside the tunnel', () => {
         status: { state: 'requesting' },
       }),
     ).to.be.undefined;
+  });
+
+  it('asks for no judgement while the window is hidden', () => {
+    let asked = 0;
+    const doc = { hidden: true };
+    const tick = whileShown(() => asked++, doc);
+
+    tick();
+    expect(asked).to.equal(0);
+
+    doc.hidden = false;
+    tick();
+    expect(asked).to.equal(1);
   });
 });

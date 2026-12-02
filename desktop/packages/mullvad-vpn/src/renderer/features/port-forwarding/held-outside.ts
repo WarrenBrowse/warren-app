@@ -3,6 +3,19 @@ import { sprintf } from 'sprintf-js';
 import { NatPmpMapping } from '../../../shared/daemon-rpc-types';
 import { messages } from '../../../shared/gettext';
 
+/** `judge`, run only while the document shows: a hidden window that keeps
+ * the view mounted asks the daemon for no walk of every process. */
+export function whileShown(
+  judge: () => void,
+  doc: Pick<Document, 'hidden'> = document,
+): () => void {
+  return () => {
+    if (!doc.hidden) {
+      judge();
+    }
+  };
+}
+
 /** The line shown under a rule whose port an application holds that cannot
  * answer on it: excluded from the tunnel, its answers never leave with the
  * tunnel's address, and routed to another exit, they leave through that exit.
@@ -30,15 +43,17 @@ export function heldOutsideNotice(mapping: NatPmpMapping | undefined): string | 
     case 'not-included':
       return sprintf(
         // TRANSLATORS: Shown under a port forwarding rule whose port an
-        // TRANSLATORS: application holds that include-only split tunneling
-        // TRANSLATORS: leaves outside the tunnel, since it was not started in
-        // TRANSLATORS: it. Keep "port forwarding" and the command
-        // TRANSLATORS: "warren-include" as they are.
+        // TRANSLATORS: application holds that stays outside the tunnel, since
+        // TRANSLATORS: it was not started in it while only chosen apps use the
+        // TRANSLATORS: VPN. The quoted mode is the translation of "VPN only
+        // TRANSLATORS: for chosen apps" (connect-view), as the user sees it.
+        // TRANSLATORS: Keep "port forwarding" and the command "warren-include"
+        // TRANSLATORS: as they are.
         // TRANSLATORS: Available placeholders:
         // TRANSLATORS: %(app)s - the name of the application
         messages.pgettext(
           'port-forwarding-view',
-          '%(app)s holds this port but was not started in the tunnel, which include-only mode leaves it outside of, so it cannot answer port forwarding traffic. Start it with warren-include to use this rule.',
+          '%(app)s holds this port but was not started in the tunnel, so with "VPN only for chosen apps" it stays outside and cannot answer port forwarding traffic. Start it with warren-include to use this rule.',
         ),
         { app: held.app },
       );

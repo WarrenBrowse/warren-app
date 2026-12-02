@@ -4722,5 +4722,5 @@ msgid "%(app)s holds this port, and split tunneling keeps it outside the tunnel,
 msgstr "%(app)s이(가) 이 포트를 사용 중이지만 split tunneling으로 터널 밖에 있어 port forwarding 트래픽에 응답할 수 없습니다. 이 규칙을 사용하려면 터널로 되돌리세요."
 
 msgctxt "port-forwarding-view"
-msgid "%(app)s holds this port but was not started in the tunnel, which include-only mode leaves it outside of, so it cannot answer port forwarding traffic. Start it with warren-include to use this rule."
-msgstr "%(app)s이(가) 이 포트를 사용 중이지만 터널 안에서 실행되지 않아 포함 전용 모드에서 터널 밖에 있으므로 port forwarding 트래픽에 응답할 수 없습니다. 이 규칙을 사용하려면 warren-include로 실행하세요."
+msgid "%(app)s holds this port but was not started in the tunnel, so with \"VPN only for chosen apps\" it stays outside and cannot answer port forwarding traffic. Start it with warren-include to use this rule."
+msgstr "%(app)s이(가) 이 포트를 사용 중이지만 터널 안에서 실행되지 않아 \"선택한 앱만 VPN 사용\"에서는 터널 밖에 있으므로 port forwarding 트래픽에 응답할 수 없습니다. 이 규칙을 사용하려면 warren-include로 실행하세요."
