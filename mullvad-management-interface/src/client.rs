@@ -374,6 +374,18 @@ impl MullvadProxyClient {
         Ok(())
     }
 
+    /// Persists `Settings::warren_multi_hop`, the multi-hop setting the Warren
+    /// selector reads (the WireGuard multihop constraint plays no part in it).
+    pub async fn set_warren_multi_hop_settings(
+        &mut self,
+        settings: &mullvad_types::settings::WarrenMultiHopSettings,
+    ) -> Result<()> {
+        self.0
+            .set_warren_multi_hop_settings(types::WarrenMultiHopSettings::from(settings))
+            .await?;
+        Ok(())
+    }
+
     /// Persists the advanced `Settings::warren_custom_exit` override.
     /// Field-content validation is deferred to the daemon
     /// (`assemble_custom`); this just ships the value. Applied on the

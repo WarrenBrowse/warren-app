@@ -112,6 +112,16 @@ pub async fn handle(cmd: Option<Status>, args: StatusArgs) -> Result<()> {
     {
         println!("{line}");
     }
+    // The multi-hop setting the selector reads, so a script can tell it got
+    // the hops it asked for. Informative only.
+    if !args.json
+        && let Ok(settings) = rpc.get_settings().await
+    {
+        println!(
+            "{}",
+            crate::format::multi_hop_line(&settings.warren_multi_hop)
+        );
+    }
 
     if cmd == Some(Status::Listen) {
         Status::listen(rpc, args, state).await?;

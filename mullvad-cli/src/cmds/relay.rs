@@ -96,14 +96,14 @@ pub enum SetCommands {
         ip_version: Constraint<IpVersion>,
     },
 
-    /// Enable or disable multihop
+    /// Enable or disable multi-hop (the Warren setting: entry relay, then exit)
     Multihop {
-        /// Whether to enable multihop. The location constraints are specified with
-        /// 'entry-location'.
+        /// Whether to enable multi-hop. The entry country is set with
+        /// 'entry location'.
         use_multihop: BooleanOption,
     },
 
-    /// Set entry location constraints for multihop
+    /// Set the multi-hop entry country
     #[clap(subcommand)]
     Entry(EntryArgs),
 
@@ -244,24 +244,9 @@ impl Relay {
 
                 print_option!("IP protocol", constraints.wireguard_constraints.ip_version,);
 
-                print_option!(
-                    "Multihop state",
-                    if constraints.wireguard_constraints.multihop() {
-                        "enabled"
-                    } else {
-                        "disabled"
-                    },
-                );
-                print_option!(
-                    "Multihop entry",
-                    constraints
-                        .wireguard_constraints
-                        .entry_location
-                        .as_ref()
-                        .map(|location| LocationConstraintFormatter {
-                            constraint: location,
-                            custom_lists: &settings.custom_lists
-                        }),
+                println!(
+                    "{}",
+                    crate::format::multi_hop_line(&settings.warren_multi_hop)
                 );
             }
         }
@@ -354,46 +339,32 @@ impl Relay {
                 })
                 .await
             }
+            // The Warren selector reads `Settings::warren_multi_hop`, never the
+            // inherited WireGuard multihop constraint: these two commands set
+            // the setting that dials, or a script believes it got two hops
+            // while the daemon dials one.
             SetCommands::Multihop { use_multihop } => {
                 let mut rpc = MullvadProxyClient::new().await?;
-                let mut wireguard_constraints = Self::get_wireguard_constraints(&mut rpc).await?;
-
-                wireguard_constraints.use_multihop(*use_multihop);
-
-                Self::update_constraints(|constraints| {
-                    constraints.wireguard_constraints = wireguard_constraints;
-                })
-                .await
+                let mut multi_hop = rpc.get_settings().await?.warren_multi_hop;
+                multi_hop.enabled = *use_multihop;
+                rpc.set_warren_multi_hop_settings(&multi_hop).await?;
+                println!("{}", crate::format::multi_hop_line(&multi_hop));
+                Ok(())
             }
             SetCommands::Entry(entry_args) => {
+                let EntryArgs::Location(location_args) = entry_args else {
+                    bail!(
+                        "Warren multi-hop picks its entry by country: \
+                         warren relay set entry location <COUNTRY>"
+                    );
+                };
+                let entry_country = warren_entry_country(&location_args)?;
                 let mut rpc = MullvadProxyClient::new().await?;
-                let mut wireguard_constraints = Self::get_wireguard_constraints(&mut rpc).await?;
-
-                match entry_args {
-                    EntryArgs::Location(location_args) => {
-                        let location_constraint =
-                            resolve_location_constraint(&mut rpc, location_args, |relay| {
-                                relay.active
-                            })
-                            .await?;
-
-                        wireguard_constraints.entry_location =
-                            location_constraint.map(LocationConstraint::from);
-                    }
-                    EntryArgs::CustomList { custom_list_name } => {
-                        let list_id =
-                            super::custom_list::find_list_by_name(&mut rpc, &custom_list_name)
-                                .await?
-                                .id();
-                        wireguard_constraints.entry_location =
-                            Constraint::Only(LocationConstraint::CustomList { list_id });
-                    }
-                }
-
-                Self::update_constraints(|constraints| {
-                    constraints.wireguard_constraints = wireguard_constraints;
-                })
-                .await
+                let mut multi_hop = rpc.get_settings().await?.warren_multi_hop;
+                multi_hop.entry_country = entry_country;
+                rpc.set_warren_multi_hop_settings(&multi_hop).await?;
+                println!("{}", crate::format::multi_hop_line(&multi_hop));
+                Ok(())
             }
             SetCommands::Custom {
                 host,
@@ -776,4 +747,41 @@ pub async fn get_active_relays() -> Result<Vec<RelayListCountry>> {
             }
         })
         .collect_vec())
+}
+
+/// The Warren multi-hop entry country `relay set entry location` names, empty
+/// for 'any' (chosen automatically). Warren picks its entry by country only.
+fn warren_entry_country(args: &LocationArgs) -> Result<String> {
+    if args.city.is_some() || args.hostname.is_some() {
+        bail!(
+            "Warren multi-hop picks its entry by country only: \
+             warren relay set entry location <COUNTRY>"
+        );
+    }
+    if args.country.eq_ignore_ascii_case("any") {
+        return Ok(String::new());
+    }
+    Ok(args.country.to_lowercase())
+}
+
+#[cfg(test)]
+mod warren_multi_hop_tests {
+    use super::*;
+
+    fn location(country: &str, city: Option<&str>) -> LocationArgs {
+        LocationArgs {
+            country: country.into(),
+            city: city.map(Into::into),
+            hostname: None,
+        }
+    }
+
+    /// `relay set entry location` sets the Warren entry country, the one the
+    /// selector reads: a country, 'any' for automatic, and never a city.
+    #[test]
+    fn the_entry_location_is_the_warren_entry_country() {
+        assert_eq!(warren_entry_country(&location("DE", None)).unwrap(), "de");
+        assert_eq!(warren_entry_country(&location("any", None)).unwrap(), "");
+        assert!(warren_entry_country(&location("se", Some("got"))).is_err());
+    }
 }

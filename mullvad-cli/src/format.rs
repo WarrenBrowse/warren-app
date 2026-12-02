@@ -392,10 +392,33 @@ const fn get_auth_failed_message(auth_failed: AuthFailed) -> &'static str {
     }
 }
 
+/// The Warren multi-hop setting in force, as one line: the one the selector
+/// reads (`Settings::warren_multi_hop`).
+pub fn multi_hop_line(settings: &mullvad_types::settings::WarrenMultiHopSettings) -> String {
+    match (settings.enabled, settings.entry_country.trim()) {
+        (false, _) => "Multi-hop: off".to_owned(),
+        (true, "") => "Multi-hop: on, entry country chosen automatically".to_owned(),
+        (true, country) => format!("Multi-hop: on, entry country {}", country.to_uppercase()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use talpid_types::net::{TransportProtocol, TunnelType};
+
+    #[test]
+    fn the_multi_hop_line_names_the_warren_setting_in_force() {
+        let mut settings = mullvad_types::settings::WarrenMultiHopSettings::default();
+        assert_eq!(multi_hop_line(&settings), "Multi-hop: off");
+        settings.enabled = true;
+        assert_eq!(
+            multi_hop_line(&settings),
+            "Multi-hop: on, entry country chosen automatically"
+        );
+        settings.entry_country = "de".to_owned();
+        assert_eq!(multi_hop_line(&settings), "Multi-hop: on, entry country DE");
+    }
 
     fn endpoint(legs_bonded: u8, legs_not_delivering: u8) -> TunnelEndpoint {
         TunnelEndpoint {
