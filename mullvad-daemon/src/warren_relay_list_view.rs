@@ -403,8 +403,9 @@ mod tests {
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
             .as_secs();
-        let long_ago =
-            ListRead::from_saved_wall(now - warren_discovery_core::STALE_MARK_MAX_AGE_SECS);
+        let long_ago = ListRead::from_saved_wall(
+            now.saturating_sub(warren_discovery_core::STALE_MARK_MAX_AGE_SECS),
+        );
 
         assert!(stale_de_shown_active(Some(&long_ago)));
         assert!(stale_de_shown_active(None));
@@ -431,7 +432,9 @@ mod tests {
 
     /// A read one second short of the window the contract believes a mark.
     fn read_about_to_lapse() -> ListRead {
-        ListRead::from_saved_wall(now_unix() - (warren_discovery_core::STALE_MARK_MAX_AGE_SECS - 1))
+        ListRead::from_saved_wall(
+            now_unix().saturating_sub(warren_discovery_core::STALE_MARK_MAX_AGE_SECS - 1),
+        )
     }
 
     #[tokio::test]
