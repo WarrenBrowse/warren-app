@@ -8,7 +8,9 @@ pub const WALLET_OWNER_FILENAME: &str = "wallet-owner.json";
 /// Creates and returns the settings directory pointed to by `WARREN_SETTINGS_DIR`,
 /// `MULLVAD_SETTINGS_DIR` (back-compat upstream), or the default one if neither is set.
 pub fn settings_dir() -> Result<PathBuf> {
-    crate::create_dir(get_settings_dir()?, None)
+    let dir = get_settings_dir()?;
+    crate::deny_default_dir(&dir, get_default_settings_dir);
+    crate::create_dir(dir, None)
 }
 
 fn get_settings_dir() -> Result<PathBuf> {

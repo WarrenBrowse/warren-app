@@ -24,6 +24,12 @@ pub enum Error {
     #[error("Failed to remove directory {0}")]
     RemoveDir(String, #[source] io::Error),
 
+    #[error(
+        "Directory {0} was recreated by another account each time it was replaced; refusing to \
+         use it"
+    )]
+    DirTakenOver(String),
+
     #[error("Failed to get directory permissions on {0}")]
     GetDirPermissionFailed(String, #[source] io::Error),
 
@@ -73,6 +79,24 @@ impl UserPermissions {
 
 #[cfg(unix)]
 use unix::create_dir;
+
+/// Under the `deny-default-dirs` feature, which only test builds turn on:
+/// panics when `dir` is the production directory `default` names. A test that
+/// creates or writes there runs as whoever ran the tests, and leaves behind a
+/// directory the daemon later finds owned by that account.
+#[cfg_attr(
+    not(feature = "deny-default-dirs"),
+    expect(unused_variables, reason = "read only by the test-build guard")
+)]
+fn deny_default_dir(dir: &std::path::Path, default: fn() -> Result<std::path::PathBuf>) {
+    #[cfg(feature = "deny-default-dirs")]
+    if default().is_ok_and(|default| default == dir) {
+        panic!(
+            "a test resolved the production directory {}; hand it a temporary directory",
+            dir.display()
+        );
+    }
+}
 
 #[cfg(windows)]
 use windows::create_dir;

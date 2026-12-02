@@ -6,6 +6,11 @@ description = "Mullvad VPN application paths and directories"
 repository.workspace = true
 license.workspace = true
 
+[features]
+# Test builds only: resolving a production directory (no override set)
+# panics, so a test that would create or write under one fails instead.
+deny-default-dirs = []
+
 [dependencies]
 log = { workspace = true }
 thiserror = { workspace = true }

@@ -167,7 +167,8 @@ pub fn assemble_from_last_good(
         on_app_routes: None,
         route_admission: None,
         credentials: None,
-        cache_dir: mullvad_paths::cache_dir().ok(),
+        // Set by the generator from the daemon's configuration.
+        cache_dir: None,
     }
 }
 
@@ -359,7 +360,8 @@ pub fn assemble_for_attempt(
         on_app_routes: None,
         route_admission: None,
         credentials: None,
-        cache_dir: mullvad_paths::cache_dir().ok(),
+        // Set by the generator from the daemon's configuration.
+        cache_dir: None,
     })
 }
 
@@ -544,7 +546,8 @@ pub fn assemble_failover_for_attempt(
         on_app_routes: None,
         route_admission: None,
         credentials: None,
-        cache_dir: mullvad_paths::cache_dir().ok(),
+        // Set by the generator from the daemon's configuration.
+        cache_dir: None,
     })
 }
 
@@ -735,7 +738,8 @@ pub fn assemble_custom(
         on_app_routes: None,
         route_admission: None,
         credentials: None,
-        cache_dir: mullvad_paths::cache_dir().ok(),
+        // Set by the generator from the daemon's configuration.
+        cache_dir: None,
     })
 }
 

@@ -240,6 +240,10 @@ struct InnerParametersGenerator {
     /// the fetched roster is live (`false`: it did not complete). `None`
     /// until the daemon boot wires the updater.
     warren_roster_refresh: Option<WarrenRosterRefresh>,
+    /// The daemon's cache directory, handed to each tunnel. `None` until the
+    /// daemon boot sets it (and in tests), which leaves the tunnel nothing
+    /// to persist into.
+    warren_cache_dir: Option<std::path::PathBuf>,
     /// When a dial refusal last asked for a roster fetch.
     warren_roster_refresh_at: Option<std::time::Instant>,
     /// Candidate ladder: ordered same-country alternates to
@@ -472,6 +476,7 @@ impl ParametersGenerator {
             warren_drain_migration_tx: None,
             warren_roster_refresh: None,
             warren_roster_refresh_at: None,
+            warren_cache_dir: None,
             warren_migration_candidates: std::collections::VecDeque::new(),
             warren_api_url,
             warren_api_transport: None,
@@ -746,6 +751,17 @@ impl ParametersGenerator {
         tx: Option<crate::warren_multi_hop_directory::DrainMigrationTx>,
     ) {
         self.0.lock().await.warren_drain_migration_tx = tx;
+    }
+
+    /// The cache directory the daemon was started with: each tunnel keeps
+    /// its session placement and carrier verdicts there.
+    pub async fn set_warren_cache_dir(&self, cache_dir: std::path::PathBuf) {
+        self.0.lock().await.warren_cache_dir = Some(cache_dir);
+    }
+
+    /// The cache directory each tunnel is handed, if the daemon set one.
+    pub async fn warren_cache_dir(&self) -> Option<std::path::PathBuf> {
+        self.0.lock().await.warren_cache_dir.clone()
     }
 
     /// Wires the exit-roster updater's immediate-fetch request. Called once
@@ -1212,6 +1228,7 @@ impl ParametersGenerator {
                 )?
             }
         };
+        params.cache_dir = inner.warren_cache_dir.clone();
         // v7 anonymous admission: when the daemon has an API
         // URL and a real wallet seed, present Privacy Pass tokens so the exit
         // admits without learning the account pubkey. The main session is

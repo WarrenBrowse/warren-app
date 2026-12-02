@@ -28,40 +28,78 @@ impl UserPermissions {
 
 /// Create a directory at `dir`, setting the permissions given by `permissions`, unless it exists.
 /// If the directory already exists, but the permissions are not at least as strict as expected,
-/// then it will be deleted and recreated.
+/// then it will be deleted and recreated, at most [`CREATE_ATTEMPTS`] times: a directory another
+/// account recreates each time is refused with [`Error::DirTakenOver`].
 pub fn create_dir(dir: PathBuf, permissions: Option<UserPermissions>) -> Result<PathBuf> {
+    create_dir_with(dir, permissions, &mut || {})
+}
+
+/// [`create_dir`], running `after_removal` each time it removed a directory it
+/// found in the way.
+fn create_dir_with(
+    dir: PathBuf,
+    permissions: Option<UserPermissions>,
+    after_removal: &mut dyn FnMut(),
+) -> Result<PathBuf> {
     let mut dir_builder = fs::DirBuilder::new();
     let fs_perms = permissions.as_ref().map(|perms| perms.fs_permissions());
     if let Some(fs_perms) = &fs_perms {
         dir_builder.mode(fs_perms.mode());
     }
-    match dir_builder.create(&dir) {
-        Ok(()) => Ok(dir),
+    for _ in 0..CREATE_ATTEMPTS {
+        match create_once(&dir_builder, &dir, fs_perms.as_ref())? {
+            Created::Usable => return Ok(dir),
+            Created::Removed => after_removal(),
+        }
+    }
+    // Another account recreates the directory between each removal and the
+    // create that follows it. Starting on a directory it owns would hand it
+    // what the daemon keeps there, so the daemon refuses to start.
+    Err(Error::DirTakenOver(dir.display().to_string()))
+}
+
+/// Times a directory found in the way is removed before [`create_dir`] gives
+/// up on it.
+const CREATE_ATTEMPTS: usize = 3;
+
+/// What one attempt at creating the directory came to.
+enum Created {
+    /// It exists now, owned and moded as wanted.
+    Usable,
+    /// One that was not was in the way, and was removed.
+    Removed,
+}
+
+fn create_once(
+    dir_builder: &fs::DirBuilder,
+    dir: &Path,
+    fs_perms: Option<&fs::Permissions>,
+) -> Result<Created> {
+    match dir_builder.create(dir) {
+        Ok(()) => Ok(Created::Usable),
         // The directory already exists
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
             // Recreate the directory if the ownership and permissions are unexpected
-            if !dir_is_root_owned(&dir, fs_perms.as_ref())? {
+            if !dir_is_root_owned(dir, fs_perms)? {
                 log::debug!(
                     "Removing old directory due to unexpected permissions: {}",
                     dir.display()
                 );
 
-                fs::remove_dir_all(&dir)
+                fs::remove_dir_all(dir)
                     .or_else(|err| {
                         // If the path is not a directory, try to remove the file
                         if err.kind() == io::ErrorKind::NotADirectory {
-                            fs::remove_file(&dir)
+                            fs::remove_file(dir)
                         } else {
                             Err(err)
                         }
                     })
                     .map_err(|e| Error::RemoveDir(dir.display().to_string(), e))?;
-
-                // Try to create it again
-                return create_dir(dir, permissions);
+                return Ok(Created::Removed);
             }
             // Correct permissions, so we're done
-            Ok(dir)
+            Ok(Created::Usable)
         }
         // Fail on any other error
         Err(error) => Err(Error::CreateDirFailed(dir.display().to_string(), error)),
@@ -90,6 +128,40 @@ fn has_at_most_mask(mask: u32, at_most: u32) -> bool {
 #[cfg(test)]
 mod test {
     use super::*;
+
+    #[test]
+    fn a_directory_another_account_keeps_recreating_is_refused_not_spun_on() {
+        // `/Library/Caches` is world-writable (1777): any account can create
+        // the daemon's directory between the removal of its own and the
+        // daemon's create, as often as it likes.
+        let parent = std::env::temp_dir().join(format!(
+            "warren-paths-race-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir(&parent).unwrap();
+        let dir = parent.join("taken");
+        fs::create_dir(&dir).unwrap();
+        if fs::metadata(&dir).unwrap().uid() == 0 {
+            // Run as root, the planted directory is root's: nothing to refuse.
+            return;
+        }
+        let mut removals = 0;
+
+        let result = create_dir_with(dir.clone(), None, &mut || {
+            removals += 1;
+            assert!(
+                removals <= 10,
+                "kept removing a directory another account keeps recreating"
+            );
+            fs::create_dir(&dir).unwrap();
+        });
+
+        assert!(matches!(result, Err(Error::DirTakenOver(_))), "{result:?}");
+    }
 
     #[test]
     fn test_has_at_most_mask() {

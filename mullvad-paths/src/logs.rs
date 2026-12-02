@@ -4,7 +4,9 @@ use std::{env, path::PathBuf};
 /// Creates and returns the logging directory pointed to by `WARREN_LOG_DIR`,
 /// `MULLVAD_LOG_DIR` (back-compat upstream), or the default if neither is set.
 pub fn log_dir() -> Result<PathBuf> {
-    crate::create_dir(get_log_dir()?, log_dir_permissions())
+    let dir = get_log_dir()?;
+    crate::deny_default_dir(&dir, get_default_log_dir);
+    crate::create_dir(dir, log_dir_permissions())
 }
 
 /// The daemon logs narrate the owner's use of the VPN, so only root (Unix) or the administrators

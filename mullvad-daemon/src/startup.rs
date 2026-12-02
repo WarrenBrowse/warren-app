@@ -498,6 +498,9 @@ impl Daemon {
                 ),
             },
         );
+        parameters_generator
+            .set_warren_cache_dir(config.cache_dir.clone())
+            .await;
         // Snapshot the persisted DAITA opt-in onto the
         // parameters generator at boot. Without this, the first
         // tunnel connect after a daemon restart would always go out

@@ -9,7 +9,9 @@ pub fn cache_dir() -> Result<PathBuf> {
         write: false,
         execute: true,
     });
-    crate::create_dir(get_cache_dir()?, permissions)
+    let dir = get_cache_dir()?;
+    crate::deny_default_dir(&dir, get_default_cache_dir);
+    crate::create_dir(dir, permissions)
 }
 
 pub fn get_cache_dir() -> Result<PathBuf> {

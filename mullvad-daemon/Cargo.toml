@@ -211,6 +211,8 @@ tracing-subscriber = { workspace = true, features = ["chrono"] }
 warren-contract = { path = "../../warren-contract" }
 
 [dev-dependencies]
+# The library tests must never resolve a production directory.
+mullvad-paths = { path = "../mullvad-paths", features = ["deny-default-dirs"] }
 # A local TLS server that issues session tickets, for `warren_tls`.
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring"] }
 ed25519-dalek = { version = "=2.2.0", default-features = false, features = ["std"] }

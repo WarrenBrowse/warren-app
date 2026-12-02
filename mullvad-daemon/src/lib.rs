@@ -2863,10 +2863,11 @@ impl Daemon {
             use mullvad_types::warren_diagnostics::{CarrierVerdictKind, CarrierVerdictReport};
 
             let route_manager = self.warren_route_manager.clone();
+            let generator = self.parameters_generator.clone();
             tokio::spawn(async move {
                 // The same cache directory the connect path hands the tunnel,
                 // so the doctor reads the file the guard actually writes.
-                let cache_dir = mullvad_paths::cache_dir().ok();
+                let cache_dir = generator.warren_cache_dir().await;
                 let observed = talpid_warren_tunnel::warren_carrier_diagnostics(
                     &route_manager,
                     cache_dir.as_deref(),
