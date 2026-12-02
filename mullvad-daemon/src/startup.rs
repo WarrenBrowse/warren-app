@@ -875,15 +875,16 @@ impl Daemon {
         let (warren_roster_swapped_tx, warren_roster_swapped_rx) =
             tokio::sync::watch::channel(0u64);
         let warren_roster_swapped_tx = Arc::new(warren_roster_swapped_tx);
+        let warren_shared_view =
+            warren_relay_list_view::SharedView::new(Arc::clone(&warren_relay_list_view));
         if let Some((list, read)) = warren_boot_view_source {
+            let notifier = management_interface.notifier().clone();
             warren_relay_list_view::rebuild_when_stale_marks_lapse(
                 list,
                 read,
-                warren_roster_swapped_rx.clone(),
-                warren_relay_list_view::publish_view(
-                    Arc::clone(&warren_relay_list_view),
-                    management_interface.notifier().clone(),
-                ),
+                warren_shared_view.version(),
+                warren_shared_view.clone(),
+                move |view| notifier.notify_relay_list(view),
             );
         }
 
@@ -900,7 +901,7 @@ impl Daemon {
             // synchronous pull RPC (`on_get_relay_locations`) too - not just
             // the broadcast push. Without this the GUI's mount-time pull
             // keeps returning the stale (empty in dev) boot view.
-            let warren_view_for_updater = Arc::clone(&warren_relay_list_view);
+            let warren_view_for_updater = warren_shared_view.clone();
             let warren_stats_for_updater = warren_network_stats.clone();
             // The handle is retained to kick an immediate refresh on the
             // connectivity online edge (sleep/wake); the task also keeps
@@ -928,13 +929,11 @@ impl Daemon {
                     let roster_swapped = Arc::clone(&warren_roster_swapped_tx);
                     // Hot-swap the shared view BEFORE notifying so a GUI
                     // pull that races the push observes the fresh list.
-                    *warren_view_for_updater
-                        .lock()
-                        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(view.clone());
+                    let at = warren_view_for_updater.publish(view.clone());
                     // Awaited by the updater, so a caller of
                     // `refresh_and_wait` selects from this list, not the
                     // previous one.
-                    let view_slot = Arc::clone(&warren_view_for_updater);
+                    let shared_view = warren_view_for_updater.clone();
                     Box::pin(async move {
                         let selector =
                             crate::warren_relay_selector::DaemonWarrenRelaySelector::with_expiry(
@@ -952,8 +951,9 @@ impl Daemon {
                             warren_relay_list_view::rebuild_when_stale_marks_lapse(
                                 list,
                                 read,
-                                roster_swapped.subscribe(),
-                                warren_relay_list_view::publish_view(view_slot, notifier),
+                                at,
+                                shared_view,
+                                move |view| notifier.notify_relay_list(view),
                             );
                         }
                     })
@@ -1281,7 +1281,7 @@ impl Daemon {
             warren_relay_list_view,
             warren_roster_updater,
             warren_roster_answer_redial_at: None,
-            warren_outage_reads: None,
+            warren_outage_reads: Default::default(),
             shutdown_tasks: vec![],
             tunnel_state_machine_handle,
             #[cfg(target_os = "windows")]
