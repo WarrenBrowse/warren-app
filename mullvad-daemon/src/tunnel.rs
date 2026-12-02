@@ -244,12 +244,14 @@ struct InnerParametersGenerator {
     /// daemon boot sets it (and in tests), which leaves the tunnel nothing
     /// to persist into.
     warren_cache_dir: Option<std::path::PathBuf>,
-    /// When a dial refusal last asked for a roster fetch, and whether that
-    /// fetch was answered (`None` while it runs).
-    warren_roster_refresh_at: Option<(tokio::time::Instant, Option<bool>)>,
+    /// The last roster fetch a dial refusal asked for.
+    warren_roster_refresh_at: Option<RefusalRead>,
     /// When a dial refusal last ran a re-selection pass, and whether that
-    /// pass dispatched a retarget.
-    warren_refusal_pass: Option<(tokio::time::Instant, bool)>,
+    /// pass dispatched a retarget (`None` while it runs).
+    warren_refusal_pass: Option<(tokio::time::Instant, Option<bool>)>,
+    /// Whether the last parameter generation failed because selection found
+    /// no exit.
+    warren_found_no_exit: bool,
     /// Candidate ladder: ordered same-country alternates to
     /// try when the pre-swap gate rejects the primary migration
     /// candidate for a pinned-port conflict. Set by the directory
@@ -427,22 +429,52 @@ pub enum TrustNewExitKeyOutcome {
 const REFUSAL_ROSTER_FETCH_INTERVAL: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// Floor between two roster fetches requested by dial refusals while the last
-/// one was not answered. A client whose exit refuses it has no circuit until
-/// the signed roster is read, so a failed read is asked for again within
-/// seconds rather than at the updater's next periodic attempt.
+/// one was not answered, before the first failure. A client whose exit
+/// refuses it has no circuit until the signed roster is read, so a failed
+/// read is asked for again within seconds rather than at the updater's next
+/// periodic attempt; each further failure doubles the floor, up to
+/// [`REFUSAL_ROSTER_RETRY_MAX`], with up to half of it added at random, so
+/// the refused clients of a rollout do not keep a degraded API answering
+/// them in step.
 const REFUSAL_ROSTER_RETRY: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// Ceiling of the floor between two failed fetches.
+const REFUSAL_ROSTER_RETRY_MAX: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// The last roster fetch a dial refusal asked for.
+#[derive(Debug, Clone, Copy)]
+struct RefusalRead {
+    at: tokio::time::Instant,
+    /// `None` while it runs.
+    answered: Option<bool>,
+    /// Fetches that failed in a row, this one included once it failed.
+    failures: u32,
+    /// Drawn in `[0, 1)` when the fetch is asked for: the share of half the
+    /// floor added to it.
+    jitter: f64,
+}
+
+/// The floor before a fetch after `failures` failed ones in a row.
+fn refusal_retry_after(failures: u32, jitter: f64) -> std::time::Duration {
+    let base = REFUSAL_ROSTER_RETRY
+        .saturating_mul(1 << failures.saturating_sub(1).min(8))
+        .min(REFUSAL_ROSTER_RETRY_MAX);
+    base.mul_f64(1.0 + 0.5 * jitter.clamp(0.0, 1.0))
+}
 
 /// Floor between two re-selection passes requested by dial refusals: the
 /// refusals of one rollout wave run one pass, whose answer stands for them.
 const REFUSAL_PASS_INTERVAL: std::time::Duration = std::time::Duration::from_secs(20);
 
 /// Whether a dial refusal asks for a roster fetch, given the last one it asked
-/// for: when it started and whether it was answered.
-fn refusal_roster_fetch_due(last: Option<(tokio::time::Instant, Option<bool>)>) -> bool {
+/// for.
+fn refusal_roster_fetch_due(last: Option<RefusalRead>) -> bool {
     match last {
         None => true,
-        Some((at, Some(true))) => at.elapsed() >= REFUSAL_ROSTER_FETCH_INTERVAL,
-        Some((at, _)) => at.elapsed() >= REFUSAL_ROSTER_RETRY,
+        Some(read) if read.answered == Some(true) => {
+            read.at.elapsed() >= REFUSAL_ROSTER_FETCH_INTERVAL
+        }
+        Some(read) => read.at.elapsed() >= refusal_retry_after(read.failures, read.jitter),
     }
 }
 
@@ -502,6 +534,7 @@ impl ParametersGenerator {
             warren_roster_refresh_at: None,
             warren_cache_dir: None,
             warren_refusal_pass: None,
+            warren_found_no_exit: false,
             warren_migration_candidates: std::collections::VecDeque::new(),
             warren_api_url,
             warren_api_transport: None,
@@ -857,6 +890,13 @@ impl ParametersGenerator {
                 .is_ok())
     }
 
+    /// Whether the last parameter generation failed because selection found
+    /// no exit, rather than for a missing login, device or key, or a broken
+    /// custom exit, which share its error state.
+    pub async fn warren_last_dial_found_no_exit(&self) -> bool {
+        self.0.lock().await.warren_found_no_exit
+    }
+
     /// Re-read the signed roster now and resolve once it is live in the
     /// selector. `false` when no updater is wired or the fetch did not
     /// complete; the caller then decides on the roster it already had.
@@ -900,19 +940,38 @@ impl ParametersGenerator {
     /// the node, unlike the refusal, may move the exit. A fetch that was not
     /// answered is asked for again by the next refusal two seconds on. The
     /// re-selection pass runs once per [`REFUSAL_PASS_INTERVAL`]; a refusal
-    /// within it gets the answer of the pass that ran.
+    /// within it gets the answer of the pass that ran, and one that lands
+    /// while the pass runs is told a retarget may come, so the tunnel waits
+    /// for the next refusal rather than leaving Connected.
+    ///
+    /// The fetch goes out as the refusal lands, with no random delay: a
+    /// delay would lengthen the outage the read is there to end, and whoever
+    /// could observe the timing of this read already sees the client's
+    /// address.
     pub async fn migrate_off_refused_entry(&self, relay_id: [u8; 16]) -> bool {
         let now = tokio::time::Instant::now();
         let (tx, roster_refresh, pass_ran) = {
             let mut inner = self.0.lock().await;
             let due = refusal_roster_fetch_due(inner.warren_roster_refresh_at);
             if due {
-                inner.warren_roster_refresh_at = Some((now, None));
+                let failures = inner
+                    .warren_roster_refresh_at
+                    .filter(|read| read.answered != Some(true))
+                    .map_or(0, |read| read.failures);
+                inner.warren_roster_refresh_at = Some(RefusalRead {
+                    at: now,
+                    answered: None,
+                    failures,
+                    jitter: rand::random::<f64>(),
+                });
             }
             let pass_ran = inner
                 .warren_refusal_pass
                 .filter(|(at, _)| at.elapsed() < REFUSAL_PASS_INTERVAL)
-                .map(|(_, retargeted)| retargeted);
+                .map(|(_, retargeted)| retargeted.unwrap_or(true));
+            if pass_ran.is_none() {
+                inner.warren_refusal_pass = Some((now, None));
+            }
             (
                 inner.warren_drain_migration_tx.clone(),
                 inner.warren_roster_refresh.clone().filter(|_| due),
@@ -925,10 +984,11 @@ impl ParametersGenerator {
             tokio::spawn(async move {
                 let answered = fetch.await;
                 let mut inner = generator.0.lock().await;
-                if let Some((at, result)) = inner.warren_roster_refresh_at.as_mut()
-                    && *at == now
+                if let Some(read) = inner.warren_roster_refresh_at.as_mut()
+                    && read.at == now
                 {
-                    *result = Some(answered);
+                    read.answered = Some(answered);
+                    read.failures = if answered { 0 } else { read.failures + 1 };
                 }
             });
         }
@@ -941,7 +1001,7 @@ impl ParametersGenerator {
         )
         .await
             == talpid_warren_tunnel::WarrenDrainPass::Migrating;
-        self.0.lock().await.warren_refusal_pass = Some((now, retargeted));
+        self.0.lock().await.warren_refusal_pass = Some((now, Some(retargeted)));
         retargeted
     }
 
@@ -1958,8 +2018,14 @@ impl TunnelParametersGenerator for ParametersGenerator {
     {
         let this = self.clone();
         Box::pin(async move {
-            this.produce_warren_tunnel_params(retry_attempt)
-                .await
+            let result = this.produce_warren_tunnel_params(retry_attempt).await;
+            this.0.lock().await.warren_found_no_exit = matches!(
+                &result,
+                Err(Error::WarrenAssemble(
+                    warren_tunnel_params::AssembleError::Selector(_)
+                ))
+            );
+            result
                 .inspect_err(|error| {
                     log::error!(
                         "{}",
