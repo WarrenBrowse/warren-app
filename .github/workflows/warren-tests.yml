@@ -338,6 +338,13 @@ jobs:
         timeout-minutes: 20
         run: cargo check --locked -p warren-ios --target aarch64-apple-ios
 
+      # The circuit selection, the judge of the signed exit list and the
+      # schedule of its reads live behind the `tunnel` feature, which no other
+      # step turns on: their host tests ran nowhere.
+      - name: cargo test warren-ios with the tunnel feature (host)
+        timeout-minutes: 20
+        run: cargo test --locked -p warren-ios --features tunnel --lib
+
   # Bans, licenses and sources depend on the commit alone and block every
   # push. Advisories block only a push that moved the dependency set: one
   # published upstream against an unchanged lock reddened three unrelated pushes
