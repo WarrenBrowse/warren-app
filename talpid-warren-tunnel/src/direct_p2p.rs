@@ -791,34 +791,25 @@ pub async fn release_on_close<H: HostUdp + 'static>(
                 }
             }
         }
-        // The comparison first: a steady stream of events never holds it
-        // off.
-        let compare = tokio::select! {
-            biased;
-            _ = check.tick() => true,
-            changed = leases.changed() => {
-                if changed.is_err() {
-                    return;
+        let compare = match next_step(&mut check, &mut leases, &mut events).await {
+            Step::Compare => true,
+            Step::LeasesChanged => false,
+            Step::LeasesGone => return,
+            Step::Event(Closed::Socket(socket)) => {
+                if closes_a_lease(&filter.lock(), &socket)
+                    && let Some(port) = LocalPort::new(socket.local.port())
+                {
+                    release(port);
                 }
                 false
             }
-            event = next_event(&mut events) => match event {
-                Some(Closed::Socket(socket)) => {
-                    if closes_a_lease(&filter.lock(), &socket)
-                        && let Some(port) = LocalPort::new(socket.local.port())
-                    {
-                        release(port);
-                    }
-                    false
-                }
-                Some(Closed::Lost) => true,
-                // The reader stopped: the comparisons go on alone.
-                None => {
-                    events = None;
-                    reader_failed = true;
-                    false
-                }
-            },
+            Step::Event(Closed::Lost) => true,
+            // The reader stopped: the comparisons go on alone.
+            Step::EventsEnded => {
+                events = None;
+                reader_failed = true;
+                false
+            }
         };
         if !compare || leased.is_empty() {
             continue;
@@ -830,6 +821,35 @@ pub async fn release_on_close<H: HostUdp + 'static>(
         for port in changed {
             release(port);
         }
+    }
+}
+
+/// What the lease watcher does next.
+enum Step {
+    Compare,
+    LeasesChanged,
+    LeasesGone,
+    Event(Closed),
+    EventsEnded,
+}
+
+/// The watcher's next step. The comparison first: a steady
+/// stream of events, or one already waiting, never holds it off.
+async fn next_step(
+    check: &mut tokio::time::Interval,
+    leases: &mut watch::Receiver<LeaseTable>,
+    events: &mut Option<CloseEvents>,
+) -> Step {
+    tokio::select! {
+        biased;
+        _ = check.tick() => Step::Compare,
+        changed = leases.changed() => {
+            if changed.is_err() { Step::LeasesGone } else { Step::LeasesChanged }
+        }
+        event = next_event(events) => match event {
+            Some(event) => Step::Event(event),
+            None => Step::EventsEnded,
+        },
     }
 }
 
@@ -1512,40 +1532,32 @@ mod tests {
         task.abort();
     }
 
-    // A steady stream of events that end nothing never holds off the
-    // comparison: a port bound again is released at the next check. The
-    // watcher runs unconstrained, so no cooperative budget makes it yield
-    // between events: only the order it looks in lets the check through.
-    #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
-    async fn a_steady_stream_of_events_does_not_hold_off_the_comparison() {
-        let (released, release) = recorder();
-        let (_table, leases) = watch::channel(leased(&[47_001]));
-        let scanner = leased_sendme();
-        let (events, rx) = mpsc::channel(1024);
-        let flood =
-            tokio::spawn(
-                async move { while events.send(closed("0.0.0.0:47002")).await.is_ok() {} },
-            );
-        tokio::time::sleep(Duration::from_millis(20)).await;
-        let task = tokio::spawn(tokio::task::unconstrained(release_on_close(
-            CloseFeed::Channel(rx),
-            Arc::clone(&scanner),
-            leases,
-            holder(),
-            release,
-        )));
-        {
-            let mut host = scanner.host.lock();
-            host.sockets.clear();
-            host.bind("0.0.0.0:47001", 13, STRANGER);
-        }
-        let took = first_release(&released, CLOSE_CHECK_EVERY * 4).await;
-        assert!(
-            took.is_some_and(|took| took <= CLOSE_CHECK_EVERY + Duration::from_millis(150)),
-            "{took:?}"
+    // An event already waiting when the comparison is due does not go first:
+    // a steady stream of events never holds the comparison off.
+    #[tokio::test(start_paused = true)]
+    async fn a_due_comparison_goes_before_a_waiting_event() {
+        let mut check = tokio::time::interval_at(
+            tokio::time::Instant::now() + CLOSE_CHECK_EVERY,
+            CLOSE_CHECK_EVERY,
         );
-        flood.abort();
-        task.abort();
+        let (_table, mut leases) = watch::channel(leased(&[47_001]));
+        leases.borrow_and_update();
+        let (events_tx, rx) = mpsc::channel(4);
+        events_tx.send(closed("0.0.0.0:47002")).await.expect("send");
+        let mut events = Some(CloseEvents::Channel(rx));
+        tokio::time::advance(CLOSE_CHECK_EVERY).await;
+
+        assert!(matches!(
+            next_step(&mut check, &mut leases, &mut events).await,
+            Step::Compare
+        ));
+        assert!(
+            matches!(
+                next_step(&mut check, &mut leases, &mut events).await,
+                Step::Event(_)
+            ),
+            "and the event right after"
+        );
     }
 
     /// Waits up to `limit` for a release.
@@ -1560,9 +1572,22 @@ mod tests {
         None
     }
 
+    /// Waits, on the paused clock, up to `limit` for a release, and says how
+    /// long it took. The comparison's blocking read holds the clock still.
+    async fn paused_release(released: &Released, limit: Duration) -> Option<Duration> {
+        let start = tokio::time::Instant::now();
+        while start.elapsed() < limit {
+            if !released.lock().is_empty() {
+                return Some(start.elapsed());
+            }
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+        None
+    }
+
     // Without events: the port closed and bound again by another account is
-    // released within one check.
-    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    // released at the next check.
+    #[tokio::test(start_paused = true)]
     async fn without_events_a_port_bound_again_is_released_within_one_check() {
         let (released, release) = recorder();
         let (_table, leases) = watch::channel(leased(&[47_001]));
@@ -1575,7 +1600,7 @@ mod tests {
             release,
         ));
         assert_eq!(
-            first_release(&released, CLOSE_CHECK_EVERY * 2).await,
+            paused_release(&released, CLOSE_CHECK_EVERY * 2).await,
             None,
             "the socket is still the leased one"
         );
@@ -1585,9 +1610,9 @@ mod tests {
             host.sockets.clear();
             host.bind("0.0.0.0:47001", 13, STRANGER);
         }
-        let took = first_release(&released, CLOSE_CHECK_EVERY * 4).await;
+        let took = paused_release(&released, CLOSE_CHECK_EVERY * 4).await;
         assert!(
-            took.is_some_and(|took| took <= CLOSE_CHECK_EVERY + Duration::from_millis(100)),
+            took.is_some_and(|took| took <= CLOSE_CHECK_EVERY + Duration::from_millis(2)),
             "{took:?}"
         );
         assert_eq!(released.lock()[0].0, 47_001);
@@ -1596,7 +1621,7 @@ mod tests {
 
     // Events the kernel dropped: the leased sockets are compared at once,
     // not at the next check.
-    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    #[tokio::test(start_paused = true)]
     async fn lost_events_compare_the_leased_sockets_at_once() {
         let (released, release) = recorder();
         let (_table, leases) = watch::channel(leased(&[47_001]));
@@ -1612,9 +1637,9 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(20)).await;
         scanner.host.lock().sockets.clear();
         events.send(Closed::Lost).await.expect("send");
-        let took = first_release(&released, CLOSE_CHECK_EVERY).await;
+        let took = paused_release(&released, CLOSE_CHECK_EVERY).await;
         assert!(
-            took.is_some_and(|took| took < Duration::from_millis(150)),
+            took.is_some_and(|took| took <= Duration::from_millis(2)),
             "{took:?}"
         );
         task.abort();
