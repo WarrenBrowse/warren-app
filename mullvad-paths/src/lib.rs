@@ -80,6 +80,18 @@ impl UserPermissions {
 #[cfg(unix)]
 use unix::create_dir;
 
+/// Whether `dir` is a directory root owns. Only Unix ever falls back to a
+/// second cache directory, so elsewhere there is none to find.
+#[cfg(unix)]
+fn is_root_owned_dir(dir: &std::path::Path) -> bool {
+    unix::is_root_owned_dir(dir)
+}
+
+#[cfg(windows)]
+fn is_root_owned_dir(_dir: &std::path::Path) -> bool {
+    false
+}
+
 /// Under the `deny-default-dirs` feature, which only test builds turn on:
 /// panics when `dir` is the production directory `default` names. A test that
 /// creates or writes there runs as whoever ran the tests, and leaves behind a
@@ -102,7 +114,10 @@ fn deny_default_dir(dir: &std::path::Path, default: fn() -> Result<std::path::Pa
 use windows::create_dir;
 
 mod cache;
-pub use crate::cache::{cache_dir, get_cache_dir, get_default_cache_dir};
+pub use crate::cache::{
+    FALLBACK_DIR_NAME as FALLBACK_CACHE_DIR_NAME, cache_dir, fallback_cache_dir, get_cache_dir,
+    get_default_cache_dir, other_cache_dir,
+};
 
 mod logs;
 pub use crate::logs::{get_default_log_dir, get_log_dir, log_dir};

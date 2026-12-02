@@ -63,6 +63,13 @@ pub fn get_allusersprofile_dir() -> Result<PathBuf> {
     }
 }
 
+/// A directory that already exists owned by the administrators or SYSTEM is kept as it is: a
+/// child an unprivileged account planted in it under an older build, before its ACL was set, keeps
+/// its own owner, and nothing removes it. A sweep at every start would read the owner of every
+/// entry below the privileged directories and delete by that verdict, through a tree another
+/// account may have shaped (junctions are refused, hard links are not visible as such): neither
+/// cheap nor safe enough to run unattended, so it is not done.
+///
 /// This recursively creates directories, if set_security_permissions is true it will set
 /// file permissions corresponding to Authenticated Users - Read Only and Administrators - Full
 /// Access. Only directories that do not already exist and the leaf directory will have their
@@ -809,6 +816,61 @@ fn is_local_system_user_token(token: &impl AsRawHandle) -> io::Result<bool> {
 mod tests {
     use super::*;
     use windows_sys::Win32::System::Threading::GetCurrentProcess;
+
+    /// Whether the DACL of the directory behind `handle` is protected from
+    /// inheritance.
+    fn dacl_is_protected(handle: &OwnedHandle) -> bool {
+        use windows_sys::Win32::Security::{GetSecurityDescriptorControl, SE_DACL_PROTECTED};
+        let mut dacl = ptr::null_mut();
+        let mut descriptor: PSECURITY_DESCRIPTOR = ptr::null_mut();
+        // SAFETY: the handle is open with READ_CONTROL; only the DACL is asked for, and
+        // `descriptor` is freed below after its last use.
+        let result = unsafe {
+            GetSecurityInfo(
+                handle.as_raw_handle(),
+                SE_FILE_OBJECT,
+                Security::DACL_SECURITY_INFORMATION,
+                ptr::null_mut(),
+                ptr::null_mut(),
+                &raw mut dacl,
+                ptr::null_mut(),
+                &raw mut descriptor,
+            )
+        };
+        assert_eq!(result, ERROR_SUCCESS, "GetSecurityInfo");
+        let (mut control, mut revision) = (0u16, 0u32);
+        // SAFETY: `descriptor` is the one `GetSecurityInfo` returned; both out-pointers are
+        // live locals.
+        let read = unsafe {
+            GetSecurityDescriptorControl(descriptor, &raw mut control, &raw mut revision)
+        };
+        // SAFETY: `descriptor` was allocated by `GetSecurityInfo` for the caller to free.
+        unsafe { LocalFree(descriptor) };
+        assert_ne!(read, 0, "GetSecurityDescriptorControl");
+        control & SE_DACL_PROTECTED != 0
+    }
+
+    #[test]
+    fn a_privileged_directory_is_born_with_its_owner_and_its_protected_dacl() {
+        // Only `create_privileged_dir`, nothing applied after it: a directory
+        // made plainly would carry the inherited, unprotected ACL here.
+        let root = scratch("born-secured");
+        let dir = root.join("product");
+
+        create_privileged_dir(&dir, UserPermissions::read_only()).unwrap();
+
+        let handle = open_directory_for_security(&dir).unwrap();
+        assert!(
+            owner_is_privileged(&handle).unwrap(),
+            "owned by the administrators"
+        );
+        assert!(
+            dacl_is_protected(&handle),
+            "inherits nothing from its parent"
+        );
+        drop(handle);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 
     fn scratch(tag: &str) -> PathBuf {
         let unique = std::time::SystemTime::now()

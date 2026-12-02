@@ -168,8 +168,13 @@ fi
 
 # Remove the existing relay and API address cache lists.
 # There is a risk that they're incompatible with the format this version wants
-rm "$NEW_CACHE_DIR/relays.json" || true
-rm "$NEW_CACHE_DIR/api-ip-address.txt" || true
+# The daemon falls back to a cache directory inside its settings directory when
+# another account keeps taking the usual one.
+FALLBACK_CACHE_DIR="/etc/warren-vpn/cache"
+for cache_dir in "$NEW_CACHE_DIR" "$FALLBACK_CACHE_DIR"; do
+    rm "$cache_dir/relays.json" || true
+    rm "$cache_dir/api-ip-address.txt" || true
+done
 
 # Record whether the GUI is running so postinstall can relaunch it. /var/run is
 # root-only writable, so an unprivileged user can't plant the marker.

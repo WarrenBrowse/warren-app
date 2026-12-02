@@ -26,9 +26,13 @@ pub enum Error {
     ReadDir(#[source] io::Error),
 }
 
-pub async fn clear_directories(cache_dir: &Path) -> Result<(), Error> {
+pub async fn clear_directories(cache_dirs: &[std::path::PathBuf]) -> Result<(), Error> {
     clear_log_directory().await?;
-    clear_directory(cache_dir).await
+    let mut result = Ok(());
+    for cache_dir in cache_dirs {
+        result = result.and(clear_directory(cache_dir).await);
+    }
+    result
 }
 
 async fn clear_log_directory() -> Result<(), Error> {

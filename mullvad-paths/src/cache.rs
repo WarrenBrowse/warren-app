@@ -8,7 +8,9 @@ use std::{env, path::PathBuf};
 /// entries. A directory another account keeps recreating there each time it
 /// is replaced is given up for [`FALLBACK_DIR_NAME`] in the settings
 /// directory, whose parent only root may write to: no local account can keep
-/// the daemon from starting that way.
+/// the daemon from starting that way. Once used, the fallback stays the cache
+/// directory for as long as it exists owned by root, so the daemon's state
+/// does not split between two directories when the other account stops.
 pub fn cache_dir() -> Result<PathBuf> {
     let permissions = Some(crate::UserPermissions {
         read: true,
@@ -17,9 +19,47 @@ pub fn cache_dir() -> Result<PathBuf> {
     });
     let dir = get_cache_dir()?;
     crate::deny_default_dir(&dir, get_default_cache_dir);
-    or_fallback(crate::create_dir(dir, permissions), || {
-        crate::create_dir(crate::settings_dir()?.join(FALLBACK_DIR_NAME), permissions)
+    let fallback = fallback_cache_dir()?;
+    let fallback_is_ours = crate::is_root_owned_dir(&fallback);
+    choose_cache_dir(dir, fallback, fallback_is_ours, |dir| {
+        if dir.parent().is_some_and(|parent| !parent.exists()) {
+            crate::settings_dir()?;
+        }
+        crate::create_dir(dir, permissions)
     })
+}
+
+/// Where the cache goes when another account keeps taking its usual place:
+/// [`FALLBACK_DIR_NAME`] in the settings directory. Resolved, not created.
+pub fn fallback_cache_dir() -> Result<PathBuf> {
+    Ok(crate::settings::get_settings_dir()?.join(FALLBACK_DIR_NAME))
+}
+
+/// The other cache directory the daemon may have used besides `in_use`, when
+/// it exists owned by root: a reset clears both.
+pub fn other_cache_dir(in_use: &std::path::Path) -> Option<PathBuf> {
+    let fallback = fallback_cache_dir().ok()?;
+    let other = if in_use == fallback {
+        get_cache_dir().ok()?
+    } else {
+        fallback
+    };
+    crate::is_root_owned_dir(&other).then_some(other)
+}
+
+/// The cache directory: `fallback` when it is already ours, else `primary`
+/// unless another account keeps taking its place.
+fn choose_cache_dir(
+    primary: PathBuf,
+    fallback: PathBuf,
+    fallback_is_ours: bool,
+    mut create: impl FnMut(PathBuf) -> Result<PathBuf>,
+) -> Result<PathBuf> {
+    if fallback_is_ours {
+        return create(fallback);
+    }
+    let primary_created = create(primary);
+    or_fallback(primary_created, || create(fallback))
 }
 
 /// The cache directory, inside the settings directory, used when the usual one
@@ -80,6 +120,39 @@ pub fn get_default_cache_dir() -> Result<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_fallback_once_used_stays_the_cache_directory() {
+        let mut created = Vec::new();
+        let used = choose_cache_dir(
+            PathBuf::from("/Library/Caches/warren-vpn"),
+            PathBuf::from("/etc/warren-vpn/cache"),
+            true,
+            |dir| {
+                created.push(dir.clone());
+                Ok(dir)
+            },
+        );
+        assert_eq!(used.unwrap(), PathBuf::from("/etc/warren-vpn/cache"));
+        assert_eq!(created, vec![PathBuf::from("/etc/warren-vpn/cache")]);
+    }
+
+    #[test]
+    fn the_cache_directory_falls_back_when_its_place_is_taken() {
+        let used = choose_cache_dir(
+            PathBuf::from("/Library/Caches/warren-vpn"),
+            PathBuf::from("/etc/warren-vpn/cache"),
+            false,
+            |dir| {
+                if dir.starts_with("/Library") {
+                    Err(Error::DirTakenOver(dir.display().to_string()))
+                } else {
+                    Ok(dir)
+                }
+            },
+        );
+        assert_eq!(used.unwrap(), PathBuf::from("/etc/warren-vpn/cache"));
+    }
 
     #[test]
     fn a_cache_directory_taken_over_gives_way_to_the_fallback() {

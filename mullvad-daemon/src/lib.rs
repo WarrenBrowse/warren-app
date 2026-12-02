@@ -3528,9 +3528,13 @@ impl Daemon {
         // Shut the daemon down.
         let _ = self.tx.send(InternalDaemonEvent::TriggerShutdown(false));
 
-        let cache_dir = self.cache_dir.clone();
+        // The daemon may have used the fallback cache directory before, or the
+        // usual one before it fell back: both are cleared.
+        let cache_dirs: Vec<PathBuf> = std::iter::once(self.cache_dir.clone())
+            .chain(mullvad_paths::other_cache_dir(&self.cache_dir))
+            .collect();
         self.shutdown_tasks.push(Box::pin(async move {
-            if let Err(e) = cleanup::clear_directories(&cache_dir).await {
+            if let Err(e) = cleanup::clear_directories(&cache_dirs).await {
                 log::error!(
                     "{}",
                     e.display_chain_with_msg("Failed to clear cache and log directories")
@@ -5428,13 +5432,13 @@ mod production_directory_guard_tests {
     #[test]
     #[should_panic(expected = "a test resolved the production directory")]
     fn resolving_a_production_directory_in_a_test_panics() {
-        if std::env::var_os("WARREN_CACHE_DIR").is_none()
-            && std::env::var_os("MULLVAD_CACHE_DIR").is_none()
+        // An override set for this run points elsewhere: nothing to check.
+        if std::env::var_os("WARREN_CACHE_DIR").is_some()
+            || std::env::var_os("MULLVAD_CACHE_DIR").is_some()
         {
-            let _ = mullvad_paths::cache_dir();
-        } else {
-            panic!("a test resolved the production directory: none, an override is set");
+            return;
         }
+        let _ = mullvad_paths::cache_dir();
     }
 }
 

@@ -8,7 +8,8 @@ static ENV_DESC: LazyLock<String> = LazyLock::new(|| {
     MULLVAD_RESOURCE_DIR       Resource directory (i.e used to locate a root CA certificate)
                                [Default: {}]
     MULLVAD_SETTINGS_DIR       Directory path for storing settings. [Default: {}]
-    MULLVAD_CACHE_DIR          Directory path for storing cache. [Default: {}]
+    MULLVAD_CACHE_DIR          Directory path for storing cache. [Default: {}, or {} once
+                               another account kept taking that place]
     MULLVAD_LOG_DIR            Directory path for storing logs. [Default: {}]
     MULLVAD_RPC_SOCKET_PATH    Location of the management interface device.
                                It refers to Unix domain socket on Unix based platforms, and named pipe on Windows.
@@ -18,6 +19,7 @@ static ENV_DESC: LazyLock<String> = LazyLock::new(|| {
         mullvad_paths::get_default_resource_dir().display(),
         mullvad_paths::get_default_settings_dir().map(|dir| dir.display().to_string()).unwrap_or_else(|_| "N/A".to_string()),
         mullvad_paths::get_default_cache_dir().map(|dir| dir.display().to_string()).unwrap_or_else(|_| "N/A".to_string()),
+        mullvad_paths::get_default_settings_dir().map(|dir| dir.join(mullvad_paths::FALLBACK_CACHE_DIR_NAME).display().to_string()).unwrap_or_else(|_| "N/A".to_string()),
         mullvad_paths::get_default_log_dir().map(|dir| dir.display().to_string()).unwrap_or_else(|_| "N/A".to_string()),
         mullvad_paths::get_default_rpc_socket_path().display()
 )

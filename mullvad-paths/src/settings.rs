@@ -10,10 +10,16 @@ pub const WALLET_OWNER_FILENAME: &str = "wallet-owner.json";
 pub fn settings_dir() -> Result<PathBuf> {
     let dir = get_settings_dir()?;
     crate::deny_default_dir(&dir, get_default_settings_dir);
-    crate::create_dir(dir, None)
+    // No permissions to `create_dir`: an existing directory whose mode is
+    // looser than asked would be removed and recreated, the wallet with it.
+    // Its mode is tightened in place instead.
+    let dir = crate::create_dir(dir, None)?;
+    #[cfg(unix)]
+    crate::unix::without_group_or_other_write(&dir)?;
+    Ok(dir)
 }
 
-fn get_settings_dir() -> Result<PathBuf> {
+pub(crate) fn get_settings_dir() -> Result<PathBuf> {
     match env::var_os("WARREN_SETTINGS_DIR").or_else(|| env::var_os("MULLVAD_SETTINGS_DIR")) {
         Some(path) => Ok(PathBuf::from(path)),
         None => get_default_settings_dir(),

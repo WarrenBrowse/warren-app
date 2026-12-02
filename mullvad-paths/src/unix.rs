@@ -106,6 +106,26 @@ fn create_once(
     }
 }
 
+/// Whether `dir` is a directory owned by root, reached without a link.
+pub fn is_root_owned_dir(dir: &Path) -> bool {
+    fs::symlink_metadata(dir).is_ok_and(|meta| meta.is_dir() && meta.uid() == 0)
+}
+
+/// Takes group and other write away from `dir`: a directory created with the
+/// process umask, or by an older build, may carry them, and the settings
+/// directory is root's alone to write. Only the mode changes; nothing in it is
+/// removed.
+pub fn without_group_or_other_write(dir: &Path) -> Result<()> {
+    if let Ok(metadata) = fs::metadata(dir)
+        && metadata.permissions().mode() & 0o022 != 0
+    {
+        let mode = metadata.permissions().mode() & 0o7755;
+        fs::set_permissions(dir, fs::Permissions::from_mode(mode))
+            .map_err(|e| Error::SetDirPermissionFailed(dir.display().to_string(), e))?;
+    }
+    Ok(())
+}
+
 /// Return whether the directory is owned by root and, optionally, is no less strict
 /// than the desired permissions
 fn dir_is_root_owned(dir: &Path, perms: Option<&fs::Permissions>) -> Result<bool> {
@@ -166,6 +186,30 @@ mod test {
         assert!(matches!(result, Err(Error::DirTakenOver(_))), "{result:?}");
         assert_eq!(removals, CREATE_ATTEMPTS);
         fs::remove_dir_all(&parent).unwrap();
+    }
+
+    #[test]
+    fn the_settings_directory_loses_group_and_other_write_and_nothing_else() {
+        let dir = std::env::temp_dir().join(format!(
+            "warren-paths-mode-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir(&dir).unwrap();
+        fs::write(dir.join("settings.json"), "{}").unwrap();
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o777)).unwrap();
+
+        without_group_or_other_write(&dir).unwrap();
+
+        assert_eq!(
+            fs::metadata(&dir).unwrap().permissions().mode() & 0o777,
+            0o755
+        );
+        assert!(dir.join("settings.json").exists());
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
