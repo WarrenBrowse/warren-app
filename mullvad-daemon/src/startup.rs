@@ -393,7 +393,8 @@ impl Daemon {
         let warren_bootstrap_read =
             warren_relay_list_updater::saved_read(&config.cache_dir, &warren_bootstrap);
         let warren_held_read = warren_relay_list_updater::HeldRead::new(
-            warren_bootstrap.signed_at,
+            // An empty bootstrap holds no list.
+            (!warren_bootstrap.relays.relays().is_empty()).then(|| warren_bootstrap.version()),
             warren_bootstrap_read,
         );
         // Clean up after older clients: they pinned a `<exit_ip>/32` bypass
@@ -479,12 +480,10 @@ impl Daemon {
         // rather than a stale boot snapshot.
         let warren_relay_list_view: Arc<Mutex<Option<RelayList>>> =
             Arc::new(Mutex::new(warren_relay_selector.as_ref().map(|sel| {
-                warren_relay_list_view::to_mullvad_relay_list(sel.list(), sel.read())
+                warren_relay_list_view::to_mullvad_relay_list(sel.list(), &sel.judge_now())
             })));
         // The boot view is built again once its stale marks lapse (below).
-        let warren_boot_view_source = warren_relay_selector
-            .as_ref()
-            .and_then(|sel| sel.read().map(|read| (sel.list().clone(), *read)));
+        let warren_boot_view_source = warren_relay_selector.clone();
         if let Some(selector) = warren_relay_selector.as_ref() {
             warren_network_stats.set_relay_list(selector.list());
         }
@@ -877,11 +876,10 @@ impl Daemon {
         let warren_roster_swapped_tx = Arc::new(warren_roster_swapped_tx);
         let warren_shared_view =
             warren_relay_list_view::SharedView::new(Arc::clone(&warren_relay_list_view));
-        if let Some((list, read)) = warren_boot_view_source {
+        if let Some(selector) = warren_boot_view_source {
             let notifier = management_interface.notifier().clone();
             warren_relay_list_view::rebuild_when_stale_marks_lapse(
-                list,
-                read,
+                selector,
                 warren_shared_view.version(),
                 warren_shared_view.clone(),
                 move |view| notifier.notify_relay_list(view),
@@ -922,40 +920,42 @@ impl Daemon {
                 // when disabled), the live list passes through unfiltered.
                 None,
                 move |list, expires_at, read| {
-                    let view = warren_relay_list_view::to_mullvad_relay_list(&list, read.as_ref());
                     warren_stats_for_updater.set_relay_list(&list);
                     let pg = warren_pg.clone();
                     let notifier = warren_notifier.clone();
                     let roster_swapped = Arc::clone(&warren_roster_swapped_tx);
-                    // Hot-swap the shared view BEFORE notifying so a GUI
-                    // pull that races the push observes the fresh list.
-                    let at = warren_view_for_updater.publish(view.clone());
+                    let shared_view = warren_view_for_updater.clone();
                     // Awaited by the updater, so a caller of
                     // `refresh_and_wait` selects from this list, not the
                     // previous one.
-                    let shared_view = warren_view_for_updater.clone();
                     Box::pin(async move {
                         let selector =
                             crate::warren_relay_selector::DaemonWarrenRelaySelector::with_expiry(
-                                list.clone(),
-                                expires_at,
+                                list, expires_at,
                             );
-                        pg.set_warren_relay_selector(match read {
-                            Some(read) => selector.read_at(read),
-                            None => selector,
-                        })
-                        .await;
+                        let selector = pg
+                            .set_warren_relay_selector(match read {
+                                Some(read) => selector.read_at(read),
+                                None => selector,
+                            })
+                            .await;
+                        // Judged as the selector installed judges it, over
+                        // the directory held. Hot-swap the shared view
+                        // BEFORE notifying so a GUI pull that races the push
+                        // observes the fresh list.
+                        let view = warren_relay_list_view::to_mullvad_relay_list(
+                            selector.list(),
+                            &selector.judge_now(),
+                        );
+                        let at = shared_view.publish(view.clone());
                         roster_swapped.send_modify(|n| *n = n.wrapping_add(1));
                         notifier.notify_relay_list(view);
-                        if let Some(read) = read {
-                            warren_relay_list_view::rebuild_when_stale_marks_lapse(
-                                list,
-                                read,
-                                at,
-                                shared_view,
-                                move |view| notifier.notify_relay_list(view),
-                            );
-                        }
+                        warren_relay_list_view::rebuild_when_stale_marks_lapse(
+                            selector,
+                            at,
+                            shared_view,
+                            move |view| notifier.notify_relay_list(view),
+                        );
                     })
                 },
             );

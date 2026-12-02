@@ -62,8 +62,16 @@ fn project(relays: &[WarrenRelay]) -> String {
     // and across launches, with no time of the read beside it, so the read
     // time is passed as unknown: a stale mark withdraws nothing, while a
     // drain or a zero weight does.
-    let stale_marks =
-        warren_discovery_core::stale_marks(u64::MAX, relays.iter().map(WarrenRelay::marks));
+    // The list is judged over itself: the Swift side holds no directory to
+    // judge it over, and an exit the list dropped is not exported at all.
+    let judge = warren_discovery_core::ListJudge::new(
+        relays.iter().map(|relay| *relay.endpoint_id().as_bytes()),
+        relays
+            .iter()
+            .map(|relay| (*relay.endpoint_id().as_bytes(), relay.marks())),
+        u64::MAX,
+        false,
+    );
     let mut locations = serde_json::Map::new();
     let mut wg_relays: Vec<serde_json::Value> = Vec::with_capacity(relays.len());
 
@@ -112,7 +120,7 @@ fn project(relays: &[WarrenRelay]) -> String {
                 .fleet_name()
                 .map(str::to_owned)
                 .unwrap_or_else(|| format!("warren-{}", &hex::encode(pubkey_bytes)[..16])),
-            "active": relay.marks().candidacy(stale_marks).may_dial(),
+            "active": judge.candidacy(relay.endpoint_id().as_bytes()).may_dial(),
             "owned": true,
             "provider": "warren",
             "weight": relay.weight(),

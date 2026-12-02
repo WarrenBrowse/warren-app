@@ -18,7 +18,7 @@ use std::sync::Arc;
 
 use warren_discovery_core::warren_types::{ExitId, WarrenExitAddr, WarrenPubkey};
 use warren_discovery_core::{
-    ListRead, SelectorError, SignedError, StaleMarks, VerifiedRelayList, WarrenRelay,
+    ListJudge, ListRead, SelectorError, SignedError, VerifiedRelayList, WarrenRelay,
     WarrenRelayList, WarrenRelayQuery, WarrenRelaySelector, verify_signed_relay_list,
 };
 
@@ -105,18 +105,48 @@ pub struct DaemonWarrenRelaySelector {
     /// for the fleet (see [`Self::unavailable_exit_ids`]). `None` for a list
     /// built without one.
     expires_at: Option<u64>,
-    /// When the list was read from the API, which the contract ages to say
-    /// whether its stale marks are believed; `None` when unknown, which
-    /// believes none.
+    /// When the list was read from the API, which the contract ages; `None`
+    /// when unknown.
     read: Option<ListRead>,
+    /// The exits the signed multihop directory names, the fleet the list is
+    /// judged over; `None` until a directory is held, when the list is
+    /// judged over itself.
+    directory: Option<Arc<[DirectoryExit]>>,
 }
 
-/// The stale marks of `list`, read from the API at `read`, as the contract
-/// judges them now. A list whose read time is unknown is passed as the
-/// contract asks, with an age of `u64::MAX`, which believes no mark.
+/// An exit the signed multihop directory names: its 16-byte id and its
+/// Ed25519 key, the key the signed exit list carries it under.
+pub type DirectoryExit = ([u8; 16], [u8; 32]);
+
+/// The contract's judge of `list`, read from the API at `read` (`None` when
+/// unknown), over the exits `directory` names (the list's own when `None`),
+/// past its signed expiry or not. Every daemon consumer of the list asks this
+/// one judge, and decides none of the rule itself.
 #[must_use]
-pub fn list_stale_marks(list: &WarrenRelayList, read: Option<&ListRead>) -> StaleMarks {
-    list.stale_marks(read.map_or(u64::MAX, ListRead::age_secs))
+pub fn judge_list(
+    list: &WarrenRelayList,
+    directory: Option<&[DirectoryExit]>,
+    read: Option<&ListRead>,
+    expired: bool,
+) -> ListJudge {
+    let listed = list
+        .relays()
+        .iter()
+        .map(|relay| (*relay.endpoint_id().as_bytes(), relay.marks()));
+    let age = read.map_or(u64::MAX, ListRead::age_secs);
+    match directory {
+        Some(directory) => {
+            ListJudge::new(directory.iter().map(|(_, key)| *key), listed, age, expired)
+        }
+        None => ListJudge::new(
+            list.relays()
+                .iter()
+                .map(|relay| *relay.endpoint_id().as_bytes()),
+            listed,
+            age,
+            expired,
+        ),
+    }
 }
 
 /// Name of the file containing the locally bootstrapped
@@ -137,6 +167,7 @@ impl DaemonWarrenRelaySelector {
             list,
             expires_at: None,
             read: None,
+            directory: None,
         }
     }
 
@@ -165,13 +196,46 @@ impl DaemonWarrenRelaySelector {
         }
     }
 
-    /// The same list, read from the API at `read`: its stale marks are
-    /// believed while the contract says so, judged at every selection.
+    /// The same list, read from the API at `read`: judged by the contract at
+    /// every selection, at its age then.
     #[must_use]
     pub fn read_at(self, read: ListRead) -> Self {
         Self {
-            inner: Arc::new(WarrenRelaySelector::read_at((*self.list).clone(), read)),
             read: Some(read),
+            ..self
+        }
+        .rebuilt()
+    }
+
+    /// The same list, judged over the exits the signed multihop directory
+    /// names: an exit the directory names and the list no longer carries is
+    /// judged too, and the fleet whose fresh share the contract counts is the
+    /// directory's.
+    #[must_use]
+    pub fn with_directory(self, directory: Arc<[DirectoryExit]>) -> Self {
+        Self {
+            directory: Some(directory),
+            ..self
+        }
+        .rebuilt()
+    }
+
+    /// The inner selector over what this one holds. A list of unknown read
+    /// time believes no stale mark, and the inner selector picks among
+    /// listed exits only, so the directory changes nothing for it then.
+    fn rebuilt(self) -> Self {
+        let list = (*self.list).clone();
+        let inner = match (self.read, &self.directory) {
+            (Some(read), Some(directory)) => WarrenRelaySelector::read_with_directory(
+                list,
+                directory.iter().map(|(_, key)| *key).collect(),
+                read,
+            ),
+            (Some(read), None) => WarrenRelaySelector::read_at(list, read),
+            (None, _) => WarrenRelaySelector::new(list),
+        };
+        Self {
+            inner: Arc::new(inner),
             ..self
         }
     }
@@ -182,10 +246,44 @@ impl DaemonWarrenRelaySelector {
         self.read.as_ref()
     }
 
-    /// The list's stale marks, as the contract judges them now.
+    /// The exits of the signed multihop directory, when held.
     #[must_use]
-    pub fn stale_marks(&self) -> StaleMarks {
-        list_stale_marks(&self.list, self.read.as_ref())
+    pub fn directory(&self) -> Option<&Arc<[DirectoryExit]>> {
+        self.directory.as_ref()
+    }
+
+    /// The contract's judge of the list held, at `now_unix`.
+    #[must_use]
+    pub fn judge(&self, now_unix: u64) -> ListJudge {
+        judge_list(
+            &self.list,
+            self.directory.as_deref(),
+            self.read.as_ref(),
+            self.expires_at
+                .is_some_and(|expires_at| now_unix >= expires_at),
+        )
+    }
+
+    /// The contract's judge of the list held, now.
+    #[must_use]
+    pub fn judge_now(&self) -> ListJudge {
+        let now_unix = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| since.as_secs());
+        self.judge(now_unix)
+    }
+
+    /// The exits judged: the directory's, or the list's own without one.
+    fn judged_exits(&self) -> Vec<DirectoryExit> {
+        match &self.directory {
+            Some(directory) => directory.to_vec(),
+            None => self
+                .list
+                .relays()
+                .iter()
+                .map(|relay| (*relay.exit_id().as_bytes(), *relay.endpoint_id().as_bytes()))
+                .collect(),
+        }
     }
 
     /// Read access to the raw `WarrenRelayList` (= what was
@@ -231,35 +329,34 @@ impl DaemonWarrenRelaySelector {
         self.list.relays().iter().find(|r| r.exit_id() == *exit_id)
     }
 
-    /// Exit ids the signed roster lists but withholds from selection at
-    /// `now_unix`: deactivated (a rollout drains a node this way), weighted
-    /// to zero, or marked stale (silent past its heartbeat window) while the
-    /// list's stale marks are believed, as the contract's candidacy rule says
-    /// on the list's age since it was read and its share of fresh exits. A
-    /// stale node of a list whose marks are not believed, or whose read time
-    /// is unknown, is unknown, which never moves a client.
-    ///
-    /// The roster is signed, so unlike an in-band dial refusal this is an
-    /// authenticated reason to move a circuit off an exit, for as long as its
-    /// signature is valid. Past its expiry it withdraws nothing: re-reads
-    /// that keep failing (whoever can drop the client's API traffic can make
-    /// them fail) must not keep a pinned client off its location on an
-    /// outdated word. The client dials its pin, and an exit still drained
-    /// refuses it, which asks for the current list.
+    /// Exit ids a client with no session may not dial at `now_unix`, as the
+    /// contract's judge says ([`warren_discovery_core::Candidacy::may_dial`]):
+    /// drained or parked while the list's signature holds, marked stale while
+    /// the list is young and most of the fleet fresh, and named by the
+    /// directory but dropped from the list while most of the fleet is fresh.
+    /// The signed list is an authenticated reason to move a circuit off an
+    /// exit, unlike an in-band dial refusal.
     #[must_use]
     pub fn unavailable_exit_ids(&self, now_unix: u64) -> Vec<[u8; 16]> {
-        if self
-            .expires_at
-            .is_some_and(|expires_at| now_unix >= expires_at)
-        {
-            return Vec::new();
-        }
-        let stale_marks = self.stale_marks();
-        self.list
-            .relays()
-            .iter()
-            .filter(|r| !r.marks().candidacy(stale_marks).may_dial())
-            .map(|r| *r.exit_id().as_bytes())
+        let judge = self.judge(now_unix);
+        self.judged_exits()
+            .into_iter()
+            .filter(|(_, key)| !judge.candidacy(key).may_dial())
+            .map(|(exit_id, _)| exit_id)
+            .collect()
+    }
+
+    /// Exit ids that do not count as served for a client on a working
+    /// fallback to go back to at `now_unix`
+    /// ([`warren_discovery_core::Candidacy::serves_a_return`]): those it may
+    /// not dial, and those the judge knows nothing of, which may be dead.
+    #[must_use]
+    pub fn unserved_exit_ids(&self, now_unix: u64) -> Vec<[u8; 16]> {
+        let judge = self.judge(now_unix);
+        self.judged_exits()
+            .into_iter()
+            .filter(|(_, key)| !judge.candidacy(key).serves_a_return())
+            .map(|(exit_id, _)| exit_id)
             .collect()
     }
 
@@ -488,7 +585,7 @@ mod tests {
     }
 
     #[test]
-    fn a_boot_cache_past_its_signed_expiry_withdraws_no_exit() {
+    fn a_boot_cache_past_its_signed_expiry_withdraws_no_exit_it_lists() {
         let selector =
             DaemonWarrenRelaySelector::from_bootstrap(bootstrap_with_inactive_nl(2_000), None);
 
@@ -512,6 +609,73 @@ mod tests {
 
         assert_eq!(selector.unavailable_exit_ids(1_999), vec![[2; 16]]);
         assert!(selector.unavailable_exit_ids(2_000).is_empty());
+    }
+
+    /// The directory naming the exits of `seeds`.
+    fn directory(seeds: &[u8]) -> Arc<[DirectoryExit]> {
+        seeds
+            .iter()
+            .map(|seed| ([*seed; 16], *endpoint_id(*seed).as_bytes()))
+            .collect::<Vec<_>>()
+            .into()
+    }
+
+    #[test]
+    fn a_pinned_exit_absent_from_a_young_list_among_fresh_exits_is_left() {
+        // Dead for an hour: the API dropped it from the list 690 s after its
+        // last heartbeat, while the directory still names it.
+        let list = WarrenRelayList::new(vec![listed(1, false), listed(2, false)]);
+        let selector = DaemonWarrenRelaySelector::with_expiry(list, u64::MAX)
+            .read_at(ListRead::now())
+            .with_directory(directory(&[1, 2, 4]));
+
+        assert_eq!(selector.unavailable_exit_ids(0), vec![[4; 16]]);
+        assert_eq!(selector.unserved_exit_ids(0), vec![[4; 16]]);
+    }
+
+    #[test]
+    fn an_absence_where_most_of_the_fleet_is_absent_moves_nobody() {
+        // 2026-08-29: the API stopped recording heartbeats, marked the fleet
+        // stale, then dropped every node. The exits served all along.
+        let window = warren_discovery_core::STALE_MARK_MAX_AGE_SECS;
+        let all_stale = WarrenRelayList::new(vec![listed(1, true), listed(2, true)]);
+        let one_left = WarrenRelayList::new(vec![listed(1, false)]);
+        let none_left = WarrenRelayList::new(vec![]);
+        for list in [all_stale, one_left, none_left] {
+            let selector = DaemonWarrenRelaySelector::with_expiry(list, u64::MAX)
+                .read_at(read_ago(window / 2))
+                .with_directory(directory(&[1, 2, 4]));
+            assert!(
+                selector.unavailable_exit_ids(0).is_empty(),
+                "no exit withdrawn: {:?}",
+                selector.unavailable_exit_ids(0)
+            );
+        }
+    }
+
+    #[test]
+    fn an_evicted_exit_is_not_dialled_while_the_api_is_blocked() {
+        // Whoever blocks the API keeps the list from being read again: it ages
+        // and expires, and the evicted exit stays withdrawn.
+        let list = WarrenRelayList::new(vec![listed(1, false), listed(2, false)]);
+        let selector = DaemonWarrenRelaySelector::with_expiry(list, 2_000)
+            .read_at(read_ago(7_200))
+            .with_directory(directory(&[1, 2, 4]));
+
+        assert_eq!(selector.unavailable_exit_ids(5_000), vec![[4; 16]]);
+    }
+
+    #[test]
+    fn an_exit_the_judge_knows_nothing_of_may_be_dialled_but_serves_no_return() {
+        // A stale mark past the API's window: unknown.
+        let window = warren_discovery_core::STALE_MARK_MAX_AGE_SECS;
+        let list = WarrenRelayList::new(vec![listed(1, false), listed(4, true)]);
+        let selector = DaemonWarrenRelaySelector::with_expiry(list, u64::MAX)
+            .read_at(read_ago(window))
+            .with_directory(directory(&[1, 4]));
+
+        assert!(selector.unavailable_exit_ids(0).is_empty());
+        assert_eq!(selector.unserved_exit_ids(0), vec![[4; 16]]);
     }
 
     fn listed(seed: u8, stale: bool) -> WarrenRelay {

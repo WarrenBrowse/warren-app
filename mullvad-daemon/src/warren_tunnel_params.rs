@@ -41,13 +41,14 @@ pub enum AssembleError {
 /// of the proof.
 ///
 /// The roster is authoritative about policy (drained, decommissioned,
-/// revoked). It is not authoritative about reachability: an exit leaves
-/// `GET /v1/exits` merely by missing heartbeats, and on 2026-08-29 a
-/// stalled API host expired the whole fleet's heartbeats while every node
-/// was serving traffic normally. A client holding a live tunnel to one of
-/// those exits has strictly better evidence than the list it just
-/// fetched, and throwing that evidence away is what turned a backend
-/// hiccup into a host-wide kill-switch block.
+/// revoked). About reachability it speaks only as the contract's judge of it
+/// says: an exit leaves `GET /v1/exits` by missing heartbeats, which withdraws
+/// it while most of the fleet is listed fresh and says nothing in the stall
+/// shape, as on 2026-08-29, when a stalled API host expired the whole
+/// fleet's heartbeats while every node was serving traffic normally. A
+/// client holding a live tunnel to one of those exits has strictly better
+/// evidence than the list it just fetched, and throwing that evidence away
+/// is what turned a backend hiccup into a host-wide kill-switch block.
 #[derive(Debug, Clone)]
 pub struct LastGoodExit {
     /// Dial address plus the exit's Ed25519 identity.

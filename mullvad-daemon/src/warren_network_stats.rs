@@ -767,7 +767,10 @@ mod tests {
     #[test]
     fn the_join_names_each_exit_by_its_id_and_its_relay_list_hostname() {
         let list = WarrenRelayList::new(vec![relay(0xab), relay(0xcd)]);
-        let view = crate::warren_relay_list_view::to_mullvad_relay_list(&list, None);
+        let view = crate::warren_relay_list_view::to_mullvad_relay_list(
+            &list,
+            &crate::warren_relay_selector::DaemonWarrenRelaySelector::new(list.clone()).judge(0),
+        );
         let view_hostnames: Vec<String> = view.countries[0].cities[0]
             .relays
             .iter()

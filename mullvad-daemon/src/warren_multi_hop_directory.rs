@@ -1475,6 +1475,7 @@ fn select_circuit_for_pass(
     dir: &VerifiedMultiHopDirectory,
     settings: &mullvad_types::settings::WarrenMultiHopSettings,
     current: Option<&MultiHopConfig>,
+    pin_unavailable: &[[u8; 16]],
     unavailable: &[[u8; 16]],
     refused_entries: &[[u8; 16]],
     unroutable_entries: &[[u8; 16]],
@@ -1483,7 +1484,8 @@ fn select_circuit_for_pass(
     entry_rtt: &RttCache,
     now_unix: u64,
 ) -> Option<(MultiHopConfig, PinFallback)> {
-    let select = |settings: &mullvad_types::settings::WarrenMultiHopSettings| {
+    let select = |settings: &mullvad_types::settings::WarrenMultiHopSettings,
+                  unavailable: &[[u8; 16]]| {
         select_next_circuit(
             dir,
             settings,
@@ -1497,7 +1499,9 @@ fn select_circuit_for_pass(
             now_unix,
         )
     };
-    if let Some(circuit) = select(settings) {
+    // Within the pin, `pin_unavailable` says what may not serve it: what may
+    // not be dialled, and on a working fallback what is not known to serve.
+    if let Some(circuit) = select(settings, pin_unavailable) {
         return Some((circuit, PinFallback::WithinPin));
     }
     if current.is_some_and(|c| {
@@ -1525,8 +1529,20 @@ fn select_circuit_for_pass(
     }
     widenings
         .iter()
-        .find_map(select)
+        .find_map(|widened| select(widened, unavailable))
         .map(|circuit| (circuit, PinFallback::OutsidePin))
+}
+
+/// The exits `dir` names, by id and Ed25519 key: the fleet the signed exit
+/// list is judged over.
+fn directory_exits(
+    dir: &VerifiedMultiHopDirectory,
+) -> std::sync::Arc<[crate::warren_relay_selector::DirectoryExit]> {
+    dir.nodes
+        .iter()
+        .map(|node| (*node.exit.exit_id.as_bytes(), node.exit.exit_ed25519_pubkey))
+        .collect::<Vec<_>>()
+        .into()
 }
 
 /// Whether a circuit in use may carry on: it has the shape the settings ask
@@ -2063,6 +2079,12 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
                         // on a TTL, so a recovered exit is offered again. The
                         // signed roster's withdrawn exits join them: a client
                         // with no tunnel up never hears the in-band advisory.
+                        // The signed exit list is judged over the exits this
+                        // directory names: one it names and the list dropped
+                        // is judged too.
+                        cfg.parameters_generator
+                            .set_warren_directory_exits(directory_exits(dir))
+                            .await;
                         excluded = cfg
                             .parameters_generator
                             .warren_drained_exits_snapshot()
@@ -2074,6 +2096,23 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
                         {
                             if !excluded.contains(&exit_id) {
                                 excluded.push(exit_id);
+                            }
+                        }
+                        // A return to the pin from a fallback that carries
+                        // traffic asks whether the pin serves, a stronger
+                        // question than whether it may be dialled: an exit
+                        // the judge knows nothing of may be dead, and a
+                        // working session is not left for it.
+                        let mut pin_excluded = excluded.clone();
+                        if pin_return.is_off_pin() && carrying && !dead_while_wanted {
+                            for exit_id in cfg
+                                .parameters_generator
+                                .warren_roster_unserved_exits()
+                                .await
+                            {
+                                if !pin_excluded.contains(&exit_id) {
+                                    pin_excluded.push(exit_id);
+                                }
                             }
                         }
                         // The client-measured entry-RTT half of the shared
@@ -2089,6 +2128,7 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
                             dir,
                             &settings,
                             last_circuit.as_ref(),
+                            &pin_excluded,
                             &excluded,
                             &refused,
                             &unroutable,
@@ -2769,6 +2809,7 @@ mod tests {
             d,
             settings,
             current,
+            unavailable,
             unavailable,
             &[],
             &[],
@@ -3984,11 +4025,27 @@ mod tests {
         withdrawn: &[u8],
         tags: &[(u8, &str)],
     ) -> crate::warren_relay_selector::DaemonWarrenRelaySelector {
+        roster_marking(withdrawn, &[], &[], tags)
+    }
+
+    /// [`roster`], with the exits of `stale` marked stale and those of
+    /// `dropped` left out of the list, in a list whose read time is unknown:
+    /// a stale mark says nothing, and an absence counts as the contract says.
+    fn roster_marking(
+        withdrawn: &[u8],
+        stale: &[u8],
+        dropped: &[u8],
+        tags: &[(u8, &str)],
+    ) -> crate::warren_relay_selector::DaemonWarrenRelaySelector {
         let relays = tags
             .iter()
+            .filter(|(tag, _)| !dropped.contains(tag))
             .map(|&(tag, country)| {
+                // Listed under the key the directory's `node` gives its exit.
                 warren_discovery_core::WarrenRelay::from_public(
-                    warren_discovery_core::warren_types::WarrenPubkey::from_bytes([tag; 32]),
+                    warren_discovery_core::warren_types::WarrenPubkey::from_bytes(
+                        [tag.wrapping_add(1); 32],
+                    ),
                     warren_discovery_core::warren_types::ExitId::from_bytes([tag; 16]),
                     warren_discovery_core::Location::new(country, "_"),
                     100,
@@ -3997,6 +4054,7 @@ mod tests {
                     true,
                     false,
                 )
+                .with_stale(stale.contains(&tag))
             })
             .collect();
         crate::warren_relay_selector::DaemonWarrenRelaySelector::new(
@@ -4338,6 +4396,10 @@ mod tests {
     struct PinnedLoop {
         generator: crate::tunnel::ParametersGenerator,
         served: std::sync::Arc<std::sync::Mutex<Vec<u8>>>,
+        /// The exits the next read marks stale.
+        stale: std::sync::Arc<std::sync::Mutex<Vec<u8>>>,
+        /// The exits the next read no longer lists.
+        dropped: std::sync::Arc<std::sync::Mutex<Vec<u8>>>,
         reported: std::sync::Arc<std::sync::Mutex<Vec<bool>>>,
         reconnects: std::sync::Arc<std::sync::atomic::AtomicU32>,
         rereads: std::sync::Arc<std::sync::atomic::AtomicU32>,
@@ -4425,6 +4487,8 @@ mod tests {
             let (roster_tx, roster_rx) = tokio::sync::watch::channel(0u64);
             let roster_tx = std::sync::Arc::new(roster_tx);
             let served: std::sync::Arc<std::sync::Mutex<Vec<u8>>> = std::sync::Arc::default();
+            let stale: std::sync::Arc<std::sync::Mutex<Vec<u8>>> = std::sync::Arc::default();
+            let dropped: std::sync::Arc<std::sync::Mutex<Vec<u8>>> = std::sync::Arc::default();
             let rereads = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
             let unreachable = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
             let slow_unchanged = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -4439,10 +4503,13 @@ mod tests {
                     unreachable.clone(),
                 );
                 let (slow_unchanged, answers_tx) = (slow_unchanged.clone(), answers_tx.clone());
+                let (stale, dropped) = (stale.clone(), dropped.clone());
                 generator
                     .set_warren_roster_refresh(std::sync::Arc::new(move || {
                         rereads.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                         let withdrawn = served.lock().unwrap().clone();
+                        let marked = stale.lock().unwrap().clone();
+                        let unlisted = dropped.lock().unwrap().clone();
                         let (generator, roster_tx) = (generator_in_hook.clone(), roster_tx.clone());
                         let unreachable = unreachable.load(std::sync::atomic::Ordering::SeqCst);
                         let slow = slow_unchanged.load(std::sync::atomic::Ordering::SeqCst);
@@ -4461,7 +4528,9 @@ mod tests {
                                 return false;
                             }
                             generator
-                                .set_warren_relay_selector(roster(&withdrawn, tags))
+                                .set_warren_relay_selector(roster_marking(
+                                    &withdrawn, &marked, &unlisted, tags,
+                                ))
                                 .await;
                             roster_tx.send_modify(|n| *n += 1);
                             true
@@ -4503,6 +4572,8 @@ mod tests {
             Self {
                 generator,
                 served,
+                stale,
+                dropped,
                 reported,
                 reconnects,
                 rereads,
@@ -4524,6 +4595,19 @@ mod tests {
 
         fn undrain(&self) {
             self.served.lock().unwrap().clear();
+        }
+
+        /// The next reads no longer drain `tags` but mark them stale, in a
+        /// list of unknown age: nothing is known of them.
+        fn mark_stale_unknown(&self, tags: &[u8]) {
+            self.served.lock().unwrap().clear();
+            *self.stale.lock().unwrap() = tags.to_vec();
+        }
+
+        /// The list no longer carries `tags`, read by a fetch.
+        async fn drop_from_list(&self, tags: &[u8]) {
+            *self.dropped.lock().unwrap() = tags.to_vec();
+            assert!(self.generator.refresh_warren_roster().await);
         }
 
         /// The roster withdraws `tags`, read by the fetch a refusal asks for.
@@ -4632,6 +4716,56 @@ mod tests {
         let reconnects = pinned.reconnects();
         assert_eq!(dialled_circuit(targets, within).await, None, "no migration");
         assert_eq!(pinned.reconnects(), reconnects, "no rebuild");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_pinned_exit_the_list_dropped_among_fresh_exits_is_left() {
+        // Dead past the API's 690 s window: the list no longer carries it,
+        // the directory still names it, and the other exit is fresh.
+        let (pinned, _handle, mut targets, _sessions) = connected_on_the_pin().await;
+
+        pinned.drop_from_list(&[2]).await;
+
+        assert_eq!(
+            dialled_circuit(&mut targets, Duration::from_secs(5)).await,
+            Some(FALLBACK),
+            "the dropped pin is left"
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_api_that_stops_recording_heartbeats_then_drops_every_exit_moves_no_pinned_client() {
+        // 2026-08-29: every exit served while the API, stalled, marked the
+        // fleet stale and then dropped it. Neither says anything of the exits.
+        let (pinned, _handle, mut targets, _sessions) = connected_on_the_pin().await;
+
+        pinned.mark_stale_unknown(&[1, 2]);
+        assert!(pinned.generator.refresh_warren_roster().await);
+        pinned.drop_from_list(&[1, 2]).await;
+
+        no_further_move(&pinned, &mut targets, Duration::from_secs(10 * 60)).await;
+        assert_eq!(pinned.circuit().await, PIN);
+        assert!(
+            pinned
+                .generator
+                .warren_roster_unavailable_exits()
+                .await
+                .is_empty(),
+            "no exit is withdrawn, so a dial walls nobody"
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_client_on_its_fallback_does_not_return_for_an_exit_nothing_is_known_of() {
+        // A stale mark the list cannot be believed on: the exit may be dialled
+        // with no session, never left for from a session that works.
+        let (pinned, _handle, mut targets, sessions) = connected_on_the_pin().await;
+        leave_the_pin(&pinned, &mut targets, &sessions).await;
+
+        pinned.mark_stale_unknown(&[2]);
+
+        no_further_move(&pinned, &mut targets, Duration::from_secs(10 * 60)).await;
+        assert_eq!(pinned.circuit().await, FALLBACK);
     }
 
     #[tokio::test(start_paused = true)]
@@ -5135,6 +5269,7 @@ mod tests {
             &d,
             &pinned(true, "", "ee"),
             Some(&current),
+            &[[2; 16]],
             &[[2; 16]],
             &[[1; 16]],
             &[],

@@ -27,8 +27,8 @@ use futures::{FutureExt, SinkExt, StreamExt};
 
 use talpid_future::retry::{ExponentialBackoff, Jittered};
 use warren_discovery_core::{
-    ListRead, RosterError, SignedError, VerifiedRelayList, VerifiedRoster, WarrenRelayList,
-    verify_roster_any, verify_signed_relay_list_any,
+    ListRead, ListVersion, RosterError, SignedError, VerifiedRelayList, VerifiedRoster,
+    WarrenRelayList, verify_roster_any, verify_signed_relay_list_any,
 };
 
 use crate::warren_artifact_refresh::{
@@ -457,36 +457,19 @@ fn save_read(
     write_cache_atomic(&path, &raw)
 }
 
-/// When the list the daemon holds was read from the API, with the signing
-/// time that says whether a re-read brings a newer list.
+/// The version of the list the daemon holds (`None` before any), and when it
+/// was read from the API (`None` when unknown).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HeldRead {
-    signed_at: u64,
+    version: Option<ListVersion>,
     read: Option<ListRead>,
 }
 
 impl HeldRead {
-    /// A list signed at `signed_at`, read at `read` (`None` when unknown).
+    /// A list of `version`, read at `read`.
     #[must_use]
-    pub fn new(signed_at: u64, read: Option<ListRead>) -> Self {
-        Self { signed_at, read }
-    }
-
-    /// The read after the API answered, at `now`, with a list signed at
-    /// `signed_at`. Only a newer signature is a newer read: the same list
-    /// served again (by a cache in front of the API, or after a lost `ETag`)
-    /// says nothing newer of the fleet, so it keeps the read it was first
-    /// given.
-    #[must_use]
-    fn after_answer(self, signed_at: u64, now: ListRead) -> Self {
-        if signed_at > self.signed_at {
-            Self {
-                signed_at,
-                read: Some(now),
-            }
-        } else {
-            self
-        }
+    pub fn new(version: Option<ListVersion>, read: Option<ListRead>) -> Self {
+        Self { version, read }
     }
 }
 
@@ -906,28 +889,38 @@ impl WarrenRelayListUpdater {
                     self.etag = etag;
                     return;
                 }
-                // Accept: persist verbatim (already verified), with the
-                // time of a newer read beside it, advance the anti-rollback
-                // high-water mark, then publish.
+                // Only a newer list replaces the one held and renews its read
+                // time, as the contract orders lists: the same list served
+                // again (a cache in front of the API, a lost `ETag`) or an
+                // older one says nothing newer of the fleet, and re-serving
+                // it must not keep stale marks young.
+                if !verified.version().is_newer_than(self.held.version) {
+                    log::debug!(
+                        "Warren relay list answered with no newer list; keeping the held one"
+                    );
+                    self.etag = etag;
+                    return;
+                }
+                // Accept: persist verbatim (already verified), with the time
+                // of the read beside it, both rewritten together, advance the
+                // anti-rollback high-water mark, then publish.
                 let read_at_unix = now_unix();
-                let held = self.held.after_answer(
-                    verified.signed_at,
-                    ListRead::at(std::time::Instant::now(), read_at_unix),
+                self.held = HeldRead::new(
+                    Some(verified.version()),
+                    Some(ListRead::at(std::time::Instant::now(), read_at_unix)),
                 );
                 match write_cache_atomic(&self.cache_path, &raw) {
-                    Ok(()) if held != self.held => {
+                    Ok(()) => {
                         if let Err(e) = save_read(&self.cache_path, &verified, read_at_unix) {
                             log::warn!("Failed to save when the Warren relay list was read: {e}");
                         }
                     }
-                    Ok(()) => {}
                     Err(e) => {
                         log::error!("Failed to write Warren relay cache: {e}");
                         // Still publish in-memory: a stale disk cache must not
                         // block a good live update.
                     }
                 }
-                self.held = held;
                 self.etag = etag;
                 self.highest_generation = verified.generation;
                 // Drop any live-list exit the offline-admin roster does
@@ -1443,7 +1436,7 @@ mod tests {
             cache_path: isolated_tempdir().join(WARREN_RELAYS_FILENAME),
             etag: None,
             highest_generation: 0,
-            held: HeldRead::new(0, None),
+            held: HeldRead::new(None, None),
             roster_enabled: false,
             roster_pin: None,
             roster: None,
@@ -1498,7 +1491,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_list_answered_again_with_no_newer_signature_keeps_its_first_read() {
+    async fn a_list_answered_again_with_no_newer_version_replaces_nothing() {
         // A cache in front of the API, or a lost ETag, serves the same signed
         // list again: that is no newer word on the fleet.
         let key = SigningKey::from_bytes(&[0x42; 32]);
@@ -1519,8 +1512,35 @@ mod tests {
             .await;
 
         let reads = reads.lock().unwrap();
-        assert_eq!(reads[1], reads[0], "the same list keeps its first read");
-        assert_ne!(reads[2], reads[0], "a newer signature is a new read");
+        assert_eq!(reads.len(), 2, "the same list is not published again");
+        assert_ne!(reads[1], reads[0], "a newer signature is a new read");
+    }
+
+    #[tokio::test]
+    async fn a_drain_signed_in_the_same_second_keeps_cache_and_saved_read_in_step() {
+        // A rollout drains a node: the generation moves, the signing second
+        // may not. The cache and the time saved beside it name the same list.
+        let key = SigningKey::from_bytes(&[0x42; 32]);
+        let (mut updater, reads) = recording_updater();
+        let first = signed_body_signed_at(&key, 5, 1, FAR_FUTURE, 1_700_000_000);
+        let drained = signed_body_signed_at(&key, 5, 2, FAR_FUTURE, 1_700_000_000);
+
+        updater
+            .consume(decide_outcome(200, &first, None, None))
+            .await;
+        updater
+            .consume(decide_outcome(200, &drained, None, None))
+            .await;
+
+        assert_eq!(reads.lock().unwrap().len(), 2, "the drain is published");
+        let cache_dir = updater.cache_path.parent().unwrap();
+        let cached = std::fs::read_to_string(&updater.cache_path).unwrap();
+        let cached = verify_signed_relay_list_any(&cached, &[]).unwrap();
+        assert_eq!(cached.generation, 2);
+        assert!(
+            saved_read(cache_dir, &cached).is_some(),
+            "the saved read names the cached list"
+        );
     }
 
     #[test]
