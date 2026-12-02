@@ -3143,6 +3143,12 @@ pub unsafe extern "C" fn warren_tunnel_exit_list_read_due(handle: *mut WarrenTun
             let now = std::time::Instant::now();
             let mut state = exit_list_reads();
             let state = &mut *state;
+            if handle.is_null() {
+                // The user stopped the tunnel: a pin left for maintenance is
+                // the pin again at the next connect, with no hold.
+                state.pin_return = crate::warren_multihop_directory::PinReturnPacing::default();
+                state.pin_poll = None;
+            }
             let age = crate::warren_exit_list::list_age_secs(state.read_at_unix, now_secs());
             state.reads.observe(phase, now);
             let tick = tokio::time::Instant::now();
