@@ -3162,3 +3162,52 @@ async fn an_unchanged_consenting_rule_stays_and_its_toggle_past_the_window_is_ap
     shutdown.notify_one();
     task.await.expect("controller");
 }
+
+// Several rules restarted by one push on an exit that answers no delete:
+// their releases go together, so they are mapped again after one release's
+// retries, not one after the other.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn rules_restarted_together_wait_for_one_release_not_one_each() {
+    let server = spawn_lifetime_echo_stub().await;
+    let gateway = crate::test_gateway::ConsentGateway {
+        external_port: 55_555,
+        silent_on_deletes: true,
+        ..Default::default()
+    };
+    let (observer, log) = collector_observer();
+    let mut cfg = natpmp_cfg(60);
+    cfg.rules = vec![stable_rule(40_911, true), stable_rule(40_912, true)];
+    let (tx, rx) = tokio::sync::watch::channel(Some(cfg.clone()));
+    let shutdown = Arc::new(tokio::sync::Notify::new());
+    let task = tokio::spawn(run_nat_pmp_controller_with_consent(
+        tokio::runtime::Handle::current(),
+        server,
+        None,
+        observer,
+        Some(cfg.clone()),
+        rx,
+        None,
+        Arc::clone(&shutdown),
+        Some(Arc::new(gateway.clone())),
+    ));
+    let mapped_on = |port: u16, external: u16| {
+        log.lock().expect("log").iter().any(|(id, e)| {
+            id.internal_port == port
+                && matches!(e, NatPmpEvent::Mapped { external_port, .. } if *external_port == external)
+        })
+    };
+    assert!(wait_for(|| mapped_on(40_911, 55_555) && mapped_on(40_912, 55_555)).await);
+
+    let started = std::time::Instant::now();
+    cfg.rules = vec![stable_rule(40_911, false), stable_rule(40_912, false)];
+    tx.send(Some(cfg)).expect("push");
+    assert!(wait_for(|| mapped_on(40_911, 49_060) && mapped_on(40_912, 49_060)).await);
+    let took = started.elapsed();
+    assert!(
+        took < Duration::from_millis(3_500),
+        "one release's retries, not two in a row: {took:?}"
+    );
+
+    shutdown.notify_one();
+    task.await.expect("controller");
+}

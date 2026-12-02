@@ -3577,7 +3577,11 @@ async fn run_nat_pmp_controller_with_consent(
             return;
         };
 
-        // 2) Spawn new rules + reconfigure changed ones.
+        // 2) Spawn new rules + reconfigure changed ones. The changed ones
+        //    restart together: on an exit that answers no delete, each
+        //    release waits out its retries, and one after the other they
+        //    would add up.
+        let mut restarts: HashMap<NatPmpRuleId, (NatPmpConfig, Option<_>)> = HashMap::new();
         for rule in wanted {
             let id = rule.id();
             let per_rule_cfg = cfg.for_rule(&rule);
@@ -3601,11 +3605,7 @@ async fn run_nat_pmp_controller_with_consent(
                         log::debug!("Warren NAT-PMP controller: unchanged rule {id:?} - skipping");
                     } else {
                         log::info!("Warren NAT-PMP controller: live reconfigure rule {id:?}");
-                        st.restart(&per_rule_cfg, rule_consent.clone()).await;
-                        st.applied_cfg = per_rule_cfg;
-                        st.applied_at = std::time::Instant::now();
-                        st.refusals = 0;
-                        st.retry_at = None;
+                        restarts.insert(id, (per_rule_cfg, rule_consent.clone()));
                     }
                 }
                 None => {
@@ -3650,6 +3650,17 @@ async fn run_nat_pmp_controller_with_consent(
                 }
             }
         }
+        futures::future::join_all(managers.iter_mut().filter_map(|(id, st)| {
+            let (per_rule_cfg, rule_consent) = restarts.remove(id)?;
+            Some(async move {
+                st.restart(&per_rule_cfg, rule_consent).await;
+                st.applied_cfg = per_rule_cfg;
+                st.applied_at = std::time::Instant::now();
+                st.refusals = 0;
+                st.retry_at = None;
+            })
+        }))
+        .await;
     }
 
     log::info!(
