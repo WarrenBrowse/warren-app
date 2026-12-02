@@ -243,12 +243,12 @@ public final class WarrenQuinnActor: PacketTunnelActorProtocol, @unchecked Senda
                 .map { .reconnecting(observedConnectionState(from: $0)) } ?? .initial
         case .disconnected:
             nextState = .disconnected
-        case .pinUnserved:
-            // The signed exit list withdraws every exit of the pinned
-            // location, and the tunnel does not leave a pin on its own. The
-            // existing "no server matches" state says so in every language
-            // the app ships, and stays recoverable: the tunnel selects again
-            // once a read of the list serves the pin.
+        case .everyExitWithdrawn:
+            // The signed exit list withdraws every usable exit, in the pinned
+            // location and outside it. The existing "no server matches"
+            // state says so in every language the app ships, and stays
+            // recoverable: the tunnel selects again once a read of the list
+            // serves an exit.
             nextState = .error(ObservedBlockedState(reason: .noRelaysSatisfyingConstraints))
         case .tokensRefused where activeSubscription:
             // The exit refused every session token without saying why,

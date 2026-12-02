@@ -36,6 +36,7 @@ public enum NotificationProviderIdentifier: String {
     case warrenAnnouncementInAppNotification = "WarrenAnnouncementInAppNotification"
     case warrenConnectingStuckNotificationProvider = "WarrenConnectingStuckNotificationProvider"
     case warrenPathHealthNotificationProvider = "WarrenPathHealthNotificationProvider"
+    case warrenPinMaintenanceNotificationProvider = "WarrenPinMaintenanceNotificationProvider"
     case warrenAccountStrikeInAppNotification = "WarrenAccountStrikeInAppNotification"
     case `default` = "default"
 

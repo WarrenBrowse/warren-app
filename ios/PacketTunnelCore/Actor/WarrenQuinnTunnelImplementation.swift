@@ -251,6 +251,12 @@ public final class WarrenQuinnTunnelImplementation: TunnelImplementation, @unche
             Int(WarrenQuinnAdapter.pathHealth().rawValue),
             forKey: WarrenAppGroupKey.pathHealth.rawValue
         )
+        // A level too: where the session runs while the signed exit list
+        // withdraws the pinned location.
+        defaults.set(
+            WarrenQuinnAdapter.offPin(),
+            forKey: WarrenAppGroupKey.outsidePinnedLocation.rawValue
+        )
     }
 
     /// Localized label for the current state. Falls back to "Failed"
@@ -515,6 +521,7 @@ public final class WarrenQuinnTunnelImplementation: TunnelImplementation, @unche
             // ended, and leaving it set would report the next tunnel as
             // already degraded before it has carried a packet.
             defaults.removeObject(forKey: WarrenAppGroupKey.pathHealth.rawValue)
+            defaults.removeObject(forKey: WarrenAppGroupKey.outsidePinnedLocation.rawValue)
         }
     }
 
@@ -590,7 +597,7 @@ public final class WarrenQuinnTunnelImplementation: TunnelImplementation, @unche
             }
             Self.clearNatPmpKeys(in: defaults)
         case .disconnected, .unauthorized, .deviceLimit, .tokensRefused, .deviceRevoked, .noSessionToken,
-            .clockSkew, .deviceRevocationUnconfirmed, .pinUnserved:
+            .clockSkew, .deviceRevocationUnconfirmed, .everyExitWithdrawn:
             // The mapping dies with the session (the exit frees the lease
             // and the refresh loop is torn down), so a stale "open" must
             // not survive into the next session or app launch. A refusal ends

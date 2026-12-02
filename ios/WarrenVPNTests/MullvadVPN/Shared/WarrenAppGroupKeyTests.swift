@@ -22,7 +22,7 @@ final class WarrenAppGroupKeyTests: XCTestCase {
     /// test fails fast so the omission is caught at build time.
     func test_allCases_includesAllExpectedKeys() {
         let cases = WarrenAppGroupKey.allCases
-        XCTAssertEqual(cases.count, 22, "Add the new key to consumers before expanding allCases")
+        XCTAssertEqual(cases.count, 23, "Add the new key to consumers before expanding allCases")
         // Event surfaces (PacketTunnel extension to main app observer).
         XCTAssertTrue(cases.contains(.lastFailoverExit))
         XCTAssertTrue(cases.contains(.lastFailoverAt))
@@ -43,6 +43,8 @@ final class WarrenAppGroupKeyTests: XCTestCase {
         XCTAssertTrue(cases.contains(.accountBanLapsesAt))
         // The goodput prober's verdict for the live session.
         XCTAssertTrue(cases.contains(.pathHealth))
+        // The session runs outside the pinned location (maintenance notice).
+        XCTAssertTrue(cases.contains(.outsidePinnedLocation))
         // Tunnel statistics snapshot (WarrenTunnelStatisticsView).
         XCTAssertTrue(cases.contains(.bytesIn))
         XCTAssertTrue(cases.contains(.bytesOut))
@@ -82,6 +84,8 @@ final class WarrenAppGroupKeyTests: XCTestCase {
             WarrenAppGroupKey.natPmpRetryAfterSeconds.rawValue, "WarrenTunnel.natPmpRetryAfterSeconds")
         XCTAssertEqual(WarrenAppGroupKey.natPmpRateLimitedAt.rawValue, "WarrenTunnel.natPmpRateLimitedAt")
         XCTAssertEqual(WarrenAppGroupKey.pathHealth.rawValue, "WarrenTunnel.pathHealth")
+        XCTAssertEqual(
+            WarrenAppGroupKey.outsidePinnedLocation.rawValue, "WarrenTunnel.outsidePinnedLocation")
         XCTAssertEqual(WarrenAppGroupKey.bytesIn.rawValue, "WarrenTunnel.bytesIn")
         XCTAssertEqual(WarrenAppGroupKey.bytesOut.rawValue, "WarrenTunnel.bytesOut")
         XCTAssertEqual(WarrenAppGroupKey.connectedDurationSeconds.rawValue, "WarrenTunnel.connectedDurationSeconds")

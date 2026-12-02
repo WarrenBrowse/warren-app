@@ -235,10 +235,10 @@ public enum WarrenTunnelEvent: Sendable {
     /// The API refused this device as revoked without the account wallet's
     /// signature over that. Terminal; the app keeps the wallet and says so.
     case deviceRevocationUnconfirmed
-    /// The signed exit list withdraws every exit of the pinned location: the
-    /// tunnel dials nothing and leaves no pin. Not terminal: a later read of
-    /// the list that serves the pin selects the session again.
-    case pinUnserved
+    /// The signed exit list withdraws every usable exit, in the pinned
+    /// location and outside it: the tunnel dials nothing. Not terminal: a
+    /// later read of the list that serves an exit selects the session again.
+    case everyExitWithdrawn
     case reconnecting
     case failover(toExit: String)
     case natPmpMapped(internalPort: UInt16, externalPort: UInt16, lifetime: UInt32)
@@ -273,12 +273,6 @@ public enum WarrenBanReason: Equatable, Sendable {
     }
 }
 
-/// What the goodput prober makes of the live datapath.
-///
-/// The supervisor's dead-path watches see QUIC keep-alives, so none of them
-/// can see the class where the transport stays up while nothing crosses the
-/// datapath. This is the one signal that can, and until it was read the app
-/// said "You are protected" over a tunnel carrying nothing.
 /// What a read of the signed exit list means for the running session.
 public enum WarrenExitListVerdict: Sendable, Equatable {
     /// The session carries on.
@@ -336,6 +330,12 @@ public struct WarrenExitListReader: Sendable {
     }
 }
 
+/// What the goodput prober makes of the live datapath.
+///
+/// The supervisor's dead-path watches see QUIC keep-alives, so none of them
+/// can see the class where the transport stays up while nothing crosses the
+/// datapath. This is the one signal that can, and until it was read the app
+/// said "You are protected" over a tunnel carrying nothing.
 public enum WarrenPathHealth: Int32, Sendable, Equatable {
     /// Paired probes deliver at both size classes.
     case healthy = 0
@@ -589,13 +589,13 @@ public final class WarrenQuinnAdapter: @unchecked Sendable, WarrenQuinnAdapting 
         return warren_tunnel_exit_list_read_due(h.map(rawTunnelHandle))
     }
 
-    /// Hands the engine the signed exit list body just read.
+    /// Hands the engine the signed exit list body just read. With no session
+    /// (a restart under way) the engine still holds the list for the next one.
     public func offerExitList(_ body: String) -> WarrenExitListVerdict {
         lock.lock()
         let h = handle
         lock.unlock()
-        guard let h else { return .keep }
-        let code = body.withCString { warren_tunnel_offer_exit_list(rawTunnelHandle(h), $0) }
+        let code = body.withCString { warren_tunnel_offer_exit_list(h.map(rawTunnelHandle), $0) }
         return WarrenExitListVerdict(code: code)
     }
 
@@ -604,8 +604,14 @@ public final class WarrenQuinnAdapter: @unchecked Sendable, WarrenQuinnAdapting 
         lock.lock()
         let h = handle
         lock.unlock()
-        guard let h else { return .keep }
-        return WarrenExitListVerdict(code: warren_tunnel_exit_list_read_failed(rawTunnelHandle(h)))
+        return WarrenExitListVerdict(code: warren_tunnel_exit_list_read_failed(h.map(rawTunnelHandle)))
+    }
+
+    /// Whether the session runs outside the location the user pinned, because
+    /// the signed exit list withdraws every usable exit there. One relaxed
+    /// atomic load on the Rust side.
+    public static func offPin() -> Bool {
+        warren_tunnel_off_pin()
     }
 
     /// Whether the exit granted a DAITA machine for the live session.
@@ -1084,7 +1090,7 @@ private let eventCallbackBridge:
         case EventNoSessionToken: mapped = .noSessionToken
         case EventClockSkew: mapped = .clockSkew
         case EventDeviceRevocationUnconfirmed: mapped = .deviceRevocationUnconfirmed
-        case EventPinUnserved: mapped = .pinUnserved
+        case EventEveryExitWithdrawn: mapped = .everyExitWithdrawn
         case EventBanned:
             let reason = event.data_ban_reason.flatMap { String(cString: $0) } ?? ""
             let lapses = event.data_ban_lapses_at_unix_secs

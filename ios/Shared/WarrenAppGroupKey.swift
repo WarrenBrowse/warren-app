@@ -96,6 +96,11 @@ public enum WarrenAppGroupKey: String, CaseIterable {
     /// stays up while forwarding nothing.
     case pathHealth = "WarrenTunnel.pathHealth"
 
+    /// `Bool`. The session runs outside the location the user pinned,
+    /// because the signed exit list withdraws every usable exit there: the
+    /// app says the chosen location is under maintenance.
+    case outsidePinnedLocation = "WarrenTunnel.outsidePinnedLocation"
+
     /// `Int`. Cumulative bytes received over the tunnel since the
     /// PacketTunnel extension started. Surfaced by
     /// `WarrenTunnelStatisticsView`.

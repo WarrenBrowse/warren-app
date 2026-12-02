@@ -21095,6 +21095,304 @@
           }
         }
       }
+    },
+    "SERVER MAINTENANCE": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "صيانة الخادم"
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SERVERVEDLIGEHOLDELSE"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SERVERWARTUNG"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SERVER MAINTENANCE"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MANTENIMIENTO DEL SERVIDOR"
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعمیر و نگهداری سرور"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PALVELIMEN HUOLTO"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MAINTENANCE DU SERVEUR"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MANUTENZIONE DEL SERVER"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サーバーメンテナンス"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "서버 유지 관리"
+          }
+        },
+        "my": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ဆာဗာ ပြုပြင်ထိန်းသိမ်းမှု"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SERVERVEDLIKEHOLD"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SERVERONDERHOUD"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "KONSERWACJA SERWERA"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MANUTENÇÃO DO SERVIDOR"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MENTENANȚĂ SERVER"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ОБСЛУЖИВАНИЕ СЕРВЕРА"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SERVERUNDERHÅLL"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "การบำรุงรักษาเซิร์ฟเวอร์"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SUNUCU BAKIMI"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ОБСЛУГОВУВАННЯ СЕРВЕРА"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务器维护"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "伺服器維護"
+          }
+        }
+      }
+    },
+    "The servers of the location you chose are under maintenance. You are connected through another country until they are back.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "خوادم الموقع الذي اخترته قيد الصيانة. أنت متصل عبر بلد آخر إلى أن تعود."
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serverne på den placering, du har valgt, er under vedligeholdelse. Du er forbundet via et andet land, indtil de er tilbage."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Server des von Ihnen gewählten Standorts werden gewartet. Sie sind über ein anderes Land verbunden, bis sie wieder verfügbar sind."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The servers of the location you chose are under maintenance. You are connected through another country until they are back."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los servidores de la ubicación que eligió están en mantenimiento. Está conectado a través de otro país hasta que vuelvan a estar disponibles."
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "سرورهای مکانی که انتخاب کرده‌اید در حال تعمیر و نگهداری هستند. تا بازگشت آن‌ها از طریق کشور دیگری متصل هستید."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Valitsemasi sijainnin palvelimia huolletaan. Yhteytesi kulkee toisen maan kautta, kunnes ne ovat taas käytössä."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les serveurs de l'emplacement que vous avez choisi sont en maintenance. Vous êtes connecté(e) par un autre pays jusqu'à leur retour."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I server della posizione che hai scelto sono in manutenzione. Sei connesso tramite un altro paese finché non tornano disponibili."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選択した場所のサーバーはメンテナンス中です。復旧するまで、別の国を経由して接続しています。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "선택한 위치의 서버가 점검 중입니다. 서버가 복구될 때까지 다른 국가를 통해 연결됩니다."
+          }
+        },
+        "my": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "သင်ရွေးချယ်ထားသော တည်နေရာ၏ ဆာဗာများကို ပြုပြင်ထိန်းသိမ်းနေပါသည်။ ၎င်းတို့ ပြန်လည်ရရှိသည်အထိ အခြားနိုင်ငံမှတစ်ဆင့် ချိတ်ဆက်ထားပါသည်။"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serverne på stedet du valgte, er under vedlikehold. Du er koblet til gjennom et annet land til de er tilbake."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De servers van de locatie die u hebt gekozen, zijn in onderhoud. U bent verbonden via een ander land totdat ze terug zijn."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serwery w wybranej przez Ciebie lokalizacji są w trakcie konserwacji. Do czasu ich powrotu łączysz się przez inny kraj."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Os servidores da localização que escolheu estão em manutenção. Está ligado através de outro país até que voltem."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serverele locației pe care ați ales-o sunt în mentenanță. Sunteți conectat prin altă țară până când revin."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Серверы выбранного вами местоположения находятся на обслуживании. Пока они не вернутся, вы подключены через другую страну."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Servrarna på platsen du valde är under underhåll. Du är ansluten via ett annat land tills de är tillbaka."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เซิร์ฟเวอร์ของตำแหน่งที่คุณเลือกอยู่ระหว่างการบำรุงรักษา คุณเชื่อมต่อผ่านประเทศอื่นจนกว่าเซิร์ฟเวอร์จะกลับมา"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seçtiğiniz konumun sunucuları bakımda. Geri gelene kadar başka bir ülke üzerinden bağlısınız."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сервери вибраного вами розташування на обслуговуванні. Доки вони не повернуться, ви підключені через іншу країну."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "您所选位置的服务器正在维护。在其恢复之前，您将通过另一个国家/地区连接。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "您所選位置的伺服器正在維護。在其恢復之前，您將透過另一個國家/地區連線。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

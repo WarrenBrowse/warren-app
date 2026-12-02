@@ -459,6 +459,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
             TunnelStatusNotificationProvider(tunnelManager: tunnelManager),
             WarrenConnectingStuckNotificationProvider(tunnelManager: tunnelManager),
             WarrenPathHealthNotificationProvider(tunnelManager: tunnelManager),
+            WarrenPinMaintenanceNotificationProvider(tunnelManager: tunnelManager),
             AccountExpirySystemNotificationProvider(
                 isNotificationEnabled: appPreferences.notificationSettings.isAccountNotificationEnabled,
                 notificationSettingsUpdater: notificationSettingsUpdater, tunnelManager: tunnelManager),
