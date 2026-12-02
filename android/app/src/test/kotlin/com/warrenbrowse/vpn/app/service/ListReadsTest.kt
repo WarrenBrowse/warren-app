@@ -170,6 +170,8 @@ class ListReadsTest {
                 onRead = {},
                 schedule = desktopRules,
                 nowMs = { testScheduler.currentTime },
+                // The middle of the draw: the first outage read lands at 15 s.
+                jitter = { 0.5 },
             )
 
         reads.onRefusal()
