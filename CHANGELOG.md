@@ -28,7 +28,9 @@ Line wrap the file at 100 chars.                                              Th
   can be recognized as the same by every destination it talks to. Saving port-forwarding settings
   from an older app or CLI turns the option off again, since those versions do not know it.
   A rule with the option is granted a 300 s lifetime, renewed every 150 s, whatever lifetime is
-  configured, so a mapping left behind ends by itself.
+  configured, so a mapping left behind ends by itself. Start the application that uses the port,
+  or restart it, after turning the option on: one already running keeps the public address it
+  learnt before.
 - [iOS] Add a light theme for the connect screen, and a Theme setting: System, Dark or Light. System
   follows the appearance of the device, and stays dark when the device states none.
 - [iOS] Show the warnings recorded against your account when a forwarded port is closed after an

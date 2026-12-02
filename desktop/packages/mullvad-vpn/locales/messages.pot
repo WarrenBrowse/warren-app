@@ -3216,6 +3216,13 @@ msgctxt "port-forwarding-view"
 msgid "Stable source port, for direct peer-to-peer"
 msgstr ""
 
+#. An application learns its public address when
+#. it starts: one already running keeps the one it
+#. had before the option was turned on.
+msgctxt "port-forwarding-view"
+msgid "Start the application that uses this port, or restart it, after turning this on."
+msgstr ""
+
 msgctxt "port-forwarding-view"
 msgid "Status: waiting for an active tunnel connection to set up the port mappings."
 msgstr ""

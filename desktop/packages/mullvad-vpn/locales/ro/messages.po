@@ -4760,3 +4760,7 @@ msgstr "Port sursă stabil, pentru conexiune directă peer-to-peer"
 msgctxt "port-forwarding-view"
 msgid "Whatever uses this port can be recognized as the same by every destination it talks to."
 msgstr "Ce folosește acest port poate fi recunoscut drept același de fiecare destinație cu care comunică."
+
+msgctxt "port-forwarding-view"
+msgid "Start the application that uses this port, or restart it, after turning this on."
+msgstr "Porniți aplicația care folosește acest port, sau reporniți-o, după ce activați această opțiune."

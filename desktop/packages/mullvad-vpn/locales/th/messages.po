@@ -4720,3 +4720,7 @@ msgstr "พอร์ตต้นทางคงที่ สำหรับเ�
 msgctxt "port-forwarding-view"
 msgid "Whatever uses this port can be recognized as the same by every destination it talks to."
 msgstr "สิ่งที่ใช้พอร์ตนี้อาจถูกระบุว่าเป็นสิ่งเดียวกันโดยทุกปลายทางที่สื่อสารด้วย"
+
+msgctxt "port-forwarding-view"
+msgid "Start the application that uses this port, or restart it, after turning this on."
+msgstr "หลังจากเปิดตัวเลือกนี้ ให้เปิดแอปที่ใช้พอร์ตนี้ หรือรีสตาร์ตแอปนั้น"

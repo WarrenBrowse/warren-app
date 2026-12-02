@@ -4732,3 +4732,7 @@ msgstr "Stabiele bronpoort, voor directe peer-to-peer"
 msgctxt "port-forwarding-view"
 msgid "Whatever uses this port can be recognized as the same by every destination it talks to."
 msgstr "Wat deze poort gebruikt, kan door elke bestemming waarmee het praat als hetzelfde worden herkend."
+
+msgctxt "port-forwarding-view"
+msgid "Start the application that uses this port, or restart it, after turning this on."
+msgstr "Start de app die deze poort gebruikt, of start hem opnieuw, nadat je dit hebt ingeschakeld."

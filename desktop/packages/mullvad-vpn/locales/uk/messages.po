@@ -4756,3 +4756,7 @@ msgstr "Сталий вихідний порт, для прямого peer-to-pe
 msgctxt "port-forwarding-view"
 msgid "Whatever uses this port can be recognized as the same by every destination it talks to."
 msgstr "Те, що використовує цей порт, може бути розпізнане як одне й те саме кожним адресатом, з яким воно спілкується."
+
+msgctxt "port-forwarding-view"
+msgid "Start the application that uses this port, or restart it, after turning this on."
+msgstr "Після ввімкнення цього параметра запустіть застосунок, що використовує цей порт, або перезапустіть його."

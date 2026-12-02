@@ -4720,3 +4720,7 @@ msgstr "固定送信元ポート (直接ピアツーピア用)"
 msgctxt "port-forwarding-view"
 msgid "Whatever uses this port can be recognized as the same by every destination it talks to."
 msgstr "このポートを使うものは、通信先のすべてから同じものとして識別される可能性があります。"
+
+msgctxt "port-forwarding-view"
+msgid "Start the application that uses this port, or restart it, after turning this on."
+msgstr "この設定をオンにした後、このポートを使うアプリを起動するか、再起動してください。"

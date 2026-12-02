@@ -75,6 +75,13 @@ test.describe('Stable source port of a rule', () => {
         'Whatever uses this port can be recognized as the same by every destination it talks to.',
       ),
     ).toBeVisible();
+    // An application learns its public address when it starts: one already
+    // running keeps the one it had before the option.
+    await expect(
+      page.getByText(
+        'Start the application that uses this port, or restart it, after turning this on.',
+      ),
+    ).toBeVisible();
   });
 
   test('is off on a new rule, which shows it', async () => {

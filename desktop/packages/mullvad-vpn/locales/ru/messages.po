@@ -4756,3 +4756,7 @@ msgstr "Постоянный исходный порт, для прямого pe
 msgctxt "port-forwarding-view"
 msgid "Whatever uses this port can be recognized as the same by every destination it talks to."
 msgstr "То, что использует этот порт, может быть опознано как одно и то же каждым адресатом, с которым оно общается."
+
+msgctxt "port-forwarding-view"
+msgid "Start the application that uses this port, or restart it, after turning this on."
+msgstr "После включения этой опции запустите приложение, использующее этот порт, или перезапустите его."

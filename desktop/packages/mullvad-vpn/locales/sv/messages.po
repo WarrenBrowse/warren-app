@@ -4732,3 +4732,7 @@ msgstr "Stabil källport, för direkt peer-to-peer"
 msgctxt "port-forwarding-view"
 msgid "Whatever uses this port can be recognized as the same by every destination it talks to."
 msgstr "Det som använder den här porten kan kännas igen som detsamma av varje mål det kommunicerar med."
+
+msgctxt "port-forwarding-view"
+msgid "Start the application that uses this port, or restart it, after turning this on."
+msgstr "Starta appen som använder den här porten, eller starta om den, när du har slagit på detta."

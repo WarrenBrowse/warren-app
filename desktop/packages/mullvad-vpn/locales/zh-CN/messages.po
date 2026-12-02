@@ -4720,3 +4720,7 @@ msgstr "固定源端口，用于直连点对点"
 msgctxt "port-forwarding-view"
 msgid "Whatever uses this port can be recognized as the same by every destination it talks to."
 msgstr "使用此端口的程序，可能被与其通信的每个目标识别为同一个。"
+
+msgctxt "port-forwarding-view"
+msgid "Start the application that uses this port, or restart it, after turning this on."
+msgstr "开启此选项后，请启动使用此端口的应用，或将其重新启动。"

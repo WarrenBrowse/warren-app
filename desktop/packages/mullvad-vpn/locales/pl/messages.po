@@ -4756,3 +4756,7 @@ msgstr "Stały port źródłowy, do bezpośredniego połączenia peer-to-peer"
 msgctxt "port-forwarding-view"
 msgid "Whatever uses this port can be recognized as the same by every destination it talks to."
 msgstr "To, co używa tego portu, może zostać rozpoznane jako to samo przez każdy cel, z którym się komunikuje."
+
+msgctxt "port-forwarding-view"
+msgid "Start the application that uses this port, or restart it, after turning this on."
+msgstr "Po włączeniu tej opcji uruchom aplikację, która używa tego portu, lub uruchom ją ponownie."

@@ -58,7 +58,9 @@ pub enum Toggle {
 
 /// The one line every rule with a stable source port is shown with.
 const STABLE_SOURCE_NOTICE: &str = "Stable source port on: whatever binds this port gets one \
-     public source port for every destination, which can link those destinations to one another.";
+     public source port for every destination, which can link those destinations to one another. \
+     Start the application that uses this port, or restart it, now: one already running keeps \
+     the public address it learnt before.";
 
 impl Protocol {
     /// The prost enum discriminant the wire message stores.
@@ -163,7 +165,8 @@ pub enum PortForward {
 
         /// Stable source port, for direct peer-to-peer, on the rule added
         /// via `--internal-port`. Off unless given; an existing rule keeps
-        /// its setting.
+        /// its setting. Start, or restart, the application that uses the
+        /// port after turning it on.
         #[arg(long, value_enum, requires = "internal_port")]
         stable_source: Option<Toggle>,
     },
@@ -190,7 +193,8 @@ pub enum PortForward {
         /// Stable source port, for direct peer-to-peer: the rule's mapping
         /// requests leave from its internal port, so whatever binds that
         /// port gets one public source port for every destination. Off
-        /// unless given; an existing rule keeps its setting.
+        /// unless given; an existing rule keeps its setting. Start, or
+        /// restart, the application that uses the port after turning it on.
         #[arg(long, value_enum)]
         stable_source: Option<Toggle>,
     },

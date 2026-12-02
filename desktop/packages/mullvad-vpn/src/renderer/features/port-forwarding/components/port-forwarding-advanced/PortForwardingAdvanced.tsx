@@ -553,6 +553,17 @@ function PortRuleRow({
                   'Whatever uses this port can be recognized as the same by every destination it talks to.',
                 )}
               </Text>
+              <Text variant="labelTiny" color="whiteAlpha60">
+                {
+                  // TRANSLATORS: An application learns its public address when
+                  // TRANSLATORS: it starts: one already running keeps the one it
+                  // TRANSLATORS: had before the option was turned on.
+                  messages.pgettext(
+                    'port-forwarding-view',
+                    'Start the application that uses this port, or restart it, after turning this on.',
+                  )
+                }
+              </Text>
             </FlexColumn>
           </Flex>
         </Checkbox>

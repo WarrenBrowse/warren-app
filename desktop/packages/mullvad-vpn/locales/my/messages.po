@@ -4720,3 +4720,7 @@ msgstr "တည်ငြိမ်သော အရင်းအမြစ်ပိ�
 msgctxt "port-forwarding-view"
 msgid "Whatever uses this port can be recognized as the same by every destination it talks to."
 msgstr "ဤပို့တ်ကို အသုံးပြုသည့်အရာကို ၎င်းဆက်သွယ်သည့် ဦးတည်ရာတိုင်းက တစ်ခုတည်းအဖြစ် မှတ်သိနိုင်သည်။"
+
+msgctxt "port-forwarding-view"
+msgid "Start the application that uses this port, or restart it, after turning this on."
+msgstr "ဤရွေးချယ်မှုကို ဖွင့်ပြီးနောက် ဤပို့တ်ကို သုံးသော အက်ပ်ကို စတင်ပါ၊ သို့မဟုတ် ပြန်စတင်ပါ။"

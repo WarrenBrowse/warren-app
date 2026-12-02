@@ -4732,3 +4732,7 @@ msgstr "Vakaa lähdeportti suoraa vertaisyhteyttä varten"
 msgctxt "port-forwarding-view"
 msgid "Whatever uses this port can be recognized as the same by every destination it talks to."
 msgstr "Tätä porttia käyttävän voi jokainen kohde, jonka kanssa se viestii, tunnistaa samaksi."
+
+msgctxt "port-forwarding-view"
+msgid "Start the application that uses this port, or restart it, after turning this on."
+msgstr "Käynnistä tätä porttia käyttävä sovellus tai käynnistä se uudelleen, kun olet ottanut tämän käyttöön."

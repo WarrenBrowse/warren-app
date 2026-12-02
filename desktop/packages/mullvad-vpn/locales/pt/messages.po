@@ -4732,3 +4732,7 @@ msgstr "Porta de origem estável, para ligação direta entre pares"
 msgctxt "port-forwarding-view"
 msgid "Whatever uses this port can be recognized as the same by every destination it talks to."
 msgstr "O que usa esta porta pode ser reconhecido como o mesmo por cada destino com que comunica."
+
+msgctxt "port-forwarding-view"
+msgid "Start the application that uses this port, or restart it, after turning this on."
+msgstr "Inicie a aplicação que usa esta porta, ou reinicie-a, depois de ativar esta opção."

@@ -4732,3 +4732,7 @@ msgstr "Stabiler Quellport, für direktes Peer-to-Peer"
 msgctxt "port-forwarding-view"
 msgid "Whatever uses this port can be recognized as the same by every destination it talks to."
 msgstr "Was diesen Port nutzt, kann von jedem Ziel, mit dem es kommuniziert, als dasselbe erkannt werden."
+
+msgctxt "port-forwarding-view"
+msgid "Start the application that uses this port, or restart it, after turning this on."
+msgstr "Starte die Anwendung, die diesen Port nutzt, oder starte sie neu, nachdem du dies eingeschaltet hast."
