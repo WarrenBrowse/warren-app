@@ -70,5 +70,20 @@ export function heldOutsideNotice(mapping: NatPmpMapping | undefined): string | 
         ),
         { app: held.app },
       );
+    case 'exit-unavailable':
+      return sprintf(
+        // TRANSLATORS: Shown under a port forwarding rule whose port an
+        // TRANSLATORS: application holds that was given an exit of its own
+        // TRANSLATORS: which is unavailable (no server there, for one), so
+        // TRANSLATORS: its traffic is blocked. Keep "port forwarding" in
+        // TRANSLATORS: English.
+        // TRANSLATORS: Available placeholders:
+        // TRANSLATORS: %(app)s - the name of the application
+        messages.pgettext(
+          'port-forwarding-view',
+          '%(app)s holds this port but is blocked, as the exit it was given is unavailable, so it cannot answer port forwarding traffic. Remove its exit or choose one that is available to use this rule.',
+        ),
+        { app: held.app },
+      );
   }
 }

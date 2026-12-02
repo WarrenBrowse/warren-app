@@ -10,18 +10,25 @@
 //! include-only: the firewall installs the excluded cgroup's rules whatever the
 //! mode, and matches it with `socket cgroupv2 level 1`, which takes in its
 //! descendants), or, in include-only mode, when it is in neither the included
-//! cgroup nor one below it, whatever the app lists say. Include-only that
+//! cgroup nor one below it, whatever the app lists say. A build without the
+//! `cgroup2` feature, the one the repo ships, excludes through a net_cls v1
+//! cgroup instead: the firewall matches the class id the kernel stamps on a
+//! process's packets (`meta cgroup`), so a process is excluded when its net_cls
+//! cgroup carries the split tunnel's class id ([`NetClsExclusion`]), the
+//! excluded cgroup's or a child's that inherited it. Include-only that
 //! cannot run falls back to exclude mode, excluded cgroup included. The
 //! firewall matches a cgroup at level 1 of the whole hierarchy, so one that
 //! sits deeper (a `TALPID_CGROUP2_FS` naming a cgroup other than the root, or
 //! a daemon in a cgroup namespace of its own) selects no process, and is
-//! judged so. An app is routed when
-//! its program has an exit in force. A process's cgroup is read from its own
+//! judged so. An app is routed by the route plan in force, not by the exit it
+//! was given ([`RouteInForce`]): an exit the main connection already matches
+//! leaves it in the main session, and an exit no session can serve blocks it
+//! (it never falls back to the main session). A process's cgroup is read from its own
 //! `/proc` entry, through the same open directory as its descriptors and its
 //! program, so a reused pid cannot mix two processes. Where the host does not
-//! say who holds a port, where it keeps no excluded cgroup (cgroup v1), or
-//! where a holder's cgroup cannot be read, the verdict is [`Verdict::Untold`],
-//! never "nobody".
+//! say who holds a port, where the split tunnel keeps no excluded cgroup in
+//! either mechanism, or where a holder's cgroup cannot be read, the verdict is
+//! [`Verdict::Untold`], never "nobody".
 
 // Only Linux reads who holds a port today; the judgement compiles everywhere
 // so its tests run everywhere.
@@ -32,7 +39,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use mullvad_types::app_routing::{AppRoutingSettings, SplitMode};
+use mullvad_types::app_routing::{AppId, AppRoutingSettings, SplitMode};
 use talpid_app_routing::app::{AppMatcher, PathFlavor};
 
 /// Why the application holding a rule's port cannot answer on it, with the
@@ -45,6 +52,34 @@ pub enum HeldOutside {
     NotIncluded { app: String },
     /// Routed to another exit.
     Routed { app: String },
+    /// Given an exit no session can serve now (no server there, the session
+    /// limit, no token): its traffic is blocked, never sent through the main
+    /// session.
+    RoutedUnavailable { app: String },
+}
+
+/// How a routed application's traffic leaves now, by the route plan in force
+/// (`warren-app-routes`), whatever exit it was given.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RouteInForce {
+    /// Its exit is the main connection's: the main session carries it.
+    Main,
+    /// Its own route session carries it, through another exit.
+    Elsewhere,
+    /// No session can carry it: its traffic is blocked.
+    Blocked,
+}
+
+/// Every app given an exit, with the route in force for it.
+pub type RoutesInForce = Vec<(AppId, RouteInForce)>;
+
+/// The exits given, taken to be in force: what is known before a route plan.
+pub fn configured_routes(routing: &AppRoutingSettings) -> RoutesInForce {
+    routing
+        .effective_app_exits()
+        .into_keys()
+        .map(|app| (app.clone(), RouteInForce::Elsewhere))
+        .collect()
 }
 
 /// What is known about the holders of one rule's port.
@@ -64,6 +99,18 @@ pub enum Verdict {
 pub struct Holder {
     pub executable: PathBuf,
     pub cgroup: Option<String>,
+    /// The class id of its net_cls v1 cgroup, read only where the split tunnel
+    /// excludes through net_cls.
+    pub net_cls_classid: Option<u32>,
+}
+
+/// The net_cls v1 exclusion a build without the `cgroup2` feature uses: the
+/// hierarchy's mount, where a process's net_cls cgroup is found, and the class
+/// id the firewall drops or lets out (`meta cgroup`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NetClsExclusion {
+    pub root: PathBuf,
+    pub classid: u32,
 }
 
 /// What the firewall's `socket cgroupv2 level 1` match on one split tunnel
@@ -88,10 +135,13 @@ pub struct Placement {
     /// What the excluded cgroup's rules select; `None` where there is no
     /// excluded cgroup2 (cgroup v1).
     excluded: Option<Selected>,
+    /// The class id the excluded net_cls v1 cgroup stamps, where the split
+    /// tunnel excludes through net_cls.
+    excluded_classid: Option<u32>,
     /// What the included cgroup's rule selects; `None` when include-only
     /// cannot run, in which case the firewall falls back to exclude mode.
     included: Option<Selected>,
-    routed: AppMatcher<()>,
+    routed: AppMatcher<RouteInForce>,
 }
 
 impl Placement {
@@ -100,17 +150,40 @@ impl Placement {
         excluded: Option<Selected>,
         included: Option<Selected>,
     ) -> Self {
+        // Until a route plan is known, an app given an exit is taken to leave
+        // through it.
         let routed = routing
             .effective_app_exits()
             .into_keys()
-            .map(|app| (app.as_str(), ()))
+            .map(|app| (app.as_str(), RouteInForce::Elsewhere))
             .collect::<Vec<_>>();
         Self {
             split_mode: routing.split_mode,
             excluded,
+            excluded_classid: None,
             included,
             routed: AppMatcher::new(PathFlavor::HOST, routed),
         }
+    }
+
+    /// The routes the plan in force gives the apps with an exit, in place of
+    /// the exits they were given.
+    #[must_use]
+    pub fn with_routes_in_force(mut self, routes: &RoutesInForce) -> Self {
+        let routes = routes
+            .iter()
+            .map(|(app, route)| (app.as_str(), *route))
+            .collect::<Vec<_>>();
+        self.routed = AppMatcher::new(PathFlavor::HOST, routes);
+        self
+    }
+
+    /// The split tunnel excludes through a net_cls v1 cgroup stamping
+    /// `classid`.
+    #[must_use]
+    pub fn excluding_net_cls(mut self, classid: Option<u32>) -> Self {
+        self.excluded_classid = classid;
+        self
     }
 }
 
@@ -180,31 +253,41 @@ pub fn judge(holders: &[Holder], placement: &Placement) -> Verdict {
             (SplitMode::IncludeOnly, Some(included)) => Some(included),
             _ => None,
         };
-        let outside = match (include_only, &holder.cgroup) {
-            (Some(included), Some(cgroup)) => {
-                Some((!included.takes_in(cgroup)).then(|| HeldOutside::NotIncluded { app: app() }))
-            }
+        let outside = match include_only {
+            Some(included) => holder.cgroup.as_ref().map(|cgroup| {
+                (!included.takes_in(cgroup)).then(|| HeldOutside::NotIncluded { app: app() })
+            }),
             // The excluded cgroup's rules are installed in every other mode,
             // Off included, and in the exclude mode include-only falls back to
-            // when it cannot run.
-            (None, Some(cgroup)) => placement.excluded.as_ref().map(|excluded| {
-                excluded
-                    .takes_in(cgroup)
-                    .then(|| HeldOutside::Excluded { app: app() })
-            }),
-            (_, None) => None,
+            // when it cannot run, in whichever mechanism the split tunnel uses.
+            None => match (&placement.excluded, placement.excluded_classid) {
+                (Some(excluded), _) => holder.cgroup.as_ref().map(|cgroup| {
+                    excluded
+                        .takes_in(cgroup)
+                        .then(|| HeldOutside::Excluded { app: app() })
+                }),
+                (None, Some(classid)) => holder.net_cls_classid.map(|stamped| {
+                    (stamped == classid).then(|| HeldOutside::Excluded { app: app() })
+                }),
+                (None, None) => None,
+            },
         };
         match outside {
             Some(Some(held)) => return Verdict::Outside(held),
             Some(None) => {}
             None => untold = true,
         }
-        if placement
+        match placement
             .routed
             .lookup(program_of(&holder.executable).as_os_str())
-            .is_some()
         {
-            return Verdict::Outside(HeldOutside::Routed { app: app() });
+            Some(RouteInForce::Elsewhere) => {
+                return Verdict::Outside(HeldOutside::Routed { app: app() });
+            }
+            Some(RouteInForce::Blocked) => {
+                return Verdict::Outside(HeldOutside::RoutedUnavailable { app: app() });
+            }
+            Some(RouteInForce::Main) | None => {}
         }
     }
     if untold {
@@ -313,6 +396,35 @@ fn top_level_cgroup(content: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// The class id of the net_cls v1 cgroup a `/proc/<pid>/cgroup` file names,
+/// read from that cgroup's `net_cls.classid` under the hierarchy's mount
+/// `root`. `None` without a net_cls line, or for a path that climbs out of
+/// `root` or whose class id cannot be read.
+fn net_cls_classid(root: &Path, content: &str) -> Option<u32> {
+    let path = content.lines().find_map(|line| {
+        let mut fields = line.splitn(3, ':');
+        let _hierarchy = fields.next()?;
+        let controllers = fields.next()?;
+        let path = fields.next()?;
+        controllers
+            .split(',')
+            .any(|controller| controller == "net_cls")
+            .then_some(path)
+    })?;
+    let relative = Path::new(path.trim_start_matches('/'));
+    if relative
+        .components()
+        .any(|part| !matches!(part, std::path::Component::Normal(_)))
+    {
+        return None;
+    }
+    std::fs::read_to_string(root.join(relative).join("net_cls.classid"))
+        .ok()?
+        .trim()
+        .parse()
+        .ok()
+}
+
 /// What the firewall's level-1 match on the cgroup2 directory `dir` selects.
 /// Only the hierarchy's root lacks `cgroup.type`: a parent that has one is not
 /// the root, so `dir` is deeper than level 1. `None` for a name that is not
@@ -330,8 +442,10 @@ fn selected(dir: &Path) -> Option<Selected> {
 #[cfg(target_os = "linux")]
 pub fn linux_forward_judge(
     routing: &AppRoutingSettings,
+    routes: &RoutesInForce,
     excluded: Option<&Path>,
     included: Option<&Path>,
+    net_cls: Option<&NetClsExclusion>,
     queries: &[PortQuery],
 ) -> Vec<Verdict> {
     use std::{
@@ -405,14 +519,16 @@ pub fn linux_forward_judge(
             let Ok(executable) = std::fs::read_link(through.join("exe")) else {
                 continue;
             };
-            let cgroup = std::fs::read_to_string(through.join("cgroup"))
-                .ok()
-                .as_deref()
-                .and_then(top_level_cgroup);
+            let cgroups = std::fs::read_to_string(through.join("cgroup")).ok();
+            let cgroup = cgroups.as_deref().and_then(top_level_cgroup);
+            let net_cls_classid = net_cls
+                .zip(cgroups.as_deref())
+                .and_then(|(net_cls, content)| net_cls_classid(&net_cls.root, content));
             for key in held {
                 holders.entry(key).or_default().push(Holder {
                     executable: executable.clone(),
                     cgroup: cgroup.clone(),
+                    net_cls_classid,
                 });
             }
         }
@@ -421,7 +537,9 @@ pub fn linux_forward_judge(
         routing,
         excluded.and_then(selected),
         included.and_then(selected),
-    );
+    )
+    .with_routes_in_force(routes)
+    .excluding_net_cls(net_cls.map(|net_cls| net_cls.classid));
     queries
         .iter()
         .map(|q| {
@@ -458,7 +576,97 @@ mod tests {
         Holder {
             executable: PathBuf::from(PROGRAM),
             cgroup: cgroup.map(str::to_owned),
+            net_cls_classid: None,
         }
+    }
+
+    /// The split tunnel's net_cls v1 class id, as the product stamps it.
+    const CLASSID: u32 = 0x4d9f_5d67;
+
+    /// A holder whose net_cls cgroup stamps `classid`, in a cgroup2 that
+    /// says nothing (a build without the `cgroup2` feature excludes nothing
+    /// there).
+    fn holder_stamped(classid: Option<u32>) -> Holder {
+        Holder {
+            net_cls_classid: classid,
+            ..holder_in(Some("user.slice"))
+        }
+    }
+
+    /// The placement of a build that excludes through net_cls v1: no excluded
+    /// cgroup2, the included one only where include-only runs.
+    fn net_cls_placement(split_mode: SplitMode, include_only_runs: bool) -> Placement {
+        Placement::new(
+            &mode(split_mode),
+            None,
+            include_only_runs.then(|| Selected::Cgroup(INCLUDED.to_owned())),
+        )
+        .excluding_net_cls(Some(CLASSID))
+    }
+
+    /// The build the repo ships excludes through net_cls v1: a holder whose
+    /// cgroup carries the split tunnel's class id is outside the tunnel in
+    /// exclude mode and Off, any other class id is inside, and one whose class
+    /// id cannot be read is untold.
+    #[test]
+    fn with_net_cls_exclusion_a_holder_stamped_with_its_class_id_is_outside() {
+        for split_mode in [SplitMode::Exclude, SplitMode::Off] {
+            let placement = net_cls_placement(split_mode, true);
+            assert_eq!(
+                judge(&[holder_stamped(Some(CLASSID))], &placement),
+                excluded()
+            );
+            assert_eq!(
+                judge(&[holder_stamped(Some(0))], &placement),
+                Verdict::Inside
+            );
+            assert_eq!(judge(&[holder_stamped(None)], &placement), Verdict::Untold);
+        }
+        // Include-only that cannot run falls back to exclude mode, net_cls's.
+        let fallback = net_cls_placement(SplitMode::IncludeOnly, false);
+        assert_eq!(
+            judge(&[holder_stamped(Some(CLASSID))], &fallback),
+            excluded()
+        );
+        // Include-only is cgroup2 whatever the build: the class id plays no part.
+        let include_only = net_cls_placement(SplitMode::IncludeOnly, true);
+        assert_eq!(
+            judge(&[holder_stamped(Some(CLASSID))], &include_only),
+            Verdict::Outside(HeldOutside::NotIncluded {
+                app: NAME.to_owned()
+            })
+        );
+    }
+
+    /// A process's net_cls class id is read from the cgroup its
+    /// `/proc/<pid>/cgroup` names in the net_cls hierarchy, under the
+    /// hierarchy's mount, the way the kernel stamps it on the packets.
+    #[test]
+    fn the_class_id_is_read_from_the_net_cls_cgroup_a_process_names() {
+        let root = std::env::temp_dir().join(format!("net-cls-{}", std::process::id()));
+        let excluded = root.join(EXCLUDED);
+        let child = excluded.join("session-1");
+        std::fs::create_dir_all(&child).unwrap();
+        std::fs::write(root.join("net_cls.classid"), "0\n").unwrap();
+        std::fs::write(excluded.join("net_cls.classid"), format!("{CLASSID}\n")).unwrap();
+        // A child created under the excluded cgroup inherits its class id.
+        std::fs::write(child.join("net_cls.classid"), format!("{CLASSID}\n")).unwrap();
+        let proc_cgroup = |net_cls: &str| {
+            format!("12:pids:/user.slice\n7:net_cls,net_prio:{net_cls}\n0::/user.slice/x.scope\n")
+        };
+
+        let excluded_id = net_cls_classid(&root, &proc_cgroup(&format!("/{EXCLUDED}")));
+        let child_id = net_cls_classid(&root, &proc_cgroup(&format!("/{EXCLUDED}/session-1")));
+        let root_id = net_cls_classid(&root, &proc_cgroup("/"));
+        let climbing = net_cls_classid(&root, &proc_cgroup("/../etc"));
+        let unified_only = net_cls_classid(&root, "0::/user.slice\n");
+        std::fs::remove_dir_all(&root).unwrap();
+
+        assert_eq!(excluded_id, Some(CLASSID));
+        assert_eq!(child_id, Some(CLASSID));
+        assert_eq!(root_id, Some(0));
+        assert_eq!(climbing, None, "a path out of the hierarchy is not read");
+        assert_eq!(unified_only, None, "no net_cls hierarchy, no class id");
     }
 
     fn app() -> AppId {
@@ -624,6 +832,44 @@ mod tests {
         );
     }
 
+    /// The notice follows the route in force, not the exit configured: an app
+    /// whose exit has no server is blocked (its traffic never falls back to
+    /// the main session), and one whose exit the main connection matches
+    /// answers through the main session like any other.
+    #[test]
+    fn a_routed_holder_is_judged_by_the_route_in_force() {
+        let mut routing = mode(SplitMode::Off);
+        routing.app_exits_enabled = true;
+        routing
+            .app_exits
+            .insert(app(), ExitChoice::new("fi", None).unwrap());
+        let in_force = |route| {
+            Placement::new(&routing, cgroup(EXCLUDED), None)
+                .with_routes_in_force(&vec![(app(), route)])
+        };
+        let holder = || [holder_in(Some("user.slice"))];
+
+        assert_eq!(
+            judge(&holder(), &in_force(RouteInForce::Blocked)),
+            Verdict::Outside(HeldOutside::RoutedUnavailable {
+                app: NAME.to_owned()
+            })
+        );
+        assert_eq!(
+            judge(&holder(), &in_force(RouteInForce::Elsewhere)),
+            routed()
+        );
+        assert_eq!(
+            judge(&holder(), &in_force(RouteInForce::Main)),
+            Verdict::Inside
+        );
+        // An app the plan gives no route to (exits turned off since) is not
+        // routed.
+        let unplanned =
+            Placement::new(&routing, cgroup(EXCLUDED), None).with_routes_in_force(&Vec::new());
+        assert_eq!(judge(&holder(), &unplanned), Verdict::Inside);
+    }
+
     #[cfg(not(windows))]
     #[test]
     fn a_program_replaced_while_it_runs_is_still_matched_and_named() {
@@ -737,6 +983,15 @@ mod tests {
             routing
         }
 
+        /// This process routed through its own exit by the plan in force.
+        fn routed_self() -> RoutesInForce {
+            let me = std::env::current_exe().unwrap();
+            vec![(
+                AppId::parse(me.to_str().unwrap()).unwrap(),
+                RouteInForce::Elsewhere,
+            )]
+        }
+
         fn my_name() -> String {
             display_name(&std::env::current_exe().unwrap())
         }
@@ -768,6 +1023,8 @@ mod tests {
 
             let verdicts = linux_forward_judge(
                 &routing_to_self(SplitMode::Off),
+                &routed_self(),
+                None,
                 None,
                 None,
                 &[
@@ -788,6 +1045,8 @@ mod tests {
 
             let verdicts = linux_forward_judge(
                 &routing_to_self(SplitMode::Off),
+                &routed_self(),
+                None,
                 None,
                 None,
                 &[query(port, false, true), query(port, true, false)],
@@ -814,8 +1073,10 @@ mod tests {
             let judged = |split_mode, excluded: Option<&Path>, included: Option<&Path>| {
                 linux_forward_judge(
                     &mode(split_mode),
+                    &Vec::new(),
                     excluded,
                     included,
+                    None,
                     &[query(port, true, false)],
                 )
                 .remove(0)

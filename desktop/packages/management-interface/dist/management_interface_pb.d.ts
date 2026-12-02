@@ -2788,6 +2788,11 @@ export namespace NatPmpStatus {
         clearHeldByAppNotIncluded(): void;
         getHeldByAppNotIncluded(): string;
         setHeldByAppNotIncluded(value: string): Mapping;
+
+        hasHeldByAppWithUnavailableExit(): boolean;
+        clearHeldByAppWithUnavailableExit(): void;
+        getHeldByAppWithUnavailableExit(): string;
+        setHeldByAppWithUnavailableExit(value: string): Mapping;
         getHolders(): NatPmpStatus.Mapping.Holders;
         setHolders(value: NatPmpStatus.Mapping.Holders): Mapping;
 
@@ -2819,6 +2824,7 @@ export namespace NatPmpStatus {
             heldByExcludedApp: string,
             heldByRoutedApp: string,
             heldByAppNotIncluded: string,
+            heldByAppWithUnavailableExit: string,
             holders: NatPmpStatus.Mapping.Holders,
         }
 
@@ -2834,6 +2840,7 @@ export namespace NatPmpStatus {
             HELD_BY_EXCLUDED_APP = 12,
             HELD_BY_ROUTED_APP = 13,
             HELD_BY_APP_NOT_INCLUDED = 15,
+            HELD_BY_APP_WITH_UNAVAILABLE_EXIT = 16,
         }
 
     }

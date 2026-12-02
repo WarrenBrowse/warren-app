@@ -4736,3 +4736,7 @@ msgstr "%(app)s از این پورت استفاده می‌کند و split tunne
 msgctxt "port-forwarding-view"
 msgid "%(app)s holds this port but was not started in the tunnel, so with \"VPN only for chosen apps\" it stays outside and cannot answer port forwarding traffic. Start it with warren-include to use this rule."
 msgstr "%(app)s از این پورت استفاده می‌کند اما داخل تونل اجرا نشده، پس با «VPN فقط برای اپلیکیشن‌های انتخاب‌شده» بیرون از آن می‌ماند و نمی‌تواند به ترافیک port forwarding پاسخ دهد. برای استفاده از این قانون آن را با warren-include اجرا کنید."
+
+msgctxt "port-forwarding-view"
+msgid "%(app)s holds this port but is blocked, as the exit it was given is unavailable, so it cannot answer port forwarding traffic. Remove its exit or choose one that is available to use this rule."
+msgstr "%(app)s از این پورت استفاده می‌کند اما مسدود است، چون سرور خروجی تعیین‌شده برای آن در دسترس نیست، پس نمی‌تواند به ترافیک port forwarding پاسخ دهد. برای استفاده از این قانون سرور خروجی آن را حذف کنید یا سروری در دسترس انتخاب کنید."

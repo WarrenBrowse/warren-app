@@ -4724,3 +4724,7 @@ msgstr "%(app)s သည် ဤပို့တ်ကို အသုံးပြ�
 msgctxt "port-forwarding-view"
 msgid "%(app)s holds this port but was not started in the tunnel, so with \"VPN only for chosen apps\" it stays outside and cannot answer port forwarding traffic. Start it with warren-include to use this rule."
 msgstr "%(app)s သည် ဤပို့တ်ကို အသုံးပြုနေသော်လည်း တန်နယ်အတွင်း စတင်ခြင်းမရှိသဖြင့် \"ရွေးထားသော အက်ပ်များအတွက်သာ VPN\" တွင် အပြင်၌ ရှိနေပြီး port forwarding အသွားအလာကို မတုံ့ပြန်နိုင်ပါ။ ဤစည်းမျဉ်းကို အသုံးပြုရန် warren-include ဖြင့် စတင်ပါ။"
+
+msgctxt "port-forwarding-view"
+msgid "%(app)s holds this port but is blocked, as the exit it was given is unavailable, so it cannot answer port forwarding traffic. Remove its exit or choose one that is available to use this rule."
+msgstr "%(app)s သည် ဤပို့တ်ကို အသုံးပြုနေသော်လည်း ၎င်းအတွက် သတ်မှတ်ထားသော ထွက်ပေါက်ဆာဗာ မရနိုင်သောကြောင့် ပိတ်ဆို့ခံထားရပြီး port forwarding အသွားအလာကို မတုံ့ပြန်နိုင်ပါ။ ဤစည်းမျဉ်းကို အသုံးပြုရန် ၎င်း၏ ထွက်ပေါက်ဆာဗာကို ဖယ်ရှားပါ သို့မဟုတ် ရနိုင်သော ဆာဗာတစ်ခုကို ရွေးပါ။"

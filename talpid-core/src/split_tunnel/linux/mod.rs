@@ -317,6 +317,17 @@ impl PidManager {
         self.inner().ok()?.net_cls_classid()
     }
 
+    /// The mount of the net_cls v1 hierarchy split tunneling excludes
+    /// through, where a process's net_cls cgroup is found. `None` where
+    /// split tunneling uses cgroup2, or could not be set up.
+    pub fn net_cls_root(&self) -> Option<std::path::PathBuf> {
+        match self.inner().ok()? {
+            Inner::CGroup1(inner) => Some(inner.root_cgroup1.path().to_owned()),
+            #[cfg(feature = "cgroup2")]
+            Inner::CGroup2(..) => None,
+        }
+    }
+
     fn inner(&self) -> Result<&Inner, Error> {
         self.inner
             .as_ref()

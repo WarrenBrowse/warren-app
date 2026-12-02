@@ -4724,3 +4724,7 @@ msgstr "%(app)s 占用了此端口，但 split tunneling 使其位于隧道之�
 msgctxt "port-forwarding-view"
 msgid "%(app)s holds this port but was not started in the tunnel, so with \"VPN only for chosen apps\" it stays outside and cannot answer port forwarding traffic. Start it with warren-include to use this rule."
 msgstr "%(app)s 占用了此端口，但未在隧道中启动，因此在“仅所选应用使用 VPN”下位于隧道之外，无法响应 port forwarding 流量。使用 warren-include 启动它即可使用此规则。"
+
+msgctxt "port-forwarding-view"
+msgid "%(app)s holds this port but is blocked, as the exit it was given is unavailable, so it cannot answer port forwarding traffic. Remove its exit or choose one that is available to use this rule."
+msgstr "%(app)s 占用了此端口，但因为为它指定的出口服务器不可用而被阻止，因此无法响应 port forwarding 流量。移除其出口服务器或选择一个可用的出口服务器即可使用此规则。"

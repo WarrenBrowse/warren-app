@@ -1470,6 +1470,10 @@ message NatPmpStatus {
       // Include-only mode: an application that was not started in the
       // tunnel.
       string held_by_app_not_included = 15;
+      // An application given an exit no session can serve now (no server
+      // there, the session limit, no token): its traffic is blocked, never
+      // sent through the main connection.
+      string held_by_app_with_unavailable_exit = 16;
     }
     // Whether the daemon tells who holds the rule's port.
     enum Holders {

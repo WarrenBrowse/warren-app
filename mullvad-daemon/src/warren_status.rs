@@ -113,7 +113,11 @@ pub struct NatPmpMappingSnapshot {
 /// [`WarrenStatusCache::set_forward_judge`]. It reads host tables, so it runs
 /// off the async runtime.
 /// The judgement of a set of ports, one verdict per port in order.
-type JudgePorts = dyn Fn(&[crate::warren_forward_holder::PortQuery]) -> Vec<crate::warren_forward_holder::Verdict>
+/// The routes in force are the plan's, `None` until the daemon publishes one.
+type JudgePorts = dyn Fn(
+        &[crate::warren_forward_holder::PortQuery],
+        Option<&crate::warren_forward_holder::RoutesInForce>,
+    ) -> Vec<crate::warren_forward_holder::Verdict>
     + Send
     + Sync;
 
@@ -420,6 +424,9 @@ struct InternalState {
     /// What the last judgement of each rule's port came to.
     nat_pmp_holders: HashMap<NatPmpRuleId, crate::warren_forward_holder::Verdict>,
     forward_judge: Option<ForwardJudge>,
+    /// How each app given an exit leaves now, by the route plan in force;
+    /// `None` until the daemon publishes the plan's routes.
+    routes_in_force: Option<crate::warren_forward_holder::RoutesInForce>,
     failover_count: u32,
     last_failover_at: Option<Instant>,
     pubkey_mismatch_pending: Option<PubkeyMismatchPending>,
@@ -450,6 +457,7 @@ impl Default for InternalState {
             nat_pmp: HashMap::new(),
             nat_pmp_holders: HashMap::new(),
             forward_judge: None,
+            routes_in_force: None,
             failover_count: 0,
             last_failover_at: None,
             pubkey_mismatch_pending: None,
@@ -801,6 +809,23 @@ impl WarrenStatusCache {
         self.request_holder_refresh();
     }
 
+    /// The routes the plan in force gives the apps with an exit: a holder is
+    /// judged by the route its traffic takes, not by the exit it was given.
+    /// A change is judged again.
+    pub fn set_routes_in_force(&self, routes: crate::warren_forward_holder::RoutesInForce) {
+        {
+            let mut inner = self
+                .state
+                .write()
+                .expect("warren_status state lock poisoned");
+            if inner.routes_in_force.as_ref() == Some(&routes) {
+                return;
+            }
+            inner.routes_in_force = Some(routes);
+        }
+        self.request_holder_refresh();
+    }
+
     /// Judge again who holds the rules' ports, off the async runtime, one
     /// judgement at a time: one asked for while another runs runs once after
     /// it, however many were asked for. Without a runtime (tests) it runs
@@ -881,7 +906,7 @@ impl WarrenStatusCache {
     /// port is judged once granted.
     fn refresh_holders_now(&self) {
         use crate::warren_forward_holder::{PortQuery, Verdict};
-        let (judge, rules) = {
+        let (judge, rules, routes) = {
             let inner = self
                 .state
                 .read()
@@ -889,6 +914,7 @@ impl WarrenStatusCache {
             let Some(judge) = inner.forward_judge.clone() else {
                 return;
             };
+            let routes = inner.routes_in_force.clone();
             let rules: Vec<(NatPmpRuleId, PortQuery)> = inner
                 .nat_pmp
                 .iter()
@@ -908,10 +934,10 @@ impl WarrenStatusCache {
                     ))
                 })
                 .collect();
-            (judge, rules)
+            (judge, rules, routes)
         };
         let queries: Vec<PortQuery> = rules.iter().map(|(_, query)| *query).collect();
-        let verdicts = (judge.0)(&queries);
+        let verdicts = (judge.0)(&queries, routes.as_ref());
         let snapshot = {
             let mut inner = self
                 .state
@@ -1812,7 +1838,7 @@ mod tests {
         verdict: std::sync::Arc<std::sync::Mutex<crate::warren_forward_holder::Verdict>>,
         asked: std::sync::Arc<std::sync::Mutex<Vec<crate::warren_forward_holder::PortQuery>>>,
     ) -> ForwardJudge {
-        ForwardJudge(std::sync::Arc::new(move |queries| {
+        ForwardJudge(std::sync::Arc::new(move |queries, _routes| {
             asked.lock().unwrap().extend_from_slice(queries);
             vec![verdict.lock().unwrap().clone(); queries.len()]
         }))
@@ -1919,7 +1945,7 @@ mod tests {
         cache.record_nat_pmp_event(rule(22), mapped(49152));
         let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let counted = calls.clone();
-        let judge = ForwardJudge(std::sync::Arc::new(move |queries| {
+        let judge = ForwardJudge(std::sync::Arc::new(move |queries, _routes| {
             if counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
                 panic!("a judge that fails");
             }
@@ -1941,7 +1967,7 @@ mod tests {
         use crate::warren_forward_holder::Verdict;
         let cache = WarrenStatusCache::new();
         cache.record_nat_pmp_event(rule(22), mapped(49152));
-        cache.set_forward_judge(ForwardJudge(std::sync::Arc::new(|queries| {
+        cache.set_forward_judge(ForwardJudge(std::sync::Arc::new(|queries, _routes| {
             std::thread::sleep(std::time::Duration::from_millis(300));
             vec![Verdict::Inside; queries.len()]
         })));
@@ -1963,11 +1989,13 @@ mod tests {
         let cache = WarrenStatusCache::new();
         let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let counted = calls.clone();
-        cache.set_forward_judge(ForwardJudge(std::sync::Arc::new(move |queries| {
-            counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-            std::thread::sleep(std::time::Duration::from_secs(5));
-            vec![crate::warren_forward_holder::Verdict::Inside; queries.len()]
-        })));
+        cache.set_forward_judge(ForwardJudge(std::sync::Arc::new(
+            move |queries, _routes| {
+                counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                std::thread::sleep(std::time::Duration::from_secs(5));
+                vec![crate::warren_forward_holder::Verdict::Inside; queries.len()]
+            },
+        )));
 
         let started = std::time::Instant::now();
         assert!(
@@ -2003,11 +2031,13 @@ mod tests {
         });
         let verdict = std::sync::Arc::new(std::sync::Mutex::new(Verdict::Inside));
         let answer = verdict.clone();
-        cache.set_forward_judge(ForwardJudge(std::sync::Arc::new(move |queries| {
-            // A slow `/proc` walk.
-            std::thread::sleep(std::time::Duration::from_millis(50));
-            vec![answer.lock().unwrap().clone(); queries.len()]
-        })));
+        cache.set_forward_judge(ForwardJudge(std::sync::Arc::new(
+            move |queries, _routes| {
+                // A slow `/proc` walk.
+                std::thread::sleep(std::time::Duration::from_millis(50));
+                vec![answer.lock().unwrap().clone(); queries.len()]
+            },
+        )));
         cache.record_nat_pmp_event(rule(22), mapped(49152));
         *verdict.lock().unwrap() = excluded.clone();
 

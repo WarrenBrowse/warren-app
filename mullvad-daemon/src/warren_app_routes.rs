@@ -267,6 +267,43 @@ pub(crate) fn plan(
     shared::plan(&rules, groups, shared_inputs.as_ref(), previous)
 }
 
+/// How each app given an exit leaves now, by the plan in force: in the main
+/// session when the main connection's exit matches its own, through its route
+/// session while that session connects or runs, and blocked when no session
+/// can carry it (no server for its exit, every route taken, no token), never
+/// through the main session (`AppRoutesPlan::blocked_apps`). An exit the plan
+/// has not resolved yet is taken to be in force.
+pub(crate) fn routes_in_force(
+    settings: &AppRoutingSettings,
+    resolutions: &Resolutions,
+    reports: &[RouteReport],
+) -> crate::warren_forward_holder::RoutesInForce {
+    use crate::warren_forward_holder::RouteInForce;
+    use talpid_warren_tunnel::app_routes::RouteSessionState;
+    settings
+        .effective_app_exits()
+        .into_iter()
+        .map(|(app, choice)| {
+            let route = match resolutions.get(choice) {
+                Some(shared::Resolution::Main { .. }) => RouteInForce::Main,
+                Some(shared::Resolution::Unavailable(_)) => RouteInForce::Blocked,
+                Some(shared::Resolution::Route { exit_id, .. }) => match reports
+                    .iter()
+                    .find(|report| report.exit_id == *exit_id)
+                    .map(|report| report.state)
+                {
+                    Some(RouteSessionState::Waiting | RouteSessionState::Unavailable(_)) => {
+                        RouteInForce::Blocked
+                    }
+                    _ => RouteInForce::Elsewhere,
+                },
+                None => RouteInForce::Elsewhere,
+            };
+            (app.clone(), route)
+        })
+        .collect()
+}
+
 /// What the user sees for each exit in force.
 pub(crate) fn statuses(
     settings: &AppRoutingSettings,
@@ -572,6 +609,67 @@ mod tests {
                     public_ip: Some("198.51.100.4".parse().unwrap()),
                     apps: vec![app("browser"), app("editor")],
                 }]
+        );
+    }
+
+    /// The forward notice reads the route each app's traffic takes: the main
+    /// session where the main exit matches, its route session while that runs
+    /// or connects, and blocked where no session can carry it, the case of an
+    /// exit with no server (bench case e: `fi` with only DE and NL listed).
+    #[test]
+    fn the_route_in_force_follows_the_plan_and_the_sessions_not_the_exit_given() {
+        use crate::warren_forward_holder::RouteInForce;
+        let settings = routing(&[
+            ("on-main", choice("se", None)),
+            ("routed", choice("de", None)),
+            ("waiting", choice("de", Some("bad-homburg"))),
+            ("no-server", choice("fi", None)),
+            ("unplanned", choice("nl", None)),
+        ]);
+        let resolutions = Resolutions::from([
+            (choice("se", None), Resolution::Main { public_ip: None }),
+            (
+                choice("de", None),
+                Resolution::Route {
+                    exit_id: [2; 16],
+                    public_ip: None,
+                },
+            ),
+            (
+                choice("de", Some("bad-homburg")),
+                Resolution::Route {
+                    exit_id: [3; 16],
+                    public_ip: None,
+                },
+            ),
+            (
+                choice("fi", None),
+                Resolution::Unavailable(Unavailable::NoRelay),
+            ),
+        ]);
+        let reports = [
+            RouteReport {
+                exit_id: [2; 16],
+                state: RouteSessionState::Connected,
+            },
+            RouteReport {
+                exit_id: [3; 16],
+                state: RouteSessionState::Waiting,
+            },
+        ];
+
+        let mut in_force = routes_in_force(&settings, &resolutions, &reports);
+        in_force.sort_by(|a, b| a.0.as_str().cmp(b.0.as_str()));
+
+        assert_eq!(
+            in_force,
+            vec![
+                (app("no-server"), RouteInForce::Blocked),
+                (app("on-main"), RouteInForce::Main),
+                (app("routed"), RouteInForce::Elsewhere),
+                (app("unplanned"), RouteInForce::Elsewhere),
+                (app("waiting"), RouteInForce::Blocked),
+            ]
         );
     }
 

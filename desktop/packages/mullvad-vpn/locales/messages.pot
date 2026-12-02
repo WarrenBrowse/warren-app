@@ -2951,6 +2951,17 @@ msgid "%(app)s holds this port and goes through another exit, so it cannot answe
 msgstr ""
 
 #. Shown under a port forwarding rule whose port an
+#. application holds that was given an exit of its own
+#. which is unavailable (no server there, for one), so
+#. its traffic is blocked. Keep "port forwarding" in
+#. English.
+#. Available placeholders:
+#. %(app)s - the name of the application
+msgctxt "port-forwarding-view"
+msgid "%(app)s holds this port but is blocked, as the exit it was given is unavailable, so it cannot answer port forwarding traffic. Remove its exit or choose one that is available to use this rule."
+msgstr ""
+
+#. Shown under a port forwarding rule whose port an
 #. application holds that stays outside the tunnel, since
 #. it was not started in it while only chosen apps use the
 #. VPN. The quoted mode is the translation of "VPN only

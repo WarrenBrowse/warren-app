@@ -241,6 +241,10 @@ fn nat_pmp_mapping_to_proto(
             Some(HeldBy::HeldByAppNotIncluded(app.clone())),
             Holders::Told,
         ),
+        Verdict::Outside(HeldOutside::RoutedUnavailable { app }) => (
+            Some(HeldBy::HeldByAppWithUnavailableExit(app.clone())),
+            Holders::Told,
+        ),
         Verdict::Inside => (None, Holders::Told),
         Verdict::Untold => (None, Holders::Untold),
     };
@@ -3750,6 +3754,23 @@ mod tests {
             status.announcements[0].voucher_code.as_deref(),
             Some("ABCDEFGHJKMNPQRS")
         );
+    }
+
+    #[test]
+    fn an_application_whose_exit_is_unavailable_is_named_apart_from_a_routed_one() {
+        use types::nat_pmp_status::mapping::{HeldBy, Holders};
+        let mut snapshot = refused_rule(talpid_warren_tunnel::NatPmpRefusal::NoEntitlement);
+        snapshot.holder = crate::warren_forward_holder::Verdict::Outside(
+            crate::warren_forward_holder::HeldOutside::RoutedUnavailable {
+                app: "peer-app".to_owned(),
+            },
+        );
+        let mapping = super::nat_pmp_mapping_to_proto(&snapshot);
+        assert_eq!(
+            mapping.held_by,
+            Some(HeldBy::HeldByAppWithUnavailableExit("peer-app".to_owned()))
+        );
+        assert_eq!(mapping.holders, Holders::Told as i32);
     }
 
     #[test]

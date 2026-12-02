@@ -91,6 +91,29 @@ describe('a forwarded port held by an application outside the tunnel', () => {
     );
   });
 
+  it('reads an application blocked for an unavailable exit apart from a routed one', () => {
+    const mapping = mapped();
+    mapping.setHeldByAppWithUnavailableExit('i8routed');
+
+    expect(decoded(mapping).heldOutside).to.deep.equal({
+      kind: 'exit-unavailable',
+      app: 'i8routed',
+    });
+  });
+
+  it('says an application blocked for an unavailable exit cannot answer, and how to fix it', () => {
+    const notice = heldOutsideNotice({
+      internalPort: 47109,
+      protocol: NatPmpProto.tcp,
+      status: { state: 'requesting' },
+      heldOutside: { kind: 'exit-unavailable', app: 'i8routed' },
+    });
+
+    expect(notice).to.equal(
+      'i8routed holds this port but is blocked, as the exit it was given is unavailable, so it cannot answer port forwarding traffic. Remove its exit or choose one that is available to use this rule.',
+    );
+  });
+
   it('shows no line for a rule nobody outside the tunnel holds', () => {
     expect(heldOutsideNotice(undefined)).to.be.undefined;
     expect(

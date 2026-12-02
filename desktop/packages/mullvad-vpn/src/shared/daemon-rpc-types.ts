@@ -718,8 +718,9 @@ export type NatPmpMappingState =
 // split tunneling keeps outside the tunnel, or one routed to another exit.
 export interface NatPmpHeldOutside {
   // `not-included`: include-only mode, an application not started in the
-  // tunnel.
-  kind: 'excluded' | 'not-included' | 'routed';
+  // tunnel. `exit-unavailable`: an application given an exit no session can
+  // serve now, whose traffic is blocked.
+  kind: 'excluded' | 'not-included' | 'routed' | 'exit-unavailable';
   app: string;
 }
 

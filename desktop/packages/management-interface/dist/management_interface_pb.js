@@ -22177,7 +22177,7 @@ proto.mullvad_daemon.management_interface.NatPmpStatus.ErrorReason = {
  * @private {!Array<!Array<number>>}
  * @const
  */
-proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.oneofGroups_ = [[12,13,15]];
+proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.oneofGroups_ = [[12,13,15,16]];
 
 /**
  * @enum {number}
@@ -22186,7 +22186,8 @@ proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.HeldByCase = {
   HELD_BY_NOT_SET: 0,
   HELD_BY_EXCLUDED_APP: 12,
   HELD_BY_ROUTED_APP: 13,
-  HELD_BY_APP_NOT_INCLUDED: 15
+  HELD_BY_APP_NOT_INCLUDED: 15,
+  HELD_BY_APP_WITH_UNAVAILABLE_EXIT: 16
 };
 
 /**
@@ -22241,6 +22242,7 @@ proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.toObject = functi
     heldByExcludedApp: jspb.Message.getFieldWithDefault(msg, 12, ""),
     heldByRoutedApp: jspb.Message.getFieldWithDefault(msg, 13, ""),
     heldByAppNotIncluded: jspb.Message.getFieldWithDefault(msg, 15, ""),
+    heldByAppWithUnavailableExit: jspb.Message.getFieldWithDefault(msg, 16, ""),
     holders: jspb.Message.getFieldWithDefault(msg, 14, 0)
   };
 
@@ -22333,6 +22335,10 @@ proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.deserializeBinary
     case 15:
       var value = /** @type {string} */ (reader.readString());
       msg.setHeldByAppNotIncluded(value);
+      break;
+    case 16:
+      var value = /** @type {string} */ (reader.readString());
+      msg.setHeldByAppWithUnavailableExit(value);
       break;
     case 14:
       var value = /** @type {!proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.Holders} */ (reader.readEnum());
@@ -22462,6 +22468,13 @@ proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.serializeBinaryTo
   if (f != null) {
     writer.writeString(
       15,
+      f
+    );
+  }
+  f = /** @type {string} */ (jspb.Message.getField(message, 16));
+  if (f != null) {
+    writer.writeString(
+      16,
       f
     );
   }
@@ -22931,6 +22944,42 @@ proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.prototype.clearHe
  */
 proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.prototype.hasHeldByAppNotIncluded = function() {
   return jspb.Message.getField(this, 15) != null;
+};
+
+
+/**
+ * optional string held_by_app_with_unavailable_exit = 16;
+ * @return {string}
+ */
+proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.prototype.getHeldByAppWithUnavailableExit = function() {
+  return /** @type {string} */ (jspb.Message.getFieldWithDefault(this, 16, ""));
+};
+
+
+/**
+ * @param {string} value
+ * @return {!proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping} returns this
+ */
+proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.prototype.setHeldByAppWithUnavailableExit = function(value) {
+  return jspb.Message.setOneofField(this, 16, proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.oneofGroups_[0], value);
+};
+
+
+/**
+ * Clears the field making it undefined.
+ * @return {!proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping} returns this
+ */
+proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.prototype.clearHeldByAppWithUnavailableExit = function() {
+  return jspb.Message.setOneofField(this, 16, proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.oneofGroups_[0], undefined);
+};
+
+
+/**
+ * Returns whether this field is set.
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.prototype.hasHeldByAppWithUnavailableExit = function() {
+  return jspb.Message.getField(this, 16) != null;
 };
 
 

@@ -481,6 +481,11 @@ pub fn held_outside_line(m: &Mapping) -> Option<String> {
             "was not started in the tunnel and stays outside it with \"VPN only for chosen apps\"",
             "start it with warren-include to use this rule",
         ),
+        HeldBy::HeldByAppWithUnavailableExit(app) => (
+            app,
+            "is blocked because the exit it was given is unavailable",
+            "remove its exit or give it one that is available to use this rule",
+        ),
     };
     Some(format!(
         "{head}: held by {app}, which {placement}, so it cannot answer port forwarding \
@@ -643,6 +648,7 @@ struct MappingJson<'a> {
     held_by_excluded_app: Option<&'a str>,
     held_by_routed_app: Option<&'a str>,
     held_by_app_not_included: Option<&'a str>,
+    held_by_app_with_unavailable_exit: Option<&'a str>,
 }
 
 /// The one-line JSON object `port-forward get --json` prints.
@@ -692,6 +698,10 @@ fn status_json(mappings: &[Mapping], standing: Option<&Standing>) -> Result<Stri
                 },
                 held_by_app_not_included: match &m.held_by {
                     Some(HeldBy::HeldByAppNotIncluded(app)) => Some(app.as_str()),
+                    _ => None,
+                },
+                held_by_app_with_unavailable_exit: match &m.held_by {
+                    Some(HeldBy::HeldByAppWithUnavailableExit(app)) => Some(app.as_str()),
                     _ => None,
                 },
             })
@@ -1177,7 +1187,8 @@ mod tests {
              \"external_port\":58291,\"lifetime_granted_secs\":3600,\"error_reason\":null,\
              \"error_message\":null,\"retry_after_secs\":null,\"attempts_remaining\":null,\
              \"window_reset_secs\":null,\"holders\":\"untold\",\"held_by_excluded_app\":null,\
-             \"held_by_routed_app\":null,\"held_by_app_not_included\":null}],\"standing\":null}"
+             \"held_by_routed_app\":null,\"held_by_app_not_included\":null,\
+             \"held_by_app_with_unavailable_exit\":null}],\"standing\":null}"
         );
     }
 
@@ -1214,7 +1225,8 @@ mod tests {
              \"external_port\":null,\"lifetime_granted_secs\":null,\
              \"error_reason\":\"suggested_port_in_use\",\"error_message\":\"port in use\",\
              \"retry_after_secs\":null,\"attempts_remaining\":null,\"window_reset_secs\":null,\
-             \"holders\":\"untold\",\"held_by_excluded_app\":null,\"held_by_routed_app\":null,\"held_by_app_not_included\":null}],\
+             \"holders\":\"untold\",\"held_by_excluded_app\":null,\"held_by_routed_app\":null,\
+             \"held_by_app_not_included\":null,\"held_by_app_with_unavailable_exit\":null}],\
              \"standing\":null}"
         );
     }
@@ -1277,6 +1289,32 @@ mod tests {
                 "51413/UDP: held by transmission, which goes through another exit, so it \
                  cannot answer port forwarding traffic; remove its exit to use this rule",
             ]
+        );
+    }
+
+    /// An application given an exit that is unavailable is blocked, not
+    /// routed: the line says why, and the JSON names it under its own key.
+    #[test]
+    fn an_application_whose_exit_is_unavailable_is_told_blocked() {
+        let m = Mapping {
+            holders: Holders::Told as i32,
+            held_by: Some(HeldBy::HeldByAppWithUnavailableExit("i8routed".to_owned())),
+            ..mapped(47109, Proto::Both, 47109)
+        };
+
+        assert_eq!(
+            held_outside_line(&m).as_deref(),
+            Some(
+                "47109/TCP+UDP: held by i8routed, which is blocked because the exit it was \
+                 given is unavailable, so it cannot answer port forwarding traffic; remove its \
+                 exit or give it one that is available to use this rule"
+            )
+        );
+        let json = status_json(&[m], None).expect("status must serialize");
+        assert!(
+            json.contains("\"held_by_routed_app\":null")
+                && json.contains("\"held_by_app_with_unavailable_exit\":\"i8routed\""),
+            "{json}"
         );
     }
 

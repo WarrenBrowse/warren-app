@@ -54,6 +54,11 @@ impl CGroup1 {
         Self::open(net_cls_dir)
     }
 
+    /// Absolute path of the cgroup.
+    pub fn path(&self) -> &std::path::Path {
+        &self.path
+    }
+
     /// Open the [`CGroup1`] at `path`.
     ///
     /// `path` must be a directory in the `net_cls` filesystem.

@@ -4724,3 +4724,7 @@ msgstr "%(app)s이(가) 이 포트를 사용 중이지만 split tunneling으로 
 msgctxt "port-forwarding-view"
 msgid "%(app)s holds this port but was not started in the tunnel, so with \"VPN only for chosen apps\" it stays outside and cannot answer port forwarding traffic. Start it with warren-include to use this rule."
 msgstr "%(app)s이(가) 이 포트를 사용 중이지만 터널 안에서 실행되지 않아 \"선택한 앱만 VPN 사용\"에서는 터널 밖에 있으므로 port forwarding 트래픽에 응답할 수 없습니다. 이 규칙을 사용하려면 warren-include로 실행하세요."
+
+msgctxt "port-forwarding-view"
+msgid "%(app)s holds this port but is blocked, as the exit it was given is unavailable, so it cannot answer port forwarding traffic. Remove its exit or choose one that is available to use this rule."
+msgstr "%(app)s이(가) 이 포트를 사용 중이지만 지정된 출구 서버를 사용할 수 없어 차단되었으므로 port forwarding 트래픽에 응답할 수 없습니다. 이 규칙을 사용하려면 해당 출구 서버 지정을 제거하거나 사용 가능한 서버를 선택하세요."

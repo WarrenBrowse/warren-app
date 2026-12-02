@@ -362,17 +362,30 @@ impl Daemon {
             let included = firewall_included_cgroup2
                 .as_ref()
                 .map(|cgroup| cgroup.path().to_owned());
+            // Without the `cgroup2` feature, or on a kernel that refused it,
+            // the split tunnel excludes through net_cls v1: the judge reads
+            // that mechanism's membership, the one the firewall matches.
+            let net_cls = split_tunneling_pid_manager
+                .net_cls_root()
+                .zip(split_tunneling_pid_manager.net_cls_classid())
+                .map(|(root, classid)| warren_forward_holder::NetClsExclusion { root, classid });
             let judged_routing = Arc::clone(&app_routing);
             warren_status_cache.set_forward_judge(warren_status::ForwardJudge(Arc::new(
-                move |queries: &[warren_forward_holder::PortQuery]| {
+                move |queries: &[warren_forward_holder::PortQuery],
+                      routes: Option<&warren_forward_holder::RoutesInForce>| {
                     let routing = judged_routing
                         .read()
                         .map(|routing| routing.clone())
                         .unwrap_or_default();
+                    // Before the daemon publishes the plan's routes, the exits
+                    // given are taken to be in force.
+                    let configured = warren_forward_holder::configured_routes(&routing);
                     warren_forward_holder::linux_forward_judge(
                         &routing,
+                        routes.unwrap_or(&configured),
                         excluded.as_deref(),
                         included.as_deref(),
+                        net_cls.as_ref(),
                         queries,
                     )
                 },

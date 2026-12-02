@@ -2663,6 +2663,14 @@ impl Daemon {
     /// heard, so a client that never chose an exit (or a GUI that predates
     /// this event) hears nothing.
     fn publish_app_routes_if_changed(&mut self) {
+        // The forward notice judges a routed holder by the route its traffic
+        // takes now.
+        self.warren_status_cache
+            .set_routes_in_force(warren_app_routes::routes_in_force(
+                &self.settings.app_routing,
+                &self.app_route_resolutions.borrow(),
+                &self.app_route_reports,
+            ));
         let statuses = self.app_route_statuses();
         if statuses != self.app_routes_published {
             self.app_routes_published.clone_from(&statuses);
