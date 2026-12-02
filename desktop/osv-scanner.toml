@@ -35,10 +35,26 @@ reason = "Dev dependency of eslint-plugin-react-compiler, validating the plugin'
 # on), fixed only in tar 8, a new API (promises and web streams, no Node
 # streams, no `sync` option): app-builder-lib 26.18.0 and node-gyp 13.1.0, the
 # latest of each, pin ^7.5.7, and an override would break their extraction
-# outright. Goes when both ship on tar 8.
+# outright.
+#
+# Package-wide, so it also hides any new tar advisory: it ends on 2027-01-06
+# to force a second look. On that date check whether app-builder-lib and
+# node-gyp accept tar 8, whether a fixed 7.x release exists, and whether any
+# advisory since concerns the asynchronous tar.extract() both of them call.
+#
+# What is established for the containment advisories, and what is not: those
+# two extract only archives they download on the build machine. app-builder-lib
+# extracts electron-builder's own toolsets (GitHub releases), checked against
+# a SHA-256 or SHA-512 baked into it when the caller passes one, and with no
+# check when it does not (binDownload.js only warns). node-gyp, reached through
+# @electron/rebuild, extracts Node or Electron headers checked against a
+# SHASUMS256.txt fetched from the same host. A crafted archive from a
+# compromised or impersonated host could therefore write outside its
+# extraction directory on the build machine; nothing established here rules
+# that out for the unchecked and same-host-checked downloads.
 [[PackageOverrides]]
 name = "tar"
 ecosystem = "npm"
 ignore = true
-effectiveUntil = 2027-03-01
-reason = "Dev dependency of electron-builder (app-builder-lib) and node-gyp, run on our build machines at build time; never shipped in the app. The fix is tar 8, which those packages do not accept yet."
+effectiveUntil = 2027-01-06
+reason = "Dev dependency of electron-builder (app-builder-lib) and node-gyp, run on our build machines at build time; never shipped in the app. The fix is tar 8, which those packages do not accept yet. Containment is not established for archives fetched without a baked checksum: see the comment above."
