@@ -826,7 +826,7 @@ class WarrenTunnelConfigBuilderTest {
      */
     @Test
     fun `a pinned entry country with no entry to go back to keeps the pin unservable`() {
-        val asked = mutableListOf<String>()
+        val asked = mutableListOf<Pair<String, String>>()
         var entryServes = false
         val builder =
             WarrenTunnelConfigBuilder(
@@ -835,8 +835,8 @@ class WarrenTunnelConfigBuilderTest {
                 mockCatalog(listOf(sampleRelay, frenchRelay)),
                 ScriptedExitPins(resolveAnswer = sampleRelay.exitId),
                 { _, _ -> true },
-                { country, _ ->
-                    asked += country
+                { country, exit, _ ->
+                    asked += country to exit
                     entryServes
                 },
             ) { stubDirectory }
@@ -844,7 +844,8 @@ class WarrenTunnelConfigBuilderTest {
         assertFalse(builder.pinServable())
         entryServes = true
         assertTrue(builder.pinServable())
-        assertEquals(listOf("SE", "SE"), asked)
+        // The entry is judged in front of the exit the return goes to.
+        assertEquals(List(2) { "SE" to sampleRelay.exitPubkeyHex }, asked)
         val oneHop =
             WarrenTunnelConfigBuilder(
                 mockRepo(exitPin = ExitPin.Country("DE"), entryCountry = "SE", multiHop = false),
@@ -852,7 +853,7 @@ class WarrenTunnelConfigBuilderTest {
                 mockCatalog(listOf(sampleRelay, frenchRelay)),
                 ScriptedExitPins(resolveAnswer = sampleRelay.exitId),
                 { _, _ -> true },
-                { _, _ -> error("one hop has no entry country to judge") },
+                { _, _, _ -> error("one hop has no entry country to judge") },
             ) { stubDirectory }
         assertTrue(oneHop.pinServable())
     }

@@ -656,8 +656,8 @@ pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_connectTunnel<'lo
 /// Registers the service's socket protector and physical resolver
 /// ([`register_socket_protector`]) with its first interface, before any
 /// session: a kill switch up before the first connect (an always-on start)
-/// already sends its protected requests (the incident reports, the mints)
-/// on the physical network, resolved there. Each connect
+/// already sends its protected requests (the list reads of an outage, the
+/// incident reports) on the physical network, resolved there. Each connect
 /// registers them again for the service instance it runs under.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_registerVpnService<'local>(
@@ -667,10 +667,6 @@ pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_registerVpnServic
 ) {
     #[cfg(feature = "tunnel")]
     {
-        // Before the attempt: a registration that fails leaves the protected
-        // requests failing closed, never resolving through the system
-        // resolver, which answers through this app's interface.
-        crate::protected_transport::require_physical_resolver();
         let jnix_env = JnixEnv::from(env);
         if let Err(e) = register_socket_protector(&jnix_env, vpn_service) {
             log::error!("socket protector registration failed: {e}");
@@ -1324,28 +1320,56 @@ pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_entryOutsidePin(
     jboolean::from(crate::pin_fallback::entry_outside_pin())
 }
 
-/// Whether the pinned entry `country` has a node the list Kotlin holds
-/// (`relays_json`) shows as a candidate, over the verified directory this
-/// process holds (`crate::exit_pin::entry_country_serves_a_return`). With no
-/// directory held, nothing is known of the entries: true, so the exit pin
-/// alone decides.
+/// Whether the pinned entry `country` has a node a session moved off it may go
+/// back to, by the rule the dial takes its entry with: not the exit the return
+/// goes to (`exit_pubkey_hex`, empty when the return does not know it), shown
+/// by the list Kotlin holds (`relays_json`) as a candidate, and routed by this
+/// network, probed as the dial probes
+/// (`crate::exit_pin::entry_country_serves_a_return`). With no directory held,
+/// nothing is known of the entries: true, so the exit pin alone decides.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_entryCountryServable<'local>(
     env: JNIEnv<'local>,
     _class: JClass<'local>,
     country: JString<'local>,
+    exit_pubkey_hex: JString<'local>,
     relays_json: JString<'local>,
 ) -> jboolean {
     let jnix_env = JnixEnv::from(env);
     let country = String::from_java(&jnix_env, country);
+    let exit_hex = String::from_java(&jnix_env, exit_pubkey_hex);
     let relays = String::from_java(&jnix_env, relays_json);
-    let Some(nodes) = cached_directory_nodes() else {
+    let Some(directory) = cached_directory() else {
         return jboolean::from(true);
+    };
+    let nodes: Vec<([u8; 32], String)> = directory
+        .nodes
+        .iter()
+        .map(|node| (node.exit.exit_ed25519_pubkey, node.country.clone()))
+        .collect();
+    let exit: Option<[u8; 32]> = hex::decode(exit_hex.trim())
+        .ok()
+        .and_then(|bytes| bytes.try_into().ok());
+    let reachable = |candidates: &[usize]| {
+        #[cfg(feature = "tunnel")]
+        {
+            crate::circuit_select::probe_reachable(
+                |i| &directory.nodes[i].relay,
+                candidates,
+                std::net::SocketAddr::from(([0, 0, 0, 0], 0)),
+            )
+        }
+        #[cfg(not(feature = "tunnel"))]
+        {
+            candidates.to_vec()
+        }
     };
     jboolean::from(crate::exit_pin::entry_country_serves_a_return(
         &nodes,
         Some(&relays),
         &country,
+        exit.as_ref(),
+        reachable,
         now_unix_secs(),
     ))
 }
@@ -1584,9 +1608,7 @@ fn outside_tunnel_client() -> &'static warren_api::WarrenApiClient<IncidentTrans
         OnceLock::new();
     OUTSIDE_CLIENT.get_or_init(|| {
         #[cfg(feature = "tunnel")]
-        let transport = incident_transport().with_connect_gate(std::sync::Arc::new(|| {
-            !crate::list_reads::status_carries_traffic(SESSION_STATUS.load())
-        }));
+        let transport = IncidentTransport::outside_tunnel(&SESSION_STATUS);
         #[cfg(not(feature = "tunnel"))]
         let transport = incident_transport();
         warren_api::WarrenApiClient::new(
@@ -1600,17 +1622,9 @@ fn outside_tunnel_client() -> &'static warren_api::WarrenApiClient<IncidentTrans
 /// The nodes of the verified multihop directory this process holds, by exit
 /// key and country, in directory order.
 #[cfg(target_os = "android")]
-fn cached_directory_nodes() -> Option<Vec<([u8; 32], String)>> {
+fn cached_directory() -> Option<warren_discovery_core::VerifiedMultiHopDirectory> {
     let raw = DIRECTORY_CACHE.unexpired(now_unix_secs())?;
-    crate::product::verify_multihop_directory(&raw)
-        .ok()
-        .map(|directory| {
-            directory
-                .nodes
-                .iter()
-                .map(|node| (node.exit.exit_ed25519_pubkey, node.country.clone()))
-                .collect()
-        })
+    crate::product::verify_multihop_directory(&raw).ok()
 }
 
 /// The exit keys of the verified multihop directory this process holds, if
@@ -2274,15 +2288,9 @@ type IncidentTransport = crate::protected_transport::ProtectedTransport;
 type IncidentTransport = warren_api::reqwest_transport::ReqwestTransport;
 
 /// A transport of the requests made while no tunnel may carry them: protected,
-/// and reading the API host's last resolution rather than asking the system
-/// resolver, which answers through the blackhole then
-/// (`crate::protected_transport::ProtectedTransport::outside_tunnel`).
-#[cfg(feature = "tunnel")]
-fn incident_transport() -> IncidentTransport {
-    IncidentTransport::outside_tunnel()
-}
-
-#[cfg(not(feature = "tunnel"))]
+/// and resolving the API host on the physical network rather than asking the
+/// system resolver, which answers through the blackhole then
+/// (`crate::protected_transport::ProtectedTransport::new`).
 fn incident_transport() -> IncidentTransport {
     IncidentTransport::new()
 }

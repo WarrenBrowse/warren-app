@@ -75,16 +75,49 @@ pub(crate) fn entry_candidates(
 ) -> Vec<usize> {
     let hinted = want_entry.and_then(|w| {
         entry_pool(nodes, exit_idx, None)
+            .nodes
             .into_iter()
             .find(|i| nodes[*i].relay_ed25519 == w)
     });
     let mut out: Vec<usize> = hinted.into_iter().collect();
     out.extend(
         entry_pool(nodes, exit_idx, want_country)
+            .nodes
             .into_iter()
             .filter(|i| Some(*i) != hinted),
     );
     out
+}
+
+/// The entries [`entry_pool`] offers, and why it offers them.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct EntryPool {
+    /// Node indices, in directory order.
+    pub(crate) nodes: Vec<usize>,
+    /// The pinned country has nodes that could front the exit, and the signed
+    /// list withdraws every one of them: the pool widened to every country for
+    /// that reason alone, the one reason a session leaves its entry pin.
+    pub(crate) country_withdrawn: bool,
+}
+
+/// Whether the two-hop circuit `nodes[entry_idx]` to `nodes[exit_idx]` sits
+/// outside the pinned entry country `want_country` because the signed list
+/// withdrew every node there ([`EntryPool::country_withdrawn`]): the pin left,
+/// named to the user as the desktop does. An entry elsewhere for any other
+/// reason (a hinted entry, a country with no node to front the exit) leaves
+/// nothing.
+pub(crate) fn entry_left_pin(
+    nodes: &[NodeSel<'_>],
+    entry_idx: usize,
+    exit_idx: usize,
+    want_country: Option<&str>,
+) -> bool {
+    let Some(wanted) = want_country.map(str::trim).filter(|c| !c.is_empty()) else {
+        return false;
+    };
+    entry_idx != exit_idx
+        && !nodes[entry_idx].country.eq_ignore_ascii_case(wanted)
+        && entry_pool(nodes, exit_idx, Some(wanted)).country_withdrawn
 }
 
 /// The nodes that may front `nodes[exit_idx]`, in directory order: distinct
@@ -95,7 +128,7 @@ pub(crate) fn entry_pool(
     nodes: &[NodeSel<'_>],
     exit_idx: usize,
     want_country: Option<&str>,
-) -> Vec<usize> {
+) -> EntryPool {
     let exit_relay_id = nodes[exit_idx].relay_id;
     let distinct = |i: &usize| nodes[*i].relay_id != exit_relay_id;
     // Trim/empty-filter the country hint here so an empty string means "any"
@@ -108,16 +141,23 @@ pub(crate) fn entry_pool(
                 .collect()
         })
         .unwrap_or_default();
+    let country_has_nodes = !in_country.is_empty();
     let serving: Vec<usize> = in_country
         .into_iter()
         .filter(|i| !nodes[*i].withdrawn)
         .collect();
     if serving.is_empty() {
-        (0..nodes.len())
-            .filter(|i| distinct(i) && !nodes[*i].withdrawn)
-            .collect()
+        EntryPool {
+            nodes: (0..nodes.len())
+                .filter(|i| distinct(i) && !nodes[*i].withdrawn)
+                .collect(),
+            country_withdrawn: country_has_nodes,
+        }
     } else {
-        serving
+        EntryPool {
+            nodes: serving,
+            country_withdrawn: false,
+        }
     }
 }
 
@@ -186,7 +226,9 @@ pub(crate) fn probe_reachable<'a>(
 
 #[cfg(test)]
 mod tests {
-    use super::{CircuitSelectError, NodeSel, entry_candidates, select_circuit_indices};
+    use super::{
+        CircuitSelectError, NodeSel, entry_candidates, entry_left_pin, select_circuit_indices,
+    };
 
     /// Owns the byte buffers a [`NodeSel`] borrows, so a test can build a
     /// directory of nodes without constructing (and signing) real descriptors.
@@ -426,6 +468,48 @@ mod tests {
             select_circuit_indices(&v, &[3; 32], true, None, Some("fr"), routes_all_but(&[0])),
             Err(CircuitSelectError::NoReachableEntry)
         );
+    }
+
+    /// Only a withdrawal of every node of the pinned entry country leaves the
+    /// pin: an entry elsewhere for another reason raises no notice, so no
+    /// return is waited for either.
+    #[test]
+    fn only_a_withdrawn_entry_country_leaves_the_pin() {
+        let nodes = [node(1, "DE"), node(2, "FR"), node(3, "SG").withdrawn()];
+        let v = views(&nodes);
+        let (entry, exit) =
+            select_circuit_indices(&v, &[2; 32], true, None, Some("SG"), all_reachable)
+                .expect("an entry elsewhere serves");
+        assert!(entry_left_pin(&v, entry, exit, Some("sg")), "withdrawn");
+
+        // SG serves, and the hint names the DE entry: elsewhere, no withdrawal.
+        let nodes = [node(1, "DE"), node(2, "FR"), node(3, "SG")];
+        let v = views(&nodes);
+        let (entry, exit) = select_circuit_indices(
+            &v,
+            &[2; 32],
+            true,
+            Some(&[2; 32]),
+            Some("SG"),
+            all_reachable,
+        )
+        .expect("the hinted entry");
+        assert_eq!(entry, 0, "the hinted DE entry");
+        assert!(!entry_left_pin(&v, entry, exit, Some("SG")), "a hint");
+
+        // SG holds only the exit: no node there can front it.
+        let (entry, exit) =
+            select_circuit_indices(&v, &[3; 32], true, None, Some("SG"), all_reachable)
+                .expect("an entry elsewhere");
+        assert!(
+            !entry_left_pin(&v, entry, exit, Some("SG")),
+            "no node to front"
+        );
+
+        // Nothing pinned, a blank pin, or one hop.
+        assert!(!entry_left_pin(&v, 0, 1, None));
+        assert!(!entry_left_pin(&v, 0, 1, Some("  ")));
+        assert!(!entry_left_pin(&v, 1, 1, Some("SG")));
     }
 
     #[test]

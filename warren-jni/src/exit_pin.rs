@@ -406,24 +406,46 @@ pub(crate) fn withdrawn_nodes(
         .collect()
 }
 
-/// Whether the pinned entry `country` has a node the list shows as a candidate
-/// (`Candidacy::serves_a_return`), judged like [`withdrawn_nodes`] over the
-/// directory's `nodes` (exit key and country, in directory order): what a
-/// session moved off that country may go back to. No list, or one Rust cannot
-/// read, withdraws nothing: any node the directory places there serves.
+/// Whether the pinned entry `country` has a node a session moved off that
+/// country may go back to, by the rule the dial picks its entry with
+/// (`crate::circuit_select::entry_pool`): distinct from the exit the return
+/// goes to (`exit`, when the return knows it), shown by the list as a
+/// candidate (`Candidacy::serves_a_return`, judged like [`withdrawn_nodes`]),
+/// and routed by this network (`reachable` keeps, in order, the indices into
+/// `nodes` it can route). `nodes` are the directory's exit key and country, in
+/// directory order. No list, or one Rust cannot read, withdraws nothing.
 #[must_use]
 pub(crate) fn entry_country_serves_a_return(
     nodes: &[([u8; 32], String)],
     relays_json: Option<&str>,
     country: &str,
+    exit: Option<&[u8; 32]>,
+    reachable: impl FnOnce(&[usize]) -> Vec<usize>,
     now_unix: u64,
 ) -> bool {
     let in_country = |c: &str| c.eq_ignore_ascii_case(country.trim());
-    let Some(rows) = relays_json.and_then(|json| decode::<Vec<RelayRow>>("relay list", json))
-    else {
-        return nodes.iter().any(|(_, c)| in_country(c));
-    };
-    let (age, expired) = list_age_and_expiry(&rows, now_unix);
+    let fronts = |key: &[u8; 32], c: &str| in_country(c) && Some(key) != exit;
+    let candidates: Vec<usize> =
+        match relays_json.and_then(|json| decode::<Vec<RelayRow>>("relay list", json)) {
+            None => (0..nodes.len())
+                .filter(|&i| fronts(&nodes[i].0, &nodes[i].1))
+                .collect(),
+            Some(rows) => {
+                let judge = entry_judge(nodes, &rows, now_unix);
+                (0..nodes.len())
+                    .filter(|&i| {
+                        fronts(&nodes[i].0, &nodes[i].1)
+                            && judge.candidacy(&nodes[i].0).serves_a_return()
+                    })
+                    .collect()
+            }
+        };
+    !candidates.is_empty() && !reachable(&candidates).is_empty()
+}
+
+/// The judge of `rows` over the directory's `nodes`, as of `now_unix`.
+fn entry_judge(nodes: &[([u8; 32], String)], rows: &[RelayRow], now_unix: u64) -> ListJudge {
+    let (age, expired) = list_age_and_expiry(rows, now_unix);
     let listed = rows.iter().filter_map(|row| {
         let key: [u8; 32] = hex::decode(&row.exit_pubkey_hex).ok()?.try_into().ok()?;
         Some((
@@ -435,10 +457,7 @@ pub(crate) fn entry_country_serves_a_return(
             },
         ))
     });
-    let judge = ListJudge::new(nodes.iter().map(|(key, _)| *key), listed, age, expired);
-    nodes
-        .iter()
-        .any(|(key, c)| in_country(c) && judge.candidacy(key).serves_a_return())
+    ListJudge::new(nodes.iter().map(|(key, _)| *key), listed, age, expired)
 }
 
 /// Whether the exit of `exit_pubkey_hex` may still be dialled over the relay
@@ -506,25 +525,64 @@ mod tests {
         ]);
         let back = rows(vec![keyed_row(1, true, 100, false, 10)]);
 
+        let all = |c: &[usize]| c.to_vec();
         assert!(!entry_country_serves_a_return(
             &nodes,
             Some(&withdrawn),
             "se",
+            None,
+            all,
             now_unix()
         ));
         assert!(entry_country_serves_a_return(
             &nodes,
             Some(&back),
             "SE",
+            None,
+            all,
             now_unix()
         ));
         assert!(
-            entry_country_serves_a_return(&nodes, None, "SE", now_unix()),
+            entry_country_serves_a_return(&nodes, None, "SE", None, all, now_unix()),
             "no list"
         );
         assert!(
-            !entry_country_serves_a_return(&nodes, None, "DE", now_unix()),
+            !entry_country_serves_a_return(&nodes, None, "DE", None, all, now_unix()),
             "no node there"
+        );
+    }
+
+    /// The return asks of the entry country what the dial asks of an entry:
+    /// one that is not the exit the return goes to, and that this network
+    /// routes. Otherwise the session goes back only to fail its dial.
+    #[test]
+    fn an_entry_country_serves_a_return_only_through_an_entry_the_dial_would_take() {
+        let nodes: Vec<([u8; 32], String)> =
+            vec![([1; 32], "SE".to_owned()), ([2; 32], "FI".to_owned())];
+        let all = |c: &[usize]| c.to_vec();
+
+        assert!(
+            !entry_country_serves_a_return(&nodes, None, "SE", Some(&[1; 32]), all, now_unix()),
+            "the only SE node is the exit the return goes to"
+        );
+        assert!(entry_country_serves_a_return(
+            &nodes,
+            None,
+            "SE",
+            Some(&[2; 32]),
+            all,
+            now_unix()
+        ));
+        assert!(
+            !entry_country_serves_a_return(
+                &nodes,
+                None,
+                "SE",
+                None,
+                |_: &[usize]| Vec::new(),
+                now_unix()
+            ),
+            "this network routes no SE node"
         );
     }
 

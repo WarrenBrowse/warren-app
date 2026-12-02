@@ -107,8 +107,9 @@ country A.
 | Step | Expected observation |
 |---|---|
 | E1 drained, marked stale while the list is believed, or dropped from the list (the list read at the dial) | The circuit takes an entry in another country; the exit stays in A. No dial reaches E1. The maintenance banner shows, as on the desktop, whose pin carries the entry country. |
-| E1 serves again (the list off the pin shows it as a candidate) | After the hold, a reconnect behind the blackhole takes E1 again and the banner goes. |
+| E1 serves again (the list off the pin shows it as a candidate) | After the hold, a reconnect takes E1 again and the banner goes. The return waits while E1 is the exit the return goes to, or this network does not route E1: the dial would not take it. |
 | Only E1 refuses (a drain the list does not show yet) | The session stays on E1's backoff: a refusal alone never leaves the pinned entry country. |
+| E1 serves, and the entry is elsewhere for another reason (E1 is the pinned exit itself, or a relay pubkey hint names another entry) | No banner, and no return is waited for: only a withdrawal of every node of the pinned entry country leaves the pin. |
 
 ## 9. A parked exit
 
@@ -167,7 +168,12 @@ the Mac's own network, routes and VPN are not touched.
 - The address families the retry parks on are those of the pinned entry
   country's nodes, withdrawn ones included.
 - Every protected request (the outside reads, the incident reports, the token
-  and entitlement mints) resolves the API host on the physical network. A local
+  and entitlement mints, the forum, the device list) resolves its host on the
+  physical network, the system's default one where a protected socket leaves
+  (Android 12 and later; before, a validated physical network). The service
+  registers its resolver with its first interface, so a kill switch up before
+  any connect already resolves there. A TLS handshake that fails counts as a
+  request that reached none of a resolution's addresses. A local
   network observer sees that DNS query, which says no more than the QUIC to the
   relays already does; the exit can no longer choose the address the phone dials from its
   real IP. A resolution is kept 5 min per physical network and dropped after 3

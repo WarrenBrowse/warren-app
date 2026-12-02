@@ -52,8 +52,10 @@ pub(crate) struct ProtectedTransport {
     tls: Arc<rustls::ClientConfig>,
     tls_no_sni: Arc<rustls::ClientConfig>,
     protect: ProtectFn,
-    /// Where the host resolutions this transport reuses are kept, if any.
-    resolutions: Option<Arc<ResolveCache>>,
+    /// Where the host resolutions this transport reuses are kept: the
+    /// process's ([`mint_resolutions`]) in production, so the host is resolved
+    /// on the physical network once the service registers its resolver.
+    resolutions: Arc<ResolveCache>,
     /// Asked before each connect; a refusal fails the request unsent.
     may_connect: Option<ConnectGate>,
 }
@@ -271,26 +273,37 @@ impl ProtectedTransport {
         Self::with_parts(protect, mint_resolutions())
     }
 
+    /// The transport of the requests made while no tunnel may carry them:
+    /// [`Self::new`], connecting only while `status` (the session status the
+    /// engine publishes) says no tunnel carries traffic
+    /// ([`crate::list_reads::status_carries_traffic`]), asked just before each
+    /// connect, so a read started as a tunnel came up is not sent beside it.
+    #[cfg_attr(
+        not(any(test, all(target_os = "android", feature = "tunnel"))),
+        expect(dead_code, reason = "only the Android build constructs it")
+    )]
+    pub(crate) fn outside_tunnel(status: &'static crate::status_watch::StatusCell) -> Self {
+        Self::new().with_connect_gate(Arc::new(|| {
+            !crate::list_reads::status_carries_traffic(status.load())
+        }))
+    }
+
     fn with_parts(protect: ProtectFn, resolutions: Arc<ResolveCache>) -> Self {
         let (tls, tls_no_sni) = tls_configs();
         Self {
             tls,
             tls_no_sni,
             protect,
-            resolutions: None,
+            resolutions,
             may_connect: None,
         }
     }
 
-    /// The transport of the token and entitlement mints: [`Self::new`] with
-    /// the process's resolutions ([`mint_resolutions`]), since a round runs
-    /// while the tunnel connects.
-    #[cfg_attr(
-        not(all(target_os = "android", feature = "tunnel")),
-        expect(dead_code, reason = "only the Android mints construct it")
-    )]
-    pub(crate) fn for_mint() -> Self {
-        Self::new().with_resolve_cache(mint_resolutions())
+    /// A transport protecting through `protect`, with resolutions of its own
+    /// and no physical resolver: the system resolver answers.
+    #[cfg(test)]
+    pub(crate) fn with_protect(protect: ProtectFn) -> Self {
+        Self::with_parts(protect, Arc::default())
     }
 
     /// Reuses and keeps host resolutions in `cache`.
@@ -298,21 +311,6 @@ impl ProtectedTransport {
     pub(crate) fn with_resolve_cache(mut self, cache: Arc<ResolveCache>) -> Self {
         self.resolutions = cache;
         self
-    }
-
-    /// The transport of the requests made while no tunnel carries traffic
-    /// (the list reads of an outage and of a refused dial, the incident
-    /// reports, the standing poll, the device list a blocked phone opens):
-    /// [`Self::for_mint`]'s, resolving on the physical network. On the local
-    /// network such a request is a DNS query for the API host on the physical
-    /// network (it says no more than the QUIC to the relays) and a TCP connection
-    /// from the device's address to the API's on 443.
-    #[cfg_attr(
-        not(all(target_os = "android", feature = "tunnel")),
-        expect(dead_code, reason = "only the Android exports construct it")
-    )]
-    pub(crate) fn outside_tunnel() -> Self {
-        Self::new().with_resolve_cache(mint_resolutions())
     }
 
     /// Asks `gate` just before each connect, and fails the request unsent
@@ -331,15 +329,10 @@ impl ProtectedTransport {
 
         // A resolver failure is connect-class: it is exactly what censorship
         // of the primary host looks like, so it must drive the host fallback.
-        let resolved = match &self.resolutions {
-            Some(cache) => cache
-                .resolve_protected(&url.host, url.port)
-                .await
-                .map(|(key, addrs)| (Some(key), addrs)),
-            None => system_lookup(&url.host, url.port)
-                .await
-                .map(|addrs| (None, addrs)),
-        };
+        let resolved = self
+            .resolutions
+            .resolve_protected(&url.host, url.port)
+            .await;
         let (key, addrs) = resolved.map_err(|_| {
             // The device check reads this line: the API host did not resolve
             // on the physical network.
@@ -366,15 +359,12 @@ impl ProtectedTransport {
         }
         let gated =
             matches!(&failure, TransportError::Connect(m) if m == "connect not allowed now");
-        if let (Some(cache), Some(key)) = (&self.resolutions, &key) {
-            match (&stream, gated) {
-                (Some(_), _) => cache.connected(key),
-                // Nothing was dialled: the addresses were not tried.
-                (None, true) => {}
-                (None, false) => cache.failed(key),
-            }
-        }
         let Some(stream) = stream else {
+            // Nothing was dialled when the gate refused: the addresses were
+            // not tried.
+            if !gated {
+                self.resolutions.failed(&key);
+            }
             return Err(failure);
         };
 
@@ -1084,6 +1074,61 @@ mod tests {
         assert_eq!(asked.lock().len(), 2, "dropped after the failed requests");
     }
 
+    /// Every production transport resolves through the process's
+    /// resolutions, which carry the service's physical resolver once it is
+    /// registered: none can ask the system resolver, which answers through
+    /// the tunnel.
+    #[test]
+    fn every_production_transport_resolves_through_the_process_resolutions() {
+        use super::mint_resolutions;
+        let shared = mint_resolutions();
+        for transport in [
+            ProtectedTransport::new(),
+            ProtectedTransport::outside_tunnel(&IDLE),
+        ] {
+            assert!(Arc::ptr_eq(&transport.resolutions, &shared));
+        }
+    }
+
+    static IDLE: crate::status_watch::StatusCell = crate::status_watch::StatusCell::new(0);
+
+    /// A saved address whose TLS handshake fails (another service answers
+    /// there now) is dropped like one that refuses the connect.
+    #[tokio::test]
+    async fn a_saved_address_whose_handshake_fails_is_dropped_and_resolved_again() {
+        // A server that accepts and answers plain text: every handshake fails.
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let port = listener.local_addr().expect("addr").port();
+        tokio::spawn(async move {
+            use tokio::io::AsyncWriteExt;
+            while let Ok((mut socket, _)) = listener.accept().await {
+                let _ = socket.write_all(b"HTTP/1.1 400 Bad Request\r\n\r\n").await;
+            }
+        });
+        let asked = Arc::new(parking_lot::Mutex::new(Vec::new()));
+        let cache = Arc::new(ResolveCache::default());
+        cache.set_physical(physical(
+            Arc::new(std::sync::atomic::AtomicI64::new(7)),
+            Arc::new(parking_lot::Mutex::new(loopback_ip())),
+            Arc::clone(&asked),
+        ));
+        let transport = ProtectedTransport::with_protect(Arc::new(|_| true))
+            .with_resolve_cache(Arc::clone(&cache));
+        let url = format!("https://api.example.test:{port}/v2/exits");
+
+        for _ in 0..DROP_AFTER_FAILED {
+            let failed = transport.execute(get(url.clone())).await;
+            assert!(
+                matches!(&failed, Err(TransportError::Connect(m)) if m == "tls handshake failed"),
+                "{failed:?}"
+            );
+        }
+        assert_eq!(asked.lock().len(), 1, "the saved address is tried");
+        let _ = transport.execute(get(url)).await;
+
+        assert_eq!(asked.lock().len(), 2, "dropped after the failed handshakes");
+    }
+
     /// The outside transport fails the request before any socket connects
     /// once its gate says a tunnel is up.
     #[tokio::test]
@@ -1119,22 +1164,20 @@ mod tests {
     #[tokio::test]
     async fn a_read_whose_connect_comes_after_the_engine_connected_is_not_sent() {
         use crate::redial::SessionStatus;
+        // The production constructor over a status cell of its own, as the
+        // outside client's is over the one the engine publishes.
+        static STATUS: crate::status_watch::StatusCell =
+            crate::status_watch::StatusCell::new(SessionStatus::Reconnecting as i32);
         let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
         let port = listener.local_addr().expect("addr").port();
         let server = tokio::spawn(serve_one(listener, CANNED_OK.to_owned()));
-        let status = Arc::new(crate::status_watch::StatusCell::new(
-            SessionStatus::Reconnecting as i32,
-        ));
-        let gate_status = Arc::clone(&status);
-        let transport = ProtectedTransport::with_protect(Arc::new(|_| true)).with_connect_gate(
-            Arc::new(move || !crate::list_reads::status_carries_traffic(gate_status.load())),
-        );
+        let transport = ProtectedTransport::outside_tunnel(&STATUS);
         let url = format!("http://127.0.0.1:{port}/v2/exits");
 
         let redialling = transport.execute(get(url.clone())).await;
         assert_eq!(redialling.expect("sent while redialling").status, 200);
         server.await.expect("server");
-        status.store(SessionStatus::Connected as i32);
+        STATUS.store(SessionStatus::Connected as i32);
         let connected = transport.execute(get(url)).await;
 
         assert!(

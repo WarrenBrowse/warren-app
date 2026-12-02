@@ -160,10 +160,9 @@ class AndroidTunnelPlatform(
         if (flowOwnerResolverRegistered) return
         flowOwnerResolverRegistered = true
         // The socket protector and the physical resolver, before the first
-        // interface: a kill switch up before any connect sends protected
-        // requests (the incident reports, the mints), which must leave and
-        // resolve on the physical network. Here rather than in onCreate for
-        // the reason above.
+        // interface: a kill switch up before any connect sends the protected
+        // requests of an outage, which must leave and resolve on the physical
+        // network. Here rather than in onCreate for the reason above.
         WarrenNativeRuntime.awaitReadyBlocking()
         WarrenJni.registerVpnService(vpnService)
         // "Country per app" names a flow's app through the platform, which

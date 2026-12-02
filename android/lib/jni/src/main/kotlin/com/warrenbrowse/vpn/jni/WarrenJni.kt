@@ -570,10 +570,23 @@ object WarrenJni {
     external fun entryOutsidePin(): Boolean
 
     /**
-     * Whether the pinned entry [country] has a node [relaysJson] shows as a candidate, over the
-     * verified directory this process holds: what a session moved off it may go back to. Pure.
+     * Registers [vpnService]'s socket protector and physical resolver with the engine, so the
+     * protected requests of a kill switch up before the first connect leave on the physical network
+     * and resolve there. Connecting registers them again.
      */
-    external fun entryCountryServable(country: String, relaysJson: String): Boolean
+    external fun registerVpnService(vpnService: android.net.VpnService)
+
+    /**
+     * Whether the pinned entry [country] has a node a session moved off it may go back to, over the
+     * verified directory this process holds, by the rule the dial takes its entry with: not the
+     * exit the return goes to ([exitPubkeyHex], empty when unknown), shown by [relaysJson] as a
+     * candidate, and routed by this network (a kernel route lookup, nothing sent).
+     */
+    external fun entryCountryServable(
+        country: String,
+        exitPubkeyHex: String,
+        relaysJson: String,
+    ): Boolean
 
     /**
      * The exit an unpinned dial goes to, chosen in Rust: the shared pick among the active rows

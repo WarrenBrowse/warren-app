@@ -90,6 +90,7 @@ impl EntryRetarget {
         let pool =
             crate::circuit_select::entry_pool(nodes, self.exit, self.entry_country.as_deref());
         let candidates: Vec<usize> = pool
+            .nodes
             .into_iter()
             .filter(|i| !self.avoided.iter().any(|&(a, _)| a == *i))
             .collect();
@@ -202,12 +203,12 @@ pub(crate) fn refusal_hook(
         };
         // No-logs: the category of the reaction, never the node.
         log::info!("multi-hop entry refused the dial; dialing the exit through another");
-        if entry != exit_idx {
-            crate::pin_fallback::note_entry(
-                retarget.lock().entry_country(),
-                &dir.nodes[entry].country,
-            );
-        }
+        crate::pin_fallback::note_entry(crate::circuit_select::entry_left_pin(
+            &node_views(&dir, &withdrawn),
+            entry,
+            exit_idx,
+            retarget.lock().entry_country(),
+        ));
         let exit = &dir.nodes[exit_idx].exit;
         if let Some(handle) = migrate.get() {
             handle.migrate_to(warrenguard_transport::supervisor::CircuitTarget {

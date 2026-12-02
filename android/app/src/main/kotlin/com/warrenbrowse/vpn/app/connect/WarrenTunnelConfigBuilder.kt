@@ -39,9 +39,11 @@ class WarrenTunnelConfigBuilder(
     // native library.
     private val exitDialable: (relaysJson: String, exitPubkeyHex: String) -> Boolean =
         { relays, exit -> WarrenJni.exitDialable(relays, exit) },
-    // Whether a pinned entry country has a node the list shows as a candidate, judged in Rust.
-    private val entryCountryServable: (country: String, relaysJson: String) -> Boolean =
-        { country, relays -> WarrenJni.entryCountryServable(country, relays) },
+    // Whether a pinned entry country has an entry a return may take, judged in Rust: not the exit
+    // the return goes to (empty when unknown), a candidate in the list, routed by this network.
+    private val entryCountryServable:
+        (country: String, exitPubkeyHex: String, relaysJson: String) -> Boolean =
+        { country, exit, relays -> WarrenJni.entryCountryServable(country, exit, relays) },
     // Injectable so the builder stays unit-testable without the native lib.
     // Production binds the JNI prefetch (signed multi-hop directory, fetched on
     // the physical network before the TUN is up); tests pass a stub. Wrapped in
@@ -216,17 +218,29 @@ class WarrenTunnelConfigBuilder(
      */
     fun pinServable(): Boolean {
         val pin = localSettings.exitPin.value
-        val exitServes =
-            pin == ExitPin.Automatic ||
-                exitPins.resolveForReturn(pin, relayCatalog.list()) is ExitChoice.Picked
-        return exitServes && entryServes()
+        val exit =
+            when (pin) {
+                ExitPin.Automatic -> null
+                else ->
+                    (exitPins.resolveForReturn(pin, relayCatalog.list()) as? ExitChoice.Picked)
+                        ?.relay
+                        ?: return false
+            }
+        return entryServes(exit?.exitPubkeyHex.orEmpty())
     }
 
-    /** Whether the pinned entry country, on two hops, shows an entry the session may go back to. */
-    private fun entryServes(): Boolean {
+    /**
+     * Whether the pinned entry country, on two hops, shows an entry the session may go back to in
+     * front of the exit [exitPubkeyHex] the return goes to (empty when the return does not know it).
+     */
+    private fun entryServes(exitPubkeyHex: String): Boolean {
         val country = localSettings.entryCountry.value?.takeIf { it.isNotBlank() }
         if (!localSettings.multiHopEnabled.value || country == null) return true
-        return entryCountryServable(country, JniExitPinResolver.encodeRelays(relayCatalog.list()))
+        return entryCountryServable(
+            country,
+            exitPubkeyHex,
+            JniExitPinResolver.encodeRelays(relayCatalog.list()),
+        )
     }
 
     private fun pinAdmits(pin: ExitPin, row: WarrenRelaySummary): Boolean =

@@ -32,9 +32,11 @@ use warren_forum::digest::{DigestState, Fetched, Refresh};
 /// The transport the forum requests ride: the VpnService-protected one when
 /// the crate carries it, so the request never black-holes into a TUN that is
 /// still coming up, is blocking, or is wedged (the token mint learnt this the
-/// hard way); the plain SDK transport otherwise. Without a registered
-/// protector the protected transport is a plain socket, so a device with no
-/// VPN service alive behaves exactly as before.
+/// hard way), and resolves the forum's host on the physical network like
+/// every protected transport, never through the tunnel; the plain SDK
+/// transport otherwise. Without a registered protector the protected
+/// transport is a plain socket, so a device with no VPN service alive behaves
+/// exactly as before.
 #[cfg(feature = "tunnel")]
 type ForumTransport = crate::protected_transport::ProtectedTransport;
 #[cfg(not(feature = "tunnel"))]
