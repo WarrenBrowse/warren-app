@@ -272,6 +272,11 @@ pub enum WarrenTunnelEventTagC {
     EventClockSkew = 16,
     /// Terminal counterpart of `DeviceRevocationUnconfirmed`.
     EventDeviceRevocationUnconfirmed = 17,
+    /// The signed exit list withdraws every exit of the pinned location (a
+    /// drain, a dead exit, an eviction): the session dials nothing, leaves no
+    /// pin, and is selected again once a list read serves the pin. Not
+    /// terminal.
+    EventPinUnserved = 18,
 }
 
 /// Tagged-union event payload.
@@ -526,7 +531,7 @@ impl From<Option<warrenguard_multihop::RejectionReason>> for TerminalVerdict {
 /// The clock refusals of every session this process starts: one exit
 /// refusing the time may be that exit's clock, two different exits mean the
 /// device's.
-#[cfg(feature = "tunnel")]
+#[cfg(all(target_os = "ios", feature = "tunnel"))]
 static CLOCK_SKEW_TALLY: std::sync::LazyLock<
     std::sync::Mutex<warrenguard_multihop::ClockSkewTally>,
 > = std::sync::LazyLock::new(Default::default);
@@ -564,7 +569,7 @@ fn revocation_verdict(verified: bool) -> TerminalVerdict {
 /// How long a session whose watch closed waits for the supervisor's own
 /// verdict. The supervisor drops that watch as it returns, so its error
 /// follows the closure by a scheduling round, never by a dial.
-#[cfg(feature = "tunnel")]
+#[cfg(all(target_os = "ios", feature = "tunnel"))]
 const SUPERVISOR_VERDICT_WAIT: std::time::Duration = std::time::Duration::from_millis(500);
 
 /// The verdict the supervisor's own stop calls for, `None` for a stop the
@@ -855,6 +860,9 @@ mod handle_impl {
         /// the terminal edge so it can say what the suspension is for and
         /// until when.
         pub ban: Mutex<Option<warren_standing::Ban>>,
+        /// What the session dials, for judging a newly read exit list
+        /// against it. `None` until the first selection.
+        pub listed_session: Mutex<Option<super::ListedSession>>,
     }
 
     impl WarrenTunnelHandleImpl {
@@ -888,6 +896,7 @@ mod handle_impl {
                 watchdog: Mutex::new(None),
                 entry_rtt: Arc::new(Mutex::new(warren_discovery_core::RttCache::new())),
                 ban: Mutex::new(None),
+                listed_session: Mutex::new(None),
             })
         }
 
@@ -1378,6 +1387,117 @@ fn pins_admit(
     }
 }
 
+/// What a session dials, as a newly read exit list is judged against it.
+#[cfg(all(target_os = "ios", feature = "tunnel"))]
+pub(crate) enum ListedSession {
+    /// A circuit is dialled, held by the retarget its moves go through.
+    Running(std::sync::Arc<std::sync::Mutex<crate::warren_multihop_directory::CircuitRetarget>>),
+    /// The list withdrew every exit of the pin: nothing is dialled.
+    Parked(crate::warren_multihop_directory::ParkedPin),
+}
+
+/// [`warren_tunnel_offer_exit_list`] and [`warren_tunnel_exit_list_read_failed`]:
+/// the session carries on.
+#[cfg_attr(
+    not(all(target_os = "ios", feature = "tunnel")),
+    expect(
+        dead_code,
+        reason = "returned by the tunnel build only; cbindgen exports it for Swift"
+    )
+)]
+pub const EXIT_LIST_KEEP: c_int = 0;
+/// [`warren_tunnel_offer_exit_list`] and [`warren_tunnel_exit_list_read_failed`]:
+/// the list withdraws a node of the circuit in use, or serves the pin of a
+/// parked session again; Swift restarts the session so it is selected again.
+#[cfg_attr(
+    not(all(target_os = "ios", feature = "tunnel")),
+    expect(
+        dead_code,
+        reason = "returned by the tunnel build only; cbindgen exports it for Swift"
+    )
+)]
+pub const EXIT_LIST_SELECT_AGAIN: c_int = 1;
+
+/// The schedule of the exit list's reads, where the list is held and when it
+/// was read. Process-wide: a restart of the session keeps them, and a read
+/// answered while a restart is under way still reaches the App Group.
+#[cfg(all(target_os = "ios", feature = "tunnel"))]
+struct ExitListReads {
+    reads: crate::warren_exit_list::ListReads,
+    /// The App Group directory; `None` without an App Group (unit tests).
+    dir: Option<std::path::PathBuf>,
+    read_at_unix: Option<u64>,
+}
+
+#[cfg(all(target_os = "ios", feature = "tunnel"))]
+static EXIT_LIST_READS: std::sync::LazyLock<std::sync::Mutex<ExitListReads>> =
+    std::sync::LazyLock::new(|| {
+        std::sync::Mutex::new(ExitListReads {
+            reads: crate::warren_exit_list::ListReads::new(),
+            dir: None,
+            read_at_unix: None,
+        })
+    });
+
+#[cfg(all(target_os = "ios", feature = "tunnel"))]
+fn exit_list_reads() -> std::sync::MutexGuard<'static, ExitListReads> {
+    EXIT_LIST_READS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// The list held in the App Group, with its read time recorded for the
+/// schedule.
+#[cfg(all(target_os = "ios", feature = "tunnel"))]
+fn load_exit_list() -> Option<crate::warren_exit_list::HeldExitList> {
+    let dir = exit_list_reads().dir.clone();
+    let held = dir.as_deref().and_then(|dir| {
+        crate::warren_exit_list::load(dir, crate::warren_product_config::WARREN_SERVER_PUBKEY_HEX)
+    });
+    exit_list_reads().read_at_unix = held.as_ref().and_then(|held| held.read_at_unix());
+    held
+}
+
+/// Whether the session must be selected again under the list held now.
+#[cfg(all(target_os = "ios", feature = "tunnel"))]
+fn exit_list_verdict(arc: &handle_impl::WarrenTunnelHandleImpl) -> c_int {
+    let held = load_exit_list();
+    let now = now_secs();
+    let select_again = match arc.listed_session.lock().ok().as_deref() {
+        Some(Some(ListedSession::Running(retarget))) => retarget
+            .lock()
+            .is_ok_and(|mut retarget| retarget.adopt_list(held.as_ref(), now)),
+        Some(Some(ListedSession::Parked(pin))) => pin.served_by(held.as_ref(), now),
+        _ => false,
+    };
+    if select_again {
+        // No-logs: what the list did, never which node.
+        tracing::info!("the signed exit list changed what the session may dial; selecting again");
+        EXIT_LIST_SELECT_AGAIN
+    } else {
+        EXIT_LIST_KEEP
+    }
+}
+
+/// What the tunnel's state means for the schedule of the list's reads.
+#[cfg(all(target_os = "ios", feature = "tunnel"))]
+fn exit_list_phase(state: u8) -> crate::warren_exit_list::TunnelPhase {
+    use crate::warren_exit_list::TunnelPhase;
+    match state {
+        s if s == WarrenTunnelStateC::Connected as u8 => TunnelPhase::Up,
+        s if s == WarrenTunnelStateC::Disconnected as u8
+            || s == WarrenTunnelStateC::Connecting as u8
+            || s == WarrenTunnelStateC::Reconnecting as u8
+            || s == WarrenTunnelStateC::Failed as u8 =>
+        {
+            TunnelPhase::Down
+        }
+        // An expiry, a ban, a device limit, a revocation, a clock refused:
+        // no list changes those.
+        _ => TunnelPhase::Unwanted,
+    }
+}
+
 /// The supervisor's dial-refusal observer.
 ///
 /// The refusal is charged to the node the connection terminates at,
@@ -1395,6 +1515,10 @@ fn refusal_hook(
     exit_country: String,
 ) -> warrenguard_transport::supervisor::DialRefusedObserver {
     std::sync::Arc::new(move |_hop, relay_id: [u8; 16], _exit_id| {
+        // A refusal is not authenticated and moves no exit by itself; the
+        // signed list read it asks for is what says whether the exit was
+        // withdrawn.
+        exit_list_reads().reads.refused();
         let rtt = entry_rtt
             .lock()
             .map(|cache| cache.clone())
@@ -1543,23 +1667,68 @@ fn spawn_multi_hop(
                 return;
             }
         };
-        let Some(circuit) = crate::warren_multihop_directory::select_circuit(
+        // The signed exit list held in the App Group says which of the
+        // directory's nodes serve: the directory names drained, dead and
+        // evicted ones alike. A list older than 30 s is read beside the dial,
+        // never before it.
+        let list_dir = pin_store_path
+            .as_deref()
+            .and_then(|path| std::path::Path::new(path).parent())
+            .map(std::path::Path::to_path_buf);
+        exit_list_reads().dir.clone_from(&list_dir);
+        let held_list = load_exit_list();
+        exit_list_reads().reads.connect_started(
+            held_list
+                .as_ref()
+                .map_or(u64::MAX, |list| list.age_secs(now_secs())),
+        );
+        let withdrawn = crate::warren_multihop_directory::withdrawn_exits(
+            &dir,
+            held_list.as_ref(),
+            now_secs(),
+        );
+        let circuit = match crate::warren_multihop_directory::select_first_circuit(
             &dir,
             two_hop,
             &entry_country,
             &exit_country,
             &entry_rtt,
             now_secs(),
-            &[],
+            &withdrawn,
             crate::warren_multihop_directory::engine_entry_probe,
-        ) else {
-            tracing::warn!(
-                "Warren multi-hop: no valid circuit in the directory (none, or none whose entry \
-                 this network routes)"
-            );
-            arc_for_task.set_state(WarrenTunnelStateC::Failed);
-            arc_for_task.fire_event(WarrenTunnelEventTagC::EventDisconnected);
-            return;
+        ) {
+            crate::warren_multihop_directory::FirstCircuit::Selected(circuit) => circuit,
+            crate::warren_multihop_directory::FirstCircuit::PinWithdrawn => {
+                // The pin is the user's: no exit of another location is
+                // dialled in its place, and no withdrawn exit either.
+                tracing::warn!(
+                    "Warren multi-hop: the signed exit list withdraws every exit of the pinned \
+                     location; waiting for a list that serves it"
+                );
+                if let Ok(mut slot) = arc_for_task.listed_session.lock() {
+                    *slot = Some(ListedSession::Parked(
+                        crate::warren_multihop_directory::ParkedPin::new(
+                            dir,
+                            two_hop,
+                            &entry_country,
+                            &exit_country,
+                            crate::warren_multihop_directory::engine_entry_probe,
+                        ),
+                    ));
+                }
+                arc_for_task.set_state(WarrenTunnelStateC::Failed);
+                arc_for_task.fire_event(WarrenTunnelEventTagC::EventPinUnserved);
+                return;
+            }
+            crate::warren_multihop_directory::FirstCircuit::NoCircuit => {
+                tracing::warn!(
+                    "Warren multi-hop: no valid circuit in the directory (none, or none whose \
+                     entry this network routes)"
+                );
+                arc_for_task.set_state(WarrenTunnelStateC::Failed);
+                arc_for_task.fire_event(WarrenTunnelEventTagC::EventDisconnected);
+                return;
+            }
         };
 
         // Exit-pubkey TOFU pin check. The exit's `exit_ed25519_pubkey` (its
@@ -1627,6 +1796,14 @@ fn spawn_multi_hop(
                 crate::warren_multihop_directory::engine_entry_probe,
             ),
         ));
+        if let Ok(mut retarget) = retarget.lock() {
+            // Leaves the withdrawn nodes out of every move; the circuit itself
+            // was selected without them.
+            retarget.adopt_list(held_list.as_ref(), now_secs());
+        }
+        if let Ok(mut slot) = arc_for_task.listed_session.lock() {
+            *slot = Some(ListedSession::Running(std::sync::Arc::clone(&retarget)));
+        }
         let migrate_slot = std::sync::Arc::new(std::sync::OnceLock::new());
 
         let Ok(bind_addr) = "0.0.0.0:0".parse::<std::net::SocketAddr>() else {
@@ -2853,6 +3030,139 @@ pub unsafe extern "C" fn warren_tunnel_reconnect(handle: *mut WarrenTunnelHandle
         #[cfg(not(all(target_os = "ios", feature = "tunnel")))]
         {
             let _ = handle;
+            RC_TUNNEL_FEATURE_DISABLED
+        }
+    })
+}
+
+/// Whether Swift should read the signed exit list (`GET /v2/exits`) now, on
+/// the schedule a refusal, a connect, an outage or an aged list asks for.
+/// Polled on the extension's stats tick; a `true` is answered with
+/// [`warren_tunnel_offer_exit_list`] or [`warren_tunnel_exit_list_read_failed`].
+/// `false` without a tunnel.
+///
+/// # Safety
+/// `handle` may be null. When non-null it must be a valid pointer from
+/// [`warren_tunnel_start`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn warren_tunnel_exit_list_read_due(handle: *mut WarrenTunnelHandle) -> bool {
+    crate::ffi_guard(false, || {
+        #[cfg(all(target_os = "ios", feature = "tunnel"))]
+        {
+            // SAFETY: caller upholds the handle invariant (null or live).
+            let phase = unsafe { clone_arc_from_raw(handle) }
+                .map_or(crate::warren_exit_list::TunnelPhase::Unwanted, |arc| {
+                    exit_list_phase(arc.state.load(std::sync::atomic::Ordering::Relaxed))
+                });
+            let now = std::time::Instant::now();
+            let mut reads = exit_list_reads();
+            let age = reads
+                .read_at_unix
+                .map_or(u64::MAX, |at| now_secs().saturating_sub(at));
+            reads.reads.observe(phase, now);
+            reads.reads.take_due(
+                now,
+                age,
+                &mut warrenguard_transport::drain_policy::stampede_fraction,
+            )
+        }
+        #[cfg(not(all(target_os = "ios", feature = "tunnel")))]
+        {
+            let _ = handle;
+            false
+        }
+    })
+}
+
+/// Hands the tunnel the signed exit list body Swift read for
+/// [`warren_tunnel_exit_list_read_due`]. The list is verified against the
+/// baked server pin and held in the App Group when newer than the one held.
+/// Returns [`EXIT_LIST_SELECT_AGAIN`] when the session must be restarted to
+/// be selected again, [`EXIT_LIST_KEEP`] otherwise (a body that does not
+/// verify included: it counts as a failed read), `-1` on invalid input.
+///
+/// # Safety
+/// `handle` must be a valid pointer from [`warren_tunnel_start`]. `body` must
+/// be a valid null-terminated UTF-8 string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn warren_tunnel_offer_exit_list(
+    handle: *mut WarrenTunnelHandle,
+    body: *const c_char,
+) -> c_int {
+    crate::ffi_guard(RC_INTERNAL_ERROR, || {
+        if handle.is_null() || body.is_null() {
+            return RC_INVALID_INPUT;
+        }
+        #[cfg(all(target_os = "ios", feature = "tunnel"))]
+        {
+            // SAFETY: caller upholds the handle invariant (non-null, live).
+            let Some(arc) = (unsafe { clone_arc_from_raw(handle) }) else {
+                return RC_INVALID_INPUT;
+            };
+            // SAFETY: caller guarantees a valid null-terminated string.
+            let Ok(raw) = unsafe { std::ffi::CStr::from_ptr(body) }.to_str() else {
+                exit_list_reads()
+                    .reads
+                    .answered(false, std::time::Instant::now());
+                return exit_list_verdict(&arc);
+            };
+            let dir = exit_list_reads().dir.clone();
+            let taken = dir.as_deref().map(|dir| {
+                crate::warren_exit_list::offer(
+                    dir,
+                    raw,
+                    crate::warren_product_config::WARREN_SERVER_PUBKEY_HEX,
+                    now_secs(),
+                )
+            });
+            let answered = match taken {
+                Some(Ok(_)) => true,
+                Some(Err(e)) => {
+                    // Redacted Display: no key material.
+                    tracing::warn!(error = %e, "Warren exit list refused; keeping the one held");
+                    false
+                }
+                None => false,
+            };
+            exit_list_reads()
+                .reads
+                .answered(answered, std::time::Instant::now());
+            exit_list_verdict(&arc)
+        }
+        #[cfg(not(all(target_os = "ios", feature = "tunnel")))]
+        {
+            RC_TUNNEL_FEATURE_DISABLED
+        }
+    })
+}
+
+/// Reports that the read [`warren_tunnel_exit_list_read_due`] asked for
+/// failed. The list held is judged again, since its marks age with time.
+/// Returns as [`warren_tunnel_offer_exit_list`] does.
+///
+/// # Safety
+/// `handle` must be a valid pointer from [`warren_tunnel_start`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn warren_tunnel_exit_list_read_failed(
+    handle: *mut WarrenTunnelHandle,
+) -> c_int {
+    crate::ffi_guard(RC_INTERNAL_ERROR, || {
+        if handle.is_null() {
+            return RC_INVALID_INPUT;
+        }
+        #[cfg(all(target_os = "ios", feature = "tunnel"))]
+        {
+            // SAFETY: caller upholds the handle invariant (non-null, live).
+            let Some(arc) = (unsafe { clone_arc_from_raw(handle) }) else {
+                return RC_INVALID_INPUT;
+            };
+            exit_list_reads()
+                .reads
+                .answered(false, std::time::Instant::now());
+            exit_list_verdict(&arc)
+        }
+        #[cfg(not(all(target_os = "ios", feature = "tunnel")))]
+        {
             RC_TUNNEL_FEATURE_DISABLED
         }
     })

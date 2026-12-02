@@ -33,6 +33,11 @@ mod warren_product_config;
 // and on iOS where `api_client` serves it to Swift.
 #[cfg(any(target_os = "ios", test))]
 mod warren_exit_directory;
+// The signed exit list the tunnel judges its candidates by, held in the App
+// Group with the time of its read, and the schedule of its reads. Consumed by
+// the tunnel only; pure logic, compiled under `test` so it runs on the host.
+#[cfg(any(all(target_os = "ios", feature = "tunnel"), test))]
+mod warren_exit_list;
 // Persistent anti-rollback high-water mark for the multi-hop directory
 // generation. Backs the iOS tunnel path; also compiled under `test` so its
 // pure std::fs round-trip tests run on the host (`cargo test`).

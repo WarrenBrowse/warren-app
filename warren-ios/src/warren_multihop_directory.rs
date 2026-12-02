@@ -160,6 +160,128 @@ pub fn select_circuit(
     }
 }
 
+/// The exits of `dir` the signed exit list `list` withdraws at `now_unix`, by
+/// exit id: drained, parked, believed stale, or dropped from the list while
+/// it shows most of the fleet fresh. Nothing without a list.
+#[must_use]
+pub fn withdrawn_exits(
+    dir: &VerifiedMultiHopDirectory,
+    list: Option<&crate::warren_exit_list::HeldExitList>,
+    now_unix: u64,
+) -> Vec<[u8; 16]> {
+    let Some(list) = list else {
+        return Vec::new();
+    };
+    // Judged over the exits the directory names, by the key the list carries
+    // each under, so an exit the list no longer carries is judged too.
+    let judge = list.judge(
+        dir.nodes.iter().map(|node| node.exit.exit_ed25519_pubkey),
+        now_unix,
+    );
+    dir.nodes
+        .iter()
+        .filter(|node| !judge.candidacy(&node.exit.exit_ed25519_pubkey).may_dial())
+        .map(|node| *node.exit.exit_id.as_bytes())
+        .collect()
+}
+
+/// What the first selection of a session found.
+pub enum FirstCircuit {
+    /// The circuit to dial.
+    Selected(SelectedCircuit),
+    /// The pinned location has circuits, and the list withdraws every one:
+    /// the session waits for a list that serves the pin rather than dial a
+    /// withdrawn exit or leave the pin.
+    PinWithdrawn,
+    /// No circuit at all, list or not.
+    NoCircuit,
+}
+
+/// The first circuit of a session, out of the exits the list withdraws.
+// The selection surface of `select_circuit`, plus what the list withdraws.
+#[expect(clippy::too_many_arguments)]
+pub fn select_first_circuit(
+    dir: &VerifiedMultiHopDirectory,
+    two_hop: bool,
+    entry_country: &str,
+    exit_country: &str,
+    entry_rtt: &RttCache,
+    now_unix: u64,
+    withdrawn: &[[u8; 16]],
+    reachable: EntryProbe,
+) -> FirstCircuit {
+    let select = |avoid: &[[u8; 16]]| {
+        select_circuit(
+            dir,
+            two_hop,
+            entry_country,
+            exit_country,
+            entry_rtt,
+            now_unix,
+            avoid,
+            reachable,
+        )
+    };
+    match select(withdrawn) {
+        Some(circuit) => FirstCircuit::Selected(circuit),
+        None if select(&[]).is_some() => FirstCircuit::PinWithdrawn,
+        None => FirstCircuit::NoCircuit,
+    }
+}
+
+/// A session whose pin the list withdraws entirely: it dials nothing and
+/// waits for a list that serves the pin again.
+pub struct ParkedPin {
+    dir: VerifiedMultiHopDirectory,
+    two_hop: bool,
+    entry_country: String,
+    exit_country: String,
+    reachable: EntryProbe,
+}
+
+impl ParkedPin {
+    /// The pin a session found [`FirstCircuit::PinWithdrawn`] for.
+    #[must_use]
+    pub fn new(
+        dir: VerifiedMultiHopDirectory,
+        two_hop: bool,
+        entry_country: &str,
+        exit_country: &str,
+        reachable: EntryProbe,
+    ) -> Self {
+        Self {
+            dir,
+            two_hop,
+            entry_country: entry_country.to_owned(),
+            exit_country: exit_country.to_owned(),
+            reachable,
+        }
+    }
+
+    /// Whether the signed exit list `list` lets a circuit of the pin be
+    /// dialled at `now_unix`.
+    #[must_use]
+    pub fn served_by(
+        &self,
+        list: Option<&crate::warren_exit_list::HeldExitList>,
+        now_unix: u64,
+    ) -> bool {
+        matches!(
+            select_first_circuit(
+                &self.dir,
+                self.two_hop,
+                &self.entry_country,
+                &self.exit_country,
+                &RttCache::new(),
+                now_unix,
+                &withdrawn_exits(&self.dir, list, now_unix),
+                self.reachable,
+            ),
+            FirstCircuit::Selected(_)
+        )
+    }
+}
+
 /// Verify the signed directory and return its trusted `generation` without
 /// selecting a circuit. Used by the periodic refresh to decide whether the
 /// fleet changed (a higher generation) and a re-selection is warranted.
@@ -332,6 +454,9 @@ pub struct CircuitRetarget {
     /// can be over.
     avoided: Vec<([u8; 16], u64)>,
     avoid_ttl_secs: u64,
+    /// Nodes the signed exit list withdraws, by exit id, left out of every
+    /// move until a list says otherwise.
+    withdrawn: Vec<[u8; 16]>,
     reachable: EntryProbe,
 }
 
@@ -358,9 +483,35 @@ impl CircuitRetarget {
             relay_id: current.relay.relay_id,
             exit_id: *current.exit.exit_id.as_bytes(),
             avoided: Vec::new(),
+            withdrawn: Vec::new(),
             avoid_ttl_secs,
             reachable,
         }
+    }
+
+    /// Takes what the signed exit list `list` withdraws at `now_unix` and
+    /// says whether the circuit in use runs through a withdrawn node: the
+    /// session must then be selected again. The withdrawn nodes are left out
+    /// of every later move.
+    pub fn adopt_list(
+        &mut self,
+        list: Option<&crate::warren_exit_list::HeldExitList>,
+        now_unix: u64,
+    ) -> bool {
+        let withdrawn = withdrawn_exits(&self.dir, list, now_unix);
+        self.adopt_withdrawn(withdrawn)
+    }
+
+    fn adopt_withdrawn(&mut self, withdrawn: Vec<[u8; 16]>) -> bool {
+        let entry = self
+            .dir
+            .nodes
+            .iter()
+            .find(|n| n.relay.relay_id == self.relay_id)
+            .map(|n| *n.exit.exit_id.as_bytes());
+        self.withdrawn = withdrawn;
+        self.withdrawn.contains(&self.exit_id)
+            || entry.is_some_and(|entry| self.withdrawn.contains(&entry))
     }
 
     /// The exit the session dials now, by exit id.
@@ -431,6 +582,7 @@ impl CircuitRetarget {
         admits: impl Fn(&SelectedCircuit) -> bool,
     ) -> Option<SelectedCircuit> {
         let mut avoid: Vec<[u8; 16]> = self.avoided.iter().map(|&(id, _)| id).collect();
+        avoid.extend_from_slice(&self.withdrawn);
         for _ in 0..self.dir.nodes.len() {
             let candidate = if self.two_hop {
                 select_two_hop(
@@ -465,7 +617,7 @@ mod tests {
     use std::net::SocketAddr;
 
     use ed25519_dalek::{Signer, SigningKey};
-    use warren_discovery_core::{NodeEntry, pick_circuit_by_weight};
+    use warren_discovery_core::{ListVersion, NodeEntry, NodeMarks, pick_circuit_by_weight};
     use warrenguard_multihop::{
         ExitDescriptorSigned, ExitId, MLKEM768_ENCAPS_KEY_LEN, RelayDescriptorSigned,
         exit_descriptor_signing_payload, exit_descriptor_signing_payload_pq,
@@ -473,6 +625,7 @@ mod tests {
     };
 
     use super::*;
+    use crate::warren_exit_list::HeldExitList;
 
     const NOW: u64 = 1_000_000;
 
@@ -967,6 +1120,233 @@ mod tests {
                 .is_none()
         );
         assert_eq!(retarget.exit_id(), [3; 16], "nothing was adopted");
+    }
+
+    const SERVES: NodeMarks = NodeMarks {
+        active: true,
+        weight: 100,
+        stale: false,
+    };
+    const DRAINED: NodeMarks = NodeMarks {
+        active: false,
+        weight: 100,
+        stale: false,
+    };
+    const STALE: NodeMarks = NodeMarks {
+        active: true,
+        weight: 100,
+        stale: true,
+    };
+
+    /// A signed exit list carrying `entries` (node tag, marks) under the key
+    /// the directory's `node` gives each exit, read at `read_at`.
+    fn list_of(entries: &[(u8, NodeMarks)], read_at: Option<u64>) -> HeldExitList {
+        HeldExitList::new(
+            entries
+                .iter()
+                .map(|&(tag, marks)| ([tag.wrapping_add(1); 32], marks))
+                .collect(),
+            ListVersion {
+                generation: 1,
+                signed_at: NOW,
+            },
+            u64::MAX,
+            read_at,
+        )
+    }
+
+    /// The exit of the first circuit pinned to `exit_country`, one hop.
+    fn first_exit(
+        d: &VerifiedMultiHopDirectory,
+        exit_country: &str,
+        list: &HeldExitList,
+        now: u64,
+    ) -> Option<[u8; 16]> {
+        match select_first_circuit(
+            d,
+            false,
+            "",
+            exit_country,
+            &RttCache::new(),
+            now,
+            &withdrawn_exits(d, Some(list), now),
+            every_entry,
+        ) {
+            FirstCircuit::Selected(c) => Some(*c.exit.exit_id.as_bytes()),
+            FirstCircuit::PinWithdrawn | FirstCircuit::NoCircuit => None,
+        }
+    }
+
+    #[test]
+    fn an_exit_the_list_drains_is_never_the_first_circuit_of_its_pin() {
+        let op = op_key();
+        let d = dir(vec![
+            node(&op, 1, "de", 1, 100),
+            node(&op, 3, "nl", 3, 100),
+            node(&op, 5, "nl", 5, 90),
+        ]);
+        let list = list_of(&[(1, SERVES), (3, DRAINED), (5, SERVES)], Some(NOW));
+
+        assert_eq!(first_exit(&d, "nl", &list, NOW), Some([5; 16]));
+    }
+
+    /// DE, NL3 (the heavier) and NL5, and a fourth exit in FR, so one node
+    /// marked or dropped leaves most of the fleet fresh.
+    fn four_exits() -> VerifiedMultiHopDirectory {
+        let op = op_key();
+        dir(vec![
+            node(&op, 1, "de", 1, 100),
+            node(&op, 3, "nl", 3, 100),
+            node(&op, 5, "nl", 5, 90),
+            node(&op, 7, "fr", 7, 100),
+        ])
+    }
+
+    #[test]
+    fn an_exit_a_list_read_a_minute_ago_marks_stale_is_not_the_first_circuit() {
+        let list = list_of(
+            &[(1, SERVES), (3, STALE), (5, SERVES), (7, SERVES)],
+            Some(NOW - 60),
+        );
+
+        assert_eq!(first_exit(&four_exits(), "nl", &list, NOW), Some([5; 16]));
+    }
+
+    #[test]
+    fn a_stale_mark_in_a_list_read_more_than_ten_minutes_ago_withdraws_nothing() {
+        // The API keeps a mark for 600 s at most: one held longer describes a
+        // state the API no longer reports.
+        let list = list_of(
+            &[(1, SERVES), (3, STALE), (5, SERVES), (7, SERVES)],
+            Some(NOW - 601),
+        );
+
+        assert_eq!(first_exit(&four_exits(), "nl", &list, NOW), Some([3; 16]));
+    }
+
+    #[test]
+    fn an_exit_the_list_no_longer_carries_is_not_the_first_circuit() {
+        // Dead past the API's 690 s window, or evicted: the directory still
+        // names it, the list does not, and the rest of the fleet is fresh.
+        let list = list_of(&[(1, SERVES), (5, SERVES), (7, SERVES)], Some(NOW - 60));
+
+        assert_eq!(first_exit(&four_exits(), "nl", &list, NOW), Some([5; 16]));
+    }
+
+    #[test]
+    fn a_list_that_no_longer_carries_most_of_the_fleet_withdraws_nothing() {
+        // The 2026-08-29 shape: an API that stopped recording heartbeats drops
+        // every exit at once. That is evidence about the API, not the exits.
+        let list = list_of(&[(5, SERVES)], Some(NOW - 60));
+
+        assert_eq!(first_exit(&four_exits(), "nl", &list, NOW), Some([3; 16]));
+    }
+
+    #[test]
+    fn a_pin_whose_every_exit_the_list_withdraws_selects_no_other_country() {
+        let d = four_exits();
+        let list = list_of(
+            &[(1, SERVES), (3, DRAINED), (5, DRAINED), (7, SERVES)],
+            Some(NOW - 60),
+        );
+
+        let first = select_first_circuit(
+            &d,
+            false,
+            "",
+            "nl",
+            &RttCache::new(),
+            NOW,
+            &withdrawn_exits(&d, Some(&list), NOW),
+            every_entry,
+        );
+
+        assert!(matches!(first, FirstCircuit::PinWithdrawn));
+    }
+
+    #[test]
+    fn a_drain_never_moves_the_session_to_an_exit_the_list_withdraws() {
+        let op = op_key();
+        let d = dir(vec![
+            node(&op, 1, "de", 1, 100),
+            node(&op, 3, "nl", 3, 100),
+            node(&op, 5, "nl", 5, 90),
+            node(&op, 6, "nl", 6, 80),
+        ]);
+        let (_, mut retarget) = two_hop_session(&d, "", "nl");
+        retarget.adopt_list(
+            Some(&list_of(
+                &[(1, SERVES), (3, SERVES), (5, DRAINED), (6, SERVES)],
+                None,
+            )),
+            NOW,
+        );
+
+        let moved = retarget
+            .on_drain([3; 16], &RttCache::new(), NOW, |_| true)
+            .expect("NL6 serves");
+
+        assert_eq!(*moved.exit.exit_id.as_bytes(), [6; 16]);
+    }
+
+    #[test]
+    fn a_session_whose_exit_the_list_withdraws_is_selected_again() {
+        let op = op_key();
+        let d = dir(vec![node(&op, 1, "de", 1, 100), node(&op, 3, "nl", 3, 100)]);
+        let (_, mut retarget) = two_hop_session(&d, "", "nl");
+
+        assert!(retarget.adopt_list(Some(&list_of(&[(1, SERVES), (3, DRAINED)], None)), NOW));
+    }
+
+    #[test]
+    fn a_session_whose_entry_the_list_withdraws_is_selected_again() {
+        let op = op_key();
+        let d = dir(vec![node(&op, 1, "de", 1, 100), node(&op, 3, "nl", 3, 100)]);
+        let (first, mut retarget) = two_hop_session(&d, "", "nl");
+        assert_eq!(first.relay.relay_id, [1; 16], "precondition: enters in DE");
+
+        assert!(retarget.adopt_list(Some(&list_of(&[(1, DRAINED), (3, SERVES)], None)), NOW));
+    }
+
+    #[test]
+    fn a_session_on_nodes_the_list_serves_is_kept() {
+        let op = op_key();
+        let d = dir(vec![
+            node(&op, 1, "de", 1, 100),
+            node(&op, 3, "nl", 3, 100),
+            node(&op, 5, "nl", 5, 90),
+        ]);
+        let (_, mut retarget) = two_hop_session(&d, "", "nl");
+
+        assert!(!retarget.adopt_list(
+            Some(&list_of(&[(1, SERVES), (3, SERVES), (5, DRAINED)], None)),
+            NOW
+        ));
+    }
+
+    /// The pin NL of [`four_exits`], parked.
+    fn parked_on_nl() -> ParkedPin {
+        ParkedPin::new(four_exits(), false, "", "nl", every_entry)
+    }
+
+    #[test]
+    fn a_parked_pin_is_served_once_the_list_serves_one_of_its_exits_again() {
+        let list = list_of(
+            &[(1, SERVES), (3, DRAINED), (5, SERVES), (7, SERVES)],
+            Some(NOW - 60),
+        );
+
+        assert!(parked_on_nl().served_by(Some(&list), NOW));
+    }
+
+    #[test]
+    fn a_parked_pin_stays_parked_while_the_list_withdraws_its_exits() {
+        let list = list_of(
+            &[(1, SERVES), (3, DRAINED), (5, DRAINED), (7, SERVES)],
+            Some(NOW - 60),
+        );
+
+        assert!(!parked_on_nl().served_by(Some(&list), NOW));
     }
 
     #[test]

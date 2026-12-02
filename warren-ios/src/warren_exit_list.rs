@@ -1,0 +1,869 @@
+//! The signed exit list as the iOS tunnel judges it before it dials.
+//!
+//! The engine dials what the signed multihop directory names, and the
+//! directory names every node the operator published, drained, dead and
+//! evicted ones included. The signed exit list (`GET /v2/exits`) is what says
+//! which of them serve, so the tunnel holds the last one it read, with the
+//! time of that read, in the App Group container: the extension does not live
+//! long enough to keep it in memory, and a list loaded from a file must not
+//! look as young as one read now. What the list withdraws is decided by the
+//! contract's [`ListJudge`] alone.
+
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+use warren_discovery_core::{
+    ListJudge, ListRead, ListVersion, NodeMarks, SignedError, verify_signed_relay_list,
+};
+
+/// The App Group file holding the raw signed body of the list held.
+pub const LIST_FILE: &str = "warren-exit-list.json";
+
+/// The App Group file holding when the list held was read from the API, unix
+/// seconds on the wall clock.
+pub const READ_AT_FILE: &str = "warren-exit-list.read-at";
+
+/// Failure to take a fetched exit list.
+#[derive(Debug, thiserror::Error)]
+pub enum ExitListError {
+    /// Signature, pin or format verification failed. `SignedError`'s
+    /// Display is redacted, so surfacing it leaks no key material.
+    #[error("exit list verification failed: {0}")]
+    Verify(#[from] SignedError),
+}
+
+/// A verified signed exit list and when it was read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HeldExitList {
+    listed: Vec<([u8; 32], NodeMarks)>,
+    version: ListVersion,
+    expires_at: u64,
+    /// `None` when the time of the read is unknown.
+    read_at_unix: Option<u64>,
+}
+
+impl HeldExitList {
+    /// A list of `listed` nodes (key and marks), signed at `version`, expiring
+    /// at `expires_at`, read at `read_at_unix`.
+    #[must_use]
+    pub fn new(
+        listed: Vec<([u8; 32], NodeMarks)>,
+        version: ListVersion,
+        expires_at: u64,
+        read_at_unix: Option<u64>,
+    ) -> Self {
+        Self {
+            listed,
+            version,
+            expires_at,
+            read_at_unix,
+        }
+    }
+
+    /// The list in the signed body `raw`, verified against `server_pin`, with
+    /// no read time yet. An expired list verifies: the judge says what its
+    /// expiry withdraws.
+    ///
+    /// # Errors
+    /// [`ExitListError::Verify`] when `raw` does not verify.
+    pub fn verify(raw: &str, server_pin: &str) -> Result<Self, ExitListError> {
+        let verified = verify_signed_relay_list(raw, Some(server_pin))?;
+        let listed = verified
+            .relays
+            .relays()
+            .iter()
+            .map(|relay| (*relay.endpoint_id().as_bytes(), relay.marks()))
+            .collect();
+        Ok(Self::new(
+            listed,
+            verified.version(),
+            verified.expires_at,
+            None,
+        ))
+    }
+
+    /// When this list was read from the API, unix seconds; `None` when
+    /// unknown.
+    #[must_use]
+    pub fn read_at_unix(&self) -> Option<u64> {
+        self.read_at_unix
+    }
+
+    /// Seconds from the read of this list to `now_unix`; `u64::MAX` when the
+    /// read time is unknown or later than now.
+    #[must_use]
+    pub fn age_secs(&self, now_unix: u64) -> u64 {
+        self.read_at_unix.map_or(u64::MAX, |at| {
+            ListRead::from_saved_wall(at).age_secs_at(ListRead::from_saved_wall(now_unix))
+        })
+    }
+
+    /// The contract's judge of this list over the exits `directory_keys`
+    /// names, at `now_unix`.
+    #[must_use]
+    pub fn judge(
+        &self,
+        directory_keys: impl IntoIterator<Item = [u8; 32]>,
+        now_unix: u64,
+    ) -> ListJudge {
+        ListJudge::new(
+            directory_keys,
+            self.listed.iter().copied(),
+            self.age_secs(now_unix),
+            now_unix >= self.expires_at,
+        )
+    }
+}
+
+/// The list held in the App Group directory `dir`, verified again against
+/// `server_pin` since the app process can write there too. Its read time is
+/// unknown when the side file is missing or unreadable.
+#[must_use]
+pub fn load(dir: &Path, server_pin: &str) -> Option<HeldExitList> {
+    let raw = std::fs::read_to_string(dir.join(LIST_FILE)).ok()?;
+    let mut held = HeldExitList::verify(&raw, server_pin).ok()?;
+    held.read_at_unix = std::fs::read_to_string(dir.join(READ_AT_FILE))
+        .ok()
+        .and_then(|at| at.trim().parse().ok());
+    Some(held)
+}
+
+/// Takes the signed body `raw` read from the API at `now_unix`: held, with
+/// that read time, when it is newer than the list held. Returns whether it
+/// replaced the list held.
+///
+/// # Errors
+/// [`ExitListError::Verify`] when `raw` does not verify; the list held stays.
+pub fn offer(
+    dir: &Path,
+    raw: &str,
+    server_pin: &str,
+    now_unix: u64,
+) -> Result<bool, ExitListError> {
+    let fresh = HeldExitList::verify(raw, server_pin)?;
+    let held = load(dir, server_pin).map(|held| held.version);
+    if !fresh.version.is_newer_than(held) {
+        return Ok(false);
+    }
+    // The list first: a stop between the two writes leaves the newer list
+    // with the older read time, which only makes it look older than it is.
+    write_atomically(&dir.join(LIST_FILE), raw);
+    write_atomically(&dir.join(READ_AT_FILE), &now_unix.to_string());
+    Ok(true)
+}
+
+/// Best effort: a list that cannot be saved is read again at the next read.
+fn write_atomically(path: &Path, contents: &str) {
+    let mut staged = path.as_os_str().to_owned();
+    staged.push(".staged");
+    let staged = std::path::PathBuf::from(staged);
+    if std::fs::write(&staged, contents).is_ok() && std::fs::rename(&staged, path).is_err() {
+        let _ = std::fs::remove_file(&staged);
+    }
+}
+
+/// What the tunnel is doing, for the schedule of the list's reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TunnelPhase {
+    /// A session carries traffic.
+    Up,
+    /// The user wants a tunnel and no session carries traffic: connecting,
+    /// redialling, or waiting for a list that serves the pin.
+    Down,
+    /// No tunnel is wanted, or the session ended on a verdict no read of the
+    /// list changes (an expiry, a ban, a revoked device).
+    Unwanted,
+}
+
+/// When the tunnel reads the signed exit list, the desktop daemon's schedule.
+///
+/// A refusal asks for a read at once, then at most every 30 s once one was
+/// answered; a failed read is asked for again 2, 4, 8, 16 then 30 s later,
+/// each floor raised by up to half at random. While the tunnel the user wants
+/// is down, the list is read 15 s and 45 s into the outage, every 15 s from
+/// 60 s to 105 s, where the API's stale mark of a dead exit appears, every
+/// 30 s to about 5 min, then every 2 min, each read moved by up to a fifth of
+/// its gap; a read is skipped when another read was answered within its gap,
+/// and a tunnel up for 15 s ends the outage. A connect on a list older than
+/// 30 s reads it beside the dial, and a tunnel up on a list an hour old reads
+/// it. Reads never hold a dial back: the caller reads beside the session.
+#[derive(Debug, Default)]
+pub struct ListReads {
+    phase: Option<TunnelPhase>,
+    /// Since when the tunnel the user wants has been down, with the index of
+    /// the next read of that outage and its draw in `[0, 1)`.
+    outage: Option<Outage>,
+    /// Since when a session has carried traffic.
+    up_since: Option<Instant>,
+    /// A refusal asked for a read not handed out yet.
+    refusal_wanted: bool,
+    /// The last read a refusal asked for.
+    refusal_read: Option<RefusalRead>,
+    /// A connect asked for a read not handed out yet.
+    connect_wanted: bool,
+    /// The read handed out and not answered yet, and why.
+    in_flight: Option<(Instant, Reason)>,
+    /// When a read the outage did not make was last answered.
+    other_answered: Option<Instant>,
+    /// When a read was last handed out.
+    last_attempt: Option<Instant>,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Outage {
+    start: Instant,
+    next: u32,
+    /// Drawn when the read is first looked at.
+    draw: Option<f64>,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct RefusalRead {
+    at: Instant,
+    /// `None` while it runs.
+    answered: Option<bool>,
+    /// Reads that failed in a row, this one included once it failed.
+    failures: u32,
+    draw: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Reason {
+    Refusal,
+    Connect,
+    Outage,
+    Aged,
+}
+
+/// Floor between two refusal reads once one was answered: every client of a
+/// draining exit is refused at its redial rate, and their reads land on the
+/// API during the rollout itself.
+const REFUSAL_READ_EVERY: Duration = Duration::from_secs(30);
+/// Floor after the first failed refusal read; doubled by each further
+/// failure up to [`REFUSAL_RETRY_MAX`].
+const REFUSAL_RETRY: Duration = Duration::from_secs(2);
+const REFUSAL_RETRY_MAX: Duration = Duration::from_secs(30);
+/// The first outage read.
+const OUTAGE_FIRST_READ: Duration = Duration::from_secs(15);
+/// The outage cadence outside the window where the stale mark appears.
+const OUTAGE_READ_EVERY: Duration = Duration::from_secs(30);
+/// The outage cadence from 60 s to 105 s, where the stale mark appears.
+const OUTAGE_READ_EVERY_WHILE_EXPECTED: Duration = Duration::from_secs(15);
+/// The cadence of a long outage, after about 5 min.
+const OUTAGE_READ_EVERY_LATER: Duration = Duration::from_secs(120);
+/// The share of an outage read's gap it may move by, either way.
+const OUTAGE_SPREAD: f64 = 0.2;
+/// A session up this long ends the outage.
+const HELD_UP: Duration = Duration::from_secs(15);
+/// A read unanswered this long counts as failed: the fetch gives up sooner.
+const READ_WAIT: Duration = Duration::from_secs(20);
+/// A list older than this is read beside a connect.
+const CONNECT_READ_AGE_SECS: u64 = 30;
+/// A list this old is read while a session carries traffic.
+const AGED_READ_AGE_SECS: u64 = 3600;
+/// Floor between two reads of an aged list, so a failing one is not asked
+/// for at every tick.
+const AGED_READ_EVERY: Duration = Duration::from_secs(120);
+
+/// The gap before the outage read numbered `read`.
+fn outage_gap_before(read: u32) -> Duration {
+    match read {
+        0 => OUTAGE_FIRST_READ,
+        1 => OUTAGE_READ_EVERY,
+        2..=5 => OUTAGE_READ_EVERY_WHILE_EXPECTED,
+        6..=12 => OUTAGE_READ_EVERY,
+        _ => OUTAGE_READ_EVERY_LATER,
+    }
+}
+
+/// When the outage read numbered `read` is due from the outage's start, moved
+/// by `draw` in `[0, 1)` over up to [`OUTAGE_SPREAD`] of its gap either way.
+fn outage_due(read: u32, draw: f64) -> Duration {
+    let nominal: Duration = (0..=read).map(outage_gap_before).sum();
+    let spread = 2.0 * draw.clamp(0.0, 1.0) - 1.0;
+    let moved = outage_gap_before(read).as_secs_f64() * OUTAGE_SPREAD * spread;
+    Duration::from_secs_f64((nominal.as_secs_f64() + moved).max(0.0))
+}
+
+/// The floor before a refusal read after `failures` failed ones in a row,
+/// raised by `draw` in `[0, 1)` times half of it.
+fn refusal_retry_after(failures: u32, draw: f64) -> Duration {
+    let base = REFUSAL_RETRY
+        .saturating_mul(1 << failures.saturating_sub(1).min(8))
+        .min(REFUSAL_RETRY_MAX);
+    base.mul_f64(1.0 + 0.5 * draw.clamp(0.0, 1.0))
+}
+
+impl ListReads {
+    /// No read asked for yet.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The tunnel is in `phase` at `now`.
+    pub fn observe(&mut self, phase: TunnelPhase, now: Instant) {
+        self.phase = Some(phase);
+        match phase {
+            TunnelPhase::Unwanted => {
+                self.outage = None;
+                self.up_since = None;
+                self.refusal_wanted = false;
+                self.connect_wanted = false;
+            }
+            TunnelPhase::Up => {
+                let up_since = *self.up_since.get_or_insert(now);
+                if now.saturating_duration_since(up_since) >= HELD_UP {
+                    self.outage = None;
+                }
+            }
+            TunnelPhase::Down => {
+                self.up_since = None;
+                if self.outage.is_none() {
+                    self.outage = Some(Outage {
+                        start: now,
+                        next: 0,
+                        draw: None,
+                    });
+                }
+            }
+        }
+    }
+
+    /// An exit refused a dial of the session.
+    pub fn refused(&mut self) {
+        if self.phase != Some(TunnelPhase::Unwanted) {
+            self.refusal_wanted = true;
+        }
+    }
+
+    /// A session started dialling on a list read `list_age_secs` ago.
+    pub fn connect_started(&mut self, list_age_secs: u64) {
+        if list_age_secs > CONNECT_READ_AGE_SECS {
+            self.connect_wanted = true;
+        }
+    }
+
+    /// Whether to read the list at `now`, the list held being
+    /// `list_age_secs` old. `jitter` draws in `[0, 1)`. A read handed out is
+    /// reported with [`Self::answered`].
+    pub fn take_due(
+        &mut self,
+        now: Instant,
+        list_age_secs: u64,
+        jitter: &mut dyn FnMut() -> f64,
+    ) -> bool {
+        if let Some((at, _)) = self.in_flight {
+            if now.saturating_duration_since(at) < READ_WAIT {
+                return false;
+            }
+            self.answered(false, now);
+        }
+        let Some(reason) = self.due_reason(now, list_age_secs, jitter) else {
+            return false;
+        };
+        if reason == Reason::Refusal {
+            self.refusal_wanted = false;
+            let failures = self.refusal_read.map_or(0, |read| read.failures);
+            self.refusal_read = Some(RefusalRead {
+                at: now,
+                answered: None,
+                failures,
+                draw: jitter(),
+            });
+        }
+        if reason == Reason::Connect {
+            self.connect_wanted = false;
+        }
+        self.in_flight = Some((now, reason));
+        self.last_attempt = Some(now);
+        true
+    }
+
+    fn due_reason(
+        &mut self,
+        now: Instant,
+        list_age_secs: u64,
+        jitter: &mut dyn FnMut() -> f64,
+    ) -> Option<Reason> {
+        let phase = self.phase?;
+        if phase == TunnelPhase::Unwanted {
+            return None;
+        }
+        if self.refusal_wanted && self.refusal_read_due(now) {
+            return Some(Reason::Refusal);
+        }
+        if self.connect_wanted {
+            return Some(Reason::Connect);
+        }
+        if phase == TunnelPhase::Down && self.outage_read_due(now, jitter) {
+            return Some(Reason::Outage);
+        }
+        let aged_floor_passed = self
+            .last_attempt
+            .is_none_or(|at| now.saturating_duration_since(at) >= AGED_READ_EVERY);
+        if phase == TunnelPhase::Up && list_age_secs >= AGED_READ_AGE_SECS && aged_floor_passed {
+            return Some(Reason::Aged);
+        }
+        None
+    }
+
+    fn refusal_read_due(&self, now: Instant) -> bool {
+        match self.refusal_read {
+            None => true,
+            Some(read) => {
+                let floor = if read.answered == Some(true) {
+                    REFUSAL_READ_EVERY
+                } else {
+                    refusal_retry_after(read.failures, read.draw)
+                };
+                now.saturating_duration_since(read.at) >= floor
+            }
+        }
+    }
+
+    /// Whether the outage's next read is due at `now`; a due read another
+    /// read answered within its gap is skipped.
+    fn outage_read_due(&mut self, now: Instant, jitter: &mut dyn FnMut() -> f64) -> bool {
+        let Some(outage) = self.outage.as_mut() else {
+            return false;
+        };
+        let since = now.saturating_duration_since(outage.start);
+        // Reads that fell due while a session was briefly up are one read now.
+        while outage_due(outage.next + 1, 0.5) <= since {
+            outage.next += 1;
+        }
+        let draw = *outage.draw.get_or_insert_with(&mut *jitter);
+        if since < outage_due(outage.next, draw) {
+            return false;
+        }
+        let gap = outage_gap_before(outage.next);
+        outage.next += 1;
+        outage.draw = None;
+        let answered_within_gap = self
+            .other_answered
+            .is_some_and(|at| now.saturating_duration_since(at) < gap);
+        !answered_within_gap
+    }
+
+    /// The read handed out last was answered (`ok`) or failed at `now`.
+    pub fn answered(&mut self, ok: bool, now: Instant) {
+        let Some((_, reason)) = self.in_flight.take() else {
+            return;
+        };
+        if reason == Reason::Refusal
+            && let Some(read) = self.refusal_read.as_mut()
+        {
+            read.answered = Some(ok);
+            read.failures = if ok { 0 } else { read.failures + 1 };
+        }
+        if ok && reason != Reason::Outage {
+            self.other_answered = Some(now);
+        }
+    }
+}
+
+#[cfg(test)]
+mod reads_tests {
+    use super::*;
+
+    const AN_HOUR: u64 = 3600;
+    /// The middle of the jitter range: no spread.
+    const MID: f64 = 0.5;
+
+    /// The seconds from `start` at which `reads` hands out a read over
+    /// `secs`, ticking every second in `phase`, each read answered `ok` at
+    /// once, the list held being as old as its last answered read.
+    fn reads_over(
+        reads: &mut ListReads,
+        start: Instant,
+        phase: TunnelPhase,
+        secs: u64,
+        ok: bool,
+        jitter: f64,
+    ) -> Vec<u64> {
+        let mut at = Vec::new();
+        for s in 0..=secs {
+            let now = start + Duration::from_secs(s);
+            reads.observe(phase, now);
+            if reads.take_due(now, 0, &mut || jitter) {
+                at.push(s);
+                reads.answered(ok, now);
+            }
+        }
+        at
+    }
+
+    #[test]
+    fn a_refusal_asks_for_a_read_at_once() {
+        let start = Instant::now();
+        let mut reads = ListReads::new();
+        reads.observe(TunnelPhase::Up, start);
+
+        reads.refused();
+
+        assert!(reads.take_due(start, 0, &mut || MID));
+    }
+
+    #[test]
+    fn a_refusal_after_an_answered_read_waits_thirty_seconds() {
+        let start = Instant::now();
+        let mut reads = ListReads::new();
+        reads.observe(TunnelPhase::Up, start);
+        reads.refused();
+        assert!(reads.take_due(start, 0, &mut || MID));
+        reads.answered(true, start);
+
+        reads.refused();
+
+        assert!(!reads.take_due(start + Duration::from_secs(29), 0, &mut || MID));
+        assert!(reads.take_due(start + Duration::from_secs(30), 0, &mut || MID));
+    }
+
+    #[test]
+    fn failed_refusal_reads_back_off_2_4_8_16_then_30_seconds() {
+        let start = Instant::now();
+        let mut reads = ListReads::new();
+        let mut at = Vec::new();
+        for s in 0..=120 {
+            let now = start + Duration::from_secs(s);
+            reads.observe(TunnelPhase::Up, now);
+            // Refused at every dial, as a drained exit refuses.
+            reads.refused();
+            if reads.take_due(now, 0, &mut || 0.0) {
+                at.push(s);
+                reads.answered(false, now);
+            }
+        }
+
+        assert_eq!(&at[..7], &[0, 2, 6, 14, 30, 60, 90]);
+    }
+
+    #[test]
+    fn the_jitter_raises_a_refusal_floor_by_at_most_half() {
+        let start = Instant::now();
+        let mut reads = ListReads::new();
+        reads.observe(TunnelPhase::Up, start);
+        reads.refused();
+        assert!(reads.take_due(start, 0, &mut || 0.99));
+        reads.answered(false, start);
+        reads.refused();
+
+        // 2 s raised by 0.99 of half of it.
+        assert!(!reads.take_due(start + Duration::from_millis(2_980), 0, &mut || 0.99));
+        assert!(reads.take_due(start + Duration::from_millis(2_990), 0, &mut || 0.99));
+    }
+
+    #[test]
+    fn an_outage_reads_where_the_stale_mark_of_a_dead_exit_appears() {
+        let mut reads = ListReads::new();
+
+        let at = reads_over(
+            &mut reads,
+            Instant::now(),
+            TunnelPhase::Down,
+            600,
+            true,
+            MID,
+        );
+
+        assert_eq!(
+            at,
+            [
+                15, 45, 60, 75, 90, 105, 135, 165, 195, 225, 255, 285, 315, 435, 555
+            ]
+        );
+    }
+
+    #[test]
+    fn an_outage_read_moves_by_at_most_a_fifth_of_its_gap() {
+        let mut early = ListReads::new();
+        let mut late = ListReads::new();
+
+        let early = reads_over(&mut early, Instant::now(), TunnelPhase::Down, 55, true, 0.0);
+        let late = reads_over(
+            &mut late,
+            Instant::now(),
+            TunnelPhase::Down,
+            55,
+            true,
+            0.999,
+        );
+
+        // 15 s and 45 s, moved by a fifth of 15 s and of 30 s either way.
+        assert_eq!(early, [12, 39]);
+        assert_eq!(late, [18, 51]);
+    }
+
+    #[test]
+    fn an_outage_read_skips_when_another_read_was_answered_within_its_gap() {
+        let start = Instant::now();
+        let mut reads = ListReads::new();
+        reads.observe(TunnelPhase::Down, start);
+        // A refusal's read, answered 10 s into the outage.
+        reads.refused();
+        let ten = start + Duration::from_secs(10);
+        assert!(reads.take_due(ten, 0, &mut || MID));
+        reads.answered(true, ten);
+
+        let at = reads_over(&mut reads, start, TunnelPhase::Down, 50, true, MID);
+
+        assert_eq!(at, [45], "the read due at 15 s was answered 5 s before");
+    }
+
+    #[test]
+    fn a_tunnel_up_for_fifteen_seconds_ends_the_outage() {
+        let start = Instant::now();
+        let mut reads = ListReads::new();
+        reads_over(&mut reads, start, TunnelPhase::Down, 20, true, MID);
+        reads_over(
+            &mut reads,
+            start + Duration::from_secs(21),
+            TunnelPhase::Up,
+            15,
+            true,
+            MID,
+        );
+
+        let at = reads_over(
+            &mut reads,
+            start + Duration::from_secs(40),
+            TunnelPhase::Down,
+            20,
+            true,
+            MID,
+        );
+
+        assert_eq!(at, [15], "a new outage starts over");
+    }
+
+    #[test]
+    fn a_tunnel_up_for_less_than_fifteen_seconds_keeps_the_outage_schedule() {
+        let start = Instant::now();
+        let mut reads = ListReads::new();
+        reads_over(&mut reads, start, TunnelPhase::Down, 20, true, MID);
+        reads_over(
+            &mut reads,
+            start + Duration::from_secs(21),
+            TunnelPhase::Up,
+            5,
+            true,
+            MID,
+        );
+
+        let at = reads_over(
+            &mut reads,
+            start + Duration::from_secs(27),
+            TunnelPhase::Down,
+            20,
+            true,
+            MID,
+        );
+
+        assert_eq!(at, [18], "the read due 45 s into the outage");
+    }
+
+    #[test]
+    fn a_read_in_flight_queues_no_other() {
+        let start = Instant::now();
+        let mut reads = ListReads::new();
+        reads.observe(TunnelPhase::Up, start);
+        reads.refused();
+        assert!(reads.take_due(start, 0, &mut || MID));
+
+        reads.connect_started(AN_HOUR);
+
+        assert!(!reads.take_due(start + Duration::from_secs(1), AN_HOUR, &mut || MID));
+    }
+
+    #[test]
+    fn a_connect_on_a_list_older_than_thirty_seconds_reads_it_once() {
+        let start = Instant::now();
+        let mut reads = ListReads::new();
+        reads.observe(TunnelPhase::Down, start);
+
+        reads.connect_started(31);
+
+        assert!(reads.take_due(start, 31, &mut || MID));
+        reads.answered(true, start);
+        assert!(!reads.take_due(start + Duration::from_secs(1), 31, &mut || MID));
+    }
+
+    #[test]
+    fn a_connect_on_a_list_read_thirty_seconds_ago_reads_nothing() {
+        let start = Instant::now();
+        let mut reads = ListReads::new();
+        reads.observe(TunnelPhase::Down, start);
+
+        reads.connect_started(30);
+
+        assert!(!reads.take_due(start, 30, &mut || MID));
+    }
+
+    #[test]
+    fn a_tunnel_up_on_a_list_an_hour_old_reads_it() {
+        let start = Instant::now();
+        let mut reads = ListReads::new();
+        reads.observe(TunnelPhase::Up, start);
+
+        assert!(!reads.take_due(start, AN_HOUR - 1, &mut || MID));
+        assert!(reads.take_due(start, AN_HOUR, &mut || MID));
+    }
+
+    #[test]
+    fn a_tunnel_nobody_wants_reads_nothing() {
+        let start = Instant::now();
+        let mut reads = ListReads::new();
+        reads.observe(TunnelPhase::Down, start);
+        reads.refused();
+
+        reads.observe(TunnelPhase::Unwanted, start);
+
+        assert!(!reads.take_due(start + Duration::from_secs(600), AN_HOUR, &mut || MID));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use warren_discovery_core::warren_types::{ExitId, SigningKey, WarrenPubkey};
+    use warren_discovery_core::{
+        JsonEgress, JsonEndpoint, JsonListener, JsonLocation, JsonNode, sign_relay_list_v2,
+    };
+
+    const NOW: u64 = 1_700_000_500;
+    const FAR_FUTURE: u64 = 4_000_000_000;
+
+    fn node(seed: u8, stale: bool) -> JsonNode {
+        JsonNode {
+            id: hex::encode(WarrenPubkey::from_bytes([seed; 32]).as_bytes()),
+            exit_id: ExitId::from_bytes([seed; 16]),
+            location: JsonLocation {
+                country: "nl".to_owned(),
+                city: "Amsterdam".to_owned(),
+            },
+            weight: 100,
+            active: true,
+            egress: JsonEgress {
+                ipv4: true,
+                ipv6: false,
+            },
+            endpoints: vec![JsonEndpoint {
+                addr: format!("198.51.100.{seed}"),
+                family: "ipv4".to_owned(),
+                listeners: vec![JsonListener {
+                    port: 443,
+                    transport: "quic".to_owned(),
+                    alpn: "h3".to_owned(),
+                }],
+            }],
+            cover_domain: None,
+            port_forward: None,
+            tcp_fallback: None,
+            last_seen_unix: None,
+            stale: Some(stale),
+            name: None,
+            provider: None,
+            virt: None,
+            asn: None,
+            attestation_hex: None,
+            relay_descriptor: None,
+            exit_descriptor: None,
+            edge_cert_sha256: None,
+        }
+    }
+
+    fn server_key() -> SigningKey {
+        SigningKey::from_bytes(&[0xab; 32])
+    }
+
+    fn pin() -> String {
+        hex::encode(server_key().verifying_key().to_bytes())
+    }
+
+    /// A signed `/v2/exits` body of generation `generation`: exits 1 and 2,
+    /// with exit 2 marked stale.
+    fn body(generation: u64) -> String {
+        let signed = sign_relay_list_v2(
+            vec![node(1, false), node(2, true)],
+            &server_key(),
+            generation,
+            NOW - 10,
+            FAR_FUTURE,
+        );
+        serde_json::to_string(&signed).expect("serialize")
+    }
+
+    /// Whether the held list withdraws exit 2 (marked stale) at `now`.
+    fn withdraws_the_stale_exit(held: &HeldExitList, now: u64) -> bool {
+        !held
+            .judge([[1; 32], [2; 32]], now)
+            .candidacy(&[2; 32])
+            .may_dial()
+    }
+
+    #[test]
+    fn a_list_read_from_the_api_is_held_with_the_time_of_its_read() {
+        let dir = tempfile::tempdir().expect("tempdir");
+
+        assert!(offer(dir.path(), &body(5), &pin(), NOW).expect("verifies"));
+
+        let held = load(dir.path(), &pin()).expect("held");
+        assert_eq!(held.read_at_unix(), Some(NOW));
+        assert_eq!(held.age_secs(NOW + 60), 60);
+        assert!(withdraws_the_stale_exit(&held, NOW + 60));
+    }
+
+    #[test]
+    fn a_list_no_newer_than_the_one_held_renews_nothing() {
+        // Re-serving the same list is no proof its marks are any younger.
+        let dir = tempfile::tempdir().expect("tempdir");
+        offer(dir.path(), &body(5), &pin(), NOW).expect("verifies");
+
+        assert!(!offer(dir.path(), &body(5), &pin(), NOW + 700).expect("verifies"));
+        assert!(!offer(dir.path(), &body(4), &pin(), NOW + 700).expect("verifies"));
+
+        let held = load(dir.path(), &pin()).expect("held");
+        assert_eq!(held.age_secs(NOW + 700), 700);
+        assert!(!withdraws_the_stale_exit(&held, NOW + 700));
+    }
+
+    #[test]
+    fn a_newer_list_replaces_the_one_held_and_its_read_time() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        offer(dir.path(), &body(5), &pin(), NOW).expect("verifies");
+
+        assert!(offer(dir.path(), &body(6), &pin(), NOW + 700).expect("verifies"));
+
+        let held = load(dir.path(), &pin()).expect("held");
+        assert_eq!(held.age_secs(NOW + 700), 0);
+    }
+
+    #[test]
+    fn a_list_that_does_not_verify_is_refused_and_the_one_held_kept() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        offer(dir.path(), &body(5), &pin(), NOW).expect("verifies");
+        let other_pin = hex::encode(
+            SigningKey::from_bytes(&[0xcd; 32])
+                .verifying_key()
+                .to_bytes(),
+        );
+
+        assert!(offer(dir.path(), &body(6), &other_pin, NOW + 60).is_err());
+
+        let held = load(dir.path(), &pin()).expect("held");
+        assert_eq!(held.age_secs(NOW + 60), 60, "the list read first is held");
+    }
+
+    #[test]
+    fn a_held_list_with_no_read_time_beside_it_is_of_unknown_age() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        offer(dir.path(), &body(5), &pin(), NOW).expect("verifies");
+        std::fs::remove_file(dir.path().join(READ_AT_FILE)).expect("remove the read time");
+
+        let held = load(dir.path(), &pin()).expect("held");
+
+        assert_eq!(held.age_secs(NOW), u64::MAX);
+        assert!(!withdraws_the_stale_exit(&held, NOW));
+    }
+}

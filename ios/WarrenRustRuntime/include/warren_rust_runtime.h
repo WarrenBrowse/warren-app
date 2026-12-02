@@ -6,6 +6,19 @@
 #include <stdlib.h>
 
 /**
+ * [`warren_tunnel_offer_exit_list`] and [`warren_tunnel_exit_list_read_failed`]:
+ * the session carries on.
+ */
+#define EXIT_LIST_KEEP 0
+
+/**
+ * [`warren_tunnel_offer_exit_list`] and [`warren_tunnel_exit_list_read_failed`]:
+ * the list withdraws a node of the circuit in use, or serves the pin of a
+ * parked session again; Swift restarts the session so it is selected again.
+ */
+#define EXIT_LIST_SELECT_AGAIN 1
+
+/**
  * Paired probes deliver at both size classes.
  */
 #define PATH_HEALTH_HEALTHY 0
@@ -103,6 +116,13 @@ typedef enum WarrenTunnelEventTagC {
    * Terminal counterpart of `DeviceRevocationUnconfirmed`.
    */
   EventDeviceRevocationUnconfirmed = 17,
+  /**
+   * The signed exit list withdraws every exit of the pinned location (a
+   * drain, a dead exit, an eviction): the session dials nothing, leaves no
+   * pin, and is selected again once a list read serves the pin. Not
+   * terminal.
+   */
+  EventPinUnserved = 18,
 } WarrenTunnelEventTagC;
 
 /**
@@ -614,6 +634,43 @@ int warren_tunnel_resume(struct WarrenTunnelHandle *handle);
  * `handle` must be a valid pointer from [`warren_tunnel_start`].
  */
 int warren_tunnel_reconnect(struct WarrenTunnelHandle *handle);
+
+/**
+ * Whether Swift should read the signed exit list (`GET /v2/exits`) now, on
+ * the schedule a refusal, a connect, an outage or an aged list asks for.
+ * Polled on the extension's stats tick; a `true` is answered with
+ * [`warren_tunnel_offer_exit_list`] or [`warren_tunnel_exit_list_read_failed`].
+ * `false` without a tunnel.
+ *
+ * # Safety
+ * `handle` may be null. When non-null it must be a valid pointer from
+ * [`warren_tunnel_start`].
+ */
+bool warren_tunnel_exit_list_read_due(struct WarrenTunnelHandle *handle);
+
+/**
+ * Hands the tunnel the signed exit list body Swift read for
+ * [`warren_tunnel_exit_list_read_due`]. The list is verified against the
+ * baked server pin and held in the App Group when newer than the one held.
+ * Returns [`EXIT_LIST_SELECT_AGAIN`] when the session must be restarted to
+ * be selected again, [`EXIT_LIST_KEEP`] otherwise (a body that does not
+ * verify included: it counts as a failed read), `-1` on invalid input.
+ *
+ * # Safety
+ * `handle` must be a valid pointer from [`warren_tunnel_start`]. `body` must
+ * be a valid null-terminated UTF-8 string.
+ */
+int warren_tunnel_offer_exit_list(struct WarrenTunnelHandle *handle, const char *body);
+
+/**
+ * Reports that the read [`warren_tunnel_exit_list_read_due`] asked for
+ * failed. The list held is judged again, since its marks age with time.
+ * Returns as [`warren_tunnel_offer_exit_list`] does.
+ *
+ * # Safety
+ * `handle` must be a valid pointer from [`warren_tunnel_start`].
+ */
+int warren_tunnel_exit_list_read_failed(struct WarrenTunnelHandle *handle);
 
 /**
  * Reports a network path change (Wi-Fi to cellular and back) from the Swift
