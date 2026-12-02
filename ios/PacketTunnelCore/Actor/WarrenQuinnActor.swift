@@ -65,6 +65,10 @@ public final class WarrenQuinnActor: PacketTunnelActorProtocol, @unchecked Senda
     /// stays unit-testable.
     public var multihopDirectoryJSON: String?
 
+    /// The directory of the config the running session started with, under
+    /// `stateLock`.
+    private var runningDirectoryJSON: String?
+
     /// Path to the App Group file persisting the multi-hop directory
     /// anti-rollback high-water mark (highest trusted `generation`). Set by
     /// the owning `WarrenQuinnTunnelImplementation` before `start`. Nil in
@@ -354,6 +358,7 @@ public final class WarrenQuinnActor: PacketTunnelActorProtocol, @unchecked Senda
 
         do {
             try adapter.start(config: config)
+            stateLock.withLock { runningDirectoryJSON = config.multihopDirectoryJSON }
             logger.info("Warren tunnel started via WarrenQuinnAdapter")
         } catch {
             logger.error("WarrenQuinnAdapter.start failed: \(error)")
@@ -615,7 +620,7 @@ public final class WarrenQuinnActor: PacketTunnelActorProtocol, @unchecked Senda
         restartAdapter(with: relays)
     }
 
-    private func restartAdapter(with selectedRelays: SelectedRelays?) {
+    private func restartAdapter(with selectedRelays: SelectedRelays?, reapplying: Bool = false) {
         stateLock.lock()
         let adapter = self.adapter
         let seed = self.walletSigningSeed
@@ -649,6 +654,7 @@ public final class WarrenQuinnActor: PacketTunnelActorProtocol, @unchecked Senda
         if stillWanted {
             do {
                 try adapter.start(config: config)
+                runningDirectoryJSON = config.multihopDirectoryJSON
             } catch {
                 startError = error
             }
@@ -661,8 +667,17 @@ public final class WarrenQuinnActor: PacketTunnelActorProtocol, @unchecked Senda
         if case WarrenQuinnAdapterError.alreadyStarted? = startError as? WarrenQuinnAdapterError {
             // A start that ran between this restart's stop and its start (an
             // on-demand start right after a stop) already brought a session
-            // up: saying disconnected would put that over a live tunnel.
-            logger.info("Restart found a session already started; keeping it")
+            // up: saying disconnected would put that over a live tunnel. When
+            // that session runs on an older directory than the one this
+            // restart was for (a directory refresh), it restarts once more on
+            // the current one.
+            let stale = stateLock.withLock { runningDirectoryJSON != multihopDirectoryJSON }
+            if stale, !reapplying {
+                logger.info("Restart found a session on an older directory; restarting it")
+                restartAdapter(with: selectedRelays, reapplying: true)
+            } else {
+                logger.info("Restart found a session already started; keeping it")
+            }
         } else if let startError {
             logger.error("WarrenQuinnAdapter.start (relay change) failed: \(startError)")
             applyEvent(.disconnected)

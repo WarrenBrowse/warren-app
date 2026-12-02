@@ -645,6 +645,27 @@ final class WarrenQuinnActorTests: XCTestCase {
         }
     }
 
+    /// A directory refresh whose restart finds a session another start brought
+    /// up on the older directory restarts it on the current one, so the
+    /// generation the refresh recorded is the one the session runs on.
+    func test_restartThatFindsASessionOnAnOlderDirectory_restartsItOnTheCurrentOne() async {
+        let adapter = MockWarrenQuinnAdapter()
+        let actor = WarrenQuinnActor(subscriptionIsActive: { false })
+        actor.bindAdapter(adapter)
+        actor.bindWalletSigningSeed(Data(repeating: 0xAB, count: 32))
+        actor.multihopDirectoryJSON = "old"
+        actor.start(options: StartOptions(launchSource: .app, selectedRelays: RelaySelectorStub.selectedRelays))
+        actor.applyEvent(.connected)
+        let startsBefore = adapter.startCount
+        actor.multihopDirectoryJSON = "new"
+        adapter.failNextStart = WarrenQuinnAdapterError.alreadyStarted
+
+        actor.restartWithCurrentRelays()
+
+        XCTAssertEqual(adapter.startCount, startsBefore + 1)
+        XCTAssertEqual(adapter.lastStartConfig?.multihopDirectoryJSON, "new")
+    }
+
     func test_start_withoutSeedBound_doesNotCrash() async {
         let actor = WarrenQuinnActor()
         // No bindAdapter ; no bindWalletSigningSeed.
