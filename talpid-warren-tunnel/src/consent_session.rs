@@ -7,8 +7,9 @@
 //! requests into the default circuit: the mapping is made on the main
 //! session's exit whoever holds the rule's port. An application routed to
 //! another exit, or excluded from the tunnel, that binds the port gets the
-//! forwarded traffic like with any rule, while its own traffic leaves by
-//! another path.
+//! forwarded traffic like with any rule, while its own traffic, its replies
+//! included, leaves by another path: its own exit, or the physical interface
+//! for an excluded one.
 
 use std::net::Ipv4Addr;
 use std::sync::Arc;

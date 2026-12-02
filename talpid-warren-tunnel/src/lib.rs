@@ -1948,8 +1948,9 @@ impl WarrenTunnelMonitor {
         // daemon routes an app, and the route sessions write their downlink
         // through the same rate-limited device as the main session.
         let routing_table = app_routes::RoutingTable::new(app_routes::HostResolver::new());
-        // The consent path sits above the router: the default circuit's
-        // packets only, never a routed or an excluded application's. The
+        // The consent path sits above the router and sees the default
+        // circuit's packets alone: a routed application's go to its own
+        // session, and an excluded application's leave outside the tunnel. The
         // guard above it tells the path of a move to another exit before the
         // uplink hands a packet to the new session.
         let main_exit: consent_session::ExitSource = {
