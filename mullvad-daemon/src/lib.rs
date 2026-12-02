@@ -98,6 +98,8 @@ mod warren_network_info;
 /// transparency snapshot, served to the frontends over gRPC.
 pub mod warren_network_stats;
 mod warren_notices_updater;
+/// Reads of the signed exit list while the tunnel the user wants is down.
+mod warren_outage_reads;
 /// When a circuit that left its location pin returns to it.
 mod warren_pin_return;
 mod warren_port_entitlements;
@@ -1204,6 +1206,9 @@ pub struct Daemon {
     /// When an answered roster read last dialled a tunnel parked for want of
     /// a matching exit.
     warren_roster_answer_redial_at: Option<tokio::time::Instant>,
+    /// The reads of the signed exit list of an outage in progress
+    /// (`warren_outage_reads`).
+    warren_outage_reads: Option<tokio::task::JoinHandle<()>>,
     shutdown_tasks: Vec<Pin<Box<dyn Future<Output = ()> + Send + Sync>>>,
     tunnel_state_machine_handle: TunnelStateMachineHandle,
     #[cfg(target_os = "windows")]
@@ -1794,6 +1799,7 @@ impl Daemon {
         &mut self,
         tunnel_state_transition: TunnelStateTransition,
     ) {
+        self.follow_outage_with_list_reads(&tunnel_state_transition);
         #[cfg(any(windows, target_os = "linux"))]
         self.follow_tunnel_with_app_locks(&tunnel_state_transition);
         self.nm_vpn_indicator
@@ -3332,6 +3338,41 @@ impl Daemon {
         };
 
         Self::oneshot_send(tx, result, "logout_account response");
+    }
+
+    /// While the user wants a tunnel and none is up, the signed exit list is
+    /// read on the cadence of `warren_outage_reads`: an exit that died with
+    /// no drain answers no dial and refuses none, and only the list's stale
+    /// mark may move a pinned client off it.
+    fn follow_outage_with_list_reads(&mut self, next: &TunnelStateTransition) {
+        use warren_outage_reads::Reads;
+        let running = self
+            .warren_outage_reads
+            .as_ref()
+            .is_some_and(|reads| !reads.is_finished());
+        match warren_outage_reads::on_transition(
+            *self.target_state == TargetState::Secured,
+            next,
+            running,
+        ) {
+            Reads::Start => {
+                let mut updater = self.warren_roster_updater.clone();
+                self.warren_outage_reads = Some(tokio::spawn(async move {
+                    let mut read = 0u32;
+                    loop {
+                        tokio::time::sleep(warren_outage_reads::delay_before(read)).await;
+                        updater.request_refresh();
+                        read = read.saturating_add(1);
+                    }
+                }));
+            }
+            Reads::Stop => {
+                if let Some(reads) = self.warren_outage_reads.take() {
+                    reads.abort();
+                }
+            }
+            Reads::Keep => {}
+        }
     }
 
     /// A tunnel parked because selection found no exit is dialled as soon as
