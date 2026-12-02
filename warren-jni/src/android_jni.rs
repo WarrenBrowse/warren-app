@@ -1384,7 +1384,14 @@ fn fetch_relays_or_fallback() -> String {
         }
     };
 
-    let projected = crate::relay_catalog::project_relays(signed.relays.relays());
+    let read_at_unix = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs());
+    let projected = crate::relay_catalog::project_relays(signed.relays.relays(), read_at_unix);
+    if crate::relay_catalog::keeps_last_good(&projected, LAST_GOOD_RELAYS.lock().as_deref()) {
+        log::warn!("listRelays: the verified list carries no exit; keeping the last list that did");
+        return cached_relays_or_empty();
+    }
 
     match serde_json::to_string(&projected) {
         Ok(json) => {

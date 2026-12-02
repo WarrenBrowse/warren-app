@@ -128,6 +128,8 @@ internal fun RelayInfo.toSummary(): WarrenRelaySummary =
         active = active,
         weight = weight,
         name = name,
+        stale = stale,
+        readAtUnix = readAtUnix,
     )
 
 /** The inverse of [toSummary]: the row back in the wire schema the native side reads. */
@@ -141,4 +143,6 @@ internal fun WarrenRelaySummary.toRelayInfo(): RelayInfo =
         active = active,
         weight = weight,
         name = name,
+        stale = stale,
+        readAtUnix = readAtUnix,
     )

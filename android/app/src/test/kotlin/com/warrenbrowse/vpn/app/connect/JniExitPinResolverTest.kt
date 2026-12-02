@@ -36,6 +36,9 @@ class JniExitPinResolverTest {
         )
     private val rows = listOf(frankfurt, berlin)
 
+    /** How [RelayCatalog] decodes `listRelays`. */
+    private val listRelaysJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+
     /** The literal the Rust test `TWO_GERMAN_ROWS` decodes. */
     private val twoGermanRows =
         """[{"exit_id":"00000000000000000000000000000001","exit_pubkey_hex":"aa","endpoint":"10.0.0.1:443","country":"DE","city":"Frankfurt","active":true,"weight":10},""" +
@@ -159,5 +162,24 @@ class JniExitPinResolverTest {
         assertEquals(ExitChoice.ResolverFailed, resolver.resolve(ExitPin.Country("DE"), rows))
         assertEquals(ExitChoice.ResolverFailed, resolver.automatic("DE", rows))
         assertEquals(ExitChoice.ResolverFailed, resolver.failover(ExitPin.Automatic, null, rows, "bb"))
+    }
+
+    @Test
+    fun `a stale mark and the read time of its list reach the dial unchanged`() {
+        // The dial judges the mark at its own time, on these two fields: a
+        // snapshot that dropped them would dial an exit the API stopped hearing.
+        val listed =
+            """[{"exit_id":"00000000000000000000000000000002","exit_pubkey_hex":"bb","endpoint":"10.0.0.2:443",""" +
+                """"country":"DE","city":"Berlin","active":true,"weight":30,"name":null,"stale":true,""" +
+                """"read_at_unix":1700000100}]"""
+        val snapshot = listRelaysJson.decodeFromString<List<RelayInfo>>(listed).map { it.toSummary() }
+
+        val sent = JniExitPinResolver.encodeRelays(snapshot)
+
+        assertEquals(
+            """[{"exit_id":"00000000000000000000000000000002","exit_pubkey_hex":"bb","endpoint":"10.0.0.2:443",""" +
+                """"country":"DE","city":"Berlin","active":true,"weight":30,"stale":true,"read_at_unix":1700000100}]""",
+            sent,
+        )
     }
 }

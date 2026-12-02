@@ -12,7 +12,7 @@
 //! The Kotlin copy this replaced broke ties on the LARGEST id.
 
 use serde::Deserialize;
-use warren_discovery_core::{ExitCandidate, pick_exit};
+use warren_discovery_core::{ExitCandidate, ListJudge, ListRead, NodeMarks, pick_exit};
 
 /// What the user pinned in the location picker, as Kotlin's `ExitPin`
 /// crosses the boundary: `{"kind":"automatic"}`,
@@ -44,6 +44,68 @@ pub(crate) struct RelayRow {
     pub city: String,
     pub active: bool,
     pub weight: u64,
+    /// The signed list marks the exit stale: the API stopped hearing it.
+    #[serde(default)]
+    pub stale: bool,
+    /// When the list this row came from was read from the API (unix
+    /// seconds), `None` for a row cached before rows carried it.
+    #[serde(default)]
+    pub read_at_unix: Option<u64>,
+}
+
+/// `relays` with each row's `active` replaced by what the contract's judge of
+/// the list says at `now_unix`: whether a client with no session may dial it.
+/// A stale mark withdraws an exit only while the list is young and most of
+/// it is fresh, judged here at the dial: the catalogue Kotlin holds can be an
+/// hour old, so the judgement cannot be made when it is fetched. Android
+/// dials only exits the list carries, so the list is judged over itself.
+fn judged(mut relays: Vec<RelayRow>, now_unix: u64) -> Vec<RelayRow> {
+    let age = relays
+        .iter()
+        .find_map(|row| row.read_at_unix)
+        .map_or(u64::MAX, |read_at| {
+            ListRead::from_saved_wall(read_at).age_secs_at(ListRead::from_saved_wall(now_unix))
+        });
+    // The rows' positions are their keys: the judge needs one per row, and
+    // the list is judged over its own rows only.
+    let key = |i: usize| {
+        let mut key = [0u8; 32];
+        key[..8].copy_from_slice(&(i as u64).to_be_bytes());
+        key
+    };
+    let judge = ListJudge::new(
+        (0..relays.len()).map(key),
+        relays.iter().enumerate().map(|(i, row)| {
+            (
+                key(i),
+                NodeMarks {
+                    active: row.active,
+                    // A zero weight stays the shared pick's matter here, as it
+                    // was (`pick_exit` takes a lone parked exit): only the
+                    // stale mark is judged.
+                    weight: row.weight.max(1),
+                    stale: row.stale,
+                },
+            )
+        }),
+        age,
+        false,
+    );
+    for (i, row) in relays.iter_mut().enumerate() {
+        row.active = judge.candidacy(&key(i)).may_dial();
+    }
+    relays
+}
+
+fn now_unix() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs())
+}
+
+/// The relay rows Kotlin handed over, judged now.
+fn decode_relays(relays_json: &str) -> Option<Vec<RelayRow>> {
+    decode::<Vec<RelayRow>>("relay list", relays_json).map(|rows| judged(rows, now_unix()))
 }
 
 /// Index into `relays` of the exit `pin` dials, or `None` when the pin
@@ -215,7 +277,7 @@ fn decode<T: for<'de> Deserialize<'de>>(what: &str, json: &str) -> Option<T> {
 pub(crate) fn resolve_exit_pin_json(pin_json: &str, relays_json: &str) -> String {
     let picked = match (
         decode::<ExitPinSpec>("pin", pin_json),
-        decode::<Vec<RelayRow>>("relay list", relays_json),
+        decode_relays(relays_json),
     ) {
         (Some(pin), Some(relays)) => resolve_exit_pin(&pin, &relays),
         _ => None,
@@ -227,7 +289,7 @@ pub(crate) fn resolve_exit_pin_json(pin_json: &str, relays_json: &str) -> String
 /// empty `exit_country` is "none preferred". Returns [`index_json`].
 #[must_use]
 pub(crate) fn resolve_automatic_exit_json(exit_country: &str, relays_json: &str) -> String {
-    let picked = decode::<Vec<RelayRow>>("relay list", relays_json).and_then(|relays| {
+    let picked = decode_relays(relays_json).and_then(|relays| {
         resolve_automatic_exit(Some(exit_country).filter(|c| !c.trim().is_empty()), &relays)
     });
     index_json(picked)
@@ -244,7 +306,7 @@ pub(crate) fn resolve_failover_exit_json(
 ) -> String {
     let picked = match (
         decode::<ExitPinSpec>("pin", pin_json),
-        decode::<Vec<RelayRow>>("relay list", relays_json),
+        decode_relays(relays_json),
     ) {
         (Some(pin), Some(relays)) => resolve_failover_exit(
             &pin,
@@ -274,7 +336,87 @@ mod tests {
             city: city.to_owned(),
             active,
             weight,
+            stale: false,
+            read_at_unix: None,
         }
+    }
+
+    /// Two German rows, the heavier one marked stale, read `ago` seconds ago
+    /// (`None`: a row cached before rows carried the read time), and a French
+    /// one.
+    fn stale_heavier_german(ago: Option<u64>) -> String {
+        let read_at = ago.map(|ago| now_unix() - ago);
+        serde_json::json!([
+            {"exit_id": id(1), "exit_pubkey_hex": "aa", "endpoint": "10.0.0.1:443", "country": "DE",
+             "city": "Frankfurt", "active": true, "weight": 10, "read_at_unix": read_at},
+            {"exit_id": id(2), "exit_pubkey_hex": "bb", "endpoint": "10.0.0.2:443", "country": "DE",
+             "city": "Berlin", "active": true, "weight": 30, "stale": true, "read_at_unix": read_at},
+            {"exit_id": id(3), "exit_pubkey_hex": "cc", "endpoint": "10.0.0.3:443", "country": "FR",
+             "city": "Paris", "active": true, "weight": 50, "read_at_unix": read_at},
+        ])
+        .to_string()
+    }
+
+    #[test]
+    fn a_dial_never_goes_to_an_exit_a_young_list_marks_stale() {
+        // A dead exit stays active and weighted in the list, which marks it
+        // stale once it is silent past its heartbeat window.
+        let rows = stale_heavier_german(Some(10));
+        assert_eq!(
+            resolve_exit_pin_json(PIN_COUNTRY_DE, &rows),
+            r#"{"index":0}"#
+        );
+        assert_eq!(
+            resolve_failover_exit_json(PIN_COUNTRY_DE, "", &rows, "aa"),
+            r#"{"index":null}"#,
+            "Germany has no spare: its other exit is dead"
+        );
+    }
+
+    #[test]
+    fn a_stale_mark_past_the_window_or_of_unknown_age_withdraws_nothing() {
+        let window = warren_discovery_core::STALE_MARK_MAX_AGE_SECS;
+        for rows in [
+            stale_heavier_german(Some(window)),
+            stale_heavier_german(None),
+        ] {
+            assert_eq!(
+                resolve_exit_pin_json(PIN_COUNTRY_DE, &rows),
+                r#"{"index":1}"#
+            );
+        }
+    }
+
+    #[test]
+    fn a_list_where_most_of_the_fleet_is_stale_withdraws_nothing() {
+        // The API stopped hearing every heartbeat (2026-08-29): that says
+        // nothing of the exits.
+        let rows = serde_json::json!([
+            {"exit_id": id(1), "exit_pubkey_hex": "aa", "endpoint": "10.0.0.1:443", "country": "DE",
+             "city": "Frankfurt", "active": true, "weight": 10, "stale": true, "read_at_unix": now_unix()},
+            {"exit_id": id(2), "exit_pubkey_hex": "bb", "endpoint": "10.0.0.2:443", "country": "DE",
+             "city": "Berlin", "active": true, "weight": 30, "stale": true, "read_at_unix": now_unix()},
+        ])
+        .to_string();
+        assert_eq!(
+            resolve_exit_pin_json(PIN_COUNTRY_DE, &rows),
+            r#"{"index":1}"#
+        );
+    }
+
+    #[test]
+    fn a_drained_exit_is_never_dialled_whatever_the_read_time() {
+        let rows = serde_json::json!([
+            {"exit_id": id(1), "exit_pubkey_hex": "aa", "endpoint": "10.0.0.1:443", "country": "DE",
+             "city": "Frankfurt", "active": true, "weight": 10},
+            {"exit_id": id(2), "exit_pubkey_hex": "bb", "endpoint": "10.0.0.2:443", "country": "DE",
+             "city": "Berlin", "active": false, "weight": 30},
+        ])
+        .to_string();
+        assert_eq!(
+            resolve_exit_pin_json(PIN_COUNTRY_DE, &rows),
+            r#"{"index":0}"#
+        );
     }
 
     fn country(c: &str) -> ExitPinSpec {

@@ -300,6 +300,14 @@ data class WarrenRelaySummary(
     val weight: Long,
     /** The fleet name (`fi-hel-bveh1`), null for a node that has not reported every component. */
     val name: String? = null,
+    /**
+     * The list's mark that the API stopped hearing the exit. Not a verdict: the dial judges it
+     * with [readAtUnix] at its own time, so a mark the list can no longer be believed on
+     * withdraws nothing.
+     */
+    val stale: Boolean = false,
+    /** When the list this row came from was read from the API, unix seconds. */
+    val readAtUnix: Long? = null,
 )
 
 /**
