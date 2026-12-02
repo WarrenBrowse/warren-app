@@ -15,7 +15,7 @@ interface WarrenPinFallbackNotificationContext {
 // self-expiring maintenance banner: the location shown is the one the
 // traffic leaves from, and without this the user would read it as their own
 // choice having been ignored. Shown only while connected, since it says the
-// connection runs through another country.
+// connection runs through another location.
 export class WarrenPinFallbackNotificationProvider implements InAppNotificationProvider {
   public constructor(private context: WarrenPinFallbackNotificationContext) {}
 
@@ -31,7 +31,7 @@ export class WarrenPinFallbackNotificationProvider implements InAppNotificationP
       // TRANSLATORS: country, until a server there is back.
       subtitle: messages.pgettext(
         'in-app-notifications',
-        'The servers of the location you chose are under maintenance. You are connected through another country until they are back.',
+        'The servers of the location you chose are under maintenance. You are connected through another location until they are back.',
       ),
     };
   }

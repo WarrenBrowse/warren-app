@@ -27,7 +27,7 @@ describe('Warren pinned location fallback banner', () => {
 
     const notification = provider.getInAppNotification();
     expect(notification.indicator).to.equal('warning');
-    expect(notification.subtitle).to.contain('You are connected through another country');
+    expect(notification.subtitle).to.contain('You are connected through another location');
     expect(notification.action).to.be.undefined;
   });
 

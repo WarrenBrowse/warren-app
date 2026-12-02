@@ -8,7 +8,7 @@
     <string name="connecting_to_daemon">Ansluter till Warrens systemtjänst...</string>
     <string name="connect_no_server_available">Ingen server är tillgänglig just nu. Kontrollera anslutningen eller försök igen om några minuter.</string>
     <string name="pin_fallback_title">SERVERUNDERHÅLL</string>
-    <string name="pin_fallback_message">Servrarna på platsen du valde är under underhåll. Du är ansluten via ett annat land tills de är tillbaka.</string>
+    <string name="pin_fallback_message">Servrarna på platsen du valde är under underhåll. Du är ansluten via en annan plats tills de är tillbaka.</string>
     <string name="error_occurred">Ett fel har inträffat.</string>
     <string name="settings">Inställningar</string>
     <string name="settings_account">Konto</string>

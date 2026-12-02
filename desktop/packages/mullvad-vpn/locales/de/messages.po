@@ -4722,8 +4722,8 @@ msgid "Your reports"
 msgstr "Deine Berichte"
 
 msgctxt "in-app-notifications"
-msgid "The servers of the location you chose are under maintenance. You are connected through another country until they are back."
-msgstr "Die Server des von Ihnen gewählten Standorts werden gewartet. Sie sind über ein anderes Land verbunden, bis sie wieder verfügbar sind."
+msgid "The servers of the location you chose are under maintenance. You are connected through another location until they are back."
+msgstr "Die Server des von Ihnen gewählten Standorts werden gewartet. Sie sind über einen anderen Standort verbunden, bis sie wieder verfügbar sind."
 
 msgctxt "port-forwarding-view"
 msgid "%(app)s holds this port and goes through another exit, so it cannot answer port forwarding traffic. Remove its exit to use this rule."

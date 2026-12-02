@@ -4710,8 +4710,8 @@ msgid "Your reports"
 msgstr "您的報告"
 
 msgctxt "in-app-notifications"
-msgid "The servers of the location you chose are under maintenance. You are connected through another country until they are back."
-msgstr "您所選位置的伺服器正在維護。在其恢復之前，您將透過另一個國家/地區連線。"
+msgid "The servers of the location you chose are under maintenance. You are connected through another location until they are back."
+msgstr "您所選位置的伺服器正在維護。在其恢復之前，您將透過另一個位置連線。"
 
 msgctxt "port-forwarding-view"
 msgid "%(app)s holds this port and goes through another exit, so it cannot answer port forwarding traffic. Remove its exit to use this rule."

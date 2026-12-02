@@ -8,7 +8,7 @@
     <string name="connecting_to_daemon">Warren sistem hizmetlerine bağlanılıyor...</string>
     <string name="connect_no_server_available">Şu anda kullanılabilir sunucu yok. Bağlantınızı kontrol edin veya birkaç dakika sonra yeniden deneyin.</string>
     <string name="pin_fallback_title">SUNUCU BAKIMI</string>
-    <string name="pin_fallback_message">Seçtiğiniz konumun sunucuları bakımda. Geri gelene kadar başka bir ülke üzerinden bağlısınız.</string>
+    <string name="pin_fallback_message">Seçtiğiniz konumun sunucuları bakımda. Geri gelene kadar başka bir konum üzerinden bağlısınız.</string>
     <string name="error_occurred">Bir hata oluştu.</string>
     <string name="settings">Ayarlar</string>
     <string name="settings_account">Hesap</string>

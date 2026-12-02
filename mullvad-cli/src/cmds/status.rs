@@ -26,7 +26,7 @@ pub struct StatusArgs {
 
     /// Format output as JSON. The first object also carries
     /// `pin_fallback_active` (the chosen location is under maintenance and the
-    /// connection runs through another country); `status listen` prints the
+    /// connection runs through another location); `status listen` prints the
     /// later tunnel states as they are, without it.
     #[arg(long, short = 'j', conflicts_with_all = ["verbose", "debug"])]
     json: bool,
@@ -190,7 +190,7 @@ fn print_account_logged_out(state: &TunnelState, device: &DeviceState) {
 /// Said while the circuit runs outside the location the user chose: the
 /// words of the desktop app's notice.
 pub const PIN_FALLBACK_LINE: &str = "Server maintenance: the servers of the location you chose \
-     are under maintenance. You are connected through another country until they are back.";
+     are under maintenance. You are connected through another location until they are back.";
 
 /// The line to add to the status, if any: only while Connected, where the
 /// desktop app shows its notice, since it says where the connection runs.
@@ -291,7 +291,7 @@ mod tests {
             Some(PIN_FALLBACK_LINE)
         );
         assert!(PIN_FALLBACK_LINE.contains("under maintenance"));
-        assert!(PIN_FALLBACK_LINE.contains("another country"));
+        assert!(PIN_FALLBACK_LINE.contains("another location"));
     }
 
     #[test]

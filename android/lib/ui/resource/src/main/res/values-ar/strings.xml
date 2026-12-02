@@ -8,7 +8,7 @@
     <string name="connecting_to_daemon">جارٍ الاتصال بخدمة نظام Warren...</string>
     <string name="connect_no_server_available">لا يتوفر أي خادم حاليًا. تحقق من اتصالك، أو أعد المحاولة بعد بضع دقائق.</string>
     <string name="pin_fallback_title">صيانة الخادم</string>
-    <string name="pin_fallback_message">خوادم الموقع الذي اخترته قيد الصيانة. أنت متصل عبر بلد آخر إلى أن تعود.</string>
+    <string name="pin_fallback_message">خوادم الموقع الذي اخترته قيد الصيانة. أنت متصل عبر موقع آخر إلى أن تعود.</string>
     <string name="error_occurred">حدث خطأ.</string>
     <string name="settings">الإعدادات</string>
     <string name="settings_account">الحساب</string>

@@ -7,7 +7,7 @@
     <string name="connecting_to_daemon">Connecting to Warren system service...</string>
     <string name="connect_no_server_available">No server is available right now. Check your connection, or try again in a few minutes.</string>
     <string name="pin_fallback_title">SERVER MAINTENANCE</string>
-    <string name="pin_fallback_message">The servers of the location you chose are under maintenance. You are connected through another country until they are back.</string>
+    <string name="pin_fallback_message">The servers of the location you chose are under maintenance. You are connected through another location until they are back.</string>
     <string name="error_occurred">An error occurred.</string>
     <string name="settings">Settings</string>
     <string name="settings_account">Account</string>

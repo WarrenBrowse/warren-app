@@ -8,7 +8,7 @@
     <string name="connecting_to_daemon">Łączenie z usługą systemową Warren...</string>
     <string name="connect_no_server_available">Żaden serwer nie jest teraz dostępny. Sprawdź połączenie lub spróbuj ponownie za kilka minut.</string>
     <string name="pin_fallback_title">KONSERWACJA SERWERA</string>
-    <string name="pin_fallback_message">Serwery w wybranej przez Ciebie lokalizacji są w trakcie konserwacji. Do czasu ich powrotu łączysz się przez inny kraj.</string>
+    <string name="pin_fallback_message">Serwery w wybranej przez Ciebie lokalizacji są w trakcie konserwacji. Do czasu ich powrotu łączysz się przez inną lokalizację.</string>
     <string name="error_occurred">Wystąpił błąd.</string>
     <string name="settings">Ustawienia</string>
     <string name="settings_account">Konto</string>

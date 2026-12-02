@@ -8,7 +8,7 @@
     <string name="connecting_to_daemon">Підключення до системного сервісу Warren…</string>
     <string name="connect_no_server_available">Зараз немає доступних серверів. Перевірте з\'єднання або спробуйте ще раз за кілька хвилин.</string>
     <string name="pin_fallback_title">ОБСЛУГОВУВАННЯ СЕРВЕРА</string>
-    <string name="pin_fallback_message">Сервери вибраного вами розташування на обслуговуванні. Доки вони не повернуться, ви підключені через іншу країну.</string>
+    <string name="pin_fallback_message">Сервери вибраного вами розташування на обслуговуванні. Доки вони не повернуться, ви підключені через інше розташування.</string>
     <string name="error_occurred">Сталася помилка.</string>
     <string name="settings">Налаштування</string>
     <string name="settings_account">Обліковий запис</string>

@@ -8,7 +8,7 @@
     <string name="connecting_to_daemon">Se conectează la serviciul de sistem Warren...</string>
     <string name="connect_no_server_available">Niciun server nu este disponibil acum. Verificați conexiunea sau încercați din nou peste câteva minute.</string>
     <string name="pin_fallback_title">MENTENANȚĂ SERVER</string>
-    <string name="pin_fallback_message">Serverele locației pe care ați ales-o sunt în mentenanță. Sunteți conectat prin altă țară până când revin.</string>
+    <string name="pin_fallback_message">Serverele locației pe care ați ales-o sunt în mentenanță. Sunteți conectat printr-o altă locație până când revin.</string>
     <string name="error_occurred">A apărut o eroare.</string>
     <string name="settings">Setări</string>
     <string name="settings_account">Cont</string>
