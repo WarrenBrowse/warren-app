@@ -46,17 +46,39 @@ pub(crate) trait LivenessIo {
     /// Report the dead session to the tunnel monitor (surfaces as
     /// `BackendTransient` through the pump-error channel).
     fn escalate(&mut self, msg: String);
+
+    /// While the session is lost: resolves on the next published-session
+    /// change or, when `refusals` is set, on the next redial a drained node
+    /// refused with no other entry to retarget onto.
+    async fn while_lost(&mut self, refusals: bool) -> WhileLost;
+
+    /// Forget the refusals reported so far: one from before the session was
+    /// lost says nothing about the redial.
+    fn forget_refusals(&mut self);
+}
+
+/// What ended a wait while the session is lost.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum WhileLost {
+    /// The published session changed; `false` when the channel is gone.
+    SessionChanged(bool),
+    /// A drained node refused the redial, and no other entry fronts the exit.
+    Refused,
+    /// Nothing reports refusals any more.
+    RefusalsGone,
 }
 
 /// Guard main loop: arm a deadline whenever the published session
 /// disappears, disarm it when one comes back, escalate when it expires.
 pub(crate) async fn run_session_liveness<I: LivenessIo>(io: &mut I) {
+    let mut refusals = true;
     loop {
         while io.has_session() {
             if !io.session_changed().await {
                 return;
             }
         }
+        io.forget_refusals();
         let deadline = tokio::time::sleep(SESSION_LOSS_ESCALATE);
         tokio::pin!(deadline);
         loop {
@@ -72,14 +94,35 @@ pub(crate) async fn run_session_liveness<I: LivenessIo>(io: &mut I) {
                     ));
                     return;
                 }
-                alive = io.session_changed() => {
-                    if !alive {
+                event = io.while_lost(refusals) => match event {
+                    WhileLost::SessionChanged(false) => return,
+                    WhileLost::SessionChanged(true) => {
+                        if io.has_session() {
+                            break;
+                        }
+                    }
+                    WhileLost::RefusalsGone => refusals = false,
+                    // A drained node refused the redial and no other entry
+                    // fronts this exit: the supervisor would redial it until
+                    // the deadline. Leaving Connected now is what lets the
+                    // signed roster be read (the tunnel carries nothing, and
+                    // only the connecting state opens the API endpoint
+                    // outside it) and the pin policy move the circuit, as a
+                    // fresh connect does in under two seconds. The refusal is
+                    // not authenticated: it moves nothing itself, it only
+                    // ends the wait for a session that is not coming.
+                    WhileLost::Refused => {
+                        if io.has_session() {
+                            break;
+                        }
+                        io.escalate(
+                            "a drained node refused the redial and no other entry fronts \
+                             this exit; leaving Connected to read the signed roster"
+                                .to_owned(),
+                        );
                         return;
                     }
-                    if io.has_session() {
-                        break;
-                    }
-                }
+                },
             }
         }
     }
@@ -93,6 +136,8 @@ use crate::reconnect_signal::PumpErrorTx;
 pub(crate) struct RealLivenessIo {
     pub client_rx: ClientWatch,
     pub pump_error_tx: PumpErrorTx,
+    /// Counts the redials a drained node refused with no retarget.
+    pub refusals_rx: tokio::sync::watch::Receiver<u64>,
 }
 
 impl LivenessIo for RealLivenessIo {
@@ -108,6 +153,20 @@ impl LivenessIo for RealLivenessIo {
         log::warn!("Warren session liveness: escalating to the state machine: {msg}");
         crate::reconnect_signal::escalate(&self.pump_error_tx, msg);
     }
+
+    async fn while_lost(&mut self, refusals: bool) -> WhileLost {
+        tokio::select! {
+            changed = self.client_rx.changed() => WhileLost::SessionChanged(changed.is_ok()),
+            refused = self.refusals_rx.changed(), if refusals => match refused {
+                Ok(()) => WhileLost::Refused,
+                Err(_) => WhileLost::RefusalsGone,
+            },
+        }
+    }
+
+    fn forget_refusals(&mut self) {
+        self.refusals_rx.borrow_and_update();
+    }
 }
 
 #[cfg(test)]
@@ -118,17 +177,33 @@ mod tests {
     /// present / absent); escalations are recorded.
     struct MockIo {
         session_rx: tokio::sync::watch::Receiver<bool>,
-        escalations: Vec<String>,
+        refusals_rx: tokio::sync::watch::Receiver<u64>,
+        escalations: Vec<(Duration, String)>,
+        started: tokio::time::Instant,
     }
 
     fn mock() -> (MockIo, tokio::sync::watch::Sender<bool>) {
+        let (io, tx, _refusals) = mock_refused();
+        (io, tx)
+    }
+
+    /// As [`mock`], with the sender of refused redials.
+    fn mock_refused() -> (
+        MockIo,
+        tokio::sync::watch::Sender<bool>,
+        tokio::sync::watch::Sender<u64>,
+    ) {
         let (tx, rx) = tokio::sync::watch::channel(true);
+        let (refusals_tx, refusals_rx) = tokio::sync::watch::channel(0);
         (
             MockIo {
                 session_rx: rx,
+                refusals_rx,
                 escalations: Vec::new(),
+                started: tokio::time::Instant::now(),
             },
             tx,
+            refusals_tx,
         )
     }
 
@@ -140,8 +215,65 @@ mod tests {
             *self.session_rx.borrow_and_update()
         }
         fn escalate(&mut self, msg: String) {
-            self.escalations.push(msg);
+            self.escalations.push((self.started.elapsed(), msg));
         }
+        async fn while_lost(&mut self, refusals: bool) -> WhileLost {
+            tokio::select! {
+                changed = self.session_rx.changed() => WhileLost::SessionChanged(changed.is_ok()),
+                refused = self.refusals_rx.changed(), if refusals => match refused {
+                    Ok(()) => WhileLost::Refused,
+                    Err(_) => WhileLost::RefusalsGone,
+                },
+            }
+        }
+        fn forget_refusals(&mut self) {
+            self.refusals_rx.borrow_and_update();
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_redial_refused_by_a_drained_node_leaves_connected_at_once() {
+        // Bench 2026-12-02 (scenario idle): the exit the client stayed on was
+        // drained, then restarted. Its redials were refused every second, yet
+        // Connected held for the full 15 s, and with it the tunnel that kept
+        // the signed roster out of reach.
+        let (mut io, tx, refusals) = mock_refused();
+        let driver = tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            tx.send(false).expect("guard alive");
+            tokio::time::sleep(Duration::from_millis(600)).await;
+            refusals.send_modify(|n| *n += 1);
+            tokio::time::sleep(SESSION_LOSS_ESCALATE * 3).await;
+            drop((tx, refusals));
+        });
+        run_session_liveness(&mut io).await;
+        driver.abort();
+
+        assert_eq!(io.escalations.len(), 1, "{:?}", io.escalations);
+        assert!(
+            io.escalations[0].0 < Duration::from_secs(2),
+            "left Connected at {:?}",
+            io.escalations[0].0
+        );
+        assert!(io.escalations[0].1.contains("drained node"));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_refusal_from_before_the_loss_ends_nothing() {
+        let (mut io, tx, refusals) = mock_refused();
+        let driver = tokio::spawn(async move {
+            refusals.send_modify(|n| *n += 1);
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            tx.send(false).expect("guard alive");
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            tx.send(true).expect("guard alive");
+            tokio::time::sleep(SESSION_LOSS_ESCALATE * 3).await;
+            drop((tx, refusals));
+        });
+        run_session_liveness(&mut io).await;
+        driver.await.expect("driver task");
+
+        assert!(io.escalations.is_empty(), "{:?}", io.escalations);
     }
 
     #[tokio::test(start_paused = true)]
@@ -157,7 +289,7 @@ mod tests {
         run_session_liveness(&mut io).await;
         driver.await.expect("driver task");
         assert_eq!(io.escalations.len(), 1, "one escalation exactly");
-        assert!(io.escalations[0].contains("not re-established"));
+        assert!(io.escalations[0].1.contains("not re-established"));
     }
 
     #[tokio::test(start_paused = true)]
