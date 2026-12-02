@@ -123,10 +123,11 @@ pub type WarrenDialRefused = std::sync::Arc<
 >;
 
 /// Minimum interval between two dial-refusal reactions. The supervisor
-/// redials a refusing circuit every 0.3-2 s (its backoff ceiling), so an
-/// unthrottled hook would flood the directory updater with re-selection
-/// passes while the first retarget is still being dispatched.
-const WARREN_DIAL_REFUSAL_COOLDOWN: std::time::Duration = std::time::Duration::from_secs(20);
+/// redials a refusing circuit every 0.3-2 s (its backoff ceiling); the
+/// daemon paces the re-selection pass a reaction asks for on its own, and a
+/// roster read that failed is asked for again at the next reaction, so the
+/// reactions must keep coming while the refusals do.
+const WARREN_DIAL_REFUSAL_COOLDOWN: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// Unix seconds of the last dial-refusal reaction, process-wide (`0` =
 /// never). Process-global on purpose, like the drain reactor's cooldown:
@@ -1523,6 +1524,10 @@ impl WarrenTunnelMonitor {
             }
         }
         let dialled_exit = cfg.exit.exit_id;
+        // Redials a drained node refused with no other entry to retarget onto,
+        // counted for the session-loss guard.
+        let (refusals_tx, refusals_rx) = tokio::sync::watch::channel(0u64);
+        let refusals_tx = Arc::new(refusals_tx);
         let supervisor_config = SupervisorConfig {
             relay: Arc::new(cfg.relay.clone()),
             exit_id: cfg.exit.exit_id,
@@ -1586,16 +1591,17 @@ impl WarrenTunnelMonitor {
             // (observed: 5160 refusals in 19 minutes during a fleet
             // rollout) and the user's connect stalls behind the retry
             // loop. The daemon hook moves a two-hop circuit off a refusing
-            // entry, for the same exit; the cooldown keeps one reaction per
-            // rollout wave instead of one per redial.
+            // entry, for the same exit, and asks for the signed roster; the
+            // cooldown keeps one reaction every two seconds instead of one
+            // per redial. A reaction that dispatched no retarget tells the
+            // session-loss guard, which leaves Connected at once.
             //
             // `relay_id` is the entry of the target the supervisor holds when
             // it reports, which is not always the one it dialed: a refusal
             // from a dial still in flight when a retarget lands is charged to
-            // the entry just moved to. That entry is then avoided for the
-            // drain window and replaced once more, in front of the same exit;
-            // the cooldown drops such a report when the retarget came from a
-            // refusal less than a cooldown earlier.
+            // the entry just moved to. The daemon runs one re-selection pass
+            // per wave of refusals, so such a report gets the answer of the
+            // pass that moved, and moves nothing more.
             on_dial_refused: params.warren_dial_refused.clone().map(|hook| {
                 Arc::new(
                     move |_hop: warrenguard_transport::multihop::DialRefusedHop,
@@ -1610,8 +1616,12 @@ impl WarrenTunnelMonitor {
                         LAST_DIAL_REFUSAL_UNIX.store(now, std::sync::atomic::Ordering::Relaxed);
                         let refused = WarrenRefusedEntry(relay_id);
                         let hook = hook.clone();
+                        let refusals_tx = Arc::clone(&refusals_tx);
                         tokio::spawn(async move {
                             let retargeted = hook(refused).await;
+                            if !retargeted {
+                                refusals_tx.send_modify(|count| *count = count.wrapping_add(1));
+                            }
                             log::info!(
                                 "Warren dial refused by a drained node: retarget {}",
                                 if retargeted {
@@ -2569,6 +2579,7 @@ impl WarrenTunnelMonitor {
             let mut io = session_liveness::RealLivenessIo {
                 client_rx: client_rx.clone(),
                 pump_error_tx: pump_error_tx.clone(),
+                refusals_rx: refusals_rx.clone(),
             };
             runtime.spawn(async move {
                 session_liveness::run_session_liveness(&mut io).await;

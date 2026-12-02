@@ -258,11 +258,11 @@ fn multi_hop_daita_unusable_grant_fails_the_connect_instead_of_padding_nothing()
 #[test]
 fn dial_refusal_cooldown_throttles_reactions() {
     // First refusal ever (last == 0) must react; a refusal inside the
-    // cooldown must not (the supervisor redials every 0.3-2 s, one
-    // reaction per rollout wave is enough); past the cooldown it
+    // cooldown must not (the supervisor redials every 0.3-2 s); past the
+    // cooldown it
     // reacts again; a future `last` (clock skew) stays quiet.
     assert!(dial_refusal_reaction_due(1_000, 0));
-    assert!(!dial_refusal_reaction_due(1_010, 1_000));
+    assert!(!dial_refusal_reaction_due(1_001, 1_000));
     assert!(dial_refusal_reaction_due(
         1_000 + WARREN_DIAL_REFUSAL_COOLDOWN.as_secs(),
         1_000
