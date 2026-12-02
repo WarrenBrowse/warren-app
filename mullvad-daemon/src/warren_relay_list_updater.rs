@@ -58,8 +58,14 @@ const UPDATE_INTERVAL: Duration = Duration::from_secs(60 * 60);
 fn build_http_client(api_url: &str) -> reqwest::Client {
     use mullvad_api_constants::{API_HOST_DEFAULT, API_PINNED_IP};
 
-    let mut builder =
-        crate::warren_api_dns::with_api_resolver(reqwest::Client::builder().timeout(FETCH_TIMEOUT));
+    // No connection is kept between reads: one kept alive would sit on the
+    // routes it was opened on, a tunnel since gone for one. Reads come hourly,
+    // or a few apart during a rollout, so the handshake each costs is nothing.
+    let mut builder = crate::warren_api_dns::with_api_resolver(
+        reqwest::Client::builder()
+            .timeout(FETCH_TIMEOUT)
+            .pool_max_idle_per_host(0),
+    );
     let mut sni = true;
     if let Some(addr) = pin_target(api_url, API_PINNED_IP) {
         // No DNS query (resolve the host to the pinned IP) and no SNI on the
@@ -516,11 +522,16 @@ impl WarrenRelayListUpdater {
             on_update: Box::new(on_update),
             _keepalive: tx.clone(),
         };
-        tokio::spawn(updater.run(rx));
+        tokio::spawn(updater.run(rx, crate::warren_api_transport::route_changes().subscribe()));
         WarrenRelayListUpdaterHandle { tx }
     }
 
-    async fn run(mut self, mut events: mpsc::Receiver<Option<RefreshAck>>) {
+    /// `routes` counts the times the tunnel's routes moved.
+    async fn run(
+        mut self,
+        mut events: mpsc::Receiver<Option<RefreshAck>>,
+        mut routes: tokio::sync::watch::Receiver<u64>,
+    ) {
         // Roster enforcement is opt-in (off by default). When on, refresh
         // the roster before the first list so the very first publish is
         // filtered. A non-empty pin is required for real protection:
@@ -544,6 +555,7 @@ impl WarrenRelayListUpdater {
         let mut retry_at: Option<tokio::time::Instant> = None;
         // Callers waiting on the attempt in flight.
         let mut waiters: Vec<RefreshAck> = Vec::new();
+        let mut routes_watched = true;
         loop {
             let next_check = tokio::time::sleep(UPDATE_CHECK_INTERVAL).fuse();
             let parked_until = retry_at;
@@ -554,7 +566,16 @@ impl WarrenRelayListUpdater {
                 }
             }
             .fuse();
-            futures::pin_mut!(next_check, retry);
+            let watched = routes_watched;
+            let moved = async {
+                if watched {
+                    routes.changed().await.is_ok()
+                } else {
+                    std::future::pending().await
+                }
+            }
+            .fuse();
+            futures::pin_mut!(next_check, retry, moved);
             futures::select! {
                 _ = next_check => {
                     if download.is_terminated() && retry_at.is_none() && self.should_update() {
@@ -568,6 +589,19 @@ impl WarrenRelayListUpdater {
                 _ = retry => {
                     retry_at = None;
                     download = Box::pin((self.fetch)(self.etag.clone()).fuse());
+                }
+                moved = moved => {
+                    routes_watched = moved;
+                    // An attempt in flight was sent on the routes of before:
+                    // into a tunnel that is gone, or around one that just
+                    // came up. It is sent again on the routes of now, rather
+                    // than left to hang out its whole budget with every
+                    // request riding on it. Routes move a few times per
+                    // connection, so this never keeps a slow read from ending.
+                    if moved && !download.is_terminated() {
+                        download = Box::pin((self.fetch)(self.etag.clone()).fuse());
+                        self.last_check = SystemTime::now();
+                    }
                 }
                 outcome = download => {
                     let answered = outcome.is_ok();
@@ -1189,6 +1223,14 @@ mod tests {
 
     /// An updater whose fetches are `fetch`, publishing nowhere.
     fn updater_with(fetch: Fetch) -> WarrenRelayListUpdaterHandle {
+        updater_on_routes(fetch, tokio::sync::watch::channel(0).1)
+    }
+
+    /// As [`updater_with`], told of route moves on `routes`.
+    fn updater_on_routes(
+        fetch: Fetch,
+        routes: tokio::sync::watch::Receiver<u64>,
+    ) -> WarrenRelayListUpdaterHandle {
         let (tx, rx) = mpsc::channel(1);
         let api_url = "http://127.0.0.1:9".to_owned();
         let updater = WarrenRelayListUpdater {
@@ -1209,8 +1251,42 @@ mod tests {
             on_update: Box::new(|_, _| Box::pin(async {})),
             _keepalive: tx.clone(),
         };
-        tokio::spawn(updater.run(rx));
+        tokio::spawn(updater.run(rx, routes));
         WarrenRelayListUpdaterHandle { tx }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_read_in_flight_when_the_routes_move_is_sent_again_on_the_new_routes() {
+        // Bench 2026-12-02 (scenario idle): a drained exit refused the redial
+        // while the tunnel carried nothing. The read that refusal asked for
+        // went into the dead tunnel and hung for its whole 15 s budget after
+        // the tunnel had left Connected, and every read asked for meanwhile
+        // rode on it: 30 s without egress where a fresh connect takes 1.7 s.
+        let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = Arc::clone(&calls);
+        let fetch: Fetch = Arc::new(move |_etag| {
+            if counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
+                // Sent into the tunnel that carries nothing.
+                futures::future::pending().boxed()
+            } else {
+                futures::future::ready(Ok(FetchOutcome::NotModified)).boxed()
+            }
+        });
+        let (routes_tx, routes) = tokio::sync::watch::channel(0u64);
+        let handle = updater_on_routes(fetch, routes);
+        let mut waiting = handle.clone();
+        let asked =
+            tokio::spawn(async move { waiting.refresh_and_wait(Duration::from_secs(2)).await });
+        tokio::time::sleep(Duration::from_millis(100)).await;
+
+        // The tunnel leaves Connected: its routes go.
+        routes_tx.send_modify(|moves| *moves += 1);
+
+        assert!(
+            asked.await.unwrap(),
+            "the read is answered on the routes of now"
+        );
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 2);
     }
 
     #[tokio::test(start_paused = true)]
