@@ -33,16 +33,78 @@ use mullvad_types::relay_list::{
 use talpid_types::net::wireguard;
 use warren_discovery_core::{ListRead, WarrenRelay, WarrenRelayList};
 
-/// Builds the view of `list`, read from the API at `read`, again once its
-/// stale marks stop being believed, and hands it to `publish`, unless a newer
-/// list is published first (`published` moves): a view built while a mark
+/// The location list the clients read, with the count of the lists published
+/// into it: a rebuild of an older list never overwrites a newer one.
+#[derive(Clone)]
+pub struct SharedView {
+    slot: std::sync::Arc<std::sync::Mutex<Option<RelayList>>>,
+    published: std::sync::Arc<tokio::sync::watch::Sender<u64>>,
+}
+
+impl SharedView {
+    /// Over `slot`, which holds the view of the list read at boot, if any.
+    pub fn new(slot: std::sync::Arc<std::sync::Mutex<Option<RelayList>>>) -> Self {
+        Self {
+            slot,
+            published: std::sync::Arc::new(tokio::sync::watch::Sender::new(0)),
+        }
+    }
+
+    /// The version of the view in the slot.
+    pub fn version(&self) -> u64 {
+        *self.published.borrow()
+    }
+
+    /// Puts the view of a newly read list in the slot, and returns its
+    /// version. The count moves under the slot's lock, so a rebuild that
+    /// compares it under the same lock cannot land in between.
+    pub fn publish(&self, view: RelayList) -> u64 {
+        let mut slot = self
+            .slot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        self.published.send_modify(|n| *n = n.wrapping_add(1));
+        *slot = Some(view);
+        *self.published.borrow()
+    }
+
+    /// Puts `rebuilt`, a rebuild of version `at`, in the slot unless a newer
+    /// list was published since: whether it did.
+    fn republish(&self, rebuilt: RelayList, at: u64) -> bool {
+        let mut slot = self
+            .slot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if *self.published.borrow() != at {
+            return false;
+        }
+        *slot = Some(rebuilt);
+        true
+    }
+}
+
+/// Longest sleep of a rebuild: tokio's clock does not count a host asleep, so
+/// a sleep aimed at the end of the belief may end long after it.
+const REBUILD_WAKE_EVERY: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// How long a rebuild sleeps before it asks the contract again, with
+/// `left_secs` of belief left on the clocks the read is aged on.
+fn rebuild_sleep(left_secs: u64) -> std::time::Duration {
+    std::time::Duration::from_secs(left_secs.max(1)).min(REBUILD_WAKE_EVERY)
+}
+
+/// Builds the view of `list`, read from the API at `read` and published in
+/// `view` as version `at`, again once its stale marks stop being believed,
+/// puts it in `view` and hands it to `notify`, unless a newer list is
+/// published first, which ends the wait at once. A view built while a mark
 /// was believed shows that exit withdrawn, and the next list may be an hour
 /// away.
 pub fn rebuild_when_stale_marks_lapse(
     list: WarrenRelayList,
     read: ListRead,
-    published: tokio::sync::watch::Receiver<u64>,
-    publish: impl FnOnce(RelayList) + Send + 'static,
+    at: u64,
+    view: SharedView,
+    notify: impl FnOnce(RelayList) + Send + 'static,
 ) {
     fn believed(list: &WarrenRelayList, read: &ListRead) -> bool {
         crate::warren_relay_selector::list_stale_marks(list, Some(read))
@@ -51,35 +113,25 @@ pub fn rebuild_when_stale_marks_lapse(
     if !believed(&list, &read) || !list.relays().iter().any(WarrenRelay::is_stale) {
         return;
     }
-    let at = *published.borrow();
+    let mut published = view.published.subscribe();
     tokio::spawn(async move {
-        // The contract judges the belief; the wait only aims at its end, and
-        // a timer that slept with the host is checked again.
+        // The contract judges the belief; the wait only aims at its end.
         while believed(&list, &read) {
-            let left = warren_discovery_core::STALE_MARK_MAX_AGE_SECS
-                .saturating_sub(read.age_secs())
-                .max(1);
-            tokio::time::sleep(std::time::Duration::from_secs(left)).await;
-            if *published.borrow() != at {
+            if *published.borrow_and_update() != at {
                 return;
             }
+            let left =
+                warren_discovery_core::STALE_MARK_MAX_AGE_SECS.saturating_sub(read.age_secs());
+            tokio::select! {
+                _ = tokio::time::sleep(rebuild_sleep(left)) => {}
+                _ = published.changed() => return,
+            }
         }
-        publish(to_mullvad_relay_list(&list, Some(&read)));
+        let rebuilt = to_mullvad_relay_list(&list, Some(&read));
+        if view.republish(rebuilt.clone(), at) {
+            notify(rebuilt);
+        }
     });
-}
-
-/// Publishes a rebuilt view to the shared slot the pull RPC reads, then to
-/// the clients.
-pub fn publish_view(
-    view: std::sync::Arc<std::sync::Mutex<Option<RelayList>>>,
-    notifier: crate::management_interface::ManagementInterfaceEventBroadcaster,
-) -> impl FnOnce(RelayList) + Send + 'static {
-    move |rebuilt| {
-        *view
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(rebuilt.clone());
-        notifier.notify_relay_list(rebuilt);
-    }
 }
 
 /// Builds a [`RelayList`] (upstream Mullvad format) from a
@@ -430,11 +482,15 @@ mod tests {
             .as_secs()
     }
 
-    /// A read one second short of the window the contract believes a mark.
+    /// A read five seconds short of the window the contract believes a mark.
     fn read_about_to_lapse() -> ListRead {
         ListRead::from_saved_wall(
-            now_unix().saturating_sub(warren_discovery_core::STALE_MARK_MAX_AGE_SECS - 1),
+            now_unix().saturating_sub(warren_discovery_core::STALE_MARK_MAX_AGE_SECS - 5),
         )
+    }
+
+    fn shared_view() -> SharedView {
+        SharedView::new(std::sync::Arc::default())
     }
 
     #[tokio::test]
@@ -444,39 +500,76 @@ mod tests {
             &stale_beside_live(),
             Some(&read)
         )));
-        let (_published, watched) = tokio::sync::watch::channel(0u64);
+        let view = shared_view();
+        let at = view.publish(to_mullvad_relay_list(&stale_beside_live(), Some(&read)));
         let (tx, rx) = tokio::sync::oneshot::channel();
 
-        rebuild_when_stale_marks_lapse(stale_beside_live(), read, watched, move |view| {
+        rebuild_when_stale_marks_lapse(stale_beside_live(), read, at, view.clone(), move |view| {
             let _ = tx.send(view);
         });
 
-        let view = tokio::time::timeout(std::time::Duration::from_secs(10), rx)
+        let rebuilt = tokio::time::timeout(std::time::Duration::from_secs(20), rx)
             .await
             .expect("rebuilt once the mark lapsed")
             .unwrap();
-        assert!(de_active(&view), "the lapsed mark withdraws nothing");
+        assert!(de_active(&rebuilt), "the lapsed mark withdraws nothing");
+        assert!(de_active(view.slot.lock().unwrap().as_ref().unwrap()));
     }
 
     #[tokio::test]
     async fn a_newer_list_published_first_cancels_the_rebuild() {
-        let (published, watched) = tokio::sync::watch::channel(0u64);
+        let view = shared_view();
+        let read = read_about_to_lapse();
+        let at = view.publish(to_mullvad_relay_list(&stale_beside_live(), Some(&read)));
         let (tx, rx) = tokio::sync::oneshot::channel();
 
-        rebuild_when_stale_marks_lapse(
-            stale_beside_live(),
-            read_about_to_lapse(),
-            watched,
-            move |view| {
-                let _ = tx.send(view);
-            },
-        );
-        published.send_modify(|n| *n += 1);
+        rebuild_when_stale_marks_lapse(stale_beside_live(), read, at, view.clone(), move |view| {
+            let _ = tx.send(view);
+        });
+        // The rebuild is asleep, waiting for the mark to lapse.
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        let newer = view.publish(RelayList::empty());
 
-        let answer = tokio::time::timeout(std::time::Duration::from_secs(5), rx)
+        // Ended at once, well before the mark lapses.
+        let answer = tokio::time::timeout(std::time::Duration::from_secs(1), rx)
             .await
-            .expect("the task ended");
+            .expect("the task ended at once");
         assert!(answer.is_err(), "nothing is published over the newer list");
+        assert_eq!(view.version(), newer);
+        assert!(
+            view.slot
+                .lock()
+                .unwrap()
+                .as_ref()
+                .unwrap()
+                .countries
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_rebuild_of_an_older_list_never_overwrites_a_newer_one() {
+        let view = shared_view();
+        let at = view.publish(to_mullvad_relay_list(&stale_beside_live(), None));
+        view.publish(RelayList::empty());
+
+        assert!(!view.republish(to_mullvad_relay_list(&stale_beside_live(), None), at));
+        assert!(
+            view.slot
+                .lock()
+                .unwrap()
+                .as_ref()
+                .unwrap()
+                .countries
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_rebuild_wakes_at_least_every_30_s() {
+        assert_eq!(rebuild_sleep(599), std::time::Duration::from_secs(30));
+        assert_eq!(rebuild_sleep(12), std::time::Duration::from_secs(12));
+        assert_eq!(rebuild_sleep(0), std::time::Duration::from_secs(1));
     }
 
     #[test]

@@ -1206,7 +1206,7 @@ pub struct Daemon {
     warren_roster_answer_redial_at: Option<tokio::time::Instant>,
     /// The reads of the signed exit list of an outage in progress
     /// (`warren_outage_reads`).
-    warren_outage_reads: Option<tokio::task::JoinHandle<()>>,
+    warren_outage_reads: warren_outage_reads::OutageReads,
     shutdown_tasks: Vec<Pin<Box<dyn Future<Output = ()> + Send + Sync>>>,
     tunnel_state_machine_handle: TunnelStateMachineHandle,
     #[cfg(target_os = "windows")]
@@ -3342,34 +3342,24 @@ impl Daemon {
     /// no drain answers no dial and refuses none, and only the list's stale
     /// mark may move a pinned client off it.
     fn follow_outage_with_list_reads(&mut self, next: &TunnelStateTransition) {
-        use warren_outage_reads::Reads;
-        let running = self
-            .warren_outage_reads
-            .as_ref()
-            .is_some_and(|reads| !reads.is_finished());
-        match warren_outage_reads::on_transition(
-            *self.target_state == TargetState::Secured,
-            next,
-            running,
-        ) {
-            Reads::Start => {
-                let mut updater = self.warren_roster_updater.clone();
-                self.warren_outage_reads = Some(tokio::spawn(async move {
-                    let mut read = 0u32;
-                    loop {
-                        tokio::time::sleep(warren_outage_reads::delay_before(read)).await;
-                        updater.request_refresh();
-                        read = read.saturating_add(1);
+        let phase = warren_outage_reads::phase_of(*self.target_state == TargetState::Secured, next);
+        let updater = self.warren_roster_updater.clone();
+        self.warren_outage_reads.follow(phase, move |up| {
+            let answers = updater.answers();
+            tokio::spawn(warren_outage_reads::read_through_outage(
+                up,
+                answers,
+                move || {
+                    let mut updater = updater.clone();
+                    async move {
+                        updater
+                            .refresh_and_wait(warren_outage_reads::READ_WAIT)
+                            .await;
                     }
-                }));
-            }
-            Reads::Stop => {
-                if let Some(reads) = self.warren_outage_reads.take() {
-                    reads.abort();
-                }
-            }
-            Reads::Keep => {}
-        }
+                },
+                || rand::random::<f64>() * 2.0 - 1.0,
+            ))
+        });
     }
 
     /// A tunnel parked because selection found no exit is dialled as soon as
