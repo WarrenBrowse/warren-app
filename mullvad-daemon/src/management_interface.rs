@@ -547,6 +547,18 @@ fn withhold_forwarded_ports(status: &mut types::NatPmpStatus, may_see_identity: 
     }
 }
 
+/// Marks every told verdict of `status` as not told: what a frame carries when
+/// the judgement it waited for did not come.
+fn untell_holders(status: &mut types::NatPmpStatus) {
+    use types::nat_pmp_status::mapping::Holders;
+    for mapping in &mut status.mappings {
+        if mapping.holders == Holders::Told as i32 {
+            mapping.holders = Holders::Untold as i32;
+            mapping.held_by = None;
+        }
+    }
+}
+
 /// How long a NAT-PMP status subscriber that may see the holders waits for
 /// their judgement before its first frame.
 const HOLDERS_FIRST_FRAME_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
@@ -1476,12 +1488,15 @@ impl ManagementService for ManagementServiceImpl {
         // Who holds a forwarded port changes with no event the daemon hears:
         // judge it again for a subscriber that may see it, before its first
         // frame, which a one-shot reader (`status`, `doctor`) prints and
-        // exits on. A slow `/proc` walk delays that frame by at most this.
-        if self.may_see_identity(&request) {
-            self.warren_status_cache
+        // exits on. A slow `/proc` walk delays that frame by at most this, and
+        // a first frame sent before the judgement came says the holders are
+        // not told rather than carry an older verdict as the current one.
+        let judged = !self.may_see_identity(&request)
+            || self
+                .warren_status_cache
                 .judge_holders_and_wait(HOLDERS_FIRST_FRAME_WAIT)
                 .await;
-        }
+        let mut unjudged_first_frame = !judged;
         let rx = self.warren_status_cache.subscribe();
         // Decided per item, like the status stream: an owner can become known
         // while the subscription lives.
@@ -1493,6 +1508,9 @@ impl ManagementService for ManagementServiceImpl {
         let mut last_sent: Option<types::NatPmpStatus> = None;
         let stream = tokio_stream::wrappers::WatchStream::new(rx).filter_map(move |snap| {
             let mut status = nat_pmp_state_to_proto(&snap.nat_pmp_mappings);
+            if std::mem::take(&mut unjudged_first_frame) {
+                untell_holders(&mut status);
+            }
             withhold_forwarded_ports(&mut status, wallet_access.may_see_identity(peer.as_ref()));
             std::future::ready(unseen(&mut last_sent, status).map(Ok))
         });
@@ -3757,6 +3775,34 @@ mod tests {
         super::withhold_forwarded_ports(&mut status, false);
         assert_eq!(status.mappings[0].held_by, None);
         assert_eq!(status.mappings[0].holders, Holders::Withheld as i32);
+    }
+
+    #[test]
+    fn a_first_frame_the_judgement_did_not_reach_in_time_tells_no_holder() {
+        // `doctor` prints "no rule's port is held" from a told frame: an older
+        // verdict must not read as the one it asked for.
+        use types::nat_pmp_status::mapping::{HeldBy, Holders};
+        let mut status = types::NatPmpStatus {
+            mappings: vec![
+                types::nat_pmp_status::Mapping {
+                    holders: Holders::Told as i32,
+                    ..Default::default()
+                },
+                types::nat_pmp_status::Mapping {
+                    holders: Holders::Told as i32,
+                    held_by: Some(HeldBy::HeldByExcludedApp("peer-app".to_owned())),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+
+        super::untell_holders(&mut status);
+
+        for mapping in &status.mappings {
+            assert_eq!(mapping.holders, Holders::Untold as i32);
+            assert_eq!(mapping.held_by, None);
+        }
     }
 
     #[test]

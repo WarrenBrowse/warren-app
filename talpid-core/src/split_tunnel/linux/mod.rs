@@ -191,24 +191,6 @@ impl PidManager {
         self.included.is_ok()
     }
 
-    /// The directory of the include-only cgroup, for a reader that opens
-    /// its files on its own rather than through this manager's handles.
-    /// `None` when include-only cannot run here.
-    pub fn included_cgroup_path(&self) -> Option<std::path::PathBuf> {
-        Some(self.included().ok()?.included.path().to_owned())
-    }
-
-    /// The directory of the excluded cgroup2, as
-    /// [`Self::included_cgroup_path`]. `None` with cgroup v1, which keeps
-    /// no such directory.
-    pub fn excluded_cgroup_path(&self) -> Option<std::path::PathBuf> {
-        match self.inner().ok()? {
-            Inner::CGroup1(..) => None,
-            #[cfg(feature = "cgroup2")]
-            Inner::CGroup2(inner) => Some(inner.excluded_cgroup2.path().to_owned()),
-        }
-    }
-
     /// A handle to the include-only cgroup, for the firewall.
     pub fn included_cgroup(&self) -> Option<CGroup2> {
         self.included()

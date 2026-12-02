@@ -338,6 +338,15 @@ impl Daemon {
 
         #[cfg(target_os = "linux")]
         let split_tunneling_pid_manager = split_tunnel::PidManager::default();
+        // The firewall's own handles on the split tunnel cgroups: the forward
+        // judge reads the same ones, so it never judges include-only to run
+        // where the firewall, without an included cgroup, fell back to
+        // exclude mode.
+        #[cfg(target_os = "linux")]
+        let (firewall_excluded_cgroup2, firewall_included_cgroup2) = (
+            split_tunneling_pid_manager.excluded_cgroup(),
+            split_tunneling_pid_manager.included_cgroup(),
+        );
 
         // Tell when a port-forward rule's port is held by an application that
         // cannot answer on it. Judged off the runtime, all rules in one pass,
@@ -347,9 +356,12 @@ impl Daemon {
         #[cfg(target_os = "linux")]
         {
             let app_routing = Arc::new(std::sync::RwLock::new(settings.app_routing.clone()));
-            let excluded = split_tunneling_pid_manager.excluded_cgroup_path();
-            // Include-only that cannot run tunnels everything.
-            let included = split_tunneling_pid_manager.included_cgroup_path();
+            let excluded = firewall_excluded_cgroup2
+                .as_ref()
+                .map(|cgroup| cgroup.path().to_owned());
+            let included = firewall_included_cgroup2
+                .as_ref()
+                .map(|cgroup| cgroup.path().to_owned());
             let judged_routing = Arc::clone(&app_routing);
             warren_status_cache.set_forward_judge(warren_status::ForwardJudge(Arc::new(
                 move |queries: &[warren_forward_holder::PortQuery]| {
@@ -800,9 +812,9 @@ impl Daemon {
             tunnel_state_machine::LinuxNetworkingIdentifiers {
                 fwmark: mullvad_types::TUNNEL_FWMARK,
                 table_id: mullvad_types::TUNNEL_TABLE_ID,
-                excluded_cgroup2: split_tunneling_pid_manager.excluded_cgroup(),
+                excluded_cgroup2: firewall_excluded_cgroup2,
                 net_cls: split_tunneling_pid_manager.net_cls_classid(),
-                included_cgroup2: split_tunneling_pid_manager.included_cgroup(),
+                included_cgroup2: firewall_included_cgroup2,
             },
         )
         .await

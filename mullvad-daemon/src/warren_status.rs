@@ -547,6 +547,13 @@ impl SingleFlight {
         self.asked.load(std::sync::atomic::Ordering::Acquire)
     }
 
+    /// After a run that ended by unwinding: idle, covering nothing, so the
+    /// next request runs again rather than finding a run that will never end.
+    fn abandon(&self) {
+        self.state
+            .store(FLIGHT_IDLE, std::sync::atomic::Ordering::Release);
+    }
+
     /// At the end of a run that covered `upto`: whether to run once more.
     fn finish(&self, upto: u64) -> bool {
         use std::sync::atomic::Ordering;
@@ -805,27 +812,53 @@ impl WarrenStatusCache {
     /// [`Self::request_holder_refresh`], resolving once a judgement that began
     /// after this request has been published, or after `within`: what a client
     /// about to read the status waits on, so it reads the verdict it asked for.
-    pub async fn judge_holders_and_wait(&self, within: std::time::Duration) {
+    ///
+    /// The wait is one judgement: a read of the four socket tables and a walk
+    /// of every process's descriptors, a few milliseconds on a desktop, or the
+    /// end of a judgement already running plus one. With no rule, or no judge,
+    /// there is nothing to judge and it returns at once.
+    ///
+    /// Whether the verdicts now published are the ones asked for: `false` when
+    /// `within` ran out first, in which case they are an older judgement's.
+    pub async fn judge_holders_and_wait(&self, within: std::time::Duration) -> bool {
         let Some(ticket) = self.request_holder_judgement() else {
-            return;
+            return true;
         };
         let mut covered = self.holder_judgements.covered.subscribe();
-        let _ = tokio::time::timeout(within, covered.wait_for(|covered| *covered >= ticket)).await;
+        tokio::time::timeout(within, covered.wait_for(|covered| *covered >= ticket))
+            .await
+            .is_ok_and(|covered| covered.is_ok())
     }
 
-    /// The ticket of the request, `None` without a judge.
+    /// The ticket of the request, `None` without a judge or without a rule.
     fn request_holder_judgement(&self) -> Option<u64> {
-        self.state
-            .read()
-            .expect("warren_status state lock poisoned")
-            .forward_judge
-            .as_ref()?;
+        {
+            let inner = self
+                .state
+                .read()
+                .expect("warren_status state lock poisoned");
+            inner.forward_judge.as_ref()?;
+            if inner.nat_pmp.is_empty() && inner.nat_pmp_holders.is_empty() {
+                return None;
+            }
+        }
         let (ticket, runs) = self.holder_judgements.request();
         if !runs {
             return Some(ticket);
         }
         let cache = self.clone();
         let run = move || {
+            // A judge that panics must not leave the flight running for ever:
+            // every later request would wait on a run that never ends.
+            struct Abandon<'a>(&'a SingleFlight);
+            impl Drop for Abandon<'_> {
+                fn drop(&mut self) {
+                    if std::thread::panicking() {
+                        self.0.abandon();
+                    }
+                }
+            }
+            let _abandon = Abandon(&cache.holder_judgements);
             loop {
                 let upto = cache.holder_judgements.begin();
                 cache.refresh_holders_now();
@@ -1877,6 +1910,74 @@ mod tests {
 
         assert!(runs, "the request that lost the race runs itself");
         assert!(!flight.request().1, "and one runner is enough");
+    }
+
+    #[test]
+    fn a_judge_that_panics_does_not_stop_the_judgements() {
+        use crate::warren_forward_holder::Verdict;
+        let cache = WarrenStatusCache::new();
+        cache.record_nat_pmp_event(rule(22), mapped(49152));
+        let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = calls.clone();
+        let judge = ForwardJudge(std::sync::Arc::new(move |queries| {
+            if counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
+                panic!("a judge that fails");
+            }
+            vec![Verdict::Inside; queries.len()]
+        }));
+
+        let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            cache.set_forward_judge(judge);
+        }));
+        assert!(panicked.is_err());
+        cache.request_holder_refresh();
+
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 2);
+        assert_eq!(cache.snapshot().nat_pmp_mappings[0].holder, Verdict::Inside);
+    }
+
+    #[tokio::test]
+    async fn a_client_whose_judgement_does_not_come_in_time_is_told_so() {
+        use crate::warren_forward_holder::Verdict;
+        let cache = WarrenStatusCache::new();
+        cache.record_nat_pmp_event(rule(22), mapped(49152));
+        cache.set_forward_judge(ForwardJudge(std::sync::Arc::new(|queries| {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            vec![Verdict::Inside; queries.len()]
+        })));
+
+        assert!(
+            !cache
+                .judge_holders_and_wait(std::time::Duration::from_millis(10))
+                .await
+        );
+        assert!(
+            cache
+                .judge_holders_and_wait(std::time::Duration::from_secs(10))
+                .await
+        );
+    }
+
+    #[tokio::test]
+    async fn with_no_rule_nothing_is_judged_nor_waited_for() {
+        let cache = WarrenStatusCache::new();
+        let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = calls.clone();
+        cache.set_forward_judge(ForwardJudge(std::sync::Arc::new(move |queries| {
+            counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            std::thread::sleep(std::time::Duration::from_secs(5));
+            vec![crate::warren_forward_holder::Verdict::Inside; queries.len()]
+        })));
+
+        let started = std::time::Instant::now();
+        assert!(
+            cache
+                .judge_holders_and_wait(std::time::Duration::from_secs(10))
+                .await
+        );
+
+        assert!(started.elapsed() < std::time::Duration::from_secs(1));
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 0);
     }
 
     #[test]

@@ -10,7 +10,12 @@
 //! include-only: the firewall installs the excluded cgroup's rules whatever the
 //! mode, and matches it with `socket cgroupv2 level 1`, which takes in its
 //! descendants), or, in include-only mode, when it is in neither the included
-//! cgroup nor one below it, whatever the app lists say. An app is routed when
+//! cgroup nor one below it, whatever the app lists say. Include-only that
+//! cannot run falls back to exclude mode, excluded cgroup included. The
+//! firewall matches a cgroup at level 1 of the whole hierarchy, so one that
+//! sits deeper (a `TALPID_CGROUP2_FS` naming a cgroup other than the root, or
+//! a daemon in a cgroup namespace of its own) selects no process, and is
+//! judged so. An app is routed when
 //! its program has an exit in force. A process's cgroup is read from its own
 //! `/proc` entry, through the same open directory as its descriptors and its
 //! program, so a reused pid cannot mix two processes. Where the host does not
@@ -61,23 +66,39 @@ pub struct Holder {
     pub cgroup: Option<String>,
 }
 
+/// What the firewall's `socket cgroupv2 level 1` match on one split tunnel
+/// cgroup selects.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Selected {
+    /// The processes in the level-1 cgroup of this name, and below it.
+    Cgroup(String),
+    /// None: the cgroup is not at level 1 of the hierarchy.
+    Nothing,
+}
+
+impl Selected {
+    fn takes_in(&self, cgroup: &str) -> bool {
+        matches!(self, Selected::Cgroup(name) if name == cgroup)
+    }
+}
+
 /// Where the tunnel puts processes, read from the same inputs it uses.
 pub struct Placement {
     split_mode: SplitMode,
-    /// The excluded cgroup's name under the root; `None` where there is none
-    /// (cgroup v1).
-    excluded: Option<String>,
-    /// The included cgroup's name under the root; `None` when include-only
-    /// cannot run, in which case every process is tunnelled.
-    included: Option<String>,
+    /// What the excluded cgroup's rules select; `None` where there is no
+    /// excluded cgroup2 (cgroup v1).
+    excluded: Option<Selected>,
+    /// What the included cgroup's rule selects; `None` when include-only
+    /// cannot run, in which case the firewall falls back to exclude mode.
+    included: Option<Selected>,
     routed: AppMatcher<()>,
 }
 
 impl Placement {
     pub fn new(
         routing: &AppRoutingSettings,
-        excluded: Option<String>,
-        included: Option<String>,
+        excluded: Option<Selected>,
+        included: Option<Selected>,
     ) -> Self {
         let routed = routing
             .effective_app_exits()
@@ -155,20 +176,23 @@ pub fn judge(holders: &[Holder], placement: &Placement) -> Verdict {
     let mut untold = false;
     for holder in holders {
         let app = || display_name(&holder.executable);
-        let outside = match (&placement.split_mode, &holder.cgroup) {
-            // Include-only that cannot run tunnels everything.
-            (SplitMode::IncludeOnly, _) if placement.included.is_none() => Some(None),
-            (SplitMode::IncludeOnly, Some(cgroup)) => Some(
-                (placement.included.as_ref() != Some(cgroup))
-                    .then(|| HeldOutside::NotIncluded { app: app() }),
-            ),
-            // The excluded cgroup's rules are installed in every other mode,
-            // Off included.
-            (_, Some(cgroup)) if placement.split_mode != SplitMode::IncludeOnly => placement
-                .excluded
-                .as_ref()
-                .map(|excluded| (excluded == cgroup).then(|| HeldOutside::Excluded { app: app() })),
+        let include_only = match (&placement.split_mode, &placement.included) {
+            (SplitMode::IncludeOnly, Some(included)) => Some(included),
             _ => None,
+        };
+        let outside = match (include_only, &holder.cgroup) {
+            (Some(included), Some(cgroup)) => {
+                Some((!included.takes_in(cgroup)).then(|| HeldOutside::NotIncluded { app: app() }))
+            }
+            // The excluded cgroup's rules are installed in every other mode,
+            // Off included, and in the exclude mode include-only falls back to
+            // when it cannot run.
+            (None, Some(cgroup)) => placement.excluded.as_ref().map(|excluded| {
+                excluded
+                    .takes_in(cgroup)
+                    .then(|| HeldOutside::Excluded { app: app() })
+            }),
+            (_, None) => None,
         };
         match outside {
             Some(Some(held)) => return Verdict::Outside(held),
@@ -289,10 +313,16 @@ fn top_level_cgroup(content: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// The name of the cgroup2 directory `dir`, the level-1 cgroup the split
-/// tunnel created.
-fn cgroup_name(dir: &Path) -> Option<String> {
-    Some(dir.file_name()?.to_str()?.to_owned())
+/// What the firewall's level-1 match on the cgroup2 directory `dir` selects.
+/// Only the hierarchy's root lacks `cgroup.type`: a parent that has one is not
+/// the root, so `dir` is deeper than level 1. `None` for a name that is not
+/// UTF-8.
+fn selected(dir: &Path) -> Option<Selected> {
+    let parent = dir.parent()?;
+    if parent.join("cgroup.type").exists() {
+        return Some(Selected::Nothing);
+    }
+    Some(Selected::Cgroup(dir.file_name()?.to_str()?.to_owned()))
 }
 
 /// Judges every query in one pass: the four socket tables read once, and one
@@ -389,8 +419,8 @@ pub fn linux_forward_judge(
     }
     let placement = Placement::new(
         routing,
-        excluded.and_then(cgroup_name),
-        included.and_then(cgroup_name),
+        excluded.and_then(selected),
+        included.and_then(selected),
     );
     queries
         .iter()
@@ -442,11 +472,15 @@ mod tests {
         }
     }
 
+    fn cgroup(name: &str) -> Option<Selected> {
+        Some(Selected::Cgroup(name.to_owned()))
+    }
+
     fn placement(split_mode: SplitMode, include_only_runs: bool) -> Placement {
         Placement::new(
             &mode(split_mode),
-            Some(EXCLUDED.to_owned()),
-            include_only_runs.then(|| INCLUDED.to_owned()),
+            cgroup(EXCLUDED),
+            include_only_runs.then(|| Selected::Cgroup(INCLUDED.to_owned())),
         )
     }
 
@@ -466,7 +500,7 @@ mod tests {
     fn a_holder_in_the_excluded_cgroup_is_outside_whatever_the_list_and_the_mode() {
         let mut listed = mode(SplitMode::Exclude);
         listed.excluded_apps.insert(app());
-        let exclude = Placement::new(&listed, Some(EXCLUDED.to_owned()), None);
+        let exclude = Placement::new(&listed, cgroup(EXCLUDED), None);
         assert_eq!(judge(&[holder_in(Some(EXCLUDED))], &exclude), excluded());
         // Listed, but launched normally: Linux applies the list at launch.
         assert_eq!(
@@ -496,12 +530,57 @@ mod tests {
     }
 
     #[test]
-    fn include_only_that_cannot_run_tunnels_every_holder() {
+    fn include_only_that_cannot_run_judges_as_the_exclude_mode_it_falls_back_to() {
         let placement = placement(SplitMode::IncludeOnly, false);
         assert_eq!(
             judge(&[holder_in(Some("user.slice"))], &placement),
             Verdict::Inside
         );
+        assert_eq!(judge(&[holder_in(Some(EXCLUDED))], &placement), excluded());
+    }
+
+    #[test]
+    fn a_cgroup_below_level_one_selects_no_holder() {
+        // The firewall matches level 1 of the whole hierarchy: the excluded
+        // cgroup under a non-root cgroup takes no process out, even one in a
+        // top-level cgroup of the same name.
+        let deeper = Placement::new(&mode(SplitMode::Exclude), Some(Selected::Nothing), None);
+        assert_eq!(
+            judge(&[holder_in(Some(EXCLUDED))], &deeper),
+            Verdict::Inside
+        );
+        let include_only = Placement::new(
+            &mode(SplitMode::IncludeOnly),
+            cgroup(EXCLUDED),
+            Some(Selected::Nothing),
+        );
+        assert_eq!(
+            judge(&[holder_in(Some(INCLUDED))], &include_only),
+            Verdict::Outside(HeldOutside::NotIncluded {
+                app: NAME.to_owned()
+            })
+        );
+    }
+
+    #[test]
+    fn a_cgroup_is_at_level_one_only_under_the_hierarchy_root() {
+        let root = std::env::temp_dir().join(format!(
+            "warren-forward-holder-{}-{}",
+            std::process::id(),
+            line!()
+        ));
+        let nested = root.join("user.slice");
+        std::fs::create_dir_all(&nested).unwrap();
+        std::fs::write(nested.join("cgroup.type"), "domain\n").unwrap();
+
+        let top = selected(&root.join(EXCLUDED));
+        let deeper = selected(&nested.join(EXCLUDED));
+        std::fs::remove_file(nested.join("cgroup.type")).unwrap();
+        std::fs::remove_dir(&nested).unwrap();
+        std::fs::remove_dir(&root).unwrap();
+
+        assert_eq!(top, cgroup(EXCLUDED));
+        assert_eq!(deeper, Some(Selected::Nothing));
     }
 
     #[test]
@@ -534,11 +613,11 @@ mod tests {
         routing
             .app_exits
             .insert(app(), ExitChoice::new("se", None).unwrap());
-        let placement = Placement::new(&routing, None, Some(INCLUDED.to_owned()));
+        let placement = Placement::new(&routing, None, cgroup(INCLUDED));
         assert_eq!(judge(&[holder_in(Some(INCLUDED))], &placement), routed());
 
         routing.app_exits_enabled = false;
-        let placement = Placement::new(&routing, None, Some(INCLUDED.to_owned()));
+        let placement = Placement::new(&routing, None, cgroup(INCLUDED));
         assert_eq!(
             judge(&[holder_in(Some(INCLUDED))], &placement),
             Verdict::Inside
@@ -663,11 +742,17 @@ mod tests {
         }
 
         /// The cgroup2 directory this test process runs in, as the split
-        /// tunnel hands its own cgroup's directory in.
-        fn my_cgroup_dir() -> PathBuf {
-            let name = top_level_cgroup(&std::fs::read_to_string("/proc/self/cgroup").unwrap())
-                .expect("a cgroup2 host");
-            PathBuf::from("/sys/fs/cgroup").join(name)
+        /// tunnel hands its own cgroup's directory in. `None` where this
+        /// process sits at the root of its cgroup namespace (`0::/`, a
+        /// container with a namespace of its own) or where `/sys/fs/cgroup`
+        /// is not the hierarchy's root: no level-1 cgroup of it to test with.
+        fn my_cgroup_dir() -> Option<PathBuf> {
+            let name = top_level_cgroup(&std::fs::read_to_string("/proc/self/cgroup").ok()?)?;
+            let root = Path::new("/sys/fs/cgroup");
+            if root.join("cgroup.type").exists() {
+                return None;
+            }
+            Some(root.join(name))
         }
 
         fn query(port: u16, tcp: bool, udp: bool) -> PortQuery {
@@ -721,7 +806,10 @@ mod tests {
         fn a_holder_in_the_cgroup_the_split_tunnel_hands_in_is_judged_by_it() {
             let listener = std::net::TcpListener::bind("0.0.0.0:0").unwrap();
             let port = listener.local_addr().unwrap().port();
-            let mine = my_cgroup_dir();
+            let Some(mine) = my_cgroup_dir() else {
+                eprintln!("skipped: no level-1 cgroup2 to run in");
+                return;
+            };
             let other = PathBuf::from("/sys/fs/cgroup/warren-vpn-test-elsewhere");
             let judged = |split_mode, excluded: Option<&Path>, included: Option<&Path>| {
                 linux_forward_judge(
