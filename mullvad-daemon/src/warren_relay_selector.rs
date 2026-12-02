@@ -187,8 +187,9 @@ impl DaemonWarrenRelaySelector {
     }
 
     /// Exit ids the signed roster lists but withholds from selection at
-    /// `now_unix`: deactivated (a rollout drains a node this way) or weighted
-    /// to zero.
+    /// `now_unix`: deactivated (a rollout drains a node this way), weighted
+    /// to zero, or marked stale (silent past its heartbeat window), as the
+    /// contract's one candidate rule says.
     ///
     /// The roster is signed, so unlike an in-band dial refusal this is an
     /// authenticated reason to move a circuit off an exit, for as long as its
@@ -208,7 +209,7 @@ impl DaemonWarrenRelaySelector {
         self.list
             .relays()
             .iter()
-            .filter(|r| !r.is_active() || r.weight() == 0)
+            .filter(|r| !r.is_candidate())
             .map(|r| *r.exit_id().as_bytes())
             .collect()
     }
@@ -451,6 +452,29 @@ mod tests {
 
         assert_eq!(selector.unavailable_exit_ids(1_999), vec![[2; 16]]);
         assert!(selector.unavailable_exit_ids(2_000).is_empty());
+    }
+
+    #[test]
+    fn an_exit_the_list_marks_stale_is_unavailable() {
+        // Bench 2026-12-02 (SDK, real exit): an exit that dies without a
+        // drain stays active and weighted in the signed list, which marks it
+        // stale once it is silent past its heartbeat window. A stale node is
+        // never a candidate, so a pinned client must learn it from here.
+        let stale = WarrenRelay::from_public(
+            endpoint_id(4),
+            ExitId::from_bytes([4; 16]),
+            Location::new("de", "_"),
+            100,
+            true,
+            Vec::new(),
+            true,
+            false,
+        )
+        .with_stale(true);
+        let selector =
+            DaemonWarrenRelaySelector::with_expiry(WarrenRelayList::new(vec![stale]), 2_000);
+
+        assert_eq!(selector.unavailable_exit_ids(1_999), vec![[4; 16]]);
     }
 
     #[test]
