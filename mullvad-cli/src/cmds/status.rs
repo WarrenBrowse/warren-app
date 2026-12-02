@@ -101,8 +101,24 @@ pub async fn handle(cmd: Option<Status>, args: StatusArgs) -> Result<()> {
     // state printed.
     let pin_fallback = rpc.get_warren_pin_fallback_active().await.ok();
 
+    // Informative only, like the line above. The daemon backs this stream with
+    // a `watch` channel, so its first item is the current snapshot.
+    let port_forwarding = if args.debug {
+        None
+    } else {
+        match rpc.nat_pmp_status_updates().await {
+            Ok(mut stream) => stream.next().await.and_then(Result::ok),
+            Err(_) => None,
+        }
+    };
     if args.json {
-        let json = state_json(&state, pin_fallback)?;
+        let json = state_json(
+            &state,
+            pin_fallback,
+            port_forwarding
+                .as_ref()
+                .map(|status| status.mappings.as_slice()),
+        )?;
         println!("{json}");
     } else if !print_debug_or_json(&args, "New tunnel state", &state)? {
         format::print_state(&state, None, args.verbose);
@@ -122,19 +138,15 @@ pub async fn handle(cmd: Option<Status>, args: StatusArgs) -> Result<()> {
             crate::format::multi_hop_line(&settings.warren_multi_hop)
         );
     }
-    if !args.json && !args.debug {
-        // Informative only, like the line above. The daemon backs this stream
-        // with a `watch` channel, so its first item is the current snapshot.
-        if let Ok(mut stream) = rpc.nat_pmp_status_updates().await
-            && let Some(Ok(status)) = stream.next().await
+    if !args.json
+        && let Some(status) = &port_forwarding
+    {
+        for line in status
+            .mappings
+            .iter()
+            .filter_map(super::port_forward::held_outside_line)
         {
-            for line in status
-                .mappings
-                .iter()
-                .filter_map(super::port_forward::held_outside_line)
-            {
-                println!("{line}");
-            }
+            println!("{line}");
         }
     }
 
@@ -188,17 +200,31 @@ fn pin_fallback_line(active: Option<bool>, state: &TunnelState) -> Option<&'stat
 }
 
 /// The tunnel state as JSON, with `pin_fallback_active` beside it when the
-/// daemon told it: a script reads both from the one object it parses.
-fn state_json(state: &TunnelState, pin_fallback: Option<bool>) -> Result<String> {
-    let Some(active) = pin_fallback else {
+/// daemon told it, and the port forwarding mappings (with who holds each
+/// port) as `port-forward status --json` lists them: a script reads them all
+/// from the one object it parses.
+fn state_json(
+    state: &TunnelState,
+    pin_fallback: Option<bool>,
+    port_forwarding: Option<&[mullvad_management_interface::types::nat_pmp_status::Mapping]>,
+) -> Result<String> {
+    if pin_fallback.is_none() && port_forwarding.is_none() {
         return serde_json::to_string(state).context("Failed to format output as JSON");
-    };
+    }
     let mut json = serde_json::to_value(state).context("Failed to format output as JSON")?;
     if let Some(object) = json.as_object_mut() {
-        object.insert(
-            "pin_fallback_active".to_owned(),
-            serde_json::Value::Bool(active),
-        );
+        if let Some(active) = pin_fallback {
+            object.insert(
+                "pin_fallback_active".to_owned(),
+                serde_json::Value::Bool(active),
+            );
+        }
+        if let Some(mappings) = port_forwarding {
+            object.insert(
+                "port_forwarding".to_owned(),
+                super::port_forward::mappings_json(mappings)?,
+            );
+        }
     }
     serde_json::to_string(&json).context("Failed to format output as JSON")
 }
@@ -301,17 +327,41 @@ mod tests {
     #[test]
     fn the_json_status_carries_the_maintenance_flag_beside_the_state() {
         let json: serde_json::Value =
-            serde_json::from_str(&state_json(&disconnected(), Some(true)).unwrap()).unwrap();
+            serde_json::from_str(&state_json(&disconnected(), Some(true), None).unwrap()).unwrap();
 
         assert_eq!(json["pin_fallback_active"], serde_json::Value::Bool(true));
         assert_eq!(json["state"], "disconnected", "the state keeps its shape");
     }
 
     #[test]
+    fn the_json_status_says_who_holds_a_forwarded_port() {
+        use mullvad_management_interface::types::nat_pmp_status::{
+            Mapping,
+            mapping::{HeldBy, Holders},
+        };
+        let held = Mapping {
+            internal_port: 6881,
+            holders: Holders::Told as i32,
+            held_by: Some(HeldBy::HeldByExcludedApp("qbittorrent".to_owned())),
+            ..Default::default()
+        };
+
+        let json: serde_json::Value =
+            serde_json::from_str(&state_json(&disconnected(), None, Some(&[held])).unwrap())
+                .unwrap();
+
+        assert_eq!(
+            json["port_forwarding"][0]["held_by_excluded_app"],
+            "qbittorrent"
+        );
+        assert_eq!(json["port_forwarding"][0]["holders"], "told");
+    }
+
+    #[test]
     fn a_refused_status_leaves_the_json_state_as_it_was() {
         let plain = serde_json::to_string(&disconnected()).unwrap();
 
-        assert_eq!(state_json(&disconnected(), None).unwrap(), plain);
+        assert_eq!(state_json(&disconnected(), None, None).unwrap(), plain);
     }
 
     #[test]

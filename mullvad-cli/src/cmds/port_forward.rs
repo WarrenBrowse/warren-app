@@ -459,7 +459,12 @@ fn mapping_line(m: &Mapping) -> String {
 /// the daemon said nothing, which is also what a host that cannot tell
 /// who holds a port says.
 pub fn held_outside_line(m: &Mapping) -> Option<String> {
-    let head = format!("{}/{}", m.internal_port, proto_label(m.protocol));
+    // A rule on port 0 binds the port its grant names.
+    let port = match (m.internal_port, m.external_port) {
+        (0, Some(granted)) => granted,
+        (port, _) => port,
+    };
+    let head = format!("{port}/{}", proto_label(m.protocol));
     let (app, placement, remedy) = match m.held_by.as_ref()? {
         HeldBy::HeldByExcludedApp(app) => (
             app,
@@ -470,6 +475,11 @@ pub fn held_outside_line(m: &Mapping) -> Option<String> {
             app,
             "goes through another exit",
             "remove its exit to use this rule",
+        ),
+        HeldBy::HeldByAppNotIncluded(app) => (
+            app,
+            "was not started in the tunnel, which include-only mode leaves it outside of",
+            "start it with warren-include to use this rule",
         ),
     };
     Some(format!(
@@ -632,6 +642,7 @@ struct MappingJson<'a> {
     holders: &'a str,
     held_by_excluded_app: Option<&'a str>,
     held_by_routed_app: Option<&'a str>,
+    held_by_app_not_included: Option<&'a str>,
 }
 
 /// The one-line JSON object `port-forward get --json` prints.
@@ -679,10 +690,22 @@ fn status_json(mappings: &[Mapping], standing: Option<&Standing>) -> Result<Stri
                     Some(HeldBy::HeldByRoutedApp(app)) => Some(app.as_str()),
                     _ => None,
                 },
+                held_by_app_not_included: match &m.held_by {
+                    Some(HeldBy::HeldByAppNotIncluded(app)) => Some(app.as_str()),
+                    _ => None,
+                },
             })
             .collect(),
     };
     serde_json::to_string(&view).context("Failed to format the NAT-PMP status as JSON")
+}
+
+/// The mappings as the `port-forward status --json` object lists them, for
+/// another command's JSON to carry.
+pub fn mappings_json(mappings: &[Mapping]) -> Result<serde_json::Value> {
+    let view: serde_json::Value =
+        serde_json::from_str(&status_json(mappings, None)?).context("JSON round trip")?;
+    Ok(view["mappings"].clone())
 }
 
 /// Print one status snapshot in the mode the caller asked for. JSON mode
@@ -1154,7 +1177,7 @@ mod tests {
              \"external_port\":58291,\"lifetime_granted_secs\":3600,\"error_reason\":null,\
              \"error_message\":null,\"retry_after_secs\":null,\"attempts_remaining\":null,\
              \"window_reset_secs\":null,\"holders\":\"untold\",\"held_by_excluded_app\":null,\
-             \"held_by_routed_app\":null}],\"standing\":null}"
+             \"held_by_routed_app\":null,\"held_by_app_not_included\":null}],\"standing\":null}"
         );
     }
 
@@ -1191,7 +1214,7 @@ mod tests {
              \"external_port\":null,\"lifetime_granted_secs\":null,\
              \"error_reason\":\"suggested_port_in_use\",\"error_message\":\"port in use\",\
              \"retry_after_secs\":null,\"attempts_remaining\":null,\"window_reset_secs\":null,\
-             \"holders\":\"untold\",\"held_by_excluded_app\":null,\"held_by_routed_app\":null}],\
+             \"holders\":\"untold\",\"held_by_excluded_app\":null,\"held_by_routed_app\":null,\"held_by_app_not_included\":null}],\
              \"standing\":null}"
         );
     }
@@ -1254,6 +1277,22 @@ mod tests {
                 "51413/UDP: held by transmission, which goes through another exit, so it \
                  cannot answer port forwarding traffic; remove its exit to use this rule",
             ]
+        );
+    }
+
+    #[test]
+    fn a_port_zero_rule_is_told_by_its_granted_port_and_include_only_says_how_to_include() {
+        let auto = Mapping {
+            holders: Holders::Told as i32,
+            held_by: Some(HeldBy::HeldByAppNotIncluded("qbittorrent".to_owned())),
+            ..mapped(0, Proto::Tcp, 51413)
+        };
+
+        assert_eq!(
+            held_outside_line(&auto).unwrap(),
+            "51413/TCP: held by qbittorrent, which was not started in the tunnel, which \
+             include-only mode leaves it outside of, so it cannot answer port forwarding traffic; \
+             start it with warren-include to use this rule"
         );
     }
 
