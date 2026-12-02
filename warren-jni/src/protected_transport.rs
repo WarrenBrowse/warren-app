@@ -18,10 +18,10 @@
 //! [`HttpRequest::use_sni`] anti-censorship fallback), 5 s connect / 15 s
 //! total timeouts, and address-free error strings (no-log discipline). The
 //! host name is still resolved by the system resolver, which the protector
-//! cannot cover; a resolver black-holed during bring-up surfaces as a
-//! connect-class failure and the next refresh tick retries. The transport of
-//! the requests made while no tunnel carries traffic does not ask it at all
-//! once the host was resolved ([`ProtectedTransport::outside_tunnel`]).
+//! cannot cover. Once the Android service registers its physical resolver,
+//! the host is resolved on the physical network under every tunnel instead
+//! ([`PhysicalResolver`]): a protected socket never dials an address a lookup
+//! answered through a tunnel, where the exit's resolver could have chosen it.
 
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
@@ -54,9 +54,6 @@ pub(crate) struct ProtectedTransport {
     protect: ProtectFn,
     /// Where the host resolutions this transport reuses are kept, if any.
     resolutions: Option<Arc<ResolveCache>>,
-    /// Reuse the last resolution of a host whatever its age
-    /// ([`ResolveCache::resolve_kept`]).
-    keeps_resolutions: bool,
     /// Asked before each connect; a refusal fails the request unsent.
     may_connect: Option<ConnectGate>,
 }
@@ -64,23 +61,23 @@ pub(crate) struct ProtectedTransport {
 /// How long a protected transport reuses a host's resolution.
 pub(crate) const RESOLVED_FOR: Duration = Duration::from_secs(300);
 
-/// Host resolutions kept for [`RESOLVED_FOR`]. The system resolver answers
-/// this app through its own VPN, so from the moment the TUN is established
-/// until the tunnel carries traffic a lookup waits for the tunnel. A mint
-/// round started as the tunnel connects makes several requests (the token
-/// directory, then one per epoch), and every one after the first waited
-/// through the whole connect: the first tunnel's wait for the round's
-/// tokens (`FIRST_REFRESH_WAIT`) always ran out. Resolved once before the
-/// TUN ([`Self::prime`]) or by the first request, the host is not looked up
-/// again during the connect. The sockets stay protected either way; only the
-/// name lookup is kept.
-#[derive(Default)]
-pub(crate) struct ResolveCache {
-    entries: parking_lot::Mutex<HashMap<(String, u16), Resolved>>,
-    /// The last addresses each host resolved to, whatever their age: never
-    /// dropped, not even by [`Self::forget`], only replaced by a later
-    /// resolution ([`ResolveCache::resolve_kept`]).
-    kept: parking_lot::Mutex<HashMap<(String, u16), Vec<SocketAddr>>>,
+/// Requests in a row in which none of a resolution's addresses connected,
+/// after which the resolution is dropped and the next request resolves again.
+pub(crate) const DROP_AFTER_FAILED: u8 = 3;
+
+/// Resolves a host on the physical network under every tunnel, never through
+/// one: the Android service's `ConnectivityManager`, across JNI. While this
+/// app's VPN is up the system resolver answers it through that VPN (the
+/// exit's resolver, or a custom DNS sent through the exit), so an address it
+/// gives could be the exit's choice; a protected socket, which leaves from
+/// the phone's real address, must never dial one.
+pub(crate) struct PhysicalResolver {
+    /// The physical network protected sockets leave on now, by its handle;
+    /// `None` when there is none.
+    pub network: Arc<dyn Fn() -> Option<i64> + Send + Sync>,
+    /// A host resolved on the physical network of that handle; `None` when
+    /// it answered nothing.
+    pub lookup: PhysicalLookup,
 }
 
 /// `host` resolved on the physical network of a handle ([`PhysicalResolver`]).
@@ -96,11 +93,6 @@ pub(crate) struct ResolveCache {
     /// the physical network. Before it, no Warren interface exists in this
     /// process, so the system resolver answers from the physical network.
     physical: parking_lot::RwLock<Option<Arc<PhysicalResolver>>>,
-    /// Set once the service asked for its resolver to be registered: from
-    /// then on an interface of this app may exist, and the system resolver
-    /// would answer through it, so a lookup with no physical resolver (its
-    /// registration failed) fails closed rather than fall back to it.
-    physical_required: std::sync::atomic::AtomicBool,
     entries: parking_lot::Mutex<HashMap<ResolveKey, Resolved>>,
 }
 
@@ -118,12 +110,6 @@ struct Resolved {
 }
 
 impl ResolveCache {
-    /// A lookup with no physical resolver fails from now on.
-    pub(crate) fn require_physical(&self) {
-        self.physical_required
-            .store(true, std::sync::atomic::Ordering::SeqCst);
-    }
-
     /// Every lookup from now on runs on the physical network ([`PhysicalResolver`]).
     pub(crate) fn set_physical(&self, resolver: PhysicalResolver) {
         *self.physical.write() = Some(Arc::new(resolver));
@@ -154,48 +140,80 @@ impl ResolveCache {
         }
         let addrs = lookup().await?;
         if !addrs.is_empty() {
-            self.kept.lock().insert(key.clone(), addrs.clone());
-            self.entries
-                .lock()
-                .insert(key, (tokio::time::Instant::now(), addrs.clone()));
+            self.entries.lock().insert(
+                key,
+                Resolved {
+                    at: tokio::time::Instant::now(),
+                    addrs: addrs.clone(),
+                    failed: 0,
+                },
+            );
         }
         Ok(addrs)
     }
 
-    /// The last addresses `host` resolved to, whatever their age and whether
-    /// they connected since; `lookup`'s only when the host was never resolved.
-    ///
-    /// For the requests made while no tunnel carries traffic: the system
-    /// resolver then answers through this app's own VPN interface (the
-    /// kill-switch blackhole, or a tunnel that is redialling), so a lookup can
-    /// only fail there, and a request that waited for one would never leave.
-    /// The addresses are refreshed by [`Self::resolve`]: at each tunnel's
-    /// bring-up ([`Self::prime`]) and by every mint round.
+    /// The addresses a protected socket may dial for `host`, with the key
+    /// they are kept under: resolved on the physical network once a physical
+    /// resolver is registered, by the system resolver before.
     ///
     /// # Errors
     ///
-    /// `lookup`'s failure, which is not kept.
-    pub(crate) async fn resolve_kept<F, Fut>(
+    /// No physical network, or a lookup that answered nothing.
+    pub(crate) async fn resolve_protected(
         &self,
         host: &str,
         port: u16,
-        lookup: F,
-    ) -> std::io::Result<Vec<SocketAddr>>
-    where
-        F: FnOnce() -> Fut,
-        Fut: Future<Output = std::io::Result<Vec<SocketAddr>>>,
-    {
-        let kept = self.kept.lock().get(&(host.to_owned(), port)).cloned();
-        match kept {
-            Some(addrs) => Ok(addrs),
-            None => self.resolve(host, port, lookup).await,
+    ) -> std::io::Result<(ResolveKey, Vec<SocketAddr>)> {
+        let physical = self.physical.read().clone();
+        let Some(physical) = physical else {
+            let addrs = self
+                .resolve(None, host, port, || system_lookup(host, port))
+                .await?;
+            return Ok(((None, host.to_owned(), port), addrs));
+        };
+        let network =
+            (physical.network)().ok_or_else(|| std::io::Error::other("no physical network"))?;
+        let addrs = self
+            .resolve(Some(network), host, port, || {
+                let owned = host.to_owned();
+                async move {
+                    let answer =
+                        tokio::task::spawn_blocking(move || (physical.lookup)(network, &owned))
+                            .await
+                            .map_err(std::io::Error::other)?;
+                    let ips = answer.unwrap_or_default();
+                    if ips.is_empty() {
+                        return Err(std::io::Error::other("no answer on the physical network"));
+                    }
+                    Ok(ips
+                        .into_iter()
+                        .map(|ip| SocketAddr::new(ip, port))
+                        .collect())
+                }
+            })
+            .await?;
+        Ok(((Some(network), host.to_owned(), port), addrs))
+    }
+
+    /// A request connected to one of the addresses kept under `key`.
+    pub(crate) fn connected(&self, key: &ResolveKey) {
+        if let Some(entry) = self.entries.lock().get_mut(key) {
+            entry.failed = 0;
         }
     }
 
-    /// Drops what `host` resolved to once none of its addresses connected,
-    /// so the next request asks the resolver again.
-    pub(crate) fn forget(&self, host: &str, port: u16) {
-        self.entries.lock().remove(&(host.to_owned(), port));
+    /// A request connected to none of the addresses kept under `key`: the
+    /// [`DROP_AFTER_FAILED`]th in a row drops them, so the next request
+    /// resolves again (a dead or moved address is not dialled for ever).
+    pub(crate) fn failed(&self, key: &ResolveKey) {
+        let mut entries = self.entries.lock();
+        let drop = entries.get_mut(key).is_some_and(|entry| {
+            entry.failed = entry.failed.saturating_add(1);
+            entry.failed >= DROP_AFTER_FAILED
+        });
+        if drop {
+            entries.remove(key);
+        }
     }
 
     /// Resolves the host of `url` for the requests that follow, a failure
@@ -223,17 +241,6 @@ pub(crate) fn mint_resolutions() -> Arc<ResolveCache> {
 )]
 pub(crate) fn set_physical_resolver(resolver: PhysicalResolver) {
     mint_resolutions().set_physical(resolver);
-}
-
-/// The service is registering its resolver: from now on no protected request
-/// resolves through the system resolver, whether the registration succeeds or
-/// not ([`ResolveCache::require_physical`]).
-#[cfg_attr(
-    not(all(target_os = "android", feature = "tunnel")),
-    expect(dead_code, reason = "only the Android service registration calls it")
-)]
-pub(crate) fn require_physical_resolver() {
-    mint_resolutions().require_physical();
 }
 
 async fn system_lookup(host: &str, port: u16) -> std::io::Result<Vec<SocketAddr>> {
@@ -271,16 +278,19 @@ impl ProtectedTransport {
             tls_no_sni,
             protect,
             resolutions: None,
-            keeps_resolutions: false,
             may_connect: None,
         }
     }
 
-    /// A transport protecting through `protect`, with resolutions of its own
-    /// and no physical resolver: the system resolver answers.
-    #[cfg(test)]
-    pub(crate) fn with_protect(protect: ProtectFn) -> Self {
-        Self::with_parts(protect, Arc::default())
+    /// The transport of the token and entitlement mints: [`Self::new`] with
+    /// the process's resolutions ([`mint_resolutions`]), since a round runs
+    /// while the tunnel connects.
+    #[cfg_attr(
+        not(all(target_os = "android", feature = "tunnel")),
+        expect(dead_code, reason = "only the Android mints construct it")
+    )]
+    pub(crate) fn for_mint() -> Self {
+        Self::new().with_resolve_cache(mint_resolutions())
     }
 
     /// Reuses and keeps host resolutions in `cache`.
@@ -293,19 +303,16 @@ impl ProtectedTransport {
     /// The transport of the requests made while no tunnel carries traffic
     /// (the list reads of an outage and of a refused dial, the incident
     /// reports, the standing poll, the device list a blocked phone opens):
-    /// [`Self::new`], reading the process's resolutions ([`mint_resolutions`])
-    /// whatever their age, so the API host is never looked up through the
-    /// blackhole ([`ResolveCache::resolve_kept`]). On the local network such
-    /// a request is a TCP connection from the device's own address to the
-    /// API's on 443, and no DNS query.
+    /// [`Self::for_mint`]'s, resolving on the physical network. On the local
+    /// network such a request is a DNS query for the API host on the physical
+    /// network (it says no more than the QUIC to the relays) and a TCP connection
+    /// from the device's address to the API's on 443.
     #[cfg_attr(
         not(all(target_os = "android", feature = "tunnel")),
         expect(dead_code, reason = "only the Android exports construct it")
     )]
     pub(crate) fn outside_tunnel() -> Self {
-        let mut transport = Self::new().with_resolve_cache(mint_resolutions());
-        transport.keeps_resolutions = true;
-        transport
+        Self::new().with_resolve_cache(mint_resolutions())
     }
 
     /// Asks `gate` just before each connect, and fails the request unsent
@@ -324,23 +331,19 @@ impl ProtectedTransport {
 
         // A resolver failure is connect-class: it is exactly what censorship
         // of the primary host looks like, so it must drive the host fallback.
-        let lookup = || system_lookup(&url.host, url.port);
         let resolved = match &self.resolutions {
-            Some(cache) if self.keeps_resolutions => {
-                cache.resolve_kept(&url.host, url.port, lookup).await
-            }
-            Some(cache) => cache.resolve(&url.host, url.port, lookup).await,
-            None => lookup().await,
+            Some(cache) => cache
+                .resolve_protected(&url.host, url.port)
+                .await
+                .map(|(key, addrs)| (Some(key), addrs)),
+            None => system_lookup(&url.host, url.port)
+                .await
+                .map(|addrs| (None, addrs)),
         };
-        let addrs = resolved.map_err(|_| {
-            if self.keeps_resolutions {
-                // The outside requests' only lookup is the first one: a
-                // failure here is an API host never resolved, asked of a
-                // resolver the blackhole may hold. The device check reads it.
-                log::warn!(
-                    "outside request: the API host was never resolved and its lookup failed"
-                );
-            }
+        let (key, addrs) = resolved.map_err(|_| {
+            // The device check reads this line: the API host did not resolve
+            // on the physical network.
+            log::warn!("protected request: the API host did not resolve on the physical network");
             TransportError::Connect("resolve failed".to_owned())
         })?;
 
@@ -361,8 +364,17 @@ impl ProtectedTransport {
                 };
             failure = more_specific(failure, attempt);
         }
+        let gated =
+            matches!(&failure, TransportError::Connect(m) if m == "connect not allowed now");
+        if let (Some(cache), Some(key)) = (&self.resolutions, &key) {
+            match (&stream, gated) {
+                (Some(_), _) => cache.connected(key),
+                // Nothing was dialled: the addresses were not tried.
+                (None, true) => {}
+                (None, false) => cache.failed(key),
+            }
+        }
         let Some(stream) = stream else {
-            self.resolutions.failed(&key);
             return Err(failure);
         };
 
@@ -1072,114 +1084,6 @@ mod tests {
         assert_eq!(asked.lock().len(), 2, "dropped after the failed requests");
     }
 
-    /// Every production transport resolves through the process's
-    /// resolutions, which carry the service's physical resolver once it is
-    /// registered: none can ask the system resolver, which answers through
-    /// the tunnel.
-    #[test]
-    fn every_production_transport_resolves_through_the_process_resolutions() {
-        use super::mint_resolutions;
-        let shared = mint_resolutions();
-        assert!(Arc::ptr_eq(&ProtectedTransport::new().resolutions, &shared));
-    }
-
-    /// A saved address whose TLS handshake fails (another service answers
-    /// there now) is dropped like one that refuses the connect.
-    #[tokio::test]
-    async fn a_saved_address_whose_handshake_fails_is_dropped_and_resolved_again() {
-        // A server that accepts and answers plain text: every handshake fails.
-        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
-        let port = listener.local_addr().expect("addr").port();
-        tokio::spawn(async move {
-            use tokio::io::AsyncWriteExt;
-            while let Ok((mut socket, _)) = listener.accept().await {
-                let _ = socket.write_all(b"HTTP/1.1 400 Bad Request\r\n\r\n").await;
-            }
-        });
-        let asked = Arc::new(parking_lot::Mutex::new(Vec::new()));
-        let cache = Arc::new(ResolveCache::default());
-        cache.set_physical(physical(
-            Arc::new(std::sync::atomic::AtomicI64::new(7)),
-            Arc::new(parking_lot::Mutex::new(loopback_ip())),
-            Arc::clone(&asked),
-        ));
-        let transport = ProtectedTransport::with_protect(Arc::new(|_| true))
-            .with_resolve_cache(Arc::clone(&cache));
-        let url = format!("https://api.example.test:{port}/v2/exits");
-
-        for _ in 0..DROP_AFTER_FAILED {
-            let failed = transport.execute(get(url.clone())).await;
-            assert!(
-                matches!(&failed, Err(TransportError::Connect(m)) if m == "tls handshake failed"),
-                "{failed:?}"
-            );
-        }
-        assert_eq!(asked.lock().len(), 1, "the saved address is tried");
-        let _ = transport.execute(get(url)).await;
-
-        assert_eq!(asked.lock().len(), 2, "dropped after the failed handshakes");
-    }
-
-    /// Once the service asked for its resolver, an interface of this app
-    /// may exist and the system resolver answers through it: a failed
-    /// registration leaves every protected lookup failing, never falling back.
-    #[tokio::test]
-    async fn a_required_physical_resolver_that_is_missing_fails_closed() {
-        let cache = ResolveCache::default();
-        cache.require_physical();
-
-        let looked_up = cache.resolve_protected("localhost", 443).await;
-
-        assert!(looked_up.is_err(), "{looked_up:?}");
-    }
-
-    /// An outage outlasts any lifetime a resolution is given, and the resolver
-    /// answers through the blackhole then: the outside requests reuse the last
-    /// resolution, past its lifetime and past a failed connect.
-    #[tokio::test(start_paused = true)]
-    async fn an_outside_request_reuses_the_last_resolution_whatever_its_age() {
-        let cache = ResolveCache::default();
-        let lookups = AtomicUsize::new(0);
-        let _ = resolve_counted(&cache, &lookups, Ok(loopback_on(1))).await;
-
-        tokio::time::advance(RESOLVED_FOR * 100).await;
-        cache.forget("api.example.test", 443);
-        let kept = cache
-            .resolve_kept("api.example.test", 443, || async {
-                panic!("a resolved host is never looked up through the blackhole")
-            })
-            .await;
-
-        assert_eq!(kept.expect("kept"), loopback_on(1));
-        let _ = resolve_counted(&cache, &lookups, Ok(loopback_on(2))).await;
-        let renewed = cache
-            .resolve_kept("api.example.test", 443, || async {
-                panic!("still resolved")
-            })
-            .await;
-        assert_eq!(
-            renewed.expect("kept"),
-            loopback_on(2),
-            "a later resolution replaces it"
-        );
-    }
-
-    #[tokio::test]
-    async fn an_outside_request_resolves_a_host_never_resolved() {
-        let cache = ResolveCache::default();
-        let lookups = AtomicUsize::new(0);
-
-        let first = cache
-            .resolve_kept("api.example.test", 443, || async {
-                lookups.fetch_add(1, Ordering::SeqCst);
-                Ok(loopback_on(3))
-            })
-            .await;
-
-        assert_eq!(first.expect("resolved"), loopback_on(3));
-        assert_eq!(lookups.load(Ordering::SeqCst), 1);
-    }
-
     /// The outside transport fails the request before any socket connects
     /// once its gate says a tunnel is up.
     #[tokio::test]
@@ -1205,6 +1109,37 @@ mod tests {
         assert!(
             !accepted.await.expect("joined"),
             "no connection reached the API"
+        );
+    }
+
+    /// A read under way when the session comes up: the engine stores
+    /// Connected the moment it connects, and the outside client's gate, asked
+    /// just before the read's connect, refuses it. While the engine redials,
+    /// the same read goes out.
+    #[tokio::test]
+    async fn a_read_whose_connect_comes_after_the_engine_connected_is_not_sent() {
+        use crate::redial::SessionStatus;
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let port = listener.local_addr().expect("addr").port();
+        let server = tokio::spawn(serve_one(listener, CANNED_OK.to_owned()));
+        let status = Arc::new(crate::status_watch::StatusCell::new(
+            SessionStatus::Reconnecting as i32,
+        ));
+        let gate_status = Arc::clone(&status);
+        let transport = ProtectedTransport::with_protect(Arc::new(|_| true)).with_connect_gate(
+            Arc::new(move || !crate::list_reads::status_carries_traffic(gate_status.load())),
+        );
+        let url = format!("http://127.0.0.1:{port}/v2/exits");
+
+        let redialling = transport.execute(get(url.clone())).await;
+        assert_eq!(redialling.expect("sent while redialling").status, 200);
+        server.await.expect("server");
+        status.store(SessionStatus::Connected as i32);
+        let connected = transport.execute(get(url)).await;
+
+        assert!(
+            matches!(&connected, Err(TransportError::Connect(m)) if m == "connect not allowed now"),
+            "{connected:?}"
         );
     }
 

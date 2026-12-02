@@ -406,6 +406,41 @@ pub(crate) fn withdrawn_nodes(
         .collect()
 }
 
+/// Whether the pinned entry `country` has a node the list shows as a candidate
+/// (`Candidacy::serves_a_return`), judged like [`withdrawn_nodes`] over the
+/// directory's `nodes` (exit key and country, in directory order): what a
+/// session moved off that country may go back to. No list, or one Rust cannot
+/// read, withdraws nothing: any node the directory places there serves.
+#[must_use]
+pub(crate) fn entry_country_serves_a_return(
+    nodes: &[([u8; 32], String)],
+    relays_json: Option<&str>,
+    country: &str,
+    now_unix: u64,
+) -> bool {
+    let in_country = |c: &str| c.eq_ignore_ascii_case(country.trim());
+    let Some(rows) = relays_json.and_then(|json| decode::<Vec<RelayRow>>("relay list", json))
+    else {
+        return nodes.iter().any(|(_, c)| in_country(c));
+    };
+    let (age, expired) = list_age_and_expiry(&rows, now_unix);
+    let listed = rows.iter().filter_map(|row| {
+        let key: [u8; 32] = hex::decode(&row.exit_pubkey_hex).ok()?.try_into().ok()?;
+        Some((
+            key,
+            NodeMarks {
+                active: row.active,
+                weight: row.weight,
+                stale: row.stale,
+            },
+        ))
+    });
+    let judge = ListJudge::new(nodes.iter().map(|(key, _)| *key), listed, age, expired);
+    nodes
+        .iter()
+        .any(|(key, c)| in_country(c) && judge.candidacy(key).serves_a_return())
+}
+
 /// Whether the exit of `exit_pubkey_hex` may still be dialled over the relay
 /// list Kotlin holds, judged now: listed and not withdrawn. A read of the list
 /// that withdraws the exit a session keeps redialling (a drain, a stale mark,
@@ -450,6 +485,47 @@ mod tests {
         let withdrawn = withdrawn_nodes(&directory, Some(&rows), now_unix());
 
         assert_eq!(withdrawn, vec![false, true, true, true, false, true]);
+    }
+
+    /// The pinned entry country serves a return only through a node the list
+    /// shows as a candidate: a drained one, one it dropped, or one marked
+    /// stale while the list is believed does not.
+    #[test]
+    fn an_entry_country_serves_a_return_only_through_a_candidate() {
+        let nodes: Vec<([u8; 32], String)> = (1..=6)
+            .map(|n| ([n; 32], if n <= 3 { "SE" } else { "FI" }.to_owned()))
+            .collect();
+        let rows = |se: Vec<serde_json::Value>| {
+            let mut all = se;
+            all.extend((4..=6).map(|n| keyed_row(n, true, 100, false, 10)));
+            serde_json::Value::Array(all).to_string()
+        };
+        let withdrawn = rows(vec![
+            keyed_row(1, false, 100, false, 10),
+            keyed_row(2, true, 100, true, 10),
+        ]);
+        let back = rows(vec![keyed_row(1, true, 100, false, 10)]);
+
+        assert!(!entry_country_serves_a_return(
+            &nodes,
+            Some(&withdrawn),
+            "se",
+            now_unix()
+        ));
+        assert!(entry_country_serves_a_return(
+            &nodes,
+            Some(&back),
+            "SE",
+            now_unix()
+        ));
+        assert!(
+            entry_country_serves_a_return(&nodes, None, "SE", now_unix()),
+            "no list"
+        );
+        assert!(
+            !entry_country_serves_a_return(&nodes, None, "DE", now_unix()),
+            "no node there"
+        );
     }
 
     #[test]

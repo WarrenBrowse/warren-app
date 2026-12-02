@@ -1054,8 +1054,8 @@ pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_listRelays(
 /// leaves on the physical network (`VpnService.protect`), for the reads the
 /// list takes while no tunnel carries traffic: after a dial refusal and
 /// during an outage, when the kill-switch blackhole captures every ordinary
-/// socket of this app. Its socket connects only while the adapter says no
-/// tunnel is up (`setTunnelUp`), checked just before the connect: a read whose
+/// socket of this app. Its socket connects only while the engine's published
+/// status says no tunnel carries traffic, checked just before the connect: a read whose
 /// connect came first finishes beside the tunnel that came up after it, for at
 /// most the transport's 15 s. Blocks on the round trip: call it off the main
 /// thread. Answers `{"answered":bool,"relays":[...]}`: whether the API
@@ -1172,18 +1172,6 @@ pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_outageHeldUpMilli
     _class: JClass<'_>,
 ) -> jlong {
     crate::list_reads::outage_held_up_ms()
-}
-
-/// The adapter's word that a tunnel carries traffic, or no longer does
-/// (`crate::list_reads::set_tunnel_up`): the outside reads connect only while
-/// none does.
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_setTunnelUp(
-    _env: JNIEnv<'_>,
-    _class: JClass<'_>,
-    up: jboolean,
-) {
-    crate::list_reads::set_tunnel_up(up != 0);
 }
 
 /// Whether a dial refusal asks for a list read
@@ -1323,6 +1311,43 @@ pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_resolveExitPin<'l
         Ok(s) => s.into_inner() as jstring,
         Err(_) => std::ptr::null_mut(),
     }
+}
+
+/// Whether the session's entry sits outside the entry country the user pinned
+/// (`crate::pin_fallback::entry_outside_pin`): read with Connected, it names
+/// the session as moved off its pin, as the desktop does. Pure.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_entryOutsidePin(
+    _env: JNIEnv<'_>,
+    _class: JClass<'_>,
+) -> jboolean {
+    jboolean::from(crate::pin_fallback::entry_outside_pin())
+}
+
+/// Whether the pinned entry `country` has a node the list Kotlin holds
+/// (`relays_json`) shows as a candidate, over the verified directory this
+/// process holds (`crate::exit_pin::entry_country_serves_a_return`). With no
+/// directory held, nothing is known of the entries: true, so the exit pin
+/// alone decides.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_entryCountryServable<'local>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    country: JString<'local>,
+    relays_json: JString<'local>,
+) -> jboolean {
+    let jnix_env = JnixEnv::from(env);
+    let country = String::from_java(&jnix_env, country);
+    let relays = String::from_java(&jnix_env, relays_json);
+    let Some(nodes) = cached_directory_nodes() else {
+        return jboolean::from(true);
+    };
+    jboolean::from(crate::exit_pin::entry_country_serves_a_return(
+        &nodes,
+        Some(&relays),
+        &country,
+        now_unix_secs(),
+    ))
 }
 
 /// [`Java_com_warrenbrowse_vpn_jni_WarrenJni_resolveExitPin`] for the return
@@ -1548,8 +1573,9 @@ fn cached_relays_or_empty() -> String {
 /// The unsigned API client whose socket leaves on the physical network
 /// (`VpnService.protect`), for the list reads taken while no tunnel carries
 /// traffic: the transport of the incident reports, which fire while the
-/// kill-switch blackhole is up too. It connects only while the adapter says no
-/// tunnel is up (`crate::list_reads::tunnel_up`), asked just before each
+/// kill-switch blackhole is up too. It connects only while the session status
+/// the engine publishes says no tunnel carries traffic
+/// (`crate::list_reads::status_carries_traffic`), asked just before each
 /// connect, so a read the schedule started as a tunnel came up is not sent
 /// beside it.
 #[cfg(target_os = "android")]
@@ -1558,8 +1584,9 @@ fn outside_tunnel_client() -> &'static warren_api::WarrenApiClient<IncidentTrans
         OnceLock::new();
     OUTSIDE_CLIENT.get_or_init(|| {
         #[cfg(feature = "tunnel")]
-        let transport = incident_transport()
-            .with_connect_gate(std::sync::Arc::new(|| !crate::list_reads::tunnel_up()));
+        let transport = incident_transport().with_connect_gate(std::sync::Arc::new(|| {
+            !crate::list_reads::status_carries_traffic(SESSION_STATUS.load())
+        }));
         #[cfg(not(feature = "tunnel"))]
         let transport = incident_transport();
         warren_api::WarrenApiClient::new(
@@ -1568,6 +1595,22 @@ fn outside_tunnel_client() -> &'static warren_api::WarrenApiClient<IncidentTrans
             transport,
         )
     })
+}
+
+/// The nodes of the verified multihop directory this process holds, by exit
+/// key and country, in directory order.
+#[cfg(target_os = "android")]
+fn cached_directory_nodes() -> Option<Vec<([u8; 32], String)>> {
+    let raw = DIRECTORY_CACHE.unexpired(now_unix_secs())?;
+    crate::product::verify_multihop_directory(&raw)
+        .ok()
+        .map(|directory| {
+            directory
+                .nodes
+                .iter()
+                .map(|node| (node.exit.exit_ed25519_pubkey, node.country.clone()))
+                .collect()
+        })
 }
 
 /// The exit keys of the verified multihop directory this process holds, if

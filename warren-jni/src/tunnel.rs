@@ -432,6 +432,12 @@ async fn run_multi_hop_session(
             return;
         }
     };
+    // A two-hop entry outside the pinned entry country is a pin left, named
+    // to the user as the desktop does.
+    crate::pin_fallback::note_entry(
+        config.entry_country.as_deref().filter(|_| two_hop),
+        &dir.nodes[entry_idx].country,
+    );
     // For a 1-hop circuit entry_idx == exit_idx, so the entry's relay is the
     // exit node's own relay descriptor: we dial that node's `:443` dispatcher
     // and forward to its own exit_id, which the dispatcher terminates locally.

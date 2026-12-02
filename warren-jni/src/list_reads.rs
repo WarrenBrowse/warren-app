@@ -6,7 +6,7 @@
 //! catalogue); the timings are the desktop daemon's, from the one crate both
 //! clients depend on.
 
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use warren_list_reads::refusal::LastRead;
@@ -16,28 +16,15 @@ use warren_list_reads::refusal::LastRead;
 /// status and reads the list when it moves.
 static REFUSALS: AtomicU64 = AtomicU64::new(0);
 
-/// Whether a tunnel carries traffic, as the Kotlin adapter last said: set on
-/// the session's Connected, cleared on every other status and on a teardown.
-/// The outside reads connect only while it is clear, asked just before the
-/// connect, so a read started as a tunnel came up is not sent beside it.
-static TUNNEL_UP: AtomicBool = AtomicBool::new(false);
-
-/// The adapter's word that a tunnel carries traffic (`up`) or does not.
-#[cfg_attr(
-    not(target_os = "android"),
-    expect(dead_code, reason = "only the Android JNI exports call it")
-)]
-pub(crate) fn set_tunnel_up(up: bool) {
-    TUNNEL_UP.store(up, Ordering::SeqCst);
-}
-
-/// Whether a tunnel carries traffic ([`set_tunnel_up`]).
-#[cfg_attr(
-    not(all(target_os = "android", feature = "tunnel")),
-    expect(dead_code, reason = "only the Android outside client reads it")
-)]
-pub(crate) fn tunnel_up() -> bool {
-    TUNNEL_UP.load(Ordering::SeqCst)
+/// Whether the session status the engine publishes says a tunnel carries
+/// traffic: connected, or connected to an exit that announced it is leaving.
+/// The outside reads connect only while it does not, asked just before each
+/// connect, so a read the schedule started as the tunnel came up is not sent
+/// beside it: the status is stored by the engine the moment it connects,
+/// before any Kotlin wake.
+pub(crate) fn status_carries_traffic(status: i32) -> bool {
+    status == crate::redial::SessionStatus::Connected as i32
+        || status == crate::redial::SessionStatus::ExitLeaving as i32
 }
 
 /// Counts one dial refusal.
@@ -132,6 +119,23 @@ mod tests {
         );
         assert!(refusal_read_due(4_000, 0, 2, 0.0));
         assert!(!refusal_read_due(1_000, -1, 0, 0.0), "one still running");
+    }
+
+    #[test]
+    fn only_a_connected_session_carries_traffic() {
+        use crate::redial::SessionStatus;
+        for status in [SessionStatus::Connected, SessionStatus::ExitLeaving] {
+            assert!(status_carries_traffic(status as i32), "{status:?}");
+        }
+        for status in [
+            SessionStatus::Disconnected,
+            SessionStatus::Connecting,
+            SessionStatus::Reconnecting,
+            SessionStatus::Unauthorized,
+            SessionStatus::Banned,
+        ] {
+            assert!(!status_carries_traffic(status as i32), "{status:?}");
+        }
     }
 
     #[test]

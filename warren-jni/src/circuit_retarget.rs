@@ -35,6 +35,11 @@ pub(crate) struct EntryRetarget {
 
 impl EntryRetarget {
     /// `entry == exit` is a one-hop circuit.
+    /// The entry country the user pinned, if any.
+    pub(crate) fn entry_country(&self) -> Option<&str> {
+        self.entry_country.as_deref()
+    }
+
     pub(crate) fn new(entry: usize, exit: usize, entry_country: Option<&str>) -> Self {
         Self {
             entry,
@@ -197,6 +202,12 @@ pub(crate) fn refusal_hook(
         };
         // No-logs: the category of the reaction, never the node.
         log::info!("multi-hop entry refused the dial; dialing the exit through another");
+        if entry != exit_idx {
+            crate::pin_fallback::note_entry(
+                retarget.lock().entry_country(),
+                &dir.nodes[entry].country,
+            );
+        }
         let exit = &dir.nodes[exit_idx].exit;
         if let Some(handle) = migrate.get() {
             handle.migrate_to(warrenguard_transport::supervisor::CircuitTarget {

@@ -20,6 +20,37 @@ pub(crate) const STAY: i64 = -2;
 /// The answer of [`decide`] once the pin stayed servable for the whole hold.
 pub(crate) const RETURN: i64 = -3;
 
+/// The session's entry sits outside the entry country the user pinned: the
+/// list withdrew every entry there, and the circuit took one elsewhere. The
+/// desktop counts that as leaving the pin (its pin key carries the entry
+/// country) and shows the same notice; Kotlin reads it on Connected.
+static ENTRY_OUTSIDE_PIN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether an entry in `entry_country` sits outside the pinned `wanted` entry
+/// country: only a pinned (non-empty) country can be left.
+pub(crate) fn entry_outside(wanted: Option<&str>, entry_country: &str) -> bool {
+    wanted
+        .map(str::trim)
+        .is_some_and(|wanted| !wanted.is_empty() && !wanted.eq_ignore_ascii_case(entry_country))
+}
+
+/// Records the entry the circuit dials ([`entry_outside`]).
+pub(crate) fn note_entry(wanted: Option<&str>, entry_country: &str) {
+    ENTRY_OUTSIDE_PIN.store(
+        entry_outside(wanted, entry_country),
+        std::sync::atomic::Ordering::SeqCst,
+    );
+}
+
+/// Whether the session's entry sits outside the pinned entry country.
+#[cfg_attr(
+    not(target_os = "android"),
+    expect(dead_code, reason = "only the Android JNI exports call it")
+)]
+pub(crate) fn entry_outside_pin() -> bool {
+    ENTRY_OUTSIDE_PIN.load(std::sync::atomic::Ordering::SeqCst)
+}
+
 /// The process's way back, keyed on the pin as Kotlin encodes it.
 static PIN_RETURN: Mutex<Option<PinReturn<String>>> = Mutex::new(None);
 
@@ -123,6 +154,17 @@ mod tests {
             96_000,
             "moved by up to a fifth"
         );
+    }
+
+    #[test]
+    fn only_a_pinned_entry_country_can_be_left() {
+        assert!(entry_outside(Some("SE"), "FI"));
+        assert!(
+            !entry_outside(Some("se"), "SE"),
+            "matched case-insensitively"
+        );
+        assert!(!entry_outside(None, "FI"), "nothing pinned");
+        assert!(!entry_outside(Some("  "), "FI"), "a blank pin is none");
     }
 
     #[test]
