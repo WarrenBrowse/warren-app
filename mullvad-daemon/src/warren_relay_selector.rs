@@ -18,8 +18,8 @@ use std::sync::Arc;
 
 use warren_discovery_core::warren_types::{ExitId, WarrenExitAddr, WarrenPubkey};
 use warren_discovery_core::{
-    SelectorError, SignedError, VerifiedRelayList, WarrenRelay, WarrenRelayList, WarrenRelayQuery,
-    WarrenRelaySelector, verify_signed_relay_list,
+    ListRead, SelectorError, SignedError, StaleMarks, VerifiedRelayList, WarrenRelay,
+    WarrenRelayList, WarrenRelayQuery, WarrenRelaySelector, verify_signed_relay_list,
 };
 
 /// Errors when loading `warren-relays.json` at boot.
@@ -105,16 +105,18 @@ pub struct DaemonWarrenRelaySelector {
     /// for the fleet (see [`Self::unavailable_exit_ids`]). `None` for a list
     /// built without one.
     expires_at: Option<u64>,
-    /// When the list was read (unix seconds), which says whether its stale
-    /// marks are still believed (see [`Self::unavailable_exit_ids`]).
-    read_at: u64,
+    /// When the list was read from the API, which the contract ages to say
+    /// whether its stale marks are believed; `None` when unknown, which
+    /// believes none.
+    read: Option<ListRead>,
 }
 
-/// Wall-clock unix seconds (`0` on a pre-epoch clock).
-fn now_unix() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs())
+/// The stale marks of `list`, read from the API at `read`, as the contract
+/// judges them now. A list whose read time is unknown is passed as the
+/// contract asks, with an age of `u64::MAX`, which believes no mark.
+#[must_use]
+pub fn list_stale_marks(list: &WarrenRelayList, read: Option<&ListRead>) -> StaleMarks {
+    list.stale_marks(read.map_or(u64::MAX, ListRead::age_secs))
 }
 
 /// Name of the file containing the locally bootstrapped
@@ -124,7 +126,9 @@ fn now_unix() -> u64 {
 pub const WARREN_RELAYS_FILENAME: &str = "warren-relays.json";
 
 impl DaemonWarrenRelaySelector {
-    /// Builds a wrapper from a [`WarrenRelayList`].
+    /// Builds a wrapper from a [`WarrenRelayList`] whose read time is
+    /// unknown: no stale mark of it is believed. [`Self::read_at`] says when
+    /// it was read.
     #[must_use]
     pub fn new(relays: WarrenRelayList) -> Self {
         let list = Arc::new(relays.clone());
@@ -132,7 +136,7 @@ impl DaemonWarrenRelaySelector {
             inner: Arc::new(WarrenRelaySelector::new(relays)),
             list,
             expires_at: None,
-            read_at: now_unix(),
+            read: None,
         }
     }
 
@@ -148,19 +152,40 @@ impl DaemonWarrenRelaySelector {
 
     /// Builds the boot selector from the list cached on disk (or baked into
     /// the build), which the boot uses whatever its age; its withdrawals
-    /// lapse with its signed expiry like a fetched list's.
+    /// lapse with its signed expiry like a fetched list's. `read` is the read
+    /// time saved beside the cached list
+    /// ([`crate::warren_relay_list_updater::saved_read`]), `None` when there
+    /// is none for it (a baked list, or a cache an older build wrote).
     #[must_use]
-    pub fn from_bootstrap(verified: VerifiedRelayList) -> Self {
-        // When the cached copy was read is not known; it was not read
-        // before it was signed, so its signing time gives its stale marks no
-        // more credit than they are due.
-        Self::with_expiry(verified.relays, verified.expires_at).read_at(verified.signed_at)
+    pub fn from_bootstrap(verified: VerifiedRelayList, read: Option<ListRead>) -> Self {
+        let selector = Self::with_expiry(verified.relays, verified.expires_at);
+        match read {
+            Some(read) => selector.read_at(read),
+            None => selector,
+        }
     }
 
-    /// The same list, read at `read_at` (unix seconds).
+    /// The same list, read from the API at `read`: its stale marks are
+    /// believed while the contract says so, judged at every selection.
     #[must_use]
-    pub fn read_at(self, read_at: u64) -> Self {
-        Self { read_at, ..self }
+    pub fn read_at(self, read: ListRead) -> Self {
+        Self {
+            inner: Arc::new(WarrenRelaySelector::read_at((*self.list).clone(), read)),
+            read: Some(read),
+            ..self
+        }
+    }
+
+    /// When the list was read from the API, `None` when unknown.
+    #[must_use]
+    pub fn read(&self) -> Option<&ListRead> {
+        self.read.as_ref()
+    }
+
+    /// The list's stale marks, as the contract judges them now.
+    #[must_use]
+    pub fn stale_marks(&self) -> StaleMarks {
+        list_stale_marks(&self.list, self.read.as_ref())
     }
 
     /// Read access to the raw `WarrenRelayList` (= what was
@@ -209,10 +234,10 @@ impl DaemonWarrenRelaySelector {
     /// Exit ids the signed roster lists but withholds from selection at
     /// `now_unix`: deactivated (a rollout drains a node this way), weighted
     /// to zero, or marked stale (silent past its heartbeat window) while the
-    /// list's stale marks are believed, as the contract's one candidacy rule
-    /// says: the list was read less than 600 s ago and shows a fresh
-    /// candidate. A stale node of a list whose marks are not believed is
-    /// unknown, which never moves a client.
+    /// list's stale marks are believed, as the contract's candidacy rule says
+    /// on the list's age since it was read and its share of fresh exits. A
+    /// stale node of a list whose marks are not believed, or whose read time
+    /// is unknown, is unknown, which never moves a client.
     ///
     /// The roster is signed, so unlike an in-band dial refusal this is an
     /// authenticated reason to move a circuit off an exit, for as long as its
@@ -229,7 +254,7 @@ impl DaemonWarrenRelaySelector {
         {
             return Vec::new();
         }
-        let stale_marks = self.list.stale_marks(now_unix.saturating_sub(self.read_at));
+        let stale_marks = self.stale_marks();
         self.list
             .relays()
             .iter()
@@ -433,6 +458,15 @@ mod tests {
         );
     }
 
+    /// A read `secs` seconds ago on the wall clock, as a cached list's.
+    fn read_ago(secs: u64) -> ListRead {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        ListRead::from_saved_wall(now - secs)
+    }
+
     fn bootstrap_with_inactive_nl(expires_at: u64) -> VerifiedRelayList {
         let inactive = WarrenRelay::from_public(
             endpoint_id(2),
@@ -455,14 +489,16 @@ mod tests {
 
     #[test]
     fn a_boot_cache_past_its_signed_expiry_withdraws_no_exit() {
-        let selector = DaemonWarrenRelaySelector::from_bootstrap(bootstrap_with_inactive_nl(2_000));
+        let selector =
+            DaemonWarrenRelaySelector::from_bootstrap(bootstrap_with_inactive_nl(2_000), None);
 
         assert!(selector.unavailable_exit_ids(2_000).is_empty());
     }
 
     #[test]
     fn a_boot_cache_within_its_signed_expiry_still_withdraws() {
-        let selector = DaemonWarrenRelaySelector::from_bootstrap(bootstrap_with_inactive_nl(2_000));
+        let selector =
+            DaemonWarrenRelaySelector::from_bootstrap(bootstrap_with_inactive_nl(2_000), None);
 
         assert_eq!(selector.unavailable_exit_ids(1_999), vec![[2; 16]]);
     }
@@ -498,7 +534,7 @@ mod tests {
         // drain stays active and weighted in the signed list, which marks it
         // stale once it is silent past its heartbeat window.
         let list = WarrenRelayList::new(vec![listed(1, false), listed(4, true)]);
-        let selector = DaemonWarrenRelaySelector::with_expiry(list, 2_000).read_at(1_500);
+        let selector = DaemonWarrenRelaySelector::with_expiry(list, 2_000).read_at(ListRead::now());
 
         assert_eq!(selector.unavailable_exit_ids(1_999), vec![[4; 16]]);
     }
@@ -508,7 +544,7 @@ mod tests {
         // The API stopped hearing every heartbeat (the 2026-08-29 class):
         // that says nothing about the exits.
         let list = WarrenRelayList::new(vec![listed(1, true), listed(4, true)]);
-        let selector = DaemonWarrenRelaySelector::with_expiry(list, 2_000).read_at(1_500);
+        let selector = DaemonWarrenRelaySelector::with_expiry(list, 2_000).read_at(ListRead::now());
 
         assert!(selector.unavailable_exit_ids(1_999).is_empty());
     }
@@ -516,10 +552,64 @@ mod tests {
     #[test]
     fn a_stale_mark_older_than_the_api_window_withdraws_nothing() {
         let list = WarrenRelayList::new(vec![listed(1, false), listed(4, true)]);
-        let selector = DaemonWarrenRelaySelector::with_expiry(list, 5_000).read_at(1_000);
+        let window = warren_discovery_core::STALE_MARK_MAX_AGE_SECS;
+        let young = DaemonWarrenRelaySelector::with_expiry(list.clone(), u64::MAX)
+            .read_at(read_ago(window - 60));
+        let old = DaemonWarrenRelaySelector::with_expiry(list, u64::MAX).read_at(read_ago(window));
 
-        assert_eq!(selector.unavailable_exit_ids(1_599), vec![[4; 16]]);
-        assert!(selector.unavailable_exit_ids(1_600).is_empty());
+        assert_eq!(young.unavailable_exit_ids(0), vec![[4; 16]]);
+        assert!(old.unavailable_exit_ids(0).is_empty());
+    }
+
+    #[test]
+    fn a_list_whose_read_time_is_unknown_believes_no_stale_mark() {
+        let list = WarrenRelayList::new(vec![listed(1, false), listed(4, true)]);
+        let selector = DaemonWarrenRelaySelector::with_expiry(list, u64::MAX);
+
+        assert!(selector.unavailable_exit_ids(0).is_empty());
+    }
+
+    #[test]
+    fn a_boot_cache_believes_its_stale_marks_only_on_the_read_time_saved_with_it() {
+        // A cache an older build wrote carries no read time: nothing says how
+        // old its marks are, so none is believed.
+        let cached = || VerifiedRelayList {
+            relays: WarrenRelayList::new(vec![listed(1, false), listed(4, true)]),
+            generation: 7,
+            signed_at: 1_000,
+            expires_at: u64::MAX,
+            server_pubkey_hex: String::new(),
+        };
+
+        let unsaved = DaemonWarrenRelaySelector::from_bootstrap(cached(), None);
+        let saved = DaemonWarrenRelaySelector::from_bootstrap(cached(), Some(read_ago(30)));
+
+        assert!(unsaved.unavailable_exit_ids(0).is_empty());
+        assert_eq!(saved.unavailable_exit_ids(0), vec![[4; 16]]);
+    }
+
+    #[test]
+    fn a_selection_judges_the_stale_marks_on_the_read_time() {
+        // A list just read withdraws the stale DE exit; read past the API's
+        // window, its mark says nothing and the exit may be dialled.
+        let list = WarrenRelayList::new(vec![
+            relay(1, "se", "198.51.100.1:51820"),
+            relay(4, "de", "198.51.100.4:51820").with_stale(true),
+        ]);
+        let de = WarrenRelayQuery::any().with_location(LocationConstraint::Country("de".into()));
+        let window = warren_discovery_core::STALE_MARK_MAX_AGE_SECS;
+
+        let fresh = DaemonWarrenRelaySelector::new(list.clone()).read_at(ListRead::now());
+        let old = DaemonWarrenRelaySelector::new(list).read_at(read_ago(window));
+
+        assert!(matches!(
+            fresh.select_for_attempt(&de, 0),
+            Err(SelectorError::NoRelayMatch)
+        ));
+        assert_eq!(
+            old.select_for_attempt(&de, 0).unwrap().endpoint_id,
+            endpoint_id(4)
+        );
     }
 
     #[test]
