@@ -113,7 +113,7 @@ fn create_dir_recursive_with_permissions(
     }
     reject_reparse_points(path)?;
 
-    match std::fs::create_dir(path) {
+    match create_privileged_dir(path, user_permissions) {
         Ok(()) => {
             return set_security_permissions(path, user_permissions);
         }
@@ -131,7 +131,7 @@ fn create_dir_recursive_with_permissions(
             log::warn!("Replacing a directory that an unprivileged account created");
             std::fs::remove_dir_all(path)
                 .map_err(|e| Error::RemoveDir(path.display().to_string(), e))?;
-            std::fs::create_dir(path)
+            create_privileged_dir(path, user_permissions)
                 .map_err(|e| Error::CreateDirFailed(path.display().to_string(), e))?;
             return set_security_permissions(path, user_permissions);
         }
@@ -156,7 +156,8 @@ fn create_dir_recursive_with_permissions(
         }
     }
 
-    std::fs::create_dir(path).map_err(|e| Error::CreateDirFailed(path.display().to_string(), e))?;
+    create_privileged_dir(path, user_permissions)
+        .map_err(|e| Error::CreateDirFailed(path.display().to_string(), e))?;
     set_security_permissions(path, user_permissions)
 }
 
@@ -292,7 +293,50 @@ fn apply_security_permissions(
         | Security::PROTECTED_DACL_SECURITY_INFORMATION
         | Security::GROUP_SECURITY_INFORMATION
         | Security::OWNER_SECURITY_INFORMATION;
+    let mut acl = privileged_acl(user_permissions)?;
 
+    // SAFETY: the handle is open with WRITE_DAC and WRITE_OWNER; the SID and the DACL live in
+    // `acl`, which outlives the call.
+    let result = unsafe {
+        SetSecurityInfo(
+            directory.as_raw_handle(),
+            SE_FILE_OBJECT,
+            security_information,
+            acl.admin_sid.as_mut_ptr().cast(),
+            acl.admin_sid.as_mut_ptr().cast(),
+            acl.dacl,
+            ptr::null(),
+        )
+    };
+
+    if result != ERROR_SUCCESS {
+        Err(Error::SetDirPermissionFailed(
+            String::from("SetSecurityInfo failed"),
+            io::Error::from_raw_os_error(
+                i32::try_from(result).expect("result does not fit in i32"),
+            ),
+        ))
+    } else {
+        Ok(())
+    }
+}
+
+/// The DACL of a privileged directory: full access for the administrators, `user_permissions`
+/// for authenticated users, nothing inherited. The administrators' SID goes with it, as owner and
+/// group.
+struct PrivilegedAcl {
+    admin_sid: [u8; MAX_SID_SIZE as usize],
+    dacl: *mut Security::ACL,
+}
+
+impl Drop for PrivilegedAcl {
+    fn drop(&mut self) {
+        // SAFETY: `dacl` was allocated by `SetEntriesInAclW` and is freed once, here.
+        unsafe { LocalFree(self.dacl.cast()) };
+    }
+}
+
+fn privileged_acl(user_permissions: UserPermissions) -> Result<PrivilegedAcl> {
     let mut admin_psid = [0u8; MAX_SID_SIZE as usize];
     let mut admin_psid_len =
         u32::try_from(admin_psid.len()).expect("admin_psid length fits in u32");
@@ -388,35 +432,57 @@ fn apply_security_permissions(
             ),
         ));
     }
-    // new_dacl is now allocated and must be freed with FreeLocal
+    Ok(PrivilegedAcl {
+        admin_sid: admin_psid,
+        dacl: new_dacl,
+    })
+}
 
-    // SAFETY: the handle is open with WRITE_DAC and WRITE_OWNER, both SIDs live in local arrays
-    // and `new_dacl` was built by `SetEntriesInAclW` above; all outlive the call.
-    let result = unsafe {
-        SetSecurityInfo(
-            directory.as_raw_handle(),
-            SE_FILE_OBJECT,
-            security_information,
-            admin_psid.as_mut_ptr().cast(),
-            admin_psid.as_mut_ptr().cast(),
-            new_dacl,
-            ptr::null(),
-        )
+/// Creates the directory `path` with its privileged security descriptor already on it.
+///
+/// A directory created plainly carries the ACL it inherits from ProgramData until it is secured by
+/// name, and in that window an unprivileged account can create a child in it that keeps its own
+/// owner. Created this way, there is no window. The error keeps the kind `CreateDirectoryW`
+/// reported (already exists, parent missing), which the caller branches on.
+fn create_privileged_dir(path: &Path, user_permissions: UserPermissions) -> io::Result<()> {
+    use windows_sys::Win32::{
+        Security::{
+            InitializeSecurityDescriptor, SE_DACL_PROTECTED, SECURITY_ATTRIBUTES,
+            SECURITY_DESCRIPTOR, SetSecurityDescriptorControl, SetSecurityDescriptorDacl,
+            SetSecurityDescriptorGroup, SetSecurityDescriptorOwner,
+        },
+        Storage::FileSystem::CreateDirectoryW,
+        System::SystemServices::SECURITY_DESCRIPTOR_REVISION,
     };
-
-    // SAFETY: `new_dacl` is a valid pointer since `SetEntriesInAclW` succeeded
-    unsafe { LocalFree(new_dacl.cast()) };
-
-    if result != ERROR_SUCCESS {
-        Err(Error::SetDirPermissionFailed(
-            String::from("SetSecurityInfo failed"),
-            io::Error::from_raw_os_error(
-                i32::try_from(result).expect("result does not fit in i32"),
-            ),
-        ))
-    } else {
-        Ok(())
+    let mut acl = privileged_acl(user_permissions).map_err(io::Error::other)?;
+    let mut descriptor = SECURITY_DESCRIPTOR::default();
+    let pdescriptor: PSECURITY_DESCRIPTOR = (&raw mut descriptor).cast();
+    let owner: PSID = acl.admin_sid.as_mut_ptr().cast();
+    // SAFETY: `descriptor` is a local, writable SECURITY_DESCRIPTOR; the owner SID and the DACL it
+    // points to live in `acl`, which outlives the `CreateDirectoryW` call below.
+    let built = unsafe {
+        InitializeSecurityDescriptor(pdescriptor, SECURITY_DESCRIPTOR_REVISION) != 0
+            && SetSecurityDescriptorOwner(pdescriptor, owner, 0) != 0
+            && SetSecurityDescriptorGroup(pdescriptor, owner, 0) != 0
+            && SetSecurityDescriptorDacl(pdescriptor, 1, acl.dacl, 0) != 0
+            && SetSecurityDescriptorControl(pdescriptor, SE_DACL_PROTECTED, SE_DACL_PROTECTED) != 0
+    };
+    if !built {
+        return Err(io::Error::last_os_error());
     }
+    let attributes = SECURITY_ATTRIBUTES {
+        nLength: u32::try_from(mem::size_of::<SECURITY_ATTRIBUTES>())
+            .expect("SECURITY_ATTRIBUTES size fits in u32"),
+        lpSecurityDescriptor: pdescriptor,
+        bInheritHandle: 0,
+    };
+    let wide = U16CString::from_os_str(path.as_os_str()).map_err(io::Error::other)?;
+    // SAFETY: `wide` is a NUL-terminated path and `attributes` points to the descriptor built
+    // above; both outlive the call.
+    if unsafe { CreateDirectoryW(wide.as_ptr(), &raw const attributes) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
 }
 
 /// Get local AppData path for the system service user.
