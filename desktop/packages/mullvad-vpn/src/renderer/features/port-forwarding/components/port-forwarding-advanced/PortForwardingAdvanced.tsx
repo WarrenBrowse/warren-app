@@ -18,6 +18,7 @@ import { FlexColumn } from '../../../../lib/components/flex-column';
 import { spacings } from '../../../../lib/foundations';
 import { useHistory } from '../../../../lib/history';
 import { useBoolean } from '../../../../lib/utility-hooks';
+import { heldOutsideNotice } from '../../held-outside';
 import {
   formatCountdown,
   NATPMP_MAX_RULES,
@@ -464,6 +465,7 @@ function PortRuleRow({
   // the port field above is the third option (pick a specific new port).
   const portConflict =
     mapping?.status.state === 'failed' && mapping.status.errorReason === 'suggested-port-in-use';
+  const heldOutside = heldOutsideNotice(mapping);
 
   return (
     <FlexColumn gap="tiny">
@@ -512,6 +514,11 @@ function PortRuleRow({
       {error !== null ? (
         <Text variant="labelTiny" color="red">
           {error}
+        </Text>
+      ) : null}
+      {heldOutside !== undefined ? (
+        <Text variant="labelTiny" color="whiteAlpha60">
+          {heldOutside}
         </Text>
       ) : null}
       {portConflict ? (

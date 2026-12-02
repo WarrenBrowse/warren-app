@@ -22208,7 +22208,9 @@ proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.toObject = functi
     retryAfterSecs: jspb.Message.getFieldWithDefault(msg, 8, 0),
     attemptsRemaining: jspb.Message.getFieldWithDefault(msg, 9, 0),
     windowResetSecs: jspb.Message.getFieldWithDefault(msg, 10, 0),
-    clockOffsetSecs: jspb.Message.getFieldWithDefault(msg, 11, 0)
+    clockOffsetSecs: jspb.Message.getFieldWithDefault(msg, 11, 0),
+    heldByExcludedApp: jspb.Message.getFieldWithDefault(msg, 12, ""),
+    heldByRoutedApp: jspb.Message.getFieldWithDefault(msg, 13, "")
   };
 
   if (includeInstance) {
@@ -22288,6 +22290,14 @@ proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.deserializeBinary
     case 11:
       var value = /** @type {number} */ (reader.readSint64());
       msg.setClockOffsetSecs(value);
+      break;
+    case 12:
+      var value = /** @type {string} */ (reader.readString());
+      msg.setHeldByExcludedApp(value);
+      break;
+    case 13:
+      var value = /** @type {string} */ (reader.readString());
+      msg.setHeldByRoutedApp(value);
       break;
     default:
       reader.skipField();
@@ -22392,6 +22402,20 @@ proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.serializeBinaryTo
   if (f != null) {
     writer.writeSint64(
       11,
+      f
+    );
+  }
+  f = /** @type {string} */ (jspb.Message.getField(message, 12));
+  if (f != null) {
+    writer.writeString(
+      12,
+      f
+    );
+  }
+  f = /** @type {string} */ (jspb.Message.getField(message, 13));
+  if (f != null) {
+    writer.writeString(
+      13,
       f
     );
   }
@@ -22737,6 +22761,78 @@ proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.prototype.clearCl
  */
 proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.prototype.hasClockOffsetSecs = function() {
   return jspb.Message.getField(this, 11) != null;
+};
+
+
+/**
+ * optional string held_by_excluded_app = 12;
+ * @return {string}
+ */
+proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.prototype.getHeldByExcludedApp = function() {
+  return /** @type {string} */ (jspb.Message.getFieldWithDefault(this, 12, ""));
+};
+
+
+/**
+ * @param {string} value
+ * @return {!proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping} returns this
+ */
+proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.prototype.setHeldByExcludedApp = function(value) {
+  return jspb.Message.setField(this, 12, value);
+};
+
+
+/**
+ * Clears the field making it undefined.
+ * @return {!proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping} returns this
+ */
+proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.prototype.clearHeldByExcludedApp = function() {
+  return jspb.Message.setField(this, 12, undefined);
+};
+
+
+/**
+ * Returns whether this field is set.
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.prototype.hasHeldByExcludedApp = function() {
+  return jspb.Message.getField(this, 12) != null;
+};
+
+
+/**
+ * optional string held_by_routed_app = 13;
+ * @return {string}
+ */
+proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.prototype.getHeldByRoutedApp = function() {
+  return /** @type {string} */ (jspb.Message.getFieldWithDefault(this, 13, ""));
+};
+
+
+/**
+ * @param {string} value
+ * @return {!proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping} returns this
+ */
+proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.prototype.setHeldByRoutedApp = function(value) {
+  return jspb.Message.setField(this, 13, value);
+};
+
+
+/**
+ * Clears the field making it undefined.
+ * @return {!proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping} returns this
+ */
+proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.prototype.clearHeldByRoutedApp = function() {
+  return jspb.Message.setField(this, 13, undefined);
+};
+
+
+/**
+ * Returns whether this field is set.
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.prototype.hasHeldByRoutedApp = function() {
+  return jspb.Message.getField(this, 13) != null;
 };
 
 

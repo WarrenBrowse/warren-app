@@ -4756,3 +4756,11 @@ msgstr "Rapoartele tale"
 msgctxt "in-app-notifications"
 msgid "The servers of the location you chose are under maintenance. You are connected through another country until they are back."
 msgstr "Serverele locației pe care ați ales-o sunt în mentenanță. Sunteți conectat prin altă țară până când revin."
+
+msgctxt "port-forwarding-view"
+msgid "%(app)s holds this port, and it goes through another exit, so it cannot answer port forwarding traffic."
+msgstr "%(app)s folosește acest port și trece printr-un alt server de ieșire, deci nu poate răspunde traficului de port forwarding."
+
+msgctxt "port-forwarding-view"
+msgid "%(app)s holds this port, and split tunneling keeps it outside the tunnel, so it cannot answer port forwarding traffic."
+msgstr "%(app)s folosește acest port, iar split tunneling îl ține în afara tunelului, deci nu poate răspunde traficului de port forwarding."

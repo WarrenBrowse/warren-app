@@ -4748,3 +4748,11 @@ msgstr "Ваші звіти"
 msgctxt "in-app-notifications"
 msgid "The servers of the location you chose are under maintenance. You are connected through another country until they are back."
 msgstr "Сервери вибраного вами розташування на обслуговуванні. Доки вони не повернуться, ви підключені через іншу країну."
+
+msgctxt "port-forwarding-view"
+msgid "%(app)s holds this port, and it goes through another exit, so it cannot answer port forwarding traffic."
+msgstr "%(app)s використовує цей порт і виходить через інший вихідний сервер, тому він не може відповідати на трафік port forwarding."
+
+msgctxt "port-forwarding-view"
+msgid "%(app)s holds this port, and split tunneling keeps it outside the tunnel, so it cannot answer port forwarding traffic."
+msgstr "%(app)s використовує цей порт, а split tunneling тримає його поза тунелем, тому він не може відповідати на трафік port forwarding."

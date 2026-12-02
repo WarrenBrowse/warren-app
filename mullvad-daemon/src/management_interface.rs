@@ -202,7 +202,6 @@ fn clock_refusal_message(offset_secs: Option<i64>) -> String {
 fn nat_pmp_mapping_to_proto(
     m: &crate::warren_status::NatPmpMappingSnapshot,
 ) -> types::nat_pmp_status::Mapping {
-    use crate::warren_status::NatPmpStateSnapshot;
     use talpid_warren_tunnel::NatPmpProto;
     use types::nat_pmp_status::{Mapping, State};
 
@@ -224,7 +223,31 @@ fn nat_pmp_mapping_to_proto(
         attempts_remaining: None,
         window_reset_secs: None,
         clock_offset_secs: None,
+        held_by_excluded_app: None,
+        held_by_routed_app: None,
     };
+    let mapping = nat_pmp_mapping_state_to_proto(m, base);
+    use crate::warren_forward_holder::HeldOutside;
+    match &m.held_outside {
+        Some(HeldOutside::Excluded { app }) => Mapping {
+            held_by_excluded_app: Some(app.clone()),
+            ..mapping
+        },
+        Some(HeldOutside::Routed { app }) => Mapping {
+            held_by_routed_app: Some(app.clone()),
+            ..mapping
+        },
+        None => mapping,
+    }
+}
+
+/// The state part of a mapping, on top of `base`.
+fn nat_pmp_mapping_state_to_proto(
+    m: &crate::warren_status::NatPmpMappingSnapshot,
+    base: types::nat_pmp_status::Mapping,
+) -> types::nat_pmp_status::Mapping {
+    use crate::warren_status::NatPmpStateSnapshot;
+    use types::nat_pmp_status::{Mapping, State};
     match &m.state {
         NatPmpStateSnapshot::Disabled => Mapping {
             state: State::Disabled as i32,
@@ -508,6 +531,9 @@ fn withhold_forwarded_ports(status: &mut types::NatPmpStatus, may_see_identity: 
     for mapping in &mut status.mappings {
         mapping.external_port = None;
         mapping.internal_port = 0;
+        // Which of the owner's applications holds the port is theirs too.
+        mapping.held_by_excluded_app = None;
+        mapping.held_by_routed_app = None;
     }
 }
 
@@ -1288,6 +1314,9 @@ impl ManagementService for ManagementServiceImpl {
     /// the daemon-shared cache.
     async fn get_warren_status(&self, request: Request<()>) -> ServiceResult<types::WarrenStatus> {
         log::debug!("get_warren_status");
+        // Who holds a forwarded port changes with no event the daemon hears.
+        let cache = self.warren_status_cache.clone();
+        let _ = tokio::task::spawn_blocking(move || cache.refresh_forward_holders()).await;
         let snapshot = self.warren_status_cache.snapshot();
         let mut status = warren_status_snapshot_to_proto(snapshot);
         withhold_account_secrets(&mut status, self.may_see_identity(&request));
@@ -1413,6 +1442,10 @@ impl ManagementService for ManagementServiceImpl {
         request: Request<()>,
     ) -> ServiceResult<Self::NatPmpStatusUpdatesStream> {
         log::debug!("nat_pmp_status_updates subscribe");
+        // A subscriber reads its first snapshot at once, so judge the
+        // holders of the forwarded ports first, as `get_warren_status` does.
+        let cache = self.warren_status_cache.clone();
+        let _ = tokio::task::spawn_blocking(move || cache.refresh_forward_holders()).await;
         let rx = self.warren_status_cache.subscribe();
         // Decided per item, like the status stream: an owner can become known
         // while the subscription lives.
@@ -3665,6 +3698,24 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_rule_held_outside_the_tunnel_names_the_application_to_its_owner_only() {
+        let mut snapshot = refused_rule(talpid_warren_tunnel::NatPmpRefusal::NoEntitlement);
+        snapshot.held_outside = Some(crate::warren_forward_holder::HeldOutside::Routed {
+            app: "peer-app".to_owned(),
+        });
+        let mapping = super::nat_pmp_mapping_to_proto(&snapshot);
+        assert_eq!(mapping.held_by_routed_app.as_deref(), Some("peer-app"));
+        assert_eq!(mapping.held_by_excluded_app, None);
+
+        let mut status = types::NatPmpStatus {
+            mappings: vec![mapping],
+            ..Default::default()
+        };
+        super::withhold_forwarded_ports(&mut status, false);
+        assert_eq!(status.mappings[0].held_by_routed_app, None);
+    }
+
     fn refused_rule(
         refusal: talpid_warren_tunnel::NatPmpRefusal,
     ) -> crate::warren_status::NatPmpMappingSnapshot {
@@ -3675,6 +3726,7 @@ mod tests {
                 refusal,
                 retry_in_secs: 30,
             },
+            held_outside: None,
         }
     }
 

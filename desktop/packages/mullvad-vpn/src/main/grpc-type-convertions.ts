@@ -43,6 +43,7 @@ import {
   LoggedInDeviceState,
   LoggedOutDeviceState,
   NatPmpErrorReason,
+  NatPmpHeldOutside,
   NatPmpMapping,
   NatPmpProto,
   NatPmpSettings,
@@ -894,8 +895,22 @@ export function convertFromNatPmpStatus(status: grpcTypes.NatPmpStatus): NatPmpS
       internalPort: mapping.getInternalPort(),
       protocol: natPmpProtoFromProto(mapping.getProtocol()),
       status: convertFromNatPmpMappingState(mapping),
+      heldOutside: convertFromNatPmpHeldOutside(mapping),
     })),
   };
+}
+
+function convertFromNatPmpHeldOutside(
+  mapping: grpcTypes.NatPmpStatus.Mapping,
+): NatPmpHeldOutside | undefined {
+  // An unset optional reads as an empty string: presence is the `has` call.
+  if (mapping.hasHeldByExcludedApp()) {
+    return { kind: 'excluded', app: mapping.getHeldByExcludedApp() ?? '' };
+  }
+  if (mapping.hasHeldByRoutedApp()) {
+    return { kind: 'routed', app: mapping.getHeldByRoutedApp() ?? '' };
+  }
+  return undefined;
 }
 
 function convertFromNatPmpErrorReason(

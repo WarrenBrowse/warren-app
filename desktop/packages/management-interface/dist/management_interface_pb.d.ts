@@ -2774,6 +2774,16 @@ export namespace NatPmpStatus {
         getClockOffsetSecs(): number | undefined;
         setClockOffsetSecs(value: number): Mapping;
 
+        hasHeldByExcludedApp(): boolean;
+        clearHeldByExcludedApp(): void;
+        getHeldByExcludedApp(): string | undefined;
+        setHeldByExcludedApp(value: string): Mapping;
+
+        hasHeldByRoutedApp(): boolean;
+        clearHeldByRoutedApp(): void;
+        getHeldByRoutedApp(): string | undefined;
+        setHeldByRoutedApp(value: string): Mapping;
+
         serializeBinary(): Uint8Array;
         toObject(includeInstance?: boolean): Mapping.AsObject;
         static toObject(includeInstance: boolean, msg: Mapping): Mapping.AsObject;
@@ -2797,6 +2807,8 @@ export namespace NatPmpStatus {
             attemptsRemaining?: number,
             windowResetSecs?: number,
             clockOffsetSecs?: number,
+            heldByExcludedApp?: string,
+            heldByRoutedApp?: string,
         }
     }
 

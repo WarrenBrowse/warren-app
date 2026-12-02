@@ -122,6 +122,21 @@ pub async fn handle(cmd: Option<Status>, args: StatusArgs) -> Result<()> {
             crate::format::multi_hop_line(&settings.warren_multi_hop)
         );
     }
+    if !args.json && !args.debug {
+        // Informative only, like the line above. The daemon backs this stream
+        // with a `watch` channel, so its first item is the current snapshot.
+        if let Ok(mut stream) = rpc.nat_pmp_status_updates().await
+            && let Some(Ok(status)) = stream.next().await
+        {
+            for line in status
+                .mappings
+                .iter()
+                .filter_map(super::port_forward::held_outside_line)
+            {
+                println!("{line}");
+            }
+        }
+    }
 
     if cmd == Some(Status::Listen) {
         Status::listen(rpc, args, state).await?;

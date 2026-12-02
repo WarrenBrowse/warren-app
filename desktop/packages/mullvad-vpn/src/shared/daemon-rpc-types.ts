@@ -714,12 +714,22 @@ export type NatPmpMappingState =
   // forever on a mapping that will never come up.
   | { state: 'disabled' };
 
+// An application that holds a rule's port but cannot answer on it: one
+// split tunneling keeps outside the tunnel, or one routed to another exit.
+export interface NatPmpHeldOutside {
+  kind: 'excluded' | 'routed';
+  app: string;
+}
+
 // One live mapping, tagged with the rule it belongs to (the UI matches
 // it to a rule by `internalPort` + `protocol`).
 export interface NatPmpMapping {
   internalPort: number;
   protocol: NatPmpProto;
   status: NatPmpMappingState;
+  // Absent when no such application holds the port, and also where the
+  // system cannot tell who holds it (only Linux tells today).
+  heldOutside?: NatPmpHeldOutside;
 }
 
 // Live NAT-PMP status. Pushed by the daemon via the `natPmpStatusUpdates`

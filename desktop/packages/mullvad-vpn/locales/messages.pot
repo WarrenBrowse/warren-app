@@ -2941,6 +2941,24 @@ msgctxt "notifications"
 msgid "Your Warren time renews in the next days. You can turn auto-renewal off anytime in Account settings."
 msgstr ""
 
+#. Shown under a port forwarding rule whose port an
+#. application routed to another exit holds. Keep
+#. "port forwarding" in English.
+#. Available placeholders:
+#. %(app)s - the name of the application
+msgctxt "port-forwarding-view"
+msgid "%(app)s holds this port, and it goes through another exit, so it cannot answer port forwarding traffic."
+msgstr ""
+
+#. Shown under a port forwarding rule whose port an
+#. application excluded from the tunnel holds. Keep
+#. "split tunneling" and "port forwarding" in English.
+#. Available placeholders:
+#. %(app)s - the name of the application
+msgctxt "port-forwarding-view"
+msgid "%(app)s holds this port, and split tunneling keeps it outside the tunnel, so it cannot answer port forwarding traffic."
+msgstr ""
+
 #. Confirmation that the torrent client took the public
 #. port. Available placeholders:
 #. %(client)s - the torrent client name, e.g. qBittorrent

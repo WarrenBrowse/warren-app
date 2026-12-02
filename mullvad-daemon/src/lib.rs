@@ -68,6 +68,8 @@ mod warren_devices;
 /// observes the foreign daemons over their own management sockets.
 pub mod warren_env_arbitration;
 mod warren_forum_digest_updater;
+/// Which application holds a forwarded port, and whether it can answer on it.
+mod warren_forward_holder;
 /// App-side wrapper around the SDK's `warren_api::WarrenApiClient` that
 /// rebuilds its owned `WarrenIdentity` from a shared, hot-swappable BIP39
 /// seed on every call (see the module doc for why a raw shared

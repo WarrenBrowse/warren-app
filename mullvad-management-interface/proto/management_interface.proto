@@ -1458,6 +1458,12 @@ message NatPmpStatus {
     optional uint32 attempts_remaining = 9;
     optional uint32 window_reset_secs = 10;
     optional sint64 clock_offset_secs = 11;
+    // The rule's internal port is held by an application that cannot answer
+    // on it: the name of an application excluded from the tunnel, or of one
+    // routed to another exit. At most one is set. Both absent where the host
+    // cannot tell who holds the port (only Linux tells today).
+    optional string held_by_excluded_app = 12;
+    optional string held_by_routed_app = 13;
   }
   // Multi-port: one entry per active rule. Empty == no active mappings
   // (feature off or all rules removed). New clients read this; the

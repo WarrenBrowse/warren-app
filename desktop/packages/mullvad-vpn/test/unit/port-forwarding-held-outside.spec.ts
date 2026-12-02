@@ -1,0 +1,78 @@
+import * as grpcTypes from 'management-interface/management-interface/grpc-types';
+import { describe, expect, it } from 'vitest';
+
+import { convertFromNatPmpStatus } from '../../src/main/grpc-type-convertions';
+import { heldOutsideNotice } from '../../src/renderer/features/port-forwarding/held-outside';
+import { NatPmpMapping, NatPmpProto } from '../../src/shared/daemon-rpc-types';
+
+function decoded(mapping: grpcTypes.NatPmpStatus.Mapping): NatPmpMapping {
+  const status = new grpcTypes.NatPmpStatus();
+  status.setMappingsList([mapping]);
+  const wire = grpcTypes.NatPmpStatus.deserializeBinary(status.serializeBinary());
+  return convertFromNatPmpStatus(wire).mappings[0];
+}
+
+function mapped(): grpcTypes.NatPmpStatus.Mapping {
+  const mapping = new grpcTypes.NatPmpStatus.Mapping();
+  mapping.setInternalPort(6881);
+  mapping.setState(grpcTypes.NatPmpStatus.State.MAPPED);
+  mapping.setExternalPort(58291);
+  return mapping;
+}
+
+describe('a forwarded port held by an application outside the tunnel', () => {
+  it('reads the excluded application the daemon names', () => {
+    const mapping = mapped();
+    mapping.setHeldByExcludedApp('qbittorrent');
+
+    expect(decoded(mapping).heldOutside).to.deep.equal({ kind: 'excluded', app: 'qbittorrent' });
+  });
+
+  it('reads the routed application the daemon names', () => {
+    const mapping = mapped();
+    mapping.setHeldByRoutedApp('transmission');
+
+    expect(decoded(mapping).heldOutside).to.deep.equal({ kind: 'routed', app: 'transmission' });
+  });
+
+  it('has nothing to say when the daemon named nobody', () => {
+    expect(decoded(mapped()).heldOutside).to.be.undefined;
+  });
+
+  it('says the excluded application cannot answer port forwarding traffic', () => {
+    const notice = heldOutsideNotice({
+      internalPort: 6881,
+      protocol: NatPmpProto.tcp,
+      status: { state: 'requesting' },
+      heldOutside: { kind: 'excluded', app: 'qbittorrent' },
+    });
+
+    expect(notice).to.equal(
+      'qbittorrent holds this port, and split tunneling keeps it outside the tunnel, so it cannot answer port forwarding traffic.',
+    );
+  });
+
+  it('says the routed application cannot answer port forwarding traffic', () => {
+    const notice = heldOutsideNotice({
+      internalPort: 6881,
+      protocol: NatPmpProto.tcp,
+      status: { state: 'requesting' },
+      heldOutside: { kind: 'routed', app: 'transmission' },
+    });
+
+    expect(notice).to.equal(
+      'transmission holds this port, and it goes through another exit, so it cannot answer port forwarding traffic.',
+    );
+  });
+
+  it('shows no line for a rule nobody outside the tunnel holds', () => {
+    expect(heldOutsideNotice(undefined)).to.be.undefined;
+    expect(
+      heldOutsideNotice({
+        internalPort: 6881,
+        protocol: NatPmpProto.tcp,
+        status: { state: 'requesting' },
+      }),
+    ).to.be.undefined;
+  });
+});

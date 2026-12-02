@@ -4712,3 +4712,11 @@ msgstr "내 보고서"
 msgctxt "in-app-notifications"
 msgid "The servers of the location you chose are under maintenance. You are connected through another country until they are back."
 msgstr "선택한 위치의 서버가 점검 중입니다. 서버가 복구될 때까지 다른 국가를 통해 연결됩니다."
+
+msgctxt "port-forwarding-view"
+msgid "%(app)s holds this port, and it goes through another exit, so it cannot answer port forwarding traffic."
+msgstr "%(app)s이(가) 이 포트를 사용 중이지만 다른 출구 서버를 거치므로 port forwarding 트래픽에 응답할 수 없습니다."
+
+msgctxt "port-forwarding-view"
+msgid "%(app)s holds this port, and split tunneling keeps it outside the tunnel, so it cannot answer port forwarding traffic."
+msgstr "%(app)s이(가) 이 포트를 사용 중이지만 split tunneling으로 터널 밖에 있어 port forwarding 트래픽에 응답할 수 없습니다."

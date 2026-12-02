@@ -4772,3 +4772,11 @@ msgstr "تقاريرك"
 msgctxt "in-app-notifications"
 msgid "The servers of the location you chose are under maintenance. You are connected through another country until they are back."
 msgstr "خوادم الموقع الذي اخترته قيد الصيانة. أنت متصل عبر بلد آخر إلى أن تعود."
+
+msgctxt "port-forwarding-view"
+msgid "%(app)s holds this port, and it goes through another exit, so it cannot answer port forwarding traffic."
+msgstr "يستخدم %(app)s هذا المنفذ، ويمر عبر خادم خروج آخر، لذلك لا يمكنه الرد على حركة port forwarding."
+
+msgctxt "port-forwarding-view"
+msgid "%(app)s holds this port, and split tunneling keeps it outside the tunnel, so it cannot answer port forwarding traffic."
+msgstr "يستخدم %(app)s هذا المنفذ، وsplit tunneling يبقيه خارج النفق، لذلك لا يمكنه الرد على حركة port forwarding."

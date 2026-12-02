@@ -4712,3 +4712,11 @@ msgstr "รายงานของคุณ"
 msgctxt "in-app-notifications"
 msgid "The servers of the location you chose are under maintenance. You are connected through another country until they are back."
 msgstr "เซิร์ฟเวอร์ของตำแหน่งที่คุณเลือกอยู่ระหว่างการบำรุงรักษา คุณเชื่อมต่อผ่านประเทศอื่นจนกว่าเซิร์ฟเวอร์จะกลับมา"
+
+msgctxt "port-forwarding-view"
+msgid "%(app)s holds this port, and it goes through another exit, so it cannot answer port forwarding traffic."
+msgstr "%(app)s ใช้พอร์ตนี้อยู่ และออกผ่านเซิร์ฟเวอร์ทางออกอื่น จึงตอบรับทราฟฟิก port forwarding ไม่ได้"
+
+msgctxt "port-forwarding-view"
+msgid "%(app)s holds this port, and split tunneling keeps it outside the tunnel, so it cannot answer port forwarding traffic."
+msgstr "%(app)s ใช้พอร์ตนี้อยู่ และ split tunneling เก็บแอปนี้ไว้นอกอุโมงค์ จึงตอบรับทราฟฟิก port forwarding ไม่ได้"

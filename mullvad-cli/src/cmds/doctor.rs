@@ -14,6 +14,7 @@
 //! count is "not measured", never "healthy".
 
 use anyhow::Result;
+use futures::StreamExt;
 use mullvad_management_interface::MullvadProxyClient;
 use mullvad_types::states::TunnelState;
 use mullvad_types::warren_diagnostics::CarrierVerdictKind;
@@ -202,6 +203,29 @@ pub async fn run() -> Result<()> {
         ),
     }
 
+    // The daemon backs this stream with a `watch` channel, so its first item
+    // is the current snapshot.
+    let first_status = match client.nat_pmp_status_updates().await {
+        Ok(mut stream) => stream.next().await.transpose(),
+        Err(error) => Err(error),
+    };
+    match first_status {
+        Ok(status) => {
+            let mappings = status.map(|status| status.mappings).unwrap_or_default();
+            // Only Linux tells the daemon who holds a port today.
+            for (status, observation) in
+                forward_holder_observations(&mappings, cfg!(target_os = "linux"))
+            {
+                report.push(status, "port forwarding", observation);
+            }
+        }
+        Err(error) => report.push(
+            Status::Fail,
+            "port forwarding",
+            format!("could not be read: {error}"),
+        ),
+    }
+
     finish(&report);
 }
 
@@ -363,6 +387,32 @@ fn finish(report: &Report) -> ! {
     std::process::exit(code)
 }
 
+/// The rows for the port forwarding rules whose port an application that
+/// cannot answer on it holds. `host_tells` is whether this system can say
+/// who holds a port at all: where it cannot, no row claims that nobody does.
+fn forward_holder_observations(
+    mappings: &[mullvad_management_interface::types::nat_pmp_status::Mapping],
+    host_tells: bool,
+) -> Vec<(Status, String)> {
+    if mappings.is_empty() {
+        return vec![(Status::Info, "no port forwarding rule".to_owned())];
+    }
+    let held: Vec<_> = mappings
+        .iter()
+        .filter_map(super::port_forward::held_outside_line)
+        .map(|line| (Status::Warn, line))
+        .collect();
+    if !held.is_empty() {
+        return held;
+    }
+    let observation = if host_tells {
+        "no rule's port is held by an application outside the tunnel"
+    } else {
+        "this system does not tell which application holds a forwarded port"
+    };
+    vec![(Status::Info, observation.to_owned())]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -500,5 +550,52 @@ mod tests {
         assert_eq!(format_age(3_600), "1h");
         assert_eq!(format_age(86_400), "1d");
         assert_eq!(format_age(7 * 86_400), "7d");
+    }
+
+    fn rule(internal_port: u32) -> mullvad_management_interface::types::nat_pmp_status::Mapping {
+        mullvad_management_interface::types::nat_pmp_status::Mapping {
+            internal_port,
+            protocol: mullvad_management_interface::types::nat_pmp_settings::Proto::Tcp as i32,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_port_held_outside_the_tunnel_is_a_warning() {
+        let held = mullvad_management_interface::types::nat_pmp_status::Mapping {
+            held_by_excluded_app: Some("qbittorrent".to_owned()),
+            ..rule(6881)
+        };
+
+        let rows = forward_holder_observations(&[held, rule(51413)], true);
+
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].0, Status::Warn);
+        assert!(
+            rows[0].1.starts_with("6881/TCP: held by qbittorrent, "),
+            "{rows:?}"
+        );
+    }
+
+    #[test]
+    fn no_holder_is_claimed_where_the_host_cannot_tell() {
+        assert_eq!(
+            forward_holder_observations(&[rule(6881)], true),
+            [(
+                Status::Info,
+                "no rule's port is held by an application outside the tunnel".to_owned()
+            )]
+        );
+        assert_eq!(
+            forward_holder_observations(&[rule(6881)], false),
+            [(
+                Status::Info,
+                "this system does not tell which application holds a forwarded port".to_owned()
+            )]
+        );
+        assert_eq!(
+            forward_holder_observations(&[], true),
+            [(Status::Info, "no port forwarding rule".to_owned())]
+        );
     }
 }

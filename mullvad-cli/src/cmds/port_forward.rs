@@ -450,6 +450,23 @@ fn mapping_line(m: &Mapping) -> String {
     }
 }
 
+/// The line telling that an application which cannot answer on a rule's
+/// port holds it: one excluded from the tunnel, whose answers never leave
+/// with the tunnel's address, or one routed to another exit. `None` when
+/// the daemon said nothing, which is also what a host that cannot tell
+/// who holds a port says.
+pub fn held_outside_line(m: &Mapping) -> Option<String> {
+    let head = format!("{}/{}", m.internal_port, proto_label(m.protocol));
+    let (app, placement) = match (&m.held_by_excluded_app, &m.held_by_routed_app) {
+        (Some(app), _) => (app, "split tunneling keeps outside the tunnel"),
+        (None, Some(app)) => (app, "goes through another exit"),
+        (None, None) => return None,
+    };
+    Some(format!(
+        "{head}: held by {app}, which {placement}, so it cannot answer port forwarding traffic"
+    ))
+}
+
 /// One line per live mapping, or an explicit empty notice so the operator
 /// can tell "no rules / feature off" from a missed update, then the
 /// port-forwarding warnings when the account has any. The mapping lines
@@ -461,6 +478,7 @@ fn status_human_lines(mappings: &[Mapping], standing: Option<&Standing>) -> Vec<
     } else {
         mappings.iter().map(mapping_line).collect()
     };
+    lines.extend(mappings.iter().filter_map(held_outside_line));
     lines.extend(status_lines(standing));
     lines
 }
@@ -1156,6 +1174,30 @@ mod tests {
         assert_eq!(
             status_human_lines(&[], None),
             ["No active mappings (port forwarding off or no rules)."]
+        );
+    }
+
+    #[test]
+    fn a_port_held_outside_the_tunnel_is_told_after_the_mapping_lines() {
+        let excluded = Mapping {
+            held_by_excluded_app: Some("qbittorrent".to_owned()),
+            ..mapped(6881, Proto::Tcp, 58291)
+        };
+        let routed = Mapping {
+            held_by_routed_app: Some("transmission".to_owned()),
+            ..mapped(51413, Proto::Udp, 40000)
+        };
+
+        assert_eq!(
+            status_human_lines(&[excluded, routed], None),
+            [
+                "6881/TCP: MAPPED, public port 58291",
+                "51413/UDP: MAPPED, public port 40000",
+                "6881/TCP: held by qbittorrent, which split tunneling keeps outside the \
+                 tunnel, so it cannot answer port forwarding traffic",
+                "51413/UDP: held by transmission, which goes through another exit, so it \
+                 cannot answer port forwarding traffic",
+            ]
         );
     }
 

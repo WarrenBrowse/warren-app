@@ -4724,3 +4724,11 @@ msgstr "Raporttisi"
 msgctxt "in-app-notifications"
 msgid "The servers of the location you chose are under maintenance. You are connected through another country until they are back."
 msgstr "Valitsemasi sijainnin palvelimia huolletaan. Yhteytesi kulkee toisen maan kautta, kunnes ne ovat taas käytössä."
+
+msgctxt "port-forwarding-view"
+msgid "%(app)s holds this port, and it goes through another exit, so it cannot answer port forwarding traffic."
+msgstr "%(app)s käyttää tätä porttia ja kulkee toisen lähtöpalvelimen kautta, joten se ei voi vastata liikenteeseen, jonka port forwarding välittää."
+
+msgctxt "port-forwarding-view"
+msgid "%(app)s holds this port, and split tunneling keeps it outside the tunnel, so it cannot answer port forwarding traffic."
+msgstr "%(app)s käyttää tätä porttia, ja split tunneling pitää sen tunnelin ulkopuolella, joten se ei voi vastata liikenteeseen, jonka port forwarding välittää."
