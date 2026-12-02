@@ -3211,3 +3211,187 @@ async fn rules_restarted_together_wait_for_one_release_not_one_each() {
     shutdown.notify_one();
     task.await.expect("controller");
 }
+
+/// A TUN device with nothing to send: only what the consent path injects
+/// goes up.
+struct SilentTun;
+
+impl warrenguard_transport_core::PacketDevice for SilentTun {
+    async fn recv(&self) -> std::io::Result<Vec<u8>> {
+        std::future::pending().await
+    }
+
+    async fn send(&self, _packet: &[u8]) -> std::io::Result<()> {
+        Ok(())
+    }
+
+    fn try_recv(&self) -> std::io::Result<Option<Vec<u8>>> {
+        Ok(None)
+    }
+}
+
+/// `(source port, internal port, lifetime)` of a request the exit received.
+type ExitLog = Arc<StdMutex<Vec<(u16, u16, u32)>>>;
+
+/// The exit on the far side of the default circuit: answers every NAT-PMP
+/// request the consent path sends up, and records where each came from.
+async fn exit_through_the_tunnel(
+    device: Arc<warrenguard_natpmp_consent::ConsentDevice<SilentTun>>,
+    seen: ExitLog,
+) {
+    use warrenguard_transport_core::PacketDevice;
+    let gateway = std::net::SocketAddrV4::new(warrenguard_config::TUNNEL_GATEWAY_IP, 5351);
+    while let Ok(packet) = device.recv().await {
+        if packet.len() < 28 || packet[9] != 17 {
+            continue;
+        }
+        let source_port = u16::from_be_bytes([packet[20], packet[21]]);
+        let source = std::net::SocketAddrV4::new(
+            std::net::Ipv4Addr::new(packet[12], packet[13], packet[14], packet[15]),
+            source_port,
+        );
+        let Ok(warrenguard_natpmp_protocol::Request::Map {
+            proto,
+            internal_port,
+            lifetime_secs,
+            ..
+        }) = parse_request(&packet[28..])
+        else {
+            continue;
+        };
+        seen.lock()
+            .expect("seen")
+            .push((source_port, internal_port, lifetime_secs));
+        let answer = serialize_response(&NatPmpResponse::Map {
+            proto,
+            result_code: ResultCode::Success,
+            epoch_secs: 0,
+            internal_port,
+            external_port: if lifetime_secs == 0 { 0 } else { 61_000 },
+            lifetime_secs,
+            rate_limit: None,
+        });
+        let mut reply = vec![0u8; 28];
+        reply[0] = 0x45;
+        reply[2..4].copy_from_slice(&u16::try_from(28 + answer.len()).expect("len").to_be_bytes());
+        reply[8] = 64;
+        reply[9] = 17;
+        reply[12..16].copy_from_slice(&gateway.ip().octets());
+        reply[16..20].copy_from_slice(&source.ip().octets());
+        reply[20..22].copy_from_slice(&gateway.port().to_be_bytes());
+        reply[22..24].copy_from_slice(&source.port().to_be_bytes());
+        reply[24..26].copy_from_slice(&u16::try_from(8 + answer.len()).expect("len").to_be_bytes());
+        reply.extend_from_slice(&answer);
+        if device.send(&reply).await.is_err() {
+            return;
+        }
+    }
+}
+
+/// `(internal port, lifetime)` of a request the kernel socket's server received.
+type KernelLog = Vec<(u16, u32)>;
+
+/// What the exit and the kernel socket's server received when a stable
+/// source rule is removed, forwarding is disabled, and the tunnel goes down,
+/// in that order. `legacy_port` is the old single-port setting left in the
+/// settings, which the controller maps when the rule list is empty.
+fn remove_disable_disconnect(port: u16, legacy_port: u16) -> (Vec<(u16, u16, u32)>, KernelLog) {
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .expect("runtime");
+    let (server, kernel_seen) = rt.block_on(spawn_port_lifetime_stub());
+    let session = consent_session::ConsentSession::new();
+    let tunnel = std::net::Ipv4Addr::new(10, 66, 3, 7);
+    session.up(tunnel);
+    let device = Arc::new(session.wrap(SilentTun));
+    let exit_seen: ExitLog = Arc::default();
+    let exit = rt.spawn(exit_through_the_tunnel(device, Arc::clone(&exit_seen)));
+    let (observer, log) = collector_observer();
+    let mut cfg = natpmp_cfg(60);
+    cfg.internal_port = legacy_port;
+    cfg.rules = vec![stable_rule(port, true)];
+    let (tx, rx) = tokio::sync::watch::channel(Some(cfg.clone()));
+    let shutdown = Arc::new(tokio::sync::Notify::new());
+    let controller = rt.spawn(run_nat_pmp_controller_with_consent(
+        rt.handle().clone(),
+        server,
+        None,
+        observer,
+        Some(cfg.clone()),
+        rx,
+        None,
+        Arc::clone(&shutdown),
+        Some(session.transport()),
+    ));
+    let settle = |done: &dyn Fn() -> bool| {
+        for _ in 0..250 {
+            if done() {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        panic!("never settled");
+    };
+    settle(&|| {
+        log.lock()
+            .expect("log")
+            .iter()
+            .any(|(id, e)| id.internal_port == port && matches!(e, NatPmpEvent::Mapped { .. }))
+    });
+
+    cfg.rules = Vec::new();
+    tx.send(Some(cfg.clone())).expect("remove the rule");
+    settle(&|| {
+        exit_seen
+            .lock()
+            .expect("seen")
+            .iter()
+            .any(|&(_, _, l)| l == 0)
+    });
+    std::thread::sleep(Duration::from_millis(300));
+    cfg.enabled = false;
+    tx.send(Some(cfg)).expect("disable forwarding");
+    std::thread::sleep(Duration::from_millis(500));
+    release_and_shutdown_controller(rt.handle(), controller, &shutdown);
+    drop(session);
+    exit.abort();
+    let exit_seen = exit_seen.lock().expect("seen").clone();
+    let kernel_seen = kernel_seen.lock().expect("seen").clone();
+    (exit_seen, kernel_seen)
+}
+
+// Remove the stable source rule, disable forwarding, disconnect: the
+// consenting mapping's one delete leaves from the rule's own port through
+// the tunnel when the rule goes, and nothing follows it.
+#[test]
+fn removing_disabling_and_disconnecting_delete_the_consenting_mapping_once_from_its_port() {
+    let (exit_seen, kernel_seen) = remove_disable_disconnect(40_921, 0);
+    assert_eq!(
+        exit_seen,
+        vec![(40_921, 40_921, 60), (40_921, 40_921, 0)],
+        "the map, then one delete from the rule's port"
+    );
+    assert_eq!(kernel_seen, Vec::new(), "nothing through the kernel socket");
+}
+
+// The same with the old single-port setting on the rule's port: the empty
+// rule list falls back to a plain rule on that port, so the removal is a
+// switch from the consent path to the kernel socket. The consenting
+// mapping's delete still leaves from the rule's port through the tunnel,
+// before the plain one is asked; disabling then deletes the plain one.
+#[test]
+fn with_the_legacy_port_left_on_the_rules_port_the_consenting_delete_still_leaves_from_it() {
+    let (exit_seen, kernel_seen) = remove_disable_disconnect(40_922, 40_922);
+    assert_eq!(
+        exit_seen,
+        vec![(40_922, 40_922, 60), (40_922, 40_922, 0)],
+        "the map, then one delete from the rule's port"
+    );
+    assert_eq!(
+        kernel_seen,
+        vec![(40_922, 60), (40_922, 0)],
+        "the plain rule mapped, then deleted when forwarding is disabled"
+    );
+}
