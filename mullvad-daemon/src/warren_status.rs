@@ -494,7 +494,18 @@ pub struct WarrenStatusCache {
     forum_digest_demand: watch::Sender<ForumDigestDemand>,
     /// The judgements of the forwarded ports' holders: one at a time.
     holder_judgements: Arc<SingleFlight>,
+    /// When a reader last got the judgement it asked for, and whether an
+    /// event asked for another since: a read that follows another within
+    /// [`HOLDERS_REUSED_FOR`] with no event between reuses its judgement.
+    last_holder_read: Arc<std::sync::Mutex<Option<std::time::Instant>>>,
+    holder_event_since_read: Arc<std::sync::atomic::AtomicBool>,
 }
+
+/// How long a reader's holder judgement serves the reads that follow it,
+/// when no event asked for another: a client polling `status` back to back
+/// walked every process's descriptors on each read (3,583 reads in a minute
+/// took 80 % of a core on the bench).
+const HOLDERS_REUSED_FOR: std::time::Duration = std::time::Duration::from_millis(1500);
 
 const FLIGHT_IDLE: u8 = 0;
 const FLIGHT_RUNNING: u8 = 1;
@@ -601,6 +612,8 @@ impl WarrenStatusCache {
             tx,
             forum_digest_demand,
             holder_judgements: Arc::new(SingleFlight::new()),
+            last_holder_read: Arc::new(std::sync::Mutex::new(None)),
+            holder_event_since_read: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         }
     }
 
@@ -831,6 +844,8 @@ impl WarrenStatusCache {
     /// it, however many were asked for. Without a runtime (tests) it runs
     /// here.
     pub fn request_holder_refresh(&self) {
+        self.holder_event_since_read
+            .store(true, std::sync::atomic::Ordering::SeqCst);
         self.request_holder_judgement();
     }
 
@@ -846,13 +861,33 @@ impl WarrenStatusCache {
     /// Whether the verdicts now published are the ones asked for: `false` when
     /// `within` ran out first, in which case they are an older judgement's.
     pub async fn judge_holders_and_wait(&self, within: std::time::Duration) -> bool {
+        use std::sync::atomic::Ordering;
+        let recent = self
+            .last_holder_read
+            .lock()
+            .ok()
+            .and_then(|at| *at)
+            .is_some_and(|at| at.elapsed() < HOLDERS_REUSED_FOR);
+        if recent
+            && !self.holder_event_since_read.load(Ordering::SeqCst)
+            && self.holder_judgements.state.load(Ordering::Acquire) == FLIGHT_IDLE
+        {
+            return true;
+        }
+        // Cleared before the request: an event after it is one this read's
+        // judgement may not cover, and the next read judges again.
+        self.holder_event_since_read.store(false, Ordering::SeqCst);
         let Some(ticket) = self.request_holder_judgement() else {
             return true;
         };
         let mut covered = self.holder_judgements.covered.subscribe();
-        tokio::time::timeout(within, covered.wait_for(|covered| *covered >= ticket))
+        let judged = tokio::time::timeout(within, covered.wait_for(|covered| *covered >= ticket))
             .await
-            .is_ok_and(|covered| covered.is_ok())
+            .is_ok_and(|covered| covered.is_ok());
+        if judged && let Ok(mut at) = self.last_holder_read.lock() {
+            *at = Some(std::time::Instant::now());
+        }
+        judged
     }
 
     /// The ticket of the request, `None` without a judge or without a rule.
@@ -2006,6 +2041,40 @@ mod tests {
 
         assert!(started.elapsed() < std::time::Duration::from_secs(1));
         assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 0);
+    }
+
+    /// Reads that follow each other within a second and a half reuse the
+    /// judgement the first asked for; an event between them, or a longer
+    /// pause, judges again. The owner-only rule is the caller's, unchanged.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn sequential_reads_reuse_a_fresh_judgement_until_an_event() {
+        let cache = WarrenStatusCache::new();
+        let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = calls.clone();
+        cache.set_forward_judge(ForwardJudge(std::sync::Arc::new(
+            move |queries, _routes| {
+                counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                vec![crate::warren_forward_holder::Verdict::Inside; queries.len()]
+            },
+        )));
+        cache.record_nat_pmp_event(rule(22), mapped(49152));
+        let read = || cache.judge_holders_and_wait(std::time::Duration::from_secs(10));
+        let judged = || calls.load(std::sync::atomic::Ordering::SeqCst);
+
+        assert!(read().await);
+        let first = judged();
+        assert!(read().await);
+        assert!(read().await);
+        assert_eq!(judged(), first, "back-to-back reads reuse the judgement");
+
+        cache.request_holder_refresh();
+        assert!(read().await);
+        assert!(judged() > first, "an event asks for a new one");
+
+        let after_event = judged();
+        tokio::time::sleep(HOLDERS_REUSED_FOR + std::time::Duration::from_millis(100)).await;
+        assert!(read().await);
+        assert!(judged() > after_event, "a later read judges again");
     }
 
     #[test]
