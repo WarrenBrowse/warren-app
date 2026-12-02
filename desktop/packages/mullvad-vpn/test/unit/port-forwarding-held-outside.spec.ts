@@ -48,7 +48,7 @@ describe('a forwarded port held by an application outside the tunnel', () => {
     });
 
     expect(notice).to.equal(
-      'qbittorrent holds this port, and split tunneling keeps it outside the tunnel, so it cannot answer port forwarding traffic.',
+      'qbittorrent holds this port, and split tunneling keeps it outside the tunnel, so it cannot answer port forwarding traffic. Put it back in the tunnel to use this rule.',
     );
   });
 
@@ -61,7 +61,7 @@ describe('a forwarded port held by an application outside the tunnel', () => {
     });
 
     expect(notice).to.equal(
-      'transmission holds this port, and it goes through another exit, so it cannot answer port forwarding traffic.',
+      'transmission holds this port and goes through another exit, so it cannot answer port forwarding traffic. Remove its exit to use this rule.',
     );
   });
 

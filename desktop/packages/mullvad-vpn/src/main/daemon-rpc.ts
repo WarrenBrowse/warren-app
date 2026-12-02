@@ -657,6 +657,10 @@ export class DaemonRpc extends GrpcClient {
     );
   }
 
+  public async judgeForwardHolders(): Promise<void> {
+    await this.call<Empty, Empty>(this.client.judgeForwardHolders, new Empty());
+  }
+
   public async setWarrenForumDigestDemand(demand: ForumDigestDemand): Promise<void> {
     const proto = new grpcTypes.WarrenForumDigestDemand();
     proto.setDemand(FORUM_DIGEST_DEMAND_TO_PROTO[demand]);

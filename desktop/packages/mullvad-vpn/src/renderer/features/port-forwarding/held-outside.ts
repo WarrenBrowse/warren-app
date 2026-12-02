@@ -22,7 +22,7 @@ export function heldOutsideNotice(mapping: NatPmpMapping | undefined): string | 
         // TRANSLATORS: %(app)s - the name of the application
         messages.pgettext(
           'port-forwarding-view',
-          '%(app)s holds this port, and split tunneling keeps it outside the tunnel, so it cannot answer port forwarding traffic.',
+          '%(app)s holds this port, and split tunneling keeps it outside the tunnel, so it cannot answer port forwarding traffic. Put it back in the tunnel to use this rule.',
         ),
         { app: held.app },
       )
@@ -34,7 +34,7 @@ export function heldOutsideNotice(mapping: NatPmpMapping | undefined): string | 
         // TRANSLATORS: %(app)s - the name of the application
         messages.pgettext(
           'port-forwarding-view',
-          '%(app)s holds this port, and it goes through another exit, so it cannot answer port forwarding traffic.',
+          '%(app)s holds this port and goes through another exit, so it cannot answer port forwarding traffic. Remove its exit to use this rule.',
         ),
         { app: held.app },
       );

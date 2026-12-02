@@ -4726,9 +4726,9 @@ msgid "The servers of the location you chose are under maintenance. You are conn
 msgstr "De servers van de locatie die u hebt gekozen, zijn in onderhoud. U bent verbonden via een ander land totdat ze terug zijn."
 
 msgctxt "port-forwarding-view"
-msgid "%(app)s holds this port, and it goes through another exit, so it cannot answer port forwarding traffic."
-msgstr "%(app)s gebruikt deze poort en gaat via een andere exitserver, dus het kan niet antwoorden op verkeer van port forwarding."
+msgid "%(app)s holds this port and goes through another exit, so it cannot answer port forwarding traffic. Remove its exit to use this rule."
+msgstr "%(app)s gebruikt deze poort en gaat via een andere exitserver, dus het kan niet antwoorden op verkeer van port forwarding. Verwijder de exitserver ervan om deze regel te gebruiken."
 
 msgctxt "port-forwarding-view"
-msgid "%(app)s holds this port, and split tunneling keeps it outside the tunnel, so it cannot answer port forwarding traffic."
-msgstr "%(app)s gebruikt deze poort, en split tunneling houdt het buiten de tunnel, dus het kan niet antwoorden op verkeer van port forwarding."
+msgid "%(app)s holds this port, and split tunneling keeps it outside the tunnel, so it cannot answer port forwarding traffic. Put it back in the tunnel to use this rule."
+msgstr "%(app)s gebruikt deze poort, en split tunneling houdt het buiten de tunnel, dus het kan niet antwoorden op verkeer van port forwarding. Zet het terug in de tunnel om deze regel te gebruiken."

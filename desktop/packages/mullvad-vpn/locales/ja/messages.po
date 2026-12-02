@@ -4714,9 +4714,9 @@ msgid "The servers of the location you chose are under maintenance. You are conn
 msgstr "選択した場所のサーバーはメンテナンス中です。復旧するまで、別の国を経由して接続しています。"
 
 msgctxt "port-forwarding-view"
-msgid "%(app)s holds this port, and it goes through another exit, so it cannot answer port forwarding traffic."
-msgstr "%(app)s がこのポートを使用していますが、別の出口サーバーを経由しているため、port forwarding の通信に応答できません。"
+msgid "%(app)s holds this port and goes through another exit, so it cannot answer port forwarding traffic. Remove its exit to use this rule."
+msgstr "%(app)s がこのポートを使用していますが、別の出口サーバーを経由しているため、port forwarding の通信に応答できません。このルールを使うには、その出口サーバーの指定を外してください。"
 
 msgctxt "port-forwarding-view"
-msgid "%(app)s holds this port, and split tunneling keeps it outside the tunnel, so it cannot answer port forwarding traffic."
-msgstr "%(app)s がこのポートを使用していますが、split tunneling によりトンネルの外にあるため、port forwarding の通信に応答できません。"
+msgid "%(app)s holds this port, and split tunneling keeps it outside the tunnel, so it cannot answer port forwarding traffic. Put it back in the tunnel to use this rule."
+msgstr "%(app)s がこのポートを使用していますが、split tunneling によりトンネルの外にあるため、port forwarding の通信に応答できません。このルールを使うには、トンネルに戻してください。"

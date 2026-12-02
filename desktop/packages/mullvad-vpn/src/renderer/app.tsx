@@ -857,6 +857,12 @@ export default class AppRenderer {
   // (the daemon pushes the new config live to the parameters
   // generator and the next tunnel reconnect spawns / stops the
   // refresh loop accordingly).
+  // The port forwarding view opened: the daemon judges again who holds the
+  // forwarded ports, and the answer comes on the NAT-PMP status stream.
+  public judgeForwardHolders = () => {
+    IpcRendererEventChannel.natPmpStatus.judgeHolders();
+  };
+
   public setNatPmpSettings = async (settings: NatPmpSettings) => {
     const actions = this.reduxActions;
     await IpcRendererEventChannel.settings.setNatPmpSettings(settings);

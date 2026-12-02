@@ -391,6 +391,9 @@ export const ipcSchema = {
   // view rerenders with the current port + countdown.
   natPmpStatus: {
     '': notifyRenderer<NatPmpStatus>(),
+    // The port forwarding view opened: who holds the forwarded ports is
+    // judged again, which no event of the host tells the daemon.
+    judgeHolders: send<void>(),
   },
   // Torrent client integration: the app writes the forwarded public port
   // into the user's torrent client over that client's own web API, and

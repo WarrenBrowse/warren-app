@@ -2947,7 +2947,7 @@ msgstr ""
 #. Available placeholders:
 #. %(app)s - the name of the application
 msgctxt "port-forwarding-view"
-msgid "%(app)s holds this port, and it goes through another exit, so it cannot answer port forwarding traffic."
+msgid "%(app)s holds this port and goes through another exit, so it cannot answer port forwarding traffic. Remove its exit to use this rule."
 msgstr ""
 
 #. Shown under a port forwarding rule whose port an
@@ -2956,7 +2956,7 @@ msgstr ""
 #. Available placeholders:
 #. %(app)s - the name of the application
 msgctxt "port-forwarding-view"
-msgid "%(app)s holds this port, and split tunneling keeps it outside the tunnel, so it cannot answer port forwarding traffic."
+msgid "%(app)s holds this port, and split tunneling keeps it outside the tunnel, so it cannot answer port forwarding traffic. Put it back in the tunnel to use this rule."
 msgstr ""
 
 #. Confirmation that the torrent client took the public

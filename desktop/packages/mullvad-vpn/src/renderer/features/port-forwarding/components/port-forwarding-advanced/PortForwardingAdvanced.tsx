@@ -12,6 +12,7 @@ import { messages } from '../../../../../shared/gettext';
 import { RoutePath } from '../../../../../shared/routes';
 import { useScheduler } from '../../../../../shared/scheduler';
 import { SettingsListItem } from '../../../../components/settings-list-item';
+import { useAppContext } from '../../../../context';
 import { copyToClipboard } from '../../../../lib/clipboard';
 import { Icon, IconButton, Text } from '../../../../lib/components';
 import { FlexColumn } from '../../../../lib/components/flex-column';
@@ -212,6 +213,12 @@ function nextFreePort(rules: NatPmpRule[], protocol: NatPmpProto): number {
  */
 export function PortForwardingAdvanced() {
   const { rules, mappings, addRule, updateRule, removeRule } = usePortForwarding();
+  const { judgeForwardHolders } = useAppContext();
+  // No event of the host tells the daemon who holds a port: it judges again
+  // each time this view opens.
+  React.useEffect(() => {
+    judgeForwardHolders();
+  }, [judgeForwardHolders]);
   const block = useNatPmpPortBlock();
   const history = useHistory();
   const controlsDisabled = block.blocked;
@@ -517,7 +524,7 @@ function PortRuleRow({
         </Text>
       ) : null}
       {heldOutside !== undefined ? (
-        <Text variant="labelTiny" color="whiteAlpha60">
+        <Text variant="labelTiny" color="yellow">
           {heldOutside}
         </Text>
       ) : null}

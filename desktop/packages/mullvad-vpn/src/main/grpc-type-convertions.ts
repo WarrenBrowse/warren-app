@@ -903,12 +903,12 @@ export function convertFromNatPmpStatus(status: grpcTypes.NatPmpStatus): NatPmpS
 function convertFromNatPmpHeldOutside(
   mapping: grpcTypes.NatPmpStatus.Mapping,
 ): NatPmpHeldOutside | undefined {
-  // An unset optional reads as an empty string: presence is the `has` call.
+  // An unset member reads as an empty string: presence is the `has` call.
   if (mapping.hasHeldByExcludedApp()) {
-    return { kind: 'excluded', app: mapping.getHeldByExcludedApp() ?? '' };
+    return { kind: 'excluded', app: mapping.getHeldByExcludedApp() };
   }
   if (mapping.hasHeldByRoutedApp()) {
-    return { kind: 'routed', app: mapping.getHeldByRoutedApp() ?? '' };
+    return { kind: 'routed', app: mapping.getHeldByRoutedApp() };
   }
   return undefined;
 }

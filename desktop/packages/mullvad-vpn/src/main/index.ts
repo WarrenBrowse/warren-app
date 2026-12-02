@@ -2004,6 +2004,12 @@ class ApplicationMain
       }
     });
 
+    IpcMainEventChannel.natPmpStatus.handleJudgeHolders(() => {
+      void this.daemonRpc.judgeForwardHolders().catch((error: Error) => {
+        log.verbose(`Failed to ask for the forwarded ports' holders: ${error.message}`);
+      });
+    });
+
     IpcMainEventChannel.navigation.handleSetHistory((history) => {
       this.navigationHistory = history;
     });

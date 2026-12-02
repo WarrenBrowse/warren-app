@@ -4714,9 +4714,9 @@ msgid "The servers of the location you chose are under maintenance. You are conn
 msgstr "您所選位置的伺服器正在維護。在其恢復之前，您將透過另一個國家/地區連線。"
 
 msgctxt "port-forwarding-view"
-msgid "%(app)s holds this port, and it goes through another exit, so it cannot answer port forwarding traffic."
-msgstr "%(app)s 佔用了此連接埠，但它經由其他出口伺服器，因此無法回應 port forwarding 流量。"
+msgid "%(app)s holds this port and goes through another exit, so it cannot answer port forwarding traffic. Remove its exit to use this rule."
+msgstr "%(app)s 佔用了此連接埠，但它經由其他出口伺服器，因此無法回應 port forwarding 流量。移除其出口伺服器即可使用此規則。"
 
 msgctxt "port-forwarding-view"
-msgid "%(app)s holds this port, and split tunneling keeps it outside the tunnel, so it cannot answer port forwarding traffic."
-msgstr "%(app)s 佔用了此連接埠，但 split tunneling 使其位於通道之外，因此無法回應 port forwarding 流量。"
+msgid "%(app)s holds this port, and split tunneling keeps it outside the tunnel, so it cannot answer port forwarding traffic. Put it back in the tunnel to use this rule."
+msgstr "%(app)s 佔用了此連接埠，但 split tunneling 使其位於通道之外，因此無法回應 port forwarding 流量。將其放回通道即可使用此規則。"

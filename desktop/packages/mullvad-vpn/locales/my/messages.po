@@ -4714,9 +4714,9 @@ msgid "The servers of the location you chose are under maintenance. You are conn
 msgstr "သင်ရွေးချယ်ထားသော တည်နေရာ၏ ဆာဗာများကို ပြုပြင်ထိန်းသိမ်းနေပါသည်။ ၎င်းတို့ ပြန်လည်ရရှိသည်အထိ အခြားနိုင်ငံမှတစ်ဆင့် ချိတ်ဆက်ထားပါသည်။"
 
 msgctxt "port-forwarding-view"
-msgid "%(app)s holds this port, and it goes through another exit, so it cannot answer port forwarding traffic."
-msgstr "%(app)s သည် ဤပို့တ်ကို အသုံးပြုနေပြီး အခြား ထွက်ပေါက်ဆာဗာမှ ဖြတ်သွားသောကြောင့် port forwarding အသွားအလာကို မတုံ့ပြန်နိုင်ပါ။"
+msgid "%(app)s holds this port and goes through another exit, so it cannot answer port forwarding traffic. Remove its exit to use this rule."
+msgstr "%(app)s သည် ဤပို့တ်ကို အသုံးပြုနေပြီး အခြား ထွက်ပေါက်ဆာဗာမှ ဖြတ်သွားသောကြောင့် port forwarding အသွားအလာကို မတုံ့ပြန်နိုင်ပါ။ ဤစည်းမျဉ်းကို အသုံးပြုရန် ၎င်း၏ ထွက်ပေါက်ဆာဗာကို ဖယ်ရှားပါ။"
 
 msgctxt "port-forwarding-view"
-msgid "%(app)s holds this port, and split tunneling keeps it outside the tunnel, so it cannot answer port forwarding traffic."
-msgstr "%(app)s သည် ဤပို့တ်ကို အသုံးပြုနေပြီး split tunneling က ၎င်းကို တန်နယ်အပြင်တွင် ထားသောကြောင့် port forwarding အသွားအလာကို မတုံ့ပြန်နိုင်ပါ။"
+msgid "%(app)s holds this port, and split tunneling keeps it outside the tunnel, so it cannot answer port forwarding traffic. Put it back in the tunnel to use this rule."
+msgstr "%(app)s သည် ဤပို့တ်ကို အသုံးပြုနေပြီး split tunneling က ၎င်းကို တန်နယ်အပြင်တွင် ထားသောကြောင့် port forwarding အသွားအလာကို မတုံ့ပြန်နိုင်ပါ။ ဤစည်းမျဉ်းကို အသုံးပြုရန် ၎င်းကို တန်နယ်ထဲသို့ ပြန်ထည့်ပါ။"

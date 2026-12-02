@@ -4774,9 +4774,9 @@ msgid "The servers of the location you chose are under maintenance. You are conn
 msgstr "خوادم الموقع الذي اخترته قيد الصيانة. أنت متصل عبر بلد آخر إلى أن تعود."
 
 msgctxt "port-forwarding-view"
-msgid "%(app)s holds this port, and it goes through another exit, so it cannot answer port forwarding traffic."
-msgstr "يستخدم %(app)s هذا المنفذ، ويمر عبر خادم خروج آخر، لذلك لا يمكنه الرد على حركة port forwarding."
+msgid "%(app)s holds this port and goes through another exit, so it cannot answer port forwarding traffic. Remove its exit to use this rule."
+msgstr "يستخدم %(app)s هذا المنفذ ويمر عبر خادم خروج آخر، لذلك لا يمكنه الرد على حركة port forwarding. أزل خادم الخروج الخاص به لاستخدام هذه القاعدة."
 
 msgctxt "port-forwarding-view"
-msgid "%(app)s holds this port, and split tunneling keeps it outside the tunnel, so it cannot answer port forwarding traffic."
-msgstr "يستخدم %(app)s هذا المنفذ، وsplit tunneling يبقيه خارج النفق، لذلك لا يمكنه الرد على حركة port forwarding."
+msgid "%(app)s holds this port, and split tunneling keeps it outside the tunnel, so it cannot answer port forwarding traffic. Put it back in the tunnel to use this rule."
+msgstr "يستخدم %(app)s هذا المنفذ، وsplit tunneling يبقيه خارج النفق، لذلك لا يمكنه الرد على حركة port forwarding. أعده إلى النفق لاستخدام هذه القاعدة."
