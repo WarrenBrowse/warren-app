@@ -474,6 +474,9 @@ async fn run_egress_task(
     } else {
         None
     };
+    let mut excluded = vpn_interface
+        .as_ref()
+        .map(|vpn| super::forwarded::ExcludedEgress::new(tunnel_addresses(vpn)));
 
     loop {
         tokio::select! {
@@ -493,7 +496,14 @@ async fn run_egress_task(
                     _ => unreachable!("missing tun interface or addresses"),
                 };
 
-                classify_and_send(&classify, &mut packet, &default_interface, &mut default_write, vpn_device)
+                classify_and_send(
+                    &classify,
+                    &mut packet,
+                    &default_interface,
+                    &mut default_write,
+                    vpn_device,
+                    excluded.as_mut(),
+                )
             }
         }
     }
@@ -526,15 +536,19 @@ fn classify_and_send(
     default_interface: &DefaultInterface,
     default_write: &mut bpf::WriteHalf,
     vpn_interface: Option<(&VpnInterface, &mut bpf::Bpf)>,
+    excluded: Option<&mut super::forwarded::ExcludedEgress>,
 ) {
     let decision = classify(packet);
     if decision == RoutingDecision::DefaultInterface
-        && let Some((vpn, _)) = vpn_interface.as_ref()
-        && super::forwarded::must_not_leave(packet.frame.payload(), &tunnel_addresses(vpn))
+        && let Some(excluded) = excluded
+        && super::forwarded::must_not_leave(excluded, packet.frame.payload())
     {
-        // An answer from a forwarded port, or a fragment that may be one: it
-        // would leave the physical interface with the user's own address.
-        log::trace!("Dropped an excluded packet from a forwarded port of the tunnel address");
+        // From a forwarded port, a fragment of such an answer, or an ICMP
+        // error: it would leave the physical interface with the user's own
+        // address.
+        log::trace!(
+            "Dropped an excluded packet of the tunnel address bound for the physical interface"
+        );
         return;
     }
     match decision {

@@ -23,7 +23,7 @@ mod process;
 mod tun;
 
 use crate::tunnel_state_machine::TunnelCommand;
-pub use forwarded::set_forwarded_ports;
+pub use forwarded::{grant_forwarded_port, keep_forwarded_ports_in, set_forwarded_ports};
 pub use tun::VpnInterface;
 
 /// Check whether the current process has full-disk access enabled.

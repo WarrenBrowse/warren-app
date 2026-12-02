@@ -1675,6 +1675,11 @@ impl ParametersGenerator {
                     // exit is asked for the SAME port (the port follows the
                     // client across a server change).
                     record_granted_external_port(&sticky, id, &event);
+                    // The exit forwards an auto rule to its granted port.
+                    #[cfg(target_os = "macos")]
+                    for (protocol, port) in granted_auto_ports(id, &event) {
+                        talpid_core::split_tunnel::grant_forwarded_port(protocol, port);
+                    }
                     if let Some(line) = nat_pmp_event_line(id, &event) {
                         log::info!("{line}");
                     }
@@ -2259,28 +2264,62 @@ mod warren_preswap_tests {
     }
 }
 
-/// The internal ports `cfg` forwards to, by transport: what an excluded
-/// application must not answer from outside the tunnel.
+/// The transports of a rule of `protocol`.
 #[cfg(any(target_os = "macos", test))]
-fn forwarded_ports(cfg: Option<&NatPmpConfig>) -> Vec<(talpid_types::net::TransportProtocol, u16)> {
+fn transports(
+    protocol: talpid_warren_tunnel::NatPmpProto,
+) -> &'static [talpid_types::net::TransportProtocol] {
     use talpid_types::net::TransportProtocol::{Tcp, Udp};
     use talpid_warren_tunnel::NatPmpProto;
+    match protocol {
+        NatPmpProto::Udp => &[Udp],
+        NatPmpProto::Tcp => &[Tcp],
+        NatPmpProto::Both => &[Udp, Tcp],
+    }
+}
+
+/// The ports `cfg` forwards to, by transport: what an excluded application
+/// must not answer from outside the tunnel. A rule forwards to its internal
+/// port; an auto rule (no internal port) to the external port the exit
+/// grants, which a sticky suggestion already names before any grant.
+#[cfg(any(target_os = "macos", test))]
+fn forwarded_ports(cfg: Option<&NatPmpConfig>) -> Vec<(talpid_types::net::TransportProtocol, u16)> {
     let Some(cfg) = cfg.filter(|cfg| cfg.enabled) else {
         return Vec::new();
     };
     cfg.effective_rules()
         .iter()
-        .filter(|rule| rule.internal_port != 0)
-        .flat_map(|rule| {
-            let protocols: &[_] = match rule.protocol {
-                NatPmpProto::Udp => &[Udp],
-                NatPmpProto::Tcp => &[Tcp],
-                NatPmpProto::Both => &[Udp, Tcp],
+        .filter_map(|rule| {
+            let port = match rule.internal_port {
+                0 => rule.suggested_external_port,
+                internal => internal,
             };
-            protocols
-                .iter()
-                .map(move |protocol| (*protocol, rule.internal_port))
+            (port != 0).then_some((rule.protocol, port))
         })
+        .flat_map(|(protocol, port)| transports(protocol).iter().map(move |t| (*t, port)))
+        .collect()
+}
+
+/// The ports an exit's grant to an auto rule forwards to: the granted
+/// external port, on the rule's transports. Nothing for a rule with an
+/// internal port, which [`forwarded_ports`] already holds.
+#[cfg(any(target_os = "macos", test))]
+fn granted_auto_ports(
+    id: NatPmpRuleId,
+    event: &NatPmpEvent,
+) -> Vec<(talpid_types::net::TransportProtocol, u16)> {
+    let external_port = match event {
+        NatPmpEvent::Mapped { external_port, .. } | NatPmpEvent::Renewed { external_port, .. } => {
+            *external_port
+        }
+        _ => return Vec::new(),
+    };
+    if id.internal_port != 0 || external_port == 0 {
+        return Vec::new();
+    }
+    transports(id.protocol)
+        .iter()
+        .map(|t| (*t, external_port))
         .collect()
 }
 
@@ -2313,6 +2352,41 @@ mod warren_forwarded_ports_tests {
             forwarded_ports(Some(&cfg)),
             vec![(Udp, 47001), (Udp, 8080), (Tcp, 8080)]
         );
+    }
+
+    #[test]
+    fn an_auto_rule_forwards_its_sticky_port_before_any_grant() {
+        let mut cfg = NatPmpConfig::default_enabled();
+        let mut auto = rule(NatPmpProto::Udp, 0);
+        auto.suggested_external_port = 61234;
+        cfg.rules = vec![auto];
+
+        assert_eq!(forwarded_ports(Some(&cfg)), vec![(Udp, 61234)]);
+    }
+
+    #[test]
+    fn an_auto_rule_forwards_the_port_its_exit_granted() {
+        use talpid_warren_tunnel::{NatPmpEvent, NatPmpRuleId};
+        let mapped = |external_port| NatPmpEvent::Mapped {
+            external_port,
+            lifetime_secs: 3600,
+            attempts_remaining: None,
+            window_reset_secs: 0,
+        };
+        let auto = NatPmpRuleId {
+            internal_port: 0,
+            protocol: NatPmpProto::Both,
+        };
+        let manual = NatPmpRuleId {
+            internal_port: 47001,
+            protocol: NatPmpProto::Udp,
+        };
+
+        assert_eq!(
+            super::granted_auto_ports(auto, &mapped(61234)),
+            vec![(Udp, 61234), (Tcp, 61234)]
+        );
+        assert!(super::granted_auto_ports(manual, &mapped(61234)).is_empty());
     }
 
     #[test]
