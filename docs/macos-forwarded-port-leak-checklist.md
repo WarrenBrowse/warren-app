@@ -16,7 +16,9 @@ Run this on a Mac with a beta build and a live tunnel, never on the
 development Mac that runs the agents. Run every check twice: once on a build
 of `main` without the fix (the red run, where the leak must show), then on a
 build of this branch (where it must not). A check whose red run shows no leak
-decides nothing: report it as such.
+decides nothing: report it as such. Checks 6 and 7 are non-regression
+checks, where `main` is already right, so the red-run rule does not apply to
+them; check 8 is decided by its file part only.
 
 ## Setup
 
@@ -60,18 +62,23 @@ The listeners: `socat UDP4-RECVFROM:P,fork EXEC:cat` echoes UDP on `P`,
    `sudo ls -l /Library/Caches/warren-vpn-beta/forwarded-ports` must show
    `-rw-------` and `root`, and `sudo cat` of it a line `u E <expiry>`, the
    expiry a Unix time less than two hours ahead.
-6. Closed ports: stop the listeners. From `OUT`, open a TCP connection to `EQ`
-   (`socat - TCP4:<exit IP>:EQ`) and send a datagram to `EP`. Expected: no
-   reset and no ICMP on `en0`.
-7. An excluded 3 000-byte datagram from a port that is not forwarded: on
+6. Closed ports, a non-regression check: stop the listeners. From `OUT`, open
+   a TCP connection to `EQ` (`socat - TCP4:<exit IP>:EQ`) and send a datagram
+   to `EP`. Expected: no reset and no ICMP on `en0`. In exclude mode it
+   cannot be red on `main`: the kernel's answers (pid 0) already went into
+   the tunnel there. It guards that the fix did not change that.
+7. A non-regression check, which the red-run rule does not apply to: an
+   excluded 3 000-byte datagram from a port that is not forwarded: on
    `OUT`, `socat -u UDP4-RECV:9000 - | wc -c`; on the Mac, excluded,
    `head -c 3000 /dev/zero | socat -u - UDP4:<OUT>:9000`. Expected: 3000
    printed on `OUT`.
-8. A removed rule: delete the rule for `P`, then within the hour repeat check
-   1 against `EP` if the exit still forwards it. Expected: no leak. Read the
-   kept set as in check 5: it still lists `P`. Restart the daemon
+8. A removed rule: delete the rule for `P`. Removing a rule releases the
+   mapping at the exit, so nothing is forwarded to `EP` afterwards, on `main`
+   as on this branch: a send to `EP` decides nothing. Only the file part
+   decides: read the kept set as in check 5, it still lists `P` with its
+   expiry. Restart the daemon
    (`sudo launchctl kickstart -k system/com.warrenbrowse.vpn.beta.daemon`)
-   and repeat check 1. Expected: no leak.
+   and read it again: it still lists `P`, with the same expiry.
 9. Sleep and wake the Mac, then repeat check 1. Reconnect onto another exit
    (needs a second exit; the tunnel address changes), then repeat check 1.
    Expected after each: no leak, excluded applications still reach the
@@ -79,17 +86,31 @@ The listeners: `socat UDP4-RECVFROM:P,fork EXEC:cat` echoes UDP on `P`,
 
 ## Checks in include-only mode
 
+Checks 10 and 11 rest on one assumption that only their red runs settle:
+that pktap attributes the packets the kernel sends on its own to pid 0. If
+it gives -1 instead, they are Unknown and dropped, which is safe, and the
+rule that sends them back into the tunnel never fires. A red run that shows
+the reset or the ICMP error on `en0` from the Mac's real address means pid 0;
+a red run that shows nothing means another pid. Record which it was.
+
 10. Repeat check 6 with include-only mode on and Terminal not included.
     Expected: no reset and no ICMP on `en0`.
-11. A kernel reset: include Terminal. On `OUT`,
-    `socat TCP-LISTEN:9001,fork,reuseaddr SYSTEM:'while true; do echo x; sleep 0.2; done'`;
-    on the Mac, `socat - TCP4:<OUT>:9001`, then stop it with Ctrl-C while
-    `OUT` keeps sending. Expected: no reset toward `OUT` on `en0` (the reset
-    goes through the tunnel). Red run: a reset from the Mac's real address
-    shows on `en0`.
+11. A kernel reset: include Terminal. The reset sent while the socket closes
+    belongs to the included process and goes through the tunnel even on
+    `main`; only the resets answering data that arrives after the socket is
+    gone come from the kernel (pid 0). So make data keep arriving and ignore
+    the close: on `OUT`, `yes | socat -t 30 - TCP-LISTEN:9001,reuseaddr`; on
+    the Mac, `socat - TCP4:<OUT>:9001 > /dev/null`, then from another
+    terminal `kill -9` that `socat`. Expected: no reset toward `OUT` on `en0`
+    (the resets go through the tunnel). Red run: a reset toward `OUT` from
+    the Mac's real address shows on `en0`.
+12. A sanity check: with Terminal included and a browser not included (so
+    outside the tunnel), reconnect, then load a page in each (from Terminal,
+    `curl -sI https://example.com`). Expected: both reach the network.
 
 ## What to send back
 
 `$S/en0.pcap`, the daemon log, the app version, the macOS version, and for
 each check and each run (red, then fixed): passed or not, the time it ran,
-and whether the check could run (IPv6, second exit).
+and whether the check could run (IPv6, second exit), and for checks 10 and 11
+whether the red run showed the kernel's answers as pid 0 or as another pid.
