@@ -240,8 +240,12 @@ struct InnerParametersGenerator {
     /// the fetched roster is live (`false`: it did not complete). `None`
     /// until the daemon boot wires the updater.
     warren_roster_refresh: Option<WarrenRosterRefresh>,
-    /// When a dial refusal last asked for a roster fetch.
-    warren_roster_refresh_at: Option<std::time::Instant>,
+    /// When a dial refusal last asked for a roster fetch, and whether that
+    /// fetch was answered (`None` while it runs).
+    warren_roster_refresh_at: Option<(tokio::time::Instant, Option<bool>)>,
+    /// When a dial refusal last ran a re-selection pass, and whether that
+    /// pass dispatched a retarget.
+    warren_refusal_pass: Option<(tokio::time::Instant, bool)>,
     /// Candidate ladder: ordered same-country alternates to
     /// try when the pre-swap gate rejects the primary migration
     /// candidate for a pinned-port conflict. Set by the directory
@@ -413,10 +417,30 @@ pub enum TrustNewExitKeyOutcome {
     ExitNotFound,
 }
 
-/// Floor between two roster fetches requested by dial refusals. Every client
-/// of a draining node is refused at its supervisor's backoff rate, and those
-/// fetches land on the API during the rollout itself.
+/// Floor between two roster fetches requested by dial refusals, once one was
+/// answered. Every client of a draining node is refused at its supervisor's
+/// backoff rate, and those fetches land on the API during the rollout itself.
 const REFUSAL_ROSTER_FETCH_INTERVAL: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// Floor between two roster fetches requested by dial refusals while the last
+/// one was not answered. A client whose exit refuses it has no circuit until
+/// the signed roster is read, so a failed read is asked for again within
+/// seconds rather than at the updater's next periodic attempt.
+const REFUSAL_ROSTER_RETRY: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// Floor between two re-selection passes requested by dial refusals: the
+/// refusals of one rollout wave run one pass, whose answer stands for them.
+const REFUSAL_PASS_INTERVAL: std::time::Duration = std::time::Duration::from_secs(20);
+
+/// Whether a dial refusal asks for a roster fetch, given the last one it asked
+/// for: when it started and whether it was answered.
+fn refusal_roster_fetch_due(last: Option<(tokio::time::Instant, Option<bool>)>) -> bool {
+    match last {
+        None => true,
+        Some((at, Some(true))) => at.elapsed() >= REFUSAL_ROSTER_FETCH_INTERVAL,
+        Some((at, _)) => at.elapsed() >= REFUSAL_ROSTER_RETRY,
+    }
+}
 
 /// Fetches the signed exit roster now; resolves `true` once the fetched
 /// roster is live in the selector.
@@ -472,6 +496,7 @@ impl ParametersGenerator {
             warren_drain_migration_tx: None,
             warren_roster_refresh: None,
             warren_roster_refresh_at: None,
+            warren_refusal_pass: None,
             warren_migration_candidates: std::collections::VecDeque::new(),
             warren_api_url,
             warren_api_transport: None,
@@ -794,30 +819,52 @@ impl ParametersGenerator {
     ///
     /// The refusal also fetches the signed roster at once: it is refreshed
     /// hourly while a rollout drains a node in minutes, and its withdrawal of
-    /// the node, unlike the refusal, may move the exit.
+    /// the node, unlike the refusal, may move the exit. A fetch that was not
+    /// answered is asked for again by the next refusal two seconds on. The
+    /// re-selection pass runs once per [`REFUSAL_PASS_INTERVAL`]; a refusal
+    /// within it gets the answer of the pass that ran.
     pub async fn migrate_off_refused_entry(&self, relay_id: [u8; 16]) -> bool {
-        let (tx, roster_refresh) = {
+        let now = tokio::time::Instant::now();
+        let (tx, roster_refresh, pass_ran) = {
             let mut inner = self.0.lock().await;
-            let due = inner
-                .warren_roster_refresh_at
-                .is_none_or(|at| at.elapsed() >= REFUSAL_ROSTER_FETCH_INTERVAL);
+            let due = refusal_roster_fetch_due(inner.warren_roster_refresh_at);
             if due {
-                inner.warren_roster_refresh_at = Some(std::time::Instant::now());
+                inner.warren_roster_refresh_at = Some((now, None));
             }
+            let pass_ran = inner
+                .warren_refusal_pass
+                .filter(|(at, _)| at.elapsed() < REFUSAL_PASS_INTERVAL)
+                .map(|(_, retargeted)| retargeted);
             (
                 inner.warren_drain_migration_tx.clone(),
                 inner.warren_roster_refresh.clone().filter(|_| due),
+                pass_ran,
             )
         };
         if let Some(refresh) = roster_refresh {
-            tokio::spawn(refresh());
+            let generator = self.clone();
+            let fetch = refresh();
+            tokio::spawn(async move {
+                let answered = fetch.await;
+                let mut inner = generator.0.lock().await;
+                if let Some((at, result)) = inner.warren_roster_refresh_at.as_mut()
+                    && *at == now
+                {
+                    *result = Some(answered);
+                }
+            });
         }
-        crate::warren_multi_hop_directory::request_drain_migration(
+        if let Some(retargeted) = pass_ran {
+            return retargeted;
+        }
+        let retargeted = crate::warren_multi_hop_directory::request_drain_migration(
             tx.as_ref(),
             crate::warren_multi_hop_directory::DrainPassCause::EntryRefused(relay_id),
         )
         .await
-            == talpid_warren_tunnel::WarrenDrainPass::Migrating
+            == talpid_warren_tunnel::WarrenDrainPass::Migrating;
+        self.0.lock().await.warren_refusal_pass = Some((now, retargeted));
+        retargeted
     }
 
     /// ADR 36 (Option A): store the current tunnel's migrate handle. Wired
