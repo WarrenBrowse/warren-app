@@ -2596,9 +2596,14 @@ fn redeem_voucher_inner(mnemonic: &str, voucher_or_claim: &str) -> Result<u64, R
             };
             if !redeemed.is_empty() && crate::purchase_claim::is_already_redeemed(&e) {
                 let after = subscription_expiry(mnemonic).await;
+                // The client is not told a voucher's duration (the register
+                // answer that carries it is the one lost, and a pull returns
+                // the secret alone), so a moved expiry is never claimed as this
+                // voucher's credit: the outcome stays unknown, the voucher kept.
                 match crate::purchase_claim::judge_already_redeemed(
                     UNANSWERED_REDEEMS.before(&redeemed),
                     after,
+                    None,
                 ) {
                     crate::purchase_claim::AlreadyRedeemed::Credited { expires_at } => {
                         log::info!(

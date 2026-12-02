@@ -225,12 +225,16 @@ pub(crate) enum AlreadyRedeemed {
 
 /// Judges "already redeemed" for a voucher: `unanswered` is what
 /// [`UnansweredRedeems::before`] holds for it, `after` the wallet's expiry
-/// read now (`Ok(None)`: no subscription; `Err`: not read). The time an
-/// earlier attempt of this wallet credited shows as an expiry later than the
-/// one read before it.
+/// read now (`Ok(None)`: no subscription; `Err`: not read), `duration` the
+/// voucher's own duration when the client knows it. The time an earlier
+/// attempt of this wallet credited shows as an expiry moved by at least that
+/// duration since the read before it. A smaller move, or one whose size the
+/// client cannot check, may be a renewal or another voucher credited in
+/// between: the outcome is then unknown, never claimed as this voucher's.
 pub(crate) fn judge_already_redeemed(
     unanswered: Option<Option<u64>>,
     after: Result<Option<u64>, ()>,
+    duration: Option<u64>,
 ) -> AlreadyRedeemed {
     let Some(before) = unanswered else {
         return AlreadyRedeemed::Rejected;
@@ -238,10 +242,13 @@ pub(crate) fn judge_already_redeemed(
     match (before, after) {
         (_, Err(())) | (None, Ok(Some(_))) => AlreadyRedeemed::Unknown,
         (_, Ok(None)) => AlreadyRedeemed::Rejected,
-        (Some(before), Ok(Some(expires_at))) if expires_at > before => {
-            AlreadyRedeemed::Credited { expires_at }
-        }
-        (Some(_), Ok(Some(_))) => AlreadyRedeemed::Rejected,
+        (Some(before), Ok(Some(expires_at))) if expires_at <= before => AlreadyRedeemed::Rejected,
+        (Some(before), Ok(Some(expires_at))) => match duration {
+            Some(duration) if expires_at.saturating_sub(before) >= duration => {
+                AlreadyRedeemed::Credited { expires_at }
+            }
+            _ => AlreadyRedeemed::Unknown,
+        },
     }
 }
 
@@ -261,40 +268,55 @@ mod tests {
     };
 
     /// A retry after this wallet's own redemption lost its answer meets
-    /// "already redeemed": the time it credited shows, and the user is told
-    /// the voucher worked, never that it was rejected. A voucher no attempt of
-    /// this process left unanswered is the server's verdict.
+    /// "already redeemed": an expiry moved by at least the voucher's duration
+    /// is that credit, and the user is told the voucher worked. A smaller move,
+    /// or one the client cannot size, may be another credit in between: never
+    /// claimed, never told as a rejection either. A voucher no attempt of this
+    /// process left unanswered is the server's verdict.
     #[test]
     fn already_redeemed_after_a_lost_answer_is_judged_by_the_wallets_expiry() {
+        const MONTH: u64 = 30 * 86_400;
+        let before = 1_000;
         assert_eq!(
-            judge_already_redeemed(Some(Some(1_000)), Ok(Some(4_000))),
-            AlreadyRedeemed::Credited { expires_at: 4_000 }
+            judge_already_redeemed(Some(Some(before)), Ok(Some(before + MONTH)), Some(MONTH)),
+            AlreadyRedeemed::Credited {
+                expires_at: before + MONTH
+            }
         );
         assert_eq!(
-            judge_already_redeemed(Some(Some(0)), Ok(Some(4_000))),
-            AlreadyRedeemed::Credited { expires_at: 4_000 },
-            "a wallet with no subscription before"
+            judge_already_redeemed(
+                Some(Some(before)),
+                Ok(Some(before + 7 * 86_400)),
+                Some(MONTH)
+            ),
+            AlreadyRedeemed::Unknown,
+            "a smaller credit in between, a renewal or another voucher"
         );
         assert_eq!(
-            judge_already_redeemed(Some(Some(4_000)), Ok(Some(4_000))),
+            judge_already_redeemed(Some(Some(before)), Ok(Some(before + MONTH)), None),
+            AlreadyRedeemed::Unknown,
+            "a move whose size the client cannot check"
+        );
+        assert_eq!(
+            judge_already_redeemed(Some(Some(4_000)), Ok(Some(4_000)), Some(MONTH)),
             AlreadyRedeemed::Rejected,
             "nothing credited: another wallet redeemed it"
         );
         assert_eq!(
-            judge_already_redeemed(Some(Some(1_000)), Ok(None)),
+            judge_already_redeemed(Some(Some(before)), Ok(None), Some(MONTH)),
             AlreadyRedeemed::Rejected
         );
         assert_eq!(
-            judge_already_redeemed(Some(Some(1_000)), Err(())),
+            judge_already_redeemed(Some(Some(before)), Err(()), Some(MONTH)),
             AlreadyRedeemed::Unknown
         );
         assert_eq!(
-            judge_already_redeemed(Some(None), Ok(Some(4_000))),
+            judge_already_redeemed(Some(None), Ok(Some(4_000)), Some(MONTH)),
             AlreadyRedeemed::Unknown,
-            "no expiry from before to compare with"
+            "no expiry from before to compare with: never a rejection"
         );
         assert_eq!(
-            judge_already_redeemed(None, Ok(Some(4_000))),
+            judge_already_redeemed(None, Ok(Some(4_000)), Some(MONTH)),
             AlreadyRedeemed::Rejected,
             "no attempt of this process went unanswered"
         );
