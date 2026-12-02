@@ -4780,3 +4780,7 @@ msgstr "يستخدم %(app)s هذا المنفذ ويمر عبر خادم خرو
 msgctxt "port-forwarding-view"
 msgid "%(app)s holds this port, and split tunneling keeps it outside the tunnel, so it cannot answer port forwarding traffic. Put it back in the tunnel to use this rule."
 msgstr "يستخدم %(app)s هذا المنفذ، وsplit tunneling يبقيه خارج النفق، لذلك لا يمكنه الرد على حركة port forwarding. أعده إلى النفق لاستخدام هذه القاعدة."
+
+msgctxt "port-forwarding-view"
+msgid "%(app)s holds this port but was not started in the tunnel, which include-only mode leaves it outside of, so it cannot answer port forwarding traffic. Start it with warren-include to use this rule."
+msgstr "يستخدم %(app)s هذا المنفذ لكنه لم يُشغَّل داخل النفق، ووضع التضمين فقط يبقيه خارجه، لذلك لا يمكنه الرد على حركة port forwarding. شغّله باستخدام warren-include لاستخدام هذه القاعدة."

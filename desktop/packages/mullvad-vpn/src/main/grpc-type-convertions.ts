@@ -910,6 +910,9 @@ function convertFromNatPmpHeldOutside(
   if (mapping.hasHeldByRoutedApp()) {
     return { kind: 'routed', app: mapping.getHeldByRoutedApp() };
   }
+  if (mapping.hasHeldByAppNotIncluded()) {
+    return { kind: 'not-included', app: mapping.getHeldByAppNotIncluded() };
+  }
   return undefined;
 }
 

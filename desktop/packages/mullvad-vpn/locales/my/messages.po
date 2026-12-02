@@ -4720,3 +4720,7 @@ msgstr "%(app)s သည် ဤပို့တ်ကို အသုံးပြ�
 msgctxt "port-forwarding-view"
 msgid "%(app)s holds this port, and split tunneling keeps it outside the tunnel, so it cannot answer port forwarding traffic. Put it back in the tunnel to use this rule."
 msgstr "%(app)s သည် ဤပို့တ်ကို အသုံးပြုနေပြီး split tunneling က ၎င်းကို တန်နယ်အပြင်တွင် ထားသောကြောင့် port forwarding အသွားအလာကို မတုံ့ပြန်နိုင်ပါ။ ဤစည်းမျဉ်းကို အသုံးပြုရန် ၎င်းကို တန်နယ်ထဲသို့ ပြန်ထည့်ပါ။"
+
+msgctxt "port-forwarding-view"
+msgid "%(app)s holds this port but was not started in the tunnel, which include-only mode leaves it outside of, so it cannot answer port forwarding traffic. Start it with warren-include to use this rule."
+msgstr "%(app)s သည် ဤပို့တ်ကို အသုံးပြုနေသော်လည်း တန်နယ်အတွင်း စတင်ခြင်းမရှိသဖြင့် ထည့်သွင်းသည့်အက်ပ်များသာ မုဒ်က ၎င်းကို အပြင်တွင် ထားသောကြောင့် port forwarding အသွားအလာကို မတုံ့ပြန်နိုင်ပါ။ ဤစည်းမျဉ်းကို အသုံးပြုရန် warren-include ဖြင့် စတင်ပါ။"

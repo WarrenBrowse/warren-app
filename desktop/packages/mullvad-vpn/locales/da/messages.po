@@ -4732,3 +4732,7 @@ msgstr "%(app)s bruger denne port og går gennem en anden udgangsserver, så den
 msgctxt "port-forwarding-view"
 msgid "%(app)s holds this port, and split tunneling keeps it outside the tunnel, so it cannot answer port forwarding traffic. Put it back in the tunnel to use this rule."
 msgstr "%(app)s bruger denne port, og split tunneling holder den uden for tunnelen, så den kan ikke svare på trafik fra port forwarding. Sæt den tilbage i tunnelen for at bruge denne regel."
+
+msgctxt "port-forwarding-view"
+msgid "%(app)s holds this port but was not started in the tunnel, which include-only mode leaves it outside of, so it cannot answer port forwarding traffic. Start it with warren-include to use this rule."
+msgstr "%(app)s bruger denne port, men blev ikke startet i tunnelen, som kun-inkluder-tilstanden holder den uden for, så den kan ikke svare på trafik fra port forwarding. Start den med warren-include for at bruge denne regel."

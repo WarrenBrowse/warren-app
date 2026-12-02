@@ -211,13 +211,25 @@ function nextFreePort(rules: NatPmpRule[], protocol: NatPmpProto): number {
  *   disables with a precise mm:ss countdown so the client never trips the
  *   ban itself.
  */
+/** How often the daemon is asked again who holds the forwarded ports while
+ * the port forwarding view shows. */
+const HOLDERS_JUDGED_EVERY_MS = 30_000;
+
 export function PortForwardingAdvanced() {
   const { rules, mappings, addRule, updateRule, removeRule } = usePortForwarding();
   const { judgeForwardHolders } = useAppContext();
-  // No event of the host tells the daemon who holds a port: it judges again
-  // each time this view opens.
+  // No event of the host tells the daemon who holds a port (an application
+  // started with `warren-exclude` or `warren-include` places itself, and a
+  // holder may start or exit at any time): it judges again as this view
+  // opens, when the window comes back, and every half minute while it shows.
   React.useEffect(() => {
     judgeForwardHolders();
+    window.addEventListener('focus', judgeForwardHolders);
+    const timer = setInterval(judgeForwardHolders, HOLDERS_JUDGED_EVERY_MS);
+    return () => {
+      window.removeEventListener('focus', judgeForwardHolders);
+      clearInterval(timer);
+    };
   }, [judgeForwardHolders]);
   const block = useNatPmpPortBlock();
   const history = useHistory();

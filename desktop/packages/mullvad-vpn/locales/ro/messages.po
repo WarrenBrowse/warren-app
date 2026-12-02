@@ -4759,8 +4759,12 @@ msgstr "Serverele locației pe care ați ales-o sunt în mentenanță. Sunteți 
 
 msgctxt "port-forwarding-view"
 msgid "%(app)s holds this port and goes through another exit, so it cannot answer port forwarding traffic. Remove its exit to use this rule."
-msgstr "%(app)s folosește acest port și trece printr-un alt server de ieșire, deci nu poate răspunde la traficul de port forwarding. Elimină serverul lui de ieșire pentru a folosi această regulă."
+msgstr "%(app)s folosește acest port și trece printr-un alt server de ieșire, deci nu poate răspunde la traficul de port forwarding. Eliminați serverul lui de ieșire pentru a folosi această regulă."
 
 msgctxt "port-forwarding-view"
 msgid "%(app)s holds this port, and split tunneling keeps it outside the tunnel, so it cannot answer port forwarding traffic. Put it back in the tunnel to use this rule."
-msgstr "%(app)s folosește acest port, iar split tunneling îl ține în afara tunelului, deci nu poate răspunde la traficul de port forwarding. Pune-l înapoi în tunel pentru a folosi această regulă."
+msgstr "%(app)s folosește acest port, iar split tunneling îl ține în afara tunelului, deci nu poate răspunde la traficul de port forwarding. Puneți-l înapoi în tunel pentru a folosi această regulă."
+
+msgctxt "port-forwarding-view"
+msgid "%(app)s holds this port but was not started in the tunnel, which include-only mode leaves it outside of, so it cannot answer port forwarding traffic. Start it with warren-include to use this rule."
+msgstr "%(app)s folosește acest port, dar nu a fost pornit în tunel, iar modul doar incluse îl lasă în afara lui, deci nu poate răspunde la traficul de port forwarding. Porniți-l cu warren-include pentru a folosi această regulă."

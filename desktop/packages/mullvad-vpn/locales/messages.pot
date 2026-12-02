@@ -2951,6 +2951,17 @@ msgid "%(app)s holds this port and goes through another exit, so it cannot answe
 msgstr ""
 
 #. Shown under a port forwarding rule whose port an
+#. application holds that include-only split tunneling
+#. leaves outside the tunnel, since it was not started in
+#. it. Keep "port forwarding" and the command
+#. "warren-include" as they are.
+#. Available placeholders:
+#. %(app)s - the name of the application
+msgctxt "port-forwarding-view"
+msgid "%(app)s holds this port but was not started in the tunnel, which include-only mode leaves it outside of, so it cannot answer port forwarding traffic. Start it with warren-include to use this rule."
+msgstr ""
+
+#. Shown under a port forwarding rule whose port an
 #. application excluded from the tunnel holds. Keep
 #. "split tunneling" and "port forwarding" in English.
 #. Available placeholders:

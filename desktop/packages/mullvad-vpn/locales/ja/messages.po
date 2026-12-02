@@ -4720,3 +4720,7 @@ msgstr "%(app)s がこのポートを使用していますが、別の出口サ�
 msgctxt "port-forwarding-view"
 msgid "%(app)s holds this port, and split tunneling keeps it outside the tunnel, so it cannot answer port forwarding traffic. Put it back in the tunnel to use this rule."
 msgstr "%(app)s がこのポートを使用していますが、split tunneling によりトンネルの外にあるため、port forwarding の通信に応答できません。このルールを使うには、トンネルに戻してください。"
+
+msgctxt "port-forwarding-view"
+msgid "%(app)s holds this port but was not started in the tunnel, which include-only mode leaves it outside of, so it cannot answer port forwarding traffic. Start it with warren-include to use this rule."
+msgstr "%(app)s がこのポートを使用していますが、トンネル内で起動されておらず、包含のみモードではトンネルの外にあるため、port forwarding の通信に応答できません。このルールを使うには、warren-include で起動してください。"

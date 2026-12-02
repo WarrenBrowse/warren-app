@@ -65,6 +65,29 @@ describe('a forwarded port held by an application outside the tunnel', () => {
     );
   });
 
+  it('reads the application include-only mode leaves outside', () => {
+    const mapping = mapped();
+    mapping.setHeldByAppNotIncluded('qbittorrent');
+
+    expect(decoded(mapping).heldOutside).to.deep.equal({
+      kind: 'not-included',
+      app: 'qbittorrent',
+    });
+  });
+
+  it('tells an application include-only mode leaves outside how to start it in the tunnel', () => {
+    const notice = heldOutsideNotice({
+      internalPort: 6881,
+      protocol: NatPmpProto.tcp,
+      status: { state: 'requesting' },
+      heldOutside: { kind: 'not-included', app: 'qbittorrent' },
+    });
+
+    expect(notice).to.equal(
+      'qbittorrent holds this port but was not started in the tunnel, which include-only mode leaves it outside of, so it cannot answer port forwarding traffic. Start it with warren-include to use this rule.',
+    );
+  });
+
   it('shows no line for a rule nobody outside the tunnel holds', () => {
     expect(heldOutsideNotice(undefined)).to.be.undefined;
     expect(
