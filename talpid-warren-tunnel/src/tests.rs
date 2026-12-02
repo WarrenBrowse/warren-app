@@ -3103,3 +3103,62 @@ async fn an_unchanged_refused_rule_keeps_its_scheduled_retry() {
 
     task.abort();
 }
+
+// Both clauses of an unchanged rule together: a consenting rule pushed again
+// as it was, past the debounce window, keeps its mapping, and turning its
+// stable source port off past the window is applied.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_unchanged_consenting_rule_stays_and_its_toggle_past_the_window_is_applied() {
+    let server = spawn_lifetime_echo_stub().await;
+    let gateway = crate::test_gateway::ConsentGateway {
+        external_port: 55_555,
+        ..Default::default()
+    };
+    let (observer, log) = collector_observer();
+    let mut cfg = natpmp_cfg(60);
+    cfg.rules = vec![stable_rule(40_903, true)];
+    let (tx, rx) = tokio::sync::watch::channel(Some(cfg.clone()));
+    let shutdown = Arc::new(tokio::sync::Notify::new());
+    let task = tokio::spawn(run_nat_pmp_controller_with_consent(
+        tokio::runtime::Handle::current(),
+        server,
+        None,
+        observer,
+        Some(cfg.clone()),
+        rx,
+        None,
+        Arc::clone(&shutdown),
+        Some(Arc::new(gateway.clone())),
+    ));
+    assert!(wait_for(|| last_mapped_port(&log) == Some(55_555)).await);
+    let deletes = || {
+        gateway
+            .lifetimes
+            .lock()
+            .expect("lifetimes")
+            .iter()
+            .filter(|&&l| l == 0)
+            .count()
+    };
+
+    // Past the window that swallows a repeated push.
+    tokio::time::sleep(Duration::from_millis(2_500)).await;
+    tx.send(Some(cfg.clone())).expect("push unchanged");
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(
+        deletes(),
+        0,
+        "the unchanged consenting rule keeps its mapping"
+    );
+
+    cfg.rules = vec![stable_rule(40_903, false)];
+    tx.send(Some(cfg)).expect("push toggle");
+    assert!(
+        wait_for(|| last_mapped_port(&log) == Some(49_060)).await,
+        "turned off past the window, the rule moves onto the kernel socket"
+    );
+    assert_eq!(deletes(), 1, "its consenting mapping deleted on the way");
+
+    shutdown.notify_one();
+    task.await.expect("controller");
+}
