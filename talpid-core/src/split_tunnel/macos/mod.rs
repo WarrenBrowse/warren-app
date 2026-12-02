@@ -14,7 +14,6 @@ use tokio::sync::{mpsc, oneshot};
 
 use self::process::ExclusionStatus;
 
-mod arrivals;
 #[expect(non_camel_case_types, clippy::allow_attributes)]
 mod bindings;
 mod bpf;

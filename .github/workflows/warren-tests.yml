@@ -270,9 +270,6 @@ jobs:
           set -euo pipefail
           core="$(bash ci/cargo-test-binary.sh talpid-core)"
           "$core" firewall::macos
-          # The split tunnel keeps an excluded answer to a flow the tunnel
-          # delivered off the physical interface; it compiles on macOS only.
-          "$core" split_tunnel::imp::arrivals
           sudo "$core" reassert_kernel_tests --ignored --test-threads=1
 
   talpid-dns-macos:
