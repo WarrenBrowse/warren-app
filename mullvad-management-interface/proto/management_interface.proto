@@ -1467,6 +1467,9 @@ message NatPmpStatus {
     oneof held_by {
       string held_by_excluded_app = 12;
       string held_by_routed_app = 13;
+      // Include-only mode: an application that was not started in the
+      // tunnel.
+      string held_by_app_not_included = 15;
     }
     // Whether the daemon tells who holds the rule's port.
     enum Holders {

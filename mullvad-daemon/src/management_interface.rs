@@ -237,6 +237,10 @@ fn nat_pmp_mapping_to_proto(
         Verdict::Outside(HeldOutside::Routed { app }) => {
             (Some(HeldBy::HeldByRoutedApp(app.clone())), Holders::Told)
         }
+        Verdict::Outside(HeldOutside::NotIncluded { app }) => (
+            Some(HeldBy::HeldByAppNotIncluded(app.clone())),
+            Holders::Told,
+        ),
         Verdict::Inside => (None, Holders::Told),
         Verdict::Untold => (None, Holders::Untold),
     };
@@ -542,6 +546,10 @@ fn withhold_forwarded_ports(status: &mut types::NatPmpStatus, may_see_identity: 
         mapping.holders = types::nat_pmp_status::mapping::Holders::Withheld as i32;
     }
 }
+
+/// How long a NAT-PMP status subscriber that may see the holders waits for
+/// their judgement before its first frame.
+const HOLDERS_FIRST_FRAME_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
 
 /// `status`, unless it is the one the subscriber was last sent.
 fn unseen(
@@ -1466,10 +1474,13 @@ impl ManagementService for ManagementServiceImpl {
     ) -> ServiceResult<Self::NatPmpStatusUpdatesStream> {
         log::debug!("nat_pmp_status_updates subscribe");
         // Who holds a forwarded port changes with no event the daemon hears:
-        // judge it again for a subscriber that may see it. The judgement
-        // lands on this stream when it is done.
+        // judge it again for a subscriber that may see it, before its first
+        // frame, which a one-shot reader (`status`, `doctor`) prints and
+        // exits on. A slow `/proc` walk delays that frame by at most this.
         if self.may_see_identity(&request) {
-            self.warren_status_cache.request_holder_refresh();
+            self.warren_status_cache
+                .judge_holders_and_wait(HOLDERS_FIRST_FRAME_WAIT)
+                .await;
         }
         let rx = self.warren_status_cache.subscribe();
         // Decided per item, like the status stream: an owner can become known

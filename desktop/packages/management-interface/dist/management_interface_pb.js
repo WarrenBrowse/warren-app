@@ -22177,7 +22177,7 @@ proto.mullvad_daemon.management_interface.NatPmpStatus.ErrorReason = {
  * @private {!Array<!Array<number>>}
  * @const
  */
-proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.oneofGroups_ = [[12,13]];
+proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.oneofGroups_ = [[12,13,15]];
 
 /**
  * @enum {number}
@@ -22185,7 +22185,8 @@ proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.oneofGroups_ = [[
 proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.HeldByCase = {
   HELD_BY_NOT_SET: 0,
   HELD_BY_EXCLUDED_APP: 12,
-  HELD_BY_ROUTED_APP: 13
+  HELD_BY_ROUTED_APP: 13,
+  HELD_BY_APP_NOT_INCLUDED: 15
 };
 
 /**
@@ -22239,6 +22240,7 @@ proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.toObject = functi
     clockOffsetSecs: jspb.Message.getFieldWithDefault(msg, 11, 0),
     heldByExcludedApp: jspb.Message.getFieldWithDefault(msg, 12, ""),
     heldByRoutedApp: jspb.Message.getFieldWithDefault(msg, 13, ""),
+    heldByAppNotIncluded: jspb.Message.getFieldWithDefault(msg, 15, ""),
     holders: jspb.Message.getFieldWithDefault(msg, 14, 0)
   };
 
@@ -22327,6 +22329,10 @@ proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.deserializeBinary
     case 13:
       var value = /** @type {string} */ (reader.readString());
       msg.setHeldByRoutedApp(value);
+      break;
+    case 15:
+      var value = /** @type {string} */ (reader.readString());
+      msg.setHeldByAppNotIncluded(value);
       break;
     case 14:
       var value = /** @type {!proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.Holders} */ (reader.readEnum());
@@ -22449,6 +22455,13 @@ proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.serializeBinaryTo
   if (f != null) {
     writer.writeString(
       13,
+      f
+    );
+  }
+  f = /** @type {string} */ (jspb.Message.getField(message, 15));
+  if (f != null) {
+    writer.writeString(
+      15,
       f
     );
   }
@@ -22882,6 +22895,42 @@ proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.prototype.clearHe
  */
 proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.prototype.hasHeldByRoutedApp = function() {
   return jspb.Message.getField(this, 13) != null;
+};
+
+
+/**
+ * optional string held_by_app_not_included = 15;
+ * @return {string}
+ */
+proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.prototype.getHeldByAppNotIncluded = function() {
+  return /** @type {string} */ (jspb.Message.getFieldWithDefault(this, 15, ""));
+};
+
+
+/**
+ * @param {string} value
+ * @return {!proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping} returns this
+ */
+proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.prototype.setHeldByAppNotIncluded = function(value) {
+  return jspb.Message.setOneofField(this, 15, proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.oneofGroups_[0], value);
+};
+
+
+/**
+ * Clears the field making it undefined.
+ * @return {!proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping} returns this
+ */
+proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.prototype.clearHeldByAppNotIncluded = function() {
+  return jspb.Message.setOneofField(this, 15, proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.oneofGroups_[0], undefined);
+};
+
+
+/**
+ * Returns whether this field is set.
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.NatPmpStatus.Mapping.prototype.hasHeldByAppNotIncluded = function() {
+  return jspb.Message.getField(this, 15) != null;
 };
 
 

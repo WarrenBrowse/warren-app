@@ -6,18 +6,23 @@
 //!
 //! The judgement uses what the tunnel uses. On Linux the split tunnel places a
 //! process by cgroup when it is launched, so a process is outside the tunnel
-//! when it is in the excluded cgroup (exclude mode) or absent from the included
-//! one (include-only mode), whatever the app lists say; an app is routed when
-//! its program has an exit in force. Where the host does not say who holds a
-//! port, or where it keeps no excluded cgroup (cgroup v1), the verdict is
-//! [`Verdict::Untold`], never "nobody".
+//! when it is in the excluded cgroup or one below it (in every mode but
+//! include-only: the firewall installs the excluded cgroup's rules whatever the
+//! mode, and matches it with `socket cgroupv2 level 1`, which takes in its
+//! descendants), or, in include-only mode, when it is in neither the included
+//! cgroup nor one below it, whatever the app lists say. An app is routed when
+//! its program has an exit in force. A process's cgroup is read from its own
+//! `/proc` entry, through the same open directory as its descriptors and its
+//! program, so a reused pid cannot mix two processes. Where the host does not
+//! say who holds a port, where it keeps no excluded cgroup (cgroup v1), or
+//! where a holder's cgroup cannot be read, the verdict is [`Verdict::Untold`],
+//! never "nobody".
 
 // Only Linux reads who holds a port today; the judgement compiles everywhere
 // so its tests run everywhere.
 #![cfg_attr(not(target_os = "linux"), allow(dead_code))]
 
 use std::{
-    collections::HashSet,
     net::IpAddr,
     path::{Path, PathBuf},
 };
@@ -29,8 +34,10 @@ use talpid_app_routing::app::{AppMatcher, PathFlavor};
 /// application's name, shown to the local user only.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HeldOutside {
-    /// Outside the tunnel: excluded, or in include-only mode not included.
+    /// Outside the tunnel: excluded.
     Excluded { app: String },
+    /// Outside the tunnel in include-only mode: not started in the tunnel.
+    NotIncluded { app: String },
     /// Routed to another exit.
     Routed { app: String },
 }
@@ -46,29 +53,32 @@ pub enum Verdict {
     Untold,
 }
 
-/// A process holding the port: its pid and executable.
+/// A process holding the port: its pid, its executable, and the top-level
+/// cgroup it is in (`None` when that could not be read).
 #[derive(Debug, Clone)]
 pub struct Holder {
     pub pid: u32,
     pub executable: PathBuf,
+    pub cgroup: Option<String>,
 }
 
 /// Where the tunnel puts processes, read from the same inputs it uses.
 pub struct Placement {
     split_mode: SplitMode,
-    /// Pids of the excluded cgroup; `None` where there is none (cgroup v1).
-    excluded: Option<HashSet<u32>>,
-    /// Pids of the included cgroup; `None` when include-only cannot run, in
-    /// which case every process is tunnelled.
-    included: Option<HashSet<u32>>,
+    /// The excluded cgroup's name under the root; `None` where there is none
+    /// (cgroup v1).
+    excluded: Option<String>,
+    /// The included cgroup's name under the root; `None` when include-only
+    /// cannot run, in which case every process is tunnelled.
+    included: Option<String>,
     routed: AppMatcher<()>,
 }
 
 impl Placement {
     pub fn new(
         routing: &AppRoutingSettings,
-        excluded: Option<HashSet<u32>>,
-        included: Option<HashSet<u32>>,
+        excluded: Option<String>,
+        included: Option<String>,
     ) -> Self {
         let routed = routing
             .effective_app_exits()
@@ -110,11 +120,34 @@ pub fn display_name(executable: &Path) -> String {
         .collect()
 }
 
-/// Unicode characters that reorder the text around them.
+/// Unicode characters that change how the text around them shows without
+/// showing themselves: the format characters (category Cf: direction marks and
+/// overrides, zero-width spaces and joiners, tag characters) and the line and
+/// paragraph separators (Zl, Zp).
 fn is_direction_mark(c: char) -> bool {
     matches!(
         c,
-        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+        '\u{00AD}'
+            | '\u{0600}'..='\u{0605}'
+            | '\u{061C}'
+            | '\u{06DD}'
+            | '\u{070F}'
+            | '\u{0890}'..='\u{0891}'
+            | '\u{08E2}'
+            | '\u{180E}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{2028}'..='\u{202E}'
+            | '\u{2060}'..='\u{2064}'
+            | '\u{2066}'..='\u{206F}'
+            | '\u{FEFF}'
+            | '\u{FFF9}'..='\u{FFFB}'
+            | '\u{110BD}'
+            | '\u{110CD}'
+            | '\u{13430}'..='\u{1343F}'
+            | '\u{1BCA0}'..='\u{1BCA3}'
+            | '\u{1D173}'..='\u{1D17A}'
+            | '\u{E0001}'
+            | '\u{E0020}'..='\u{E007F}'
     )
 }
 
@@ -122,23 +155,25 @@ fn is_direction_mark(c: char) -> bool {
 pub fn judge(holders: &[Holder], placement: &Placement) -> Verdict {
     let mut untold = false;
     for holder in holders {
-        let outside = match placement.split_mode {
-            SplitMode::Off => Some(false),
-            SplitMode::Exclude => placement
+        let app = || display_name(&holder.executable);
+        let outside = match (&placement.split_mode, &holder.cgroup) {
+            // Include-only that cannot run tunnels everything.
+            (SplitMode::IncludeOnly, _) if placement.included.is_none() => Some(None),
+            (SplitMode::IncludeOnly, Some(cgroup)) => Some(
+                (placement.included.as_ref() != Some(cgroup))
+                    .then(|| HeldOutside::NotIncluded { app: app() }),
+            ),
+            // The excluded cgroup's rules are installed in every other mode,
+            // Off included.
+            (_, Some(cgroup)) if placement.split_mode != SplitMode::IncludeOnly => placement
                 .excluded
                 .as_ref()
-                .map(|pids| pids.contains(&holder.pid)),
-            SplitMode::IncludeOnly => Some(
-                placement
-                    .included
-                    .as_ref()
-                    .is_some_and(|pids| !pids.contains(&holder.pid)),
-            ),
+                .map(|excluded| (excluded == cgroup).then(|| HeldOutside::Excluded { app: app() })),
+            _ => None,
         };
-        let app = || display_name(&holder.executable);
         match outside {
-            Some(true) => return Verdict::Outside(HeldOutside::Excluded { app: app() }),
-            Some(false) => {}
+            Some(Some(held)) => return Verdict::Outside(held),
+            Some(None) => {}
             None => untold = true,
         }
         if placement
@@ -225,6 +260,9 @@ fn in_tunnel_pool(ip: IpAddr) -> bool {
             let mask = u32::MAX << (32 - u32::from(talpid_warren_tunnel::TUNNEL_POOL_PREFIX));
             u32::from(ip) & mask == pool & mask
         }
+        IpAddr::V6(ip) if ip.to_ipv4_mapped().is_some() => {
+            in_tunnel_pool(IpAddr::V4(ip.to_ipv4_mapped().expect("checked")))
+        }
         IpAddr::V6(ip) => {
             let pool = u128::from(talpid_warren_tunnel::TUNNEL_POOL_NETWORK_V6);
             let mask = u128::MAX << (128 - u32::from(talpid_warren_tunnel::TUNNEL_POOL_PREFIX_V6));
@@ -241,14 +279,21 @@ pub struct PortQuery {
     pub udp: bool,
 }
 
-/// The pids listed in a cgroup2 directory's `cgroup.procs`, read through a
-/// descriptor of its own: the split tunnel moves processes through its own,
-/// and a read through a copy of it would share, and move, its offset.
-pub fn cgroup_pids(cgroup: &Path) -> std::io::Result<HashSet<u32>> {
-    Ok(std::fs::read_to_string(cgroup.join("cgroup.procs"))?
-        .lines()
-        .filter_map(|line| line.trim().parse().ok())
-        .collect())
+/// The cgroup2 a `/proc/<pid>/cgroup` file names, as its first component under
+/// the root: the level the firewall matches on. `None` without a cgroup2 line.
+fn top_level_cgroup(content: &str) -> Option<String> {
+    let path = content.lines().find_map(|line| line.strip_prefix("0::"))?;
+    path.trim_start_matches('/')
+        .split('/')
+        .next()
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
+}
+
+/// The name of the cgroup2 directory `dir`, the level-1 cgroup the split
+/// tunnel created.
+fn cgroup_name(dir: &Path) -> Option<String> {
+    Some(dir.file_name()?.to_str()?.to_owned())
 }
 
 /// Judges every query in one pass: the four socket tables read once, and one
@@ -260,7 +305,10 @@ pub fn linux_forward_judge(
     included: Option<&Path>,
     queries: &[PortQuery],
 ) -> Vec<Verdict> {
-    use std::collections::HashMap;
+    use std::{
+        collections::{HashMap, HashSet},
+        os::fd::AsRawFd,
+    };
     let wanted: HashSet<(bool, u16)> = queries
         .iter()
         .flat_map(|q| {
@@ -298,7 +346,13 @@ pub fn linux_forward_judge(
             else {
                 continue;
             };
-            let Ok(fds) = std::fs::read_dir(process.path().join("fd")) else {
+            // One open directory for the descriptors, the program and the
+            // cgroup: a pid reused while it is read cannot mix two processes.
+            let Ok(entry) = std::fs::File::open(process.path()) else {
+                continue;
+            };
+            let through = PathBuf::from(format!("/proc/self/fd/{}", entry.as_raw_fd()));
+            let Ok(fds) = std::fs::read_dir(through.join("fd")) else {
                 continue;
             };
             let held: HashSet<(bool, u16)> = fds
@@ -317,21 +371,26 @@ pub fn linux_forward_judge(
             if held.is_empty() {
                 continue;
             }
-            let Ok(executable) = std::fs::read_link(process.path().join("exe")) else {
+            let Ok(executable) = std::fs::read_link(through.join("exe")) else {
                 continue;
             };
+            let cgroup = std::fs::read_to_string(through.join("cgroup"))
+                .ok()
+                .as_deref()
+                .and_then(top_level_cgroup);
             for key in held {
                 holders.entry(key).or_default().push(Holder {
                     pid,
                     executable: executable.clone(),
+                    cgroup: cgroup.clone(),
                 });
             }
         }
     }
     let placement = Placement::new(
         routing,
-        excluded.and_then(|dir| cgroup_pids(dir).ok()),
-        included.and_then(|dir| cgroup_pids(dir).ok()),
+        excluded.and_then(cgroup_name),
+        included.and_then(cgroup_name),
     );
     queries
         .iter()
@@ -362,10 +421,14 @@ mod tests {
     #[cfg(windows)]
     const NAME: &str = "peer-app.exe";
 
-    fn holder(pid: u32) -> Holder {
+    const EXCLUDED: &str = "warren-vpn-exclusions";
+    const INCLUDED: &str = "warren-vpn-inclusions";
+
+    fn holder_in(cgroup: Option<&str>) -> Holder {
         Holder {
-            pid,
+            pid: 42,
             executable: PathBuf::from(PROGRAM),
+            cgroup: cgroup.map(str::to_owned),
         }
     }
 
@@ -373,8 +436,19 @@ mod tests {
         AppId::parse(PROGRAM).unwrap()
     }
 
-    fn pids(of: &[u32]) -> Option<HashSet<u32>> {
-        Some(of.iter().copied().collect())
+    fn mode(split_mode: SplitMode) -> AppRoutingSettings {
+        AppRoutingSettings {
+            split_mode,
+            ..Default::default()
+        }
+    }
+
+    fn placement(split_mode: SplitMode, include_only_runs: bool) -> Placement {
+        Placement::new(
+            &mode(split_mode),
+            Some(EXCLUDED.to_owned()),
+            include_only_runs.then(|| INCLUDED.to_owned()),
+        )
     }
 
     fn excluded() -> Verdict {
@@ -389,48 +463,68 @@ mod tests {
         })
     }
 
-    fn mode(split_mode: SplitMode) -> AppRoutingSettings {
-        AppRoutingSettings {
-            split_mode,
-            ..Default::default()
-        }
+    #[test]
+    fn a_holder_in_the_excluded_cgroup_is_outside_whatever_the_list_and_the_mode() {
+        let mut listed = mode(SplitMode::Exclude);
+        listed.excluded_apps.insert(app());
+        let exclude = Placement::new(&listed, Some(EXCLUDED.to_owned()), None);
+        assert_eq!(judge(&[holder_in(Some(EXCLUDED))], &exclude), excluded());
+        // Listed, but launched normally: Linux applies the list at launch.
+        assert_eq!(
+            judge(&[holder_in(Some("user.slice"))], &exclude),
+            Verdict::Inside
+        );
+        // Off: the excluded cgroup's rules are installed in every mode but
+        // include-only, and nothing empties it.
+        let off = placement(SplitMode::Off, true);
+        assert_eq!(judge(&[holder_in(Some(EXCLUDED))], &off), excluded());
     }
 
     #[test]
-    fn exclude_mode_tells_a_holder_in_the_excluded_cgroup_whatever_the_list_says() {
-        let mut routing = mode(SplitMode::Exclude);
-        routing.excluded_apps.insert(app());
-        let placement = Placement::new(&routing, pids(&[42]), None);
-
-        assert_eq!(judge(&[holder(42)], &placement), excluded());
-        // Listed, but launched normally: Linux applies the list at launch
-        // only, so this one is tunnelled.
-        assert_eq!(judge(&[holder(43)], &placement), Verdict::Inside);
-    }
-
-    #[test]
-    fn include_only_tells_a_holder_absent_from_the_included_cgroup() {
-        let routing = mode(SplitMode::IncludeOnly);
-        let placement = Placement::new(&routing, pids(&[]), pids(&[42]));
-
+    fn include_only_tells_a_holder_started_outside_the_included_cgroup() {
+        let include_only = placement(SplitMode::IncludeOnly, true);
         // Started with `warren-include`, though not listed.
-        assert_eq!(judge(&[holder(42)], &placement), Verdict::Inside);
-        assert_eq!(judge(&[holder(43)], &placement), excluded());
+        assert_eq!(
+            judge(&[holder_in(Some(INCLUDED))], &include_only),
+            Verdict::Inside
+        );
+        assert_eq!(
+            judge(&[holder_in(Some("user.slice"))], &include_only),
+            Verdict::Outside(HeldOutside::NotIncluded {
+                app: NAME.to_owned()
+            })
+        );
     }
 
     #[test]
     fn include_only_that_cannot_run_tunnels_every_holder() {
-        let placement = Placement::new(&mode(SplitMode::IncludeOnly), pids(&[]), None);
+        let placement = placement(SplitMode::IncludeOnly, false);
+        assert_eq!(
+            judge(&[holder_in(Some("user.slice"))], &placement),
+            Verdict::Inside
+        );
+    }
 
-        assert_eq!(judge(&[holder(43)], &placement), Verdict::Inside);
+    #[test]
+    fn a_holder_whose_cgroup_cannot_be_read_is_untold_not_inside() {
+        assert_eq!(
+            judge(&[holder_in(None)], &placement(SplitMode::IncludeOnly, true)),
+            Verdict::Untold
+        );
+        assert_eq!(
+            judge(&[holder_in(None)], &placement(SplitMode::Exclude, true)),
+            Verdict::Untold
+        );
     }
 
     #[test]
     fn without_an_excluded_cgroup_the_host_does_not_tell() {
-        // cgroup v1 keeps no excluded cgroup to read.
+        // cgroup v1 keeps no excluded cgroup2.
         let placement = Placement::new(&mode(SplitMode::Exclude), None, None);
-
-        assert_eq!(judge(&[holder(42)], &placement), Verdict::Untold);
+        assert_eq!(
+            judge(&[holder_in(Some("user.slice"))], &placement),
+            Verdict::Untold
+        );
         assert_eq!(judge(&[], &placement), Verdict::Inside);
     }
 
@@ -441,39 +535,60 @@ mod tests {
         routing
             .app_exits
             .insert(app(), ExitChoice::new("se", None).unwrap());
-        // Included by its exit, and launched into the included cgroup.
-        let placement = Placement::new(&routing, pids(&[]), pids(&[42]));
-        assert_eq!(judge(&[holder(42)], &placement), routed());
+        let placement = Placement::new(&routing, None, Some(INCLUDED.to_owned()));
+        assert_eq!(judge(&[holder_in(Some(INCLUDED))], &placement), routed());
 
         routing.app_exits_enabled = false;
-        let placement = Placement::new(&routing, pids(&[]), pids(&[42]));
-        assert_eq!(judge(&[holder(42)], &placement), Verdict::Inside);
+        let placement = Placement::new(&routing, None, Some(INCLUDED.to_owned()));
+        assert_eq!(
+            judge(&[holder_in(Some(INCLUDED))], &placement),
+            Verdict::Inside
+        );
     }
 
     #[cfg(not(windows))]
     #[test]
     fn a_program_replaced_while_it_runs_is_still_matched_and_named() {
-        let mut routing = mode(SplitMode::Off);
+        let mut routing = mode(SplitMode::IncludeOnly);
         routing.app_exits_enabled = true;
         routing
             .app_exits
             .insert(app(), ExitChoice::new("se", None).unwrap());
         let placement = Placement::new(&routing, None, None);
         let replaced = Holder {
-            pid: 42,
             executable: PathBuf::from(format!("{PROGRAM} (deleted)")),
+            ..holder_in(Some("user.slice"))
         };
 
         assert_eq!(judge(&[replaced], &placement), routed());
     }
 
     #[test]
-    fn the_name_shown_carries_no_control_or_direction_character_and_is_bounded() {
+    fn the_name_shown_carries_no_control_format_or_separator_character_and_is_bounded() {
         let hostile = PathBuf::from("/tmp").join("ev\u{1b}[2Jil\u{202E}gpj.exe\u{7}");
         assert_eq!(display_name(&hostile), "ev[2Jilgpj.exe");
+        // Zero-width space and joiner, a tag character, the line and
+        // paragraph separators, a byte order mark.
+        let hidden =
+            PathBuf::from("/tmp").join("a\u{200B}b\u{200D}c\u{E0041}d\u{2028}e\u{2029}f\u{FEFF}g");
+        assert_eq!(display_name(&hidden), "abcdefg");
 
         let long = PathBuf::from("/tmp").join("x".repeat(500));
         assert_eq!(display_name(&long).chars().count(), NAME_MAX_CHARS);
+    }
+
+    #[test]
+    fn the_cgroup_of_a_process_is_its_first_component_under_the_root() {
+        assert_eq!(
+            top_level_cgroup("0::/warren-vpn-exclusions/inner\n").as_deref(),
+            Some("warren-vpn-exclusions")
+        );
+        assert_eq!(
+            top_level_cgroup("12:pids:/x\n0::/user.slice/user-1000.slice\n").as_deref(),
+            Some("user.slice")
+        );
+        assert_eq!(top_level_cgroup("0::/\n"), None);
+        assert_eq!(top_level_cgroup("3:cpu:/x\n"), None);
     }
 
     const TCP_TABLE: &str = "\
@@ -497,6 +612,22 @@ mod tests {
     }
 
     #[test]
+    fn a_tunnel_address_mapped_into_ipv6_receives() {
+        // ::ffff:10.66.0.5, as a tcp6 table prints it.
+        let table = "\
+  sl  local_address                         remote_address                        st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode
+   0: 0000000000000000FFFF00000500420A:1AE5 00000000000000000000000000000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 301
+";
+        assert_eq!(
+            receiving_sockets(table, true),
+            vec![Bound {
+                port: 6885,
+                inode: 301
+            }]
+        );
+    }
+
+    #[test]
     fn a_udp_socket_connected_to_a_peer_does_not_receive() {
         let table = "\
   sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode ref pointer drops
@@ -513,39 +644,12 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_cgroup_is_read_through_a_descriptor_of_its_own() {
-        // The split tunnel's handle on `cgroup.procs` is shared by every
-        // copy of it, offset included: a judge reading through a copy while
-        // a clear lists the cgroup would cut that list short.
-        use std::io::{Read, Seek, SeekFrom};
-        let dir = std::env::temp_dir().join(format!(
-            "warren-forward-cgroup-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        std::fs::create_dir(&dir).unwrap();
-        std::fs::write(dir.join("cgroup.procs"), "101\n202\n303\n").unwrap();
-        let mut shared = std::fs::File::open(dir.join("cgroup.procs")).unwrap();
-        shared.seek(SeekFrom::Start(4)).unwrap();
-
-        let judged = cgroup_pids(&dir).unwrap();
-
-        assert_eq!(judged, [101, 202, 303].into_iter().collect());
-        let mut rest = String::new();
-        shared.read_to_string(&mut rest).unwrap();
-        assert_eq!(rest, "202\n303\n", "the shared offset did not move");
-    }
-
     #[cfg(target_os = "linux")]
     mod linux {
         use super::*;
 
-        fn routing_to_self() -> AppRoutingSettings {
-            let mut routing = mode(SplitMode::Off);
+        fn routing_to_self(split_mode: SplitMode) -> AppRoutingSettings {
+            let mut routing = mode(split_mode);
             routing.app_exits_enabled = true;
             let me = std::env::current_exe().unwrap();
             routing.app_exits.insert(
@@ -555,11 +659,20 @@ mod tests {
             routing
         }
 
-        fn routed_to_self() -> Verdict {
-            let me = std::env::current_exe().unwrap();
-            Verdict::Outside(HeldOutside::Routed {
-                app: display_name(&me),
-            })
+        fn my_name() -> String {
+            display_name(&std::env::current_exe().unwrap())
+        }
+
+        /// The cgroup2 directory this test process runs in, as the split
+        /// tunnel hands its own cgroup's directory in.
+        fn my_cgroup_dir() -> PathBuf {
+            let name = top_level_cgroup(&std::fs::read_to_string("/proc/self/cgroup").unwrap())
+                .expect("a cgroup2 host");
+            PathBuf::from("/sys/fs/cgroup").join(name)
+        }
+
+        fn query(port: u16, tcp: bool, udp: bool) -> PortQuery {
+            PortQuery { port, tcp, udp }
         }
 
         #[test]
@@ -567,37 +680,80 @@ mod tests {
             let listener = std::net::TcpListener::bind("0.0.0.0:0").unwrap();
             let port = listener.local_addr().unwrap().port();
             let udp = std::net::UdpSocket::bind(("0.0.0.0", port)).unwrap();
-            let routing = routing_to_self();
-            let query = |tcp, udp| PortQuery { port, tcp, udp };
+            let routed = Verdict::Outside(HeldOutside::Routed { app: my_name() });
 
             let verdicts = linux_forward_judge(
-                &routing,
+                &routing_to_self(SplitMode::Off),
                 None,
                 None,
-                &[query(true, false), query(false, true), query(true, true)],
+                &[
+                    query(port, true, false),
+                    query(port, false, true),
+                    query(port, true, true),
+                ],
             );
 
-            assert_eq!(verdicts, vec![routed_to_self(); 3]);
+            assert_eq!(verdicts, vec![routed; 3]);
             drop(udp);
         }
 
         #[test]
-        fn a_udp_rule_whose_port_only_tcp_holds_is_inside() {
+        fn a_udp_rule_whose_port_only_tcp_holds_is_inside_and_a_tcp_one_is_not() {
             let listener = std::net::TcpListener::bind("0.0.0.0:0").unwrap();
             let port = listener.local_addr().unwrap().port();
 
             let verdicts = linux_forward_judge(
-                &routing_to_self(),
+                &routing_to_self(SplitMode::Off),
                 None,
                 None,
-                &[PortQuery {
-                    port,
-                    tcp: false,
-                    udp: true,
-                }],
+                &[query(port, false, true), query(port, true, false)],
             );
 
-            assert_eq!(verdicts, vec![Verdict::Inside]);
+            assert_eq!(
+                verdicts,
+                vec![
+                    Verdict::Inside,
+                    Verdict::Outside(HeldOutside::Routed { app: my_name() })
+                ]
+            );
+        }
+
+        #[test]
+        fn a_holder_in_the_cgroup_the_split_tunnel_hands_in_is_judged_by_it() {
+            let listener = std::net::TcpListener::bind("0.0.0.0:0").unwrap();
+            let port = listener.local_addr().unwrap().port();
+            let mine = my_cgroup_dir();
+            let other = PathBuf::from("/sys/fs/cgroup/warren-vpn-test-elsewhere");
+            let judged = |split_mode, excluded: Option<&Path>, included: Option<&Path>| {
+                linux_forward_judge(
+                    &mode(split_mode),
+                    excluded,
+                    included,
+                    &[query(port, true, false)],
+                )
+                .remove(0)
+            };
+
+            assert_eq!(
+                judged(SplitMode::Exclude, Some(&mine), None),
+                Verdict::Outside(HeldOutside::Excluded { app: my_name() })
+            );
+            assert_eq!(
+                judged(SplitMode::Off, Some(&mine), None),
+                Verdict::Outside(HeldOutside::Excluded { app: my_name() })
+            );
+            assert_eq!(
+                judged(SplitMode::Exclude, Some(&other), None),
+                Verdict::Inside
+            );
+            assert_eq!(
+                judged(SplitMode::IncludeOnly, Some(&other), Some(&mine)),
+                Verdict::Inside
+            );
+            assert_eq!(
+                judged(SplitMode::IncludeOnly, Some(&other), Some(&other)),
+                Verdict::Outside(HeldOutside::NotIncluded { app: my_name() })
+            );
         }
     }
 }

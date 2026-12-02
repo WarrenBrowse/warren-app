@@ -2783,6 +2783,11 @@ export namespace NatPmpStatus {
         clearHeldByRoutedApp(): void;
         getHeldByRoutedApp(): string;
         setHeldByRoutedApp(value: string): Mapping;
+
+        hasHeldByAppNotIncluded(): boolean;
+        clearHeldByAppNotIncluded(): void;
+        getHeldByAppNotIncluded(): string;
+        setHeldByAppNotIncluded(value: string): Mapping;
         getHolders(): NatPmpStatus.Mapping.Holders;
         setHolders(value: NatPmpStatus.Mapping.Holders): Mapping;
 
@@ -2813,6 +2818,7 @@ export namespace NatPmpStatus {
             clockOffsetSecs?: number,
             heldByExcludedApp: string,
             heldByRoutedApp: string,
+            heldByAppNotIncluded: string,
             holders: NatPmpStatus.Mapping.Holders,
         }
 
@@ -2827,6 +2833,7 @@ export namespace NatPmpStatus {
             HELD_BY_NOT_SET = 0,
             HELD_BY_EXCLUDED_APP = 12,
             HELD_BY_ROUTED_APP = 13,
+            HELD_BY_APP_NOT_INCLUDED = 15,
         }
 
     }

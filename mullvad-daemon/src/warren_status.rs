@@ -484,15 +484,95 @@ pub struct WarrenStatusCache {
     /// Lives here because the frontend that reports it is the one holding
     /// the status subscription the digest is published on.
     forum_digest_demand: watch::Sender<ForumDigestDemand>,
-    /// The judgement of the forwarded ports' holders in flight, if any:
-    /// [`HOLDERS_IDLE`], [`HOLDERS_RUNNING`], or [`HOLDERS_AGAIN`] when one
-    /// was asked for while it ran.
-    holder_refresh: Arc<std::sync::atomic::AtomicU8>,
+    /// The judgements of the forwarded ports' holders: one at a time.
+    holder_judgements: Arc<SingleFlight>,
 }
 
-const HOLDERS_IDLE: u8 = 0;
-const HOLDERS_RUNNING: u8 = 1;
-const HOLDERS_AGAIN: u8 = 2;
+const FLIGHT_IDLE: u8 = 0;
+const FLIGHT_RUNNING: u8 = 1;
+const FLIGHT_AGAIN: u8 = 2;
+
+/// One run at a time of a job asked for from anywhere: a request made while a
+/// run is under way makes it run once more after, however many are made.
+#[derive(Debug)]
+struct SingleFlight {
+    /// [`FLIGHT_IDLE`], [`FLIGHT_RUNNING`], or [`FLIGHT_AGAIN`] when a request
+    /// came in during the run.
+    state: std::sync::atomic::AtomicU8,
+    /// Requests made so far: each run covers those made before it began.
+    asked: std::sync::atomic::AtomicU64,
+    /// The last request a finished run covered.
+    covered: watch::Sender<u64>,
+}
+
+impl SingleFlight {
+    fn new() -> Self {
+        Self {
+            state: std::sync::atomic::AtomicU8::new(FLIGHT_IDLE),
+            asked: std::sync::atomic::AtomicU64::new(0),
+            covered: watch::Sender::new(0),
+        }
+    }
+
+    /// Makes a request: its ticket, and whether the caller is to run now.
+    fn request(&self) -> (u64, bool) {
+        self.request_with(&mut || {})
+    }
+
+    /// [`Self::request`], running `between` after it read the state and
+    /// before it acts on it: where a run may finish.
+    fn request_with(&self, between: &mut dyn FnMut()) -> (u64, bool) {
+        use std::sync::atomic::Ordering;
+        let ticket = self.asked.fetch_add(1, Ordering::AcqRel) + 1;
+        loop {
+            let seen = self.state.load(Ordering::Acquire);
+            between();
+            let (next, runs) = match seen {
+                FLIGHT_IDLE => (FLIGHT_RUNNING, true),
+                FLIGHT_RUNNING => (FLIGHT_AGAIN, false),
+                _ => return (ticket, false),
+            };
+            if self
+                .state
+                .compare_exchange(seen, next, Ordering::AcqRel, Ordering::Acquire)
+                .is_ok()
+            {
+                return (ticket, runs);
+            }
+        }
+    }
+
+    /// At the start of a run: the last request it covers.
+    fn begin(&self) -> u64 {
+        self.asked.load(std::sync::atomic::Ordering::Acquire)
+    }
+
+    /// At the end of a run that covered `upto`: whether to run once more.
+    fn finish(&self, upto: u64) -> bool {
+        use std::sync::atomic::Ordering;
+        self.covered.send_if_modified(|covered| {
+            let newer = upto > *covered;
+            if newer {
+                *covered = upto;
+            }
+            newer
+        });
+        if self
+            .state
+            .compare_exchange(
+                FLIGHT_RUNNING,
+                FLIGHT_IDLE,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            )
+            .is_ok()
+        {
+            return false;
+        }
+        self.state.store(FLIGHT_RUNNING, Ordering::Release);
+        true
+    }
+}
 
 impl WarrenStatusCache {
     /// Create a fresh cache with default state. The internal watch
@@ -505,7 +585,7 @@ impl WarrenStatusCache {
             state: Arc::new(RwLock::new(InternalState::default())),
             tx,
             forum_digest_demand,
-            holder_refresh: Arc::new(std::sync::atomic::AtomicU8::new(HOLDERS_IDLE)),
+            holder_judgements: Arc::new(SingleFlight::new()),
         }
     }
 
@@ -719,48 +799,39 @@ impl WarrenStatusCache {
     /// it, however many were asked for. Without a runtime (tests) it runs
     /// here.
     pub fn request_holder_refresh(&self) {
-        use std::sync::atomic::Ordering;
-        if self
-            .state
+        self.request_holder_judgement();
+    }
+
+    /// [`Self::request_holder_refresh`], resolving once a judgement that began
+    /// after this request has been published, or after `within`: what a client
+    /// about to read the status waits on, so it reads the verdict it asked for.
+    pub async fn judge_holders_and_wait(&self, within: std::time::Duration) {
+        let Some(ticket) = self.request_holder_judgement() else {
+            return;
+        };
+        let mut covered = self.holder_judgements.covered.subscribe();
+        let _ = tokio::time::timeout(within, covered.wait_for(|covered| *covered >= ticket)).await;
+    }
+
+    /// The ticket of the request, `None` without a judge.
+    fn request_holder_judgement(&self) -> Option<u64> {
+        self.state
             .read()
             .expect("warren_status state lock poisoned")
             .forward_judge
-            .is_none()
-        {
-            return;
-        }
-        if self
-            .holder_refresh
-            .compare_exchange(
-                HOLDERS_IDLE,
-                HOLDERS_RUNNING,
-                Ordering::AcqRel,
-                Ordering::Acquire,
-            )
-            .is_err()
-        {
-            self.holder_refresh.store(HOLDERS_AGAIN, Ordering::Release);
-            return;
+            .as_ref()?;
+        let (ticket, runs) = self.holder_judgements.request();
+        if !runs {
+            return Some(ticket);
         }
         let cache = self.clone();
         let run = move || {
             loop {
+                let upto = cache.holder_judgements.begin();
                 cache.refresh_holders_now();
-                if cache
-                    .holder_refresh
-                    .compare_exchange(
-                        HOLDERS_RUNNING,
-                        HOLDERS_IDLE,
-                        Ordering::AcqRel,
-                        Ordering::Acquire,
-                    )
-                    .is_ok()
-                {
+                if !cache.holder_judgements.finish(upto) {
                     return;
                 }
-                cache
-                    .holder_refresh
-                    .store(HOLDERS_RUNNING, Ordering::Release);
             }
         };
         match tokio::runtime::Handle::try_current() {
@@ -769,6 +840,7 @@ impl WarrenStatusCache {
             }
             Err(_) => run(),
         }
+        Some(ticket)
     }
 
     /// One judgement of every rule's port, published when it changed. A rule
@@ -1786,43 +1858,63 @@ mod tests {
         assert_eq!(cache.snapshot().nat_pmp_mappings[0].holder, Verdict::Untold);
     }
 
-    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn the_judgement_runs_off_the_runtime_and_one_at_a_time() {
-        use crate::warren_forward_holder::Verdict;
+    #[test]
+    fn a_request_racing_the_end_of_a_run_starts_the_next_one() {
+        // The requester read RUNNING; the run then ended. Left on AGAIN with
+        // no runner, nothing would ever judge again until a restart.
+        let flight = SingleFlight::new();
+        assert!(flight.request().1, "the first request runs");
+        let upto = flight.begin();
+
+        let mut run_ends = Some(|| {
+            assert!(!flight.finish(upto), "the run ends with nothing pending");
+        });
+        let (_, runs) = flight.request_with(&mut || {
+            if let Some(end) = run_ends.take() {
+                end();
+            }
+        });
+
+        assert!(runs, "the request that lost the race runs itself");
+        assert!(!flight.request().1, "and one runner is enough");
+    }
+
+    #[test]
+    fn requests_during_a_run_make_it_run_once_more() {
+        let flight = SingleFlight::new();
+        assert!(flight.request().1);
+        let upto = flight.begin();
+        for _ in 0..5 {
+            assert!(!flight.request().1);
+        }
+        assert!(flight.finish(upto), "once more");
+        let upto = flight.begin();
+        assert!(!flight.finish(upto), "and no more");
+        assert!(flight.request().1, "idle again");
+    }
+
+    #[tokio::test]
+    async fn a_client_that_waits_reads_the_judgement_it_asked_for() {
+        use crate::warren_forward_holder::{HeldOutside, Verdict};
         let cache = WarrenStatusCache::new();
-        let running = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let most = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let runs = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let (running_in, most_in, runs_in) = (running.clone(), most.clone(), runs.clone());
+        let excluded = Verdict::Outside(HeldOutside::Excluded {
+            app: "peer-app".to_owned(),
+        });
+        let verdict = std::sync::Arc::new(std::sync::Mutex::new(Verdict::Inside));
+        let answer = verdict.clone();
         cache.set_forward_judge(ForwardJudge(std::sync::Arc::new(move |queries| {
-            use std::sync::atomic::Ordering;
-            let now = running_in.fetch_add(1, Ordering::SeqCst) + 1;
-            most_in.fetch_max(now, Ordering::SeqCst);
-            runs_in.fetch_add(1, Ordering::SeqCst);
             // A slow `/proc` walk.
             std::thread::sleep(std::time::Duration::from_millis(50));
-            running_in.fetch_sub(1, Ordering::SeqCst);
-            vec![Verdict::Inside; queries.len()]
+            vec![answer.lock().unwrap().clone(); queries.len()]
         })));
         cache.record_nat_pmp_event(rule(22), mapped(49152));
+        *verdict.lock().unwrap() = excluded.clone();
 
-        let started = std::time::Instant::now();
-        for _ in 0..20 {
-            cache.request_holder_refresh();
-        }
-        assert!(
-            started.elapsed() < std::time::Duration::from_millis(40),
-            "the requests waited on the judgement"
-        );
-        tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+        cache
+            .judge_holders_and_wait(std::time::Duration::from_secs(10))
+            .await;
 
-        use std::sync::atomic::Ordering;
-        assert_eq!(most.load(Ordering::SeqCst), 1, "two judgements ran at once");
-        assert!(
-            runs.load(Ordering::SeqCst) <= 4,
-            "twenty requests ran {} judgements",
-            runs.load(Ordering::SeqCst)
-        );
+        assert_eq!(cache.snapshot().nat_pmp_mappings[0].holder, excluded);
     }
 
     #[test]
