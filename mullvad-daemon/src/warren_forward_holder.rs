@@ -53,11 +53,10 @@ pub enum Verdict {
     Untold,
 }
 
-/// A process holding the port: its pid, its executable, and the top-level
-/// cgroup it is in (`None` when that could not be read).
+/// A process holding the port: its executable, and the top-level cgroup it is
+/// in (`None` when that could not be read).
 #[derive(Debug, Clone)]
 pub struct Holder {
-    pub pid: u32,
     pub executable: PathBuf,
     pub cgroup: Option<String>,
 }
@@ -339,13 +338,15 @@ pub fn linux_forward_judge(
         && let Ok(processes) = std::fs::read_dir("/proc")
     {
         for process in processes.flatten() {
-            let Some(pid) = process
+            // Processes only: their entries are named by a pid.
+            if process
                 .file_name()
                 .to_str()
                 .and_then(|name| name.parse::<u32>().ok())
-            else {
+                .is_none()
+            {
                 continue;
-            };
+            }
             // One open directory for the descriptors, the program and the
             // cgroup: a pid reused while it is read cannot mix two processes.
             let Ok(entry) = std::fs::File::open(process.path()) else {
@@ -380,7 +381,6 @@ pub fn linux_forward_judge(
                 .and_then(top_level_cgroup);
             for key in held {
                 holders.entry(key).or_default().push(Holder {
-                    pid,
                     executable: executable.clone(),
                     cgroup: cgroup.clone(),
                 });
@@ -426,7 +426,6 @@ mod tests {
 
     fn holder_in(cgroup: Option<&str>) -> Holder {
         Holder {
-            pid: 42,
             executable: PathBuf::from(PROGRAM),
             cgroup: cgroup.map(str::to_owned),
         }
@@ -735,23 +734,31 @@ mod tests {
             };
 
             assert_eq!(
-                judged(SplitMode::Exclude, Some(&mine), None),
+                judged(SplitMode::Exclude, Some(mine.as_path()), None),
                 Verdict::Outside(HeldOutside::Excluded { app: my_name() })
             );
             assert_eq!(
-                judged(SplitMode::Off, Some(&mine), None),
+                judged(SplitMode::Off, Some(mine.as_path()), None),
                 Verdict::Outside(HeldOutside::Excluded { app: my_name() })
             );
             assert_eq!(
-                judged(SplitMode::Exclude, Some(&other), None),
+                judged(SplitMode::Exclude, Some(other.as_path()), None),
                 Verdict::Inside
             );
             assert_eq!(
-                judged(SplitMode::IncludeOnly, Some(&other), Some(&mine)),
+                judged(
+                    SplitMode::IncludeOnly,
+                    Some(other.as_path()),
+                    Some(mine.as_path())
+                ),
                 Verdict::Inside
             );
             assert_eq!(
-                judged(SplitMode::IncludeOnly, Some(&other), Some(&other)),
+                judged(
+                    SplitMode::IncludeOnly,
+                    Some(other.as_path()),
+                    Some(other.as_path())
+                ),
                 Verdict::Outside(HeldOutside::NotIncluded { app: my_name() })
             );
         }
