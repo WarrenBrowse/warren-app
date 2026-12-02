@@ -2764,171 +2764,6 @@ fn a_disconnect_while_removed_rules_are_released_still_deletes_and_reports_them(
     }
 }
 
-/// The deletes (lifetime 0) a consent gateway was sent for `port`.
-fn deletes_sent(gateway: &crate::test_gateway::ConsentGateway, port: u16) -> usize {
-    gateway
-        .maps
-        .lock()
-        .expect("maps")
-        .iter()
-        .filter(|&&(p, l)| p == port && l == 0)
-        .count()
-}
-
-fn count_events(log: &NatPmpEventLog, port: u16, cancelled: bool) -> usize {
-    log.lock()
-        .expect("log")
-        .iter()
-        .filter(|(id, e)| {
-            id.internal_port == port
-                && if cancelled {
-                    matches!(e, NatPmpEvent::Cancelled)
-                } else {
-                    matches!(e, NatPmpEvent::Mapped { .. })
-                }
-        })
-        .count()
-}
-
-/// Two stable-source rules mapped through `gateway`; dropping the returned
-/// sender ends the controller.
-fn two_mapped_rules(
-    runtime: &tokio::runtime::Handle,
-    gateway: &crate::test_gateway::ConsentGateway,
-) -> (
-    tokio::sync::watch::Sender<Option<NatPmpConfig>>,
-    NatPmpConfig,
-    NatPmpEventLog,
-    Arc<tokio::sync::Notify>,
-    tokio::task::JoinHandle<()>,
-) {
-    let (observer, log) = collector_observer();
-    let mut cfg = natpmp_cfg(60);
-    cfg.rules = vec![stable_rule(40_601, true), stable_rule(40_602, true)];
-    let (tx, rx) = tokio::sync::watch::channel(Some(cfg.clone()));
-    let shutdown = Arc::new(tokio::sync::Notify::new());
-    let task = runtime.spawn(run_nat_pmp_controller_with_consent(
-        runtime.clone(),
-        "127.0.0.1:9".parse().expect("addr"),
-        None,
-        observer,
-        Some(cfg.clone()),
-        rx,
-        None,
-        Arc::clone(&shutdown),
-        Some(Arc::new(gateway.clone())),
-    ));
-    (tx, cfg, log, shutdown, task)
-}
-
-// A rule removed while the tunnel stays up whose first delete is lost: the
-// delete is sent again a quarter of a second later and the mapping is gone,
-// instead of staying on the exit for the rest of its 300 s life.
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_removed_rules_lost_delete_is_sent_again() {
-    let gateway = crate::test_gateway::ConsentGateway {
-        external_port: 55_000,
-        ..Default::default()
-    };
-    let (tx, mut cfg, log, shutdown, task) =
-        two_mapped_rules(&tokio::runtime::Handle::current(), &gateway);
-    assert!(
-        wait_for(
-            || count_events(&log, 40_601, false) == 1 && count_events(&log, 40_602, false) == 1
-        )
-        .await
-    );
-    *gateway.lose_deletes.lock().expect("lose") = 1;
-
-    let started = std::time::Instant::now();
-    cfg.rules = vec![stable_rule(40_602, true)];
-    tx.send(Some(cfg)).expect("push");
-    assert!(
-        wait_for(|| count_events(&log, 40_601, true) == 1).await,
-        "the removed rule is reported once its delete is through"
-    );
-    assert_eq!(deletes_sent(&gateway, 40_601), 2, "sent again once");
-    assert!(
-        started.elapsed() < Duration::from_millis(900),
-        "{:?}",
-        started.elapsed()
-    );
-
-    shutdown.notify_one();
-    task.await.expect("controller");
-}
-
-// Every delete of a removed rule lost: the attempts stop at their bound,
-// four deletes in about 2 s, and the mapping's short life ends it.
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_removed_rules_deletes_stop_at_their_bound() {
-    let gateway = crate::test_gateway::ConsentGateway {
-        external_port: 55_000,
-        silent_on_deletes: true,
-        ..Default::default()
-    };
-    let (tx, mut cfg, log, shutdown, task) =
-        two_mapped_rules(&tokio::runtime::Handle::current(), &gateway);
-    assert!(
-        wait_for(
-            || count_events(&log, 40_601, false) == 1 && count_events(&log, 40_602, false) == 1
-        )
-        .await
-    );
-
-    let started = std::time::Instant::now();
-    cfg.rules = vec![stable_rule(40_602, true)];
-    tx.send(Some(cfg)).expect("push");
-    assert!(wait_for(|| count_events(&log, 40_601, true) == 1).await);
-    let took = started.elapsed();
-    tokio::time::sleep(Duration::from_millis(500)).await;
-    assert_eq!(
-        deletes_sent(&gateway, 40_601),
-        1 + warrenguard_natpmp_client::RELEASE_RETRY_ATTEMPTS as usize,
-        "and no more after the bound"
-    );
-    assert!(
-        took >= Duration::from_millis(1_700)
-            && took < Duration::from_millis(300) + warrenguard_natpmp_client::RELEASE_RETRY_BUDGET,
-        "{took:?}"
-    );
-
-    shutdown.notify_one();
-    task.await.expect("controller");
-}
-
-// A teardown while a removed rule's delete is being sent again: the retries
-// stop, and the teardown keeps well inside its bound.
-#[test]
-fn a_teardown_during_a_removed_rules_retries_keeps_its_bound() {
-    let rt = tokio::runtime::Builder::new_multi_thread()
-        .worker_threads(2)
-        .enable_all()
-        .build()
-        .expect("runtime");
-    let gateway = crate::test_gateway::ConsentGateway {
-        external_port: 55_000,
-        silent_on_deletes: true,
-        ..Default::default()
-    };
-    let (tx, mut cfg, log, shutdown, task) = two_mapped_rules(rt.handle(), &gateway);
-    for _ in 0..250 {
-        if count_events(&log, 40_601, false) == 1 && count_events(&log, 40_602, false) == 1 {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(20));
-    }
-    cfg.rules = vec![stable_rule(40_602, true)];
-    tx.send(Some(cfg)).expect("push");
-    // Past the first delete's window: the delete is being sent again.
-    std::thread::sleep(Duration::from_millis(400));
-
-    let started = Instant::now();
-    release_and_shutdown_controller(rt.handle(), task, &shutdown);
-    let took = started.elapsed();
-    assert!(took < Duration::from_millis(600), "{took:?}");
-    assert_eq!(count_events(&log, 40_601, true), 1, "the removed rule");
-    assert_eq!(count_events(&log, 40_602, true), 1, "and the other");
 // The rules wait until the applications' leases, including those whose
 // delete is still on its way, fit the new cap and hold none of the ports
 // the rules now take: only then are the slots and the ports free.
@@ -3589,4 +3424,178 @@ fn the_applications_deletes_reach_the_exit_before_the_session_goes_down_without_
 
     drop(bench.session);
     bench.exit.abort();
+}
+
+/// The deletes (lifetime 0) a consent gateway was sent for `port`.
+fn deletes_sent(gateway: &crate::test_gateway::ConsentGateway, port: u16) -> usize {
+    gateway
+        .maps
+        .lock()
+        .expect("maps")
+        .iter()
+        .filter(|&&(p, l)| p == port && l == 0)
+        .count()
+}
+
+fn count_events(log: &NatPmpEventLog, port: u16, cancelled: bool) -> usize {
+    log.lock()
+        .expect("log")
+        .iter()
+        .filter(|(id, e)| {
+            id.internal_port == port
+                && if cancelled {
+                    matches!(e, NatPmpEvent::Cancelled)
+                } else {
+                    matches!(e, NatPmpEvent::Mapped { .. })
+                }
+        })
+        .count()
+}
+
+/// Two stable-source rules mapped through `gateway`; dropping the returned
+/// sender ends the controller.
+fn two_mapped_rules(
+    runtime: &tokio::runtime::Handle,
+    gateway: &crate::test_gateway::ConsentGateway,
+) -> (
+    tokio::sync::watch::Sender<Option<NatPmpConfig>>,
+    NatPmpConfig,
+    NatPmpEventLog,
+    Arc<tokio::sync::Notify>,
+    tokio::task::JoinHandle<()>,
+) {
+    let (observer, log) = collector_observer();
+    let mut cfg = natpmp_cfg(60);
+    cfg.rules = vec![stable_rule(40_601, true), stable_rule(40_602, true)];
+    let (tx, rx) = tokio::sync::watch::channel(Some(cfg.clone()));
+    let shutdown = Arc::new(tokio::sync::Notify::new());
+    let task = runtime.spawn(run_nat_pmp_controller_with_consent(
+        runtime.clone(),
+        "127.0.0.1:9".parse().expect("addr"),
+        None,
+        observer,
+        Some(cfg.clone()),
+        rx,
+        None,
+        Arc::clone(&shutdown),
+        Some(Arc::new(gateway.clone())),
+        None,
+        None,
+    ));
+    (tx, cfg, log, shutdown, task)
+}
+
+// A rule removed while the tunnel stays up whose first delete is lost: the
+// delete is sent again a quarter of a second later and the mapping is gone,
+// instead of staying on the exit for the rest of its 300 s life.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_removed_rules_lost_delete_is_sent_again() {
+    let gateway = crate::test_gateway::ConsentGateway {
+        external_port: 55_000,
+        ..Default::default()
+    };
+    let (tx, mut cfg, log, shutdown, task) =
+        two_mapped_rules(&tokio::runtime::Handle::current(), &gateway);
+    assert!(
+        wait_for(
+            || count_events(&log, 40_601, false) == 1 && count_events(&log, 40_602, false) == 1
+        )
+        .await
+    );
+    *gateway.lose_deletes.lock().expect("lose") = 1;
+
+    let started = std::time::Instant::now();
+    cfg.rules = vec![stable_rule(40_602, true)];
+    tx.send(Some(cfg)).expect("push");
+    assert!(
+        wait_for(|| count_events(&log, 40_601, true) == 1).await,
+        "the removed rule is reported once its delete is through"
+    );
+    assert_eq!(deletes_sent(&gateway, 40_601), 2, "sent again once");
+    assert!(
+        started.elapsed() < Duration::from_millis(900),
+        "{:?}",
+        started.elapsed()
+    );
+
+    shutdown.notify_one();
+    task.await.expect("controller");
+}
+
+// Every delete of a removed rule lost: the attempts stop at their bound,
+// four deletes in about 2 s, and the mapping's short life ends it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_removed_rules_deletes_stop_at_their_bound() {
+    let gateway = crate::test_gateway::ConsentGateway {
+        external_port: 55_000,
+        silent_on_deletes: true,
+        ..Default::default()
+    };
+    let (tx, mut cfg, log, shutdown, task) =
+        two_mapped_rules(&tokio::runtime::Handle::current(), &gateway);
+    assert!(
+        wait_for(
+            || count_events(&log, 40_601, false) == 1 && count_events(&log, 40_602, false) == 1
+        )
+        .await
+    );
+
+    let started = std::time::Instant::now();
+    cfg.rules = vec![stable_rule(40_602, true)];
+    tx.send(Some(cfg)).expect("push");
+    assert!(wait_for(|| count_events(&log, 40_601, true) == 1).await);
+    let took = started.elapsed();
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(
+        deletes_sent(&gateway, 40_601),
+        1 + warrenguard_natpmp_client::RELEASE_RETRY_ATTEMPTS as usize,
+        "and no more after the bound"
+    );
+    assert!(
+        took >= Duration::from_millis(1_700)
+            && took < Duration::from_millis(300) + warrenguard_natpmp_client::RELEASE_RETRY_BUDGET,
+        "{took:?}"
+    );
+
+    shutdown.notify_one();
+    task.await.expect("controller");
+}
+
+// A teardown while a removed rule's delete is being sent again: the retries
+// stop, and the teardown keeps well inside its bound.
+#[test]
+fn a_teardown_during_a_removed_rules_retries_keeps_its_bound() {
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .expect("runtime");
+    let gateway = crate::test_gateway::ConsentGateway {
+        external_port: 55_000,
+        silent_on_deletes: true,
+        ..Default::default()
+    };
+    let (tx, mut cfg, log, shutdown, task) = two_mapped_rules(rt.handle(), &gateway);
+    for _ in 0..250 {
+        if count_events(&log, 40_601, false) == 1 && count_events(&log, 40_602, false) == 1 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    cfg.rules = vec![stable_rule(40_602, true)];
+    tx.send(Some(cfg)).expect("push");
+    // Past the first delete's window: the delete is being sent again.
+    std::thread::sleep(Duration::from_millis(400));
+
+    let started = Instant::now();
+    release_and_shutdown_controller(
+        rt.handle(),
+        task,
+        &shutdown,
+        Instant::now() + TEARDOWN_RELEASE_BOUND,
+    );
+    let took = started.elapsed();
+    assert!(took < Duration::from_millis(600), "{took:?}");
+    assert_eq!(count_events(&log, 40_601, true), 1, "the removed rule");
+    assert_eq!(count_events(&log, 40_602, true), 1, "and the other");
 }

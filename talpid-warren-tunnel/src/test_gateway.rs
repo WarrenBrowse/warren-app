@@ -20,12 +20,12 @@ pub(crate) struct ConsentGateway {
     pub(crate) silent_on_deletes: bool,
     /// Deletes left unanswered before the gateway answers them again.
     pub(crate) lose_deletes: Arc<Mutex<u32>>,
-    /// `(internal port, lifetime)` of every Map, in order.
-    pub(crate) maps: Arc<Mutex<Vec<(u16, u32)>>>,
     /// Refuses, as not authorized, every Map that carries no credential.
     pub(crate) refuse_bare: bool,
     /// The credential of every Map, deletes included, in order.
     pub(crate) credentials: Arc<Mutex<Vec<Option<Vec<u8>>>>>,
+    /// `(internal port, lifetime)` of every Map, in order.
+    pub(crate) maps: Arc<Mutex<Vec<(u16, u32)>>>,
 }
 
 struct ConsentFlow {
@@ -35,9 +35,9 @@ struct ConsentFlow {
     lifetimes: Arc<Mutex<Vec<u32>>>,
     silent_on_deletes: bool,
     lose_deletes: Arc<Mutex<u32>>,
-    maps: Arc<Mutex<Vec<(u16, u32)>>>,
     refuse_bare: bool,
     credentials: Arc<Mutex<Vec<Option<Vec<u8>>>>>,
+    maps: Arc<Mutex<Vec<(u16, u32)>>>,
 }
 
 impl GatewayTransport for ConsentGateway {
@@ -59,9 +59,9 @@ impl GatewayTransport for ConsentGateway {
             lifetimes: Arc::clone(&self.lifetimes),
             silent_on_deletes: self.silent_on_deletes,
             lose_deletes: Arc::clone(&self.lose_deletes),
-            maps: Arc::clone(&self.maps),
             refuse_bare: self.refuse_bare,
             credentials: Arc::clone(&self.credentials),
+            maps: Arc::clone(&self.maps),
         });
         Box::pin(async move { Ok(flow) })
     }
