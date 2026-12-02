@@ -129,8 +129,8 @@ pub fn load(dir: &Path, server_pin: &str) -> Option<HeldExitList> {
 }
 
 /// Takes the signed body `raw` read from the API at `now_unix`: held, with
-/// that read time, when it is newer than the list held. Returns whether it
-/// replaced the list held.
+/// that read time, when it is newer than the list held. Returns whether the
+/// list held or its read time changed.
 ///
 /// # Errors
 /// [`ExitListError::Verify`] when `raw` does not verify; the list held stays.
@@ -141,9 +141,19 @@ pub fn offer(
     now_unix: u64,
 ) -> Result<bool, ExitListError> {
     let fresh = HeldExitList::verify(raw, server_pin)?;
-    let held = load(dir, server_pin).map(|held| held.version);
-    if !fresh.version.is_newer_than(held) {
-        return Ok(false);
+    let held = load(dir, server_pin);
+    if !fresh
+        .version
+        .is_newer_than(held.as_ref().map(|held| held.version))
+    {
+        // The same list held with no read time (its side file was lost) is
+        // known to be as young as this read.
+        let same_with_no_read_time =
+            held.is_some_and(|held| held.version == fresh.version && held.read_at_unix.is_none());
+        if same_with_no_read_time {
+            write_atomically(&dir.join(READ_AT_FILE), &now_unix.to_string());
+        }
+        return Ok(same_with_no_read_time);
     }
     // The list first: a stop between the two writes leaves the newer list
     // with the older read time, which only makes it look older than it is.
@@ -853,6 +863,20 @@ mod tests {
 
         let held = load(dir.path(), &pin()).expect("held");
         assert_eq!(held.age_secs(NOW + 60), 60, "the list read first is held");
+    }
+
+    #[test]
+    fn a_held_list_with_no_read_time_takes_the_same_list_read_now() {
+        // The read time was lost (a stop between the two writes): the same
+        // list read again is known to be that young.
+        let dir = tempfile::tempdir().expect("tempdir");
+        offer(dir.path(), &body(5), &pin(), NOW).expect("verifies");
+        std::fs::remove_file(dir.path().join(READ_AT_FILE)).expect("remove the read time");
+
+        assert!(offer(dir.path(), &body(5), &pin(), NOW + 700).expect("verifies"));
+
+        let held = load(dir.path(), &pin()).expect("held");
+        assert_eq!(held.read_at_unix(), Some(NOW + 700));
     }
 
     #[test]
