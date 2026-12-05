@@ -76,6 +76,14 @@ check "build-android installs the mirror init script on a hosted runner only" 1 
 check "the init script it installs exists" yes \
 	"$([ -f "$HERE/gradle-maven-central-mirror.gradle" ] && echo yes || echo no)"
 
+echo "the hosted Android leg signs with the key the published betas carry"
+# A first hosted build put the key in ~/.android and AGP signed with another
+# one (911fad28...), which the signer assertion refused: the image points AGP
+# elsewhere. ANDROID_USER_HOME is the first place AGP reads, so the job sets it.
+check "the fallback key is installed under an ANDROID_USER_HOME the job sets" 1 \
+	"$(grep -A20 'name: Install the fallback signing key (hosted runner)' "$ROOT/.github/workflows/release.yml" \
+		| grep -cF 'echo "ANDROID_USER_HOME=$user_home" >> "$GITHUB_ENV"')"
+
 echo
 echo "$checks checks, $failures failed"
 [ "$failures" -eq 0 ]

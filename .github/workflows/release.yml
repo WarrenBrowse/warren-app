@@ -1118,8 +1118,9 @@ jobs:
       # the Mac runner (~/.android/debug.keystore), the key every published
       # beta carries. A hosted runner has no such file and AGP would mint a
       # fresh one, which the signer assertion below refuses: the same key is
-      # installed from its secret instead. The runner is a fresh VM, and the
-      # file is removed at the end of the job all the same.
+      # installed from its secret instead, in an ANDROID_USER_HOME of its
+      # own. The runner is a fresh VM, and the file is removed at the end of
+      # the job all the same.
       - name: Install the fallback signing key (hosted runner)
         if: env.WARREN_RELEASE_POOL == 'hosted' && env.ANDROID_KEYSTORE_B64 == ''
         env:
@@ -1130,9 +1131,15 @@ jobs:
             echo "::error::ANDROID_FALLBACK_KEYSTORE_BASE64 is not set: a hosted runner would sign with a key no published beta carries"
             exit 1
           fi
-          mkdir -p "$HOME/.android"
+          # AGP reads ANDROID_USER_HOME before ~/.android, and the image's
+          # setting sent a first hosted build to another key: name the
+          # directory for every later step instead of guessing where AGP looks.
+          echo "set before: ANDROID_USER_HOME=${ANDROID_USER_HOME:-<unset>} ANDROID_SDK_HOME=${ANDROID_SDK_HOME:-<unset>} ANDROID_PREFS_ROOT=${ANDROID_PREFS_ROOT:-<unset>}"
+          user_home="$RUNNER_TEMP/android-user-home"
+          mkdir -p "$user_home"
           umask 077
-          printf '%s' "$FALLBACK_KEYSTORE_B64" | base64 -d > "$HOME/.android/debug.keystore"
+          printf '%s' "$FALLBACK_KEYSTORE_B64" | base64 -d > "$user_home/debug.keystore"
+          echo "ANDROID_USER_HOME=$user_home" >> "$GITHUB_ENV"
 
       # Maven Central throttles the hosted runners' shared addresses (429);
       # the init script asks Google's mirror of it first. Hosted only: the
@@ -1234,7 +1241,7 @@ jobs:
 
       - name: Wipe the fallback signing key from the hosted runner
         if: always() && env.WARREN_RELEASE_POOL == 'hosted'
-        run: rm -f "$HOME/.android/debug.keystore"
+        run: rm -f "$RUNNER_TEMP/android-user-home/debug.keystore"
 
       - name: Stage release assets (harmonized names)
         if: env.WARREN_CHANNEL == 'prod'
