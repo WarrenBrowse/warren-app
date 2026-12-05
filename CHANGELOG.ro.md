@@ -73,6 +73,9 @@ extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`
 - [macOS] Fereastra rămâne deschisă când tastezi un spațiu într-un câmp de text. După ce fereastra
   era deschisă din pictograma din bara de meniu, tasta spațiu apăsa pictograma și ascundea
   fereastra.
+- [Linux] Nu mai căuta din nou ce program ține un port redirecționat la o citire a stării care
+  urmează alteia la mai puțin de o secundă și jumătate. O astfel de citire putea totuși reface
+  căutarea, care parcurge toate programele care rulează.
 
 ### Securitate
 - [iOS] Tastaturile terțe sunt refuzate, iar fraza de recuperare e ascunsă cât timp ecranul e

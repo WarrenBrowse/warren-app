@@ -511,8 +511,8 @@ const FLIGHT_IDLE: u8 = 0;
 const FLIGHT_RUNNING: u8 = 1;
 const FLIGHT_AGAIN: u8 = 2;
 
-/// One run at a time of a job asked for from anywhere: a request made while a
-/// run is under way makes it run once more after, however many are made.
+/// One run at a time of a job asked for from anywhere: a request the run under
+/// way did not cover makes it run once more after, however many are made.
 #[derive(Debug)]
 struct SingleFlight {
     /// [`FLIGHT_IDLE`], [`FLIGHT_RUNNING`], or [`FLIGHT_AGAIN`] when a request
@@ -541,10 +541,12 @@ impl SingleFlight {
     /// [`Self::request`], running `between` after it read the state and
     /// before it acts on it: where a run may finish.
     fn request_with(&self, between: &mut dyn FnMut()) -> (u64, bool) {
-        use std::sync::atomic::Ordering;
-        let ticket = self.asked.fetch_add(1, Ordering::AcqRel) + 1;
+        // Sequentially consistent with `finish_with`: a request that finds
+        // AGAIN must be one the ending run sees in `asked`.
+        use std::sync::atomic::Ordering::SeqCst;
+        let ticket = self.asked.fetch_add(1, SeqCst) + 1;
         loop {
-            let seen = self.state.load(Ordering::Acquire);
+            let seen = self.state.load(SeqCst);
             between();
             let (next, runs) = match seen {
                 FLIGHT_IDLE => (FLIGHT_RUNNING, true),
@@ -553,7 +555,7 @@ impl SingleFlight {
             };
             if self
                 .state
-                .compare_exchange(seen, next, Ordering::AcqRel, Ordering::Acquire)
+                .compare_exchange(seen, next, SeqCst, SeqCst)
                 .is_ok()
             {
                 return (ticket, runs);
@@ -573,9 +575,17 @@ impl SingleFlight {
             .store(FLIGHT_IDLE, std::sync::atomic::Ordering::Release);
     }
 
-    /// At the end of a run that covered `upto`: whether to run once more.
+    /// At the end of a run that covered `upto`: whether to run once more,
+    /// which only a request the run did not cover asks for.
     fn finish(&self, upto: u64) -> bool {
-        use std::sync::atomic::Ordering;
+        self.finish_with(upto, &mut || {})
+    }
+
+    /// [`Self::finish`], running `between` after the run found every request
+    /// covered and before it goes idle: where a request may still find it
+    /// running and leave the judgement to it.
+    fn finish_with(&self, upto: u64, between: &mut dyn FnMut()) -> bool {
+        use std::sync::atomic::Ordering::SeqCst;
         self.covered.send_if_modified(|covered| {
             let newer = upto > *covered;
             if newer {
@@ -585,18 +595,33 @@ impl SingleFlight {
         });
         if self
             .state
-            .compare_exchange(
-                FLIGHT_RUNNING,
-                FLIGHT_IDLE,
-                Ordering::AcqRel,
-                Ordering::Acquire,
-            )
+            .compare_exchange(FLIGHT_RUNNING, FLIGHT_IDLE, SeqCst, SeqCst)
             .is_ok()
         {
             return false;
         }
-        self.state.store(FLIGHT_RUNNING, Ordering::Release);
-        true
+        // A request came in during the run. One made before the run began is
+        // covered by it, and judging again would be for nobody.
+        if self.asked.load(SeqCst) > upto {
+            self.state.store(FLIGHT_RUNNING, SeqCst);
+            return true;
+        }
+        between();
+        self.state.store(FLIGHT_IDLE, SeqCst);
+        // A request made since found the run going and left it the
+        // judgement, unless another request took the idle flight and runs.
+        self.asked.load(SeqCst) > upto
+            && self
+                .state
+                .compare_exchange(FLIGHT_IDLE, FLIGHT_RUNNING, SeqCst, SeqCst)
+                .is_ok()
+    }
+
+    /// Whether every request made so far is covered by a published run. A
+    /// run publishes before it goes idle, so its state alone still reads
+    /// running to the reader its publication woke.
+    fn settled(&self) -> bool {
+        self.asked.load(std::sync::atomic::Ordering::SeqCst) <= *self.covered.borrow()
     }
 }
 
@@ -870,7 +895,7 @@ impl WarrenStatusCache {
             .is_some_and(|at| at.elapsed() < HOLDERS_REUSED_FOR);
         if recent
             && !self.holder_event_since_read.load(Ordering::SeqCst)
-            && self.holder_judgements.state.load(Ordering::Acquire) == FLIGHT_IDLE
+            && self.holder_judgements.settled()
         {
             return true;
         }
@@ -2089,6 +2114,84 @@ mod tests {
         let upto = flight.begin();
         assert!(!flight.finish(upto), "and no more");
         assert!(flight.request().1, "idle again");
+    }
+
+    #[test]
+    fn a_request_the_run_began_after_is_covered_and_runs_nothing_more() {
+        // An event spawns a run and a read asks before the run's thread has
+        // begun: the run covers both, and a second one would judge for nobody.
+        let flight = SingleFlight::new();
+        assert!(flight.request().1);
+        let (pending, runs) = flight.request();
+        assert!(!runs);
+        let upto = flight.begin();
+        assert!(upto >= pending);
+
+        assert!(!flight.finish(upto), "the run covered it");
+        assert!(flight.request().1, "idle again");
+    }
+
+    #[test]
+    fn a_request_made_as_a_covering_run_goes_idle_is_judged_by_it() {
+        // The run found every request covered; one more comes in, finds the
+        // run still going and leaves the judgement to it. Left idle, the run
+        // would drop that request until the next one.
+        let flight = SingleFlight::new();
+        assert!(flight.request().1);
+        assert!(!flight.request().1);
+        let upto = flight.begin();
+
+        let mut late = None;
+        let again = flight.finish_with(upto, &mut || late = Some(flight.request()));
+
+        assert_eq!(late.map(|(_, runs)| runs), Some(false), "it found the run");
+        assert!(again, "so the run judges once more");
+        assert!(!flight.request().1, "and one runner is enough");
+    }
+
+    /// The read that a judgement's publication wakes returns before the run
+    /// that published it is idle again. The next read, within the reuse
+    /// window, must not take that run for one still to come and ask for
+    /// another judgement.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_read_reuses_a_published_judgement_while_its_run_winds_down() {
+        use std::sync::atomic::Ordering;
+        let cache = WarrenStatusCache::new();
+        let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = calls.clone();
+        cache.set_forward_judge(ForwardJudge(std::sync::Arc::new(
+            move |queries, _routes| {
+                counted.fetch_add(1, Ordering::SeqCst);
+                vec![crate::warren_forward_holder::Verdict::Inside; queries.len()]
+            },
+        )));
+        cache.record_nat_pmp_event(rule(22), mapped(49152));
+        assert!(
+            cache
+                .judge_holders_and_wait(std::time::Duration::from_secs(10))
+                .await
+        );
+        // Every run has ended: hold the flight where a run stands between
+        // publishing its judgement and going idle.
+        while cache.holder_judgements.state.load(Ordering::Acquire) != FLIGHT_IDLE {
+            std::thread::yield_now();
+        }
+        let judged = calls.load(Ordering::SeqCst);
+        cache
+            .holder_judgements
+            .state
+            .store(FLIGHT_RUNNING, Ordering::Release);
+
+        let reused = cache
+            .judge_holders_and_wait(std::time::Duration::from_millis(500))
+            .await;
+
+        cache
+            .holder_judgements
+            .state
+            .store(FLIGHT_IDLE, Ordering::Release);
+        assert!(reused, "the read reuses the judgement already published");
+        assert_eq!(calls.load(Ordering::SeqCst), judged);
     }
 
     #[tokio::test]

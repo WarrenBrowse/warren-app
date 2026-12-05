@@ -78,6 +78,9 @@ Line wrap the file at 100 chars.                                              Th
   program not started in the tunnel: `warren-include-beta` on the beta, not `warren-include`.
 - [macOS] Keep the window open when typing a space in a text field. Once the window had been opened
   from the menu bar icon, the space bar clicked that icon and hid the window.
+- [Linux] Stop looking up again which program holds a forwarded port on a status read that
+  follows another within a second and a half. Such a read could still do the lookup, which walks
+  every running program.
 
 ### Security
 - [iOS] Refuse third-party keyboards and hide the recovery phrase while the screen is recorded or

@@ -77,6 +77,9 @@ par l'application, gardez-le tel quel.
 - [macOS] Garder la fenêtre ouverte quand on tape une espace dans un champ de texte. Une fois la
   fenêtre ouverte depuis l'icône de la barre des menus, la barre d'espace cliquait cette icône et
   masquait la fenêtre.
+- [Linux] Ne plus rechercher à nouveau quel programme tient un port redirigé lors d'une lecture de
+  l'état qui en suit une autre de moins d'une seconde et demie. Une telle lecture pouvait encore
+  refaire la recherche, qui parcourt tous les programmes en cours.
 
 ### Sécurité
 - [iOS] Refuser les claviers tiers et masquer la phrase de récupération pendant un enregistrement ou
