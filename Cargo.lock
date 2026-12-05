@@ -6366,15 +6366,15 @@ dependencies = [
 
 [[package]]
 name = "warren-quinn"
-version = "0.11.12-fork.17"
-source = "git+https://github.com/WarrenBrowse/warren-quinn.git?tag=v0.11.19-fork.17#b12aca9c6aed9e59906c601aeab5306cd4f40f37"
+version = "0.11.12-fork.18"
+source = "git+https://github.com/WarrenBrowse/warren-quinn.git?tag=v0.11.19-fork.18#eeb20b0244f0ced09f017984998c865ed7401e72"
 dependencies = [
  "bytes",
  "cfg_aliases",
  "pin-project-lite",
  "rustc-hash",
  "rustls",
- "socket2 0.6.5",
+ "socket2 0.5.10",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
@@ -6385,8 +6385,8 @@ dependencies = [
 
 [[package]]
 name = "warren-quinn-proto"
-version = "0.11.19-fork.17"
-source = "git+https://github.com/WarrenBrowse/warren-quinn.git?tag=v0.11.19-fork.17#b12aca9c6aed9e59906c601aeab5306cd4f40f37"
+version = "0.11.19-fork.18"
+source = "git+https://github.com/WarrenBrowse/warren-quinn.git?tag=v0.11.19-fork.18#eeb20b0244f0ced09f017984998c865ed7401e72"
 dependencies = [
  "bytes",
  "fastbloom",
@@ -6408,16 +6408,16 @@ dependencies = [
 
 [[package]]
 name = "warren-quinn-udp"
-version = "0.6.1-fork.17"
-source = "git+https://github.com/WarrenBrowse/warren-quinn.git?tag=v0.11.19-fork.17#b12aca9c6aed9e59906c601aeab5306cd4f40f37"
+version = "0.6.1-fork.18"
+source = "git+https://github.com/WarrenBrowse/warren-quinn.git?tag=v0.11.19-fork.18#eeb20b0244f0ced09f017984998c865ed7401e72"
 dependencies = [
  "cfg_aliases",
  "libc",
  "log",
  "parking_lot",
- "socket2 0.6.5",
+ "socket2 0.5.10",
  "tracing",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -6514,6 +6514,7 @@ dependencies = [
  "sha2 0.10.9",
  "sha3",
  "thiserror 2.0.21",
+ "warrenguard-suite",
  "warrenguard-wire",
  "x25519-dalek",
  "zeroize",
@@ -6609,6 +6610,13 @@ dependencies = [
  "socket2 0.6.5",
  "warrenguard-tun-core",
  "windows-sys 0.59.0",
+]
+
+[[package]]
+name = "warrenguard-suite"
+version = "0.1.0"
+dependencies = [
+ "thiserror 2.0.21",
 ]
 
 [[package]]

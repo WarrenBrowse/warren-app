@@ -1406,6 +1406,6 @@ fn main_supervisor_config(
         on_path_rtt: None,
         session_token_provider: Some(tokens),
         setup_clock: None,
-        require_pq: false,
+        min_suite: warrenguard_transport::KemSuite::Dhkem,
     }
 }

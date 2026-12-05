@@ -465,17 +465,19 @@ async fn run_multi_hop_session(
     );
     // Post-quantum X-Wing seal by default with automatic classical fallback.
     // The exit's ML-KEM key is passed only when its signed descriptor advertises
-    // a valid one (`negotiate_pq` verifies the operational signature over the
-    // key, the anti-downgrade anchor); the supervisor dials `require_pq=false`,
-    // so an exit publishing no signed key is sealed with X25519 alone.
+    // a valid one (`negotiate_seal_suite` verifies the operational signature
+    // over the key, the anti-downgrade anchor); the supervisor's seal floor is
+    // `KemSuite::Dhkem`, so an exit publishing no signed key is sealed with
+    // X25519 alone.
     #[cfg(feature = "pq-hpke")]
-    let exit_mlkem768_pubkey =
-        match warrenguard_multihop::negotiate_pq(&dir.operational_pubkey, &exit_node.exit, false) {
-            Ok(warrenguard_multihop::PqAvailability::Available) => {
-                exit_node.exit.exit_mlkem768_pubkey.clone()
-            }
-            _ => None,
-        };
+    let exit_mlkem768_pubkey = match warrenguard_multihop::negotiate_seal_suite(
+        &dir.operational_pubkey,
+        &exit_node.exit,
+        warrenguard_multihop::KemSuite::Dhkem,
+    ) {
+        Ok(warrenguard_multihop::KemSuite::XWing768) => exit_node.exit.exit_mlkem768_pubkey.clone(),
+        _ => None,
+    };
     #[cfg(not(feature = "pq-hpke"))]
     let exit_mlkem768_pubkey: Option<Vec<u8>> = None;
     crate::android_jni::set_post_quantum_seal(crate::seal::seals_post_quantum(
@@ -593,7 +595,7 @@ async fn run_multi_hop_session(
             on_path_rtt: None,
             session_token_provider: token_provider.clone(),
             setup_clock: Some(warren_standing::server_clock::setup_clock()),
-            require_pq: false,
+            min_suite: warrenguard_transport::KemSuite::Dhkem,
         };
 
         let (supervisor, sessions) = MultiHopSupervisor::new(supervisor_config);

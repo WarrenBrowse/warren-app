@@ -87,7 +87,7 @@ async fn dial(
         on_path_rtt: None,
         session_token_provider: None,
         setup_clock: None,
-        require_pq: false,
+        min_suite: warrenguard_transport::KemSuite::Dhkem,
     };
     let (supervisor, mut sessions) = MultiHopSupervisor::new(config);
     let _ = migrate.set(supervisor.migrate_handle());

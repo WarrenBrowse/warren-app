@@ -505,10 +505,13 @@ impl From<Option<warrenguard_multihop::RejectionReason>> for TerminalVerdict {
             // iOS has somewhere to say it.
             // A replayed setup and a clock one exit refused end the attempt
             // only: the next dial sends a fresh, freshly dated setup.
+            // A seal suite below the exit's floor has no update-required
+            // verdict on iOS: it is the ordinary refusal.
             Some(
                 RejectionReason::IpExhausted
                 | RejectionReason::SetupReplayed
-                | RejectionReason::ClockSkew,
+                | RejectionReason::ClockSkew
+                | RejectionReason::SealSuiteBelowFloor,
             )
             | None => Self::Ordinary,
             // The account already uses its maximum number of devices, which
@@ -1739,7 +1742,11 @@ fn spawn_multi_hop(
             // and cellular paths rarely benefit from multi-flow bonding.
             n_connections: 1,
             setup_clock: Some(warren_standing::server_clock::setup_clock()),
-            require_pq,
+            min_suite: if require_pq {
+                warrenguard_transport::KemSuite::XWing768
+            } else {
+                warrenguard_transport::KemSuite::Dhkem
+            },
         };
         let (supervisor, watch) = MultiHopSupervisor::new(cfg);
         // Tokens only: the wallet-signed v6 request tells the exit which account

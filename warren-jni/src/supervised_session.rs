@@ -124,12 +124,14 @@ pub(crate) fn account_refusal_status(reason: RejectionReason) -> Option<SessionS
             Some(SessionStatus::DeviceLimit)
         }
         // A replayed setup and a refused clock end the attempt only: the
-        // redial sends a fresh, freshly dated setup.
+        // redial sends a fresh, freshly dated setup. A seal suite below the
+        // exit's floor has no update-required status here: a plain teardown.
         RejectionReason::Banned(_)
         | RejectionReason::IpExhausted
         | RejectionReason::PolicyRefused
         | RejectionReason::SetupReplayed
-        | RejectionReason::ClockSkew => None,
+        | RejectionReason::ClockSkew
+        | RejectionReason::SealSuiteBelowFloor => None,
     }
 }
 

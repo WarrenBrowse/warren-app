@@ -281,7 +281,7 @@ pub(crate) fn route_supervisor_config(
         // every bonded leg is one more relay connection holding the token.
         n_connections: 1,
         setup_clock: config.setup_clock.clone(),
-        require_pq: config.require_pq,
+        min_suite: crate::seal_floor(config.require_pq),
         pre_swap_check: None,
         on_overlap_swapped: None,
         on_dial_refused: None,
@@ -923,7 +923,7 @@ mod tests {
         assert_eq!(built.exit_id.as_bytes(), &[9; 16]);
         assert!(built.wants_ipv6);
         assert!(built.enable_daita);
-        assert!(built.require_pq);
+        assert_eq!(built.min_suite, warrenguard_transport::KemSuite::XWing768);
         assert_eq!(built.n_connections, 1);
     }
 

@@ -174,12 +174,12 @@ ignored = ["prost"]
 # the same fork warren-core and warrenguard consume; the patch unifies the
 # transitive graph onto it (no vendored tree, no setup script).
 [patch.crates-io]
-quinn = { git = "https://github.com/WarrenBrowse/warren-quinn.git", tag = "v0.11.19-fork.17", package = "warren-quinn" }
-quinn-proto = { git = "https://github.com/WarrenBrowse/warren-quinn.git", tag = "v0.11.19-fork.17", package = "warren-quinn-proto" }
+quinn = { git = "https://github.com/WarrenBrowse/warren-quinn.git", tag = "v0.11.19-fork.18", package = "warren-quinn" }
+quinn-proto = { git = "https://github.com/WarrenBrowse/warren-quinn.git", tag = "v0.11.19-fork.18", package = "warren-quinn-proto" }
 # warrenguard-transport/-relay depend on quinn-udp directly (not only through
 # quinn), so it is patched too. Lib names stay quinn/quinn_proto/quinn_udp, so
 # every `use quinn` and the mullvad-logging crate-name filters are unchanged.
-quinn-udp = { git = "https://github.com/WarrenBrowse/warren-quinn.git", tag = "v0.11.19-fork.17", package = "warren-quinn-udp" }
+quinn-udp = { git = "https://github.com/WarrenBrowse/warren-quinn.git", tag = "v0.11.19-fork.18", package = "warren-quinn-udp" }
 # pf answers a rejected UDP packet only when the rule carries an ICMP code, which
 # crates.io pfctl never sets: the kill switch's `block return` then dropped every
 # stale UDP socket's packets in silence. The fork's deltas: its README.

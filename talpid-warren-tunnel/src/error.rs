@@ -188,6 +188,10 @@ pub enum TransientCause {
     /// One exit refused this device's time, which may be that exit's clock.
     #[error("exit refused the setup's time ({0}); trying again")]
     ClockRefusedOnce(RejectionReason),
+    /// The exit refused the suite the session was sealed with as below its
+    /// floor.
+    #[error("exit refused the session's seal suite ({0}); trying again")]
+    SealSuiteRefused(RejectionReason),
     /// Sessions establish but no return traffic flows.
     #[error(
         "tunnel datapath dead: sessions establish but no return traffic flows \

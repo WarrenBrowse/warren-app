@@ -1089,6 +1089,12 @@ fn reject_error(reason: RejectionReason) -> Error {
         RejectionReason::ClockSkew => {
             Error::BackendTransient(TransientCause::ClockRefusedOnce(reason))
         }
+        // The exit's seal floor is above the suite this session was sealed
+        // with. The app has no update-required path for an exit's refusal,
+        // so it is the ordinary retried refusal.
+        RejectionReason::SealSuiteBelowFloor => {
+            Error::BackendTransient(TransientCause::SealSuiteRefused(reason))
+        }
         // The engine ends a walk with `DeviceLimit` once every token was
         // refused as in use; a lone `SerialInUse` never reaches here, and
         // means the same thing if it does.
@@ -1613,7 +1619,7 @@ impl WarrenTunnelMonitor {
             // hash.
             n_connections: usize::from(params.n_connections).max(1),
             setup_clock: params.setup_clock.clone(),
-            require_pq: params.require_pq,
+            min_suite: warren_app_routes::seal_floor(params.require_pq),
             // The pre-swap NAT-PMP reservation and the
             // post-swap re-map observer are wired by the daemon from its
             // live port-forward config (next step); the transport carries

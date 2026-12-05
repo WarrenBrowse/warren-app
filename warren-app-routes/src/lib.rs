@@ -85,6 +85,19 @@ pub const TOKEN_ROUTE_SESSIONS: usize = 2;
 /// cannot be served.
 pub const MAX_ROUTE_SESSIONS: usize = u8::MAX as usize;
 
+/// The engine's seal floor for the app's post-quantum setting: required
+/// means the X-Wing seal or no session, not required leaves the floor at the
+/// classical seal (the engine still seals post-quantum to an exit whose
+/// signed descriptor offers it).
+#[must_use]
+pub fn seal_floor(require_post_quantum: bool) -> warrenguard_transport::KemSuite {
+    if require_post_quantum {
+        warrenguard_transport::KemSuite::XWing768
+    } else {
+        warrenguard_transport::KemSuite::Dhkem
+    }
+}
+
 /// How many route sessions may run next to the main one: what the main
 /// session's anchor admits once the server bound it, and what the tokens
 /// admit otherwise (no anchor, no verdict yet, or none to be had).
