@@ -73,7 +73,7 @@ par l'application, gardez-le tel quel.
 - [iOS] Garder App Transport Security activé, et ne partager avec l'extension VPN que la graine du
   portefeuille.
 
-## [1.1.62] - 2026-12-05
+## [1.1.63] - 2026-12-05
 ### Ajouté
 - [Windows, macOS, Linux] Indiquer sur l'écran d'accueil, et dans `warren status` et
   `warren doctor`, quand l'emplacement choisi est en maintenance et que la connexion passe par un

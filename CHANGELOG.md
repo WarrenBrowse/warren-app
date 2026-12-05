@@ -75,7 +75,7 @@ Line wrap the file at 100 chars.                                              Th
   mirrored.
 - [iOS] Keep App Transport Security on, and share only the wallet seed with the VPN extension.
 
-## [1.1.62] - 2026-12-05
+## [1.1.63] - 2026-12-05
 ### Added
 - [Windows, macOS, Linux] Say on the home screen, and in `warren status` and `warren doctor`, when
   the chosen location is under maintenance and the connection runs through another country.

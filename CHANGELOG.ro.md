@@ -69,7 +69,7 @@ extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`
 - [iOS] App Transport Security rămâne activ, iar cu extensia VPN se partajează doar sămânța
   portofelului.
 
-## [1.1.62] - 2026-12-05
+## [1.1.63] - 2026-12-05
 ### Adăugat
 - [Windows, macOS, Linux] Ecranul principal, `warren status` și `warren doctor` spun când locația
   aleasă e în mentenanță și conexiunea trece prin altă țară.
