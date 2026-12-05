@@ -984,15 +984,29 @@ mod tests {
         );
     }
 
+    /// Read with an environment that pins keys, so the refusal is the
+    /// parser's and not the unprovisioned anchor's.
     #[test]
-    fn verify_entry_points_reject_unparseable_json() {
-        assert!(matches!(
-            verify_directory("not json", NOW, 0),
-            Err(SelectError::Verify(_))
-        ));
-        assert!(matches!(
-            verify_generation("not json", NOW, 0),
-            Err(SelectError::Verify(_))
-        ));
+    fn a_pinned_build_rejects_unparseable_json() {
+        let refused =
+            verify_directory_for(warren_product_env::ProductEnv::Beta, "not json", NOW, 0);
+
+        assert!(
+            matches!(refused, Err(SelectError::Verify(_))),
+            "got {refused:?}"
+        );
+    }
+
+    /// `verify_generation` refuses exactly what the compiled environment's
+    /// `verify_directory` refuses.
+    #[test]
+    fn verify_generation_refuses_what_verify_directory_refuses() {
+        let directory = verify_directory("not json", NOW, 0).expect_err("refused");
+        let generation = verify_generation("not json", NOW, 0).expect_err("refused");
+
+        assert_eq!(
+            std::mem::discriminant(&generation),
+            std::mem::discriminant(&directory)
+        );
     }
 }
