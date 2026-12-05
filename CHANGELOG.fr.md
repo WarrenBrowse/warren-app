@@ -73,8 +73,17 @@ par l'application, gardez-le tel quel.
 - [iOS] Garder App Transport Security activé, et ne partager avec l'extension VPN que la graine du
   portefeuille.
 
-## [1.1.64] - 2026-12-05
+## [1.1.65] - 2026-12-05
+### Ajouté
+- [Linux] Le port forwarding indique désormais quand son port est occupé par une app qui ne peut
+  pas y répondre.
+
 ### Corrigé
+- [Android] Quitter un serveur que la liste signée des serveurs met hors service ou marque comme ne
+  répondant plus : l'app relit la liste quand une connexion est refusée ou perdue et passe sur un
+  autre serveur. Quand tous les serveurs du pays choisi sont hors service, la connexion passe par
+  un autre pays avec un avis de maintenance, et revient d'elle-même au pays choisi dès qu'un
+  serveur y est de nouveau disponible. Une connexion sans serveur disponible le dit.
 - [Linux, macOS] Garder le réseau quand une mise à jour s'installe pendant que le VPN est connecté.
   La mise à jour effaçait l'adresse du serveur Warren dont la nouvelle version a besoin pour se
   reconnecter derrière son propre kill switch, et l'ordinateur restait sans internet jusqu'à un clic
@@ -90,6 +99,12 @@ par l'application, gardez-le tel quel.
 - [Windows, macOS, Linux, Android] Afficher la date de fin d'abonnement enregistrée par le serveur
   après l'échange d'un voucher, plutôt que la date de la réponse à l'échange, qui pouvait être
   fausse.
+
+### Sécurité
+- [Linux] Avec Les autres apps passent : Hors VPN, un programme laissé hors du tunnel ne peut plus
+  être joint par un port redirigé (il pouvait répondre à l'expéditeur depuis votre adresse réelle),
+  et un programme lancé dans le tunnel répond désormais en TCP et en UDP depuis le port redirigé.
+
 
 ## [1.1.63] - 2026-12-05
 ### Ajouté

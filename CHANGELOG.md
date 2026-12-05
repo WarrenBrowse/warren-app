@@ -75,8 +75,16 @@ Line wrap the file at 100 chars.                                              Th
   mirrored.
 - [iOS] Keep App Transport Security on, and share only the wallet seed with the VPN extension.
 
-## [1.1.64] - 2026-12-05
+## [1.1.65] - 2026-12-05
+### Added
+- [Linux] Port forwarding now says when its port is held by an app that cannot answer it.
+
 ### Fixed
+- [Android] Leave a server that the signed server list takes out of service or marks as no longer
+  answering: the app reads the list again when a connection is refused or lost and moves to another
+  server. When every server of the chosen country is out of service, the connection goes through
+  another country with a maintenance notice, and returns to the chosen country on its own once a
+  server there is available again. A connection with no server available says so.
 - [Linux, macOS] Keep the network when an update is installed while connected. The update removed
   the address of the Warren server that the new version needs to reconnect from behind its own
   kill switch, so the computer stayed without internet until Disconnect was pressed. An update now
@@ -91,6 +99,12 @@ Line wrap the file at 100 chars.                                              Th
   `warren status` the entry the connection uses.
 - [Windows, macOS, Linux, Android] Show the subscription end date the server records after a
   voucher is redeemed, rather than the date in the redemption's answer, which could be wrong.
+
+### Security
+- [Linux] With Other apps go: Outside the VPN, a program left outside the tunnel can no longer be
+  reached through a forwarded port (it could answer the sender from your real address), and a
+  program started in the tunnel now answers forwarded TCP and UDP from the forwarded port.
+
 
 ## [1.1.63] - 2026-12-05
 ### Added

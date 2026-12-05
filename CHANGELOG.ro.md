@@ -69,8 +69,18 @@ extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`
 - [iOS] App Transport Security rămâne activ, iar cu extensia VPN se partajează doar sămânța
   portofelului.
 
-## [1.1.64] - 2026-12-05
+## [1.1.65] - 2026-12-05
+### Adăugat
+- [Linux] Port forwarding spune acum când portul său e ocupat de o aplicație care nu îi poate
+  răspunde.
+
 ### Reparat
+- [Android] Aplicația părăsește un server pe care lista semnată de servere îl scoate din funcțiune
+  sau îl marchează drept server care nu mai răspunde: recitește lista când o conexiune e refuzată
+  sau pierdută și trece pe alt server. Când toate serverele țării alese sunt scoase din funcțiune,
+  conexiunea trece prin altă țară cu un anunț de mentenanță și revine singură la țara aleasă
+  imediat ce un server de acolo e din nou disponibil. O conexiune fără niciun server disponibil
+  spune asta.
 - [Linux, macOS] Rețeaua rămâne disponibilă când o actualizare se instalează în timp ce VPN-ul e
   conectat. Actualizarea ștergea adresa serverului Warren de care noua versiune are nevoie ca să se
   reconecteze din spatele propriului kill switch, iar calculatorul rămânea fără internet până la un
@@ -86,6 +96,13 @@ extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`
 - [Windows, macOS, Linux, Android] Aplicația arată data de sfârșit a abonamentului înregistrată de
   server după folosirea unui voucher, în locul datei din răspunsul la folosire, care putea fi
   greșită.
+
+### Securitate
+- [Linux] Cu Celelalte aplicații trec: Fără VPN, un program lăsat în afara tunelului nu mai poate
+  fi contactat printr-un port redirecționat (putea răspunde expeditorului de pe adresa dvs. reală),
+  iar un program pornit în tunel răspunde acum la TCP și UDP redirecționat de pe portul
+  redirecționat.
+
 
 ## [1.1.63] - 2026-12-05
 ### Adăugat
