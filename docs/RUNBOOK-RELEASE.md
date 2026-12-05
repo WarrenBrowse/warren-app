@@ -35,6 +35,20 @@ version space. A prod tag is refused while any signing identity is missing
    floor before tagging: `scripts/release/set-update-min-version.sh --beta
    <version>` (without `--beta` for prod).
 6. Push to `main` and wait for its checks.
+7. **Required: update while connected.** Dispatch the arm64 packaging smoke on
+   the commit you will tag (`gh workflow run linux-arm64-smoke.yml --repo
+   WarrenBrowse/warren-app --ref main -f channel=beta`), download its
+   `warren-linux-arm64-*` artifact, and in a throwaway Debian 13 VM run
+   `scripts/release/check-update-while-connected.sh --from <live release .deb>
+   --to <candidate .deb> --runs 5` with a fresh test wallet. Its header has the
+   VM commands. Every run must get egress back through the tunnel within the
+   bound (120 s), with no packet outside the tunnel and the API. Run it from
+   the live release, and from the release before it when that one is still in
+   use. An in-app update while connected once left every Linux host offline
+   until the user pressed Disconnect, and nothing else exercises that path.
+   After the publish, run it again with `--to manifest` from the previous
+   release: that path is the app's own Update button against the served
+   channel.
 
 ## Tag and push
 

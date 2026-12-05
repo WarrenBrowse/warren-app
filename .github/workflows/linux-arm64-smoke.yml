@@ -4,7 +4,8 @@
 # Runs the arm64 half of the Linux release on demand: the same
 # `./build.sh --optimize` and the same staging script as release.yml's
 # `build-linux-arm64` job, on the same arm64 runner and image. Publishes
-# nothing, uploads nothing, touches no release.
+# nothing and touches no release; the packages are kept as a short-lived run
+# artifact for the VM check that precedes a tag.
 #
 # It exists because that job GATES the release. arm64 packaging depends on
 # things nothing else exercises (electron-builder shipping an aarch64 fpm, rpm
@@ -95,3 +96,17 @@ jobs:
           ls release-assets/*-linux-aarch64.pacman
           readelf -h dist-assets/warren-daemon | grep -q AArch64
           ls -lh release-assets
+
+      - name: Keep the arm64 packages for a VM check
+        # The release procedure validates a candidate from packages CI built,
+        # in a VM, before the tag (scripts/release/check-update-while-connected.sh,
+        # docs/RUNBOOK-RELEASE.md). Kept briefly: nothing installs them but
+        # that check.
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f  # v6.0.0
+        with:
+          name: warren-linux-arm64-${{ inputs.channel }}-${{ github.sha }}
+          path: |
+            release-assets/*-linux-arm64.deb
+            release-assets/*-linux-aarch64.rpm
+          retention-days: 5
+          if-no-files-found: error
