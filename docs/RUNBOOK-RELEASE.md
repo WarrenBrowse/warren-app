@@ -81,14 +81,15 @@ release.yml --ref beta-vX.Y.Z`: the workflow only starts from the tag itself.
    the push gate). Nothing is built if it fails.
 2. Builds, each uploading to a draft release and recording the hashes of what
    it uploads:
-   - `build-macos`: universal `.pkg`, on the self-hosted macOS pool;
+   - `build-macos`: universal `.pkg`, on the self-hosted macOS pool, or on
+     `macos-26` when `WARREN_RELEASE_RUNNERS` is `hosted` (below);
    - `build-linux`, `build-linux-arm64`: `.deb`, `.rpm`, `.pacman`, on
      `ubuntu-24.04` and `ubuntu-24.04-arm` inside the Debian 11 build image;
    - `build-linux-sysvinit`, `build-nixos`: repackage the amd64 `.deb` and
      install-test it;
    - `build-windows`: the NSIS installer, on `windows-2025`;
    - `build-android`: the APK (and the AAB on prod), on the self-hosted macOS
-     pool;
+     pool, or on `ubuntu-24.04` when `WARREN_RELEASE_RUNNERS` is `hosted`;
    - `build-ios`: dormant until the repository variable `WARREN_ENABLE_IOS` is
      `true`.
    Signing is per platform and only happens when its secrets exist
@@ -105,6 +106,45 @@ release.yml --ref beta-vX.Y.Z`: the workflow only starts from the tag itself.
    the torrents and `SHA256SUMS.sshsig` to the release, and asks the tracker
    whether the release is seeded (a warning, never a failure). The download
    page reads `downloads.json` from the update host: nothing to edit by hand.
+
+## When the Mac cannot build: hosted runners
+
+The macOS pkg, the headless macOS bundle and the Android APK build on the
+self-hosted Mac, whose memory guard kills the largest process once its
+compressed memory passes its threshold: a release's fat-LTO `warren-daemon`
+link or its Gradle daemon (beta 1.1.62 and 1.1.64). The repository variable
+`WARREN_RELEASE_RUNNERS=hosted` moves those three legs to GitHub-hosted
+runners (`ci/release-runners.sh`); unset, they stay on the Mac. A tag push reads
+it, so set it before pushing the tag, and delete it afterwards unless the Mac
+should stay out of releases:
+
+```sh
+gh variable set WARREN_RELEASE_RUNNERS --repo WarrenBrowse/warren-app --body hosted
+git push origin beta-vX.Y.Z
+gh variable delete WARREN_RELEASE_RUNNERS --repo WarrenBrowse/warren-app
+```
+
+What differs from a Mac-built release: the macOS binaries are linked by the
+image's Xcode instead of the Mac's command line tools, and the APK is signed
+with the same debug key, installed from the secret
+`ANDROID_FALLBACK_KEYSTORE_BASE64` (the signer check still compares it with
+`android/fallback-signer.sha256`). A signed macOS build is refused there:
+notarization needs the notarytool keychain profile of the Mac.
+
+To prove a change to the pipeline without releasing anything, dispatch it with
+publish off, from a branch or from `main`:
+
+```sh
+gh workflow run release.yml --repo WarrenBrowse/warren-app --ref <branch> \
+  -f publish=false -f release-runners=hosted
+```
+
+That run is named `Build-only release run of <branch>`, builds every leg of the
+beta channel at the checkout's version (a `-dev-` build), keeps the installers
+as run artifacts, and writes to no GitHub release, no update host and no
+warren-cli release: every draft upload, `publish-release` and the warren-cli
+`finalise` require `publish`, and `refresh-update-metadata.yml` ignores its
+failure.
 
 A failed Release run triggers `refresh-update-metadata.yml`, which re-signs the
 latest published release of each live channel, so a run that died after
