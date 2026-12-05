@@ -29,6 +29,9 @@ version space. A prod tag is refused while any signing identity is missing
    `CHANGELOG.ro.md`, under `## [X.Y.Z] - <date>`. The release refuses a version
    missing from any of the three (`ci/require-release-notes.sh`): the GitHub
    release body, the in-app what's-new and the signed manifests all show them.
+   Then `bash scripts/release/generate-changes-txt.sh` writes the bundled
+   what's-new files from them, which `changes-txt.spec.ts` holds to the
+   changelogs on every push.
 4. Optional: `bash scripts/release/verify-beta.sh` runs locally what the release
    would catch.
 5. Optional: to force clients below a version to update, set the channel's
