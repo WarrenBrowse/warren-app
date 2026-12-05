@@ -93,6 +93,9 @@ async fn dial(
         min_suite: warrenguard_transport::KemSuite::DEFAULT_FLOOR,
     };
     let (supervisor, mut sessions) = MultiHopSupervisor::new(config);
+    let supervisor = supervisor.with_session_admission(
+        warrenguard_transport::supervisor::SessionAdmission::TokensOrWallet,
+    );
     let _ = migrate.set(supervisor.migrate_handle());
     let run = tokio::spawn(async move {
         if let Err(e) = supervisor.run().await {

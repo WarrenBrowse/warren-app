@@ -224,6 +224,9 @@ mod tests {
         let assigns = IpAssignChannel::new();
         let (supervisor, sessions) =
             MultiHopSupervisor::new(config_for(&exit, &operational, &assigns, None));
+        let supervisor = supervisor.with_session_admission(
+            warrenguard_transport::supervisor::SessionAdmission::TokensOrWallet,
+        );
         let (escalated_tx, escalated_rx) = watch::channel(false);
         let io = AndroidMigrationIo::new(route_events, sessions, supervisor.handle(), escalated_tx);
         (io, escalated_rx, exit)
@@ -306,6 +309,9 @@ mod tests {
         let assigns = IpAssignChannel::new();
         let (supervisor, mut sessions) =
             MultiHopSupervisor::new(config_for(&exit, &operational, &assigns, None));
+        let supervisor = supervisor.with_session_admission(
+            warrenguard_transport::supervisor::SessionAdmission::TokensOrWallet,
+        );
         let (escalated_tx, _escalated_rx) = watch::channel(false);
         let mut io = AndroidMigrationIo::new(
             mpsc::unbounded_channel().1,

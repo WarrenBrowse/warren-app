@@ -509,6 +509,9 @@ mod tests {
             &assigns,
             Some(reconnect_observer(&RECOVERIES)),
         ));
+        let supervisor = supervisor.with_session_admission(
+            warrenguard_transport::supervisor::SessionAdmission::TokensOrWallet,
+        );
         let fatal = supervisor.fatal_rx();
         let (_escalated_tx, escalated) = watch::channel(false);
         let (_egress_tx, egress_dead) = watch::channel(false);
