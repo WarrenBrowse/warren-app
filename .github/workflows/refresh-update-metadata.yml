@@ -66,9 +66,11 @@ jobs:
   prod:
     name: Re-sign + republish prod update metadata
     # workflow_run only self-heals after a FAILED release; a green release
-    # already published its own metadata.
+    # already published its own metadata. A release runs on its tag: a failed
+    # run of a branch, or a build-only run (release.yml names those
+    # "Build-only ..."), published nothing and must move nothing.
     if: >-
-      (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'failure') &&
+      (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'failure' && (startsWith(github.event.workflow_run.head_branch, 'v') || startsWith(github.event.workflow_run.head_branch, 'beta-v')) && !startsWith(github.event.workflow_run.display_title, 'Build-only')) &&
       (inputs.tag != '' && !startsWith(inputs.tag, 'beta-') ||
        inputs.tag == '' && (inputs.channel == '' || inputs.channel == 'auto' || inputs.channel == 'prod'))
     uses: ./.github/workflows/update-metadata.yml
@@ -91,7 +93,7 @@ jobs:
   beta:
     name: Re-sign + republish beta update metadata
     if: >-
-      (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'failure') &&
+      (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'failure' && (startsWith(github.event.workflow_run.head_branch, 'v') || startsWith(github.event.workflow_run.head_branch, 'beta-v')) && !startsWith(github.event.workflow_run.display_title, 'Build-only')) &&
       (inputs.tag != '' && startsWith(inputs.tag, 'beta-') ||
        inputs.tag == '' && (inputs.channel == '' || inputs.channel == 'auto' || inputs.channel == 'beta'))
     uses: ./.github/workflows/update-metadata.yml

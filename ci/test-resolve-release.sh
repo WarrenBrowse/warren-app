@@ -63,6 +63,13 @@ check "a commit main does not carry is refused" 1 \
 check "an unknown commit is refused" 1 \
 	"$(cd "$repo" && status bash "$ON_MAIN" 0123456789abcdef0123456789abcdef01234567)"
 
+# A failed Release run re-signs the channel's manifests (the self-heal of
+# refresh-update-metadata.yml). Only a release does that: a run of a branch,
+# or a build-only run, must leave the update host alone.
+refresh="$HERE/../.github/workflows/refresh-update-metadata.yml"
+guard="$(grep -cF "(github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'failure' && (startsWith(github.event.workflow_run.head_branch, 'v') || startsWith(github.event.workflow_run.head_branch, 'beta-v')) && !startsWith(github.event.workflow_run.display_title, 'Build-only')) &&" "$refresh")"
+check "both channels self-heal only after a failed release, never a branch or build-only run" 2 "$guard"
+
 echo
 echo "$checks checks, $failures failed"
 [ "$failures" -eq 0 ]
