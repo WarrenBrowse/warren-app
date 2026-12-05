@@ -48,6 +48,12 @@ type ProtectFn = Arc<dyn Fn(c_int) -> bool + Send + Sync>;
 /// Whether a socket may connect now, asked just before each connect.
 pub(crate) type ConnectGate = Arc<dyn Fn() -> bool + Send + Sync>;
 
+/// The [`TransportError::Connect`] message of a request whose gate refused
+/// the connect: nothing was dialled, so its addresses were not tried. The
+/// SDK's transport error carries a message, so this one constant is what
+/// the transport matches on.
+const GATE_REFUSED: &str = "connect not allowed now";
+
 pub(crate) struct ProtectedTransport {
     tls: Arc<rustls::ClientConfig>,
     tls_no_sni: Arc<rustls::ClientConfig>,
@@ -385,8 +391,7 @@ impl ProtectedTransport {
                 };
             failure = more_specific(failure, attempt);
         }
-        let gated =
-            matches!(&failure, TransportError::Connect(m) if m == "connect not allowed now");
+        let gated = matches!(&failure, TransportError::Connect(m) if m == GATE_REFUSED);
         let Some(stream) = stream else {
             // Nothing was dialled when the gate refused: the addresses were
             // not tried.
@@ -450,9 +455,7 @@ impl ProtectedTransport {
         }
         if self.may_connect.as_ref().is_some_and(|gate| !gate()) {
             log::info!("outside request: a tunnel is up, not connecting beside it");
-            return Err(TransportError::Connect(
-                "connect not allowed now".to_owned(),
-            ));
+            return Err(TransportError::Connect(GATE_REFUSED.to_owned()));
         }
         socket
             .connect(addr)
@@ -476,7 +479,7 @@ fn more_specific(current: TransportError, next: TransportError) -> TransportErro
                 "connection refused"
                 | "tls handshake failed"
                 | "socket protect refused"
-                | "connect not allowed now" => 0,
+                | GATE_REFUSED => 0,
                 "connect timed out" => 1,
                 "network unreachable" => 2,
                 _ => 3,
@@ -806,8 +809,8 @@ mod tests {
 
     use super::loopback::serve_one;
     use super::{
-        DROP_AFTER_FAILED, PhysicalResolver, ProtectFn, ProtectedTransport, RESOLVED_FOR,
-        ResolveCache, to_hyper_method,
+        DROP_AFTER_FAILED, GATE_REFUSED, PhysicalResolver, ProtectFn, ProtectedTransport,
+        RESOLVED_FOR, ResolveCache, to_hyper_method,
     };
 
     #[test]
@@ -1176,7 +1179,7 @@ mod tests {
             .await;
 
         assert!(
-            matches!(&refused, Err(TransportError::Connect(m)) if m == "connect not allowed now"),
+            matches!(&refused, Err(TransportError::Connect(m)) if m == GATE_REFUSED),
             "{refused:?}"
         );
         assert!(
@@ -1209,7 +1212,7 @@ mod tests {
         let connected = transport.execute(get(url)).await;
 
         assert!(
-            matches!(&connected, Err(TransportError::Connect(m)) if m == "connect not allowed now"),
+            matches!(&connected, Err(TransportError::Connect(m)) if m == GATE_REFUSED),
             "{connected:?}"
         );
     }
