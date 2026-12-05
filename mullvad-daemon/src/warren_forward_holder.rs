@@ -32,10 +32,18 @@
 //!
 //! macOS and Windows list every socket with its owner ([`table_forward_judge`]).
 //! The Windows split tunnel driver names the processes it excludes, children
-//! included, so a holder is judged by that list. The macOS split tunnel
+//! included, so a holder would be judged by that list. The macOS split tunnel
 //! excludes a program under a listed app and the children of an excluded
 //! process; a path tells only the first, so a holder running another program
-//! is untold there ([`listed_by_path`]). Include-only is not judged on either.
+//! would be untold there ([`listed_by_path`]). Include-only is not judged on
+//! either. The daemon wires neither: no real host has shown that a holder
+//! either split tunnel excludes cannot answer a forward, and a warning shown
+//! to the user must be true, so both stay untold until one does.
+//!
+//! On Linux the firewall makes the verdict true in include-only: a connection
+//! the tunnel delivers to a socket outside the included cgroup is dropped,
+//! and an included socket's is answered through the tunnel
+//! (`talpid-core` `firewall/linux.rs`, `forwarded_inbound_kernel_tests`).
 
 // Each host reads who holds a port its own way (Linux from `/proc`, macOS and
 // Windows from their socket tables), so the others' readers are dead code on
