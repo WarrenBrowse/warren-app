@@ -187,6 +187,33 @@ impl SocketTable {
         // packet cannot be told.
         if shared { None } else { unconnected }
     }
+
+    /// The pids of the sockets that receive what anyone sends to local
+    /// `port`: listening TCP sockets and unconnected UDP ones, each pid once.
+    pub fn receivers(&self, transport: Transport, port: u16) -> Vec<u32> {
+        let key = (transport_rank(transport), port);
+        let start = self.records.partition_point(|record| {
+            (transport_rank(record.transport), record.local.port()) < key
+        });
+        let mut pids: Vec<u32> = self.records[start..]
+            .iter()
+            .take_while(|record| (transport_rank(record.transport), record.local.port()) == key)
+            .filter(|record| record.pid != 0)
+            .filter(|record| match record.remote {
+                None => true,
+                // A listening TCP socket, as the Windows table lists it.
+                Some(remote) => {
+                    transport == Transport::Tcp
+                        && remote.ip().is_unspecified()
+                        && remote.port() == 0
+                }
+            })
+            .map(|record| record.pid)
+            .collect();
+        pids.sort_unstable();
+        pids.dedup();
+        pids
+    }
 }
 
 fn transport_rank(transport: Transport) -> u8 {
@@ -373,6 +400,42 @@ mod tests {
         let table = table(&[record(Transport::Udp, addr(LOCAL, 7), None, 10)]);
 
         assert_eq!(table.owner(&flow(Transport::IcmpEcho, 7, 0)), None);
+    }
+
+    /// A forwarded port reaches the sockets that receive on it from anyone:
+    /// a listening TCP socket, which the tables list with no peer (macOS) or
+    /// with `0.0.0.0:0` (Windows), and an unconnected UDP socket. A connected
+    /// socket on the same port receives from its peer alone.
+    #[test]
+    fn the_receivers_of_a_port_are_its_listeners_and_unconnected_udp_sockets() {
+        let table = table(&[
+            record(Transport::Tcp, addr([0, 0, 0, 0], 4000), None, 11),
+            record(
+                Transport::Tcp,
+                addr([0, 0, 0, 0], 4000),
+                Some(addr([0, 0, 0, 0], 0)),
+                12,
+            ),
+            record(
+                Transport::Tcp,
+                addr(LOCAL, 4000),
+                Some(addr(REMOTE, 50000)),
+                13,
+            ),
+            record(Transport::Udp, addr([0, 0, 0, 0], 4000), None, 14),
+            record(
+                Transport::Udp,
+                addr(LOCAL, 4000),
+                Some(addr(REMOTE, 53)),
+                15,
+            ),
+            record(Transport::Tcp, addr([0, 0, 0, 0], 4001), None, 16),
+            record(Transport::Tcp, addr([0, 0, 0, 0], 4000), None, 0),
+        ]);
+
+        assert_eq!(table.receivers(Transport::Tcp, 4000), vec![11, 12]);
+        assert_eq!(table.receivers(Transport::Udp, 4000), vec![14]);
+        assert!(table.receivers(Transport::Udp, 4001).is_empty());
     }
 
     #[test]

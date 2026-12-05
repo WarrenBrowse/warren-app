@@ -41,6 +41,12 @@ impl SystemResolver {
     pub fn new() -> Self {
         Self::default()
     }
+
+    /// The pids that receive what anyone sends to local `port`, as of the
+    /// last [`OwnerResolver::refresh`]. See [`SocketTable::receivers`].
+    pub fn receivers(&self, transport: crate::flow::Transport, port: u16) -> Vec<u32> {
+        self.table.receivers(transport, port)
+    }
 }
 
 impl OwnerResolver for SystemResolver {
@@ -159,6 +165,29 @@ mod tests {
     use super::*;
     use crate::flow::Transport;
     use std::net::{SocketAddr, TcpListener, TcpStream, UdpSocket};
+
+    /// What a forwarded port reaches on this host: the listening TCP socket
+    /// and the unconnected UDP socket this process holds, read from the
+    /// host's own tables.
+    #[test]
+    fn this_process_receives_on_its_own_listening_and_unconnected_sockets() {
+        let listener = TcpListener::bind("0.0.0.0:0").unwrap();
+        let socket = UdpSocket::bind("0.0.0.0:0").unwrap();
+        let mut resolver = SystemResolver::new();
+        resolver.refresh().unwrap();
+
+        let me = std::process::id();
+        assert!(
+            resolver
+                .receivers(Transport::Tcp, listener.local_addr().unwrap().port())
+                .contains(&me)
+        );
+        assert!(
+            resolver
+                .receivers(Transport::Udp, socket.local_addr().unwrap().port())
+                .contains(&me)
+        );
+    }
 
     #[test]
     fn finds_this_process_behind_its_own_tcp_connection() {

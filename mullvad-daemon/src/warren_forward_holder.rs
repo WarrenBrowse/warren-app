@@ -29,9 +29,17 @@
 //! say who holds a port, where the split tunnel keeps no excluded cgroup in
 //! either mechanism, or where a holder's cgroup cannot be read, the verdict is
 //! [`Verdict::Untold`], never "nobody".
+//!
+//! macOS and Windows list every socket with its owner ([`table_forward_judge`]).
+//! The Windows split tunnel driver names the processes it excludes, children
+//! included, so a holder is judged by that list. The macOS split tunnel
+//! excludes a program under a listed app and the children of an excluded
+//! process; a path tells only the first, so a holder running another program
+//! is untold there ([`listed_by_path`]). Include-only is not judged on either.
 
-// Only Linux reads who holds a port today; the judgement compiles everywhere
-// so its tests run everywhere.
+// Each host reads who holds a port its own way (Linux from `/proc`, macOS and
+// Windows from their socket tables), so the others' readers are dead code on
+// it; the judgement compiles everywhere so its tests run everywhere.
 #![cfg_attr(not(target_os = "linux"), allow(dead_code))]
 
 use std::{
@@ -102,6 +110,10 @@ pub struct Holder {
     /// The class id of its net_cls v1 cgroup, read only where the split tunnel
     /// excludes through net_cls.
     pub net_cls_classid: Option<u32>,
+    /// Whether the split tunnel lists the process as excluded, where it keeps
+    /// such a list (the Windows driver, which follows a process's children).
+    /// `None` where it does not, or where the list could not be read.
+    pub listed_excluded: Option<bool>,
 }
 
 /// The net_cls v1 exclusion a build without the `cgroup2` feature uses: the
@@ -141,6 +153,9 @@ pub struct Placement {
     /// What the included cgroup's rule selects; `None` when include-only
     /// cannot run, in which case the firewall falls back to exclude mode.
     included: Option<Selected>,
+    /// The split tunnel lists the processes it excludes
+    /// ([`Holder::listed_excluded`]) instead of selecting them by cgroup.
+    listed: bool,
     routed: AppMatcher<RouteInForce>,
 }
 
@@ -162,6 +177,7 @@ impl Placement {
             excluded,
             excluded_classid: None,
             included,
+            listed: false,
             routed: AppMatcher::new(PathFlavor::HOST, routed),
         }
     }
@@ -175,6 +191,16 @@ impl Placement {
             .map(|(app, route)| (app.as_str(), *route))
             .collect::<Vec<_>>();
         self.routed = AppMatcher::new(PathFlavor::HOST, routes);
+        self
+    }
+
+    /// The split tunnel tells per process whether it excludes it (the Windows
+    /// driver's list, children included; on macOS by program path): a holder
+    /// is outside when it is listed.
+    #[cfg(any(target_os = "macos", windows, test))]
+    #[must_use]
+    pub fn excluding_listed_processes(mut self) -> Self {
+        self.listed = true;
         self
     }
 
@@ -257,6 +283,9 @@ pub fn judge(holders: &[Holder], placement: &Placement) -> Verdict {
             Some(included) => holder.cgroup.as_ref().map(|cgroup| {
                 (!included.takes_in(cgroup)).then(|| HeldOutside::NotIncluded { app: app() })
             }),
+            None if placement.listed => holder
+                .listed_excluded
+                .map(|listed| listed.then(|| HeldOutside::Excluded { app: app() })),
             // The excluded cgroup's rules are installed in every other mode,
             // Off included, and in the exclude mode include-only falls back to
             // when it cannot run, in whichever mechanism the split tunnel uses.
@@ -294,6 +323,68 @@ pub fn judge(holders: &[Holder], placement: &Placement) -> Verdict {
         Verdict::Untold
     } else {
         Verdict::Inside
+    }
+}
+
+/// Judges every query from a socket table the host reads whole (macOS,
+/// Windows): `receivers` names the processes that receive on a port (`true`
+/// for TCP), `executable` the program a process runs, and `listed_excluded`
+/// whether the split tunnel lists the process, running that program, as
+/// excluded. A holder whose program
+/// cannot be read makes its rule untold, never "nobody".
+#[cfg(any(target_os = "macos", windows, test))]
+pub fn table_forward_judge(
+    placement: &Placement,
+    receivers: impl Fn(bool, u16) -> Vec<u32>,
+    executable: impl FnMut(u32) -> Option<PathBuf>,
+    listed_excluded: impl Fn(u32, &Path) -> Option<bool>,
+    queries: &[PortQuery],
+) -> Vec<Verdict> {
+    let mut executable = executable;
+    queries
+        .iter()
+        .map(|query| {
+            let mut pids = Vec::new();
+            if query.tcp {
+                pids.extend(receivers(true, query.port));
+            }
+            if query.udp {
+                pids.extend(receivers(false, query.port));
+            }
+            pids.sort_unstable();
+            pids.dedup();
+            let mut holders = Vec::with_capacity(pids.len());
+            for pid in pids {
+                let Some(program) = executable(pid) else {
+                    return Verdict::Untold;
+                };
+                let listed = listed_excluded(pid, &program);
+                holders.push(Holder {
+                    executable: program,
+                    cgroup: None,
+                    net_cls_classid: None,
+                    listed_excluded: listed,
+                });
+            }
+            judge(&holders, placement)
+        })
+        .collect()
+}
+
+/// Whether the split tunnel excludes a process running `executable`, where it
+/// selects by program path (macOS). A program under a listed app is excluded;
+/// any other is untold, since the child of an excluded app is excluded too.
+/// With split tunnelling off nothing is excluded; include-only is not judged.
+#[cfg(any(target_os = "macos", test))]
+pub fn listed_by_path(routing: &AppRoutingSettings, executable: &Path) -> Option<bool> {
+    match routing.split_mode {
+        SplitMode::Off => Some(false),
+        SplitMode::IncludeOnly => None,
+        SplitMode::Exclude => routing
+            .effective_excluded_apps()
+            .into_iter()
+            .any(|app| program_of(executable).starts_with(Path::new(app.as_str())))
+            .then_some(true),
     }
 }
 
@@ -529,6 +620,7 @@ pub fn linux_forward_judge(
                     executable: executable.clone(),
                     cgroup: cgroup.clone(),
                     net_cls_classid,
+                    listed_excluded: None,
                 });
             }
         }
@@ -568,6 +660,10 @@ mod tests {
     const PROGRAM: &str = r"C:\Program Files\Peer\peer-app.exe";
     #[cfg(windows)]
     const NAME: &str = "peer-app.exe";
+    #[cfg(not(windows))]
+    const OTHER_PROGRAM: &str = "/opt/other/tool";
+    #[cfg(windows)]
+    const OTHER_PROGRAM: &str = r"C:\Tools\tool.exe";
 
     const EXCLUDED: &str = "warren-vpn-exclusions";
     const INCLUDED: &str = "warren-vpn-inclusions";
@@ -577,6 +673,7 @@ mod tests {
             executable: PathBuf::from(PROGRAM),
             cgroup: cgroup.map(str::to_owned),
             net_cls_classid: None,
+            listed_excluded: None,
         }
     }
 
@@ -702,6 +799,138 @@ mod tests {
         Verdict::Outside(HeldOutside::Routed {
             app: NAME.to_owned(),
         })
+    }
+
+    /// The placement of a host whose split tunnel lists the processes it
+    /// excludes (Windows), in `split_mode`.
+    fn listed_placement(split_mode: SplitMode) -> Placement {
+        Placement::new(&mode(split_mode), None, None).excluding_listed_processes()
+    }
+
+    fn holder_listed(listed: Option<bool>) -> Holder {
+        Holder {
+            listed_excluded: listed,
+            ..holder_in(None)
+        }
+    }
+
+    /// Where the split tunnel names the processes it excludes (the Windows
+    /// driver, children included), a holder it names is outside, one it does
+    /// not name is inside, and one whose standing could not be read is untold.
+    #[test]
+    fn a_holder_the_split_tunnel_lists_as_excluded_is_outside() {
+        let placement = listed_placement(SplitMode::Exclude);
+
+        assert_eq!(judge(&[holder_listed(Some(true))], &placement), excluded());
+        assert_eq!(
+            judge(&[holder_listed(Some(false))], &placement),
+            Verdict::Inside
+        );
+        assert_eq!(judge(&[holder_listed(None)], &placement), Verdict::Untold);
+    }
+
+    /// Where the split tunnel selects by program path (macOS: a process is
+    /// excluded when its program lies under a listed app, an app bundle
+    /// included, and its children inherit that), a holder running a listed
+    /// program is excluded; any other is untold, since it may be the child of
+    /// an excluded app. With split tunnelling off nothing is excluded, and
+    /// include-only is not judged.
+    #[test]
+    fn a_holder_running_an_excluded_program_is_listed_by_its_path() {
+        let mut exclude = mode(SplitMode::Exclude);
+        exclude.excluded_apps.insert(app());
+        let bundle_program = Path::new(PROGRAM)
+            .parent()
+            .expect("the program has a directory")
+            .join("helper");
+        let mut bundle = mode(SplitMode::Exclude);
+        bundle.excluded_apps.insert(
+            AppId::parse(
+                Path::new(PROGRAM)
+                    .parent()
+                    .expect("a directory")
+                    .to_str()
+                    .unwrap(),
+            )
+            .unwrap(),
+        );
+        let other = Path::new(OTHER_PROGRAM);
+
+        assert_eq!(listed_by_path(&exclude, Path::new(PROGRAM)), Some(true));
+        assert_eq!(listed_by_path(&bundle, &bundle_program), Some(true));
+        assert_eq!(listed_by_path(&exclude, other), None);
+        assert_eq!(
+            listed_by_path(&mode(SplitMode::Off), Path::new(PROGRAM)),
+            Some(false)
+        );
+        assert_eq!(
+            listed_by_path(&mode(SplitMode::IncludeOnly), Path::new(PROGRAM)),
+            None
+        );
+    }
+
+    /// Queries judged from a socket table read whole (macOS, Windows): the
+    /// processes that receive on each port, their programs, and whether the
+    /// split tunnel lists them.
+    #[test]
+    fn a_table_judge_reads_the_receivers_of_each_port_and_their_standing() {
+        const LISTED: u32 = 101;
+        const PLAIN: u32 = 102;
+        const UNREADABLE: u32 = 103;
+        let receivers = |tcp: bool, port: u16| match (tcp, port) {
+            (true, 4000) => vec![LISTED],
+            (false, 4001) => vec![PLAIN],
+            (true, 4002) => vec![UNREADABLE],
+            _ => vec![],
+        };
+        let executable = |pid: u32| (pid != UNREADABLE).then(|| PathBuf::from(PROGRAM));
+        let listed = |pid: u32, _: &Path| Some(pid == LISTED);
+        let query = |port: u16| PortQuery {
+            port,
+            tcp: true,
+            udp: true,
+        };
+
+        let verdicts = table_forward_judge(
+            &listed_placement(SplitMode::Exclude),
+            receivers,
+            executable,
+            listed,
+            &[query(4000), query(4001), query(4002), query(4003)],
+        );
+
+        assert_eq!(
+            verdicts,
+            vec![
+                excluded(),
+                Verdict::Inside,
+                Verdict::Untold,
+                Verdict::Inside
+            ],
+            "listed, unlisted, a holder whose program cannot be read, nobody"
+        );
+    }
+
+    /// A rule for one protocol is judged by the receivers of that protocol
+    /// alone.
+    #[test]
+    fn a_table_judge_asks_only_the_protocols_the_rule_forwards() {
+        let receivers = |tcp: bool, _port: u16| if tcp { vec![7] } else { vec![] };
+        let udp_only = PortQuery {
+            port: 4000,
+            tcp: false,
+            udp: true,
+        };
+
+        let verdicts = table_forward_judge(
+            &listed_placement(SplitMode::Exclude),
+            receivers,
+            |_| Some(PathBuf::from(PROGRAM)),
+            |_, _| Some(true),
+            &[udp_only],
+        );
+
+        assert_eq!(verdicts, vec![Verdict::Inside]);
     }
 
     #[test]
