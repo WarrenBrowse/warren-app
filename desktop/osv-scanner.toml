@@ -58,3 +58,25 @@ ecosystem = "npm"
 ignore = true
 effectiveUntil = 2027-01-06
 reason = "Dev dependency of electron-builder (app-builder-lib) and node-gyp, run on our build machines at build time; never shipped in the app. The fix is tar 8, which those packages do not accept yet. Containment is not established for archives fetched without a baked checksum: see the comment above."
+
+# cross-spawn: the nested 7.0.6 that `builder-util` alone loads (package.json
+# `overrides`). The fixed 7.1 escapes the double quotes of an argument handed
+# to a batch file by doubling them, and electron-builder hands its NSIS
+# toolset's `makensis.cmd` commands that carry their own quotes
+# (`-XOutFile "..."`): makensis reads them as a string that never ends, which
+# failed the Windows installer of beta-v1.1.62
+# (test/unit/nsis-command-line-quoting.spec.ts). Every other consumer keeps
+# 7.1.2. Both go when electron-builder runs makensis in a form 7.1 can quote,
+# or quotes those commands itself; on 2027-03-05 check its latest release.
+
+# cross-spawn: command injection on Windows when spawning batch files.
+[[IgnoredVulns]]
+id = "GHSA-ghv9-86vm-4v8m" # CVE-2026-137199
+ignoreUntil = 2027-03-05
+reason = "Only builder-util's nested copy, a dev dependency of electron-builder that spawns its own toolsets at packaging time with arguments written by electron-builder from our own build config and paths; never shipped in the app. The fixed 7.1 breaks the NSIS command line (see the comment above)."
+
+# cross-spawn: argument injection on Windows via backslashes before a double quote.
+[[IgnoredVulns]]
+id = "GHSA-m6qr-m48x-3xhh" # CVE-2026-137198
+ignoreUntil = 2027-03-05
+reason = "Only builder-util's nested copy, a dev dependency of electron-builder that spawns its own toolsets at packaging time with arguments written by electron-builder from our own build config and paths; never shipped in the app. The fixed 7.1 breaks the NSIS command line (see the comment above)."
