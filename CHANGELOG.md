@@ -69,6 +69,11 @@ Line wrap the file at 100 chars.                                              Th
   back to the last verified copy, and end the session when the VPN stops.
 - [iOS] Report an error instead of closing when the tunnel engine or the wallet fails, and reveal
   the recovery phrase with Face ID.
+- Keep the tunnel address, with no packet lost, when a two-hop connection returns to its pinned
+  entry in the first minute of an hour. Such a return was given another address by the server and
+  rebuilt the tunnel, which cut connections for a moment.
+- Recover faster from a network path that silently drops large packets, with the new release of
+  the QUIC library the tunnel runs on.
 
 ### Security
 - [iOS] Refuse third-party keyboards and hide the recovery phrase while the screen is recorded or

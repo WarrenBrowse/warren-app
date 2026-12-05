@@ -66,6 +66,11 @@ par l'application, gardez-le tel quel.
   le VPN s'arrête.
 - [iOS] Signaler une erreur au lieu de se fermer quand le moteur du tunnel ou le portefeuille
   échoue, et afficher la phrase de récupération avec Face ID.
+- Garder l'adresse du tunnel, sans perdre un paquet, quand une connexion à deux sauts revient à son
+  entrée épinglée dans la première minute d'une heure. Ce retour recevait une autre adresse du
+  serveur et reconstruisait le tunnel, ce qui coupait les connexions un instant.
+- Se remettre plus vite d'un chemin réseau qui perd en silence les gros paquets, avec la nouvelle
+  version de la bibliothèque QUIC sur laquelle tourne le tunnel.
 
 ### Sécurité
 - [iOS] Refuser les claviers tiers et masquer la phrase de récupération pendant un enregistrement ou

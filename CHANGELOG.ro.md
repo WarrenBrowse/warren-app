@@ -62,6 +62,11 @@ extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`
   pornire cu revenire la ultima copie verificată, iar sesiunea se încheie când VPN-ul se oprește.
 - [iOS] Aplicația semnalează o eroare în loc să se închidă când motorul tunelului sau portofelul
   eșuează, iar fraza de recuperare poate fi afișată cu Face ID.
+- Adresa tunelului rămâne aceeași, fără niciun pachet pierdut, când o conexiune cu două salturi
+  revine la intrarea fixată în primul minut al unei ore. Această revenire primea altă adresă de la
+  server și reconstruia tunelul, ceea ce întrerupea conexiunile pentru o clipă.
+- Tunelul își revine mai repede după o cale de rețea care pierde pe tăcute pachetele mari, cu noua
+  versiune a bibliotecii QUIC pe care rulează.
 
 ### Securitate
 - [iOS] Tastaturile terțe sunt refuzate, iar fraza de recuperare e ascunsă cât timp ecranul e
