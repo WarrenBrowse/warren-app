@@ -1,0 +1,11 @@
+# Crypto ratchet of warren-app: the identifiers that carry an algorithm name and
+# the literal key, signature and ciphertext lengths in shipped code (plan rules
+# R11 and R12, warren-privacy-plans/PLAN-crypto-agility-post-quantum.md).
+# The shared pre-commit hook counts every commit against these lines
+# (workspace scripts/crypto-inventory-check.sh --gate). A line only goes down:
+# lower it in the commit that lowers the count. An `open` line is an overrun
+# that existed when it was written, with its cause and its fix; it may only
+# shrink, and the workspace check stays red while one exists.
+ratchet warren-app algorithm-names 29 fixed-lengths 90
+open    warren-app algorithm-names 1  KemSuite::XWing768 in warren-app-routes/src/circuit.rs (signed_exit_seal_key), from the pin wave bce194ea50; fix: the suite crate's role-named constant once the app pins warrenguard 385afb8
+open    warren-app fixed-lengths 15  fifteen [u8; 32] keys and ids in warren-jni/src/exit_pin.rs (7), relay_catalog.rs (5), android_jni.rs (3), from dba2c7d874 and 95d33ffe34; fix: take ExitId and the verifying key types from the contract and the engine
