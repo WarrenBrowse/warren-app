@@ -70,8 +70,15 @@ import org.koin.compose.koinInject
  *
  * Rows desktop has that Warren's engine does not back are intentionally
  * omitted rather than shown as dead toggles: Allow external DNS resolvers,
- * Quantum-resistant tunnel, Device IP version and Server IP override are all
- * WireGuard / Mullvad-daemon concepts with no Warren client knob.
+ * Device IP version and Server IP override are all WireGuard / Mullvad-daemon
+ * concepts with no Warren client knob.
+ *
+ * Quantum-resistant tunnel is omitted for another reason: the engine does have
+ * the knob (`require_pq`, which desktop and iOS expose and turn on by default),
+ * but warren-jni passes `require_pq: false` (`warren-jni/src/tunnel.rs`), so
+ * Android seals with the post-quantum `/v2` seal whenever the exit publishes
+ * an ML-KEM key and falls back to the classical `/v1` seal otherwise. Making
+ * it required is a warren-jni change, not a row on this screen.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
