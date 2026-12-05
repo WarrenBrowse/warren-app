@@ -68,17 +68,28 @@ impl MultiHopConfig {
     /// A key rides the descriptor whatever signed it, and a descriptor signed
     /// under a classical context still verifies with a key added afterwards.
     /// Only the operational signature over the key itself makes it usable,
-    /// so this is the single place every client reads the key from.
+    /// so [`signed_exit_seal_key`] is the single place every client reads the
+    /// key from.
     #[must_use]
     pub fn signed_mlkem768_pubkey(&self) -> Option<Vec<u8>> {
-        match warrenguard_multihop::negotiate_seal_suite(
-            &self.operational_pubkey,
-            &self.exit,
-            warrenguard_multihop::KemSuite::Dhkem,
-        ) {
-            Ok(warrenguard_multihop::KemSuite::XWing768) => self.exit.exit_mlkem768_pubkey.clone(),
-            _ => None,
-        }
+        signed_exit_seal_key(&self.operational_pubkey, &self.exit)
+    }
+}
+
+/// The exit's post-quantum key, when `operational_pubkey` signed it under the
+/// post-quantum context, else `None`.
+#[must_use]
+pub fn signed_exit_seal_key(
+    operational_pubkey: &VerifyingKey,
+    exit: &ExitDescriptorSigned,
+) -> Option<Vec<u8>> {
+    match warrenguard_multihop::negotiate_seal_suite(
+        operational_pubkey,
+        exit,
+        warrenguard_multihop::KemSuite::Dhkem,
+    ) {
+        Ok(warrenguard_multihop::KemSuite::XWing768) => exit.exit_mlkem768_pubkey.clone(),
+        _ => None,
     }
 }
 
@@ -190,6 +201,6 @@ mod tests {
         cfg.exit.signature = other.sign(&payload).to_bytes();
         cfg.exit.exit_mlkem768_pubkey = Some(key);
 
-        assert!(cfg.signed_mlkem768_pubkey().is_none());
+        assert!(signed_exit_seal_key(&op.verifying_key(), &cfg.exit).is_none());
     }
 }

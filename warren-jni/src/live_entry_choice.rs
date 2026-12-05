@@ -52,11 +52,14 @@ async fn dial(
     let migrate = Arc::new(std::sync::OnceLock::new());
     let assigns = IpAssignChannel::new();
     let exit_node = &dir.nodes[exit];
+    // The Android session's seal: the signed key and the floor it dials under.
+    let seal_key =
+        warren_app_routes::signed_exit_seal_key(&dir.operational_pubkey, &exit_node.exit);
     let config = SupervisorConfig {
         relay: Arc::new(dir.nodes[entry].relay.clone()),
         exit_id: exit_node.exit.exit_id,
         exit_x25519_multihop_pubkey: exit_node.exit.exit_x25519_multihop_pubkey,
-        exit_mlkem768_pubkey: None,
+        exit_mlkem768_pubkey: seal_key.clone(),
         operational_pubkey: dir.operational_pubkey,
         client_signing: signing.clone(),
         bind_addr: bind,
@@ -81,13 +84,13 @@ async fn dial(
             Arc::clone(&retarget),
             Arc::clone(&migrate),
             exit,
-            None,
+            seal_key,
             bind,
         )),
         on_path_rtt: None,
         session_token_provider: None,
         setup_clock: None,
-        min_suite: warrenguard_transport::KemSuite::Dhkem,
+        min_suite: crate::seal::SEAL_FLOOR,
     };
     let (supervisor, mut sessions) = MultiHopSupervisor::new(config);
     let _ = migrate.set(supervisor.migrate_handle());
@@ -113,9 +116,8 @@ async fn dial(
     up.then(|| retarget.lock().entry())
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-#[ignore = "needs a live directory (WARREN_DIRECTORY_FILE), a subscribed wallet (WARREN_MNEMONIC) and a network"]
-async fn every_exit_is_reached_through_an_entry_this_network_routes() {
+/// The live directory named by `WARREN_DIRECTORY_FILE`, verified.
+fn live_directory() -> Arc<VerifiedMultiHopDirectory> {
     let raw = std::fs::read_to_string(
         std::env::var("WARREN_DIRECTORY_FILE").expect("WARREN_DIRECTORY_FILE"),
     )
@@ -123,14 +125,42 @@ async fn every_exit_is_reached_through_an_entry_this_network_routes() {
     // The live fleet is beta's, whatever environment this test binary is
     // compiled for.
     let beta = warren_product_env::ProductEnv::Beta;
-    let dir = Arc::new(
+    Arc::new(
         warren_discovery_core::verify_multihop_directory_any(
             &raw,
             beta.server_keys().expect("beta has a server key").keys(),
             beta.multihop_root_keys().expect("beta has a root").keys(),
         )
         .expect("the live directory verifies"),
-    );
+    )
+}
+
+/// The Android session refuses an exit without a signed post-quantum key
+/// (`seal::SEAL_FLOOR`), so every exit of the live directory must carry one
+/// its operator signed.
+#[test]
+#[ignore = "needs a live directory (WARREN_DIRECTORY_FILE)"]
+fn every_live_exit_publishes_a_signed_post_quantum_key() {
+    let dir = live_directory();
+    for node in &dir.nodes {
+        let key = warren_app_routes::signed_exit_seal_key(&dir.operational_pubkey, &node.exit);
+        println!(
+            "exit {}: signed post-quantum key {}",
+            node.country,
+            if key.is_some() { "present" } else { "ABSENT" }
+        );
+        assert!(
+            crate::seal::seals_post_quantum(key.as_deref()),
+            "exit {} publishes no signed post-quantum key, so the Android session refuses it",
+            node.country
+        );
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "needs a live directory (WARREN_DIRECTORY_FILE), a subscribed wallet (WARREN_MNEMONIC) and a network"]
+async fn every_exit_is_reached_through_an_entry_this_network_routes() {
+    let dir = live_directory();
     let signing = crate::wallet::signing_key_from_mnemonic(
         &std::env::var("WARREN_MNEMONIC").expect("WARREN_MNEMONIC"),
     )

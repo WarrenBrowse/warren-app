@@ -463,19 +463,11 @@ async fn run_multi_hop_session(
         "multi-hop connect (two_hop={two_hop}, daita_requested={})",
         config.daita.is_some()
     );
-    // The exit's ML-KEM key is passed only when its signed descriptor advertises
-    // a valid one (`negotiate_seal_suite` verifies the operational signature
-    // over the key, the anti-downgrade anchor). The supervisor's seal floor is
-    // `seal::SEAL_FLOOR`, so an exit publishing no signed key is refused.
+    // The supervisor's seal floor is `seal::SEAL_FLOOR`, so an exit publishing
+    // no signed key is refused.
     #[cfg(feature = "pq-hpke")]
-    let exit_mlkem768_pubkey = match warrenguard_multihop::negotiate_seal_suite(
-        &dir.operational_pubkey,
-        &exit_node.exit,
-        warrenguard_multihop::KemSuite::Dhkem,
-    ) {
-        Ok(warrenguard_multihop::KemSuite::XWing768) => exit_node.exit.exit_mlkem768_pubkey.clone(),
-        _ => None,
-    };
+    let exit_mlkem768_pubkey =
+        warren_app_routes::signed_exit_seal_key(&dir.operational_pubkey, &exit_node.exit);
     #[cfg(not(feature = "pq-hpke"))]
     let exit_mlkem768_pubkey: Option<Vec<u8>> = None;
     crate::android_jni::set_post_quantum_seal(crate::seal::seals_post_quantum(

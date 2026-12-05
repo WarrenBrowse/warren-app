@@ -221,9 +221,9 @@ tunnel = [
   "dep:rand_v9",
   "pq-hpke",
 ]
-# Post-quantum X-Wing multihop seal (default on Android via `tunnel`). Selects
-# the engine's PQ connect preset at the dial site; classical X25519 fallback
-# stays when the exit advertises no signed ML-KEM key (`require_pq=false`).
+# Post-quantum X-Wing multihop seal (default on Android via `tunnel`). The
+# session's floor requires it (`seal::SEAL_FLOOR`): an exit that advertises no
+# signed ML-KEM key is refused.
 pq-hpke = ["warrenguard-transport/pq-hpke"]
 
 [lints]

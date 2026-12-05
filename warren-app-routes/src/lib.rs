@@ -28,7 +28,7 @@ pub mod plan;
 pub mod session;
 pub mod tokens;
 
-pub use circuit::{MultiHopConfig, multi_hop_bind_addr};
+pub use circuit::{MultiHopConfig, multi_hop_bind_addr, signed_exit_seal_key};
 pub use tokens::{SessionTokenSource, make_session_token_provider};
 
 #[cfg(test)]
