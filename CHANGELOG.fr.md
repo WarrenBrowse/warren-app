@@ -71,6 +71,9 @@ par l'application, gardez-le tel quel.
   serveur et reconstruisait le tunnel, ce qui coupait les connexions un instant.
 - Se remettre plus vite d'un chemin réseau qui perd en silence les gros paquets, avec la nouvelle
   version de la bibliothèque QUIC sur laquelle tourne le tunnel.
+- [Linux] Nommer la commande que la version installée fournit vraiment quand un port redirigé est
+  tenu par un programme non lancé dans le tunnel : `warren-include-beta` en bêta, pas
+  `warren-include`.
 
 ### Sécurité
 - [iOS] Refuser les claviers tiers et masquer la phrase de récupération pendant un enregistrement ou

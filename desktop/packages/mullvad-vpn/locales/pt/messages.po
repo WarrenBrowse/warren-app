@@ -4734,8 +4734,8 @@ msgid "%(app)s holds this port, and split tunneling keeps it outside the tunnel,
 msgstr "%(app)s usa esta porta, e o split tunneling o mantém fora do túnel, por isso não pode responder ao tráfego de port forwarding. Coloque-o de volta no túnel para usar esta regra."
 
 msgctxt "port-forwarding-view"
-msgid "%(app)s holds this port but was not started in the tunnel, so with \"VPN only for chosen apps\" it stays outside and cannot answer port forwarding traffic. Start it with warren-include to use this rule."
-msgstr "%(app)s usa esta porta mas não foi iniciado no túnel, por isso com \"VPN só para as aplicações escolhidas\" fica de fora e não pode responder ao tráfego de port forwarding. Inicie-o com warren-include para usar esta regra."
+msgid "%(app)s holds this port but was not started in the tunnel, so with \"VPN only for chosen apps\" it stays outside and cannot answer port forwarding traffic. Start it with %(command)s to use this rule."
+msgstr "%(app)s usa esta porta mas não foi iniciado no túnel, por isso com \"VPN só para as aplicações escolhidas\" fica de fora e não pode responder ao tráfego de port forwarding. Inicie-o com %(command)s para usar esta regra."
 
 msgctxt "port-forwarding-view"
 msgid "%(app)s holds this port but is blocked, as the exit it was given is unavailable, so it cannot answer port forwarding traffic. Remove its exit or choose one that is available to use this rule."

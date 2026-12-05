@@ -469,22 +469,26 @@ pub fn held_outside_line(m: &Mapping) -> Option<String> {
         HeldBy::HeldByExcludedApp(app) => (
             app,
             "split tunneling keeps outside the tunnel",
-            "put it back in the tunnel to use this rule",
+            "put it back in the tunnel to use this rule".to_owned(),
         ),
         HeldBy::HeldByRoutedApp(app) => (
             app,
             "goes through another exit",
-            "remove its exit to use this rule",
+            "remove its exit to use this rule".to_owned(),
         ),
+        // The launcher as this installation's package names it.
         HeldBy::HeldByAppNotIncluded(app) => (
             app,
             "was not started in the tunnel and stays outside it with \"VPN only for chosen apps\"",
-            "start it with warren-include to use this rule",
+            format!(
+                "start it with {} to use this rule",
+                warren_product_env::CURRENT.linux_include_launcher()
+            ),
         ),
         HeldBy::HeldByAppWithUnavailableExit(app) => (
             app,
             "is blocked because the exit it was given is unavailable",
-            "remove its exit or give it one that is available to use this rule",
+            "remove its exit or give it one that is available to use this rule".to_owned(),
         ),
     };
     Some(format!(
@@ -1328,9 +1332,12 @@ mod tests {
 
         assert_eq!(
             held_outside_line(&auto).unwrap(),
-            "51413/TCP: held by qbittorrent, which was not started in the tunnel and stays \
-             outside it with \"VPN only for chosen apps\", so it cannot answer port forwarding \
-             traffic; start it with warren-include to use this rule"
+            format!(
+                "51413/TCP: held by qbittorrent, which was not started in the tunnel and stays \
+                 outside it with \"VPN only for chosen apps\", so it cannot answer port \
+                 forwarding traffic; start it with {} to use this rule",
+                warren_product_env::CURRENT.linux_include_launcher()
+            )
         );
     }
 

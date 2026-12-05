@@ -127,6 +127,19 @@ impl ProductEnv {
         }
     }
 
+    /// The command the Linux package installs the include-only launcher as: every environment
+    /// but production adds its suffix, so a beta and a production install coexist (`envSuffix`
+    /// of the desktop's `tasks/distribution.cjs`, which names the packaged files). What the app
+    /// tells a user to run must be this name: the bare one is not installed by a beta package.
+    #[must_use]
+    pub const fn linux_include_launcher(self) -> &'static str {
+        match self {
+            ProductEnv::Prod => "warren-include",
+            ProductEnv::Staging => "warren-include-staging",
+            ProductEnv::Beta => "warren-include-beta",
+        }
+    }
+
     /// net_cls classid of [`Self::linux_exclusion_cgroup`] on cgroup v1 hosts.
     #[must_use]
     pub const fn linux_net_cls_classid(self) -> u32 {
@@ -518,6 +531,32 @@ pub const FORUM_PUBLIC_URL: &str = CURRENT.forum_public_url();
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A beta package installs `warren-include-beta` and no `warren-include`: a notice naming
+    /// the bare command sent beta users to a program that is not there (1.1.65).
+    #[test]
+    fn the_include_launcher_is_named_as_each_channels_package_installs_it() {
+        assert_eq!(ProductEnv::Prod.linux_include_launcher(), "warren-include");
+        assert_eq!(
+            ProductEnv::Beta.linux_include_launcher(),
+            "warren-include-beta"
+        );
+        assert_eq!(
+            ProductEnv::Staging.linux_include_launcher(),
+            "warren-include-staging"
+        );
+        for env in [ProductEnv::Prod, ProductEnv::Staging, ProductEnv::Beta] {
+            let suffix = match env {
+                ProductEnv::Prod => String::new(),
+                _ => format!("-{}", env.name()),
+            };
+            assert_eq!(
+                env.linux_include_launcher(),
+                format!("warren-include{suffix}"),
+                "the packaging suffixes every environment but prod with its name"
+            );
+        }
+    }
 
     #[test]
     fn linux_split_identifiers_are_unique_per_environment_and_never_mullvads() {

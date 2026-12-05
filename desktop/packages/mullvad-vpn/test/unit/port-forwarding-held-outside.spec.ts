@@ -7,6 +7,10 @@ import {
   whileShown,
 } from '../../src/renderer/features/port-forwarding/held-outside';
 import { NatPmpMapping, NatPmpProto } from '../../src/shared/daemon-rpc-types';
+import { importForProductEnv } from './client-rules';
+
+type HeldOutsideModule = typeof import('../../src/renderer/features/port-forwarding/held-outside');
+type LinuxLauncherModule = typeof import('../../src/main/linux-split-tunneling');
 
 function decoded(mapping: grpcTypes.NatPmpStatus.Mapping): NatPmpMapping {
   const status = new grpcTypes.NatPmpStatus();
@@ -90,6 +94,35 @@ describe('a forwarded port held by an application outside the tunnel', () => {
       'qbittorrent holds this port but was not started in the tunnel, so with "VPN only for chosen apps" it stays outside and cannot answer port forwarding traffic. Start it with warren-include to use this rule.',
     );
   });
+
+  // A beta package installs `warren-include-beta` and no `warren-include`: the
+  // notice of 1.1.65 sent beta users to a command that was not there.
+  for (const [env, command] of [
+    ['prod', 'warren-include'],
+    ['beta', 'warren-include-beta'],
+    ['staging', 'warren-include-staging'],
+  ] as const) {
+    it(`names the launcher the ${env} package installs`, async () => {
+      const held = await importForProductEnv<HeldOutsideModule>(
+        env,
+        '../../src/renderer/features/port-forwarding/held-outside',
+      );
+      const launcher = await importForProductEnv<LinuxLauncherModule>(
+        env,
+        '../../src/main/linux-split-tunneling',
+      );
+
+      const notice = held.heldOutsideNotice({
+        internalPort: 6881,
+        protocol: NatPmpProto.tcp,
+        status: { state: 'requesting' },
+        heldOutside: { kind: 'not-included', app: 'qbittorrent' },
+      });
+
+      expect(notice).to.contain(`Start it with ${command} to use this rule.`);
+      expect(launcher.linuxLauncherPath('warren-include')).to.equal(`/usr/bin/${command}`);
+    });
+  }
 
   it('reads an application blocked for an unavailable exit apart from a routed one', () => {
     const mapping = mapped();

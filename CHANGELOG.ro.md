@@ -67,6 +67,9 @@ extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`
   server și reconstruia tunelul, ceea ce întrerupea conexiunile pentru o clipă.
 - Tunelul își revine mai repede după o cale de rețea care pierde pe tăcute pachetele mari, cu noua
   versiune a bibliotecii QUIC pe care rulează.
+- [Linux] Aplicația numește comanda pe care versiunea instalată o livrează cu adevărat când un port
+  redirecționat e ținut de un program nepornit în tunel: `warren-include-beta` în beta, nu
+  `warren-include`.
 
 ### Securitate
 - [iOS] Tastaturile terțe sunt refuzate, iar fraza de recuperare e ascunsă cât timp ecranul e

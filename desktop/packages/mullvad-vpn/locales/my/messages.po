@@ -4722,8 +4722,8 @@ msgid "%(app)s holds this port, and split tunneling keeps it outside the tunnel,
 msgstr "%(app)s သည် ဤပို့တ်ကို အသုံးပြုနေပြီး split tunneling က ၎င်းကို တန်နယ်အပြင်တွင် ထားသောကြောင့် port forwarding အသွားအလာကို မတုံ့ပြန်နိုင်ပါ။ ဤစည်းမျဉ်းကို အသုံးပြုရန် ၎င်းကို တန်နယ်ထဲသို့ ပြန်ထည့်ပါ။"
 
 msgctxt "port-forwarding-view"
-msgid "%(app)s holds this port but was not started in the tunnel, so with \"VPN only for chosen apps\" it stays outside and cannot answer port forwarding traffic. Start it with warren-include to use this rule."
-msgstr "%(app)s သည် ဤပို့တ်ကို အသုံးပြုနေသော်လည်း တန်နယ်အတွင်း စတင်ခြင်းမရှိသဖြင့် \"ရွေးထားသော အက်ပ်များအတွက်သာ VPN\" တွင် အပြင်၌ ရှိနေပြီး port forwarding အသွားအလာကို မတုံ့ပြန်နိုင်ပါ။ ဤစည်းမျဉ်းကို အသုံးပြုရန် warren-include ဖြင့် စတင်ပါ။"
+msgid "%(app)s holds this port but was not started in the tunnel, so with \"VPN only for chosen apps\" it stays outside and cannot answer port forwarding traffic. Start it with %(command)s to use this rule."
+msgstr "%(app)s သည် ဤပို့တ်ကို အသုံးပြုနေသော်လည်း တန်နယ်အတွင်း စတင်ခြင်းမရှိသဖြင့် \"ရွေးထားသော အက်ပ်များအတွက်သာ VPN\" တွင် အပြင်၌ ရှိနေပြီး port forwarding အသွားအလာကို မတုံ့ပြန်နိုင်ပါ။ ဤစည်းမျဉ်းကို အသုံးပြုရန် %(command)s ဖြင့် စတင်ပါ။"
 
 msgctxt "port-forwarding-view"
 msgid "%(app)s holds this port but is blocked, as the exit it was given is unavailable, so it cannot answer port forwarding traffic. Remove its exit or choose one that is available to use this rule."

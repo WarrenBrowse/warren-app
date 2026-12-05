@@ -2966,12 +2966,14 @@ msgstr ""
 #. it was not started in it while only chosen apps use the
 #. VPN. The quoted mode is the translation of "VPN only
 #. for chosen apps" (connect-view), as the user sees it.
-#. Keep "port forwarding" and the command "warren-include"
-#. as they are.
+#. Keep "port forwarding" as it is.
 #. Available placeholders:
 #. %(app)s - the name of the application
+#. %(command)s - the command that starts a program in the
+#. tunnel, as this installation names it (warren-include,
+#. warren-include-beta)
 msgctxt "port-forwarding-view"
-msgid "%(app)s holds this port but was not started in the tunnel, so with \"VPN only for chosen apps\" it stays outside and cannot answer port forwarding traffic. Start it with warren-include to use this rule."
+msgid "%(app)s holds this port but was not started in the tunnel, so with \"VPN only for chosen apps\" it stays outside and cannot answer port forwarding traffic. Start it with %(command)s to use this rule."
 msgstr ""
 
 #. Shown under a port forwarding rule whose port an

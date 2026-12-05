@@ -10,6 +10,7 @@ import {
 import { productEnvironment } from '../shared/constants/product-env';
 import { messages } from '../shared/gettext';
 import { LaunchApplicationResult } from '../shared/ipc-schema';
+import { LinuxLauncher, linuxLauncherName } from '../shared/linux-launcher';
 import { Scheduler } from '../shared/scheduler';
 import { ExecutableLookup, resolveLaunchTarget } from './linux-app-routing';
 import {
@@ -35,16 +36,13 @@ const PROBLEMATIC_APPLICATIONS = {
   launchingElsewhere: ['gnome-terminal'],
 };
 
-// `warren-exclude` runs a program outside the tunnel, `warren-include` runs it
-// as one of the only programs inside it (include-only mode).
-export type LinuxLauncher = 'warren-exclude' | 'warren-include';
+export type { LinuxLauncher };
 
 // Each package installs its launchers under its environment's suffix, so a beta
 // and a production install coexist. Run by absolute path: a bare name fails
 // where only the beta is installed, or finds the other install's launcher.
 export function linuxLauncherPath(launcher: LinuxLauncher): string {
-  const suffix = productEnvironment === 'prod' ? '' : `-${productEnvironment}`;
-  return `/usr/bin/${launcher}${suffix}`;
+  return `/usr/bin/${linuxLauncherName(launcher, productEnvironment)}`;
 }
 
 // Launches an application. The application parameter could be a path the an executable or .desktop

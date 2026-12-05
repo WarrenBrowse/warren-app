@@ -2,6 +2,7 @@ import { sprintf } from 'sprintf-js';
 
 import { NatPmpMapping } from '../../../shared/daemon-rpc-types';
 import { messages } from '../../../shared/gettext';
+import { linuxLauncherName } from '../../../shared/linux-launcher';
 
 /** `judge`, run only while the document shows: a hidden window that keeps
  * the view mounted asks the daemon for no walk of every process. */
@@ -47,15 +48,17 @@ export function heldOutsideNotice(mapping: NatPmpMapping | undefined): string | 
         // TRANSLATORS: it was not started in it while only chosen apps use the
         // TRANSLATORS: VPN. The quoted mode is the translation of "VPN only
         // TRANSLATORS: for chosen apps" (connect-view), as the user sees it.
-        // TRANSLATORS: Keep "port forwarding" and the command "warren-include"
-        // TRANSLATORS: as they are.
+        // TRANSLATORS: Keep "port forwarding" as it is.
         // TRANSLATORS: Available placeholders:
         // TRANSLATORS: %(app)s - the name of the application
+        // TRANSLATORS: %(command)s - the command that starts a program in the
+        // TRANSLATORS: tunnel, as this installation names it (warren-include,
+        // TRANSLATORS: warren-include-beta)
         messages.pgettext(
           'port-forwarding-view',
-          '%(app)s holds this port but was not started in the tunnel, so with "VPN only for chosen apps" it stays outside and cannot answer port forwarding traffic. Start it with warren-include to use this rule.',
+          '%(app)s holds this port but was not started in the tunnel, so with "VPN only for chosen apps" it stays outside and cannot answer port forwarding traffic. Start it with %(command)s to use this rule.',
         ),
-        { app: held.app },
+        { app: held.app, command: linuxLauncherName('warren-include') },
       );
     case 'routed':
       return sprintf(
