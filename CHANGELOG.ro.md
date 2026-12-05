@@ -76,6 +76,10 @@ extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`
   înregistrat sau oglindit.
 - [iOS] App Transport Security rămâne activ, iar cu extensia VPN se partajează doar sămânța
   portofelului.
+- [Android] Tunelul e protejat mereu prin schimbul de chei post-cuantic, fără revenire la cel
+  clasic, astfel încât traficul înregistrat azi să nu poată fi decriptat mai târziu de un calculator
+  cuantic. Toate serverele îl suportă.
+- [iOS] Schimbul de chei post-cuantic rămâne obligatoriu când setările nu pot fi citite.
 
 ## [1.1.65] - 2026-12-05
 ### Adăugat

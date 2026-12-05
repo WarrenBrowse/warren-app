@@ -80,6 +80,11 @@ par l'application, gardez-le tel quel.
   une recopie de l'écran.
 - [iOS] Garder App Transport Security activé, et ne partager avec l'extension VPN que la graine du
   portefeuille.
+- [Android] Toujours protéger le tunnel par l'échange de clés post-quantique, sans jamais revenir à
+  l'échange classique, pour qu'un trafic enregistré aujourd'hui ne puisse pas être déchiffré plus
+  tard par un ordinateur quantique. Tous les serveurs le prennent en charge.
+- [iOS] Garder l'échange de clés post-quantique obligatoire quand les réglages ne peuvent pas être
+  lus.
 
 ## [1.1.65] - 2026-12-05
 ### Ajouté
