@@ -79,6 +79,10 @@ Line wrap the file at 100 chars.                                              Th
 - [iOS] Refuse third-party keyboards and hide the recovery phrase while the screen is recorded or
   mirrored.
 - [iOS] Keep App Transport Security on, and share only the wallet seed with the VPN extension.
+- [Android] Always protect the tunnel with the post-quantum key exchange, and never fall back to
+  the classical one, so traffic recorded today cannot be decrypted later by a quantum computer.
+  Every server supports it.
+- [iOS] Keep the post-quantum key exchange required when the settings cannot be read.
 
 ## [1.1.65] - 2026-12-05
 ### Added
