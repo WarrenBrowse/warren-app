@@ -332,6 +332,17 @@ final class WarrenQuinnActorTests: XCTestCase {
         )
     }
 
+    func test_start_withUnreadableSettings_stillRequiresThePostQuantumSeal() async {
+        // setUp leaves the store empty, so the actor's settings read fails.
+        let mock = MockWarrenQuinnAdapter()
+        _ = makeStartedActor(adapter: mock)
+        XCTAssertEqual(
+            mock.lastStartConfig?.requirePostQuantum,
+            true,
+            "an unreadable settings store must not lower the session to the classical seal"
+        )
+    }
+
     func test_reconnect_toCurrent_reHandshakesSameExitWithoutRestart() async {
         let mock = MockWarrenQuinnAdapter()
         let actor = makeStartedActor(adapter: mock)

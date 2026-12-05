@@ -108,9 +108,9 @@ pub struct RouteSessionConfig {
     /// one), so a route's exit judges the same time. `None` dates them on the
     /// device clock.
     pub setup_clock: Option<warrenguard_transport::supervisor::SetupClock>,
-    /// The user requires the post-quantum seal: a route to an exit whose
-    /// signed descriptor offers no ML-KEM key fails instead of sealing
-    /// classically, as the main session does.
+    /// A route to an exit whose signed descriptor offers no ML-KEM key fails
+    /// instead of sealing classically, as the main session does. On unless the
+    /// tunnel follows a user setting that turns it off.
     pub require_pq: bool,
 }
 
@@ -131,7 +131,7 @@ impl RouteSessionConfig {
             retry_unavailable_after: RETRY_UNAVAILABLE_AFTER,
             credentials: None,
             setup_clock: None,
-            require_pq: false,
+            require_pq: true,
         }
     }
 
@@ -925,6 +925,20 @@ mod tests {
         assert!(built.enable_daita);
         assert_eq!(built.min_suite, warrenguard_transport::KemSuite::XWing768);
         assert_eq!(built.n_connections, 1);
+    }
+
+    #[test]
+    fn a_route_session_requires_the_post_quantum_seal_unless_the_tunnel_lowers_it() {
+        let config = RouteSessionConfig::new(None);
+
+        let built =
+            route_supervisor_config(&circuit(), &config, &tokens_only(), IpAssignChannel::new());
+
+        assert_eq!(
+            built.min_suite,
+            warrenguard_transport::KemSuite::XWing768,
+            "a platform that never sets the floor (Android) must not seal its routes classically"
+        );
     }
 
     #[test]

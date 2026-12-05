@@ -463,12 +463,10 @@ async fn run_multi_hop_session(
         "multi-hop connect (two_hop={two_hop}, daita_requested={})",
         config.daita.is_some()
     );
-    // Post-quantum X-Wing seal by default with automatic classical fallback.
     // The exit's ML-KEM key is passed only when its signed descriptor advertises
     // a valid one (`negotiate_seal_suite` verifies the operational signature
-    // over the key, the anti-downgrade anchor); the supervisor's seal floor is
-    // `KemSuite::Dhkem`, so an exit publishing no signed key is sealed with
-    // X25519 alone.
+    // over the key, the anti-downgrade anchor). The supervisor's seal floor is
+    // `seal::SEAL_FLOOR`, so an exit publishing no signed key is refused.
     #[cfg(feature = "pq-hpke")]
     let exit_mlkem768_pubkey = match warrenguard_multihop::negotiate_seal_suite(
         &dir.operational_pubkey,
@@ -595,7 +593,7 @@ async fn run_multi_hop_session(
             on_path_rtt: None,
             session_token_provider: token_provider.clone(),
             setup_clock: Some(warren_standing::server_clock::setup_clock()),
-            min_suite: warrenguard_transport::KemSuite::Dhkem,
+            min_suite: crate::seal::SEAL_FLOOR,
         };
 
         let (supervisor, sessions) = MultiHopSupervisor::new(supervisor_config);
