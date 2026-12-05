@@ -73,12 +73,10 @@ import org.koin.compose.koinInject
  * Device IP version and Server IP override are all WireGuard / Mullvad-daemon
  * concepts with no Warren client knob.
  *
- * Quantum-resistant tunnel is omitted for another reason: the engine does have
- * the knob (`require_pq`, which desktop and iOS expose and turn on by default),
- * but warren-jni passes `require_pq: false` (`warren-jni/src/tunnel.rs`), so
- * Android seals with the post-quantum `/v2` seal whenever the exit publishes
- * an ML-KEM key and falls back to the classical `/v1` seal otherwise. Making
- * it required is a warren-jni change, not a row on this screen.
+ * Quantum-resistant tunnel is omitted for another reason: Android always
+ * requires the post-quantum `/v2` seal (`SEAL_FLOOR` in
+ * `warren-jni/src/seal.rs`) and refuses an exit that publishes no ML-KEM key,
+ * so there is nothing for the user to turn on.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

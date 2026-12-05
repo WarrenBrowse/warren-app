@@ -4,6 +4,12 @@
 //! Single-homed here so the rule is host-tested; the Android-only session code
 //! in `tunnel.rs` publishes it once the exit's key has been negotiated.
 
+/// The weakest seal the session's dial accepts. Every exit publishes an
+/// ML-KEM key, so an exit without one is refused rather than sealed with
+/// X25519 alone, which a recorded session would not survive.
+pub(crate) const SEAL_FLOOR: warrenguard_transport::KemSuite =
+    warrenguard_transport::KemSuite::XWing768;
+
 /// Whether a dial handed this exit ML-KEM key seals with X-Wing. The engine
 /// takes empty key material as absent and seals with X25519 alone, so an empty
 /// key must not light the chip either.
@@ -29,5 +35,51 @@ mod tests {
     #[test]
     fn empty_key_material_is_the_classical_seal_as_the_engine_reads_it() {
         assert!(!seals_post_quantum(Some(&[])));
+    }
+
+    /// The loopback exit publishes no ML-KEM key: under the session's floor
+    /// the supervisor never opens a connection to it and stops on the
+    /// refusal, so nothing is sealed classically and no session reaches the
+    /// tunnel.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn the_session_floor_never_dials_an_exit_without_an_ml_kem_key() {
+        use std::sync::atomic::Ordering;
+        use std::time::Duration;
+
+        use ed25519_dalek::SigningKey;
+        use warrenguard_multihop::ExitId;
+        use warrenguard_transport::IpAssignChannel;
+        use warrenguard_transport::multihop::MultiHopError;
+        use warrenguard_transport::supervisor::MultiHopSupervisor;
+
+        use crate::loopback_exit::{LoopbackExit, config_for};
+
+        let operational = SigningKey::from_bytes(&[0x43; 32]);
+        let exit = LoopbackExit::spawn(&operational, ExitId::from_bytes([0x52; 16]));
+        let assigns = IpAssignChannel::new();
+        let mut config = config_for(&exit, &operational, &assigns, None);
+        config.min_suite = SEAL_FLOOR;
+        let (supervisor, mut sessions) = MultiHopSupervisor::new(config);
+        let task = tokio::spawn(supervisor.run());
+
+        let published = tokio::time::timeout(Duration::from_millis(1500), sessions.changed()).await;
+        let ended = tokio::time::timeout(Duration::from_secs(5), task)
+            .await
+            .expect("the supervisor stops on the refusal")
+            .expect("the supervisor task does not panic");
+
+        assert!(
+            !matches!(published, Ok(Ok(()))),
+            "a session was published to an exit that offers no ML-KEM key"
+        );
+        assert!(
+            matches!(ended, Err(MultiHopError::PostQuantumUnavailable)),
+            "the refusal must name the missing post-quantum key, got {ended:?}"
+        );
+        assert_eq!(
+            exit.accepted.load(Ordering::Relaxed),
+            0,
+            "the exit was dialled although it offers no ML-KEM key"
+        );
     }
 }

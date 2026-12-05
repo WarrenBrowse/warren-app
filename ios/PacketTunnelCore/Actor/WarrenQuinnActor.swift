@@ -416,9 +416,10 @@ public final class WarrenQuinnActor: PacketTunnelActorProtocol, @unchecked Senda
             bypassCidrs: [],
             multihopDirectoryJSON: multihopDirectoryJSON,
             multihopTwoHop: twoHop,
-            // On by default; a store that cannot be read falls back to
-            // preferring the seal rather than refusing every exit.
-            requirePostQuantum: settings?.tunnelQuantumResistance.isEnabled ?? false,
+            // Every exit publishes an ML-KEM key, so a store that cannot be
+            // read keeps the settings' own default (on) rather than sealing
+            // classically.
+            requirePostQuantum: settings?.tunnelQuantumResistance.isEnabled ?? true,
             multihopEntryCountry: "",
             multihopExitCountry: exitCountry,
             multihopGenerationStatePath: multihopGenerationStatePath,
