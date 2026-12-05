@@ -1,4 +1,6 @@
 use regex::Regex;
+#[cfg(not(target_os = "android"))]
+use std::time::Duration;
 use std::{
     borrow::Cow,
     cmp::min,
@@ -27,8 +29,10 @@ pub mod metadata;
 /// Raising this further needs the connect-side caps AND the Discourse setting
 /// raised first, in that order, or reports get refused outright, which is
 /// worse for the reporter than a truncated tail. And note what actually eats
-/// the budget: a report is overwhelmingly `path probe` INFO lines from the
-/// engine, so quietening that source buys far more history than any cap here.
+/// the budget: the engine's per-connection and per-probe lines (a macOS
+/// daemon log reached 74 MB in a day of `clamped inner TCP MSS` lines, and
+/// the 4 MiB tail held two hours), so quietening a source buys far more
+/// history than any cap here.
 const LOG_MAX_READ_BYTES: usize = 4 * 1024 * 1024;
 
 /// Field delimiter in generated problem report
@@ -83,6 +87,53 @@ pub enum LogError {
     ReadLogError { path: String },
 }
 
+/// How long the collector waits for the running daemon to finish serving its
+/// logs, a stream of up to seven 4 MiB tails. A daemon that is down fails at
+/// the connect, which has its own short bound, so this only ever waits on a
+/// daemon that answered.
+#[cfg(not(target_os = "android"))]
+pub const DAEMON_LOGS_BUDGET: Duration = Duration::from_secs(20);
+
+/// What the running daemon did with the request for its logs.
+#[cfg(not(target_os = "android"))]
+#[derive(Debug, Default)]
+pub enum ServedDaemonLogs {
+    /// Not asked: the log directory is read directly, which works for root.
+    #[default]
+    NotAsked,
+    Served(Vec<mullvad_management_interface::client::DaemonLog>),
+    /// Asked and not served. The directory is then read directly, which
+    /// fails for anybody but root, so the report says why first.
+    Missed(ServedLogsError),
+}
+
+/// Why the running daemon did not serve its logs.
+#[cfg(not(target_os = "android"))]
+#[derive(thiserror::Error, Debug)]
+pub enum ServedLogsError {
+    #[error("The daemon could not be reached")]
+    Unreachable(#[source] mullvad_management_interface::Error),
+    #[error("The daemon did not answer the request for its logs")]
+    Refused(#[source] mullvad_management_interface::Error),
+    #[error("The daemon did not finish serving its logs within {} s", .0.as_secs())]
+    TimedOut(Duration),
+}
+
+/// Runs `fetch`, the request for the daemon's logs, within
+/// [`DAEMON_LOGS_BUDGET`].
+#[cfg(not(target_os = "android"))]
+pub async fn wait_for_served_daemon_logs(
+    fetch: impl Future<
+        Output = Result<Vec<mullvad_management_interface::client::DaemonLog>, ServedLogsError>,
+    >,
+) -> ServedDaemonLogs {
+    match tokio::time::timeout(DAEMON_LOGS_BUDGET, fetch).await {
+        Ok(Ok(logs)) => ServedDaemonLogs::Served(logs),
+        Ok(Err(error)) => ServedDaemonLogs::Missed(error),
+        Err(_) => ServedDaemonLogs::Missed(ServedLogsError::TimedOut(DAEMON_LOGS_BUDGET)),
+    }
+}
+
 /// This machine's clock against the Warren servers', as the daemon measured
 /// it: the servers refuse every signed request stamped more than a minute
 /// off, so a report about "nothing works" needs to say where the clock stood.
@@ -107,11 +158,8 @@ pub struct ProblemReportCollector {
     /// on Android, whose probes write the same keys from their own reading.
     #[cfg(not(target_os = "android"))]
     pub clock_offset: ClockOffset,
-    /// The daemon logs as the running daemon served them, `None` when it did
-    /// not answer: the log directory is then read directly, which works for
-    /// root only.
     #[cfg(not(target_os = "android"))]
-    pub served_daemon_logs: Option<Vec<mullvad_management_interface::client::DaemonLog>>,
+    pub served_daemon_logs: ServedDaemonLogs,
 
     #[cfg(target_os = "android")]
     pub android_log_dir: PathBuf,
@@ -147,7 +195,7 @@ impl ProblemReportCollector {
         };
 
         #[cfg(not(target_os = "android"))]
-        let served = self.served_daemon_logs.as_ref();
+        let served = problem_report.served_logs(&self.served_daemon_logs);
         #[cfg(target_os = "android")]
         let served: Option<&Vec<()>> = None;
         match (served, daemon_logs_dir) {
@@ -581,6 +629,24 @@ impl ProblemReport {
             ));
             self.logs.push((redacted_path, content));
             log::info!("Adding {}", expanded_path.display());
+        }
+    }
+
+    /// The logs the daemon served, if it did. A miss is written into the
+    /// report first: the directory read that follows fails for anybody but
+    /// root, and its "Permission denied" alone hides why it was needed.
+    #[cfg(not(target_os = "android"))]
+    fn served_logs<'a>(
+        &mut self,
+        served: &'a ServedDaemonLogs,
+    ) -> Option<&'a Vec<mullvad_management_interface::client::DaemonLog>> {
+        match served {
+            ServedDaemonLogs::Served(logs) => Some(logs),
+            ServedDaemonLogs::Missed(error) => {
+                self.add_error("The daemon did not serve its logs", error);
+                None
+            }
+            ServedDaemonLogs::NotAsked => None,
         }
     }
 
@@ -1158,6 +1224,67 @@ mod tests {
             content,
             "[report] this log was truncated: showing the last 23 bytes of 100\n\
              connected via [REDACTED]"
+        );
+    }
+
+    fn served_log() -> mullvad_management_interface::client::DaemonLog {
+        mullvad_management_interface::client::DaemonLog {
+            name: "daemon.log".to_owned(),
+            size: 4,
+            content: b"line".to_vec(),
+        }
+    }
+
+    fn paused_runtime() -> tokio::runtime::Runtime {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .start_paused(true)
+            .build()
+            .unwrap()
+    }
+
+    #[test]
+    fn a_daemon_that_takes_seconds_to_serve_its_logs_still_gets_them_into_the_report() {
+        // A Mac took more than 3 s to stream its seven log tails on
+        // 2026-12-05, and the report went out with no daemon log at all.
+        let served = paused_runtime().block_on(wait_for_served_daemon_logs(async {
+            tokio::time::sleep(Duration::from_secs(10)).await;
+            Ok(vec![served_log()])
+        }));
+
+        assert!(matches!(served, ServedDaemonLogs::Served(logs) if logs == vec![served_log()]));
+    }
+
+    #[test]
+    fn a_daemon_that_never_finishes_serving_is_given_up_and_the_report_says_why() {
+        let served =
+            paused_runtime().block_on(wait_for_served_daemon_logs(std::future::pending::<
+                Result<_, ServedLogsError>,
+            >()));
+
+        let ServedDaemonLogs::Missed(error) = served else {
+            panic!("a daemon that never finishes must be given up");
+        };
+        assert_eq!(
+            error.to_string(),
+            "The daemon did not finish serving its logs within 20 s"
+        );
+    }
+
+    #[test]
+    fn a_daemon_that_did_not_serve_its_logs_is_named_in_the_report_before_the_directory_read() {
+        let mut report = ProblemReport::new(vec![]);
+        let missed = ServedDaemonLogs::Missed(ServedLogsError::TimedOut(DAEMON_LOGS_BUDGET));
+
+        let served = report.served_logs(&missed);
+
+        assert!(served.is_none());
+        assert_eq!(
+            report.logs,
+            vec![(
+                "The daemon did not serve its logs".to_owned(),
+                "Error: The daemon did not finish serving its logs within 20 s".to_owned()
+            )]
         );
     }
 

@@ -35,6 +35,9 @@ mullvad-management-interface = { path = "../mullvad-management-interface" }
 tokio = { workspace = true, features = ["rt", "time"] }
 tracing-subscriber = { workspace = true }
 
+[target.'cfg(not(target_os="android"))'.dev-dependencies]
+tokio = { workspace = true, features = ["rt", "time", "test-util"] }
+
 [target.'cfg(windows)'.build-dependencies]
 mullvad-version = { path = "../mullvad-version" }
 winres = "0.1"

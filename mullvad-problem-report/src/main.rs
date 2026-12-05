@@ -1,5 +1,8 @@
 use clap::Parser;
-use mullvad_problem_report::{ClockOffset, Error, ProblemReportCollector, WriteSource};
+use mullvad_problem_report::{
+    ClockOffset, Error, ProblemReportCollector, ServedDaemonLogs, ServedLogsError, WriteSource,
+    wait_for_served_daemon_logs,
+};
 use std::{io, path::PathBuf, process, time::Duration};
 use talpid_types::ErrorExt;
 
@@ -65,31 +68,37 @@ fn run() -> Result<(), Error> {
     Ok(())
 }
 
-/// How long the report waits for the daemon's clock reading. A daemon that is
+/// How long the report waits for the daemon's clock reading, and for the
+/// connect that asks for its logs. A daemon that is
 /// down or wedged is often why a report is filed, so it must not hold the
 /// report back.
 const DAEMON_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// The daemon logs as the running daemon serves them. Its log directory is
 /// readable by root only, so a collector run by the wallet owner gets them
-/// here; `None` (a daemon that is down, older, or refuses this account) falls
-/// back to reading the directory, which works for root.
-fn served_daemon_logs() -> Option<Vec<mullvad_management_interface::client::DaemonLog>> {
-    let runtime = tokio::runtime::Builder::new_current_thread()
+/// here. The connect is bounded like every other daemon call, so a daemon
+/// that is down costs [`DAEMON_TIMEOUT`]; the stream itself gets
+/// [`mullvad_problem_report::DAEMON_LOGS_BUDGET`].
+fn served_daemon_logs() -> ServedDaemonLogs {
+    let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
-        .ok()?;
-    runtime.block_on(async {
-        tokio::time::timeout(DAEMON_TIMEOUT, async {
-            let mut client = mullvad_management_interface::MullvadProxyClient::new()
-                .await
-                .ok()?;
-            client.get_daemon_logs().await.ok()
-        })
+    else {
+        return ServedDaemonLogs::NotAsked;
+    };
+    runtime.block_on(wait_for_served_daemon_logs(async {
+        let mut client = tokio::time::timeout(
+            DAEMON_TIMEOUT,
+            mullvad_management_interface::MullvadProxyClient::new(),
+        )
         .await
-        .ok()
-        .flatten()
-    })
+        .map_err(|_| ServedLogsError::TimedOut(DAEMON_TIMEOUT))?
+        .map_err(ServedLogsError::Unreachable)?;
+        client
+            .get_daemon_logs()
+            .await
+            .map_err(ServedLogsError::Refused)
+    }))
 }
 
 /// This machine's clock against the Warren servers', as the running daemon
