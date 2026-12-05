@@ -226,21 +226,7 @@ export default class NotificationController {
     category: SystemNotificationCategory,
     severity?: SystemNotificationSeverityType,
   ) {
-    this.activeNotifications.forEach((notification) => {
-      if (notification.specification.category === category) {
-        notification.notification.removeAllListeners('close');
-        notification.notification.close();
-        this.activeNotifications.delete(notification);
-      }
-    });
-    this.dismissedNotifications.forEach((notification) => {
-      if (
-        notification.category === category &&
-        (severity === undefined || severity >= notification.severity)
-      ) {
-        this.dismissedNotifications.delete(notification);
-      }
-    });
+    this.forgetNotificationsInCategory(category, severity);
     this.updateNotificationIcon();
   }
 
@@ -259,6 +245,13 @@ export default class NotificationController {
         notificationSuppressReason === NotificationSuppressReason.preference ||
         notificationSuppressReason === NotificationSuppressReason.windowVisible
       ) {
+        // A held-back notice supersedes its category as a shown one does:
+        // the version check repeats on every window focus with a fresh
+        // object each time, and the dot listed every copy.
+        this.forgetNotificationsInCategory(
+          systemNotification.category,
+          systemNotification.severity,
+        );
         this.dismissedNotifications.add(systemNotification);
         this.updateNotificationIcon();
       }
@@ -289,6 +282,27 @@ export default class NotificationController {
       this.notifyImpl(systemNotification);
       return true;
     }
+  }
+
+  private forgetNotificationsInCategory(
+    category: SystemNotificationCategory,
+    severity?: SystemNotificationSeverityType,
+  ) {
+    this.activeNotifications.forEach((notification) => {
+      if (notification.specification.category === category) {
+        notification.notification.removeAllListeners('close');
+        notification.notification.close();
+        this.activeNotifications.delete(notification);
+      }
+    });
+    this.dismissedNotifications.forEach((notification) => {
+      if (
+        notification.category === category &&
+        (severity === undefined || severity >= notification.severity)
+      ) {
+        this.dismissedNotifications.delete(notification);
+      }
+    });
   }
 
   // The daemon can emit multiple consecutive events for the same tunnel state (e.g. a second
