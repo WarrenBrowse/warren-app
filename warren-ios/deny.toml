@@ -32,6 +32,7 @@ exceptions = [
   { crate = "warrenguard-config", allow = ["AGPL-3.0-or-later"] },
   { crate = "warrenguard-identity", allow = ["AGPL-3.0-or-later"] },
   { crate = "warrenguard-multihop", allow = ["AGPL-3.0-or-later"] },
+  { crate = "warrenguard-suite", allow = ["AGPL-3.0-or-later"] },
   { crate = "warrenguard-token", allow = ["AGPL-3.0-or-later"] },
   { crate = "warrenguard-wire", allow = ["AGPL-3.0-or-later"] },
   { crate = "warren-forum", allow = ["GPL-3.0-or-later"] },

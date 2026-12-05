@@ -97,6 +97,7 @@ exceptions = [
   { allow = ["AGPL-3.0-or-later"], name = "warrenguard-relay" },
   { allow = ["AGPL-3.0-or-later"], name = "warrenguard-route-split" },
   { allow = ["AGPL-3.0-or-later"], name = "warrenguard-socket-bypass" },
+  { allow = ["AGPL-3.0-or-later"], name = "warrenguard-suite" },
   { allow = ["AGPL-3.0-or-later"], name = "warrenguard-systool" },
   { allow = ["AGPL-3.0-or-later"], name = "warrenguard-tcp-carrier" },
   { allow = ["AGPL-3.0-or-later"], name = "warrenguard-tcp-fallback" },
