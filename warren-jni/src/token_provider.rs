@@ -547,10 +547,11 @@ mod android {
     /// against, and the file the last route admission block is kept in.
     fn route_kem_trust() -> RouteKemTrust {
         RouteKemTrust {
-            server_pins: crate::product::SERVER_PUBKEY_HEX
-                .into_iter()
-                .map(str::to_owned)
-                .collect(),
+            // No key (an unprovisioned environment) leaves the set empty,
+            // which the route KEM verification refuses outright.
+            server_pins: crate::product::server_pins()
+                .map(|pins| pins.iter().map(|pin| (*pin).to_owned()).collect())
+                .unwrap_or_default(),
             remembered_at: APP_FILES_DIR
                 .get()
                 .map(|dir| dir.join(REMEMBERED_ROUTE_ADMISSION)),

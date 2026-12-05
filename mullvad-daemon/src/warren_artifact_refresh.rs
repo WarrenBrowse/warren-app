@@ -32,6 +32,14 @@ pub(crate) fn split_pins(pin: Option<&str>) -> Vec<&str> {
     .unwrap_or_default()
 }
 
+/// The server keys a signed API artifact must carry one of, or `None` when
+/// the build pins none (its environment's key is not provisioned). The
+/// caller refuses the artifact on `None`: the contract's verifiers read an
+/// empty set as trust-on-first-use, which must never apply to the server key.
+pub(crate) fn server_key_pins(pin: Option<&str>) -> Option<Vec<&str>> {
+    Some(split_pins(pin)).filter(|pins| !pins.is_empty())
+}
+
 /// Post-wake fast retry after a TRANSPORT fetch failure (the stranding
 /// class: a coarse periodic tick whose tokio timer does not even advance
 /// while the host sleeps would leave a woken client stale for up to a full
@@ -260,6 +268,13 @@ mod tests {
         assert!(split_pins(Some("  ,, ")).is_empty());
         assert_eq!(split_pins(Some("aa")), vec!["aa"]);
         assert_eq!(split_pins(Some("aa, bb ,")), vec!["aa", "bb"]);
+    }
+
+    #[test]
+    fn no_server_key_pin_is_a_refusal_rather_than_an_empty_set() {
+        assert_eq!(server_key_pins(None), None);
+        assert_eq!(server_key_pins(Some(" , ")), None);
+        assert_eq!(server_key_pins(Some("aa,bb")), Some(vec!["aa", "bb"]));
     }
 
     fn isolated_tempdir() -> std::path::PathBuf {

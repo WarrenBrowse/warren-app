@@ -58,7 +58,7 @@ warren-standing = { path = "../warren-standing" }
 # Compiled product environment (prod | staging | beta): the Gradle beta
 # flavor exports WARREN_PRODUCT_ENV=beta to the cargo build, which is the
 # only endpoint-switching mechanism release APKs honor.
-warren-product-env = { path = "../warren-product-env" }
+warren-product-env = { path = "../warren-product-env", features = ["trust-anchors"] }
 # VpnService-protected mint transport (`protected_transport` module): a small
 # HTTP/1.1-over-rustls client whose TCP socket this crate creates itself, so
 # `VpnService.protect` runs on the fd BEFORE connect (reqwest exposes no such

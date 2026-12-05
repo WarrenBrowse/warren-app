@@ -1,25 +1,51 @@
 //! Warren PRODUCT/deployment constants owned by the app.
 //!
 //! The app (not the backend) is the Warren product, so it owns its own
-//! deployment constants. These must match the production warren-api
-//! deployment (its URL and signing pubkey); keep them in lockstep with
-//! `warren-ios::warren_product_config` and warren-jni's `PROD_API_URL` /
-//! `PROD_SERVER_PUBKEY_HEX`.
+//! deployment constants: the API URL of the compiled product environment,
+//! and the server keys that environment's stack signs with, read from the
+//! contract's per-environment table through `warren-product-env` (the same
+//! place `warren-ios` and `warren-jni` read them from).
 //!
 //! The generic (non-product) `unix_now` helper lives in the neutral engine
 //! crate `warrenguard_config` and is consumed directly from there.
+
+use warren_product_env::{ProductEnv, UnprovisionedAnchor};
 
 /// URL of the Warren HTTP API for the compiled product environment
 /// (`WARREN_PRODUCT_ENV`: prod | staging | beta, prod when unset).
 pub const WARREN_API_URL: &str = warren_product_env::API_URL;
 
-/// Ed25519 public key (64-char hex) of the production `warren-api` server
-/// signing key, i.e. the key that signs the `SignedRelayList` served at
-/// `GET {WARREN_API_URL}/v1/exits`. Clients pin this key when verifying the
-/// fetched / baked exit list, so a compromised or impersonating API serving
-/// a list signed by a different key is rejected.
-pub const WARREN_SERVER_PUBKEY_HEX: &str =
-    "4c2c9253c426ae4db4cc88703f9ac802a020420c7fea6479c87af530ada72c3e";
+/// The development override of the server key set (`WARREN_SERVER_PUBKEY`,
+/// comma-separated for a rotation). Release builds ignore it.
+const SERVER_PUBKEY_OVERRIDE: &str = "WARREN_SERVER_PUBKEY";
+
+/// The server signing keys this build pins on every signed artifact the API
+/// serves (exit list, multi-hop directory, notices, announcements, forum
+/// digest, route KEM key), comma-separated as the artifact updaters take
+/// them: the development override when one is honoured, else the compiled
+/// environment's set.
+///
+/// # Errors
+///
+/// [`UnprovisionedAnchor`] when the compiled environment has no server key
+/// (prod, until its key is provisioned). The caller then pins nothing, and
+/// every updater refuses what it fetches.
+pub(crate) fn server_pins() -> Result<String, UnprovisionedAnchor> {
+    server_pins_from(
+        anchor_override(SERVER_PUBKEY_OVERRIDE),
+        warren_product_env::CURRENT,
+    )
+}
+
+fn server_pins_from(
+    honoured_override: Option<String>,
+    env: ProductEnv,
+) -> Result<String, UnprovisionedAnchor> {
+    match honoured_override {
+        Some(pins) => Ok(pins),
+        None => env.server_keys().map(|keys| keys.keys().join(",")),
+    }
+}
 
 /// The value of the environment variable `name` when it replaces a compiled trust anchor (the
 /// server key, the multi-hop root). Only development builds (the `api-override` feature) honour
@@ -87,14 +113,46 @@ mod product_env_drift_gate {
     }
 
     #[test]
-    fn server_pubkey_is_environment_independent_and_matches_the_contract() {
-        // Every environment is an alias of the same signed stack, so the
-        // signing key never varies per environment.
-        assert_eq!(
-            super::WARREN_SERVER_PUBKEY_HEX,
-            warren_contract::product::SERVER_PUBKEY_HEX,
-            "the pinned server pubkey drifted from the canonical contract anchor"
+    fn each_environment_pins_its_own_server_keys() {
+        for env in warren_product_env::ALL {
+            let expected = env
+                .contract_environment()
+                .server_pubkeys_hex()
+                .map(|keys| keys.join(","));
+
+            assert_eq!(
+                super::server_pins_from(None, env).map_err(|_| ()),
+                expected.map_err(|_| ()),
+                "{} must pin its own row of the contract table",
+                env.name()
+            );
+        }
+    }
+
+    #[test]
+    fn a_prod_build_pins_no_server_key_rather_than_another_environments() {
+        let pins = super::server_pins_from(None, ProductEnv::Prod);
+
+        assert!(
+            pins.is_err(),
+            "prod has no key yet: it must refuse, never borrow beta's, got {pins:?}"
         );
+    }
+
+    #[test]
+    fn a_staging_build_pins_the_staging_key_and_not_betas() {
+        let staging = super::server_pins_from(None, ProductEnv::Staging).expect("staging key");
+        let beta = super::server_pins_from(None, ProductEnv::Beta).expect("beta key");
+
+        assert_ne!(staging, beta);
+        assert_eq!(beta, warren_contract::product::SERVER_PUBKEY_HEX);
+    }
+
+    #[test]
+    fn an_honoured_override_replaces_the_compiled_set_even_where_none_is_provisioned() {
+        let pins = super::server_pins_from(Some("ab,cd".to_owned()), ProductEnv::Prod);
+
+        assert_eq!(pins, Ok("ab,cd".to_owned()));
     }
 }
 

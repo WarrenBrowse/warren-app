@@ -359,12 +359,16 @@ impl Daemon {
         warren_network_info::spawn(warren_api_url.clone(), warren_status_cache.clone());
         // Public stats snapshot: nothing is fetched until a frontend asks.
         warren_network_stats.set_api_base(warren_api_url.clone());
-        // Pinned server pubkey: env override in development builds, else
-        // the baked production key. Pinning is mandatory in prod.
-        let warren_server_pubkey: Option<String> = Some(
-            warren_product_config::anchor_override("WARREN_SERVER_PUBKEY")
-                .unwrap_or_else(|| warren_product_config::WARREN_SERVER_PUBKEY_HEX.to_owned()),
-        );
+        // Pinned server keys: the development override, else the compiled
+        // environment's set. `None` when that environment has no key: every
+        // updater then refuses what it fetches, rather than trust any key.
+        let warren_server_pubkey: Option<String> = match warren_product_config::server_pins() {
+            Ok(pins) => Some(pins),
+            Err(unprovisioned) => {
+                log::error!("{unprovisioned}: every signed list from the API is refused");
+                None
+            }
+        };
         // Audit F1 roster: opt-in (off by default), no pubkey baked in.
         // When enabled, the operator supplies the offline-admin pin via
         // `WARREN_ADMIN_ROSTER_PUBKEY`; an empty pin falls back to TOFU

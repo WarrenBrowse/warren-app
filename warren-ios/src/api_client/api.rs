@@ -266,7 +266,7 @@ async fn mullvad_ios_get_relays_inner(
 
     match crate::warren_exit_directory::verify_and_project(
         &raw,
-        Some(crate::warren_product_config::WARREN_SERVER_PUBKEY_HEX),
+        crate::warren_product_config::server_pins(),
         now_unix,
     ) {
         Ok(projected) => {

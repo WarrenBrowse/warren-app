@@ -222,11 +222,17 @@ pub unsafe extern "C" fn warren_announcements_verify(
         .map(|d| d.as_secs())
         .unwrap_or(0);
     let client_version = Some(version).filter(|v| !v.is_empty());
-    let pins = [crate::warren_product_config::WARREN_SERVER_PUBKEY_HEX];
+    let pins = match crate::warren_product_config::server_pins() {
+        Ok(pins) => pins,
+        Err(unprovisioned) => {
+            tracing::error!("announcements: refused, {unprovisioned}");
+            return std::ptr::null_mut();
+        }
+    };
     let Ok(mut verifier) = VERIFIER.lock() else {
         return std::ptr::null_mut();
     };
-    let Some(verified) = verifier.accept(body, &pins, now, client_version) else {
+    let Some(verified) = verifier.accept(body, pins, now, client_version) else {
         return std::ptr::null_mut();
     };
     drop(verifier);

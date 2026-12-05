@@ -60,6 +60,7 @@ use tokio::sync::{mpsc, watch};
 use warren_api::{BlindingKey, TokenManager, WarrenApiClient};
 use warren_discovery_core::VerifiedMultiHopDirectory;
 use warren_identity::WarrenIdentity;
+use warren_product_env::ProductEnv;
 use warrenguard_backoff::Backoff;
 use warrenguard_transport::{
     IpAssignChannel,
@@ -70,11 +71,18 @@ use warrenguard_transport::{
 use warrenguard_transport_core::PacketDevice;
 
 use super::{RouteInputs, plan};
-use crate::warren_multi_hop_directory::{
-    ClientLocality, RootPinMode, fetch_and_verify, root_pin_mode, select_one_hop_circuit,
-};
+use crate::warren_multi_hop_directory::{ClientLocality, fetch_and_verify, select_one_hop_circuit};
 
 const API: &str = "https://api.beta.warrenbrowse.com";
+
+/// Beta's server keys: these tests dial the beta stack whatever environment
+/// the test binary is compiled for.
+fn beta_server_pins() -> Vec<String> {
+    ProductEnv::Beta
+        .server_keys()
+        .expect("beta has a server key")
+        .to_vec()
+}
 const ECHO_HOST: &str = "api.ipify.org";
 const UNROUTED_APP: &str = "/opt/harness/unrouted-app";
 /// Local ports of the routed apps, a hundred per app; every other port is the
@@ -656,19 +664,14 @@ impl Harness {
             .unwrap();
 
         // The signed directory, verified the way the daemon does.
-        let RootPinMode::Pinned(root_pins) = root_pin_mode() else {
-            panic!("no pinned multi-hop root");
-        };
+        let root_pins = ProductEnv::Beta
+            .multihop_root_keys()
+            .expect("beta has a multi-hop root")
+            .to_vec();
         let now = crate::warren_artifact_refresh::now_unix();
-        let dir = fetch_and_verify(
-            &http,
-            API,
-            &[crate::warren_product_config::WARREN_SERVER_PUBKEY_HEX.to_owned()],
-            &root_pins,
-            now,
-        )
-        .await
-        .expect("verified beta directory");
+        let dir = fetch_and_verify(&http, API, &beta_server_pins(), &root_pins, now)
+            .await
+            .expect("verified beta directory");
         let main_country = std::env::var("WARREN_MAIN_COUNTRY")
             .unwrap_or_else(|_| dir.nodes[0].country.clone())
             .to_lowercase();
@@ -700,7 +703,7 @@ impl Harness {
                 BlindingKey::session(&seed),
             )
             .with_mint_horizon(0)
-            .with_server_pubkey_pins([crate::warren_product_config::WARREN_SERVER_PUBKEY_HEX]),
+            .with_server_pubkey_pins(beta_server_pins()),
         );
         drop(seed);
         if let Err(error) = manager.refresh(now).await {

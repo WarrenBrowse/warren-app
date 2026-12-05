@@ -259,12 +259,6 @@ pub async fn run_session(
     crate::android_app_routes::reset_status();
 }
 
-/// Warren multi-hop directory root signing key (baked pin). Mirrors
-/// `mullvad-daemon::warren_multi_hop_directory::WARREN_MULTIHOP_ROOT_PUBKEY_BAKED`.
-/// The directory envelope must chain to this root in addition to the server pin.
-pub(crate) const WARREN_MULTIHOP_ROOT_PUBKEY_HEX: &str =
-    "33cd9279ad06d1ee884235e763b876fa70598094944bdcfb82375bd9aaa67b08";
-
 /// What ended one connect attempt of [`run_multi_hop_session`].
 enum AttemptEnd {
     /// Kotlin disconnected.
@@ -366,12 +360,7 @@ async fn run_multi_hop_session(
             return;
         }
     };
-    let server_pins: Vec<&str> = crate::product::SERVER_PUBKEY_HEX.into_iter().collect();
-    let dir = match warren_discovery_core::verify_multihop_directory_any(
-        &raw,
-        &server_pins,
-        &[WARREN_MULTIHOP_ROOT_PUBKEY_HEX],
-    ) {
+    let dir = match crate::product::verify_multihop_directory(&raw) {
         Ok(d) => Arc::new(d),
         Err(e) => {
             log::error!("multi-hop: directory verify failed: {e}");

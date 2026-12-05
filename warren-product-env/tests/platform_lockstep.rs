@@ -23,6 +23,9 @@ const IOS_API_XCCONFIG: &str = "ios/Configurations/Api.xcconfig.template";
 const IOS_PBXPROJ: &str = "ios/WarrenVPN.xcodeproj/project.pbxproj";
 const IOS_ASSET_CATALOG: &str = "ios/WarrenVPN/Supporting Files/Assets.xcassets";
 const WARREN_CHECKS_WORKFLOW: &str = ".github/workflows/warren-checks.yml";
+/// The release step that bakes the exit list verifies it on the keys of the
+/// API's environment, spelled in shell because it runs before any app build.
+const FETCH_RELAYS_SCRIPT: &str = "ci/fetch-warren-relays.sh";
 /// The library default of the Android string resources: the prod value.
 const ANDROID_DEFAULT_URLS: &str =
     "android/lib/ui/resource/src/main/res/values/strings_non_translatable.xml";
@@ -34,7 +37,7 @@ const ANDROID_STAGING_URLS: &str =
 
 /// Every copy of the product table this suite holds, so the workflow filter
 /// can be asked whether an edit to one of them runs the suite at all.
-const COPIES_READ_BY_THIS_SUITE: [&str; 11] = [
+const COPIES_READ_BY_THIS_SUITE: [&str; 12] = [
     PRODUCT_ENV_TS,
     ANDROID_DEFAULT_URLS,
     ANDROID_BETA_URLS,
@@ -46,6 +49,7 @@ const COPIES_READ_BY_THIS_SUITE: [&str; 11] = [
     IOS_BASE_XCCONFIG,
     IOS_API_XCCONFIG,
     IOS_PBXPROJ,
+    FETCH_RELAYS_SCRIPT,
 ];
 
 fn repo_file(relative: &str) -> String {
@@ -619,6 +623,37 @@ fn the_ios_app_icon_set_follows_the_product_environment() {
             artwork, prod_artwork,
             "{name}: wears the production artwork, so nothing on the home \
              screen tells the two installs apart"
+        );
+    }
+}
+
+/// The exit list a release bakes is verified on the server keys of the API
+/// it was fetched from, and an environment with no key bakes nothing: the
+/// client it ships with would refuse that list anyway.
+#[cfg(feature = "trust-anchors")]
+#[test]
+fn the_release_bake_verifies_on_each_environments_server_keys() {
+    let script = repo_file(FETCH_RELAYS_SCRIPT);
+    for env in ALL {
+        let arm = Regex::new(&format!(
+            r#"(?m)^\s*{}\)\s*ENV_KEYS="([^"]*)"\s*;;\s*$"#,
+            regex::escape(env.api_url())
+        ))
+        .expect("regex");
+        let spelled = arm
+            .captures(&script)
+            .unwrap_or_else(|| panic!("no `{}` arm in {FETCH_RELAYS_SCRIPT}", env.api_url()))[1]
+            .to_owned();
+        let table = env
+            .server_keys()
+            .map(|keys| keys.keys().join(","))
+            .unwrap_or_default();
+
+        assert_eq!(
+            spelled,
+            table,
+            "{} keys in {FETCH_RELAYS_SCRIPT}",
+            env.name()
         );
     }
 }

@@ -15,15 +15,22 @@
 //! the Android flavors) are held to it by `tests/platform_lockstep.rs`, and
 //! the whole table crosses the mobile FFI as [`ProductEnv::anchors_json`].
 //!
-//! The server signing pubkey is intentionally NOT here: all environments
-//! are signed by the same key, and its canonical anchor stays
-//! `warren_contract::product::SERVER_PUBKEY_HEX` (plus the app-local
-//! lockstep copies next to their consumers).
+//! The trust anchors (the server signing keys and the multi-hop roots) are
+//! read from the contract's per-environment table by the `trust-anchors`
+//! feature ([`ProductEnv::server_keys`], [`ProductEnv::multihop_root_keys`]),
+//! so the daemon, iOS and Android pin one set from one place. The feature
+//! keeps the contract out of the low-level crates that only need names and
+//! paths.
 //!
 //! Runtime overrides (the `WARREN_API_URL` env var, the persisted
 //! `Settings::warren_api_url`, `WARREN_UPDATE_URL`, ...) still apply on
 //! top: this crate only supplies the compiled DEFAULTS those chains fall
 //! back to.
+
+#[cfg(feature = "trust-anchors")]
+mod trust;
+#[cfg(feature = "trust-anchors")]
+pub use trust::{Anchor, Environment, PinnedKeys, UnprovisionedAnchor};
 
 /// The Warren product environment a binary is compiled for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

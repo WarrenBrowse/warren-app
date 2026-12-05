@@ -1,19 +1,29 @@
 //! Warren PRODUCT/deployment constants owned by the app.
 //!
-//! The server pubkey is copied verbatim from
-//! `warren-core/crates/warren-config/src/lib.rs` so warren-ios does not depend
-//! on warren-core, and kept in lockstep with
-//! `mullvad-daemon::warren_product_config` and warren-jni's
-//! `SERVER_PUBKEY_HEX`. Every per-environment anchor comes from the
-//! `warren-product-env` crate and reaches Swift as one JSON table.
+//! Every per-environment anchor comes from the `warren-product-env` crate
+//! and reaches Swift as one JSON table. The server keys this build pins are
+//! that crate's reading of the contract's per-environment table, the same
+//! place `mullvad-daemon` and warren-jni read them from.
 
 use std::ffi::{CString, c_char};
 
-/// Ed25519 public key (64-char hex) of the production `warren-api` server
-/// signing key. Used as the multi-hop directory's envelope server-key pin
-/// (defense-in-depth on top of the root-anchored operational certificate).
-pub const WARREN_SERVER_PUBKEY_HEX: &str =
-    "4c2c9253c426ae4db4cc88703f9ac802a020420c7fea6479c87af530ada72c3e";
+use warren_product_env::{PinnedKeys, UnprovisionedAnchor};
+
+/// The server signing keys of the compiled environment (64 lowercase hex
+/// each): the exit list, the multi-hop directory envelope, the announcements
+/// and the forum digest must carry one of them. A rotation is a set of two.
+///
+/// # Errors
+///
+/// [`UnprovisionedAnchor`] when the compiled environment has no server key
+/// (prod, until its key is provisioned): the caller refuses what it fetched.
+/// Never replace it with an empty set, which every contract verifier reads as
+/// trust-on-first-use.
+pub fn server_pins() -> Result<&'static [&'static str], UnprovisionedAnchor> {
+    warren_product_env::CURRENT
+        .server_keys()
+        .map(PinnedKeys::keys)
+}
 
 /// The compiled product environment's anchor table as a heap-allocated JSON
 /// C string: one object whose keys are the columns of

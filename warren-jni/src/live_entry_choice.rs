@@ -28,10 +28,6 @@ use warrenguard_transport::supervisor::{MultiHopSupervisor, SupervisorConfig};
 use crate::circuit_retarget::{EntryRetarget, refusal_hook, select_dial_circuit};
 use crate::entry_families::families_of;
 
-/// The production root pin (`tunnel::WARREN_MULTIHOP_ROOT_PUBKEY_HEX`, which
-/// only the Android build compiles).
-const ROOT_PUBKEY_HEX: &str = "33cd9279ad06d1ee884235e763b876fa70598094944bdcfb82375bd9aaa67b08";
-
 /// How long a session may take to come up through the live fleet.
 const SESSION_UP: Duration = Duration::from_secs(30);
 
@@ -123,12 +119,14 @@ async fn every_exit_is_reached_through_an_entry_this_network_routes() {
         std::env::var("WARREN_DIRECTORY_FILE").expect("WARREN_DIRECTORY_FILE"),
     )
     .expect("the directory file reads");
-    let server_pins: Vec<&str> = crate::product::SERVER_PUBKEY_HEX.into_iter().collect();
+    // The live fleet is beta's, whatever environment this test binary is
+    // compiled for.
+    let beta = warren_product_env::ProductEnv::Beta;
     let dir = Arc::new(
         warren_discovery_core::verify_multihop_directory_any(
             &raw,
-            &server_pins,
-            &[ROOT_PUBKEY_HEX],
+            beta.server_keys().expect("beta has a server key").keys(),
+            beta.multihop_root_keys().expect("beta has a root").keys(),
         )
         .expect("the live directory verifies"),
     );

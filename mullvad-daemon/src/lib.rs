@@ -103,9 +103,9 @@ mod warren_outage_reads;
 /// When a circuit that left its location pin returns to it.
 mod warren_pin_return;
 mod warren_port_entitlements;
-/// Warren PRODUCT/deployment constants (`WARREN_API_URL`,
-/// `WARREN_SERVER_PUBKEY_HEX`) the app owns directly instead of depending
-/// on warren-core's `warren-config` crate.
+/// Warren PRODUCT/deployment constants (`WARREN_API_URL`, the pinned server
+/// keys) the app owns directly instead of depending on warren-core's
+/// `warren-config` crate.
 mod warren_product_config;
 /// Conversion `RelaySettings` (Mullvad UI) -> `WarrenRelayQuery`
 /// (filtering on the warren-relay-selector side). Maps country/city, fallback

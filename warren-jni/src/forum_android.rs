@@ -883,9 +883,14 @@ fn forum_digest_fetch() -> String {
             Fetched::Transport
         }
     };
-    let pins: Vec<&str> = crate::product::SERVER_PUBKEY_HEX.into_iter().collect();
     let mut state = DIGEST.lock();
-    let refresh = state.accept(fetched, &pins);
+    let refresh = match crate::product::server_pins() {
+        Ok(pins) => state.accept(fetched, pins),
+        Err(unprovisioned) => {
+            log::error!("forumDigest: refused, {unprovisioned}");
+            Refresh::Rejected
+        }
+    };
     let counts = state.counts(now);
     warren_forum::digest::envelope(counts.as_deref(), refresh)
 }

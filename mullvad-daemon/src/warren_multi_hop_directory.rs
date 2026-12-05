@@ -39,14 +39,15 @@ use crate::warren_artifact_refresh::{
     write_cache_atomic,
 };
 
-/// Build-time-baked **root** pubkey pin (64-char hex). This is the
-/// production multi-hop trust anchor: the offline root key whose public
-/// half is compiled into the shipped daemon so the signed directory's
-/// operational cert is verified without any env var (turnkey). The
-/// `WARREN_MULTIHOP_ROOT_PUBKEY` env override still wins when set (bench
-/// / key rotation). Empty + no env = TOFU (dev only).
-const WARREN_MULTIHOP_ROOT_PUBKEY_BAKED: &str =
-    "33cd9279ad06d1ee884235e763b876fa70598094944bdcfb82375bd9aaa67b08";
+/// The multi-hop root keys compiled into this build: its product
+/// environment's row of the contract table. Empty when that environment has
+/// no root provisioned, which [`root_pin_mode_from`] turns into
+/// [`RootPinMode::Unconfigured`] (multi-hop refused), never into TOFU.
+fn baked_root_pins(env: warren_product_env::ProductEnv) -> &'static [&'static str] {
+    env.multihop_root_keys()
+        .map(warren_product_env::PinnedKeys::keys)
+        .unwrap_or_default()
+}
 
 /// Periodic refresh cadence. The directory's signed `expires_at` (6 h,
 /// stamped fresh by warren-api on each fetch) is the real freshness
@@ -90,6 +91,9 @@ pub enum Error {
     Verify(#[from] DirectoryError),
     #[error("directory is expired")]
     Expired,
+    /// The build pins no server key, so no directory can be trusted.
+    #[error("no server key is pinned for this build")]
+    NoPinnedServerKey,
 }
 
 /// Explicit sentinel that opts a deployment into TOFU (trust the carried
@@ -123,13 +127,13 @@ pub(crate) enum RootPinMode {
 pub(crate) fn root_pin_mode() -> RootPinMode {
     root_pin_mode_from(
         crate::warren_product_config::anchor_override("WARREN_MULTIHOP_ROOT_PUBKEY").as_deref(),
-        WARREN_MULTIHOP_ROOT_PUBKEY_BAKED,
+        baked_root_pins(warren_product_env::CURRENT),
     )
 }
 
 /// Pure core of [`root_pin_mode`], parameterized on the env value and the
 /// baked pin so it is testable without touching process env.
-fn root_pin_mode_from(env: Option<&str>, baked: &str) -> RootPinMode {
+fn root_pin_mode_from(env: Option<&str>, baked: &[&str]) -> RootPinMode {
     let parse = |raw: &str| -> Vec<String> {
         split_pins(Some(raw))
             .into_iter()
@@ -147,7 +151,12 @@ fn root_pin_mode_from(env: Option<&str>, baked: &str) -> RootPinMode {
             RootPinMode::Pinned(pins)
         };
     }
-    let baked = parse(baked);
+    let baked: Vec<String> = baked
+        .iter()
+        .map(|pin| pin.trim())
+        .filter(|pin| !pin.is_empty())
+        .map(str::to_owned)
+        .collect();
     if baked.is_empty() {
         RootPinMode::Unconfigured
     } else {
@@ -968,9 +977,7 @@ async fn fetch_verify_with_body(
         FetchResponse::Oversized => return Err(Error::Oversized),
         FetchResponse::Body { body, etag } => (body, etag),
     };
-    let server_refs: Vec<&str> = server_pins.iter().map(String::as_str).collect();
-    let root_refs: Vec<&str> = root_pins.iter().map(String::as_str).collect();
-    let verified = verify_multihop_directory_any(&body, &server_refs, &root_refs)?;
+    let verified = verify_pinned_directory(&body, server_pins, root_pins)?;
     if verified.is_expired(now_unix) {
         return Err(Error::Expired);
     }
@@ -1039,6 +1046,28 @@ enum CachedSeed {
     Stale(VerifiedMultiHopDirectory),
 }
 
+/// The one trust path of every directory, live or cached. An empty server
+/// pin set is refused here: the contract verifier reads it as
+/// trust-on-first-use, and a build whose environment has no server key must
+/// trust no directory at all. (An empty ROOT set is the explicit
+/// `INSECURE_TOFU` development mode, decided by [`root_pin_mode`].)
+fn verify_pinned_directory(
+    body: &str,
+    server_pins: &[String],
+    root_pins: &[String],
+) -> Result<VerifiedMultiHopDirectory, Error> {
+    if server_pins.is_empty() {
+        return Err(Error::NoPinnedServerKey);
+    }
+    let server_refs: Vec<&str> = server_pins.iter().map(String::as_str).collect();
+    let root_refs: Vec<&str> = root_pins.iter().map(String::as_str).collect();
+    Ok(verify_multihop_directory_any(
+        body,
+        &server_refs,
+        &root_refs,
+    )?)
+}
+
 /// Re-verify a cached signed directory body. Same trust path as a live
 /// fetch: a tampered or unsigned file fails closed. Freshness is
 /// reported, not enforced ([`CachedSeed::Stale`]): the boot seed is the
@@ -1049,9 +1078,7 @@ fn verify_cached_directory(
     root_pins: &[String],
     now_unix: u64,
 ) -> Result<CachedSeed, Error> {
-    let server_refs: Vec<&str> = server_pins.iter().map(String::as_str).collect();
-    let root_refs: Vec<&str> = root_pins.iter().map(String::as_str).collect();
-    let verified = verify_multihop_directory_any(body, &server_refs, &root_refs)?;
+    let verified = verify_pinned_directory(body, server_pins, root_pins)?;
     if verified.is_expired(now_unix) {
         if now_unix.saturating_sub(verified.expires_at) > STALE_SEED_MAX_AGE.as_secs() {
             return Err(Error::Expired);
@@ -2111,7 +2138,7 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
                         }
                         // Verification / freshness failures are SECURITY
                         // failures: never trust the forged answer; keep cache.
-                        Err(e @ (Error::Verify(_) | Error::Expired)) => {
+                        Err(e @ (Error::Verify(_) | Error::Expired | Error::NoPinnedServerKey)) => {
                             retry_backoff.clear();
                             log::warn!(
                                 "Warren multi-hop directory failed verification ({e}); \
@@ -5622,26 +5649,52 @@ mod tests {
     #[test]
     fn root_pin_mode_fails_closed_when_unconfigured() {
         // No env, no baked pin → Unconfigured (fail closed), NOT TOFU.
-        assert_eq!(root_pin_mode_from(None, ""), RootPinMode::Unconfigured);
+        assert_eq!(root_pin_mode_from(None, &[]), RootPinMode::Unconfigured);
         // Whitespace / garbage env with no usable pin → Unconfigured.
         assert_eq!(
-            root_pin_mode_from(Some("   "), ""),
+            root_pin_mode_from(Some("   "), &[]),
             RootPinMode::Unconfigured
         );
         assert_eq!(
-            root_pin_mode_from(Some(",, ,"), ""),
+            root_pin_mode_from(Some(",, ,"), &[]),
             RootPinMode::Unconfigured
         );
     }
 
     #[test]
+    fn each_build_bakes_its_own_environments_root_and_prod_refuses_multi_hop() {
+        use warren_product_env::ProductEnv;
+
+        assert_eq!(
+            root_pin_mode_from(None, baked_root_pins(ProductEnv::Prod)),
+            RootPinMode::Unconfigured,
+            "prod has no root yet: multi-hop is refused, never trusted on first use"
+        );
+        for env in [ProductEnv::Beta, ProductEnv::Staging] {
+            let expected = env
+                .contract_environment()
+                .multihop_root_pubkeys_hex()
+                .expect("provisioned")
+                .iter()
+                .map(|pin| (*pin).to_owned())
+                .collect();
+            assert_eq!(
+                root_pin_mode_from(None, baked_root_pins(env)),
+                RootPinMode::Pinned(expected),
+                "{}",
+                env.name()
+            );
+        }
+    }
+
+    #[test]
     fn root_pin_mode_tofu_requires_explicit_sentinel() {
         assert_eq!(
-            root_pin_mode_from(Some("INSECURE_TOFU"), ""),
+            root_pin_mode_from(Some("INSECURE_TOFU"), &[]),
             RootPinMode::InsecureTofu
         );
         assert_eq!(
-            root_pin_mode_from(Some("insecure_tofu"), "baked_ignored"),
+            root_pin_mode_from(Some("insecure_tofu"), &["baked_ignored"]),
             RootPinMode::InsecureTofu
         );
     }
@@ -5649,12 +5702,12 @@ mod tests {
     #[test]
     fn root_pin_mode_env_overrides_baked_and_supports_rotation() {
         assert_eq!(
-            root_pin_mode_from(Some("aa,bb"), "cc"),
+            root_pin_mode_from(Some("aa,bb"), &["cc"]),
             RootPinMode::Pinned(vec!["aa".to_owned(), "bb".to_owned()])
         );
         // Baked used only when env is absent.
         assert_eq!(
-            root_pin_mode_from(None, "cc"),
+            root_pin_mode_from(None, &["cc"]),
             RootPinMode::Pinned(vec!["cc".to_owned()])
         );
     }
@@ -6105,6 +6158,18 @@ mod tests {
         let server_pins = [hex::encode(server.verifying_key().as_bytes())];
         let root_pins = [hex::encode(root.verifying_key().as_bytes())];
         (body, server_pins, root_pins)
+    }
+
+    #[test]
+    fn a_directory_is_refused_when_the_build_pins_no_server_key() {
+        let (body, _, root_pins) = minted_cache_body(100_000);
+
+        let verified = verify_cached_directory(&body, &[], &root_pins, 50_000);
+
+        assert!(
+            matches!(verified, Err(Error::NoPinnedServerKey)),
+            "an empty server pin set must never verify as trust-on-first-use"
+        );
     }
 
     #[test]

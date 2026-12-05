@@ -639,11 +639,16 @@ fn forum_digest_fetch() -> String {
         Err(_) => return warren_forum::digest::envelope(None, Refresh::Transport),
     };
     let fetched = handle.block_on(get_conditional(&client, url, etag.as_deref()));
-    let pins = [crate::warren_product_config::WARREN_SERVER_PUBKEY_HEX];
     let Ok(mut state) = DIGEST.lock() else {
         return warren_forum::digest::envelope(None, Refresh::Transport);
     };
-    let refresh = state.accept(fetched, &pins);
+    let refresh = match crate::warren_product_config::server_pins() {
+        Ok(pins) => state.accept(fetched, pins),
+        Err(unprovisioned) => {
+            log::error!("forumDigest: refused, {unprovisioned}");
+            Refresh::Rejected
+        }
+    };
     let counts = state.counts(device_now());
     warren_forum::digest::envelope(counts.as_deref(), refresh)
 }

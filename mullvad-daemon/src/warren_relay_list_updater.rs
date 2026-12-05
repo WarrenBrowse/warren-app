@@ -32,7 +32,7 @@ use warren_discovery_core::{
 };
 
 use crate::warren_artifact_refresh::{
-    FETCH_TIMEOUT, FetchResponse, conditional_get, now_unix, split_pins,
+    FETCH_TIMEOUT, FetchResponse, conditional_get, now_unix, server_key_pins, split_pins,
 };
 use crate::warren_relay_selector::WARREN_RELAYS_FILENAME;
 
@@ -106,6 +106,10 @@ pub enum Error {
 
     #[error("signature/format verification failed")]
     Verify(#[from] SignedError),
+
+    /// The build pins no server key, so no exit list can be trusted.
+    #[error("no server key is pinned for this build")]
+    NoPinnedServerKey,
 
     #[error("roster verification failed")]
     RosterVerify(#[from] RosterError),
@@ -267,7 +271,8 @@ pub fn decide_outcome(
     match status {
         304 => Ok(FetchOutcome::NotModified),
         200 => {
-            let verified = verify_signed_relay_list_any(body, &split_pins(pin))?;
+            let pins = server_key_pins(pin).ok_or(Error::NoPinnedServerKey)?;
+            let verified = verify_signed_relay_list_any(body, &pins)?;
             Ok(FetchOutcome::Updated {
                 raw: body.to_owned(),
                 etag,
@@ -326,9 +331,13 @@ pub fn load_bootstrap(
     // Newest first.
     candidates.sort_by_key(|(_, mtime)| std::cmp::Reverse(*mtime));
 
+    let Some(pins) = server_key_pins(pin) else {
+        log::error!("Warren bootstrap: no server key is pinned for this build, starting empty");
+        return empty_relay_list();
+    };
     for (path, _) in &candidates {
         match std::fs::read_to_string(path) {
-            Ok(raw) => match verify_signed_relay_list_any(&raw, &split_pins(pin)) {
+            Ok(raw) => match verify_signed_relay_list_any(&raw, &pins) {
                 Ok(verified) => {
                     log::info!(
                         "Warren bootstrap: loaded {} relays from {} (signature verified, generation {})",
@@ -347,6 +356,10 @@ pub fn load_bootstrap(
         }
     }
     log::info!("Warren bootstrap: no verifying relay list found, starting empty");
+    empty_relay_list()
+}
+
+fn empty_relay_list() -> VerifiedRelayList {
     VerifiedRelayList {
         relays: WarrenRelayList::default(),
         generation: 0,
@@ -1205,6 +1218,36 @@ mod tests {
     }
 
     #[test]
+    fn decide_outcome_refuses_a_self_signed_list_when_the_build_pins_no_server_key() {
+        // With no key pinned, an empty pin set would let the contract
+        // verifier trust whatever key signed the list.
+        let attacker = SigningKey::from_bytes(&[0x11; 32]);
+        let body = signed_body(&attacker, 5);
+
+        let err = decide_outcome(200, &body, None, None).expect_err("no pin must refuse");
+
+        assert!(matches!(err, Error::NoPinnedServerKey), "got {err:?}");
+    }
+
+    #[test]
+    fn load_bootstrap_starts_empty_when_the_build_pins_no_server_key() {
+        let key = SigningKey::from_bytes(&[0xab; 32]);
+        let cache = isolated_tempdir();
+        let resource = isolated_tempdir();
+        std::fs::write(resource.join(WARREN_RELAYS_FILENAME), signed_body(&key, 7)).unwrap();
+
+        let list = load_bootstrap(&cache, &resource, None);
+
+        assert_eq!(
+            list.relays.len(),
+            0,
+            "an unpinned build trusts no baked list"
+        );
+        let _ = std::fs::remove_dir_all(&cache);
+        let _ = std::fs::remove_dir_all(&resource);
+    }
+
+    #[test]
     fn decide_outcome_rejects_tampered_body() {
         let key = SigningKey::from_bytes(&[0xab; 32]);
         let mut body = signed_body(&key, 5);
@@ -1492,7 +1535,7 @@ mod tests {
         let body = signed_body_signed_at(&key, 5, 1, FAR_FUTURE, 1_700_000_000);
 
         updater
-            .consume(decide_outcome(200, &body, None, None))
+            .consume(decide_outcome(200, &body, None, Some(&pubkey_hex(&key))))
             .await;
 
         let read = reads.lock().unwrap()[0].expect("a list just answered has a read time");
@@ -1513,15 +1556,15 @@ mod tests {
         let newer = signed_body_signed_at(&key, 5, 1, FAR_FUTURE, 1_700_000_060);
 
         updater
-            .consume(decide_outcome(200, &first, None, None))
+            .consume(decide_outcome(200, &first, None, Some(&pubkey_hex(&key))))
             .await;
         tokio::time::sleep(Duration::from_millis(20)).await;
         updater
-            .consume(decide_outcome(200, &first, None, None))
+            .consume(decide_outcome(200, &first, None, Some(&pubkey_hex(&key))))
             .await;
         tokio::time::sleep(Duration::from_millis(20)).await;
         updater
-            .consume(decide_outcome(200, &newer, None, None))
+            .consume(decide_outcome(200, &newer, None, Some(&pubkey_hex(&key))))
             .await;
 
         let reads = reads.lock().unwrap();
@@ -1539,7 +1582,7 @@ mod tests {
         updater.held = HeldRead::new(Some(held.version()), None);
 
         updater
-            .consume(decide_outcome(200, &body, None, None))
+            .consume(decide_outcome(200, &body, None, Some(&pubkey_hex(&key))))
             .await;
 
         let read = reads.lock().unwrap()[0].expect("a read time, now");
@@ -1558,10 +1601,10 @@ mod tests {
         let drained = signed_body_signed_at(&key, 5, 2, FAR_FUTURE, 1_700_000_000);
 
         updater
-            .consume(decide_outcome(200, &first, None, None))
+            .consume(decide_outcome(200, &first, None, Some(&pubkey_hex(&key))))
             .await;
         updater
-            .consume(decide_outcome(200, &drained, None, None))
+            .consume(decide_outcome(200, &drained, None, Some(&pubkey_hex(&key))))
             .await;
 
         assert_eq!(reads.lock().unwrap().len(), 2, "the drain is published");

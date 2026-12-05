@@ -6,24 +6,106 @@
 //! points a beta APK at the beta backend: the Gradle `beta` flavor exports
 //! `WARREN_PRODUCT_ENV=beta` to the cargo build.
 
+use warren_discovery_core::{
+    DirectoryError, SignedError, VerifiedMultiHopDirectory, VerifiedRelayList,
+};
+use warren_product_env::{PinnedKeys, ProductEnv, UnprovisionedAnchor};
+
 /// warren-api base URL of the compiled product environment
 /// (`WARREN_PRODUCT_ENV`: prod | staging | beta, prod when unset).
 pub const PRODUCT_API_URL: &str = warren_product_env::API_URL;
 
-/// Server signing pubkey hex (64 lowercase chars). The signed relay list
-/// MUST be signed by this key; any other pubkey is rejected. The same key
-/// signs every product environment (they alias one stack), so this does
-/// not vary with `WARREN_PRODUCT_ENV`. The companion seed lives on the
-/// prod warren-api Docker volume at
-/// `/var/lib/docker/volumes/warren_warren-api-data/_data/api-signing.key`
-/// (read-only access requires hcloud `warren` context SSH to
-/// `warren-backend-api`).
+/// The server signing keys of the compiled environment (64 lowercase hex
+/// each): every signed artifact the API serves (exit list, multi-hop
+/// directory envelope, notices, announcements, forum digest, route KEM key)
+/// must carry one of them. Each environment is its own stack with its own
+/// key, read from the contract's table; a rotation is a set of two.
 ///
-/// Rotation procedure: bump this constant, push a new app build,
-/// THEN swap the seed file on the server. Doing it in the reverse
-/// order locks existing clients out of `/v1/exits` until they update.
-pub const SERVER_PUBKEY_HEX: Option<&str> =
-    Some("4c2c9253c426ae4db4cc88703f9ac802a020420c7fea6479c87af530ada72c3e");
+/// # Errors
+///
+/// [`UnprovisionedAnchor`] when the compiled environment has no server key
+/// (prod, until its key is provisioned): the caller refuses what it fetched.
+/// Never replace it with an empty set, which every contract verifier reads as
+/// trust-on-first-use.
+pub fn server_pins() -> Result<&'static [&'static str], UnprovisionedAnchor> {
+    warren_product_env::CURRENT
+        .server_keys()
+        .map(PinnedKeys::keys)
+}
+
+/// Why a signed artifact was refused by the pinned verifiers below.
+#[derive(Debug, thiserror::Error)]
+pub enum PinnedVerifyError {
+    /// The compiled environment pins no key for this anchor.
+    #[error(transparent)]
+    Unprovisioned(#[from] UnprovisionedAnchor),
+    /// The multi-hop directory did not verify against the pins.
+    #[error(transparent)]
+    Directory(#[from] DirectoryError),
+    /// The exit list did not verify against the pins.
+    #[error(transparent)]
+    RelayList(#[from] SignedError),
+}
+
+impl PinnedVerifyError {
+    /// A stable, secret-free category for logs, greppable across releases.
+    #[must_use]
+    pub fn reason_code(&self) -> &'static str {
+        match self {
+            Self::Unprovisioned(_) => "unprovisioned-anchor",
+            Self::Directory(_) => "directory",
+            Self::RelayList(e) => e.reason_code(),
+        }
+    }
+}
+
+/// Verifies a multi-hop directory against the compiled environment's server
+/// keys and roots.
+///
+/// # Errors
+///
+/// [`PinnedVerifyError::Unprovisioned`] when the environment has no server
+/// key or no root, [`PinnedVerifyError::Directory`] when it does not verify.
+pub fn verify_multihop_directory(
+    raw: &str,
+) -> Result<VerifiedMultiHopDirectory, PinnedVerifyError> {
+    verify_multihop_directory_for(raw, warren_product_env::CURRENT)
+}
+
+fn verify_multihop_directory_for(
+    raw: &str,
+    env: ProductEnv,
+) -> Result<VerifiedMultiHopDirectory, PinnedVerifyError> {
+    let servers = env.server_keys()?;
+    let roots = env.multihop_root_keys()?;
+    Ok(warren_discovery_core::verify_multihop_directory_any(
+        raw,
+        servers.keys(),
+        roots.keys(),
+    )?)
+}
+
+/// Verifies a signed exit list against the compiled environment's server
+/// keys.
+///
+/// # Errors
+///
+/// [`PinnedVerifyError::Unprovisioned`] when the environment has no server
+/// key, [`PinnedVerifyError::RelayList`] when it does not verify.
+pub fn verify_relay_list(raw: &str) -> Result<VerifiedRelayList, PinnedVerifyError> {
+    verify_relay_list_for(raw, warren_product_env::CURRENT)
+}
+
+fn verify_relay_list_for(
+    raw: &str,
+    env: ProductEnv,
+) -> Result<VerifiedRelayList, PinnedVerifyError> {
+    let servers = env.server_keys()?;
+    Ok(warren_discovery_core::verify_signed_relay_list_any(
+        raw,
+        servers.keys(),
+    )?)
+}
 
 /// The compiled environment's anchor table as the JSON `productAnchorsJson`
 /// hands Kotlin: one object whose keys are the columns of
@@ -68,11 +150,75 @@ mod product_env_drift_gate {
     }
 
     #[test]
-    fn server_pubkey_is_environment_independent_and_matches_the_contract() {
+    fn the_server_pins_are_the_compiled_environments_row() {
         assert_eq!(
-            super::SERVER_PUBKEY_HEX,
-            Some(warren_contract::product::SERVER_PUBKEY_HEX),
-            "the pinned server pubkey drifted from the canonical contract anchor"
+            super::server_pins().map_err(|_| ()),
+            warren_product_env::CURRENT
+                .contract_environment()
+                .server_pubkeys_hex()
+                .map_err(|_| ()),
+        );
+    }
+}
+
+#[cfg(test)]
+mod pinned_verify {
+    use ed25519_dalek::SigningKey;
+    use warren_product_env::ProductEnv;
+
+    use super::{PinnedVerifyError, verify_multihop_directory_for, verify_relay_list_for};
+
+    /// A directory whose envelope, operational certificate and root are all
+    /// fixture keys: with empty pin sets it would verify on first use.
+    fn self_consistent_directory() -> String {
+        warren_discovery_core::test_helpers::mint_directory_json(
+            &SigningKey::from_bytes(&[0x01; 32]),
+            &SigningKey::from_bytes(&[0x02; 32]),
+            &SigningKey::from_bytes(&[0x03; 32]),
+            7,
+            1_000,
+            4_000_000_000,
+        )
+    }
+
+    #[test]
+    fn a_prod_build_refuses_a_self_consistent_directory() {
+        let verified =
+            verify_multihop_directory_for(&self_consistent_directory(), ProductEnv::Prod);
+
+        assert!(
+            matches!(verified, Err(PinnedVerifyError::Unprovisioned(_))),
+            "got {verified:?}"
+        );
+    }
+
+    #[test]
+    fn a_beta_build_refuses_a_directory_signed_by_a_stranger() {
+        let verified =
+            verify_multihop_directory_for(&self_consistent_directory(), ProductEnv::Beta);
+
+        assert!(
+            matches!(verified, Err(PinnedVerifyError::Directory(_))),
+            "got {verified:?}"
+        );
+    }
+
+    #[test]
+    fn a_prod_build_refuses_a_self_signed_exit_list() {
+        let signed = warren_discovery_core::sign_relay_list(
+            Vec::new(),
+            &SigningKey::from_bytes(&[0x11; 32]),
+            1,
+            1_700_000_000,
+            4_000_000_000,
+        );
+        let raw = serde_json::to_string(&signed).expect("serialize");
+
+        let verified = verify_relay_list_for(&raw, ProductEnv::Prod);
+
+        assert!(
+            matches!(verified, Err(PinnedVerifyError::Unprovisioned(_))),
+            "got {verified:?}"
         );
     }
 }

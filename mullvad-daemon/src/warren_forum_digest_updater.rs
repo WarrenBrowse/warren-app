@@ -32,7 +32,7 @@ use tokio::sync::watch;
 use warren_discovery_core::{ForumDigestError, VerifiedForumDigest, verify_forum_digest_any};
 
 use crate::warren_artifact_refresh::{
-    FETCH_TIMEOUT, FetchResponse, TransportRetryBackoff, conditional_get, now_unix, split_pins,
+    FETCH_TIMEOUT, FetchResponse, TransportRetryBackoff, conditional_get, now_unix, server_key_pins,
 };
 
 /// How often the digest is re-fetched while the window is on screen: how
@@ -214,7 +214,12 @@ impl WarrenForumDigestUpdater {
                 RefreshOutcome::Rejected
             }
             FetchResponse::Body { body, etag } => {
-                let pins = split_pins(self.pinned_server_pubkey.as_deref());
+                let Some(pins) = server_key_pins(self.pinned_server_pubkey.as_deref()) else {
+                    log::error!(
+                        "Warren forum digest refused: no server key is pinned for this build"
+                    );
+                    return RefreshOutcome::Rejected;
+                };
                 match verify_forum_digest_any(&body, &pins) {
                     Ok(verified) => {
                         if verified.generation < self.highest_generation {
@@ -533,5 +538,25 @@ mod tests {
                 "a reason must not carry values from the envelope: {reason}"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn a_self_signed_digest_is_refused_when_the_build_pins_no_server_key() {
+        let mut server = mockito::Server::new_async().await;
+        let _served = server
+            .mock("GET", "/v1/forum/digest")
+            .with_status(200)
+            .with_body(signed_json(&[3], 1, now_unix() + 3600))
+            .create_async()
+            .await;
+        let sink = Arc::new(Mutex::new(Vec::new()));
+        let mut updater = updater(Arc::clone(&sink));
+        updater.api_url = server.url();
+        updater.pinned_server_pubkey = None;
+
+        let outcome = updater.refresh_once().await;
+
+        assert!(matches!(outcome, RefreshOutcome::Rejected));
+        assert!(updater.last.is_none(), "no badge count is taken");
     }
 }

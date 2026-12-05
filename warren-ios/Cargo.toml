@@ -59,7 +59,7 @@ tracing = "0.1"
 # `cargo test`.
 mullvad-update = { path = "../mullvad-update" }
 mullvad-version = { path = "../mullvad-version" }
-warren-product-env = { path = "../warren-product-env" }
+warren-product-env = { path = "../warren-product-env", features = ["trust-anchors"] }
 # Port-forward abuse standing: the store both processes
 # keep, the envelope the app renders and the refusal schedule, shared with
 # Android and the desktop daemon. Cross-platform so the host tests build.

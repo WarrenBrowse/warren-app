@@ -44,7 +44,7 @@ use warren_discovery_core::{
 };
 
 use crate::warren_artifact_refresh::{
-    FETCH_TIMEOUT, FetchResponse, TransportRetryBackoff, conditional_get, now_unix, split_pins,
+    FETCH_TIMEOUT, FetchResponse, TransportRetryBackoff, conditional_get, now_unix, server_key_pins,
 };
 use crate::warren_notices_updater::NoticeLevel;
 use crate::warren_wallet_activity::WalletActivity;
@@ -327,7 +327,12 @@ impl WarrenAnnouncementsUpdater {
                 RefreshOutcome::Rejected
             }
             FetchResponse::Body { body, etag } => {
-                let pins = split_pins(self.pinned_server_pubkey.as_deref());
+                let Some(pins) = server_key_pins(self.pinned_server_pubkey.as_deref()) else {
+                    log::error!(
+                        "Warren announcements refused: no server key is pinned for this build"
+                    );
+                    return RefreshOutcome::Rejected;
+                };
                 match verify_signed_announcements_any(&body, &pins) {
                     Ok(verified) => {
                         if is_rollback(verified.generation, self.highest_generation) {
@@ -913,5 +918,35 @@ mod tests {
         assert!(!campaign_id_is_wire_safe("launch mois"));
         assert!(!campaign_id_is_wire_safe("lancement-été"));
         assert!(!campaign_id_is_wire_safe(&"a".repeat(65)));
+    }
+
+    #[tokio::test]
+    async fn a_self_signed_envelope_is_refused_when_the_build_pins_no_server_key() {
+        let mut server = mockito::Server::new_async().await;
+        let stranger = ed25519_dalek::SigningKey::from_bytes(&[0x11; 32]);
+        let now = now_unix();
+        let signed = warren_discovery_core::sign_announcements(
+            vec![announcement("a1", "phish")],
+            &stranger,
+            1,
+            now,
+            now + 3600,
+        );
+        let _served = server
+            .mock("GET", "/v1/announcements")
+            .with_status(200)
+            .with_body(serde_json::to_string(&signed).expect("serialize"))
+            .create_async()
+            .await;
+        let (mut updater, published) = recording_updater(None, None);
+        updater.api_url = server.url();
+
+        let outcome = updater.refresh_once().await;
+
+        assert!(matches!(outcome, RefreshOutcome::Rejected));
+        assert!(
+            published.lock().expect("sink").is_empty(),
+            "nothing is shown"
+        );
     }
 }

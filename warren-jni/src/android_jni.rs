@@ -1111,12 +1111,7 @@ pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_circuitEntryFamil
         entry_relay_pubkey_hex,
     ))
     .ok();
-    let server_pins: Vec<&str> = SERVER_PUBKEY_HEX.into_iter().collect();
-    match warren_discovery_core::verify_multihop_directory_any(
-        &raw,
-        &server_pins,
-        &[crate::tunnel::WARREN_MULTIHOP_ROOT_PUBKEY_HEX],
-    ) {
+    match crate::product::verify_multihop_directory(&raw) {
         Ok(directory) => crate::entry_families::candidate_families(
             &directory,
             exit.as_bytes(),
@@ -1282,26 +1277,16 @@ pub(crate) fn cached_cover_domains() -> Vec<String> {
     let Some(raw) = DIRECTORY_CACHE.unexpired(now_unix_secs()) else {
         return Vec::new();
     };
-    let server_pins: Vec<&str> = SERVER_PUBKEY_HEX.into_iter().collect();
-    warren_discovery_core::verify_multihop_directory_any(
-        &raw,
-        &server_pins,
-        &[crate::tunnel::WARREN_MULTIHOP_ROOT_PUBKEY_HEX],
-    )
-    .map(|directory| crate::report::cover_domains_of(&directory))
-    .unwrap_or_default()
+    crate::product::verify_multihop_directory(&raw)
+        .map(|directory| crate::report::cover_domains_of(&directory))
+        .unwrap_or_default()
 }
 
 /// The verification `tunnel::run_multi_hop_session` runs at dial time, on the
 /// same pins, so the cache never remembers a blob the dial would reject.
 #[cfg(target_os = "android")]
 fn verify_directory(raw: &str) -> bool {
-    let server_pins: Vec<&str> = SERVER_PUBKEY_HEX.into_iter().collect();
-    match warren_discovery_core::verify_multihop_directory_any(
-        raw,
-        &server_pins,
-        &[crate::tunnel::WARREN_MULTIHOP_ROOT_PUBKEY_HEX],
-    ) {
+    match crate::product::verify_multihop_directory(raw) {
         Ok(_) => true,
         Err(e) => {
             log::warn!("fetchMultihopDirectory: directory verify failed: {e}");
@@ -1329,7 +1314,7 @@ fn fetch_multihop_directory_raw() -> String {
 
 // The API URL + server pubkey live in the host-compiled `crate::product`
 // module (per product environment, drift-gated against the contract).
-use crate::product::{PRODUCT_API_URL, SERVER_PUBKEY_HEX};
+use crate::product::PRODUCT_API_URL;
 use crate::purchase_claim::RedeemError;
 
 /// Empty relay catalogue. Returned when no relay list is available (the live
@@ -1385,7 +1370,7 @@ fn fetch_relays_or_fallback() -> String {
         }
     };
 
-    let signed = match warren_discovery_core::verify_signed_relay_list(&raw, SERVER_PUBKEY_HEX) {
+    let signed = match crate::product::verify_relay_list(&raw) {
         Ok(s) => s,
         Err(e) => {
             // reason_code() is a stable secret-free category (Display is a
@@ -1783,9 +1768,14 @@ fn notices_fetch(current_version: &str) -> String {
             Fetched::Transport
         }
     };
-    let pins: Vec<&str> = SERVER_PUBKEY_HEX.into_iter().collect();
     let mut state = NOTICES.lock();
-    let refresh = state.accept(fetched, &pins);
+    let refresh = match crate::product::server_pins() {
+        Ok(pins) => state.accept(fetched, pins),
+        Err(unprovisioned) => {
+            log::error!("notices: refused, {unprovisioned}");
+            Refresh::Rejected
+        }
+    };
     envelope(&state.display(now, client_version), refresh)
 }
 
@@ -1865,9 +1855,14 @@ fn announcements_fetch(current_version: &str) -> String {
             Fetched::Transport
         }
     };
-    let pins: Vec<&str> = SERVER_PUBKEY_HEX.into_iter().collect();
     let mut state = ANNOUNCEMENTS.lock();
-    let refresh = state.accept(fetched, &pins);
+    let refresh = match crate::product::server_pins() {
+        Ok(pins) => state.accept(fetched, pins),
+        Err(unprovisioned) => {
+            log::error!("announcements: refused, {unprovisioned}");
+            Refresh::Rejected
+        }
+    };
     envelope(&state.display(now, client_version), refresh)
 }
 

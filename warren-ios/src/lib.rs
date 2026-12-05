@@ -21,7 +21,7 @@ mod warren_token_provider;
 // feature) so the selection tests run on the host.
 #[cfg(all(feature = "tunnel", any(target_os = "ios", test)))]
 mod warren_multihop_directory;
-// Warren PRODUCT/deployment constants (`WARREN_SERVER_PUBKEY_HEX`) the app
+// Warren PRODUCT/deployment constants (the pinned server keys) the app
 // owns directly instead of depending on warren-core's `warren-config`
 // crate. Consumed by `warren_multihop_directory` (tunnel) and by the
 // `api_client` relay-list fetch, so it compiles on every iOS build.

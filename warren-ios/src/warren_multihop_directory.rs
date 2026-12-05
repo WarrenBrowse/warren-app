@@ -24,10 +24,8 @@
 //! Group file, since iOS has no long-lived daemon to hold it in memory).
 //!
 //! Defense-in-depth: the directory envelope is signature-checked against the
-//! baked API **server** pin
-//! (`crate::warren_product_config::WARREN_SERVER_PUBKEY_HEX`, the same
-//! value the daemon pins), on top of the root-anchored operational
-//! certificate.
+//! compiled environment's API **server** keys (the set the daemon pins), on
+//! top of the root-anchored operational certificate.
 //!
 //! Periodic refresh: Swift re-fetches every 30 min and calls
 //! [`verify_generation`]; when the trusted generation advances (a fleet
@@ -55,15 +53,11 @@ pub enum SelectError {
     /// (rollback defense): a validly-signed but stale set being replayed.
     #[error("directory generation {got} is below the trusted high-water mark {min}")]
     Rollback { got: u64, min: u64 },
+    /// The compiled environment pins no server key or no root, so no
+    /// directory can be trusted.
+    #[error(transparent)]
+    Unprovisioned(#[from] warren_product_env::UnprovisionedAnchor),
 }
-
-/// Build-time-baked **root** pubkey pin (64-char hex), identical to the
-/// daemon's (`mullvad-daemon::warren_multi_hop_directory`). This is the
-/// production multi-hop trust anchor: the offline root key whose public
-/// half is compiled in so the directory's operational certificate is
-/// verified without any runtime configuration.
-const WARREN_MULTIHOP_ROOT_PUBKEY_BAKED: &str =
-    "33cd9279ad06d1ee884235e763b876fa70598094944bdcfb82375bd9aaa67b08";
 
 /// A selected circuit: the descriptors `MultiHopClient::connect` /
 /// `SupervisorConfig` need. For a 1-hop circuit `relay` and `exit` are
@@ -199,16 +193,23 @@ pub fn verify_directory(
     now_unix: u64,
     min_generation: u64,
 ) -> Result<VerifiedMultiHopDirectory, SelectError> {
+    verify_directory_for(warren_product_env::CURRENT, json, now_unix, min_generation)
+}
+
+fn verify_directory_for(
+    env: warren_product_env::ProductEnv,
+    json: &str,
+    now_unix: u64,
+    min_generation: u64,
+) -> Result<VerifiedMultiHopDirectory, SelectError> {
+    let servers = env.server_keys()?;
+    let roots = env.multihop_root_keys()?;
     // Root pin is the anchor (operational cert is verified against the
     // offline root). The server pin is defense-in-depth: the envelope
     // signature is additionally checked against the baked API server key,
     // so a compromised server cannot present a validly-rooted directory
     // signed by a different envelope key.
-    let dir = verify_multihop_directory_any(
-        json,
-        &[crate::warren_product_config::WARREN_SERVER_PUBKEY_HEX],
-        &[WARREN_MULTIHOP_ROOT_PUBKEY_BAKED],
-    )?;
+    let dir = verify_multihop_directory_any(json, servers.keys(), roots.keys())?;
     if dir.is_expired(now_unix) {
         return Err(SelectError::Expired);
     }
@@ -967,6 +968,20 @@ mod tests {
                 .is_none()
         );
         assert_eq!(retarget.exit_id(), [3; 16], "nothing was adopted");
+    }
+
+    #[test]
+    fn a_build_with_no_server_key_or_root_refuses_before_reading_the_directory() {
+        // With empty pin sets the contract verifier would trust whatever
+        // keys a self-consistent directory carries; the unprovisioned anchor
+        // must stop it first.
+        let refused =
+            verify_directory_for(warren_product_env::ProductEnv::Prod, "not json", NOW, 0);
+
+        assert!(
+            matches!(refused, Err(SelectError::Unprovisioned(_))),
+            "got {refused:?}"
+        );
     }
 
     #[test]

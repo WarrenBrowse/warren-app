@@ -20,7 +20,8 @@
 use std::net::SocketAddr;
 
 use base64::Engine as _;
-use warren_discovery_core::{SignedError, WarrenRelay, verify_signed_relay_list};
+use warren_discovery_core::{SignedError, WarrenRelay, verify_signed_relay_list_any};
+use warren_product_env::UnprovisionedAnchor;
 
 /// Failure to accept a fetched exit directory. The caller keeps its
 /// previously cached relay list on any of these.
@@ -34,22 +35,32 @@ pub enum ExitDirectoryError {
     /// defense, mirroring the desktop updater's freshness gate).
     #[error("exit directory is expired")]
     Expired,
+    /// The build pins no server key, so no exit list can be trusted.
+    #[error("no server key is pinned for this build")]
+    Unpinned,
 }
 
 /// Verifies the raw signed `/v1/exits` body against the pinned server
-/// pubkey and projects it into the Mullvad `ServerRelaysResponse` wire
+/// keys and projects it into the Mullvad `ServerRelaysResponse` wire
 /// JSON consumed by the Swift REST decoder.
 ///
 /// # Errors
-/// [`ExitDirectoryError::Verify`] when the body does not verify against
-/// `expected_server_pubkey`; [`ExitDirectoryError::Expired`] when the
-/// signed expiry is at or before `now_unix`.
+/// [`ExitDirectoryError::Unpinned`] when the build pins no server key (an
+/// unprovisioned environment, or an empty set, which the contract verifier
+/// would read as trust-on-first-use); [`ExitDirectoryError::Verify`] when
+/// the body does not verify against `server_pins`;
+/// [`ExitDirectoryError::Expired`] when the signed expiry is at or before
+/// `now_unix`.
 pub fn verify_and_project(
     raw: &str,
-    expected_server_pubkey: Option<&str>,
+    server_pins: Result<&[&str], UnprovisionedAnchor>,
     now_unix: u64,
 ) -> Result<String, ExitDirectoryError> {
-    let verified = verify_signed_relay_list(raw, expected_server_pubkey)?;
+    let server_pins = server_pins
+        .ok()
+        .filter(|pins| !pins.is_empty())
+        .ok_or(ExitDirectoryError::Unpinned)?;
+    let verified = verify_signed_relay_list_any(raw, server_pins)?;
     if verified.is_expired(now_unix) {
         return Err(ExitDirectoryError::Expired);
     }
@@ -303,7 +314,7 @@ mod tests {
         let body = serde_json::to_string(&signed).expect("serialize signed v11");
 
         let projected =
-            verify_and_project(&body, Some(&pubkey_hex(&key)), NOW).expect("must verify");
+            verify_and_project(&body, Ok(&[pubkey_hex(&key).as_str()]), NOW).expect("must verify");
         let json: serde_json::Value = serde_json::from_str(&projected).expect("valid JSON");
         let relays = json["wireguard"]["relays"]
             .as_array()
@@ -319,7 +330,7 @@ mod tests {
         let key = SigningKey::from_bytes(&[0xab; 32]);
         let body = signed_body(&key, nodes, FAR_FUTURE);
         let projected =
-            verify_and_project(&body, Some(&pubkey_hex(&key)), NOW).expect("must verify");
+            verify_and_project(&body, Ok(&[pubkey_hex(&key).as_str()]), NOW).expect("must verify");
         let json: serde_json::Value = serde_json::from_str(&projected).expect("valid JSON");
         json["wireguard"]["relays"]
             .as_array()
@@ -389,7 +400,7 @@ mod tests {
         );
 
         let projected =
-            verify_and_project(&body, Some(&pubkey_hex(&key)), NOW).expect("must verify");
+            verify_and_project(&body, Ok(&[pubkey_hex(&key).as_str()]), NOW).expect("must verify");
         let json: serde_json::Value = serde_json::from_str(&projected).expect("valid JSON");
 
         let loc = &json["locations"]["se-stockholm"];
@@ -465,7 +476,7 @@ mod tests {
         )
         .replace("51820", "59999");
 
-        let err = verify_and_project(&body, Some(&pubkey_hex(&key)), NOW)
+        let err = verify_and_project(&body, Ok(&[pubkey_hex(&key).as_str()]), NOW)
             .expect_err("tampered body must be rejected");
         assert!(matches!(err, ExitDirectoryError::Verify(_)));
     }
@@ -480,7 +491,7 @@ mod tests {
             FAR_FUTURE,
         );
 
-        let err = verify_and_project(&body, Some(&pubkey_hex(&legit)), NOW)
+        let err = verify_and_project(&body, Ok(&[pubkey_hex(&legit).as_str()]), NOW)
             .expect_err("attacker-signed list must be rejected under the legit pin");
         assert!(matches!(err, ExitDirectoryError::Verify(_)));
     }
@@ -494,7 +505,7 @@ mod tests {
             NOW - 100,
         );
 
-        let err = verify_and_project(&body, Some(&pubkey_hex(&key)), NOW)
+        let err = verify_and_project(&body, Ok(&[pubkey_hex(&key).as_str()]), NOW)
             .expect_err("expired list must be rejected");
         assert!(matches!(err, ExitDirectoryError::Expired));
     }
@@ -511,7 +522,7 @@ mod tests {
         );
 
         let projected =
-            verify_and_project(&body, Some(&pubkey_hex(&key)), NOW).expect("must verify");
+            verify_and_project(&body, Ok(&[pubkey_hex(&key).as_str()]), NOW).expect("must verify");
         let json: serde_json::Value = serde_json::from_str(&projected).expect("valid JSON");
 
         assert!(json["locations"]["us-newyork"].is_object());
@@ -528,7 +539,7 @@ mod tests {
         );
 
         let projected =
-            verify_and_project(&body, Some(&pubkey_hex(&key)), NOW).expect("must verify");
+            verify_and_project(&body, Ok(&[pubkey_hex(&key).as_str()]), NOW).expect("must verify");
         let json: serde_json::Value = serde_json::from_str(&projected).expect("valid JSON");
 
         let relay = &json["wireguard"]["relays"][0];
@@ -537,17 +548,25 @@ mod tests {
     }
 
     #[test]
-    fn baked_server_pin_is_a_valid_lowercase_ed25519_key() {
-        // The pin gate is an exact string compare against the server's
-        // lowercase hex; a mis-cased or off-curve baked pin would silently
-        // reject every fetched directory.
-        let pin = crate::warren_product_config::WARREN_SERVER_PUBKEY_HEX;
-        assert_eq!(pin, pin.to_ascii_lowercase());
-        let bytes: [u8; 32] = hex::decode(pin)
-            .expect("64 hex chars")
-            .try_into()
-            .expect("32 bytes");
-        ed25519_dalek::VerifyingKey::from_bytes(&bytes).expect("on-curve Ed25519 key");
+    fn a_build_with_no_server_key_refuses_a_self_signed_list() {
+        let stranger = SigningKey::from_bytes(&[0x11; 32]);
+        let body = signed_body(
+            &stranger,
+            vec![node(1, "se", "Stockholm", "198.51.100.1", "ipv4")],
+            FAR_FUTURE,
+        );
+        let unprovisioned = warren_product_env::ProductEnv::Prod
+            .server_keys()
+            .map(warren_product_env::PinnedKeys::keys);
+
+        for pins in [unprovisioned, Ok(&[][..])] {
+            let refused = verify_and_project(&body, pins, NOW);
+
+            assert!(
+                matches!(refused, Err(ExitDirectoryError::Unpinned)),
+                "an empty set must never verify as trust-on-first-use, got {refused:?}"
+            );
+        }
     }
 
     #[test]
@@ -563,7 +582,7 @@ mod tests {
         );
 
         let projected =
-            verify_and_project(&body, Some(&pubkey_hex(&key)), NOW).expect("must verify");
+            verify_and_project(&body, Ok(&[pubkey_hex(&key).as_str()]), NOW).expect("must verify");
         let json: serde_json::Value = serde_json::from_str(&projected).expect("valid JSON");
 
         assert_eq!(

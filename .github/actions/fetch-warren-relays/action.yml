@@ -1,7 +1,7 @@
 name: Fetch + verify Warren exit list bootstrap
 description: >
   Fetches the live signed Warren exit list from GET {warren-api-url}/v1/exits,
-  verifies its Ed25519 signature against the pinned production server pubkey
+  verifies its Ed25519 signature against the server keys of that API's environment
   (build-time, authoritative canonicalization via warren-discovery-core's
   warren_relays_verify), and writes it to dist-assets/warren-relays.json so the
   packaged client ships with an up-to-date bootstrap cache. Freshly installed
@@ -24,10 +24,11 @@ inputs:
     required: true
   expected-pubkey:
     description: >
-      Pinned Ed25519 server pubkey (64-char hex). MUST mirror the production
-      warren-api server signing key.
+      Server keys (64-char hex, comma-separated) overriding the ones the
+      script reads for the API's environment. Leave empty: the script keeps
+      each environment's keys in lockstep with the contract's table.
     required: false
-    default: 4c2c9253c426ae4db4cc88703f9ac802a020420c7fea6479c87af530ada72c3e
+    default: ''
 
 runs:
   using: composite
