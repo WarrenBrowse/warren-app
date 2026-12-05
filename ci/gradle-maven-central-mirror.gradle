@@ -1,0 +1,35 @@
+// Gradle init script, installed by release.yml's build-android on a
+// GitHub-hosted runner only (WARREN_RELEASE_RUNNERS=hosted), never on the
+// self-hosted Mac.
+//
+// Maven Central answers 429 Too Many Requests to the shared addresses of the
+// hosted runners, and a cold Gradle cache fetches about a thousand artifacts
+// from it: the first hosted build died on it before compiling anything (the
+// Gradle Plugin Portal redirecting kotlin-stdlib to repo.maven.apache.org).
+// Google's mirror of Maven Central is asked first instead. Every artifact is
+// still checked against gradle/verification-metadata.xml, whichever host
+// served it, so the mirror changes where the bytes come from, never which
+// bytes are accepted.
+def centralMirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+
+def mirrorFirst = { RepositoryHandler repositories ->
+    if (repositories.findByName('MavenCentralMirror') == null) {
+        def mirror = repositories.maven {
+            name = 'MavenCentralMirror'
+            url = centralMirror
+        }
+        repositories.remove(mirror)
+        repositories.addFirst(mirror)
+    }
+}
+
+settingsEvaluated { settings ->
+    def pluginRepositories = settings.pluginManagement.repositories
+    if (pluginRepositories.isEmpty()) {
+        // No pluginManagement repositories means the Gradle Plugin Portal
+        // alone, which any declared repository replaces: declare it again.
+        pluginRepositories.gradlePluginPortal()
+    }
+    mirrorFirst(pluginRepositories)
+    mirrorFirst(settings.dependencyResolutionManagement.repositories)
+}

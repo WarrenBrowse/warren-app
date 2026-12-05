@@ -67,6 +67,15 @@ check "release.yml runs the Android APK on the switch" 1 \
 check "release-daemon.yml runs the macOS bundle on the switch" 1 \
 	"$(uses release-daemon.yml resolve.outputs.macos-runner)"
 
+echo "the hosted Android leg fetches Maven Central through its mirror"
+# Installed into ~/.gradle/init.d, which the Mac shares with every job and
+# person on it: only a hosted runner may receive it.
+check "build-android installs the mirror init script on a hosted runner only" 1 \
+	"$(grep -A4 'name: Fetch Maven Central through its mirror (hosted runner)' "$ROOT/.github/workflows/release.yml" \
+		| grep -cF "if: env.WARREN_RELEASE_POOL == 'hosted'")"
+check "the init script it installs exists" yes \
+	"$([ -f "$HERE/gradle-maven-central-mirror.gradle" ] && echo yes || echo no)"
+
 echo
 echo "$checks checks, $failures failed"
 [ "$failures" -eq 0 ]

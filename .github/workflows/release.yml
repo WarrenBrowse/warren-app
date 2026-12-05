@@ -1134,6 +1134,15 @@ jobs:
           umask 077
           printf '%s' "$FALLBACK_KEYSTORE_B64" | base64 -d > "$HOME/.android/debug.keystore"
 
+      # Maven Central throttles the hosted runners' shared addresses (429);
+      # the init script asks Google's mirror of it first. Hosted only: the
+      # Mac's ~/.gradle is every job's and every person's on it.
+      - name: Fetch Maven Central through its mirror (hosted runner)
+        if: env.WARREN_RELEASE_POOL == 'hosted'
+        run: |
+          mkdir -p "$HOME/.gradle/init.d"
+          cp ci/gradle-maven-central-mirror.gradle "$HOME/.gradle/init.d/"
+
       - name: Decode upload keystore
         if: env.ANDROID_KEYSTORE_B64 != ''
         run: |
