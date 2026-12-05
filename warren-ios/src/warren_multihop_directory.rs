@@ -38,7 +38,7 @@ use warren_discovery_core::{
     VerifiedMultiHopDirectory, node_rtt_from, pick_exit, select_circuit_path_aware, valid_circuits,
     verify_multihop_directory_any,
 };
-use warrenguard_multihop::{ExitDescriptorSigned, RelayDescriptorSigned};
+use warrenguard_multihop::{ExitDescriptorSigned, KemSuite, RelayDescriptorSigned};
 
 /// Failure to verify + select a circuit from a fetched directory.
 #[derive(Debug, thiserror::Error)]
@@ -127,7 +127,9 @@ pub fn engine_entry_probe(dir: &VerifiedMultiHopDirectory, candidates: &[usize])
 /// refused a dial or announced a drain. `reachable` leaves out the entries
 /// this network cannot route (production: [`engine_entry_probe`]); a pinned
 /// entry country the network cannot route selects nothing rather than an
-/// entry elsewhere.
+/// entry elsewhere. `floor` is the session's seal floor: an exit whose signed
+/// descriptor offers no suite at or above it is never chosen as the exit,
+/// since the supervisor would refuse to dial it.
 // The selection surface, flat like the pickers it dispatches to.
 #[expect(clippy::too_many_arguments)]
 pub fn select_circuit(
@@ -139,6 +141,7 @@ pub fn select_circuit(
     now_unix: u64,
     avoid: &[[u8; 16]],
     reachable: EntryProbe,
+    floor: KemSuite,
 ) -> Option<SelectedCircuit> {
     if two_hop {
         select_two_hop(
@@ -150,9 +153,10 @@ pub fn select_circuit(
             avoid,
             None,
             reachable,
+            floor,
         )
     } else {
-        select_one_hop(dir, exit_country, avoid, reachable)
+        select_one_hop(dir, exit_country, avoid, reachable, floor)
     }
 }
 
@@ -224,6 +228,13 @@ fn verify_directory_for(
     Ok(dir)
 }
 
+/// Whether the exit of directory node `idx` offers a seal at or above
+/// `floor` under its operational signature, as the supervisor's dial reads it.
+fn exit_offers_floor(dir: &VerifiedMultiHopDirectory, idx: usize, floor: KemSuite) -> bool {
+    warrenguard_multihop::negotiate_seal_suite(&dir.operational_pubkey, &dir.nodes[idx].exit, floor)
+        .is_ok()
+}
+
 fn country_matches(filter: &str, country: &str) -> bool {
     filter.is_empty() || filter.eq_ignore_ascii_case(country)
 }
@@ -253,6 +264,7 @@ fn select_two_hop(
     avoid: &[[u8; 16]],
     only_exit: Option<[u8; 16]>,
     reachable: EntryProbe,
+    floor: KemSuite,
 ) -> Option<SelectedCircuit> {
     // The diversity rule is the shared neutral one, and the pick is the shared
     // path-aware selector fed by the client-measured entry RTTs (None on empty
@@ -260,6 +272,7 @@ fn select_two_hop(
     // `/v1/path-quality`, and an absent advisory is neutral. With an empty
     // store this is bit-identical to the legacy `pick_circuit_by_weight`.
     let mut pairs = valid_circuits(dir, entry_country, exit_country, avoid);
+    pairs.retain(|&(_, x)| exit_offers_floor(dir, x, floor));
     if let Some(exit) = only_exit {
         pairs.retain(|&(_, x)| *dir.nodes[x].exit.exit_id.as_bytes() == exit);
     }
@@ -294,6 +307,7 @@ fn select_one_hop(
     exit_country: &str,
     avoid: &[[u8; 16]],
     reachable: EntryProbe,
+    floor: KemSuite,
 ) -> Option<SelectedCircuit> {
     let matching: Vec<usize> = dir
         .nodes
@@ -302,6 +316,7 @@ fn select_one_hop(
         .filter(|(_, n)| country_matches(exit_country, &n.country))
         .filter(|(_, n)| !avoid.contains(n.exit.exit_id.as_bytes()))
         .map(|(i, _)| i)
+        .filter(|&i| exit_offers_floor(dir, i, floor))
         .collect();
     let candidates = reachable(dir, &matching);
     let ranked: Vec<ExitCandidate> = candidates
@@ -336,6 +351,7 @@ pub struct CircuitRetarget {
     avoided: Vec<([u8; 16], u64)>,
     avoid_ttl_secs: u64,
     reachable: EntryProbe,
+    floor: KemSuite,
 }
 
 impl CircuitRetarget {
@@ -343,6 +359,9 @@ impl CircuitRetarget {
     /// the engine's drained-exit avoid window; `reachable` is the probe every
     /// move selects through, so a refusal (the engine reports an entry it
     /// cannot route as one) is never answered with an unroutable entry.
+    /// `floor` is the session's seal floor, which every move selects under.
+    // The same selection inputs as `select_circuit`, plus the avoid window.
+    #[expect(clippy::too_many_arguments)]
     #[must_use]
     pub fn new(
         dir: VerifiedMultiHopDirectory,
@@ -352,6 +371,7 @@ impl CircuitRetarget {
         current: &SelectedCircuit,
         avoid_ttl_secs: u64,
         reachable: EntryProbe,
+        floor: KemSuite,
     ) -> Self {
         Self {
             dir,
@@ -363,6 +383,7 @@ impl CircuitRetarget {
             avoided: Vec::new(),
             avoid_ttl_secs,
             reachable,
+            floor,
         }
     }
 
@@ -445,9 +466,16 @@ impl CircuitRetarget {
                     &avoid,
                     keep_exit,
                     self.reachable,
+                    self.floor,
                 )
             } else {
-                select_one_hop(&self.dir, &self.exit_country, &avoid, self.reachable)
+                select_one_hop(
+                    &self.dir,
+                    &self.exit_country,
+                    &avoid,
+                    self.reachable,
+                    self.floor,
+                )
             }?;
             let ids = (candidate.relay.relay_id, *candidate.exit.exit_id.as_bytes());
             if keep_exit.is_some_and(|exit| exit != ids.1) || ids == (self.relay_id, self.exit_id) {
@@ -531,15 +559,35 @@ mod tests {
             node(&op, 2, "de", 2, 100),
             node(&op, 3, "nl", 3, 100),
         ]);
-        let first = select_two_hop(&d, "", "nl", &RttCache::new(), NOW, &[], None, every_entry)
-            .expect("circuit");
+        let first = select_two_hop(
+            &d,
+            "",
+            "nl",
+            &RttCache::new(),
+            NOW,
+            &[],
+            None,
+            every_entry,
+            KemSuite::Dhkem,
+        )
+        .expect("circuit");
         assert_eq!(
             first.relay.relay_id, [1; 16],
             "precondition: RO ranks first"
         );
 
-        let routed = select_two_hop(&d, "", "nl", &RttCache::new(), NOW, &[], None, not_ro_or_fr)
-            .expect("DE can front NL");
+        let routed = select_two_hop(
+            &d,
+            "",
+            "nl",
+            &RttCache::new(),
+            NOW,
+            &[],
+            None,
+            not_ro_or_fr,
+            KemSuite::Dhkem,
+        )
+        .expect("DE can front NL");
 
         assert_eq!(routed.relay.relay_id, [2; 16]);
     }
@@ -561,6 +609,7 @@ mod tests {
             NOW,
             &[],
             not_ro_or_fr,
+            KemSuite::Dhkem,
         );
         assert!(
             routed.is_none(),
@@ -575,7 +624,8 @@ mod tests {
             node(&op, 1, "ro", 1, 1_000),
             node(&op, 2, "de", 2, 10),
         ]);
-        let routed = select_one_hop(&d, "", &[], not_ro_or_fr).expect("DE is routable");
+        let routed =
+            select_one_hop(&d, "", &[], not_ro_or_fr, KemSuite::Dhkem).expect("DE is routable");
         assert_eq!(routed.relay.relay_id, [2; 16]);
     }
 
@@ -626,6 +676,75 @@ mod tests {
         }
     }
 
+    /// [`node`] with an ML-KEM key its operational signature covers.
+    fn sealed_node(op: &SigningKey, tag: u8, country: &str, asn: u32, weight: u64) -> NodeEntry {
+        let mut n = node(op, tag, country, asn, weight);
+        let payload = exit_descriptor_signing_payload_pq(
+            n.exit.exit_id,
+            &n.exit.exit_x25519_multihop_pubkey,
+            n.exit.dns_disabled,
+            &mlkem_key(),
+        );
+        n.exit.signature = op.sign(&payload).to_bytes();
+        n.exit.exit_mlkem768_pubkey = Some(mlkem_key());
+        n
+    }
+
+    #[test]
+    fn automatic_selection_leaves_out_an_exit_without_a_suite_at_or_above_the_floor() {
+        let op = op_key();
+        // DE is the heaviest node and offers the classical seal alone.
+        let d = dir(vec![
+            node(&op, 1, "de", 1, 1_000),
+            sealed_node(&op, 2, "nl", 2, 10),
+            sealed_node(&op, 3, "fr", 3, 10),
+        ]);
+        let floor = KemSuite::DEFAULT_FLOOR;
+
+        let one_hop = select_circuit(
+            &d,
+            false,
+            "",
+            "",
+            &RttCache::new(),
+            NOW,
+            &[],
+            every_entry,
+            floor,
+        )
+        .expect("a sealed node serves");
+        let two_hop = select_circuit(
+            &d,
+            true,
+            "",
+            "",
+            &RttCache::new(),
+            NOW,
+            &[],
+            every_entry,
+            floor,
+        )
+        .expect("a sealed exit serves");
+        let pinned_de = select_circuit(
+            &d,
+            false,
+            "",
+            "de",
+            &RttCache::new(),
+            NOW,
+            &[],
+            every_entry,
+            floor,
+        );
+
+        assert_ne!(*one_hop.exit.exit_id.as_bytes(), [1; 16]);
+        assert_ne!(*two_hop.exit.exit_id.as_bytes(), [1; 16]);
+        assert!(
+            pinned_de.is_none(),
+            "the pinned country has no exit at the floor"
+        );
+    }
+
     fn dir(nodes: Vec<NodeEntry>) -> VerifiedMultiHopDirectory {
         VerifiedMultiHopDirectory {
             operational_pubkey: op_key().verifying_key(),
@@ -671,7 +790,8 @@ mod tests {
                 })
                 .collect();
             let d = dir(nodes);
-            let picked = select_one_hop(&d, "", &[], every_entry).map(|c| c.relay.relay_id);
+            let picked =
+                select_one_hop(&d, "", &[], every_entry, KemSuite::Dhkem).map(|c| c.relay.relay_id);
             let expected = case["expected"]
                 .as_u64()
                 .map(|i| d.nodes[usize::try_from(i).expect("index")].relay.relay_id);
@@ -693,8 +813,18 @@ mod tests {
             node(&op, 2, "fr", 2, 100),
             node(&op, 3, "nl", 3, 100),
         ]);
-        let baseline = select_two_hop(&d, "", "nl", &RttCache::new(), NOW, &[], None, every_entry)
-            .expect("circuit");
+        let baseline = select_two_hop(
+            &d,
+            "",
+            "nl",
+            &RttCache::new(),
+            NOW,
+            &[],
+            None,
+            every_entry,
+            KemSuite::Dhkem,
+        )
+        .expect("circuit");
         assert_eq!(
             baseline.relay.relay_id, [1; 16],
             "precondition: id tie-break"
@@ -702,8 +832,18 @@ mod tests {
         let mut store = RttCache::new();
         store.record([2; 32], 200, NOW);
         store.record([3; 32], 15, NOW);
-        let biased =
-            select_two_hop(&d, "", "nl", &store, NOW, &[], None, every_entry).expect("circuit");
+        let biased = select_two_hop(
+            &d,
+            "",
+            "nl",
+            &store,
+            NOW,
+            &[],
+            None,
+            every_entry,
+            KemSuite::Dhkem,
+        )
+        .expect("circuit");
         assert_eq!(
             biased.relay.relay_id, [2; 16],
             "the measured near entry must outrank the id tie-break"
@@ -726,8 +866,18 @@ mod tests {
                     *d.nodes[x].exit.exit_id.as_bytes(),
                 )
             });
-            let got = select_two_hop(&d, "", "nl", &RttCache::new(), NOW, &[], None, every_entry)
-                .map(|c| (c.relay.relay_id, *c.exit.exit_id.as_bytes()));
+            let got = select_two_hop(
+                &d,
+                "",
+                "nl",
+                &RttCache::new(),
+                NOW,
+                &[],
+                None,
+                every_entry,
+                KemSuite::Dhkem,
+            )
+            .map(|c| (c.relay.relay_id, *c.exit.exit_id.as_bytes()));
             assert_eq!(got, legacy, "weights {weights:?}");
         }
     }
@@ -736,8 +886,18 @@ mod tests {
     fn selected_circuit_carries_the_directory_trust_context() {
         let op = op_key();
         let d = dir(vec![node(&op, 1, "de", 1, 100), node(&op, 3, "nl", 3, 100)]);
-        let c = select_two_hop(&d, "", "nl", &RttCache::new(), NOW, &[], None, every_entry)
-            .expect("circuit");
+        let c = select_two_hop(
+            &d,
+            "",
+            "nl",
+            &RttCache::new(),
+            NOW,
+            &[],
+            None,
+            every_entry,
+            KemSuite::Dhkem,
+        )
+        .expect("circuit");
         assert_eq!(c.generation, 1);
         assert_eq!(c.operational_pubkey, op.verifying_key());
     }
@@ -760,6 +920,7 @@ mod tests {
             NOW,
             &[],
             every_entry,
+            KemSuite::Dhkem,
         )
         .expect("a first circuit");
         let retarget = CircuitRetarget::new(
@@ -770,6 +931,7 @@ mod tests {
             &first,
             TTL,
             every_entry,
+            KemSuite::Dhkem,
         );
         (first, retarget)
     }
@@ -832,9 +994,28 @@ mod tests {
         // On a one-hop circuit the refusing node is the exit itself.
         let op = op_key();
         let d = dir(vec![node(&op, 1, "de", 1, 100), node(&op, 2, "fr", 2, 50)]);
-        let first = select_circuit(&d, false, "", "", &RttCache::new(), NOW, &[], every_entry)
-            .expect("circuit");
-        let mut retarget = CircuitRetarget::new(d.clone(), false, "", "", &first, TTL, every_entry);
+        let first = select_circuit(
+            &d,
+            false,
+            "",
+            "",
+            &RttCache::new(),
+            NOW,
+            &[],
+            every_entry,
+            KemSuite::Dhkem,
+        )
+        .expect("circuit");
+        let mut retarget = CircuitRetarget::new(
+            d.clone(),
+            false,
+            "",
+            "",
+            &first,
+            TTL,
+            every_entry,
+            KemSuite::Dhkem,
+        );
 
         assert!(
             retarget

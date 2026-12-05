@@ -1546,6 +1546,11 @@ fn spawn_multi_hop(
                 return;
             }
         };
+        let seal_floor = if require_pq {
+            warrenguard_transport::KemSuite::DEFAULT_FLOOR
+        } else {
+            warrenguard_transport::KemSuite::Dhkem
+        };
         let Some(circuit) = crate::warren_multihop_directory::select_circuit(
             &dir,
             two_hop,
@@ -1555,6 +1560,7 @@ fn spawn_multi_hop(
             now_secs(),
             &[],
             crate::warren_multihop_directory::engine_entry_probe,
+            seal_floor,
         ) else {
             tracing::warn!(
                 "Warren multi-hop: no valid circuit in the directory (none, or none whose entry \
@@ -1628,6 +1634,7 @@ fn spawn_multi_hop(
                 &circuit,
                 warrenguard_transport::drain_policy::DRAINED_EXIT_AVOID_TTL.as_secs(),
                 crate::warren_multihop_directory::engine_entry_probe,
+                seal_floor,
             ),
         ));
         let migrate_slot = std::sync::Arc::new(std::sync::OnceLock::new());
@@ -1742,11 +1749,7 @@ fn spawn_multi_hop(
             // and cellular paths rarely benefit from multi-flow bonding.
             n_connections: 1,
             setup_clock: Some(warren_standing::server_clock::setup_clock()),
-            min_suite: if require_pq {
-                warrenguard_transport::KemSuite::DEFAULT_FLOOR
-            } else {
-                warrenguard_transport::KemSuite::Dhkem
-            },
+            min_suite: seal_floor,
         };
         let (supervisor, watch) = MultiHopSupervisor::new(cfg);
         // Tokens only: the wallet-signed v6 request tells the exit which account
