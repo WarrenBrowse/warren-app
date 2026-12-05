@@ -71,7 +71,16 @@ product_name="$(cd "$root/opt" && ls -1 | head -1)"
 }
 product_dir="/opt/$product_name"
 
-echo "package=$package suffix='${suffix:-<none>}' product='$product_name'"
+# The API host the preinst resolves before it seals the host, read off the
+# systemd preinst the packaging already wrote for this environment, so the two
+# flavours cannot disagree about which API they talk to.
+api_host="$(sed -n 's/^API_HOST=//p' "$root/DEBIAN/preinst" | head -1)"
+[ -n "$api_host" ] || {
+    echo "::error::the preinst of $input names no API_HOST; the Linux packaging changed" >&2
+    exit 1
+}
+
+echo "package=$package suffix='${suffix:-<none>}' product='$product_name' api='$api_host'"
 
 # A missing unit means the Linux packaging moved and this repack is patching a
 # layout that no longer exists: refuse rather than ship a package whose daemon
@@ -92,7 +101,12 @@ substitute() { # substitute <src> <dst> <mode>
     sed -e "s|@WARREN_SUFFIX@|${suffix}|g" \
         -e "s|@WARREN_PRODUCT_DIR@|${product_dir}|g" \
         -e "s|@WARREN_PRODUCT_NAME@|${product_name}|g" \
+        -e "s|@WARREN_API_HOST@|${api_host}|g" \
         "$1" > "$2"
+    if grep -q '@WARREN_[A-Z_]*@' "$2"; then
+        echo "::error::$1 keeps a placeholder this repack does not know" >&2
+        exit 1
+    fi
     chmod "$3" "$2"
 }
 

@@ -71,6 +71,17 @@ if [ "$1" = print ]; then
 fi
 STUB
 
+    # The resolver: answers the address in $WARREN_TEST_SANDBOX/api-ip, or
+    # nothing when that file is absent, and records the query in setup-calls
+    # so a test can tell whether it came before the seal.
+    cat > "$dir/bin/dscacheutil" <<'STUB'
+#!/usr/bin/env bash
+echo "dscacheutil $*" >> "$WARREN_TEST_SANDBOX/setup-calls"
+if [ -e "$WARREN_TEST_SANDBOX/api-ip" ]; then
+    printf 'name: %s\nip_address: %s\n' "$5" "$(cat "$WARREN_TEST_SANDBOX/api-ip")"
+fi
+STUB
+
     # No GUI is running, which keeps the script off the root-owned /var/run
     # marker that a shell redirect writes and no stub could intercept.
     printf '#!/usr/bin/env bash\nexit 1\n' > "$dir/bin/pgrep"
@@ -129,6 +140,8 @@ run_preinstall() {
         WARREN_LOG_DIR="$dir/log" \
         WARREN_SETUP_STAGE_PARENT="$dir/stage" \
         WARREN_TRUSTED_OWNER_UID="$(id -u)" \
+        WARREN_CACHE_DIR="$dir/cache" \
+        WARREN_SETTINGS_DIR="$dir/settings" \
         bash "$PREINSTALL" "$dir/package.pkg" "$dir/Applications" \
         2> "$dir/prologue.log" || status=$?
 
@@ -258,6 +271,55 @@ if [ -z "$(ls -A "$dir/stage")" ]; then
     echo "ok - the staged copy is removed when the script ends"
 else
     echo "FAIL - the staged copy is removed when the script ends"
+    failures=$((failures + 1))
+fi
+
+# The API address the next daemon start needs. An update seals the host
+# before it stops the daemon, so the new daemon starts behind the kill switch,
+# where no name resolves: an install that removed the stored address left it
+# unable to reach the API and to mint a session token, which walled the host
+# until a Disconnect (incidents/2026-12-05-an-in-app-update-while-connected-
+# leaves-the-linux-host-blocked-until-a-disconnect.md, workspace).
+api_address_file() { # api_address_file <dir>: the stored address, or "absent"
+    cat "$1/cache/api-ip-address.txt" 2>/dev/null || echo absent
+}
+
+dir=$(make_sandbox keeps-api-address 0 with-old-bundle)
+mkdir -p "$dir/cache"
+echo "198.51.100.9:443" > "$dir/cache/api-ip-address.txt"
+echo "203.0.113.7" > "$dir/api-ip"
+report "an upgrade with a stored API address proceeds" 0 "$(run_preinstall "$dir")" "$dir"
+if [ "$(api_address_file "$dir")" = "198.51.100.9:443" ] \
+    && ! grep -q "api-ip-address" "$dir/rm-refused" 2>/dev/null; then
+    echo "ok - an upgrade keeps the stored API address"
+else
+    echo "FAIL - an upgrade keeps the stored API address: $(api_address_file "$dir"), refused: $(cat "$dir/rm-refused" 2>/dev/null)"
+    failures=$((failures + 1))
+fi
+
+dir=$(make_sandbox learns-api-address 0 with-old-bundle)
+echo "203.0.113.7" > "$dir/api-ip"
+report "an upgrade with no stored API address proceeds" 0 "$(run_preinstall "$dir")" "$dir"
+if [ "$(api_address_file "$dir")" = "203.0.113.7:443" ]; then
+    echo "ok - an upgrade with no stored API address stores the one it resolves"
+else
+    echo "FAIL - an upgrade with no stored API address stores the one it resolves: $(api_address_file "$dir")"
+    failures=$((failures + 1))
+fi
+# After the seal no name resolves any more: the lookup has to come first.
+if [ "$(grep -m1 -E '^(dscacheutil|prepare-restart)' "$dir/setup-calls" | cut -d' ' -f1)" = dscacheutil ]; then
+    echo "ok - the API address is resolved before the host is sealed"
+else
+    echo "FAIL - the API address is resolved before the host is sealed: $(tr '\n' ' ' < "$dir/setup-calls")"
+    failures=$((failures + 1))
+fi
+
+dir=$(make_sandbox resolves-nothing 0 with-old-bundle)
+report "an upgrade on a host that resolves nothing proceeds" 0 "$(run_preinstall "$dir")" "$dir"
+if [ "$(api_address_file "$dir")" = absent ]; then
+    echo "ok - a host that resolves nothing stores no API address"
+else
+    echo "FAIL - a host that resolves nothing stores no API address: $(api_address_file "$dir")"
     failures=$((failures + 1))
 fi
 

@@ -413,40 +413,6 @@ ManifestSupportedOS "{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}"
 !define RemoveRelayCache '!insertmacro "RemoveRelayCache"'
 
 #
-# RemoveApiAddressCache
-#
-# Call into helper DLL instructing it to remove all API address cache.
-# Currently, errors are only logged and not propagated.
-#
-!macro RemoveApiAddressCache
-
-	log::Log "RemoveApiAddressCache()"
-
-	Push $0
-	Push $1
-
-	cleanup::RemoveApiAddressCache
-
-	Pop $0
-	Pop $1
-
-	${If} $0 != ${MULLVAD_SUCCESS}
-		log::Log "Failed to remove address cache: $1"
-		Goto RemoveApiAddressCache_return
-	${EndIf}
-
-	log::Log "RemoveApiAddressCache() completed successfully"
-
-	RemoveApiAddressCache_return:
-
-	Pop $1
-	Pop $0
-
-!macroend
-
-!define RemoveApiAddressCache '!insertmacro "RemoveApiAddressCache"'
-
-#
 # AddCLIToEnvironPath
 #
 # Add "$INSTDIR\resources" to system env PATH,
@@ -703,8 +669,11 @@ ManifestSupportedOS "{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}"
 	SetShellVarContext current
 	RMDir /r "$LOCALAPPDATA\${APP_PACKAGE_NAME}-updater"
 
+	# The relay list goes: its format may not be the one this version reads.
+	# The API address stays: with lockdown or auto-connect on, the firewall
+	# stays up across the swap and the new service starts where no name
+	# resolves, so that file is its only way to the API.
 	${RemoveRelayCache}
-	${RemoveApiAddressCache}
 
 	${ExtractMullvadSetup}
 	${RemoveAbandonedWintunAdapter}

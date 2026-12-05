@@ -263,7 +263,8 @@ fn the_android_download_page_is_the_crates() {
 
 /// `distribution.cjs` decides the packaged identity: the bundle id the OS
 /// keys the install on, the product name, the executable and package name,
-/// and the scheme the installer registers with the OS.
+/// the scheme the installer registers with the OS, and the API host its
+/// install scripts resolve.
 #[test]
 fn the_desktop_packaging_table_is_the_crates() {
     let source = repo_file(DISTRIBUTION_CJS);
@@ -289,6 +290,14 @@ fn the_desktop_packaging_table_is_the_crates() {
             js_string(block, "deepLinkScheme", DISTRIBUTION_CJS),
             env.deep_link_scheme(),
             "{name}: deepLinkScheme"
+        );
+        // The host the Linux and macOS preinstalls resolve before an update
+        // seals the machine, so the next daemon start finds the API behind its
+        // own kill switch. The wrong channel's address would leave it walled.
+        assert_eq!(
+            js_string(block, "apiHost", DISTRIBUTION_CJS),
+            env.api_host(),
+            "{name}: apiHost"
         );
     }
 }

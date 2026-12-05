@@ -84,6 +84,40 @@ stage_setup_for_root() {
     ROOT_SETUP="$STAGE_DIR/warren-setup"
 }
 
+# The cache directories the daemon reads, honouring the same overrides it does
+# (mullvad-paths), so the test harness can run this script without root. The
+# daemon falls back to a cache directory inside its settings directory when
+# another account keeps taking the usual one.
+CACHE_DIR=${WARREN_CACHE_DIR:-/Library/Caches/warren-vpn}
+FALLBACK_CACHE_DIR=${WARREN_SETTINGS_DIR:-/etc/warren-vpn}/cache
+API_HOST=api.warrenbrowse.com
+
+# The API address the next daemon start needs, learned BEFORE the seal. The
+# seal below puts the host behind the kill switch, so the new daemon starts
+# where no name resolves: without a stored address it reaches no API, mints no
+# session token and keeps the host walled until the user disconnects. The
+# daemon stores the address it resolves at start, but one that itself started
+# behind the kill switch has none, so ask now, while the running tunnel still
+# carries DNS. The lookup is bounded: on a host that is already blocked it can
+# only time out. Never fatal.
+store_api_address() {
+    local file=$1 ip
+    [[ -s "$file" ]] && return 0
+    ip=$(
+        dscacheutil -q host -a name "$API_HOST" 2>/dev/null &
+        lookup=$!
+        (sleep 5 && kill "$lookup") >/dev/null 2>&1 &
+        wait "$lookup"
+    ) || true
+    ip=$(echo "$ip" | awk '/^ip_address:/ { print $2; exit }')
+    [[ -n "$ip" ]] || return 0
+    mkdir -p "$(dirname "$file")" && echo "$ip:443" > "$file" || true
+}
+store_api_address "$CACHE_DIR/api-ip-address.txt"
+if [[ -d "$FALLBACK_CACHE_DIR" ]]; then
+    store_api_address "$FALLBACK_CACHE_DIR/api-ip-address.txt"
+fi
+
 # The whole seal below belongs to an UPGRADE: it protects the host while the
 # old bundle is deleted and its daemon killed. A first install has neither, so
 # there is nothing to seal and $SETUP does not even exist, which the fatal
@@ -157,23 +191,19 @@ rm -rf "$INSTALL_DIR/Warren VPN.localized"
 
 # Migrate cache files from <=2020.8-beta2 paths
 OLD_CACHE_DIR="/var/root/Library/Caches/warren-vpn"
-NEW_CACHE_DIR="/Library/Caches/warren-vpn"
 
 if [ -d "$OLD_CACHE_DIR" ]; then
-    echo "Found old cache dir at $OLD_CACHE_DIR, moving to $NEW_CACHE_DIR"
-    mkdir -p "$NEW_CACHE_DIR"
-    mv "$OLD_CACHE_DIR"/* "$NEW_CACHE_DIR/" || echo "Unable to migrate cache. No cache files?"
+    echo "Found old cache dir at $OLD_CACHE_DIR, moving to $CACHE_DIR"
+    mkdir -p "$CACHE_DIR"
+    mv "$OLD_CACHE_DIR"/* "$CACHE_DIR/" || echo "Unable to migrate cache. No cache files?"
     rm -rf "$OLD_CACHE_DIR"
 fi
 
-# Remove the existing relay and API address cache lists.
-# There is a risk that they're incompatible with the format this version wants
-# The daemon falls back to a cache directory inside its settings directory when
-# another account keeps taking the usual one.
-FALLBACK_CACHE_DIR="/etc/warren-vpn/cache"
-for cache_dir in "$NEW_CACHE_DIR" "$FALLBACK_CACHE_DIR"; do
+# Remove the existing relay list: its format may not be the one this version
+# reads. The API address stays (see store_api_address above): its format has
+# not changed since the fork, and the daemon treats an unreadable one as absent.
+for cache_dir in "$CACHE_DIR" "$FALLBACK_CACHE_DIR"; do
     rm "$cache_dir/relays.json" || true
-    rm "$cache_dir/api-ip-address.txt" || true
 done
 
 # Record whether the GUI is running so postinstall can relaunch it. /var/run is

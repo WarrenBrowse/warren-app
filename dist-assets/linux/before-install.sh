@@ -12,6 +12,25 @@ if ! command -v systemctl &> /dev/null || [ "$(systemctl is-system-running 2> /d
     exit 1
 fi
 
+# The API address the next daemon start needs, learned BEFORE the seal. The
+# seal below puts the host behind the kill switch, so the new daemon starts
+# where no name resolves: without a stored address it reaches no API, mints no
+# session token and keeps the host walled until the user disconnects. The
+# daemon stores the address it resolves at start, but one that itself started
+# behind the kill switch has none, so ask now, while the running tunnel still
+# carries DNS. Bounded, since a host that is already blocked can only time
+# out, and never fatal.
+API_HOST=api.warrenbrowse.com
+API_ADDRESS_FILE=/var/cache/warren-vpn/api-ip-address.txt
+if [ ! -s "$API_ADDRESS_FILE" ]; then
+    api_ip="$(timeout 5 getent ahostsv4 "$API_HOST" 2> /dev/null | awk 'NR == 1 { print $1 }')" || true
+    if [ -n "$api_ip" ]; then
+        mkdir -p "$(dirname "$API_ADDRESS_FILE")" \
+            && echo "$api_ip:443" > "$API_ADDRESS_FILE" \
+            || echo "Failed to store the API address"
+    fi
+fi
+
 if systemctl status warren-daemon &> /dev/null; then
     # Arm the detached update guard first: it stages its own copy outside
     # this package and registers a systemd transient timer, so a machine
@@ -38,5 +57,7 @@ if systemctl status warren-daemon &> /dev/null; then
         || echo "Failed to copy old daemon log"
 fi
 
+# The relay list goes: its format may not be the one this version reads. The
+# API address stays (see above): its format has not changed since the fork, and
+# the daemon treats an unreadable one as absent.
 rm -f /var/cache/warren-vpn/relays.json
-rm -f /var/cache/warren-vpn/api-ip-address.txt

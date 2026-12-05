@@ -35,5 +35,7 @@ if systemctl status warren-daemon &> /dev/null; then
         || echo "Failed to copy old daemon log"
 fi
 
+# The relay list goes: its format may not be the one this version reads. The
+# API address stays: the next daemon start may be behind the kill switch, where
+# no name resolves, and that file is then its only way to the API.
 rm -f /var/cache/warren-vpn/relays.json
-rm -f /var/cache/warren-vpn/api-ip-address.txt

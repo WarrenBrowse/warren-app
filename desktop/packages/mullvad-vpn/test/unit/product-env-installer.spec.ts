@@ -106,4 +106,21 @@ describe('the Windows installer include', () => {
     },
     timeoutMs,
   );
+
+  // An update with lockdown or auto-connect on keeps the firewall up across
+  // the swap, so the new daemon starts where no name resolves and reaches the
+  // API only through the address its predecessor stored. Removing that file
+  // left the new daemon with no session token and the host walled until a
+  // Disconnect (incidents/2026-12-05-an-in-app-update-while-connected-...).
+  it(
+    'keeps the stored API address across an install',
+    async () => {
+      const script = await installerScript('beta');
+      const customInstall = script.match(/!macro customInstall\b[\s\S]*?!macroend/)?.[0];
+
+      expect(customInstall, 'the include defines customInstall').toBeDefined();
+      expect(customInstall).not.toContain('RemoveApiAddressCache');
+    },
+    timeoutMs,
+  );
 });

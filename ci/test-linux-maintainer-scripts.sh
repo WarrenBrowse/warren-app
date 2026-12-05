@@ -29,7 +29,7 @@ case "\$1" in is-system-running) cat "$TMP/state" ;; esac
 exit 0
 EOF2
 chmod +x "$TMP/bin/systemctl"
-for tool in grep rm cp cat; do
+for tool in grep rm cp cat awk mkdir dirname timeout; do
 	ln -s "$(command -v "$tool")" "$TMP/bin/$tool"
 done
 
@@ -219,6 +219,62 @@ postrm_case dist-assets/linux/sysvinit/postrm sh remove keeps yes
 postrm_case dist-assets/linux/sysvinit/postrm sh upgrade keeps no
 postrm_case dist-assets/linux/daemon/postrm bash purge erases no
 postrm_case dist-assets/linux/daemon/postrm bash 0 keeps no
+
+# The API address the next daemon start needs. The upgrade seals the host
+# before it stops the daemon, so the new daemon starts behind the kill switch,
+# where no name resolves: a preinstall that removed the stored address left it
+# unable to reach the API and to mint a session token, which walled the host
+# until a Disconnect (incidents/2026-12-05-an-in-app-update-while-connected-
+# leaves-the-linux-host-blocked-until-a-disconnect.md in the workspace). The
+# resolver stub answers the address in $TMP/api-ip, or nothing.
+cat > "$TMP/bin/getent" << EOF2
+#!/bin/sh
+echo "getent \$*" >> "$TMP/calls"
+[ -e "$TMP/api-ip" ] && echo "\$(cat "$TMP/api-ip")  STREAM \$2"
+exit 0
+EOF2
+chmod +x "$TMP/bin/getent"
+
+stage_cache() { # stage_cache <script>: stage, with the cache directory under $TMP
+	stage "$1"
+	sed -i.orig -e "s#/var/cache/#$TMP/var/cache/#g" -e "s#@WARREN_API_HOST@#api.example.test#g" "$TMP/staged"
+}
+
+api_address_case() { # api_address_case <script> <interpreter> <stored> <resolves> <expected>
+	local script="$1" shell="$2" stored="$3" resolves="$4" expected="$5" result=ok
+	checks=$((checks + 1))
+	rm -rf "${TMP:?}/calls" "${TMP:?}/var" "${TMP:?}/api-ip"
+	mkdir -p "$TMP/var/cache/warren-vpn"
+	[ "$stored" = none ] || echo "$stored" > "$TMP/var/cache/warren-vpn/api-ip-address.txt"
+	[ "$resolves" = none ] || echo "$resolves" > "$TMP/api-ip"
+	echo running > "$TMP/state"
+	echo 0 > "$TMP/seal"
+	stage_cache "$script"
+	PATH="$TMP/bin" "$(command -v "$shell")" "$TMP/staged" > "$TMP/out" 2>&1 || result="fails on"
+	local got
+	got="$(cat "$TMP/var/cache/warren-vpn/api-ip-address.txt" 2> /dev/null || echo absent)"
+	[ "$got" = "$expected" ] || result="leaves '$got' on"
+	if [ "$expected" != absent ] && [ "$stored" = none ] \
+		&& [ "$(grep -m1 -E '^(getent|setup prepare-restart)' "$TMP/calls" | cut -d' ' -f1)" != getent ]; then
+		result="${result% on} and resolves the API address after the seal on"
+	fi
+	if [ "$result" = ok ]; then
+		printf '  ok   %s, stored %s, resolves %s: %s\n' "$script" "$stored" "$resolves" "$expected"
+	else
+		failures=$((failures + 1))
+		printf '  FAIL %s %s stored %s, resolves %s (want %s)\n' "$script" "$result" "$stored" "$resolves" "$expected"
+	fi
+}
+
+for case in "dist-assets/linux/before-install.sh bash" "dist-assets/linux/sysvinit/preinst sh"; do
+	read -r script shell <<< "$case"
+	api_address_case "$script" "$shell" 198.51.100.9:443 203.0.113.7 198.51.100.9:443
+	api_address_case "$script" "$shell" none 203.0.113.7 203.0.113.7:443
+	api_address_case "$script" "$shell" none none absent
+done
+# The headless package installs under the unsuffixed names whatever API its
+# build talks to, so it cannot name the host to resolve: it only keeps the file.
+api_address_case dist-assets/linux/daemon/preinst bash 198.51.100.9:443 none 198.51.100.9:443
 
 printf '\n%d checks, %d failure(s)\n' "$checks" "$failures"
 [ "$failures" -eq 0 ]

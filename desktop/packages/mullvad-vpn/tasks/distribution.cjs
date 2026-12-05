@@ -39,6 +39,7 @@ const PRODUCT_ENVIRONMENTS = {
     // src/shared/constants/product-env.ts and the Android manifest
     // placeholder in android/app/build.gradle.kts).
     deepLinkScheme: 'warren',
+    apiHost: 'api.warrenbrowse.com',
     // Suffix of the app-icon assets in dist-assets. A non-prod build wears
     // the same artwork with the sand and brown swapped and an amber BETA
     // badge, so a tester can tell which install they are looking at without
@@ -56,6 +57,7 @@ const PRODUCT_ENVIRONMENTS = {
     artifactPrefix: 'WarrenVPN-Staging',
     nsisGuid: 'DEB0962E-75E7-4E8F-B6F7-35D40E5CB52E',
     deepLinkScheme: 'warren-staging',
+    apiHost: 'api.staging.warrenbrowse.com',
     iconSuffix: '-beta',
   },
   beta: {
@@ -65,6 +67,7 @@ const PRODUCT_ENVIRONMENTS = {
     artifactPrefix: 'WarrenVPN-Beta',
     nsisGuid: '713AB595-4ABC-47AA-AB0B-9C9F6254016A',
     deepLinkScheme: 'warren-beta',
+    apiHost: 'api.beta.warrenbrowse.com',
     iconSuffix: '-beta',
   },
 };
@@ -102,6 +105,10 @@ function transformEnvAssetText(text) {
   // of an `ln -sf`/`cp` would leave a dangling reference.
   return (
     text
+      // The API host the preinstalls resolve before an update seals the
+      // machine: the channel's own, or the next daemon start is left with an
+      // address that serves it nothing.
+      .replace(/\bapi\.warrenbrowse\.com\b/g, productEnv.apiHost)
       // Display-name paths, in every quoting flavor the assets use.
       .replace(/Warren\\x20VPN(?!\\x20(?:Beta|Staging))/g, hexSpaced)
       .replace(/Warren\\ VPN(?!\\ (?:Beta|Staging))/g, escSpaced)

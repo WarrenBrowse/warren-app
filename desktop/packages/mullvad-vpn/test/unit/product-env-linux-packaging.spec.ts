@@ -251,3 +251,44 @@ describe('deb dependencies', () => {
     expect(config.deb?.depends).toContain('libdbus-1-3');
   }, 60_000);
 });
+
+// An update seals the machine before it stops the daemon, so the new daemon
+// starts behind its own kill switch, where no name resolves, and reaches the
+// API only through the address stored in its cache directory. The preinstalls
+// resolve and store it when it is missing, before the seal; resolving the
+// other channel's host would leave the new daemon with an address that serves
+// it nothing (incidents/2026-12-05-an-in-app-update-while-connected-...).
+describe('the API host the preinstalls resolve', () => {
+  afterEach(() => {
+    delete process.env.WARREN_PRODUCT_ENV;
+  });
+
+  const hosts = {
+    prod: 'api.warrenbrowse.com',
+    beta: 'api.beta.warrenbrowse.com',
+    staging: 'api.staging.warrenbrowse.com',
+  };
+
+  for (const [env, host] of Object.entries(hosts)) {
+    it(`is the ${env} API host on Linux and macOS`, async () => {
+      vi.resetModules();
+      process.env.WARREN_PRODUCT_ENV = env;
+      const distribution = await import('../../tasks/distribution.cjs');
+      const config = distribution.newConfig() as unknown as DistributionConfig & {
+        directories: { buildResources: string };
+      };
+      const fpm = (Array.isArray(config.deb?.fpm) ? config.deb.fpm : []).filter(
+        (arg): arg is string => typeof arg === 'string',
+      );
+      const beforeInstall = fs.readFileSync(fpm[fpm.indexOf('--before-install') + 1], 'utf8');
+      const macPreinstall = fs.readFileSync(
+        path.join(config.directories.buildResources, 'pkg-scripts', 'preinstall'),
+        'utf8',
+      );
+
+      for (const script of [beforeInstall, macPreinstall]) {
+        expect(script).toMatch(new RegExp(`^API_HOST=${host.replaceAll('.', '\\.')}$`, 'm'));
+      }
+    }, 60_000);
+  }
+});
