@@ -763,6 +763,21 @@ impl ParametersGenerator {
             .unwrap_or_default()
     }
 
+    /// The seal floor the tunnel's sessions dial under: the post-quantum
+    /// hybrid while the quantum-resistant setting is on, else the classical
+    /// seal.
+    pub async fn warren_seal_floor(&self) -> warrenguard_multihop::KemSuite {
+        talpid_warren_tunnel::app_routes::seal_floor(
+            self.0
+                .lock()
+                .await
+                .tunnel_options
+                .wireguard
+                .quantum_resistant
+                .enabled(),
+        )
+    }
+
     /// Seconds since the signed exit list held was read from the API, `None`
     /// when that is unknown or no list is held.
     pub async fn warren_list_read_age_secs(&self) -> Option<u64> {

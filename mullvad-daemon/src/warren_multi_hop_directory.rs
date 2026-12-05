@@ -1147,7 +1147,12 @@ pub(crate) async fn settle_boot_seed(
     generator
         .set_warren_directory_exits(directory_exits(&seed.directory))
         .await;
-    let unavailable = generator.warren_roster_unavailable_exits().await;
+    let mut unavailable = generator.warren_roster_unavailable_exits().await;
+    for exit_id in exits_below_floor(&seed.directory, generator.warren_seal_floor().await) {
+        if !unavailable.contains(&exit_id) {
+            unavailable.push(exit_id);
+        }
+    }
     let Some(circuit) = seed.circuit.as_ref() else {
         return;
     };
@@ -1215,6 +1220,23 @@ fn select_boot_circuit(
         &RttCache::new(),
         now_unix,
     )
+}
+
+/// The nodes of `dir` whose exit offers no seal at or above `floor` under
+/// its operational signature, by exit id. The supervisor refuses to dial such
+/// an exit, so selection leaves these nodes out like a withdrawn one.
+fn exits_below_floor(
+    dir: &VerifiedMultiHopDirectory,
+    floor: warrenguard_multihop::KemSuite,
+) -> Vec<[u8; 16]> {
+    dir.nodes
+        .iter()
+        .filter(|n| {
+            warrenguard_multihop::negotiate_seal_suite(&dir.operational_pubkey, &n.exit, floor)
+                .is_err()
+        })
+        .map(|n| *n.exit.exit_id.as_bytes())
+        .collect()
 }
 
 /// The directory's entries this host cannot route now (see
@@ -2187,6 +2209,15 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
                                 excluded.push(exit_id);
                             }
                         }
+                        // An exit offering no seal at the session's floor
+                        // would be refused by the supervisor, so it is left
+                        // out like a withdrawn one.
+                        let floor = cfg.parameters_generator.warren_seal_floor().await;
+                        for exit_id in exits_below_floor(dir, floor) {
+                            if !excluded.contains(&exit_id) {
+                                excluded.push(exit_id);
+                            }
+                        }
                         // A return to the pin from a fallback that carries
                         // traffic asks whether the pin serves, a stronger
                         // question than whether it may be dialled: an exit
@@ -2813,7 +2844,8 @@ mod tests {
     use ed25519_dalek::{Signer, SigningKey};
     use warren_discovery_core::{EntryPathQuality, LegQuality, NodeEntry};
     use warrenguard_multihop::{
-        ExitDescriptorSigned, ExitId, RelayDescriptorSigned, exit_descriptor_signing_payload,
+        ExitDescriptorSigned, ExitId, MLKEM768_ENCAPS_KEY_LEN, RelayDescriptorSigned,
+        exit_descriptor_signing_payload, exit_descriptor_signing_payload_pq,
         relay_descriptor_signing_payload, sign_node_attestation,
     };
 
@@ -2831,7 +2863,28 @@ mod tests {
         }
     }
 
+    fn mlkem_key() -> Vec<u8> {
+        (0..MLKEM768_ENCAPS_KEY_LEN)
+            .map(|i| (i % 251) as u8)
+            .collect()
+    }
+
+    /// A node as the fleet publishes it: its exit signed with its ML-KEM key.
     fn node(op: &SigningKey, tag: u8, country: &str, asn: u32, weight: u64) -> NodeEntry {
+        let mut n = classical_node(op, tag, country, asn, weight);
+        let payload = exit_descriptor_signing_payload_pq(
+            n.exit.exit_id,
+            &n.exit.exit_x25519_multihop_pubkey,
+            n.exit.dns_disabled,
+            &mlkem_key(),
+        );
+        n.exit.signature = op.sign(&payload).to_bytes();
+        n.exit.exit_mlkem768_pubkey = Some(mlkem_key());
+        n
+    }
+
+    /// A node whose exit offers the classical seal alone.
+    fn classical_node(op: &SigningKey, tag: u8, country: &str, asn: u32, weight: u64) -> NodeEntry {
         let endpoint: SocketAddr = format!("198.51.100.{tag}:443").parse().unwrap();
         let relay_id = [tag; 16];
         let relay_ed = [tag.wrapping_add(1); 32];
@@ -4176,6 +4229,47 @@ mod tests {
             tokio::time::sleep(std::time::Duration::from_millis(10)).await;
         }
         false
+    }
+
+    #[tokio::test]
+    async fn automatic_selection_leaves_out_an_exit_without_a_suite_at_or_above_the_floor() {
+        // IS is the heaviest node and offers the classical seal alone. The
+        // daemon requires the post-quantum seal by default, so the supervisor
+        // would refuse IS: the updater moves the circuit to EE.
+        let op = op_key();
+        let d = dir(vec![
+            classical_node(&op, 1, "is", 1, 100),
+            node(&op, 2, "ee", 2, 10),
+        ]);
+        let on_is = assemble(&d, 0, 0, true, true).expect("is");
+        let generator = generator_on(&on_is);
+        let (_settings_tx, settings_rx) = tokio::sync::watch::channel(multi_hop_settings(false));
+        spawn(UpdaterConfig {
+            api_url: String::new(),
+            server_pins: Vec::new(),
+            root_mode: RootPinMode::InsecureTofu,
+            settings_rx,
+            parameters_generator: generator.clone(),
+            request_reconnect: std::sync::Arc::new(|| {}),
+            on_maintenance_migration: None,
+            settings_dir: std::path::PathBuf::from("/nonexistent/warren-updater-test"),
+            online_edge_rx: None,
+            drain_migration_rx: None,
+            roster_changed_rx: None,
+            roster_answered_rx: None,
+            on_pin_fallback: None,
+            secured_rx: None,
+            boot_seed: Some(BootSeed {
+                directory: d.clone(),
+                circuit: Some(on_is.clone()),
+                stale: false,
+            }),
+        });
+
+        assert!(
+            circuit_exit_within(&generator, [2; 16], Duration::from_secs(5)).await,
+            "the circuit leaves the exit below the floor"
+        );
     }
 
     #[tokio::test]
