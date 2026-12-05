@@ -175,10 +175,14 @@ struct PendingLogout<W> {
 
 /// Whether a tunnel blocked on `cause` waits for nothing but session tokens:
 /// it parked on `[NO_SESSION_TOKEN]` once an active subscription found none
-/// the exit admits, and a refresh round that brings some should dial again
-/// rather than leave the block to a user who cannot tell it cleared.
+/// the exit admits, or on `[API_UNREACHABLE]` once the API that mints them
+/// stayed out of reach, and a refresh round that brings some should dial
+/// again rather than leave the block to a user who cannot tell it cleared.
 pub fn parked_for_want_of_a_token(cause: &ErrorStateCause) -> bool {
-    matches!(AuthFailed::try_from(cause), Ok(AuthFailed::NoSessionToken))
+    matches!(
+        AuthFailed::try_from(cause),
+        Ok(AuthFailed::NoSessionToken | AuthFailed::ApiUnreachable)
+    )
 }
 
 /// The login state as far as the tunnel is concerned, and the logout waiting
@@ -474,6 +478,12 @@ mod tests {
 
         assert!(parked_for_want_of_a_token(&blocked(
             "[NO_SESSION_TOKEN] no anonymous session token the exit admits"
+        )));
+        // Parked because the API that mints the tokens was out of reach: the
+        // refresh that reaches it again is what lifts the block.
+        assert!(parked_for_want_of_a_token(&blocked(
+            "[API_UNREACHABLE] no anonymous session token at hand, and the Warren API that \
+             mints them cannot be reached"
         )));
         for other in [
             blocked("[TOO_MANY_CONNECTIONS] the exit refused every session token"),

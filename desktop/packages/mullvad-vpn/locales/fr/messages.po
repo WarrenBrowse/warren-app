@@ -3245,6 +3245,10 @@ msgctxt "auth-failure"
 msgid "Unable to authenticate account. Please report the problem on our community forum."
 msgstr "Impossible d'authentifier le compte. Veuillez signaler le problème sur notre forum communautaire."
 
+msgctxt "auth-failure"
+msgid "Warren cannot reach its server to get what it connects with, so your traffic stays blocked. It connects by itself once the server answers. Disconnect to use the internet without the VPN meanwhile."
+msgstr "Warren ne joint pas son serveur pour obtenir de quoi se connecter : votre trafic reste bloqué. La connexion reprend d'elle-même dès que le serveur répond. Déconnectez-vous pour utiliser Internet sans le VPN en attendant."
+
 msgctxt "connect-view"
 msgid "Checking... (click to refresh now)"
 msgstr "Vérification... (cliquez pour actualiser maintenant)"

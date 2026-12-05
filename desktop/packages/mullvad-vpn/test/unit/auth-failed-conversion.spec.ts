@@ -56,3 +56,26 @@ describe('a block for a refused device clock', () => {
     });
   });
 });
+
+// The daemon blocks with this cause when it has no session token and the API
+// that mints them stayed out of reach: the banner says the server cannot be
+// reached, never that the account has run out.
+describe('a block for an unreachable API', () => {
+  it('reaches the renderer as its own cause', () => {
+    const state = convertFromTunnelState(
+      blockedFor(grpcTypes.ErrorState.AuthFailedError.API_UNREACHABLE),
+    );
+
+    expect(AuthFailedError.apiUnreachable).to.be.a('number');
+    expect(AuthFailedError.apiUnreachable).to.not.equal(AuthFailedError.unknown);
+    expect(AuthFailedError.apiUnreachable).to.not.equal(AuthFailedError.expiredAccount);
+    expect(state).to.deep.equal({
+      state: 'error',
+      details: {
+        blockingError: undefined,
+        cause: ErrorStateCause.authFailed,
+        authFailedError: AuthFailedError.apiUnreachable,
+      },
+    });
+  });
+});

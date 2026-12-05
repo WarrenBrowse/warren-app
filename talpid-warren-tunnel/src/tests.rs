@@ -99,7 +99,7 @@ fn every_token_in_use_elsewhere_surfaces_as_the_device_limit() {
         refusal.reason
     );
     assert!(
-        !refusal.retry_while_unverified,
+        refusal.if_unverified.is_none(),
         "the exit itself said every token is in use"
     );
     assert!(
@@ -124,8 +124,13 @@ fn no_token_for_an_active_subscription_surfaces_as_no_session_token() {
             refusal.reason
         );
         assert!(
-            refusal.retry_while_unverified,
-            "{cause:?}: an API that cannot answer mints no token either, and says no expiry"
+            refusal
+                .if_unverified
+                .as_deref()
+                .is_some_and(|reason| reason.starts_with("[API_UNREACHABLE]")),
+            "{cause:?}: an API that cannot answer mints no token either, and says no expiry: \
+             {:?}",
+            refusal.if_unverified
         );
         assert!(
             refusal
@@ -2517,4 +2522,24 @@ async fn an_unchanged_refused_rule_keeps_its_scheduled_retry() {
     assert_eq!(refused(), 1, "the scheduled retry stays in charge");
 
     task.abort();
+}
+
+/// Every failed lap logs the refusal before anyone asked the account API, so
+/// what it logs must be what the attempt saw: no token at hand. It used to
+/// read "[EXPIRED_ACCOUNT] ... no active subscription" on a subscribed wallet
+/// whose daemon simply could not reach the API, which sent an investigation
+/// after the subscription.
+#[test]
+fn a_lap_without_a_token_logs_what_it_saw_and_no_verdict_on_the_account() {
+    for cause in [NoSessionTokenCause::Empty, NoSessionTokenCause::AllRefused] {
+        let err = initial_session_closed(SupervisorVerdict::NoToken(cause));
+        let logged = err.to_string();
+
+        assert!(!logged.contains("EXPIRED_ACCOUNT"), "{cause:?}: {logged}");
+        assert!(!logged.contains("subscription"), "{cause:?}: {logged}");
+        assert!(
+            logged.contains("no anonymous session token"),
+            "{cause:?}: {logged}"
+        );
+    }
 }

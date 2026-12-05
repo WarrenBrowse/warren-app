@@ -306,6 +306,12 @@ export class ErrorNotificationProvider
                 'This device’s clock is off: set it right to connect.',
               );
 
+            case AuthFailedError.apiUnreachable:
+              return messages.pgettext(
+                'auth-failure',
+                'Warren cannot reach its server to get what it connects with, so your traffic stays blocked. It connects by itself once the server answers. Disconnect to use the internet without the VPN meanwhile.',
+              );
+
             case AuthFailedError.unknown:
             default:
               return messages.pgettext(

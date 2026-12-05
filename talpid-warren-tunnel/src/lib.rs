@@ -1094,11 +1094,13 @@ fn reject_error(reason: RejectionReason) -> Error {
             Error::SessionRejected(Refusal {
                 reason: expired_reason(reason),
                 if_active: None,
-                retry_while_unverified: false,
+                if_unverified: None,
+                observed: expired_reason(reason),
             })
         }
         RejectionReason::TokensRefusedWithoutReason => Error::SessionRejected(Refusal {
-            retry_while_unverified: false,
+            if_unverified: None,
+            observed: expired_reason(reason),
             reason: expired_reason(reason),
             if_active: Some(format!(
                 "[TOO_MANY_CONNECTIONS] exit refused every session token without a reason \
@@ -3989,12 +3991,20 @@ fn initial_session_closed(verdict: SupervisorVerdict) -> Error {
             );
             Error::SessionRejected(Refusal {
                 reason: reason.clone(),
+                observed: reason.clone(),
                 if_active: Some(reason),
-                retry_while_unverified: false,
+                if_unverified: None,
             })
         }
         SupervisorVerdict::NoToken(cause) => Error::SessionRejected(Refusal {
-            retry_while_unverified: true,
+            if_unverified: Some(format!(
+                "[API_UNREACHABLE] no anonymous session token at hand ({cause}), and the Warren \
+                 API that mints them cannot be reached"
+            )),
+            observed: format!(
+                "no anonymous session token the exit admits ({cause}); the account API decides \
+                 what that means"
+            ),
             reason: format!(
                 "[EXPIRED_ACCOUNT] no anonymous session token the exit admits ({cause}), and \
                  no active subscription to mint one"

@@ -30,6 +30,12 @@ pub enum AuthFailed {
     /// is redialled, so this names the device clock only once a second exit
     /// agrees; the app asks the user to set the date and time to automatic.
     ClockSkew,
+    /// Warren: the main session has no session token and the API that mints
+    /// them stayed unreachable for the whole refusal patience, carried as the
+    /// `[API_UNREACHABLE]` token. The host stays blocked; the app says the
+    /// API cannot be reached rather than calling the account expired, and a
+    /// refresh that brings tokens dials again by itself.
+    ApiUnreachable,
     Unknown,
 }
 
@@ -44,6 +50,7 @@ impl<'a> From<&'a str> for AuthFailed {
             Some("BANNED_PORT_FORWARDING") => BannedPortForwarding,
             Some("NO_SESSION_TOKEN") => NoSessionToken,
             Some("CLOCK_SKEW") => ClockSkew,
+            Some("API_UNREACHABLE") => ApiUnreachable,
             Some(fail_id) => {
                 log::warn!(
                     "Received AUTH_FAILED message with unknown failure ID: {}",
@@ -70,6 +77,7 @@ impl AuthFailed {
             BannedPortForwarding => "[BANNED_PORT_FORWARDING]",
             NoSessionToken => "[NO_SESSION_TOKEN]",
             ClockSkew => "[CLOCK_SKEW]",
+            ApiUnreachable => "[API_UNREACHABLE]",
             Unknown => "[Unknown]",
         }
     }
@@ -165,6 +173,19 @@ mod tests {
             "a refused clock must parse as ClockSkew"
         );
         assert_eq!(AuthFailed::ClockSkew.as_str(), "[CLOCK_SKEW]");
+    }
+
+    #[test]
+    fn no_token_and_an_api_out_of_reach_reads_as_api_unreachable() {
+        // The message `talpid-warren-tunnel`'s `initial_session_closed`
+        // carries once the account API stayed silent for the whole patience.
+        let reason = "[API_UNREACHABLE] no anonymous session token at hand (no token \
+                      available), and the Warren API that mints them cannot be reached";
+        assert!(
+            matches!(AuthFailed::from(reason), AuthFailed::ApiUnreachable),
+            "an unreachable API must not read as an expired account"
+        );
+        assert_eq!(AuthFailed::ApiUnreachable.as_str(), "[API_UNREACHABLE]");
     }
 
     #[test]

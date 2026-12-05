@@ -124,6 +124,9 @@ export enum AuthFailedError {
   // Warren: two distinct exits refused this device's time on the dated
   // session setup, so the app asks for automatic date and time.
   clockSkew,
+  // Warren: no session token, and the API that mints them stayed out of
+  // reach; the app says so rather than calling the account expired.
+  apiUnreachable,
 }
 
 export enum TunnelParameterError {

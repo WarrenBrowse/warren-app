@@ -139,6 +139,21 @@ macOS and Windows after the download:
    it (`desktop/.../src/main/linux-app-upgrade.ts`). A failed package manager
    reaches the GUI through the same file, as `INSTALLER_FAILED`.
 
+What makes an update while connected come back on its own: the package's
+preinstall seals the host (`warren-setup prepare-restart`, which arms the
+temporary restart lockdown) before it stops the daemon, so the new daemon
+starts behind the kill switch, where no name resolves. It reaches the API, and
+mints the session tokens its tunnel needs, only through the address stored in
+`api-ip-address.txt` in its cache directory. So no installer removes that file
+(Linux, macOS, Windows), the Linux and macOS preinstalls resolve and store it
+BEFORE the seal when it is missing, and a daemon that still started without
+one learns and stores it the first time a name resolves without leaking
+(connected, or disconnected without lockdown). If all of that fails, the
+tunnel parks after 45 s on `[API_UNREACHABLE]`, still blocking, and dials
+again by itself once a token refresh gets through. Every release checks this
+path in a VM before its tag (`scripts/release/check-update-while-connected.sh`,
+`docs/RUNBOOK-RELEASE.md`).
+
 The first install has no app to do this, so the download page leads Linux
 visitors with a command, `curl -fsSL https://<site>/install.sh | sh`. The site
 serves a bootstrap that runs `dist-assets/linux/install.sh`, which every

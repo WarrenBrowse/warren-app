@@ -1076,6 +1076,10 @@ msgctxt "auth-failure"
 msgid "Unable to authenticate account. Please report the problem on our community forum."
 msgstr ""
 
+msgctxt "auth-failure"
+msgid "Warren cannot reach its server to get what it connects with, so your traffic stays blocked. It connects by itself once the server answers. Disconnect to use the internet without the VPN meanwhile."
+msgstr ""
+
 #. Accessibility label of the beta badge button.
 msgctxt "beta-badge"
 msgid "About the Warren beta"

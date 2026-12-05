@@ -138,10 +138,11 @@ pub struct Refusal<'a> {
     /// them). `None` when an active subscription means the exit will admit
     /// the session once it syncs.
     pub if_active: Option<&'a str>,
-    /// Keep dialing for as long as the account API cannot say whether there
-    /// is a subscription, instead of surfacing [`Self::reason`] after the
-    /// patience: a session no token admits, whose tokens that same API mints.
-    pub retry_while_unverified: bool,
+    /// What to surface instead of [`Self::reason`] once the account API has
+    /// stayed unable to answer for the whole patience, for a refusal whose
+    /// cause that silence itself explains: a session no token admits, whose
+    /// tokens that same API mints. `None` surfaces [`Self::reason`].
+    pub if_unverified: Option<&'a str>,
 }
 
 /// A run of consecutive exit refusals, and what the API said about it.
@@ -156,8 +157,8 @@ struct Run {
     reason: String,
     /// See [`Refusal::if_active`], from the latest refusal of the run.
     if_active: Option<String>,
-    /// See [`Refusal::retry_while_unverified`], from the latest refusal.
-    retry_while_unverified: bool,
+    /// See [`Refusal::if_unverified`], from the latest refusal of the run.
+    if_unverified: Option<String>,
     /// Last answer and when it was obtained, so the API is asked at most once
     /// per [`STATUS_TTL`] for the whole run.
     answer: Option<(SubscriptionStatus, Instant)>,
@@ -181,17 +182,17 @@ impl Refusals {
             Some(refusal) => {
                 let reason = refusal.reason.to_owned();
                 let if_active = refusal.if_active.map(str::to_owned);
-                let retry_while_unverified = refusal.retry_while_unverified;
+                let if_unverified = refusal.if_unverified.map(str::to_owned);
                 if let Some(run) = self.run.as_mut() {
                     run.reason = reason;
                     run.if_active = if_active;
-                    run.retry_while_unverified = retry_while_unverified;
+                    run.if_unverified = if_unverified;
                 } else {
                     self.run = Some(Run {
                         started: now,
                         reason,
                         if_active,
-                        retry_while_unverified,
+                        if_unverified,
                         answer: None,
                     });
                 }
@@ -230,7 +231,7 @@ impl Refusals {
             status,
             refusing_for,
             run.if_active.is_some(),
-            run.retry_while_unverified,
+            run.if_unverified.is_some(),
         ) {
             Verdict::Retry => None,
             Verdict::Surface => {
@@ -241,6 +242,12 @@ impl Refusals {
                 let run = self.run.take().expect("the run was borrowed just above");
                 Some(ErrorStateCause::AuthFailed(
                     run.if_active.or(Some(run.reason)),
+                ))
+            }
+            Verdict::SurfaceWhileUnverified => {
+                let run = self.run.take().expect("the run was borrowed just above");
+                Some(ErrorStateCause::AuthFailed(
+                    run.if_unverified.or(Some(run.reason)),
                 ))
             }
         }
@@ -283,6 +290,9 @@ enum Verdict {
     /// The same, with what the refusal means under an active subscription
     /// ([`Refusal::if_active`]).
     SurfaceWhileActive,
+    /// The same, with what the refusal means when the account API stayed
+    /// silent for the whole patience ([`Refusal::if_unverified`]).
+    SurfaceWhileUnverified,
 }
 
 /// The whole policy, in one pure function.
@@ -296,12 +306,14 @@ enum Verdict {
 /// unanswered query, so an exit that is still loading its keys after a restart
 /// is waited out rather than called the device limit. Nothing to sync is
 /// surfaced at the first refusal, because that is what is true. An unanswered
-/// query is judged on time.
+/// query is judged on time, and surfaced as what that silence explains when
+/// the refusal says (`explained_while_unverified`: no token, whose issuer is
+/// the API that does not answer), never as an expiry nobody established.
 fn verdict(
     status: SubscriptionStatus,
     refusing_for: Duration,
     explained_while_active: bool,
-    retry_while_unverified: bool,
+    explained_while_unverified: bool,
 ) -> Verdict {
     match status {
         SubscriptionStatus::Active
@@ -311,7 +323,11 @@ fn verdict(
         }
         SubscriptionStatus::Active => Verdict::Retry,
         SubscriptionStatus::Inactive => Verdict::Surface,
-        SubscriptionStatus::Unknown if retry_while_unverified => Verdict::Retry,
+        SubscriptionStatus::Unknown
+            if explained_while_unverified && refusing_for >= UNVERIFIED_PATIENCE =>
+        {
+            Verdict::SurfaceWhileUnverified
+        }
         SubscriptionStatus::Unknown if refusing_for >= UNVERIFIED_PATIENCE => Verdict::Surface,
         SubscriptionStatus::Unknown => Verdict::Retry,
     }
@@ -393,7 +409,7 @@ mod tests {
             Some(Refusal {
                 reason: REASON,
                 if_active: None,
-                retry_while_unverified: false,
+                if_unverified: None,
             }),
             at,
         );
@@ -405,7 +421,7 @@ mod tests {
             Some(Refusal {
                 reason: REASON,
                 if_active: Some(DEVICE_LIMIT),
-                retry_while_unverified: false,
+                if_unverified: None,
             }),
             at,
         );
@@ -418,7 +434,7 @@ mod tests {
             Some(Refusal {
                 reason: REASON,
                 if_active: Some(NO_TOKEN),
-                retry_while_unverified: true,
+                if_unverified: Some(API_UNREACHABLE),
             }),
             at,
         );
@@ -426,8 +442,11 @@ mod tests {
 
     const NO_TOKEN: &str = "[NO_SESSION_TOKEN] no anonymous session token the exit admits";
 
+    const API_UNREACHABLE: &str =
+        "[API_UNREACHABLE] no anonymous session token, and the API that mints them is unreachable";
+
     #[test]
-    fn a_session_no_token_admits_keeps_dialing_while_the_api_cannot_say_why() {
+    fn a_session_no_token_admits_keeps_dialing_while_the_api_may_still_answer() {
         // The API that would say whether there is a subscription is the one
         // that mints the tokens: unreachable, it can call it neither an expiry
         // nor a missing token, and the next round may bring tokens.
@@ -439,27 +458,47 @@ mod tests {
             refusals
                 .decide(
                     SubscriptionStatus::Unknown,
-                    started + UNVERIFIED_PATIENCE * 4
+                    started + UNVERIFIED_PATIENCE - Duration::from_secs(1)
                 )
                 .is_none()
         );
     }
 
     #[test]
-    fn whether_to_wait_for_an_answer_follows_the_latest_refusal() {
+    fn a_session_no_token_admits_names_the_unreachable_api_once_the_patience_ran_out() {
+        // A daemon started behind its own kill switch with no address for the
+        // API mints no token and asks nobody: dialing on in silence kept the
+        // host walled with nothing on screen but "connecting" until the user
+        // guessed Disconnect. It parks on a state that says why, and dials
+        // again the moment a refresh brings tokens.
+        let mut refusals = Refusals::default();
+        let started = Instant::now();
+        no_token(&mut refusals, started);
+
+        match refusals.decide(SubscriptionStatus::Unknown, started + UNVERIFIED_PATIENCE) {
+            Some(ErrorStateCause::AuthFailed(Some(reason))) => {
+                assert_eq!(reason, API_UNREACHABLE)
+            }
+            other => panic!("expected the unreachable API, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn what_an_unanswered_run_surfaces_follows_the_latest_refusal() {
         let mut refusals = Refusals::default();
         let started = Instant::now();
         refused(&mut refusals, started);
         no_token(&mut refusals, started + Duration::from_secs(1));
 
-        assert!(
-            refusals
-                .decide(
-                    SubscriptionStatus::Unknown,
-                    started + UNVERIFIED_PATIENCE * 2
-                )
-                .is_none()
-        );
+        match refusals.decide(
+            SubscriptionStatus::Unknown,
+            started + UNVERIFIED_PATIENCE * 2,
+        ) {
+            Some(ErrorStateCause::AuthFailed(Some(reason))) => {
+                assert_eq!(reason, API_UNREACHABLE)
+            }
+            other => panic!("expected the unreachable API, got {other:?}"),
+        }
     }
 
     #[test]
@@ -816,7 +855,7 @@ mod tests {
             Some(Refusal {
                 reason: "[EXPIRED_ACCOUNT] later reason",
                 if_active: None,
-                retry_while_unverified: false,
+                if_unverified: None,
             }),
             started,
         );

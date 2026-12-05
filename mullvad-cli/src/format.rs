@@ -378,6 +378,13 @@ const fn get_auth_failed_message(auth_failed: AuthFailed) -> &'static str {
     const BANNED_PF_MSG: &str = "Your access has been revoked after repeated abuse reports about a forwarded port. You can contest this at https://warren.ro/signalements";
     const NO_SESSION_TOKEN_MSG: &str = "No session token is left for this device although the subscription is active: other devices of this account, or an older Warren version on one of them, hold the current ones. Disconnect a device from the device list in the app, or update the older one.";
     const CLOCK_SKEW_MSG: &str = "Two servers refused this device's clock. Set the date and time to automatic in the system settings, then connect again.";
+    const API_UNREACHABLE_MSG: &str = concat!(
+        "Warren cannot reach its server to get the session tokens it connects with, so the \
+         internet stays blocked to keep your traffic in the tunnel. It connects by itself once \
+         the server answers. Run `",
+        env!("CARGO_BIN_NAME"),
+        " disconnect` to use the internet without the VPN meanwhile."
+    );
     const UNKNOWN_MSG: &str = "Unknown error.";
 
     match auth_failed {
@@ -388,6 +395,7 @@ const fn get_auth_failed_message(auth_failed: AuthFailed) -> &'static str {
         AuthFailed::BannedPortForwarding => BANNED_PF_MSG,
         AuthFailed::NoSessionToken => NO_SESSION_TOKEN_MSG,
         AuthFailed::ClockSkew => CLOCK_SKEW_MSG,
+        AuthFailed::ApiUnreachable => API_UNREACHABLE_MSG,
         AuthFailed::Unknown => UNKNOWN_MSG,
     }
 }
@@ -489,6 +497,15 @@ mod tests {
             "{line}"
         );
         assert!(line.contains("automatic"), "{line}");
+    }
+
+    #[test]
+    fn an_unreachable_api_says_so_and_how_to_get_the_internet_back() {
+        let line = auth_failed_line(AuthFailed::ApiUnreachable);
+
+        assert!(line.contains("cannot reach its server"), "{line}");
+        assert!(line.contains(" disconnect`"), "{line}");
+        assert!(!line.contains("no more VPN time"), "{line}");
     }
 
     #[test]

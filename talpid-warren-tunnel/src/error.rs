@@ -254,15 +254,21 @@ pub struct Refusal {
     /// why, as an exit too old to name the device limit does. `None` when an
     /// active subscription means the refusal clears once the exit syncs it.
     pub if_active: Option<String>,
-    /// Keep dialing for as long as the account API cannot say whether the
-    /// subscription is active, rather than surfacing [`Self::reason`] after
-    /// the patience: a session no token admits, whose tokens the same API
-    /// mints, so an unanswered query says nothing of an expiry.
-    pub retry_while_unverified: bool,
+    /// The reason surfaced instead of [`Self::reason`] once the account API
+    /// has stayed unable to answer for the whole patience, for a refusal that
+    /// silence explains: a session no token admits, whose tokens the same API
+    /// mints, so an unanswered query says nothing of an expiry. `None`
+    /// surfaces [`Self::reason`].
+    pub if_unverified: Option<String>,
+    /// What the attempt itself observed, with no verdict on the account: the
+    /// text every failed lap logs. A verdict (an expired account, the device
+    /// limit) belongs to the reason the account API's answer picks, not to a
+    /// line logged before anyone asked.
+    pub observed: String,
 }
 
 impl std::fmt::Display for Refusal {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.reason)
+        f.write_str(&self.observed)
     }
 }

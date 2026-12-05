@@ -244,6 +244,7 @@ impl From<mullvad_types::auth_failed::AuthFailed> for proto::error_state::AuthFa
             AuthFailed::BannedPortForwarding => error_state::AuthFailedError::BannedPortForwarding,
             AuthFailed::NoSessionToken => error_state::AuthFailedError::NoSessionToken,
             AuthFailed::ClockSkew => error_state::AuthFailedError::ClockSkew,
+            AuthFailed::ApiUnreachable => error_state::AuthFailedError::ApiUnreachable,
             AuthFailed::Unknown => error_state::AuthFailedError::Unknown,
         }
     }
@@ -269,6 +270,7 @@ impl From<proto::error_state::AuthFailedError> for mullvad_types::auth_failed::A
             error_state::AuthFailedError::BannedPortForwarding => AuthFailed::BannedPortForwarding,
             error_state::AuthFailedError::NoSessionToken => AuthFailed::NoSessionToken,
             error_state::AuthFailedError::ClockSkew => AuthFailed::ClockSkew,
+            error_state::AuthFailedError::ApiUnreachable => AuthFailed::ApiUnreachable,
             error_state::AuthFailedError::Unknown => AuthFailed::Unknown,
         }
     }
@@ -515,5 +517,13 @@ mod tests {
 
         assert_eq!(sent, AuthFailedError::ClockSkew);
         assert!(matches!(AuthFailed::from(sent), AuthFailed::ClockSkew));
+    }
+
+    #[test]
+    fn an_unreachable_api_crosses_the_interface_as_itself() {
+        let sent = AuthFailedError::from(AuthFailed::ApiUnreachable);
+
+        assert_eq!(sent, AuthFailedError::ApiUnreachable);
+        assert!(matches!(AuthFailed::from(sent), AuthFailed::ApiUnreachable));
     }
 }

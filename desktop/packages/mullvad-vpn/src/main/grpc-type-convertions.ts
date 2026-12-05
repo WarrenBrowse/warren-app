@@ -350,6 +350,8 @@ function convertFromAuthFailedError(error: grpcTypes.ErrorState.AuthFailedError)
       return AuthFailedError.noSessionToken;
     case grpcTypes.ErrorState.AuthFailedError.CLOCK_SKEW:
       return AuthFailedError.clockSkew;
+    case grpcTypes.ErrorState.AuthFailedError.API_UNREACHABLE:
+      return AuthFailedError.apiUnreachable;
   }
 }
 

@@ -109,6 +109,7 @@ impl<T: HttpTransport> SessionLead<T> {
         // the manager built, or passed over since.
         let claimed = held.len() + passed_over.unwrap_or(0);
         let choice = match passed_over {
+            None if claimed == 0 => LeadChoice::NoToken,
             None => LeadChoice::AllClaimed,
             Some(0) if follows_previous => LeadChoice::Previous,
             Some(_) if claimed == 0 => LeadChoice::InstallPlace,
@@ -135,6 +136,8 @@ enum LeadChoice {
     SkippedClaimed(usize),
     /// Every token of the batch is claimed by a live session of this process.
     AllClaimed,
+    /// The batch is empty: no token of this epoch is at hand at all.
+    NoToken,
 }
 
 impl LeadChoice {
@@ -159,6 +162,9 @@ impl LeadChoice {
                  process"
                     .to_owned()
             }
+            LeadChoice::NoToken => "session token: no token of this epoch is at hand, so this \
+                                    establishment has none to lead with"
+                .to_owned(),
         }
     }
 }
@@ -899,6 +905,49 @@ mod tests {
                 "no token material in {lines:?}"
             );
         }
+    }
+
+    /// A session with no token at all (the refresh has not reached the
+    /// issuer, or the wallet has no subscription) says so. It used to log
+    /// that every token was claimed by a live session of this process, which
+    /// reads as a leak between sessions and sent an investigation the wrong
+    /// way while the daemon could simply not reach the API.
+    #[test]
+    fn a_session_with_no_token_at_hand_says_so_and_not_that_they_are_claimed() {
+        captured::start();
+        let open = source_over(&[]).0;
+        let session = open();
+
+        assert!(session().is_empty());
+
+        assert_eq!(
+            captured::take(),
+            [
+                "session token: no token of this epoch is at hand, so this establishment has none \
+              to lead with"
+            ]
+        );
+    }
+
+    /// The line an empty batch must not be confused with: tokens there are,
+    /// and every one is held by another live session of this process.
+    #[test]
+    fn a_session_whose_every_token_is_claimed_says_so() {
+        let open = source_over(&[(EPOCH, &[1])]).0;
+        let first = open();
+        let _ = first();
+        captured::start();
+        let second = open();
+
+        assert_eq!(second().len(), 1, "the held serial stays at the tail");
+
+        assert_eq!(
+            captured::take(),
+            [
+                "session token: every token of the batch is claimed by a live session of this \
+              process"
+            ]
+        );
     }
 
     #[test]

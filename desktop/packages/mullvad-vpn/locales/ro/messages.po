@@ -924,6 +924,10 @@ msgctxt "auth-failure"
 msgid "Unable to authenticate account. Please report the problem on our community forum."
 msgstr "Nu se poate autentifica contul. Vă rugăm să raportați problema pe forumul nostru."
 
+msgctxt "auth-failure"
+msgid "Warren cannot reach its server to get what it connects with, so your traffic stays blocked. It connects by itself once the server answers. Disconnect to use the internet without the VPN meanwhile."
+msgstr "Warren nu își poate contacta serverul ca să obțină datele de conectare, așa că traficul rămâne blocat. Se conectează singur imediat ce serverul răspunde. Deconectați-vă ca să folosiți internetul fără VPN între timp."
+
 #. Accessibility label of the beta badge button.
 msgctxt "beta-badge"
 msgid "About the Warren beta"

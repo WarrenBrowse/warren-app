@@ -508,6 +508,9 @@ message ErrorState {
     // Warren: two distinct exits refused this device's time on the dated
     // session setup; the app asks for automatic date and time.
     CLOCK_SKEW = 7;
+    // Warren: no session token, and the API that mints them stayed
+    // unreachable; the app says so instead of calling the account expired.
+    API_UNREACHABLE = 8;
   }
 
   enum GenerationError {
