@@ -43,6 +43,9 @@
 #                    (default a fresh directory under /tmp).
 #   --cli NAME       the CLI (default warren-beta); the daemon unit, the API
 #                    host and the package name follow from it.
+#   --forget-address remove the stored API address before each update: the
+#                    host whose daemon last started before its network, or
+#                    behind its own kill switch, and so holds none.
 #
 # The wallet comes from WARREN_MNEMONIC, read only when the install is logged
 # out, and is never printed. Use a fresh test wallet.
@@ -57,6 +60,7 @@ RUNS=1
 BOUND=120
 OUT=""
 CLI=warren-beta
+FORGET=0
 
 usage() {
     sed -n '/^# Options:/,/^# Exit status/p' "$0" | sed 's/^# \{0,1\}//' >&2
@@ -71,6 +75,7 @@ while [ $# -gt 0 ]; do
     --bound) BOUND="${2:-}" && shift 2 ;;
     --out) OUT="${2:-}" && shift 2 ;;
     --cli) CLI="${2:-}" && shift 2 ;;
+    --forget-address) FORGET=1 && shift ;;
     *) usage ;;
     esac
 done
@@ -204,6 +209,7 @@ while [ "$RUN" -lt "$RUNS" ]; do
     probe_loop dns dns_probe &
     p3=$!
     sleep 3
+    [ "$FORGET" -eq 0 ] || sudo rm -f "/var/cache/${PACKAGE}/api-ip-address.txt"
     t0="$(now)"
     run_update
 
