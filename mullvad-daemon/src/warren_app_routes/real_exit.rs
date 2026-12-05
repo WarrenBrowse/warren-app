@@ -852,6 +852,7 @@ impl Harness {
                     country: None,
                 },
                 now_unix: self.now,
+                floor: warrenguard_multihop::KemSuite::DEFAULT_FLOOR,
             }),
             &BTreeMap::new(),
         )

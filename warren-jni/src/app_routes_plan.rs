@@ -139,6 +139,8 @@ pub(crate) struct PlanInputs<'a> {
     /// entry from the same network as the main one, so an entry the network
     /// cannot route is left out the way the main session leaves it out.
     pub reachable: EntryProbe,
+    /// The seal floor route sessions dial at.
+    pub floor: warrenguard_transport::KemSuite,
 }
 
 /// Why no session can carry an exit's apps.
@@ -332,6 +334,7 @@ pub(crate) fn plan(
             .filter(|country| !country.is_empty()),
         main_exit: Some(inputs.main_exit),
         drained: inputs.drained,
+        floor: inputs.floor,
     });
     let rules = AndroidRules {
         reachable: inputs.map_or(engine_entry_probe, |inputs| inputs.reachable),
@@ -413,6 +416,7 @@ mod tests {
             main_exit: [main_exit; 16],
             drained: &[],
             reachable: every_entry,
+            floor: warrenguard_transport::KemSuite::Dhkem,
         }
     }
 
@@ -748,6 +752,7 @@ mod tests {
             main_exit,
             drained: &case.drained,
             reachable: every_entry,
+            floor: warrenguard_transport::KemSuite::Dhkem,
         };
         let previous = case
             .previous

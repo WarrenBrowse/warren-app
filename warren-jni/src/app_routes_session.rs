@@ -71,6 +71,8 @@ pub(crate) struct MainCircuit {
     pub two_hop: bool,
     pub entry_country: Option<String>,
     pub main_exit: [u8; 16],
+    /// The seal floor route sessions dial at.
+    pub floor: warrenguard_transport::KemSuite,
 }
 
 /// Keeps one tunnel's route plan in line with its inputs.
@@ -169,6 +171,7 @@ impl Planner {
             main_exit: self.main.main_exit,
             drained: &self.drained,
             reachable: crate::app_routes_plan::engine_entry_probe,
+            floor: self.main.floor,
         };
         let planned = if self.attributable {
             plan(&self.exits, Some(&inputs), &self.circuits)
@@ -246,6 +249,7 @@ mod tests {
             two_hop: false,
             entry_country: None,
             main_exit: [exit; 16],
+            floor: warrenguard_transport::KemSuite::Dhkem,
         }
     }
 

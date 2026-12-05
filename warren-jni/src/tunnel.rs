@@ -757,6 +757,9 @@ async fn run_multi_hop_session(
                     two_hop,
                     entry_country: config.entry_country.clone(),
                     main_exit,
+                    // Android route sessions never lower the floor
+                    // (`RouteSessionConfig` requires the post-quantum seal).
+                    floor: warrenguard_transport::KemSuite::DEFAULT_FLOOR,
                 },
                 wants_ipv6: config.enable_ipv6.unwrap_or(false),
                 enable_daita: config.daita.is_some(),

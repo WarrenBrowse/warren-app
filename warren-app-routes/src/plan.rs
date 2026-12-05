@@ -64,6 +64,9 @@ pub struct PlanInputs<'a> {
     pub main_exit: Option<[u8; 16]>,
     /// Exits that announced a maintenance drain.
     pub drained: &'a [[u8; 16]],
+    /// The seal floor route sessions dial at: an exit whose signed descriptor
+    /// offers no seal at or above it is never chosen, nor kept.
+    pub floor: warrenguard_multihop::KemSuite,
 }
 
 /// Why no session can carry an exit's apps, for the reasons every client has.
@@ -175,6 +178,18 @@ pub fn plan<P: PlanRules, R: From<Unavailable> + Clone>(
 ) -> Planned<P::Choice, R> {
     let Some(inputs) = inputs else {
         return plan_blocked(groups, Unavailable::NoRelay.into());
+    };
+    // A route session refuses to dial an exit offering no seal at its floor,
+    // so such an exit is left out like a draining one, kept circuits included.
+    let mut unusable = inputs.drained.to_vec();
+    for exit_id in crate::exits_below_floor(inputs.directory, inputs.floor) {
+        if !unusable.contains(&exit_id) {
+            unusable.push(exit_id);
+        }
+    }
+    let inputs = &PlanInputs {
+        drained: &unusable,
+        ..*inputs
     };
     let mut planned = Planned::default();
     for (choice, apps) in groups {
@@ -391,6 +406,24 @@ mod tests {
         ])
     }
 
+    /// `node` with its exit signed with an ML-KEM key, as the fleet publishes
+    /// one; the fixture's nodes offer the classical seal alone.
+    fn sealed(mut node: NodeEntry) -> NodeEntry {
+        use ed25519_dalek::Signer;
+        let key = vec![7u8; warrenguard_multihop::MLKEM768_ENCAPS_KEY_LEN];
+        let payload = warrenguard_multihop::exit_descriptor_signing_payload_pq(
+            node.exit.exit_id,
+            &node.exit.exit_x25519_multihop_pubkey,
+            node.exit.dns_disabled,
+            &key,
+        );
+        node.exit.signature = ed25519_dalek::SigningKey::from_bytes(&[0x42; 32])
+            .sign(&payload)
+            .to_bytes();
+        node.exit.exit_mlkem768_pubkey = Some(key);
+        node
+    }
+
     fn inputs(dir: &VerifiedMultiHopDirectory) -> PlanInputs<'_> {
         PlanInputs {
             directory: dir,
@@ -398,6 +431,7 @@ mod tests {
             entry_country: None,
             main_exit: Some([1; 16]),
             drained: &[],
+            floor: warrenguard_multihop::KemSuite::Dhkem,
         }
     }
 
@@ -649,6 +683,31 @@ mod tests {
             &BTreeMap::from([(DE, previous)]),
         );
         exit_of(&planned.tunnel.routes[0])
+    }
+
+    #[test]
+    fn a_route_never_goes_to_or_stays_on_an_exit_below_the_floor() {
+        // Berlin is the heavier German exit and offers the classical seal
+        // alone; the routes dial at the post-quantum floor.
+        let dir = fixture::directory(vec![
+            node(1, "se", "Stockholm", 10),
+            node(2, "de", "Berlin", 10),
+            sealed(node(3, "de", "Frankfurt", 5)),
+        ]);
+        let inputs = PlanInputs {
+            floor: warrenguard_multihop::KemSuite::DEFAULT_FLOOR,
+            ..inputs(&dir)
+        };
+
+        let fresh = run(&[("browser", DE)], Some(&inputs), &BTreeMap::new());
+        let kept = run(
+            &[("browser", DE)],
+            Some(&inputs),
+            &BTreeMap::from([(DE, circuit_on(&dir, 2, 2, false))]),
+        );
+
+        assert_eq!(exit_of(&fresh.tunnel.routes[0]), 3);
+        assert_eq!(exit_of(&kept.tunnel.routes[0]), 3);
     }
 
     #[test]

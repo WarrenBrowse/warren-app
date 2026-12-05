@@ -122,8 +122,13 @@ impl RoutePlanner {
 
     /// Resolves the exits again and publishes what changed. A plan equal to
     /// the one published is not published again, so the live route sessions
-    /// are left alone.
-    pub fn replan(&mut self, main_circuit: Option<&MultiHopConfig>, drained: &[[u8; 16]]) {
+    /// are left alone. `floor` is the seal floor route sessions dial at.
+    pub fn replan(
+        &mut self,
+        main_circuit: Option<&MultiHopConfig>,
+        drained: &[[u8; 16]],
+        floor: warrenguard_multihop::KemSuite,
+    ) {
         let unroutable = self
             .directory
             .as_deref()
@@ -138,6 +143,7 @@ impl RoutePlanner {
             unroutable_entries: &unroutable,
             locality: detect_client_locality(),
             now_unix: crate::warren_artifact_refresh::now_unix(),
+            floor,
         });
         let planned = plan(&self.settings, inputs.as_ref(), &self.circuits);
         self.circuits = planned.circuits;
@@ -174,6 +180,8 @@ pub(crate) struct RouteInputs<'a> {
     pub unroutable_entries: &'a [[u8; 16]],
     pub locality: ClientLocality,
     pub now_unix: u64,
+    /// The seal floor route sessions dial at.
+    pub floor: warrenguard_multihop::KemSuite,
 }
 
 /// How the desktop names an exit and picks one inside a choice.
@@ -263,6 +271,7 @@ pub(crate) fn plan(
             .main_circuit
             .map(|main| *main.exit.exit_id.as_bytes()),
         drained: inputs.drained,
+        floor: inputs.floor,
     });
     shared::plan(&rules, groups, shared_inputs.as_ref(), previous)
 }
@@ -383,6 +392,7 @@ mod tests {
             unroutable_entries: &[],
             locality: ClientLocality::default(),
             now_unix: 0,
+            floor: warrenguard_multihop::KemSuite::Dhkem,
         }
     }
 
@@ -557,7 +567,7 @@ mod tests {
         let mut resolutions_rx = planner.resolutions_rx();
         planner.set_settings(routing(&[("browser", choice("fi", None))]));
 
-        planner.replan(Some(&main), &[]);
+        planner.replan(Some(&main), &[], warrenguard_multihop::KemSuite::Dhkem);
 
         assert!(plan_rx.has_changed().unwrap());
         assert_eq!(plan_rx.borrow_and_update().routes.len(), 1);
@@ -572,11 +582,11 @@ mod tests {
         let mut planner = RoutePlanner::new();
         planner.set_directory(Arc::new(dir), WarrenMultiHopSettings::default());
         planner.set_settings(routing(&[("browser", choice("fi", None))]));
-        planner.replan(Some(&main), &[]);
+        planner.replan(Some(&main), &[], warrenguard_multihop::KemSuite::Dhkem);
         let mut plan_rx = planner.plan_rx();
         let _ = plan_rx.borrow_and_update();
 
-        planner.replan(Some(&main), &[]);
+        planner.replan(Some(&main), &[], warrenguard_multihop::KemSuite::Dhkem);
 
         assert!(!plan_rx.has_changed().unwrap());
     }
@@ -745,6 +755,7 @@ mod tests {
             unroutable_entries: &[],
             locality: ClientLocality::default(),
             now_unix: 0,
+            floor: warrenguard_multihop::KemSuite::Dhkem,
         };
         let previous = case
             .previous

@@ -362,7 +362,10 @@ impl InnerParametersGenerator {
             self.warren_multi_hop.as_ref(),
             self.warren_custom_exit.is_active(),
         );
-        self.app_routes.replan(main, &drained);
+        let floor = talpid_warren_tunnel::app_routes::seal_floor(
+            self.tunnel_options.wireguard.quantum_resistant.enabled(),
+        );
+        self.app_routes.replan(main, &drained, floor);
     }
 }
 
