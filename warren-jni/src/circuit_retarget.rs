@@ -156,10 +156,13 @@ pub(crate) fn node_views<'a>(
 
 /// The supervisor's dial-refusal observer for one attempt.
 ///
-/// The refusal is charged to the node the connection terminates at,
-/// `relay_id`, whatever hop the engine reports, and it only ever moves the
-/// session to another entry for the same exit (see `crate::circuit_retarget`
-/// for why a refusal never moves the exit). The entry it moves to is one this
+/// An entry refusal is charged to the node the connection terminates at,
+/// `relay_id`, and it only ever moves the session to another entry for the
+/// same exit (see `crate::circuit_retarget` for why a refusal never moves the
+/// exit). An exit refusal is the engine's own verdict that the exit's signed
+/// descriptor offers no seal at the floor: no entry is at fault, so nothing is
+/// charged or moved, and the supervisor stops on that verdict, since the
+/// retarget names the same exit. The entry it moves to is one this
 /// network routes: the engine reports an entry it cannot route through this
 /// same observer, and ends in `NoReachableEntry` unless the observer names
 /// one it can, from inside the call.
@@ -172,7 +175,10 @@ pub(crate) fn refusal_hook(
     exit_mlkem768_pubkey: Option<Vec<u8>>,
     bind_addr: std::net::SocketAddr,
 ) -> warrenguard_transport::supervisor::DialRefusedObserver {
-    std::sync::Arc::new(move |_hop, relay_id: [u8; 16], _exit_id| {
+    std::sync::Arc::new(move |hop, relay_id: [u8; 16], _exit_id| {
+        if matches!(hop, warrenguard_transport::multihop::DialRefusedHop::Exit) {
+            return;
+        }
         // Kotlin reads the list on the refusal (a drain the list may say).
         crate::list_reads::note_refusal();
         // Probed once, before the retarget lock: each probe socket takes a
@@ -328,6 +334,32 @@ mod tests {
         );
 
         assert_eq!(retarget.lock().entry(), 2, "FR is IPv6-only too");
+    }
+
+    #[test]
+    fn an_exit_below_the_seal_floor_charges_and_moves_no_entry() {
+        // The engine reports an exit whose signed descriptor offers no seal at
+        // the floor as an Exit refusal, naming the entry of the circuit, which
+        // is not at fault.
+        let dir = std::sync::Arc::new(two_unroutable_nodes());
+        let retarget = std::sync::Arc::new(parking_lot::Mutex::new(EntryRetarget::new(0, 3, None)));
+        let hook = refusal_hook(
+            std::sync::Arc::clone(&dir),
+            std::sync::Arc::new(Vec::new()),
+            std::sync::Arc::clone(&retarget),
+            std::sync::Arc::new(std::sync::OnceLock::new()),
+            3,
+            None,
+            PINNED_V4.parse().expect("static addr"),
+        );
+
+        hook(
+            warrenguard_transport::multihop::DialRefusedHop::Exit,
+            dir.nodes[0].relay.relay_id,
+            *dir.nodes[3].exit.exit_id.as_bytes(),
+        );
+
+        assert_eq!(retarget.lock().entry(), 0, "the entry stays");
     }
 
     struct OwnedNode {

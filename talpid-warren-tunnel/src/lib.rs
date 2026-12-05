@@ -193,6 +193,51 @@ fn after_refusal_reaction(
     true
 }
 
+/// The supervisor's dial-refusal observer: hands a refused entry to the
+/// daemon's `hook`, at most once per [`WARREN_DIAL_REFUSAL_COOLDOWN`], and
+/// tells the session-loss guard through `refusals` when no retarget answered.
+/// An exit refusal is the engine's own verdict that the exit's signed
+/// descriptor offers no seal at the floor: the entry it names is not at fault,
+/// so the observer ignores it and the supervisor stops on that verdict.
+fn dial_refused_observer(
+    hook: WarrenDialRefused,
+    refusals: std::sync::Arc<tokio::sync::watch::Sender<u64>>,
+) -> warrenguard_transport::supervisor::DialRefusedObserver {
+    std::sync::Arc::new(
+        move |hop: warrenguard_transport::multihop::DialRefusedHop,
+              relay_id: [u8; 16],
+              _exit_id: [u8; 16]| {
+            if matches!(hop, warrenguard_transport::multihop::DialRefusedHop::Exit) {
+                return;
+            }
+            let now = warren_now_unix_millis();
+            let last = LAST_DIAL_REFUSAL_MILLIS.load(std::sync::atomic::Ordering::Relaxed);
+            if !dial_refusal_reaction_due(now, last) {
+                return;
+            }
+            LAST_DIAL_REFUSAL_MILLIS.store(now, std::sync::atomic::Ordering::Relaxed);
+            let refused = WarrenRefusedEntry(relay_id);
+            let hook = hook.clone();
+            let refusals = std::sync::Arc::clone(&refusals);
+            tokio::spawn(async move {
+                let retargeted = hook(refused).await;
+                if !after_refusal_reaction(retargeted, &refusals, warren_now_unix_millis()) {
+                    return;
+                }
+                log::info!(
+                    "Warren dial refused by a drained node: retarget {}",
+                    if retargeted {
+                        "dispatched (supervisor migrates on its next attempt)"
+                    } else {
+                        "unavailable (one-hop circuit, or no other entry for this exit); \
+                         staying on backoff"
+                    }
+                );
+            });
+        },
+    )
+}
+
 /// Whether a carrier the guard measured dead in BOTH escape configurations
 /// should cost this circuit its place.
 ///
@@ -1648,43 +1693,10 @@ impl WarrenTunnelMonitor {
             // the entry just moved to. The daemon runs one re-selection pass
             // per wave of refusals, so such a report gets the answer of the
             // pass that moved, and moves nothing more.
-            on_dial_refused: params.warren_dial_refused.clone().map(|hook| {
-                Arc::new(
-                    move |_hop: warrenguard_transport::multihop::DialRefusedHop,
-                          relay_id: [u8; 16],
-                          _exit_id: [u8; 16]| {
-                        let now = warren_now_unix_millis();
-                        let last =
-                            LAST_DIAL_REFUSAL_MILLIS.load(std::sync::atomic::Ordering::Relaxed);
-                        if !dial_refusal_reaction_due(now, last) {
-                            return;
-                        }
-                        LAST_DIAL_REFUSAL_MILLIS.store(now, std::sync::atomic::Ordering::Relaxed);
-                        let refused = WarrenRefusedEntry(relay_id);
-                        let hook = hook.clone();
-                        let refusals_tx = Arc::clone(&refusals_tx);
-                        tokio::spawn(async move {
-                            let retargeted = hook(refused).await;
-                            if !after_refusal_reaction(
-                                retargeted,
-                                &refusals_tx,
-                                warren_now_unix_millis(),
-                            ) {
-                                return;
-                            }
-                            log::info!(
-                                "Warren dial refused by a drained node: retarget {}",
-                                if retargeted {
-                                    "dispatched (supervisor migrates on its next attempt)"
-                                } else {
-                                    "unavailable (one-hop circuit, or no other entry for \
-                                     this exit); staying on backoff"
-                                }
-                            );
-                        });
-                    },
-                ) as warrenguard_transport::supervisor::DialRefusedObserver
-            }),
+            on_dial_refused: params
+                .warren_dial_refused
+                .clone()
+                .map(|hook| dial_refused_observer(hook, Arc::clone(&refusals_tx))),
             // Anonymous v7 admission: the exit admits on a Privacy Pass token
             // and never learns the wallet. The main session is tokens-only
             // (`MAIN_SESSION_ADMISSION`): with no usable token it does not

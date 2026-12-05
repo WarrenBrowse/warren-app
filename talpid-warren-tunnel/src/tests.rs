@@ -2543,3 +2543,32 @@ fn a_lap_without_a_token_logs_what_it_saw_and_no_verdict_on_the_account() {
         );
     }
 }
+
+#[tokio::test]
+async fn an_exit_below_the_seal_floor_is_not_handed_to_the_daemon_as_a_refused_entry() {
+    // The engine reports an exit whose signed descriptor offers no seal at
+    // the floor as an Exit refusal naming the circuit's entry. The entry is
+    // not at fault: the daemon must not move off it, and the session-loss
+    // guard must not count it.
+    let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let hook: WarrenDialRefused = {
+        let calls = std::sync::Arc::clone(&calls);
+        std::sync::Arc::new(move |_entry| {
+            calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Box::pin(async { false })
+        })
+    };
+    let (refusals, seen) = tokio::sync::watch::channel(0u64);
+    let observer = dial_refused_observer(hook, std::sync::Arc::new(refusals));
+    LAST_DIAL_REFUSAL_MILLIS.store(0, std::sync::atomic::Ordering::Relaxed);
+
+    observer(
+        warrenguard_transport::multihop::DialRefusedHop::Exit,
+        [7; 16],
+        [8; 16],
+    );
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+
+    assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 0);
+    assert_eq!(*seen.borrow(), 0);
+}
