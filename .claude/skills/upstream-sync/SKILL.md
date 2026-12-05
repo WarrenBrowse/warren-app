@@ -104,9 +104,9 @@ One commit per upstream fix (or per inseparable group).
     physical NIC (`--interface`), never `ping` (Lima's network answers ICMP
     itself).
   - macOS, for pf or the daemon's lifecycle: never the Mac hosting the session.
-    The tart VMs here are CI machines (`macos-01` is c411's forge runner, with
-    its own pf anchor and WireGuard). `tart clone` it, and before the clone's
-    first boot mount its `disk.img` (`hdiutil attach -imagekey
+    The tart VMs here are CI machines (`macos-01` is another project's forge
+    runner, with its own pf anchor and WireGuard). `tart clone` it, and before
+    the clone's first boot mount its `disk.img` (`hdiutil attach -imagekey
     diskimage-class=CRawDiskImage -nomount`, then the Data volume) and move
     `forge.runner`, `forge.wg0` and `forge.pf` out of the launchd directories;
     inside, drop the `forge` anchor from `/etc/pf.conf`, or its block-all masks
