@@ -3,12 +3,11 @@
 //!
 //! Single-homed here so the rule is host-tested; the Android-only session code
 //! in `tunnel.rs` publishes it once the exit's key has been negotiated.
-
-/// The weakest seal the session's dial accepts. Every exit publishes an
-/// ML-KEM key, so an exit without one is refused rather than sealed with
-/// X25519 alone, which a recorded session would not survive.
-pub(crate) const SEAL_FLOOR: warrenguard_transport::KemSuite =
-    warrenguard_transport::KemSuite::XWing768;
+//!
+//! The session's dial applies the engine's default floor,
+//! `KemSuite::DEFAULT_FLOOR`, the post-quantum hybrid. Every exit publishes an
+//! ML-KEM key, so an exit without one is refused rather than sealed with
+//! X25519 alone, which a recorded session would not survive.
 
 /// Whether a dial handed this exit ML-KEM key seals with X-Wing. The engine
 /// takes empty key material as absent and seals with X25519 alone, so an empty
@@ -58,7 +57,7 @@ mod tests {
         let exit = LoopbackExit::spawn(&operational, ExitId::from_bytes([0x52; 16]));
         let assigns = IpAssignChannel::new();
         let mut config = config_for(&exit, &operational, &assigns, None);
-        config.min_suite = SEAL_FLOOR;
+        config.min_suite = warrenguard_transport::KemSuite::DEFAULT_FLOOR;
         let (supervisor, mut sessions) = MultiHopSupervisor::new(config);
         let task = tokio::spawn(supervisor.run());
 

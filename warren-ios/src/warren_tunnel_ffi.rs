@@ -1743,7 +1743,7 @@ fn spawn_multi_hop(
             n_connections: 1,
             setup_clock: Some(warren_standing::server_clock::setup_clock()),
             min_suite: if require_pq {
-                warrenguard_transport::KemSuite::XWing768
+                warrenguard_transport::KemSuite::DEFAULT_FLOOR
             } else {
                 warrenguard_transport::KemSuite::Dhkem
             },

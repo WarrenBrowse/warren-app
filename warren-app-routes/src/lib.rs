@@ -86,13 +86,13 @@ pub const TOKEN_ROUTE_SESSIONS: usize = 2;
 pub const MAX_ROUTE_SESSIONS: usize = u8::MAX as usize;
 
 /// The engine's seal floor for the app's post-quantum setting: required
-/// means the X-Wing seal or no session, not required leaves the floor at the
-/// classical seal (the engine still seals post-quantum to an exit whose
-/// signed descriptor offers it).
+/// means the engine's default floor (the post-quantum hybrid) or no session,
+/// not required leaves the floor at the classical seal (the engine still
+/// seals post-quantum to an exit whose signed descriptor offers it).
 #[must_use]
 pub fn seal_floor(require_post_quantum: bool) -> warrenguard_transport::KemSuite {
     if require_post_quantum {
-        warrenguard_transport::KemSuite::XWing768
+        warrenguard_transport::KemSuite::DEFAULT_FLOOR
     } else {
         warrenguard_transport::KemSuite::Dhkem
     }

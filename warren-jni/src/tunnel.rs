@@ -463,7 +463,7 @@ async fn run_multi_hop_session(
         "multi-hop connect (two_hop={two_hop}, daita_requested={})",
         config.daita.is_some()
     );
-    // The supervisor's seal floor is `seal::SEAL_FLOOR`, so an exit publishing
+    // The supervisor's seal floor is `KemSuite::DEFAULT_FLOOR`, so an exit publishing
     // no signed key is refused.
     #[cfg(feature = "pq-hpke")]
     let exit_mlkem768_pubkey =
@@ -585,7 +585,7 @@ async fn run_multi_hop_session(
             on_path_rtt: None,
             session_token_provider: token_provider.clone(),
             setup_clock: Some(warren_standing::server_clock::setup_clock()),
-            min_suite: crate::seal::SEAL_FLOOR,
+            min_suite: warrenguard_transport::KemSuite::DEFAULT_FLOOR,
         };
 
         let (supervisor, sessions) = MultiHopSupervisor::new(supervisor_config);

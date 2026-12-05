@@ -90,7 +90,7 @@ async fn dial(
         on_path_rtt: None,
         session_token_provider: None,
         setup_clock: None,
-        min_suite: crate::seal::SEAL_FLOOR,
+        min_suite: warrenguard_transport::KemSuite::DEFAULT_FLOOR,
     };
     let (supervisor, mut sessions) = MultiHopSupervisor::new(config);
     let _ = migrate.set(supervisor.migrate_handle());
@@ -136,7 +136,7 @@ fn live_directory() -> Arc<VerifiedMultiHopDirectory> {
 }
 
 /// The Android session refuses an exit without a signed post-quantum key
-/// (`seal::SEAL_FLOOR`), so every exit of the live directory must carry one
+/// (`KemSuite::DEFAULT_FLOOR`), so every exit of the live directory must carry one
 /// its operator signed.
 #[test]
 #[ignore = "needs a live directory (WARREN_DIRECTORY_FILE)"]
