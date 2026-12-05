@@ -159,3 +159,56 @@ mod offline_state_tests {
         assert!(forwarder.await.is_ok(), "the forwarder panicked");
     }
 }
+
+#[cfg(test)]
+mod one_api_address_tests {
+    use super::*;
+    use mullvad_api::ApiEndpoint;
+    use reqwest::dns::Resolve;
+    use std::str::FromStr;
+
+    const HOST: &str = "api.example.test";
+
+    /// Built field by field: `ApiEndpoint::new` takes one more argument
+    /// whenever any crate of the build turns `api-override` on.
+    fn endpoint(address: SocketAddr) -> ApiEndpoint {
+        let mut endpoint = ApiEndpoint::from_env_vars();
+        endpoint.host = Some(HOST.to_owned());
+        endpoint.set_addr(address);
+        endpoint
+    }
+
+    /// The firewall's allowed endpoint and the daemon's own API clients must
+    /// read ONE address: a firewall that admits an address the clients do not
+    /// dial, or the reverse, walls a host that could have reached the API. A
+    /// daemon that started with no address and learns one at run time is
+    /// where a copy taken at construction would diverge.
+    #[tokio::test]
+    async fn the_firewall_and_the_api_clients_follow_one_learned_address() {
+        let cache_dir = tempfile::tempdir().unwrap();
+        let file = cache_dir.path().join("api-ip-address.txt");
+        let cache = AddressCache::for_startup(
+            &file,
+            Some(file.clone().into_boxed_path()),
+            &endpoint("0.0.0.0:443".parse().unwrap()),
+        )
+        .await;
+        let firewall = DaemonAccessMethodResolver::new(cache.clone());
+        let clients = crate::warren_api_dns::ApiHostResolver::from_address_cache(
+            HOST.to_owned(),
+            cache.clone(),
+        );
+        let learned: SocketAddr = "203.0.113.7:443".parse().unwrap();
+
+        assert!(cache.learn_if_unresolved(&endpoint(learned)).await);
+
+        let allowed = firewall.default_connection_mode().await;
+        let dialed: Vec<SocketAddr> = clients
+            .resolve(reqwest::dns::Name::from_str(HOST).unwrap())
+            .await
+            .expect("the clients resolve the API host from the cache")
+            .collect();
+        assert_eq!(allowed.endpoint.address, learned);
+        assert_eq!(dialed, vec![learned]);
+    }
+}

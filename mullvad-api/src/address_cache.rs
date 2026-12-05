@@ -266,6 +266,41 @@ impl<T: AddressCacheBacking> AddressCache<T> {
         cache
     }
 
+    /// Resolve the API host again when this cache holds no dialable address,
+    /// and keep the answer, persisted, for this run and the next start.
+    ///
+    /// For a daemon that started behind its own kill switch with nothing
+    /// stored: it holds the unspecified sentinel for its whole life otherwise,
+    /// and its next start behind the kill switch then has nothing to read
+    /// either. Call it once a name can resolve without leaking (the tunnel is
+    /// up and carries DNS, or the host is disconnected and unblocked). A
+    /// usable address is never replaced: the firewall's allowed endpoint and
+    /// every API client read it. Returns whether an address was learned.
+    pub async fn learn_if_unresolved(&self, endpoint: &ApiEndpoint) -> bool {
+        if is_dialable(self.get_address().await) {
+            return false;
+        }
+        let endpoint = endpoint.clone();
+        let Some(address) = bounded_lookup(RESOLVE_DEADLINE, move || Some(endpoint.address()))
+            .await
+            .filter(|address| is_dialable(*address))
+        else {
+            return false;
+        };
+        {
+            let mut inner = self.inner.lock().await;
+            if is_dialable(inner.address) {
+                return false;
+            }
+            inner.address = address;
+        }
+        // Kept in memory even when the disk refuses it: this run can use it.
+        if let Err(error) = self.save_to_backing(&address).await {
+            log::warn!("Failed to persist the API address: {error}");
+        }
+        true
+    }
+
     fn new_inner(address: SocketAddr, hostname: String, backing: Arc<T>) -> Self {
         let cache = AddressCacheInner::from_address(address);
         // no-log: the API server's public address, not the user's
@@ -568,6 +603,71 @@ mod tests {
         .await;
 
         assert_eq!(cache.get_address().await, resolved);
+    }
+
+    #[tokio::test]
+    async fn a_daemon_started_without_an_address_learns_and_persists_one_later() {
+        // A daemon that started behind its own kill switch with no stored
+        // address holds the sentinel for its whole life unless something asks
+        // again once a name resolves (connected through the tunnel, or
+        // disconnected). Without that, its NEXT fenced start has nothing to
+        // read either, and the host is walled again.
+        let backing = Arc::new(MemoryBacking::default());
+        let cache = AddressCache::resolved_or_persisted(
+            HOST.to_owned(),
+            Arc::clone(&backing),
+            &unresolved_endpoint(),
+        )
+        .await;
+        let resolved: SocketAddr = "203.0.113.7:443".parse().unwrap();
+
+        let learned = cache.learn_if_unresolved(&endpoint(resolved)).await;
+
+        assert!(learned);
+        assert_eq!(cache.get_address().await, resolved);
+        assert_eq!(backing.stored().as_deref(), Some("203.0.113.7:443\n"));
+    }
+
+    #[tokio::test]
+    async fn a_usable_address_is_not_replaced_by_a_later_lookup() {
+        // The firewall's allowed endpoint and every API client read this
+        // address; changing it under a running daemon is not this method's
+        // business.
+        let backing = Arc::new(MemoryBacking::holding("198.51.100.1:443\n"));
+        let cache = AddressCache::resolved_or_persisted(
+            HOST.to_owned(),
+            Arc::clone(&backing),
+            &unresolved_endpoint(),
+        )
+        .await;
+
+        let learned = cache
+            .learn_if_unresolved(&endpoint("203.0.113.7:443".parse().unwrap()))
+            .await;
+
+        assert!(!learned);
+        assert_eq!(
+            cache.get_address().await,
+            "198.51.100.1:443".parse::<SocketAddr>().unwrap()
+        );
+        assert_eq!(backing.writes(), 0);
+    }
+
+    #[tokio::test]
+    async fn a_lookup_that_still_resolves_nothing_stores_nothing() {
+        let backing = Arc::new(MemoryBacking::default());
+        let cache = AddressCache::resolved_or_persisted(
+            HOST.to_owned(),
+            Arc::clone(&backing),
+            &unresolved_endpoint(),
+        )
+        .await;
+
+        let learned = cache.learn_if_unresolved(&unresolved_endpoint()).await;
+
+        assert!(!learned);
+        assert!(!is_dialable(cache.get_address().await));
+        assert_eq!(backing.stored(), None);
     }
 
     #[test]

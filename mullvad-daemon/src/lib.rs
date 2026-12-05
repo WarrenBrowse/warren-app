@@ -1818,6 +1818,28 @@ impl Daemon {
                 let _ = account_manager.check_expiry().await;
             });
         }
+        // A daemon that started behind its own kill switch with no stored API
+        // address holds none for its whole run unless it asks again, and its
+        // next fenced start then has nothing to read either. Connected (DNS
+        // goes through the tunnel) and disconnected without lockdown (nothing
+        // blocks) are the states where the lookup leaks nothing. A no-op while
+        // the address is usable.
+        if matches!(
+            tunnel_state_transition,
+            TunnelStateTransition::Connected(_)
+                | TunnelStateTransition::Disconnected { locked_down: false }
+        ) {
+            let cache = self.api_runtime.address_cache().clone();
+            let endpoint = self.api_runtime.endpoint().clone();
+            tokio::spawn(async move {
+                if cache.learn_if_unresolved(&endpoint).await {
+                    log::info!(
+                        "Learned the API address this daemon started without, and stored it \
+                         for the next start behind the kill switch"
+                    );
+                }
+            });
+        }
 
         let tunnel_state = match tunnel_state_transition {
             TunnelStateTransition::Disconnected { locked_down } => TunnelState::Disconnected {

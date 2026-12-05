@@ -533,6 +533,12 @@ impl<B: AddressCacheBacking> Runtime<B> {
         &self.address_cache
     }
 
+    /// The endpoint this runtime was built for, which
+    /// [`AddressCache::learn_if_unresolved`] resolves again.
+    pub fn endpoint(&self) -> &ApiEndpoint {
+        &self.endpoint
+    }
+
     /// Returns a request factory initialized to create requests for the master API Assumes an API
     /// endpoint that is constructed from env vars, or uses default values.
     pub fn mullvad_rest_handle<T: ConnectionModeProvider + 'static>(
