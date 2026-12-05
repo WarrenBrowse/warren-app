@@ -42,7 +42,7 @@ mod tests {
     /// refusal, so nothing is sealed classically and no session reaches the
     /// tunnel.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn the_session_floor_never_dials_an_exit_without_an_ml_kem_key() {
+    async fn the_session_floor_never_dials_an_exit_without_a_post_quantum_key() {
         use std::sync::atomic::Ordering;
         use std::time::Duration;
 
