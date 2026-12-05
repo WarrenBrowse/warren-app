@@ -1636,16 +1636,13 @@ fn cached_directory() -> Option<warren_discovery_core::VerifiedMultiHopDirectory
 /// any: the fleet a newly read list is judged over.
 #[cfg(target_os = "android")]
 fn cached_directory_exit_keys() -> Option<Vec<[u8; 32]>> {
-    let raw = DIRECTORY_CACHE.unexpired(now_unix_secs())?;
-    crate::product::verify_multihop_directory(&raw)
-        .ok()
-        .map(|directory| {
-            directory
-                .nodes
-                .iter()
-                .map(|node| node.exit.exit_ed25519_pubkey)
-                .collect()
-        })
+    cached_directory().map(|directory| {
+        directory
+            .nodes
+            .iter()
+            .map(|node| node.exit.exit_ed25519_pubkey)
+            .collect()
+    })
 }
 
 /// Fetch + verify the signed relay list with `client`, projecting the result
