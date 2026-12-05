@@ -16,7 +16,6 @@
     <ID>ForbiddenComment:BiometricPromptAuthorizer.kt$BiometricPromptAuthorizer$// TODO: fall back to a passcode prompt via</ID>
     <ID>LargeClass:WarrenQuinnAdapter.kt$WarrenQuinnAdapter</ID>
     <ID>LargeClass:WarrenQuinnAdapterTest.kt$WarrenQuinnAdapterTest</ID>
-    <ID>LargeClass:WarrenTunnelConfigBuilderTest.kt$WarrenTunnelConfigBuilderTest</ID>
     <ID>LongMethod:FlagAssets.kt$FlagAssets$fun drawableFor(countryCode: String): Int?</ID>
     <ID>LongMethod:ForumAttachPromptHost.kt$@Composable fun ForumAttachPromptHost()</ID>
     <ID>LongMethod:ForumSignInCodeScreen.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable fun ForumSignInCode(navigator: Navigator)</ID>
