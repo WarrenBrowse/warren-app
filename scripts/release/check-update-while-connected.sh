@@ -34,8 +34,11 @@
 #                    channel serves, through the daemon's download, signature
 #                    check and job. For validating a published release.
 #   --runs N         repeat the update N times (default 1).
-#   --bound SECONDS  the longest time from the update's start to egress back
-#                    through the tunnel (default 120).
+#   --bound SECONDS  the longest blackout: from the last egress through the
+#                    tunnel before the swap to the first one after it
+#                    (default 120). The package manager's own work before it
+#                    seals the host is not an outage; the run waits for it up
+#                    to 600 s more.
 #   --out DIR        where the samples, captures and summary go
 #                    (default a fresh directory under /tmp).
 #   --cli NAME       the CLI (default warren-beta); the daemon unit, the API
@@ -214,20 +217,24 @@ while [ "$RUN" -lt "$RUNS" ]; do
                 break
             fi
         fi
-        [ "$elapsed" -lt "$BOUND" ] || break
+        [ "$elapsed" -lt $((BOUND + 600)) ] || break
         sleep 1
     done
-    sleep 3
+    sleep 10
     kill "$p1" "$p2" "$p3" 2> /dev/null
     sudo pkill -INT -f "tcpdump -i $IFACE -nn -U -w $OUT/run$RUN.pcap"
     sleep 1
 
-    # Packets outside the tunnel: anything on the physical interface that is
-    # not to or from an allowed peer, and not the link layer (ARP, neighbour
-    # discovery, DHCP) the kill switch deliberately keeps.
+    # Packets outside the tunnel: anything this host sent on the physical
+    # interface to a peer that is neither an exit nor the API, the link layer
+    # (ARP, neighbour discovery, DHCP) the kill switch keeps on purpose aside.
+    # Only what leaves counts: a host on the internet receives scans it never
+    # answers.
+    local_addrs="$(ip -o addr show dev "$IFACE" | awk '{split($4, a, "/"); printf "%s ", a[1]}')"
     outside="$(sudo tcpdump -nn -r "$OUT/run$RUN.pcap" 2> /dev/null | python3 -c '
 import re, sys
 allowed = set(open(sys.argv[1]).read().split())
+local = set(sys.argv[2].split())
 count = 0
 for line in sys.stdin:
     if " ARP," in line or "ICMP6" in line or ".67 >" in line or ".68 >" in line:
@@ -235,24 +242,38 @@ for line in sys.stdin:
     m = re.search(r"IP6? (\S+) > (\S+):", line)
     if not m:
         continue
-    hosts = {a.rsplit(".", 1)[0] for a in m.groups()}
-    if hosts & allowed:
+    src, dst = (a.rsplit(".", 1)[0] for a in m.groups())
+    if src not in local or dst in allowed:
         continue
     count += 1
     if count <= 5:
         sys.stderr.write("    outside: " + line)
 print(count)
-' "$OUT/allowed-peers" 2>> "$summary")"
+' "$OUT/allowed-peers" "$local_addrs" 2>> "$summary")"
     leaked="$(awk -v h="$HOST_EGRESS" '$2 == h' "$OUT/run$RUN.egress" | wc -l | tr -d ' ')"
+    # The blackout, from the samples: the longest stretch between two egress
+    # samples through the tunnel. A one-second probe can miss under load, so
+    # it is the longest gap, not the first one, that is judged.
+    blackout="$(python3 -c '
+import sys
+host = sys.argv[2]
+rows = [line.split() for line in open(sys.argv[1])]
+good = [float(r[0]) for r in rows if len(r) > 1 and r[1] not in ("none", host)]
+if not good or (rows and float(rows[-1][0]) - good[-1] > 5):
+    print("never")
+else:
+    print(round(max([b - a for a, b in zip(good, good[1:])] or [0])))
+' "$OUT/run$RUN.egress" "$HOST_EGRESS")"
     now_version="$(installed_version)"
     sudo journalctl -u "$UNIT" --since "@${t0%.*}" --no-pager -o short-iso > "$OUT/run$RUN.journal" 2>&1
     {
         echo "  installed after: $now_version"
-        echo "  time back to egress: ${back:-never within ${BOUND}} s"
+        echo "  time from the update's start to egress back: ${back:-never within $((BOUND + 600))} s"
+        echo "  blackout (no egress through the tunnel): $blackout s, bound $BOUND s"
         echo "  egress samples from the host's own address: $leaked"
         echo "  packets outside the tunnel and the API: $outside"
     } | tee -a "$summary"
-    if [ -z "$back" ] || [ "$leaked" != 0 ] || [ "$outside" != 0 ] || [ "$now_version" = "$FROM_VERSION" ]; then
+    if [ -z "$back" ] || [ "$blackout" = never ] || [ "$blackout" -gt "$BOUND" ] || [ "$leaked" != 0 ] || [ "$outside" != 0 ] || [ "$now_version" = "$FROM_VERSION" ]; then
         echo "  FAIL" | tee -a "$summary"
         failed=1
     else
