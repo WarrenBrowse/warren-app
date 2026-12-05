@@ -88,6 +88,7 @@ const MANGLE_CHAIN_NAME: &CStr = c"mangle";
 const NAT_CHAIN_NAME: &CStr = c"nat";
 const POSTROUTING_CHAIN_NAME: &CStr = c"postrouting";
 const POSTNAT_CHAIN_NAME: &CStr = c"postnat";
+const RAW_OUT_CHAIN_NAME: &CStr = c"rawoutput";
 
 /// Allows controlling whether firewall rules should have packet counters or not from an env
 /// variable. Useful for debugging the rules.
@@ -375,6 +376,8 @@ struct PolicyBatch<'a> {
     postrouting_chain: Chain<'a>,
     /// After source NAT, so it judges the address a packet leaves with.
     postnat_chain: Chain<'a>,
+    /// Locally sent packets before connection tracking sees them.
+    raw_out_chain: Chain<'a>,
 }
 
 impl<'a> PolicyBatch<'a> {
@@ -436,6 +439,14 @@ impl<'a> PolicyBatch<'a> {
         postnat_chain.set_policy(nftnl::Policy::Accept);
         batch.add(&postnat_chain, nftnl::MsgType::Add);
 
+        // Before connection tracking: a source changed here is the one the
+        // packet's connection is looked up by.
+        let mut raw_out_chain = Chain::new(RAW_OUT_CHAIN_NAME, table);
+        raw_out_chain.set_hook(nftnl::Hook::Out, libc::NF_IP_PRI_RAW);
+        raw_out_chain.set_type(nftnl::ChainType::Filter);
+        raw_out_chain.set_policy(nftnl::Policy::Accept);
+        batch.add(&raw_out_chain, nftnl::MsgType::Add);
+
         PolicyBatch {
             batch,
             in_chain,
@@ -446,6 +457,7 @@ impl<'a> PolicyBatch<'a> {
             nat_chain,
             postrouting_chain,
             postnat_chain,
+            raw_out_chain,
         }
     }
 
@@ -586,6 +598,54 @@ impl<'a> PolicyBatch<'a> {
                 nft_rule.add_expr(&nft_expr!(socket cgroupv2 level 1));
                 nft_rule.add_expr(&nft_expr!(cmp == cgroup.inode()));
                 add_verdict(&mut nft_rule, &Verdict::Drop);
+                self.batch.add(&nft_rule, nftnl::MsgType::Add);
+            }
+            IncludeRule::MarkArrivalsForIncludedSockets(tunnel) => {
+                let Some(cgroup) = included_cgroup2 else {
+                    return Ok(());
+                };
+                // The socket lookup finds the listener a new connection
+                // arrives for, as it does in the input hook.
+                let mut nft_rule = Rule::new(&self.prerouting_chain);
+                check_iface(&mut nft_rule, Direction::In, tunnel)?;
+                check_ct_new(&mut nft_rule);
+                nft_rule.add_expr(&nft_expr!(socket cgroupv2 level 1));
+                nft_rule.add_expr(&nft_expr!(cmp == cgroup.inode()));
+                nft_rule.add_expr(&nft_expr!(immediate data INCLUDE_CT_MARK));
+                nft_rule.add_expr(&nft_expr!(ct mark set));
+                if *ADD_COUNTERS {
+                    nft_rule.add_expr(&nft_expr!(counter));
+                }
+                self.batch.add(&nft_rule, nftnl::MsgType::Add);
+            }
+            IncludeRule::DropNewArrivalsNotIncluded(tunnel) => {
+                let mut nft_rule = Rule::new(&self.in_chain);
+                check_iface(&mut nft_rule, Direction::In, tunnel)?;
+                check_ct_new(&mut nft_rule);
+                nft_rule.add_expr(&nft_expr!(ct mark));
+                nft_rule.add_expr(&nft_expr!(cmp != INCLUDE_CT_MARK));
+                add_verdict(&mut nft_rule, &Verdict::Drop);
+                self.batch.add(&nft_rule, nftnl::MsgType::Add);
+            }
+            IncludeRule::AnswerWildcardUdpFromTunnel(tunnel_ip) => {
+                let Some(cgroup) = included_cgroup2 else {
+                    return Ok(());
+                };
+                let mut nft_rule = Rule::new(&self.raw_out_chain);
+                nft_rule.add_expr(&nft_expr!(meta nfproto));
+                nft_rule.add_expr(&nft_expr!(cmp == libc::NFPROTO_IPV4 as u8));
+                nft_rule.add_expr(&nft_expr!(meta l4proto));
+                nft_rule.add_expr(&nft_expr!(cmp == libc::IPPROTO_UDP as u8));
+                check_not_iface(&mut nft_rule, Direction::Out, "lo")?;
+                nft_rule.add_expr(&nft_expr!(socket cgroupv2 level 1));
+                nft_rule.add_expr(&nft_expr!(cmp == cgroup.inode()));
+                nft_rule.add_expr(&nft_expr!(socket(nftnl::expr::SocketKey::Wildcard) level 0));
+                nft_rule.add_expr(&nft_expr!(cmp == 1u8));
+                nft_rule.add_expr(&nft_expr!(immediate data tunnel_ip.octets()));
+                nft_rule.add_expr(&SetIpv4Source);
+                if *ADD_COUNTERS {
+                    nft_rule.add_expr(&nft_expr!(counter));
+                }
                 self.batch.add(&nft_rule, nftnl::MsgType::Add);
             }
             IncludeRule::RemarkIncludedReplies(tunnel) => {
@@ -1627,6 +1687,56 @@ fn check_ct_established(rule: &mut Rule<'_>) {
     rule.add_expr(&nft_expr!(cmp != 0u32));
 }
 
+/// Add `ct state new` requirement to `rule`: the first packet of a connection.
+fn check_ct_new(rule: &mut Rule<'_>) {
+    let new = nftnl::expr::ct::States::NEW.bits();
+    rule.add_expr(&nft_expr!(ct state));
+    rule.add_expr(&nft_expr!(bitwise mask new, xor 0u32));
+    rule.add_expr(&nft_expr!(cmp != 0u32));
+}
+
+/// Writes register 1 over the IPv4 source address, and updates the IPv4
+/// header checksum and the transport checksum's pseudo-header with it, as
+/// `ip saddr set` does. The nftnl crate builds payload loads only.
+struct SetIpv4Source;
+
+/// `NFT_PAYLOAD_L4CSUM_PSEUDOHDR`: the transport checksum covers the address.
+const NFT_PAYLOAD_L4CSUM_PSEUDOHDR: u32 = 1;
+/// Offset of the source address in the IPv4 header.
+const IPV4_SOURCE_OFFSET: u32 = 12;
+/// Offset of the header checksum in the IPv4 header.
+const IPV4_CHECKSUM_OFFSET: u32 = 10;
+
+impl nftnl::expr::Expression for SetIpv4Source {
+    fn to_expr(&self, _rule: &Rule<'_>) -> std::ptr::NonNull<nftnl::nftnl_sys::nftnl_expr> {
+        use nftnl::nftnl_sys as sys;
+        // SAFETY: a fresh expression of the kernel's "payload" type, owned
+        // by the caller as the trait requires, set through libnftnl's own
+        // setters only.
+        unsafe {
+            let expr = std::ptr::NonNull::new(sys::nftnl_expr_alloc(c"payload".as_ptr()))
+                .expect("libnftnl could not allocate an expression");
+            let set = |attribute: u32, value: u32| {
+                sys::nftnl_expr_set_u32(expr.as_ptr(), attribute as u16, value);
+            };
+            set(sys::NFTNL_EXPR_PAYLOAD_SREG, libc::NFT_REG_1 as u32);
+            set(
+                sys::NFTNL_EXPR_PAYLOAD_BASE,
+                libc::NFT_PAYLOAD_NETWORK_HEADER as u32,
+            );
+            set(sys::NFTNL_EXPR_PAYLOAD_OFFSET, IPV4_SOURCE_OFFSET);
+            set(sys::NFTNL_EXPR_PAYLOAD_LEN, 4);
+            set(
+                sys::NFTNL_EXPR_PAYLOAD_CSUM_TYPE,
+                libc::NFT_PAYLOAD_CSUM_INET as u32,
+            );
+            set(sys::NFTNL_EXPR_PAYLOAD_CSUM_OFFSET, IPV4_CHECKSUM_OFFSET);
+            set(sys::NFTNL_EXPR_PAYLOAD_FLAGS, NFT_PAYLOAD_L4CSUM_PSEUDOHDR);
+            expr
+        }
+    }
+}
+
 /// Conntrack mark of the connections an include-only tunnel carries. Distinct
 /// from the exclusion mark ([`split_tunnel::MARK`]).
 const INCLUDE_CT_MARK: u32 = warren_product_env::CURRENT.linux_include_ct_mark();
@@ -1665,6 +1775,23 @@ enum IncludeRule<'a> {
     /// a listener included: an included app's open port must not answer the
     /// physical network, which would tie its exit address to the real one.
     DropArrivalsForIncludedSockets(Option<&'a str>),
+    /// Makes a connection the tunnel delivers to an included socket, a
+    /// forwarded port's listener above all, an included connection, so its
+    /// answer is sent back through the tunnel. A TCP handshake's answer has no
+    /// full socket the socket match could see: without the mark it took the
+    /// physical route with the tunnel's address and was dropped.
+    MarkArrivalsForIncludedSockets(&'a str),
+    /// Drops a connection the tunnel delivers to anything not included: the
+    /// answer of a program kept out of the tunnel takes the physical route,
+    /// and a datagram's leaves with the host's own address, which tells the
+    /// peer of a forwarded port who stands behind the exit.
+    DropNewArrivalsNotIncluded(&'a str),
+    /// Gives a datagram from an included UDP socket bound to every address
+    /// the tunnel's address before connection tracking sees it. Its source was
+    /// picked by the physical route, so the masquerade into the tunnel had to
+    /// move it off the port a forwarded flow holds: a forward's peer got its
+    /// answer from another port. IPv4 only, as the forwarded port is.
+    AnswerWildcardUdpFromTunnel(Ipv4Addr),
     /// Marks replies arriving on the tunnel for the reverse-path check.
     RemarkIncludedReplies(&'a str),
     /// Gives included traffic leaving through the tunnel the tunnel address.
@@ -1717,6 +1844,9 @@ fn include_only_head(policy: &FirewallPolicy) -> Vec<IncludeRule<'_>> {
         _ => None,
     };
     let tunnel = connected.map(|(tunnel, _)| tunnel);
+    // What arrives through a tunnel is judged whether or not it is connected
+    // yet: a forward can deliver as soon as the interface carries anything.
+    let any_tunnel = policy_tunnel(policy);
     let mut rules = Vec::new();
     if let Some((_, dns_config)) = connected {
         rules.extend(
@@ -1748,11 +1878,23 @@ fn include_only_head(policy: &FirewallPolicy) -> Vec<IncludeRule<'_>> {
         IncludeRule::DropIncludedArrivingOffTunnel(tunnel),
         IncludeRule::DropArrivalsForIncludedSockets(tunnel),
     ]);
+    if let Some(any_tunnel) = any_tunnel {
+        rules.extend([
+            IncludeRule::MarkArrivalsForIncludedSockets(any_tunnel.interface.as_str()),
+            IncludeRule::DropNewArrivalsNotIncluded(any_tunnel.interface.as_str()),
+        ]);
+    }
     if let Some(tunnel) = tunnel {
         rules.extend([
             IncludeRule::RemarkIncludedReplies(tunnel),
             IncludeRule::MasqueradeIncludedIntoTunnel(tunnel),
         ]);
+    }
+    if let FirewallPolicy::Connected { tunnel, .. } = policy {
+        rules.extend(tunnel.ips.iter().find_map(|ip| match ip {
+            IpAddr::V4(ip) => Some(IncludeRule::AnswerWildcardUdpFromTunnel(*ip)),
+            IpAddr::V6(_) => None,
+        }));
     }
     rules
 }
@@ -2094,6 +2236,66 @@ mod include_only_tests {
 
         assert!(
             position(&IncludeRule::MarkIncludedSockets) < position(&IncludeRule::AcceptIncluded)
+        );
+    }
+
+    #[test]
+    fn what_the_tunnel_delivers_is_judged_by_its_socket_whenever_there_is_a_tunnel() {
+        for policy in [connected(), connecting()] {
+            let head = include_only_head(&policy);
+            let position = |wanted: &IncludeRule<'_>| head.iter().position(|rule| rule == wanted);
+
+            assert!(
+                position(&IncludeRule::MarkArrivalsForIncludedSockets(TUN))
+                    < position(&IncludeRule::DropNewArrivalsNotIncluded(TUN)),
+                "{head:?}"
+            );
+        }
+        let blocked = blocked();
+        let blocked_head = include_only_head(&blocked);
+        assert!(
+            !blocked_head.iter().any(|rule| matches!(
+                rule,
+                IncludeRule::MarkArrivalsForIncludedSockets(_)
+                    | IncludeRule::DropNewArrivalsNotIncluded(_)
+            )),
+            "{blocked_head:?}"
+        );
+    }
+
+    /// The reverse-path check of an arrival's first packet reads the mark
+    /// the remark gives an included connection, so the connection must be
+    /// marked included before.
+    #[test]
+    fn an_arrival_is_marked_included_before_its_packets_are_remarked() {
+        let policy = connected();
+
+        let head = include_only_head(&policy);
+        let position = |wanted: &IncludeRule<'_>| head.iter().position(|rule| rule == wanted);
+
+        assert!(
+            position(&IncludeRule::MarkArrivalsForIncludedSockets(TUN))
+                < position(&IncludeRule::RemarkIncludedReplies(TUN))
+        );
+    }
+
+    #[test]
+    fn wildcard_udp_answers_from_the_tunnel_address_only_while_connected() {
+        let (connected, connecting) = (connected(), connecting());
+
+        let connected_head = include_only_head(&connected);
+        let connecting_head = include_only_head(&connecting);
+
+        assert!(
+            connected_head.contains(&IncludeRule::AnswerWildcardUdpFromTunnel(Ipv4Addr::new(
+                10, 66, 0, 2
+            )))
+        );
+        assert!(
+            !connecting_head
+                .iter()
+                .any(|rule| matches!(rule, IncludeRule::AnswerWildcardUdpFromTunnel(_))),
+            "{connecting_head:?}"
         );
     }
 
@@ -2697,5 +2899,395 @@ mod tunnel_source_kernel_tests {
             "a fragment with the tunnel's address left"
         );
         assert!(lan_sourced >= 10, "the LAN's own large datagrams were cut");
+    }
+}
+
+/// A forwarded port under include-only, against the real kernel: run as root.
+/// A veth pair stands in for the tunnel, its far end in a network namespace
+/// where the remote peer sends from, as an exit's forward would deliver it;
+/// a dummy stands in for the physical network, which the host's main table
+/// reaches the peer through. The tunnel table is looked up for the include
+/// mark only, as the include-only route split installs it.
+#[cfg(test)]
+mod forwarded_inbound_kernel_tests {
+    use super::*;
+    use std::io::{Read, Write};
+    use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
+    use std::os::fd::AsRawFd;
+    use std::process::{Command, Stdio};
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
+    use talpid_dns::DnsConfig;
+
+    /// One process, one cgroup: the tests take turns.
+    static TURN: Mutex<()> = Mutex::new(());
+
+    const NETNS: &str = "warren-fwd-remote";
+    const TUN: &str = "warren-fwdtun";
+    const PEER: &str = "warren-fwdpeer";
+    const LAN: &str = "warren-fwdlan";
+    const TUN_MAC: &str = "02:00:00:66:00:02";
+    const PEER_MAC: &str = "02:00:00:66:00:01";
+    const TUNNEL_TABLE: &str = "4711";
+    const TUNNEL_IP: Ipv4Addr = Ipv4Addr::new(10, 66, 0, 2);
+    const REMOTE_IP: Ipv4Addr = Ipv4Addr::new(203, 0, 113, 7);
+    const INCLUDED_CGROUP: &str = "warren-fwd-test-included";
+    const WAIT: Duration = Duration::from_millis(1500);
+
+    fn ip(args: &[&str]) {
+        let status = Command::new("ip").args(args).status().unwrap();
+        assert!(status.success(), "ip {args:?}");
+    }
+
+    fn quiet_ip(args: &[&str]) {
+        let _ = Command::new("ip").args(args).stderr(Stdio::null()).status();
+    }
+
+    /// The stand-in tunnel, the remote's namespace, the stand-in physical
+    /// network, the include-only routing and the included cgroup.
+    struct StandIns {
+        root: CGroup2,
+        included: CGroup2,
+        home: CGroup2,
+    }
+
+    impl StandIns {
+        fn up() -> Self {
+            Self::down();
+            let mark = format!("{INCLUDE_FWMARK:#x}");
+            ip(&["netns", "add", NETNS]);
+            ip(&[
+                "link", "add", TUN, "address", TUN_MAC, "type", "veth", "peer", "name", PEER,
+                "address", PEER_MAC,
+            ]);
+            ip(&["link", "set", PEER, "netns", NETNS]);
+            ip(&["link", "add", LAN, "type", "dummy"]);
+            // No router solicitation or listener report of their own: the
+            // tests count every packet these links send.
+            for link in [TUN, LAN] {
+                fs::write(format!("/proc/sys/net/ipv6/conf/{link}/disable_ipv6"), "1").unwrap();
+            }
+            ip(&["addr", "add", "10.66.0.2/32", "dev", TUN]);
+            ip(&["link", "set", TUN, "up"]);
+            ip(&[
+                "neigh",
+                "replace",
+                "203.0.113.7",
+                "lladdr",
+                PEER_MAC,
+                "dev",
+                TUN,
+                "nud",
+                "permanent",
+            ]);
+            ip(&[
+                "route",
+                "add",
+                "203.0.113.0/24",
+                "dev",
+                TUN,
+                "table",
+                TUNNEL_TABLE,
+            ]);
+            ip(&[
+                "rule",
+                "add",
+                "fwmark",
+                &mark,
+                "lookup",
+                TUNNEL_TABLE,
+                "pref",
+                TUNNEL_TABLE,
+            ]);
+            ip(&["addr", "add", "10.88.0.2/24", "dev", LAN]);
+            ip(&["link", "set", LAN, "up"]);
+            ip(&["route", "add", "203.0.113.0/24", "dev", LAN]);
+            ip(&["-n", NETNS, "link", "set", "lo", "up"]);
+            ip(&["-n", NETNS, "addr", "add", "203.0.113.7/32", "dev", PEER]);
+            ip(&["-n", NETNS, "link", "set", PEER, "up"]);
+            ip(&["-n", NETNS, "route", "add", "10.66.0.2/32", "dev", PEER]);
+            ip(&[
+                "-n",
+                NETNS,
+                "neigh",
+                "replace",
+                "10.66.0.2",
+                "lladdr",
+                TUN_MAC,
+                "dev",
+                PEER,
+                "nud",
+                "permanent",
+            ]);
+            // Loose: what the tunnel delivers comes from an address the main
+            // table reaches beside it, as it does on a real host.
+            fs::write(format!("/proc/sys/net/ipv4/conf/{TUN}/rp_filter"), "2").unwrap();
+
+            let root = CGroup2::open(talpid_cgroup::CGROUP2_DEFAULT_MOUNT_PATH).unwrap();
+            let included = root.create_or_open_child(INCLUDED_CGROUP).unwrap();
+            let own = fs::read_to_string("/proc/self/cgroup").unwrap();
+            let own = own
+                .lines()
+                .find_map(|line| line.strip_prefix("0::"))
+                .unwrap()
+                .trim_start_matches('/')
+                .to_owned();
+            let home = CGroup2::open(
+                std::path::Path::new(talpid_cgroup::CGROUP2_DEFAULT_MOUNT_PATH).join(own),
+            )
+            .unwrap();
+            StandIns {
+                root,
+                included,
+                home,
+            }
+        }
+
+        fn down() {
+            let mark = format!("{INCLUDE_FWMARK:#x}");
+            quiet_ip(&[
+                "rule",
+                "del",
+                "fwmark",
+                &mark,
+                "lookup",
+                TUNNEL_TABLE,
+                "pref",
+                TUNNEL_TABLE,
+            ]);
+            quiet_ip(&["route", "flush", "table", TUNNEL_TABLE]);
+            quiet_ip(&["link", "del", TUN]);
+            quiet_ip(&["link", "del", LAN]);
+            quiet_ip(&["netns", "del", NETNS]);
+        }
+
+        fn firewall(&self) -> Firewall {
+            let mut firewall = Firewall::new(0, None, None).unwrap();
+            firewall.included_cgroup2 = Some(self.included.try_clone().unwrap());
+            firewall.set_include_only(true);
+            firewall.apply_policy(connected()).unwrap();
+            firewall
+        }
+
+        /// Binds a TCP listener and a UDP socket on every address, from the
+        /// included cgroup or from this process's own, then comes back: a
+        /// socket keeps the cgroup it was created in.
+        fn listen(&self, included: bool, port: u16) -> (TcpListener, UdpSocket) {
+            if included {
+                self.included.add_pid(nix::unistd::getpid()).unwrap();
+            }
+            let sockets = (
+                TcpListener::bind(("0.0.0.0", port)),
+                UdpSocket::bind(("0.0.0.0", port)),
+            );
+            self.home.add_pid(nix::unistd::getpid()).unwrap();
+            (sockets.0.unwrap(), sockets.1.unwrap())
+        }
+    }
+
+    impl Drop for StandIns {
+        fn drop(&mut self) {
+            let _ = self.home.add_pid(nix::unistd::getpid());
+            let _ = Firewall::new(0, None, None).unwrap().reset_policy();
+            Self::down();
+            let _ = fs::remove_dir(self.root.path().join(INCLUDED_CGROUP));
+        }
+    }
+
+    fn connected() -> FirewallPolicy {
+        FirewallPolicy::Connected {
+            peer_endpoints: vec![],
+            tunnel: TunnelMetadata {
+                interface: TUN.to_owned(),
+                ips: vec![IpAddr::V4(TUNNEL_IP)],
+                ipv4_gateway: Ipv4Addr::new(10, 66, 0, 1),
+                ipv6_gateway: None,
+                daita_active: false,
+                effective_mtu: None,
+                legs_bonded: 0,
+                legs_not_delivering: 0,
+                landed_next_hop: None,
+            },
+            allow_lan: false,
+            lan_networks: vec![],
+            dns_config: DnsConfig::default().resolve(&[IpAddr::V4(Ipv4Addr::new(10, 66, 0, 1))]),
+        }
+    }
+
+    fn sent_on(link: &str) -> u64 {
+        fs::read_to_string(format!("/sys/class/net/{link}/statistics/tx_packets"))
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap()
+    }
+
+    /// Runs `probe` as the remote peer, in its namespace.
+    fn from_remote<T: Send + 'static>(probe: impl FnOnce() -> T + Send + 'static) -> T {
+        std::thread::spawn(move || {
+            let namespace = fs::File::open(format!("/run/netns/{NETNS}")).unwrap();
+            // SAFETY: setns on a descriptor this thread owns; it moves only
+            // this thread, which ends with the probe.
+            let entered = unsafe { libc::setns(namespace.as_raw_fd(), libc::CLONE_NEWNET) };
+            assert_eq!(entered, 0, "setns: {}", io::Error::last_os_error());
+            probe()
+        })
+        .join()
+        .unwrap()
+    }
+
+    /// Answers whatever reaches the UDP socket within the wait, and says
+    /// whether anything did.
+    fn answer_udp(socket: UdpSocket) -> std::thread::JoinHandle<bool> {
+        std::thread::spawn(move || {
+            socket.set_read_timeout(Some(WAIT)).unwrap();
+            let mut buf = [0u8; 64];
+            match socket.recv_from(&mut buf) {
+                Ok((_, from)) => {
+                    let _ = socket.send_to(&[b'U'; 64], from);
+                    true
+                }
+                Err(_) => false,
+            }
+        })
+    }
+
+    /// Answers the first connection accepted within the wait, and says
+    /// whether one was.
+    fn answer_tcp(listener: TcpListener) -> std::thread::JoinHandle<bool> {
+        std::thread::spawn(move || {
+            listener.set_nonblocking(true).unwrap();
+            let deadline = Instant::now() + WAIT * 2;
+            while Instant::now() < deadline {
+                if let Ok((mut stream, _)) = listener.accept() {
+                    stream.set_nonblocking(false).unwrap();
+                    stream.set_read_timeout(Some(WAIT)).unwrap();
+                    let mut buf = [0u8; 8];
+                    let _ = stream.read(&mut buf);
+                    let _ = stream.write_all(&[b'T'; 64]);
+                    return true;
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            false
+        })
+    }
+
+    /// The address the remote's datagram to `port` was answered from.
+    fn udp_answer_from_remote(port: u16) -> Option<SocketAddr> {
+        from_remote(move || {
+            let socket = UdpSocket::bind((REMOTE_IP, 0)).unwrap();
+            socket.set_read_timeout(Some(WAIT)).unwrap();
+            socket.send_to(b"hi", (TUNNEL_IP, port)).unwrap();
+            let mut buf = [0u8; 128];
+            socket.recv_from(&mut buf).ok().map(|(_, from)| from)
+        })
+    }
+
+    /// The bytes the remote's connection to `port` got back.
+    fn tcp_answer_from_remote(port: u16) -> Option<usize> {
+        from_remote(move || {
+            let target = SocketAddr::from((TUNNEL_IP, port));
+            let mut stream = TcpStream::connect_timeout(&target, WAIT).ok()?;
+            stream.set_read_timeout(Some(WAIT)).unwrap();
+            stream.write_all(b"hi").ok()?;
+            let mut buf = [0u8; 128];
+            stream.read(&mut buf).ok().filter(|read| *read > 0)
+        })
+    }
+
+    #[test]
+    #[ignore = "needs root: network namespaces, cgroups and nftables"]
+    fn an_included_listener_answers_a_forwarded_datagram_from_its_port_through_the_tunnel() {
+        let _turn = TURN.lock().unwrap_or_else(|poison| poison.into_inner());
+        let stand_ins = StandIns::up();
+        let mut firewall = stand_ins.firewall();
+        let (_listener, socket) = stand_ins.listen(true, 47311);
+        let answering = answer_udp(socket);
+        let lan_before = sent_on(LAN);
+
+        let answer = udp_answer_from_remote(47311);
+
+        let received = answering.join().unwrap();
+        let lan_sent = sent_on(LAN) - lan_before;
+        firewall.reset_policy().unwrap();
+        assert!(received, "the included listener never got the datagram");
+        assert_eq!(
+            answer,
+            Some(SocketAddr::from((TUNNEL_IP, 47311))),
+            "the answer did not come back from the forwarded port through the tunnel"
+        );
+        assert_eq!(lan_sent, 0, "the included listener sent beside the tunnel");
+    }
+
+    #[test]
+    #[ignore = "needs root: network namespaces, cgroups and nftables"]
+    fn an_included_listener_answers_a_forwarded_connection_through_the_tunnel() {
+        let _turn = TURN.lock().unwrap_or_else(|poison| poison.into_inner());
+        let stand_ins = StandIns::up();
+        let mut firewall = stand_ins.firewall();
+        let (listener, _socket) = stand_ins.listen(true, 47312);
+        let answering = answer_tcp(listener);
+        let lan_before = sent_on(LAN);
+
+        let answer = tcp_answer_from_remote(47312);
+
+        let accepted = answering.join().unwrap();
+        let lan_sent = sent_on(LAN) - lan_before;
+        firewall.reset_policy().unwrap();
+        assert!(
+            accepted,
+            "the included listener never accepted the connection"
+        );
+        assert_eq!(answer, Some(64), "the connection got no answer");
+        assert_eq!(lan_sent, 0, "the included listener sent beside the tunnel");
+    }
+
+    #[test]
+    #[ignore = "needs root: network namespaces, cgroups and nftables"]
+    fn a_listener_kept_out_of_the_tunnel_gets_no_forwarded_datagram_and_answers_nowhere() {
+        let _turn = TURN.lock().unwrap_or_else(|poison| poison.into_inner());
+        let stand_ins = StandIns::up();
+        let mut firewall = stand_ins.firewall();
+        let (_listener, socket) = stand_ins.listen(false, 47313);
+        let answering = answer_udp(socket);
+        let (lan_before, tun_before) = (sent_on(LAN), sent_on(TUN));
+
+        let answer = udp_answer_from_remote(47313);
+
+        let received = answering.join().unwrap();
+        let (lan_sent, tun_sent) = (sent_on(LAN) - lan_before, sent_on(TUN) - tun_before);
+        firewall.reset_policy().unwrap();
+        assert!(
+            !received,
+            "the tunnel delivered to a program kept out of it"
+        );
+        assert_eq!(answer, None, "the remote got an answer");
+        assert_eq!(lan_sent, 0, "an answer left beside the tunnel");
+        assert_eq!(tun_sent, 0, "a program kept out of the tunnel sent into it");
+    }
+
+    #[test]
+    #[ignore = "needs root: network namespaces, cgroups and nftables"]
+    fn a_listener_kept_out_of_the_tunnel_gets_no_forwarded_connection_and_answers_nowhere() {
+        let _turn = TURN.lock().unwrap_or_else(|poison| poison.into_inner());
+        let stand_ins = StandIns::up();
+        let mut firewall = stand_ins.firewall();
+        let (listener, _socket) = stand_ins.listen(false, 47314);
+        let answering = answer_tcp(listener);
+        let (lan_before, tun_before) = (sent_on(LAN), sent_on(TUN));
+
+        let answer = tcp_answer_from_remote(47314);
+
+        let accepted = answering.join().unwrap();
+        let (lan_sent, tun_sent) = (sent_on(LAN) - lan_before, sent_on(TUN) - tun_before);
+        firewall.reset_policy().unwrap();
+        assert!(
+            !accepted,
+            "the tunnel delivered to a program kept out of it"
+        );
+        assert_eq!(answer, None, "the remote got an answer");
+        assert_eq!(lan_sent, 0, "an answer left beside the tunnel");
+        assert_eq!(tun_sent, 0, "a program kept out of the tunnel sent into it");
     }
 }
