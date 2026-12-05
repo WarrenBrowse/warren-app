@@ -40,17 +40,6 @@ ignore = [
   # Paste unmaintained, but considered complete and trusted by the community.
   "RUSTSEC-2024-0436",
 
-  # rustls-pemfile unmaintained (archived, folded into rustls-pki-types). Reached
-  # via warren-core's warrenguard-tls; parses only local PEM cert/key material at
-  # startup, never attacker-controlled bytes. Security-clean, no CVE.
-  "RUSTSEC-2025-0134",
-
-  # rsa (Marvin timing attack, no fixed release) is reached only through
-  # blind-rsa-signatures in warrenguard-token. The app builds with the issuer's
-  # PUBLIC key only (blind a token request, finalize, verify); the attack needs
-  # timing observations of a private-key operation, which only the issuer runs.
-  "RUSTSEC-2023-0071",
-
   # chrono is unmaintained (no known vulnerability). It formats and parses the
   # timestamps of the signed version metadata and of logs; no replacement is
   # wired yet, and the advisory is informational.
