@@ -9,6 +9,7 @@ use std::{
     str::FromStr,
 };
 
+pub mod local_client;
 pub mod proxy;
 pub mod wireguard;
 
