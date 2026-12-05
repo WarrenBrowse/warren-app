@@ -36,6 +36,28 @@ check "a branch is no release and is refused" 1 "$(status bash "$RESOLVE" main)"
 check "a headless tag is not an app release" 1 "$(status bash "$RESOLVE" daemon-v1.2.3)"
 check "no ref is refused" 1 "$(status bash "$RESOLVE" "")"
 
+# The second argument is the dispatch input `publish`. A tag push carries no
+# input, so empty must keep a release a release.
+field_p() { # field_p <key> <ref> <publish>
+	bash "$RESOLVE" "$2" "$3" 2> /dev/null | sed -n "s/^$1=//p"
+}
+version_file="$(mktemp)"
+printf '9.8.7\n' > "$version_file"
+proof() { # proof <key> <ref> <publish>
+	WARREN_VERSION_FILE="$version_file" bash "$RESOLVE" "$2" "$3" 2> /dev/null | sed -n "s/^$1=//p"
+}
+check "a tag push publishes" true "$(field_p publish beta-v1.1.57 "")"
+check "a tag dispatched with publish on publishes" true "$(field_p publish beta-v1.1.57 true)"
+check "a tag dispatched with publish off does not" false "$(field_p publish beta-v1.1.57 false)"
+check "and keeps its channel" beta "$(field_p channel beta-v1.1.57 false)"
+check "a branch with publish on is still refused" 1 "$(status bash "$RESOLVE" main true)"
+check "a branch with publish off is a build-only run" false "$(proof publish ci/proof false)"
+check "it builds the beta channel" beta "$(proof channel ci/proof false)"
+check "against the beta API" https://api.beta.warrenbrowse.com "$(proof api-url ci/proof false)"
+check "at the version the checkout carries" 9.8.7 "$(proof version ci/proof false)"
+check "a publish value it does not know is refused" 1 "$(status bash "$RESOLVE" beta-v1.1.57 maybe)"
+rm -f "$version_file"
+
 # A repository with main, a commit on main, and a commit only on a side branch.
 repo="$(mktemp -d)"
 trap 'rm -rf "$repo"' EXIT

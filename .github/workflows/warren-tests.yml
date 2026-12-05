@@ -581,6 +581,12 @@ jobs:
         shell: bash
         run: bash ci/test-resolve-release.sh
 
+      # Where the macOS and Android release legs build (WARREN_RELEASE_RUNNERS).
+      - name: Release runners switch
+        working-directory: .
+        shell: bash
+        run: bash ci/test-release-runners.sh
+
       # The release's checksum list is the build jobs' hashes, never the draft's.
       - name: Release checksum list
         working-directory: .

@@ -56,6 +56,16 @@ on:
         description: "API host of the channel, for the baked exit list"
         type: string
         required: true
+      publish:
+        description: "'false' builds without writing to warren-cli (release.yml's build-only run)"
+        type: string
+        required: false
+        default: ""
+      release-runners:
+        description: "Pool of the macOS bundle, as release.yml resolved it (empty: WARREN_RELEASE_RUNNERS)"
+        type: string
+        required: false
+        default: ""
     secrets:
       WARREN_CORE_RO_TOKEN:
         required: false
@@ -89,6 +99,8 @@ jobs:
       api-url: ${{ steps.resolve.outputs.api-url }}
       cli-tag: ${{ steps.resolve.outputs.cli-tag }}
       publish: ${{ steps.resolve.outputs.publish }}
+      pool: ${{ steps.runners.outputs.pool }}
+      macos-runner: ${{ steps.runners.outputs.macos-runner }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
         with:
@@ -99,6 +111,7 @@ jobs:
           INPUT_CHANNEL: ${{ inputs.channel }}
           INPUT_VERSION: ${{ inputs.version }}
           INPUT_API_URL: ${{ inputs.api-url }}
+          INPUT_PUBLISH: ${{ inputs.publish }}
         run: |
           set -euo pipefail
           if [ -n "${INPUT_VERSION:-}" ]; then
@@ -128,6 +141,11 @@ jobs:
           if printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
             publish=true
           fi
+          # release.yml's build-only run: every leg builds, nothing is drafted
+          # on warren-cli and finalise is skipped.
+          if [ "${INPUT_PUBLISH:-}" = false ]; then
+            publish=false
+          fi
 
           case "$channel" in
             beta) cli_tag="daemon-beta-v${version}" ;;
@@ -142,6 +160,17 @@ jobs:
             echo "publish=$publish"
           } >> "$GITHUB_OUTPUT"
           echo "channel=$channel version=${version:-<none>} api=$api_url cli-tag=$cli_tag publish=$publish"
+
+      # Called by release.yml, the pool it resolved; on a headless tag of its
+      # own, the repository variable (ci/release-runners.sh).
+      - name: Pick the runner of the macOS bundle
+        id: runners
+        env:
+          INPUT_RUNNERS: ${{ inputs.release-runners }}
+          CONFIGURED_RUNNERS: ${{ vars.WARREN_RELEASE_RUNNERS }}
+        run: |
+          set -euo pipefail
+          bash ci/release-runners.sh "$INPUT_RUNNERS" "$CONFIGURED_RUNNERS" | tee -a "$GITHUB_OUTPUT"
 
       # Only on the standalone path: a run called by release.yml has already
       # been through the same guard in its tag-guard job, on the same version.
@@ -377,10 +406,12 @@ jobs:
     needs: [resolve]
     outputs:
       sums: ${{ steps.sums.outputs.sums }}
-    runs-on: [self-hosted, macOS, ARM64]
+    # The self-hosted Mac unless WARREN_RELEASE_RUNNERS says hosted.
+    runs-on: ${{ fromJSON(needs.resolve.outputs.macos-runner) }}
     # Two slices, so two compiles of the workspace. The x86_64 one has no warm
-    # cache on a runner that has only ever built the native arm64 half.
-    timeout-minutes: 120
+    # cache on a runner that has only ever built the native arm64 half, and a
+    # hosted runner starts with no cache at all, on 3 cores.
+    timeout-minutes: ${{ needs.resolve.outputs.pool == 'hosted' && 180 || 120 }}
     env:
       WARREN_PRODUCT_ENV: ${{ needs.resolve.outputs.channel }}
       WARREN_VERSION: ${{ needs.resolve.outputs.version }}
@@ -416,6 +447,23 @@ jobs:
           done
       - name: Assemble the universal bundle
         run: bash ci/build-headless-bundle.sh macos "${WARREN_VERSION:-0.0.0}" warren-cli
+      # The bundle as a user unpacks it, both slices launched where the runner
+      # can (Rosetta for x86_64). Hosted only: the self-hosted Mac is a
+      # person's machine, which never runs a build it did not install.
+      - name: Launch the bundle's daemon and CLI (hosted runner)
+        if: needs.resolve.outputs.pool == 'hosted'
+        run: |
+          set -euo pipefail
+          unpacked="$(mktemp -d)"
+          tar -xzf release-assets/warren-headless*-macos-universal.tar.gz -C "$unpacked"
+          for binary in "$unpacked"/*/bin/warren-daemon "$unpacked"/*/bin/warren; do
+            echo "$(basename "$binary") arm64: $("$binary" --version)"
+            if arch -x86_64 /usr/bin/true 2> /dev/null; then
+              echo "$(basename "$binary") x86_64: $(arch -x86_64 "$binary" --version)"
+            else
+              echo "::notice::no Rosetta on this runner, x86_64 slice not launched"
+            fi
+          done
       # The checksums the signed list is made from, computed here where the
       # files were built rather than read back from the draft, which anyone
       # able to write warren-cli releases could change before finalise signs.

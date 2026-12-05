@@ -98,6 +98,22 @@
 #     Same lever for ios.json, in the iOS calendar scheme (e.g. 2026.3). Keep
 #     it set: without a minimum, clients fall back to "version listed in
 #     releases", which would block iOS builds newer than the manifest.
+#   WARREN_RELEASE_RUNNERS
+#     Where the three legs that used to need the self-hosted Mac build: the
+#     macOS pkg, the headless macOS bundle (release-daemon.yml) and the Android
+#     APK. Unset or `self-hosted`: the Mac, as always. `hosted`: GitHub-hosted
+#     runners (macOS on macos-26, Android on ubuntu-24.04), for when the Mac's
+#     memory guard kills those builds. A tag push reads it, so set it before
+#     pushing the tag. ci/release-runners.sh resolves it; the Android leg then
+#     signs with the key of ANDROID_FALLBACK_KEYSTORE_BASE64 (the Mac's AGP
+#     debug keystore, the key every published beta carries), and a signed
+#     macOS build is refused there, since notarization needs the Mac's
+#     keychain profile.
+#
+#   ANDROID_FALLBACK_KEYSTORE_BASE64  (secret, read on hosted runners only)
+#     The Mac runner's ~/.android/debug.keystore, base64. A hosted runner has
+#     no such file and AGP would mint a fresh key; this one matches
+#     android/fallback-signer.sha256.
 
 name: Release
 
@@ -107,8 +123,23 @@ on:
       - 'v*.*.*'
       - 'beta-v*.*.*'
   # Re-runs a release: dispatch it on the tag itself (`--ref beta-v1.2.3`).
-  # From a branch, tag-guard refuses to start.
+  # From a branch, tag-guard refuses to start unless publish is off: that
+  # build-only run builds every leg of the beta channel at the checkout's
+  # version and writes to no release, no update host and no warren-cli.
   workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish the release (off: build every leg, publish nothing; the only mode a branch accepts)"
+        type: boolean
+        default: true
+      release-runners:
+        description: "Runners of the macOS and Android legs (variable: follow WARREN_RELEASE_RUNNERS)"
+        type: choice
+        options:
+          - variable
+          - hosted
+          - self-hosted
+        default: variable
 
 # Read-only by default. The jobs that upload to the draft release, read it
 # back (a draft is invisible to a read-only token) or publish it get
@@ -134,6 +165,10 @@ jobs:
       channel: ${{ steps.channel.outputs.channel }}
       version: ${{ steps.channel.outputs.version }}
       api-url: ${{ steps.channel.outputs.api-url }}
+      publish: ${{ steps.channel.outputs.publish }}
+      pool: ${{ steps.runners.outputs.pool }}
+      macos-runner: ${{ steps.runners.outputs.macos-runner }}
+      android-runner: ${{ steps.runners.outputs.android-runner }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
         with:
@@ -141,14 +176,26 @@ jobs:
           fetch-tags: true
       - name: Resolve the release channel and version from the tag
         id: channel
+        env:
+          # Empty on a tag push, which therefore publishes.
+          INPUT_PUBLISH: ${{ inputs.publish }}
         run: |
           set -euo pipefail
           # The API host follows the channel here and nowhere else, so a job
           # can never bake one environment's exit list into the other's app.
-          bash ci/resolve-release-channel.sh "$GITHUB_REF_NAME" | tee -a "$GITHUB_OUTPUT"
+          bash ci/resolve-release-channel.sh "$GITHUB_REF_NAME" "$INPUT_PUBLISH" | tee -a "$GITHUB_OUTPUT"
+      - name: Pick the runners of the macOS and Android legs
+        id: runners
+        env:
+          INPUT_RUNNERS: ${{ inputs.release-runners }}
+          CONFIGURED_RUNNERS: ${{ vars.WARREN_RELEASE_RUNNERS }}
+        run: |
+          set -euo pipefail
+          bash ci/release-runners.sh "$INPUT_RUNNERS" "$CONFIGURED_RUNNERS" | tee -a "$GITHUB_OUTPUT"
       # The version guard below compares numbers only: a tag on a commit that
       # never reached main would otherwise be built, signed and served.
       - name: Refuse a tag on a commit main does not carry
+        if: steps.channel.outputs.publish == 'true'
         run: |
           git fetch --force origin main:refs/remotes/origin/main
           bash ci/require-tag-on-main.sh "$GITHUB_SHA"
@@ -243,6 +290,8 @@ jobs:
       channel: ${{ needs.tag-guard.outputs.channel }}
       version: ${{ needs.tag-guard.outputs.version }}
       api-url: ${{ needs.tag-guard.outputs.api-url }}
+      publish: ${{ needs.tag-guard.outputs.publish }}
+      release-runners: ${{ needs.tag-guard.outputs.pool }}
     secrets:
       WARREN_CORE_RO_TOKEN: ${{ secrets.WARREN_CORE_RO_TOKEN }}
       WARREN_CLI_RELEASE_TOKEN: ${{ secrets.WARREN_CLI_RELEASE_TOKEN }}
@@ -255,11 +304,14 @@ jobs:
     outputs:
       sums: ${{ steps.sums.outputs.sums }}
     needs: [tag-guard, tests]
-    runs-on: [self-hosted, macOS, ARM64]
+    # The self-hosted Mac unless WARREN_RELEASE_RUNNERS says hosted
+    # (ci/release-runners.sh).
+    runs-on: ${{ fromJSON(needs.tag-guard.outputs.macos-runner) }}
     # The universal build compiles the Rust workspace twice (the native aarch64
     # slice, then x86_64), and the second slice has no warm cache on a runner
-    # that has only ever built the native one.
-    timeout-minutes: 120
+    # that has only ever built the native one. A hosted runner starts with no
+    # cache at all, on 3 cores.
+    timeout-minutes: ${{ needs.tag-guard.outputs.pool == 'hosted' && 180 || 120 }}
     env:
       WARREN_CHANNEL: ${{ needs.tag-guard.outputs.channel }}
       WARREN_VERSION: ${{ needs.tag-guard.outputs.version }}
@@ -279,6 +331,16 @@ jobs:
         uses: ./.github/actions/fetch-warren-relays
         with:
           warren-api-url: ${{ needs.tag-guard.outputs.api-url }}
+
+      # Notarization authenticates through a notarytool keychain profile that
+      # exists on the self-hosted Mac only, so a hosted runner can build the
+      # beta (ad-hoc signed, as every beta has been) but not a Developer ID
+      # build. Refused here rather than shipped signed and not notarized.
+      - name: Refuse a signed macOS build on a hosted runner
+        if: needs.tag-guard.outputs.pool == 'hosted' && env.WARREN_CSC_LINK_MACOS_B64 != ''
+        run: |
+          echo "::error::a Developer ID build needs the notarytool keychain profile of the self-hosted Mac; unset WARREN_RELEASE_RUNNERS (or dispatch with release-runners self-hosted) for a signed macOS release"
+          exit 1
 
       - name: Decode signing certificate
         if: env.WARREN_CSC_LINK_MACOS_B64 != ''
@@ -343,11 +405,22 @@ jobs:
       # artifacts: release assets live in separate storage that is NOT subject to
       # the Actions artifact storage quota (which the artifact path kept hitting).
       - name: Publish macOS installers to GitHub Release
+        if: needs.tag-guard.outputs.publish == 'true'
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3  # v3.0.4
         with:
           tag_name: ${{ github.ref_name }}
           draft: true
           files: release-assets/*
+
+      # A build-only run keeps what it built where it can be inspected.
+      - name: Upload macOS artifacts (build-only run)
+        if: needs.tag-guard.outputs.publish != 'true'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f  # v6.0.0
+        with:
+          name: macos-installers
+          path: release-assets/*
+          if-no-files-found: error
+          retention-days: 3
 
   build-linux:
     name: Build Linux .deb/.rpm/.pacman
@@ -441,6 +514,7 @@ jobs:
       # upload-artifact. Mirrors the macOS job; runs on every ref (draft keyed by
       # github.ref_name) so a v* tag run assembles the full multi-platform draft.
       - name: Publish Linux installers to GitHub Release
+        if: needs.tag-guard.outputs.publish == 'true'
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3  # v3.0.4
         with:
           tag_name: ${{ github.ref_name }}
@@ -533,6 +607,7 @@ jobs:
         run: bash ci/release-asset-sums.sh record release-assets
 
       - name: Publish Linux arm64 installers to GitHub Release
+        if: needs.tag-guard.outputs.publish == 'true'
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3  # v3.0.4
         with:
           tag_name: ${{ github.ref_name }}
@@ -559,6 +634,9 @@ jobs:
   # into, and a nix container, which the build image cannot host.
   build-linux-sysvinit:
     name: Build Linux .deb (sysvinit)
+    # It reads the .deb from the draft release, which a build-only run never
+    # writes.
+    if: needs.tag-guard.outputs.publish == 'true'
     permissions:
       contents: write
     outputs:
@@ -618,6 +696,9 @@ jobs:
 
   build-nixos:
     name: Build NixOS flake
+    # It reads the .deb from the draft release, which a build-only run never
+    # writes.
+    if: needs.tag-guard.outputs.publish == 'true'
     permissions:
       contents: write
     outputs:
@@ -744,6 +825,7 @@ jobs:
       # Release-asset storage is not subject to the Actions artifact quota (see
       # the Linux job). Publish the installer straight to the draft release.
       - name: Publish Windows installers to GitHub Release
+        if: needs.tag-guard.outputs.publish == 'true'
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3  # v3.0.4
         with:
           tag_name: ${{ github.ref_name }}
@@ -925,7 +1007,7 @@ jobs:
             -exportOptionsPlist "$plist"
 
       - name: Upload to TestFlight
-        if: steps.signing.outputs.ready == 'true' && env.APPSTORECONNECT_API_KEY_B64 != ''
+        if: needs.tag-guard.outputs.publish == 'true' && steps.signing.outputs.ready == 'true' && env.APPSTORECONNECT_API_KEY_B64 != ''
         run: |
           set -euo pipefail
           tmp_key=$(mktemp -t appstore-api-key-XXXXXX.p8)
@@ -972,11 +1054,14 @@ jobs:
     # signer is asserted against android/fallback-signer.sha256 (rationale:
     # android/docs/BuildInstructions.md, "Release build without a keystore").
     needs: [tag-guard, tests]
-    runs-on: [self-hosted, macOS, ARM64]
-    timeout-minutes: 60
+    # The self-hosted Mac unless WARREN_RELEASE_RUNNERS says hosted
+    # (ci/release-runners.sh).
+    runs-on: ${{ fromJSON(needs.tag-guard.outputs.android-runner) }}
+    timeout-minutes: ${{ needs.tag-guard.outputs.pool == 'hosted' && 120 || 60 }}
     env:
       WARREN_CHANNEL: ${{ needs.tag-guard.outputs.channel }}
       WARREN_VERSION: ${{ needs.tag-guard.outputs.version }}
+      WARREN_RELEASE_POOL: ${{ needs.tag-guard.outputs.pool }}
       ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
       ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
       ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -985,10 +1070,13 @@ jobs:
       # expects the plain JSON via serviceAccountJsonPlainText.
       GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
     steps:
+      # A hosted runner cannot reach git.netfilter.org, where the nested
+      # submodules of dist-assets/binaries live, and the APK needs none of
+      # them: the build-env action fetches dist-assets/binaries alone there.
       - name: Checkout repository
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
         with:
-          submodules: recursive
+          submodules: ${{ needs.tag-guard.outputs.pool == 'hosted' && 'false' || 'recursive' }}
 
       # checkout's `clean` stops at the superproject. On this persistent runner a
       # submodule dropped upstream (dist-assets/binaries/wireguard-nt, beta-v1.1.41)
@@ -1021,6 +1109,26 @@ jobs:
       - name: Add Android Rust targets
         run: |
           rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
+
+      # Without a release keystore the APK is signed with the AGP debug key of
+      # the Mac runner (~/.android/debug.keystore), the key every published
+      # beta carries. A hosted runner has no such file and AGP would mint a
+      # fresh one, which the signer assertion below refuses: the same key is
+      # installed from its secret instead. The runner is a fresh VM, and the
+      # file is removed at the end of the job all the same.
+      - name: Install the fallback signing key (hosted runner)
+        if: env.WARREN_RELEASE_POOL == 'hosted' && env.ANDROID_KEYSTORE_B64 == ''
+        env:
+          FALLBACK_KEYSTORE_B64: ${{ secrets.ANDROID_FALLBACK_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "$FALLBACK_KEYSTORE_B64" ]; then
+            echo "::error::ANDROID_FALLBACK_KEYSTORE_BASE64 is not set: a hosted runner would sign with a key no published beta carries"
+            exit 1
+          fi
+          mkdir -p "$HOME/.android"
+          umask 077
+          printf '%s' "$FALLBACK_KEYSTORE_B64" | base64 -d > "$HOME/.android/debug.keystore"
 
       - name: Decode upload keystore
         if: env.ANDROID_KEYSTORE_B64 != ''
@@ -1097,7 +1205,7 @@ jobs:
       # Prod only: the Play listing is the prod applicationId; the beta app is
       # distributed as a direct APK and never uploaded.
       - name: Upload to Google Play internal-test
-        if: env.WARREN_CHANNEL == 'prod' && env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON != '' && env.ANDROID_KEYSTORE_B64 != ''
+        if: needs.tag-guard.outputs.publish == 'true' && env.WARREN_CHANNEL == 'prod' && env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON != '' && env.ANDROID_KEYSTORE_B64 != ''
         uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5  # v1.1.5
         with:
           serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
@@ -1110,6 +1218,10 @@ jobs:
         if: always() && env.ANDROID_KEYSTORE_B64 != ''
         run: |
           if [ -n "${WARREN_KEYSTORE_PATH:-}" ]; then rm -f "$WARREN_KEYSTORE_PATH"; fi
+
+      - name: Wipe the fallback signing key from the hosted runner
+        if: always() && env.WARREN_RELEASE_POOL == 'hosted'
+        run: rm -f "$HOME/.android/debug.keystore"
 
       - name: Stage release assets (harmonized names)
         if: env.WARREN_CHANNEL == 'prod'
@@ -1128,6 +1240,7 @@ jobs:
       # Release-asset storage is not subject to the Actions artifact quota (see
       # the Linux job). Publish the APK/AAB straight to the draft release.
       - name: Publish Android installers to GitHub Release
+        if: needs.tag-guard.outputs.publish == 'true'
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3  # v3.0.4
         with:
           tag_name: ${{ github.ref_name }}
@@ -1180,9 +1293,14 @@ jobs:
     # release-headless gates it too: the headless client is the same daemon at
     # the same version, and a release that ships one without the other leaves
     # servers on an older Warren than every desktop.
+    #
+    # A build-only run (dispatched with publish off) never gets here, and
+    # publish-update-metadata needs this job, so neither the release nor the
+    # update host moves.
     if: >-
       !cancelled() &&
       startsWith(github.ref, 'refs/tags/') &&
+      needs.tag-guard.outputs.publish == 'true' &&
       needs.build-macos.result == 'success' &&
       needs.build-linux.result == 'success' &&
       needs.build-linux-arm64.result == 'success' &&
