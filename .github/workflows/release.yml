@@ -116,6 +116,10 @@
 #     android/fallback-signer.sha256.
 
 name: Release
+# A build-only run says so in its name, which is how refresh-update-metadata.yml
+# tells it from a failed release it must self-heal. Empty keeps GitHub's
+# default name for every other run.
+run-name: ${{ github.event_name == 'workflow_dispatch' && !inputs.publish && format('Build-only release run of {0}', github.ref_name) || '' }}
 
 on:
   push:

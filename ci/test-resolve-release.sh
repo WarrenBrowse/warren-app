@@ -91,6 +91,11 @@ check "an unknown commit is refused" 1 \
 refresh="$HERE/../.github/workflows/refresh-update-metadata.yml"
 guard="$(grep -cF "(github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'failure' && (startsWith(github.event.workflow_run.head_branch, 'v') || startsWith(github.event.workflow_run.head_branch, 'beta-v')) && !startsWith(github.event.workflow_run.display_title, 'Build-only')) &&" "$refresh")"
 check "both channels self-heal only after a failed release, never a branch or build-only run" 2 "$guard"
+# The refresh recognises a build-only run by its name, which only a dispatch
+# with publish off may carry: a tag push has no inputs, and a loose
+# `inputs.publish == false` would name every tag push build-only too.
+check "release.yml names a build-only run, and only that" 1 \
+	"$(grep -cF "run-name: \${{ github.event_name == 'workflow_dispatch' && !inputs.publish && format('Build-only release run of {0}', github.ref_name) || '' }}" "$HERE/../.github/workflows/release.yml")"
 
 echo
 echo "$checks checks, $failures failed"
