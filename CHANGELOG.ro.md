@@ -69,6 +69,24 @@ extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`
 - [iOS] App Transport Security rămâne activ, iar cu extensia VPN se partajează doar sămânța
   portofelului.
 
+## [1.1.64] - 2026-12-05
+### Reparat
+- [Linux, macOS] Rețeaua rămâne disponibilă când o actualizare se instalează în timp ce VPN-ul e
+  conectat. Actualizarea ștergea adresa serverului Warren de care noua versiune are nevoie ca să se
+  reconecteze din spatele propriului kill switch, iar calculatorul rămânea fără internet până la un
+  clic pe Deconectare. O actualizare păstrează acum această adresă, o salvează mai întâi dacă
+  lipsește, iar aplicația o salvează din nou imediat ce poate.
+- [Windows, macOS, Linux] Aplicația spune că Warren nu își poate contacta serverul și că
+  Deconectarea readuce internetul, când conexiunea nu are niciun token de sesiune și serverul rămâne
+  de neatins 45 de secunde, în loc să încerce să se conecteze în tăcere. Conexiunea revine singură
+  imediat ce serverul răspunde.
+- [Windows, macOS, Linux] Când o conexiune multi-hop trece pe alt server de intrare, închiderea
+  sesiunii precedente ajunge la ieșire, care încetează imediat să-i mai trimită trafic, iar
+  `warren status` arată intrarea folosită de conexiune.
+- [Windows, macOS, Linux, Android] Aplicația arată data de sfârșit a abonamentului înregistrată de
+  server după folosirea unui voucher, în locul datei din răspunsul la folosire, care putea fi
+  greșită.
+
 ## [1.1.63] - 2026-12-05
 ### Adăugat
 - [Windows, macOS, Linux] Ecranul principal, `warren status` și `warren doctor` spun când locația

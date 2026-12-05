@@ -73,6 +73,24 @@ par l'application, gardez-le tel quel.
 - [iOS] Garder App Transport Security activé, et ne partager avec l'extension VPN que la graine du
   portefeuille.
 
+## [1.1.64] - 2026-12-05
+### Corrigé
+- [Linux, macOS] Garder le réseau quand une mise à jour s'installe pendant que le VPN est connecté.
+  La mise à jour effaçait l'adresse du serveur Warren dont la nouvelle version a besoin pour se
+  reconnecter derrière son propre kill switch, et l'ordinateur restait sans internet jusqu'à un clic
+  sur Déconnecter. Une mise à jour garde désormais cette adresse, l'enregistre d'abord si elle
+  manque, et l'app l'enregistre de nouveau dès qu'elle le peut.
+- [Windows, macOS, Linux] Dire que Warren ne joint pas son serveur, et que Déconnecter rend
+  internet, quand la connexion n'a pas de jeton de session et que le serveur reste injoignable
+  45 secondes, au lieu d'essayer de se connecter en silence. La connexion revient d'elle-même dès
+  que le serveur répond.
+- [Windows, macOS, Linux] Quand une connexion multi-saut change de serveur d'entrée, laisser la
+  fermeture de la session précédente atteindre la sortie, qui cesse aussitôt de lui envoyer du
+  trafic, et afficher dans `warren status` l'entrée qu'utilise la connexion.
+- [Windows, macOS, Linux, Android] Afficher la date de fin d'abonnement enregistrée par le serveur
+  après l'échange d'un voucher, plutôt que la date de la réponse à l'échange, qui pouvait être
+  fausse.
+
 ## [1.1.63] - 2026-12-05
 ### Ajouté
 - [Windows, macOS, Linux] Indiquer sur l'écran d'accueil, et dans `warren status` et

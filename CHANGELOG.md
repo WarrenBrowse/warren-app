@@ -75,6 +75,23 @@ Line wrap the file at 100 chars.                                              Th
   mirrored.
 - [iOS] Keep App Transport Security on, and share only the wallet seed with the VPN extension.
 
+## [1.1.64] - 2026-12-05
+### Fixed
+- [Linux, macOS] Keep the network when an update is installed while connected. The update removed
+  the address of the Warren server that the new version needs to reconnect from behind its own
+  kill switch, so the computer stayed without internet until Disconnect was pressed. An update now
+  keeps that address, stores it first when it is missing, and the app stores it again as soon as
+  it can.
+- [Windows, macOS, Linux] Say that Warren cannot reach its server, and that Disconnect gives the
+  internet back, when the connection has no session token and the server stays out of reach for
+  45 seconds, instead of trying to connect in silence. The connection comes back by itself once
+  the server answers.
+- [Windows, macOS, Linux] When a multi-hop connection moves to another entry server, let the
+  previous session's close reach the exit, which stops sending to it at once, and show in
+  `warren status` the entry the connection uses.
+- [Windows, macOS, Linux, Android] Show the subscription end date the server records after a
+  voucher is redeemed, rather than the date in the redemption's answer, which could be wrong.
+
 ## [1.1.63] - 2026-12-05
 ### Added
 - [Windows, macOS, Linux] Say on the home screen, and in `warren status` and `warren doctor`, when
