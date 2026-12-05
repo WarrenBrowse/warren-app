@@ -74,6 +74,9 @@ par l'application, gardez-le tel quel.
 - [Linux] Nommer la commande que la version installée fournit vraiment quand un port redirigé est
   tenu par un programme non lancé dans le tunnel : `warren-include-beta` en bêta, pas
   `warren-include`.
+- [macOS] Garder la fenêtre ouverte quand on tape une espace dans un champ de texte. Une fois la
+  fenêtre ouverte depuis l'icône de la barre des menus, la barre d'espace cliquait cette icône et
+  masquait la fenêtre.
 
 ### Sécurité
 - [iOS] Refuser les claviers tiers et masquer la phrase de récupération pendant un enregistrement ou

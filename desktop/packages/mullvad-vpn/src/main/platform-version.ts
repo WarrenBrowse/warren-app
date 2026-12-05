@@ -1,10 +1,5 @@
 import os from 'os';
 
-export function isMacOs11OrNewer() {
-  const [major] = parseVersion();
-  return process.platform === 'darwin' && major >= 20;
-}
-
 export function isMacOs13OrNewer() {
   const [major] = parseVersion();
   return process.platform === 'darwin' && major >= 22;

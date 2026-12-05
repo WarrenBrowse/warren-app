@@ -76,6 +76,8 @@ Line wrap the file at 100 chars.                                              Th
   the QUIC library the tunnel runs on.
 - [Linux] Name the command the installed version really ships when a forwarded port is held by a
   program not started in the tunnel: `warren-include-beta` on the beta, not `warren-include`.
+- [macOS] Keep the window open when typing a space in a text field. Once the window had been opened
+  from the menu bar icon, the space bar clicked that icon and hid the window.
 
 ### Security
 - [iOS] Refuse third-party keyboards and hide the recovery phrase while the screen is recorded or

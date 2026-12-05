@@ -20,9 +20,9 @@ import {
 import { WebContentsConsoleInput } from './logging';
 import { installOutsideClickHide } from './macos-outside-click';
 import { openDialogOptions } from './open-dialog-options';
-import { isMacOs11OrNewer } from './platform-version';
 import { resolveBin } from './proc';
 import { createTray } from './tray';
+import { installTrayClickHandlers } from './tray-click';
 import TrayIconController, { TrayIconType } from './tray-icon-controller';
 import { shouldHideOnBlur } from './window-blur';
 import WindowController, { WindowControllerDelegate } from './window-controller';
@@ -664,45 +664,12 @@ export default class UserInterface implements WindowControllerDelegate {
   };
 
   private installTrayClickHandlers() {
-    switch (process.platform) {
-      case 'win32':
-        if (this.delegate.isUnpinnedWindow()) {
-          // This needs to be executed on click since if it is added to the tray icon it will be
-          // displayed on left click as well.
-          this.tray?.on('right-click', () =>
-            this.popUpContextMenu(this.delegate.isLoggedIn(), this.delegate.getTunnelState()),
-          );
-          this.tray?.on('click', () => this.windowController.show());
-        } else {
-          this.tray?.on('right-click', () =>
-            this.popUpContextMenu(this.delegate.isLoggedIn(), this.delegate.getTunnelState()),
-          );
-          this.tray?.on('click', () => this.windowController.toggle());
-        }
-        break;
-      case 'darwin':
-        this.tray?.on('right-click', () => this.windowController.hide());
-        this.tray?.on('click', (event) => {
-          if (event.metaKey) {
-            setImmediate(() => this.windowController.updatePosition());
-          } else {
-            if (isMacOs11OrNewer() && !this.windowController.isVisible()) {
-              // This is a workaround for this Electron issue, when it's resolved
-              // `this.windowController.toggle()` should do the trick on all platforms:
-              // https://github.com/electron/electron/issues/28776
-              const contextMenu = Menu.buildFromTemplate([]);
-              contextMenu.on('menu-will-show', () => this.windowController.show());
-              this.tray?.popUpContextMenu(contextMenu);
-            } else {
-              this.windowController.toggle();
-            }
-          }
-        });
-        break;
-      case 'linux':
-        this.tray?.on('click', () => this.windowController.show());
-        break;
-    }
+    installTrayClickHandlers(this.tray, this.windowController, {
+      platform: process.platform,
+      unpinnedWindow: this.delegate.isUnpinnedWindow(),
+      openContextMenu: () =>
+        this.popUpContextMenu(this.delegate.isLoggedIn(), this.delegate.getTunnelState()),
+    });
   }
 
   private popUpContextMenu(isLoggedIn: boolean, tunnelState: TunnelState) {

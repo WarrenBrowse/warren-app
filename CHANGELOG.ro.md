@@ -70,6 +70,9 @@ extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`
 - [Linux] Aplicația numește comanda pe care versiunea instalată o livrează cu adevărat când un port
   redirecționat e ținut de un program nepornit în tunel: `warren-include-beta` în beta, nu
   `warren-include`.
+- [macOS] Fereastra rămâne deschisă când tastezi un spațiu într-un câmp de text. După ce fereastra
+  era deschisă din pictograma din bara de meniu, tasta spațiu apăsa pictograma și ascundea
+  fereastra.
 
 ### Securitate
 - [iOS] Tastaturile terțe sunt refuzate, iar fraza de recuperare e ascunsă cât timp ecranul e
