@@ -72,19 +72,29 @@ fn grace_action(is_multi_hop: bool, grace_armed: bool, is_offline: bool) -> Grac
 /// defense must never be published as active, and the path measurements
 /// (effective MTU, per-leg delivery count) exist nowhere else. A mid-session
 /// metadata refresh re-enters here, which is how a later measurement reaches
-/// the published endpoint.
+/// the published endpoint. The relay a live migration landed on replaces the
+/// one the parameters name: the entry of a two-node circuit, the node itself
+/// of a one-node circuit.
 fn connected_tunnel_endpoint(
     tunnel_parameters: &BackendParams,
     metadata: &TunnelMetadata,
 ) -> talpid_types::net::TunnelEndpoint {
-    talpid_types::net::TunnelEndpoint {
+    let mut endpoint = talpid_types::net::TunnelEndpoint {
         tunnel_interface: Some(metadata.interface.clone()),
         daita: metadata.daita_active,
         effective_mtu: metadata.effective_mtu,
         legs_bonded: metadata.legs_bonded,
         legs_not_delivering: metadata.legs_not_delivering,
         ..tunnel_parameters.get_tunnel_endpoint()
+    };
+    if let Some(hop) = metadata.landed_next_hop {
+        let hop = Endpoint::from_socket_address(hop, talpid_types::net::TransportProtocol::Udp);
+        match endpoint.entry_endpoint {
+            Some(_) => endpoint.entry_endpoint = Some(hop),
+            None => endpoint.endpoint = hop,
+        }
     }
+    endpoint
 }
 
 /// The tunnel is up and working.
@@ -655,8 +665,8 @@ mod connected_endpoint_tests {
     use super::connected_tunnel_endpoint;
     use crate::tunnel_state_machine::backend_params::{BackendParams, WarrenBackendInfo};
 
-    fn params(enable_daita: bool) -> BackendParams {
-        BackendParams::Warren(WarrenBackendInfo {
+    fn warren_info(enable_daita: bool) -> WarrenBackendInfo {
+        WarrenBackendInfo {
             exit_candidates: vec!["203.0.113.9:443".parse().unwrap()],
             relay_endpoint: Some("198.51.100.10:443".parse().unwrap()),
             relay_endpoint_v6: None,
@@ -664,7 +674,11 @@ mod connected_endpoint_tests {
             enable_daita,
             single_node: false,
             quantum_resistant: false,
-        })
+        }
+    }
+
+    fn params(enable_daita: bool) -> BackendParams {
+        BackendParams::Warren(warren_info(enable_daita))
     }
 
     fn metadata(daita_active: bool) -> TunnelMetadata {
@@ -677,6 +691,7 @@ mod connected_endpoint_tests {
             effective_mtu: None,
             legs_bonded: 0,
             legs_not_delivering: 0,
+            landed_next_hop: None,
         }
     }
 
@@ -734,6 +749,57 @@ mod connected_endpoint_tests {
             (8, 3),
             "a sampled bundle width and delivery count must reach the published endpoint"
         );
+    }
+
+    /// A live migration moves the session onto another entry with no new
+    /// tunnel parameters: the published endpoint names the entry the metadata
+    /// says the session landed on, or `warren status -v` keeps naming the one
+    /// the tunnel started with (on the bench, the fallback entry for as long as
+    /// the run lasted after the return to the pinned one).
+    #[test]
+    fn connected_endpoint_names_the_entry_a_migration_landed_on() {
+        let started = connected_tunnel_endpoint(&params(false), &metadata(false));
+        assert_eq!(
+            started.entry_endpoint.map(|entry| entry.address),
+            Some("198.51.100.10:443".parse().unwrap()),
+            "before any migration the entry is the one the tunnel started with"
+        );
+
+        let landed = TunnelMetadata {
+            landed_next_hop: Some("198.51.100.20:443".parse().unwrap()),
+            ..metadata(false)
+        };
+        let endpoint = connected_tunnel_endpoint(&params(false), &landed);
+        assert_eq!(
+            endpoint.entry_endpoint.map(|entry| entry.address),
+            Some("198.51.100.20:443".parse().unwrap())
+        );
+        assert_eq!(
+            endpoint.endpoint, started.endpoint,
+            "the exit endpoint is not the entry's to change"
+        );
+    }
+
+    /// On a one-node circuit the node the session dials is the published
+    /// endpoint itself, and there is no entry to name.
+    #[test]
+    fn a_one_node_circuit_publishes_the_node_a_migration_landed_on() {
+        let one_node = BackendParams::Warren(WarrenBackendInfo {
+            single_node: true,
+            ..warren_info(false)
+        });
+        let landed = TunnelMetadata {
+            landed_next_hop: Some("198.51.100.30:443".parse().unwrap()),
+            ..metadata(false)
+        };
+
+        let endpoint = connected_tunnel_endpoint(&one_node, &landed);
+
+        assert_eq!(
+            endpoint.endpoint.address,
+            "198.51.100.30:443".parse().unwrap()
+        );
+        assert_eq!(endpoint.entry_endpoint, None);
     }
 
     /// The reduced-MTU verdict is runtime truth from the tunnel monitor: the
@@ -819,6 +885,7 @@ mod peer_endpoint_tests {
                 effective_mtu: None,
                 legs_bonded: 0,
                 legs_not_delivering: 0,
+                landed_next_hop: None,
             },
             tunnel_events: events.fuse(),
             peer_endpoints: tunnel_parameters.get_next_hop_endpoints(),

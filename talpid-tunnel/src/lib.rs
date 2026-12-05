@@ -100,6 +100,10 @@ pub struct TunnelMetadata {
     /// over the last sampling interval. Only meaningful alongside a non-zero
     /// `legs_bonded`. An indicator: the tunnel takes no action on it.
     pub legs_not_delivering: u8,
+    /// The relay the session enters through since a live migration moved it
+    /// off the one the tunnel was started with. `None` while it is on that
+    /// one: the tunnel parameters name it.
+    pub landed_next_hop: Option<std::net::SocketAddr>,
 }
 
 impl TunnelMetadata {

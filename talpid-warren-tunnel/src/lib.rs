@@ -1700,6 +1700,13 @@ impl WarrenTunnelMonitor {
         // The supervisor's own record of the placement names the exit that
         // assigned each address, which after a migration is not `cfg.exit`.
         let placement_rx = supervisor.placement_rx();
+        // A swap names the relay it landed on next to the one it left, which
+        // the replaced session still closes through; that one goes once the
+        // supervisor reports the close sent (see `peer_fence`).
+        runtime.spawn(peer_fence::retire_on(
+            Arc::downgrade(&fence),
+            supervisor.retired_rx(),
+        ));
         // Subscribe to the supervisor's terminal-rejection signal BEFORE
         // `run()` consumes it. The exit publishes a rejection here (e.g.
         // pubkey not allowlisted) instead of letting the session masquerade
@@ -2288,13 +2295,19 @@ impl WarrenTunnelMonitor {
         // merely slower, so nothing else names it. `leg_stall` says what
         // counts as delivering. Both are indicators; neither takes any action
         // on the datapath.
+        //
+        // It also republishes the relay the session entered through once a
+        // swap moved it: the tunnel parameters keep naming the first one, and
+        // so did `warren status` after a return to a pinned entry.
         {
             let mut sampler_hook = event_hook.clone();
             let mut sampler_rx = client_rx.clone();
+            let mut landed_rx = fence.landed_hop_rx();
             let sampler_meta = metadata.clone();
             let tun_mtu = usize::from(tun_config.mtu);
             runtime.spawn(async move {
                 let mut last: Option<u16> = None;
+                let mut last_hop: Option<std::net::SocketAddr> = None;
                 let mut legs_published = leg_stall::DebouncedLegCounts::default();
                 let mut previous_legs: Vec<leg_stall::LegDatagrams> = Vec::new();
                 tokio::time::sleep(std::time::Duration::from_secs(4)).await;
@@ -2322,19 +2335,27 @@ impl WarrenTunnelMonitor {
                         );
                         previous_legs = current_legs;
                         let legs_changed = legs_published.observe(legs).is_some();
-                        if verdict != last || legs_changed {
+                        let hop = *landed_rx.borrow_and_update();
+                        if verdict != last || legs_changed || hop != last_hop {
                             last = verdict;
+                            last_hop = hop;
                             let (bonded, not_delivering) = legs_published.published();
                             let mut refreshed = sampler_meta.clone();
                             refreshed.effective_mtu = verdict;
                             refreshed.legs_bonded = bonded;
                             refreshed.legs_not_delivering = not_delivering;
+                            refreshed.landed_next_hop = hop;
                             sampler_hook.on_event(TunnelEvent::Up(refreshed)).await;
                         }
                     }
                     tokio::select! {
                         () = tokio::time::sleep(std::time::Duration::from_secs(5)) => {}
                         res = sampler_rx.changed() => {
+                            if res.is_err() {
+                                break;
+                            }
+                        }
+                        res = landed_rx.changed() => {
                             if res.is_err() {
                                 break;
                             }
@@ -3863,6 +3884,7 @@ fn build_tunnel_metadata(tun: &Tun, config: &TunConfig, daita_active: bool) -> T
         effective_mtu: None,
         legs_bonded: 0,
         legs_not_delivering: 0,
+        landed_next_hop: None,
     }
 }
 

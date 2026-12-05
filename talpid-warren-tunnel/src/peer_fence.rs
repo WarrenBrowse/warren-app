@@ -5,8 +5,11 @@
 //! migration (ADR 36) to any other relay is dropped by it, and the session then
 //! leaves a draining exit only when that exit closes it, with an outage. So a
 //! migration first names its target relay next to the one in use, waits until
-//! the firewall took it, and only then dials; once the session has landed, the
-//! firewall names the relay it landed on alone.
+//! the firewall took it, and only then dials. Once the session has landed, the
+//! relay it left stays named until the supervisor reports the replaced session
+//! closed with its close sent: the exit stops sending that session part of the
+//! downlink only when the close reaches it, and a firewall that drops the close
+//! leaves it doing so until its idle timeout.
 //!
 //! The opening is the one the relay in use already has: the tunnel's own
 //! sockets (root, or the daemon executable on Windows) to a relay of the
@@ -38,11 +41,15 @@ pub(crate) struct PeerFence {
     /// reach the firewall in the order the fence computed them.
     peers: tokio::sync::Mutex<Peers>,
     sink: PeerSink,
+    /// The relay address the session entered through at its last swap.
+    landed_hop: tokio::sync::watch::Sender<Option<std::net::SocketAddr>>,
 }
 
 struct Peers {
     /// The relay the session is on.
     landed: Vec<Endpoint>,
+    /// The relays of sessions a swap replaced and that are not retired yet.
+    departing: Vec<Endpoint>,
     /// The relays of migrations dialled since it landed there.
     pending: Vec<Endpoint>,
     /// The relays of the route sessions.
@@ -54,7 +61,13 @@ impl Peers {
     /// the main session's relay.
     fn named(&self) -> Vec<Endpoint> {
         let mut named: Vec<Endpoint> = Vec::new();
-        for endpoint in self.landed.iter().chain(&self.pending).chain(&self.routes) {
+        for endpoint in self
+            .landed
+            .iter()
+            .chain(&self.pending)
+            .chain(&self.departing)
+            .chain(&self.routes)
+        {
             if !named.contains(endpoint) {
                 named.push(*endpoint);
             }
@@ -68,11 +81,30 @@ impl PeerFence {
         Self {
             peers: tokio::sync::Mutex::new(Peers {
                 landed: relay_endpoints(in_use),
+                departing: Vec::new(),
                 pending: Vec::new(),
                 routes: Vec::new(),
             }),
             sink,
+            landed_hop: tokio::sync::watch::channel(None).0,
         }
+    }
+
+    /// The relay address the session enters through since its last swap,
+    /// `None` until a swap lands.
+    pub(crate) fn landed_hop_rx(
+        &self,
+    ) -> tokio::sync::watch::Receiver<Option<std::net::SocketAddr>> {
+        self.landed_hop.subscribe()
+    }
+
+    /// The session a swap replaced on `relay` is closed and its close sent:
+    /// `relay` stops being named, unless the session is on it again.
+    pub(crate) async fn retired(&self, relay: &RelayDescriptorSigned) {
+        let mut peers = self.peers.lock().await;
+        let gone = relay_endpoints(relay);
+        peers.departing.retain(|endpoint| !gone.contains(endpoint));
+        (self.sink)(peers.named()).await;
     }
 
     /// Name `target` too, and resolve once the firewall took it. A migration
@@ -88,11 +120,23 @@ impl PeerFence {
         (self.sink)(peers.named()).await;
     }
 
-    /// The session landed on `relay`: name it alone.
+    /// The session landed on `relay`: name it, and keep the relay it left
+    /// named until [`Self::retired`].
     pub(crate) async fn landed_on(&self, relay: &RelayDescriptorSigned) {
         let mut peers = self.peers.lock().await;
-        peers.landed = relay_endpoints(relay);
+        let landed = relay_endpoints(relay);
+        let left = std::mem::replace(&mut peers.landed, landed);
+        for endpoint in left {
+            if !peers.landed.contains(&endpoint) && !peers.departing.contains(&endpoint) {
+                peers.departing.push(endpoint);
+            }
+        }
+        let landed = peers.landed.clone();
+        peers
+            .departing
+            .retain(|endpoint| !landed.contains(endpoint));
         peers.pending.clear();
+        self.landed_hop.send_replace(Some(relay.endpoint));
         (self.sink)(peers.named()).await;
     }
 
@@ -118,8 +162,24 @@ pub(crate) fn relay_endpoints(relay: &RelayDescriptorSigned) -> Vec<Endpoint> {
         .collect()
 }
 
-/// The supervisor's swap observer: narrow the firewall to the relay the
-/// session landed on, then hand the swap to `then` (the daemon's observer).
+/// Lets go of the relay of each session the supervisor reports retired.
+pub(crate) async fn retire_on(
+    fence: Weak<PeerFence>,
+    mut retired: tokio::sync::watch::Receiver<Option<CircuitTarget>>,
+) {
+    while retired.changed().await.is_ok() {
+        let Some(target) = retired.borrow_and_update().clone() else {
+            continue;
+        };
+        let Some(fence) = fence.upgrade() else {
+            return;
+        };
+        fence.retired(&target.relay).await;
+    }
+}
+
+/// The supervisor's swap observer: name the relay the session landed on,
+/// then hand the swap to `then` (the daemon's observer).
 pub(crate) fn swap_observer(
     fence: Arc<PeerFence>,
     runtime: tokio::runtime::Handle,
@@ -433,19 +493,99 @@ mod tests {
         );
     }
 
+    /// The session a swap replaced closes through the relay it was on, and
+    /// its exit stops sending it the session's downlink only once that close
+    /// arrives. Narrowed at the swap, the firewall dropped the close and the
+    /// exit kept the old connections for its 25 s idle timeout, half the
+    /// pings lost (bench of 2026-12-04).
     #[tokio::test]
-    async fn once_landed_the_firewall_names_only_the_relay_the_session_is_on() {
+    async fn the_relay_a_swap_left_stays_named_until_its_session_is_retired() {
         let log: Log = Arc::default();
-        let fence = PeerFence::new(&relay("198.51.100.1:443", None), firewall(&log));
+        let first = relay("198.51.100.1:443", None);
+        let fence = PeerFence::new(&first, firewall(&log));
         let second = relay("198.51.100.2:443", None);
         fence.open_for(&second).await;
         log.lock().unwrap().clear();
 
         fence.landed_on(&second).await;
+        let mut both = udp_and_tcp("198.51.100.2:443");
+        both.extend(udp_and_tcp("198.51.100.1:443"));
+        assert_eq!(*log.lock().unwrap(), vec![Step::Named(both), Step::Applied]);
+        log.lock().unwrap().clear();
 
+        fence.retired(&first).await;
         assert_eq!(
             *log.lock().unwrap(),
             vec![Step::Named(udp_and_tcp("198.51.100.2:443")), Step::Applied]
+        );
+    }
+
+    /// A session retired off a relay the tunnel landed back on in the
+    /// meantime leaves that relay named: the live session is on it.
+    #[tokio::test]
+    async fn retiring_a_session_off_the_relay_landed_back_on_keeps_it_named() {
+        let log: Log = Arc::default();
+        let first = relay("198.51.100.1:443", None);
+        let second = relay("198.51.100.2:443", None);
+        let fence = PeerFence::new(&first, firewall(&log));
+        fence.landed_on(&second).await;
+        fence.landed_on(&first).await;
+        fence.retired(&second).await;
+        log.lock().unwrap().clear();
+
+        fence.retired(&first).await;
+
+        assert_eq!(
+            *log.lock().unwrap(),
+            vec![Step::Named(udp_and_tcp("198.51.100.1:443")), Step::Applied]
+        );
+    }
+
+    /// The supervisor reports each replaced session once its close was sent;
+    /// the fence lets go of that session's relay on the report.
+    #[tokio::test]
+    async fn a_retired_report_from_the_supervisor_narrows_the_fence() {
+        let log: Log = Arc::default();
+        let first = relay("198.51.100.1:443", None);
+        let fence = Arc::new(PeerFence::new(&first, firewall(&log)));
+        fence.landed_on(&relay("198.51.100.2:443", None)).await;
+        let (report, retired) = tokio::sync::watch::channel(None);
+        tokio::spawn(retire_on(Arc::downgrade(&fence), retired));
+        log.lock().unwrap().clear();
+
+        report.send_replace(Some(target(first)));
+
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            while log.lock().unwrap().last() != Some(&Step::Applied) {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("the report must narrow the fence");
+        assert_eq!(
+            *log.lock().unwrap(),
+            vec![Step::Named(udp_and_tcp("198.51.100.2:443")), Step::Applied]
+        );
+    }
+
+    /// What the tunnel reports as its entry follows the relay a swap landed
+    /// on: the tunnel parameters keep naming the one it started with.
+    #[tokio::test]
+    async fn the_landed_hop_follows_the_relay_a_swap_landed_on() {
+        let log: Log = Arc::default();
+        let fence = PeerFence::new(&relay("198.51.100.1:443", None), firewall(&log));
+        let landed = fence.landed_hop_rx();
+        assert_eq!(
+            *landed.borrow(),
+            None,
+            "no swap yet: the parameters name it"
+        );
+
+        fence.landed_on(&relay("198.51.100.2:443", None)).await;
+
+        assert_eq!(
+            *landed.borrow(),
+            Some("198.51.100.2:443".parse::<SocketAddr>().unwrap())
         );
     }
 
@@ -467,7 +607,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_committed_swap_narrows_the_firewall_and_still_reaches_the_daemon() {
+    async fn a_committed_swap_names_the_relay_it_landed_on_and_still_reaches_the_daemon() {
         let log: Log = Arc::default();
         let fence = Arc::new(PeerFence::new(
             &relay("198.51.100.1:443", None),
@@ -499,11 +639,10 @@ mod tests {
             }
         })
         .await
-        .expect("the firewall must be narrowed");
-        assert_eq!(
-            *log.lock().unwrap(),
-            vec![Step::Named(udp_and_tcp("198.51.100.2:443")), Step::Applied]
-        );
+        .expect("the firewall must take the relay landed on");
+        let mut both = udp_and_tcp("198.51.100.2:443");
+        both.extend(udp_and_tcp("198.51.100.1:443"));
+        assert_eq!(*log.lock().unwrap(), vec![Step::Named(both), Step::Applied]);
     }
 
     fn no_session() -> CircuitInUse {
@@ -657,6 +796,7 @@ mod tests {
             effective_mtu: None,
             legs_bonded: 0,
             legs_not_delivering: 0,
+            landed_next_hop: None,
         }
     }
 
@@ -777,6 +917,8 @@ mod tests {
         log.lock().unwrap().clear();
 
         fence.landed_on(&relay("198.51.100.2:443", None)).await;
+        log.lock().unwrap().clear();
+        fence.retired(&relay("198.51.100.1:443", None)).await;
 
         let mut both = udp_and_tcp("198.51.100.2:443");
         both.extend(udp_and_tcp("198.51.100.5:443"));

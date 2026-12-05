@@ -2461,9 +2461,13 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
                     }
                     if migrated {
                         pass_outcome = WarrenDrainPass::Migrating;
+                        // Dispatched, not done: the engine logs the swap and
+                        // the old session's close, and the tunnel logs a
+                        // rebuild when the exit hands the session another
+                        // address. Whether packets were lost is measured from
+                        // outside, never read off this line.
                         log::info!(
-                            "Warren multi-hop: gap-free migration {} (make-before-break, \
-                             no reconnect)",
+                            "Warren multi-hop: make-before-break migration {} dispatched",
                             match change {
                                 CircuitChange::RefusedEntry => "off the refusing entry, same exit",
                                 CircuitChange::ReturnToPin => "back to the pinned location",

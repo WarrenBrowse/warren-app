@@ -1536,6 +1536,7 @@ mod reassert_kernel_tests {
                 effective_mtu: None,
                 legs_bonded: 0,
                 legs_not_delivering: 0,
+                landed_next_hop: None,
             },
             allow_lan: false,
             lan_networks: vec![],
