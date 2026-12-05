@@ -227,7 +227,8 @@ extension SettingsMultihopView {
     struct AutomaticLocationNotice: View {
         var body: some View {
             HStack(alignment: .center, spacing: 8) {
-                UIImage.Multihop.whenNeeded.scaledIcon(fromBaseSize: 18, to: .subheadline, offset: .init(x: 0, y: 2))
+                (UIImage.Multihop.whenNeeded.scaledIcon(fromBaseSize: 18, to: .subheadline, offset: .init(x: 0, y: 2))
+                    as Image)
                 Text("An additional server is used to match your settings for your selected location")
             }
             .font(.warrenTinySemiBold)
