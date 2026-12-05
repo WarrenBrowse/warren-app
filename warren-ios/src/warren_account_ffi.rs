@@ -16,7 +16,8 @@
 //!
 //! Wire model (lockstep with Android `warren-jni` + daemon backend):
 //! - subscription: signed `GET /v1/subscription`  -> `{ expires_at }`
-//! - voucher:      unsigned `POST /v1/register`    -> `{ expires_at }`
+//! - voucher:      unsigned `POST /v1/register`, then the signed
+//!   subscription read -> `{ expires_at }`
 //! - delete:       signed `DELETE /v1/account`
 //! - campaign:     signed `GET /v1/campaign/{id}/voucher` -> `{ code }`
 //! - standing:     signed `GET /v1/account/standing` -> the envelope of
@@ -222,9 +223,11 @@ pub unsafe extern "C" fn warren_account_storekit_check(
 }
 
 /// Unsigned `POST /v1/register`. Binds the wallet pubkey to a new
-/// subscription via a voucher secret. Returns
-/// `{"ok":true,"expires_at":<unix secs>}` or an error envelope. The
-/// voucher secret is never logged.
+/// subscription via a voucher secret, then reads the expiry back from the
+/// signed `GET /v1/subscription` (the register answer's own is not
+/// authoritative). Returns `{"ok":true,"expires_at":<unix secs>}` or an
+/// error envelope, also when the voucher was redeemed but the read-back kept
+/// failing. The voucher secret is never logged.
 ///
 /// # Safety
 /// `seed`, when non-null, must point to at least 32 readable bytes;
@@ -268,8 +271,12 @@ pub unsafe extern "C" fn warren_account_redeem_voucher(
             voucher_secret: Some(voucher_secret),
             referral_code: None,
         };
-        match handle.block_on(client.register(&req)) {
-            Ok(resp) => ok_expiry_json(resp.expires_at),
+        match handle.block_on(crate::warren_register::register_then_read_expiry(
+            &client,
+            &req,
+            std::time::Duration::from_secs(2),
+        )) {
+            Ok(redeemed) => ok_expiry_json(redeemed.expires_at),
             Err(error) => err_client_json(&error),
         }
     })

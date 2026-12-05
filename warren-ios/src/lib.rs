@@ -77,6 +77,10 @@ mod warren_standing_ffi;
 // iOS-only modules that reference libc, tokio, mullvad-api, etc.
 #[cfg(target_os = "ios")]
 mod warren_account_ffi;
+// The voucher redemption sequence `warren_account_ffi` drives, host-compiled
+// so its tests run against a mock server.
+#[cfg(any(target_os = "ios", test))]
+mod warren_register;
 // The account's devices: the install's registration and
 // revocation, and the list, rename and revoke calls.
 #[cfg(any(target_os = "ios", test))]

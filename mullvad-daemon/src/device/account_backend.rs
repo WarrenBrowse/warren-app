@@ -326,7 +326,7 @@ impl WarrenAccountBackend for WarrenRemoteAccountBackend {
                 }
             };
             forget_pulled(&pulled_unregistered, &redeemed);
-            let new_expiry = expiry_from_unix_secs(resp.expires_at)?;
+            let new_expiry = expiry_after_register(&client).await?;
             // The voucher's OWN granted duration, straight from the
             // server. Deriving it from `expires_at - now` would report
             // the account's total remaining time and over-report for a
@@ -396,6 +396,33 @@ async fn collect_pulled(
         );
     }
     Ok(pulled)
+}
+
+/// The expiry a successful register produced, read from the signed
+/// subscription. The register answer's own `expires_at` is not authoritative
+/// (the server may answer 0), so it is never shown. A read that keeps failing
+/// is an error the caller retries: a wrong date shown as the user's paid time
+/// is worse than a retry.
+async fn expiry_after_register(
+    client: &SharedWarrenApiClient,
+) -> Result<chrono::DateTime<Utc>, rest::Error> {
+    let mut last_err = None;
+    for attempt in 0u32..3 {
+        if attempt > 0 {
+            tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+        }
+        match client.get_subscription().await {
+            Ok(sub) => return expiry_from_unix_secs(sub.expires_at),
+            Err(e @ warren_api::ClientError::ServerStatus { status, .. }) if status < 500 => {
+                return Err(map_client_error(e));
+            }
+            Err(e) => last_err = Some(e),
+        }
+    }
+    log::warn!("Warren voucher redeemed but the subscription could not be read back");
+    Err(map_client_error(
+        last_err.expect("loop ran at least once without success"),
+    ))
 }
 
 /// Drops this process's copy of a pulled voucher once it is redeemed or dead,
@@ -728,6 +755,7 @@ mod tests {
         let seed = [66u8; 32];
         let pubkey_ss58 = address_for_seed(seed);
         let expires_at = now_secs() + 90 * 86_400;
+        let _subscription = subscription_before_and_after_register(&mut server, expires_at).await;
         let register = server
             .mock("POST", "/v1/register")
             .match_body(mockito::Matcher::Json(serde_json::json!({
@@ -762,6 +790,7 @@ mod tests {
         // The two numbers must not be conflated (that was the bug).
         let voucher_added = 30 * 86_400;
         let expires_at = now_secs() + 365 * 86_400;
+        let _subscription = subscription_before_and_after_register(&mut server, expires_at).await;
         let pull_ok = server
             .mock("POST", checkout.as_str())
             .match_body(pull_body())
@@ -1031,18 +1060,14 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn register_retries_5xx_then_succeeds() {
         let mut server = mockito::Server::new_async().await;
-        let _sub = server
-            .mock("GET", "/v1/subscription")
-            .with_status(404)
-            .create_async()
-            .await;
+        let expires_at = now_secs() + 30 * 86_400;
+        let _sub = subscription_before_and_after_register(&mut server, expires_at).await;
         let _r503 = server
             .mock("POST", "/v1/register")
             .with_status(503)
             .expect(1)
             .create_async()
             .await;
-        let expires_at = now_secs() + 30 * 86_400;
         let r_ok = server
             .mock("POST", "/v1/register")
             .with_status(201)
@@ -1060,6 +1085,85 @@ mod tests {
             .expect("a transient 5xx must be retried, not surfaced as final");
         assert_eq!(submission.time_added, 2_592_000);
         r_ok.assert_async().await;
+    }
+
+    /// A subscription read that answers 404 for the pre-register baseline,
+    /// then the expiry the register produced.
+    async fn subscription_before_and_after_register(
+        server: &mut mockito::ServerGuard,
+        expires_at: u64,
+    ) -> (mockito::Mock, mockito::Mock) {
+        let baseline = server
+            .mock("GET", "/v1/subscription")
+            .with_status(404)
+            .expect(1)
+            .create_async()
+            .await;
+        let after = server
+            .mock("GET", "/v1/subscription")
+            .with_status(200)
+            .with_body(format!(r#"{{"expires_at":{expires_at}}}"#))
+            .create_async()
+            .await;
+        (baseline, after)
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_register_answering_no_expiry_reports_the_subscriptions_date() {
+        // The register answer's `expires_at` is not authoritative and may be
+        // 0: the date the user sees comes from the signed subscription read.
+        let mut server = mockito::Server::new_async().await;
+        let expires_at = now_secs() + 30 * 86_400;
+        let (_baseline, after) =
+            subscription_before_and_after_register(&mut server, expires_at).await;
+        let _register = server
+            .mock("POST", "/v1/register")
+            .with_status(201)
+            .with_body(r#"{"expires_at":0,"added_secs":2592000}"#)
+            .create_async()
+            .await;
+        let seed = [74u8; 32];
+        let backend = WarrenRemoteAccountBackend::new(client_with_seed(server.url(), seed));
+
+        let submission = backend
+            .submit_voucher(address_for_seed(seed), "AAAA-BBBB-CCCC-DDDD".to_owned())
+            .await
+            .expect("a register answering no expiry is still a success");
+
+        assert_eq!(submission.new_expiry.timestamp() as u64, expires_at);
+        assert_eq!(submission.time_added, 2_592_000);
+        after.assert_async().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_register_whose_subscription_cannot_be_read_is_an_error_not_a_date() {
+        let mut server = mockito::Server::new_async().await;
+        let _subscription = server
+            .mock("GET", "/v1/subscription")
+            .with_status(503)
+            .create_async()
+            .await;
+        let _register = server
+            .mock("POST", "/v1/register")
+            .with_status(201)
+            .with_body(format!(
+                r#"{{"expires_at":{},"added_secs":2592000}}"#,
+                now_secs() + 30 * 86_400
+            ))
+            .create_async()
+            .await;
+        let seed = [75u8; 32];
+        let backend = WarrenRemoteAccountBackend::new(client_with_seed(server.url(), seed));
+
+        let err = backend
+            .submit_voucher(address_for_seed(seed), "AAAA-BBBB-CCCC-DDDD".to_owned())
+            .await
+            .expect_err("no date is reported when the subscription cannot be read");
+
+        assert!(
+            matches!(&err, rest::Error::ApiError(code, _) if code.as_u16() == 503),
+            "got {err:?}"
+        );
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

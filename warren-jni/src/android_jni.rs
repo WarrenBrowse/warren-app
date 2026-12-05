@@ -2355,7 +2355,8 @@ pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_forgetDeviceRevoc
 /// Redeem a subscription voucher (`POST /v1/register`). Binds the wallet
 /// pubkey to a new subscription. The request is unsigned (the pubkey is
 /// carried in the body), so only the wallet pubkey is derived from the
-/// mnemonic. Returns `{"ok": true, "expires_at": <unix secs>}` or
+/// mnemonic; the expiry returned is read back from the signed subscription.
+/// Returns `{"ok": true, "expires_at": <unix secs>}` or
 /// `{"ok": false, "error": "..."}`. The voucher secret is never logged.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_redeemVoucher<'local>(
@@ -2468,6 +2469,32 @@ fn payment_client(
 static UNANSWERED_REDEEMS: crate::purchase_claim::UnansweredRedeems =
     crate::purchase_claim::UnansweredRedeems::new();
 
+/// Redemptions the server accepted whose new expiry is still unread: see
+/// [`crate::purchase_claim::RedeemedUnread`].
+#[cfg(target_os = "android")]
+static REDEEMED_UNREAD: crate::purchase_claim::RedeemedUnread =
+    crate::purchase_claim::RedeemedUnread::new();
+
+/// Settles a redemption the server accepted with the expiry read back from
+/// the subscription, retrying a failed read twice: the register answer's own
+/// expiry is not authoritative and is never reported.
+#[cfg(target_os = "android")]
+async fn settle_redeemed(mnemonic: &str, redeemed: &str) -> Result<u64, RedeemError> {
+    let mut after = subscription_expiry(mnemonic).await;
+    for _ in 0..2 {
+        if after.is_ok() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+        after = subscription_expiry(mnemonic).await;
+    }
+    let settled = REDEEMED_UNREAD.settle(redeemed, after);
+    if settled.is_ok() {
+        PULLED_UNREGISTERED.forget(redeemed);
+    }
+    settled
+}
+
 /// The wallet's subscription expiry, `Ok(None)` when it has none (404),
 /// `Err` when it could not be read.
 #[cfg(target_os = "android")]
@@ -2541,6 +2568,9 @@ fn redeem_voucher_inner(mnemonic: &str, voucher_or_claim: &str) -> Result<u64, R
             None => voucher_or_claim.to_owned(),
         };
         let redeemed = Zeroizing::new(voucher_secret.clone());
+        if !redeemed.is_empty() && REDEEMED_UNREAD.holds(&redeemed) {
+            return settle_redeemed(mnemonic, &redeemed).await;
+        }
 
         // An EMPTY voucher asks the server to redeem its configured
         // auto-voucher (beta onboarding / refresh access): the field is
@@ -2582,10 +2612,9 @@ fn redeem_voucher_inner(mnemonic: &str, voucher_or_claim: &str) -> Result<u64, R
                 });
             }
             let e = match client.register(&req).await {
-                Ok(resp) => {
-                    PULLED_UNREGISTERED.forget(&redeemed);
+                Ok(_) => {
                     UNANSWERED_REDEEMS.forget(&redeemed);
-                    return Ok(resp.expires_at);
+                    return settle_redeemed(mnemonic, &redeemed).await;
                 }
                 Err(e) => e,
             };

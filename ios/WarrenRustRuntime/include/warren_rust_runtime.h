@@ -1017,9 +1017,11 @@ char *warren_account_storekit_check(const uint8_t *seed, const char *jws);
 
 /**
  * Unsigned `POST /v1/register`. Binds the wallet pubkey to a new
- * subscription via a voucher secret. Returns
- * `{"ok":true,"expires_at":<unix secs>}` or an error envelope. The
- * voucher secret is never logged.
+ * subscription via a voucher secret, then reads the expiry back from the
+ * signed `GET /v1/subscription` (the register answer's own is not
+ * authoritative). Returns `{"ok":true,"expires_at":<unix secs>}` or an
+ * error envelope, also when the voucher was redeemed but the read-back kept
+ * failing. The voucher secret is never logged.
  *
  * # Safety
  * `seed`, when non-null, must point to at least 32 readable bytes;

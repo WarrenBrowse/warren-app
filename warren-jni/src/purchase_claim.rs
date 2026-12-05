@@ -209,6 +209,54 @@ impl UnansweredRedeems {
     }
 }
 
+/// Vouchers the server answered as redeemed whose new expiry could not be read
+/// back from the subscription. The register answer's own expiry is not
+/// authoritative, so the redemption is only reported once the read succeeds;
+/// until then the voucher is kept, and its next attempt reads again rather
+/// than redeeming it a second time.
+pub(crate) struct RedeemedUnread(parking_lot::Mutex<Vec<Zeroizing<String>>>);
+
+impl RedeemedUnread {
+    pub(crate) const fn new() -> Self {
+        Self(parking_lot::Mutex::new(Vec::new()))
+    }
+
+    /// Whether `voucher` was redeemed and its expiry is still unread.
+    pub(crate) fn holds(&self, voucher: &str) -> bool {
+        self.0.lock().iter().any(|held| same_secret(held, voucher))
+    }
+
+    /// Settles a redemption of `voucher` the server accepted, given the
+    /// subscription expiry read after it (`Ok(None)`: no subscription, `Err`:
+    /// not read).
+    ///
+    /// # Errors
+    ///
+    /// [`RedeemError::OutcomeUnknown`] when the expiry is unread and the
+    /// voucher is kept for the next attempt; [`RedeemError::Failed`] for the
+    /// auto-voucher (empty), whose retry redeems again.
+    pub(crate) fn settle(
+        &self,
+        voucher: &str,
+        after: Result<Option<u64>, ()>,
+    ) -> Result<u64, RedeemError> {
+        let mut held = self.0.lock();
+        if let Ok(Some(expires_at)) = after {
+            held.retain(|kept| !same_secret(kept, voucher));
+            return Ok(expires_at);
+        }
+        if voucher.is_empty() {
+            return Err(RedeemError::Failed(
+                "redeemed, but the subscription could not be read".to_owned(),
+            ));
+        }
+        if !held.iter().any(|kept| same_secret(kept, voucher)) {
+            held.push(Zeroizing::new(voucher.to_owned()));
+        }
+        Err(RedeemError::OutcomeUnknown)
+    }
+}
+
 /// What an "already redeemed" answer comes to.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum AlreadyRedeemed {
@@ -263,8 +311,9 @@ fn same_secret(a: &str, b: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        AlreadyRedeemed, PulledVouchers, RedeemError, RegisterFailure, UnansweredRedeems,
-        classify_register_failure, is_already_redeemed, judge_already_redeemed, parse,
+        AlreadyRedeemed, PulledVouchers, RedeemError, RedeemedUnread, RegisterFailure,
+        UnansweredRedeems, classify_register_failure, is_already_redeemed, judge_already_redeemed,
+        parse,
     };
 
     /// A retry after this wallet's own redemption lost its answer meets
@@ -332,6 +381,48 @@ mod tests {
         assert_eq!(unanswered.before("WXYZ-0000"), None);
         unanswered.forget("ABCD-EFGH");
         assert_eq!(unanswered.before("ABCD-EFGH"), None);
+    }
+
+    /// The register answer's expiry is not authoritative: the date reported
+    /// is the one read back from the subscription, whatever the register said.
+    #[test]
+    fn a_redemption_reports_the_expiry_read_back() {
+        let unread = RedeemedUnread::new();
+
+        let settled = unread.settle("ABCD-EFGH", Ok(Some(1_900_000_000)));
+
+        assert!(matches!(settled, Ok(1_900_000_000)));
+        assert!(!unread.holds("ABCD-EFGH"));
+    }
+
+    /// A voucher the server redeemed whose expiry could not be read is kept,
+    /// and its next attempt reads again instead of redeeming it a second time
+    /// (which would answer "already redeemed").
+    #[test]
+    fn a_redeemed_voucher_whose_expiry_is_unread_is_kept_until_it_is_read() {
+        let unread = RedeemedUnread::new();
+
+        let unreadable = unread.settle("ABCD-EFGH", Err(()));
+        let no_subscription = unread.settle("ABCD-EFGH", Ok(None));
+
+        assert!(matches!(unreadable, Err(RedeemError::OutcomeUnknown)));
+        assert!(matches!(no_subscription, Err(RedeemError::OutcomeUnknown)));
+        assert!(unread.holds("ABCD-EFGH"));
+        assert!(!unread.holds("WXYZ-0000"));
+        assert!(matches!(unread.settle("ABCD-EFGH", Ok(Some(5))), Ok(5)));
+        assert!(!unread.holds("ABCD-EFGH"));
+    }
+
+    /// The auto-voucher redeems idempotently, so an unread expiry after it is
+    /// a plain failure whose retry redeems again, and nothing is kept.
+    #[test]
+    fn an_auto_voucher_whose_expiry_is_unread_is_a_failure() {
+        let unread = RedeemedUnread::new();
+
+        let settled = unread.settle("", Err(()));
+
+        assert!(matches!(settled, Err(RedeemError::Failed(_))));
+        assert!(!unread.holds(""));
     }
 
     #[test]

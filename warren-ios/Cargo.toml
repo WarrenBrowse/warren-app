@@ -135,6 +135,10 @@ tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
 # on the host, where the `tunnel` feature does not build.
 warrenguard-multihop = { path = "../../warrenguard/crates/warrenguard-multihop" }
 tempfile = "3"
+# The voucher redemption sequence (`warren_register`) runs on the host against
+# a mock server; on iOS both come from the target dependencies above.
+warren-api = { path = "../../warren-sdk-rs/crates/warren-api", features = ["reqwest-transport"] }
+mockito = { workspace = true }
 
 [features]
 default = []
