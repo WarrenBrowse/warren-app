@@ -1,4 +1,42 @@
+### Added
+- [Windows, macOS, Linux] Say on the home screen, and in `warren status` and `warren doctor`, when
+  the chosen location is under maintenance and the connection runs through another country.
+
 ### Fixed
-- [macOS] Fix the menu bar icon doing nothing when clicked after updating to 1.1.60 on macOS 27.
-  A native module of the app was built in a shape macOS 27 refuses to load, and the window was
-  never set up. The app now opens without that module, and the release refuses such a build.
+- [Windows, macOS, Linux] Stop blocking the whole network when every server of the chosen country
+  is taken out of service for maintenance or stops answering. The connection moves to another
+  country for as long as the signed server list says so, and returns to the chosen country on its
+  own once a server there is available again.
+- [Windows, macOS, Linux] Leave the Connected state within about 40 seconds of the tunnel dying,
+  where the app could stay Connected for close to three minutes.
+- [Windows, macOS, Linux] Make `warren relay set multihop` and `warren relay set entry location`
+  change the multi-hop setting the app connects with, and show that setting in `warren status` and
+  `warren relay get`.
+- [Windows, macOS, Linux] Keep the forwarded ports as they are when a setting is saved, instead of
+  asking the server for each of them again.
+- [Linux] Keep the service running when the system's stream of route changes ends, where the
+  service used to stop.
+- [Android] Stay disconnected when Disconnect is pressed while a reconnect is under way, instead of
+  connecting again.
+- [Android] Stop reporting a voucher as refused when its redemption lost its answer on the way and
+  the retry finds it already used, since the lost attempt may have credited it.
+
+### Security
+- [Android] Keep the other apps' traffic and DNS queries inside the VPN while the connection is
+  rebuilt after a change of location, the Reconnect button or a change of setting. For 0.6 to 3.4
+  seconds each time, they left the phone outside the tunnel unless Android's "Block connections
+  without VPN" was on. A reconnect and an automatic move to another server now also keep the same
+  VPN interface, where swapping it let traffic out for a few milliseconds.
+- [Android] Keep the apps you route through the VPN blocked when the account is banned while the
+  other apps go outside the VPN and Lockdown mode is off, as every other blocking case does.
+- [Android] Look up the address of the Warren servers on the phone's own network for the requests
+  the app makes outside the tunnel. They used an address looked up through the tunnel, which the
+  exit server of a two-hop connection could choose, and so learn the phone's own address.
+- [Linux] Never send a packet carrying the tunnel's address outside the tunnel. An application
+  excluded from the tunnel that answered a connection on a forwarded port sent its answer that way,
+  and the answer is now dropped.
+- [macOS, Linux] Take write access for other accounts off the settings directory, and keep the
+  cache in the settings directory when another account of the computer keeps recreating the usual
+  cache directory.
+- [Windows] Create the service's directories with their final permissions, instead of under the
+  permissions inherited from their parent for a moment.

@@ -1,5 +1,45 @@
+### Adăugat
+- [Windows, macOS, Linux] Ecranul principal, `warren status` și `warren doctor` spun când locația
+  aleasă e în mentenanță și conexiunea trece prin altă țară.
+
 ### Reparat
-- [macOS] Fereastra se deschide din nou la clic pe pictograma din bara de meniu după actualizarea
-  la 1.1.60 pe macOS 27. Un modul nativ al aplicației era construit într-o formă pe care macOS 27
-  refuză să o încarce, iar fereastra nu era pregătită niciodată. Aplicația se deschide acum fără
-  acest modul, iar publicarea refuză o astfel de versiune.
+- [Windows, macOS, Linux] Aplicația nu mai blochează toată rețeaua când toate serverele țării alese
+  sunt scoase din funcțiune pentru mentenanță sau nu mai răspund. Conexiunea trece prin altă țară
+  cât timp lista semnată a serverelor o cere, și revine singură la țara aleasă imediat ce unul
+  dintre serverele ei e din nou disponibil.
+- [Windows, macOS, Linux] Aplicația părăsește starea Conectat în aproximativ 40 de secunde după ce
+  tunelul a murit, pe când putea rămâne Conectată aproape trei minute.
+- [Windows, macOS, Linux] `warren relay set multihop` și `warren relay set entry location`
+  modifică setarea multi-hop cu care se conectează aplicația, iar `warren status` și
+  `warren relay get` afișează această setare.
+- [Windows, macOS, Linux] Porturile redirecționate rămân neschimbate când o setare e salvată, în loc
+  ca fiecare să fie cerut din nou serverului.
+- [Linux] Serviciul rămâne pornit când fluxul de schimbări de rute al sistemului se încheie, pe
+  când înainte se oprea.
+- [Android] Aplicația rămâne deconectată când apeși Deconectare în timpul unei reconectări, în loc
+  să se reconecteze.
+- [Android] Un voucher nu mai e anunțat ca refuzat când răspunsul la validarea lui s-a pierdut pe
+  drum și noua încercare îl găsește deja folosit, fiindcă încercarea pierdută poate să-l fi
+  creditat.
+
+### Securitate
+- [Android] Traficul și interogările DNS ale celorlalte aplicații rămân în VPN cât timp conexiunea
+  e refăcută după o schimbare de locație, butonul Reconectare sau o schimbare de setare. Timp de 0,6
+  până la 3,4 secunde de fiecare dată, ele ieșeau din telefon în afara tunelului, cu excepția
+  cazului în care opțiunea Android „Blocați conexiunile fără VPN” era activată. O reconectare și o trecere
+  automată la alt server păstrează și aceeași interfață VPN, a cărei înlocuire lăsa traficul să
+  iasă timp de câteva milisecunde.
+- [Android] Aplicațiile pe care le treci prin VPN rămân blocate când contul e interzis, celelalte
+  aplicații trec în afara VPN-ului și Modul blocare e oprit, ca în toate celelalte cazuri de
+  blocare.
+- [Android] Adresa serverelor Warren e căutată în rețeaua telefonului pentru cererile pe care
+  aplicația le face în afara tunelului. Ele foloseau o adresă obținută prin tunel, pe care serverul
+  de ieșire al unei conexiuni cu două hopuri o putea alege, aflând astfel adresa telefonului.
+- [Linux] Un pachet care poartă adresa tunelului nu mai e trimis niciodată în afara tunelului. O
+  aplicație exclusă din tunel care răspundea unei conexiuni pe un port redirecționat își trimitea
+  astfel răspunsul, iar acest răspuns e acum aruncat.
+- [macOS, Linux] Celelalte conturi nu mai au drept de scriere în dosarul setărilor, iar cache-ul
+  rămâne în dosarul setărilor când un alt cont al computerului recreează mereu dosarul de cache
+  obișnuit.
+- [Windows] Dosarele serviciului sunt create direct cu permisiunile lor finale, în loc să stea o
+  clipă sub permisiunile moștenite de la dosarul părinte.

@@ -1,5 +1,45 @@
+### Ajouté
+- [Windows, macOS, Linux] Indiquer sur l'écran d'accueil, et dans `warren status` et
+  `warren doctor`, quand l'emplacement choisi est en maintenance et que la connexion passe par un
+  autre pays.
+
 ### Corrigé
-- [macOS] Rouvrir la fenêtre au clic sur l'icône de la barre des menus après la mise à jour vers
-  la 1.1.60 sous macOS 27. Un module natif de l'app était construit sous une forme que macOS 27
-  refuse de charger, et la fenêtre n'était jamais préparée. L'app s'ouvre désormais sans ce module,
-  et la publication refuse une telle version.
+- [Windows, macOS, Linux] Ne plus bloquer tout le réseau quand tous les serveurs du pays choisi sont
+  mis hors service pour maintenance ou ne répondent plus. La connexion passe par un autre pays tant
+  que la liste signée des serveurs l'indique, et revient d'elle-même au pays choisi dès qu'un de ses
+  serveurs est de nouveau disponible.
+- [Windows, macOS, Linux] Quitter l'état Connecté dans les 40 secondes environ qui suivent la mort
+  du tunnel, alors que l'app pouvait rester Connectée près de trois minutes.
+- [Windows, macOS, Linux] Faire modifier par `warren relay set multihop` et
+  `warren relay set entry location` le réglage multi-saut avec lequel l'app se connecte, et afficher
+  ce réglage dans `warren status` et `warren relay get`.
+- [Windows, macOS, Linux] Garder les ports redirigés tels quels quand un réglage est enregistré, au
+  lieu de redemander chacun d'eux au serveur.
+- [Linux] Garder le service en marche quand le flux des changements de routes du système prend fin,
+  alors qu'il s'arrêtait.
+- [Android] Rester déconnecté quand Déconnecter est pressé pendant une reconnexion, au lieu de se
+  reconnecter.
+- [Android] Ne plus annoncer un bon comme refusé quand sa validation a perdu sa réponse en route et
+  que la nouvelle tentative le trouve déjà utilisé, puisque la tentative perdue a pu le créditer.
+
+### Sécurité
+- [Android] Garder le trafic et les requêtes DNS des autres apps dans le VPN pendant que la
+  connexion est reconstruite après un changement d'emplacement, le bouton Reconnecter ou un changement de
+  réglage. Pendant 0,6 à 3,4 secondes à chaque fois, ils sortaient du téléphone hors du tunnel, sauf
+  si « Bloquer les connexions sans VPN » d'Android était activé. Une reconnexion et un passage
+  automatique à un autre serveur gardent aussi la même interface VPN, dont le remplacement laissait
+  sortir du trafic pendant quelques millisecondes.
+- [Android] Garder bloquées les apps que vous faites passer par le VPN quand le compte est banni,
+  que les autres apps passent hors du VPN et que le mode Verrouillage est désactivé, comme dans
+  tous les autres cas de blocage.
+- [Android] Chercher l'adresse des serveurs Warren sur le réseau du téléphone pour les requêtes que
+  l'app fait hors du tunnel. Elles utilisaient une adresse obtenue par le tunnel, que le serveur de
+  sortie d'une connexion à deux sauts pouvait choisir, et apprendre ainsi l'adresse du téléphone.
+- [Linux] Ne jamais envoyer hors du tunnel un paquet qui porte l'adresse du tunnel. Une application
+  exclue du tunnel qui répondait à une connexion sur un port redirigé envoyait sa réponse ainsi, et
+  cette réponse est désormais rejetée.
+- [macOS, Linux] Retirer aux autres comptes le droit d'écriture sur le dossier des réglages, et
+  garder le cache dans le dossier des réglages quand un autre compte de l'ordinateur recrée sans
+  cesse le dossier de cache habituel.
+- [Windows] Créer les dossiers du service directement avec leurs permissions définitives, au lieu
+  de les laisser un instant sous les permissions héritées de leur parent.
