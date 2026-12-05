@@ -1415,7 +1415,8 @@ pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_resolveAutomaticE
     let jnix_env = JnixEnv::from(env);
     let exit_country = String::from_java(&jnix_env, exit_country);
     let relays = String::from_java(&jnix_env, relays_json);
-    let json = crate::exit_pin::resolve_automatic_exit_json(&exit_country, &relays);
+    let json =
+        crate::exit_pin::resolve_automatic_exit_json(&exit_country, &relays, &exits_below_floor());
     match jnix_env.new_string(json) {
         Ok(s) => s.into_inner() as jstring,
         Err(_) => std::ptr::null_mut(),
@@ -1439,7 +1440,13 @@ pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_resolveFailoverEx
     let exit_country = String::from_java(&jnix_env, exit_country);
     let relays = String::from_java(&jnix_env, relays_json);
     let failed = String::from_java(&jnix_env, failed_exit_pubkey_hex);
-    let json = crate::exit_pin::resolve_failover_exit_json(&pin, &exit_country, &relays, &failed);
+    let json = crate::exit_pin::resolve_failover_exit_json(
+        &pin,
+        &exit_country,
+        &relays,
+        &failed,
+        &exits_below_floor(),
+    );
     match jnix_env.new_string(json) {
         Ok(s) => s.into_inner() as jstring,
         Err(_) => std::ptr::null_mut(),
@@ -1630,6 +1637,21 @@ fn outside_tunnel_client() -> &'static warren_api::WarrenApiClient<IncidentTrans
 fn cached_directory() -> Option<warren_discovery_core::VerifiedMultiHopDirectory> {
     let raw = DIRECTORY_CACHE.unexpired(now_unix_secs())?;
     crate::product::verify_multihop_directory(&raw).ok()
+}
+
+/// The exits of the verified multihop directory this process holds whose
+/// signed descriptor offers no seal at the session's floor
+/// (`KemSuite::DEFAULT_FLOOR`), by exit id; none while no directory is held.
+#[cfg(target_os = "android")]
+fn exits_below_floor() -> Vec<[u8; 16]> {
+    cached_directory()
+        .map(|directory| {
+            warren_app_routes::exits_below_floor(
+                &directory,
+                warrenguard_transport::KemSuite::DEFAULT_FLOOR,
+            )
+        })
+        .unwrap_or_default()
 }
 
 /// The exit keys of the verified multihop directory this process holds, if

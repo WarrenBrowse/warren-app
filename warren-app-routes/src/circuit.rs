@@ -93,6 +93,24 @@ pub fn signed_exit_seal_key(
     }
 }
 
+/// The nodes of `dir` whose exit offers no seal at or above `floor` under
+/// the operational signature, by exit id: the exits a session at that floor
+/// refuses to dial, which selection leaves out.
+#[must_use]
+pub fn exits_below_floor(
+    dir: &warren_discovery_core::VerifiedMultiHopDirectory,
+    floor: warrenguard_multihop::KemSuite,
+) -> Vec<[u8; 16]> {
+    dir.nodes
+        .iter()
+        .filter(|n| {
+            warrenguard_multihop::negotiate_seal_suite(&dir.operational_pubkey, &n.exit, floor)
+                .is_err()
+        })
+        .map(|n| *n.exit.exit_id.as_bytes())
+        .collect()
+}
+
 impl std::fmt::Debug for MultiHopConfig {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         // No-log Warren: relay/exit pubkeys and endpoints are
@@ -153,6 +171,28 @@ mod tests {
         let mut cfg = crate::test_support::circuit(1, 2);
         cfg.operational_pubkey = op.verifying_key();
         cfg
+    }
+
+    #[test]
+    fn the_exits_below_the_floor_are_those_offering_no_seal_at_or_above_it() {
+        use crate::plan::fixture::{directory, test_node};
+        let op = SigningKey::from_bytes(&[0x42; 32]);
+        let mut sealed = test_node(2, "nl", "City", 10);
+        let payload = exit_descriptor_signing_payload_pq(
+            sealed.exit.exit_id,
+            &sealed.exit.exit_x25519_multihop_pubkey,
+            sealed.exit.dns_disabled,
+            &mlkem_key(),
+        );
+        sealed.exit.signature = op.sign(&payload).to_bytes();
+        sealed.exit.exit_mlkem768_pubkey = Some(mlkem_key());
+        let dir = directory(vec![test_node(1, "de", "City", 10), sealed]);
+
+        assert_eq!(
+            exits_below_floor(&dir, warrenguard_multihop::KemSuite::XWing768),
+            vec![[1; 16]]
+        );
+        assert!(exits_below_floor(&dir, warrenguard_multihop::KemSuite::Dhkem).is_empty());
     }
 
     #[test]

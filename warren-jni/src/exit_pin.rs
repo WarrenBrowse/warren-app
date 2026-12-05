@@ -137,6 +137,18 @@ fn now_unix() -> u64 {
         .map_or(0, |since| since.as_secs())
 }
 
+/// `relays` with the rows of `below_floor` (exit ids) made inactive: the
+/// session refuses to dial an exit offering no seal at its floor, so an
+/// automatic choice never lands on one.
+fn without_exits_below_floor(mut relays: Vec<RelayRow>, below_floor: &[[u8; 16]]) -> Vec<RelayRow> {
+    for row in &mut relays {
+        if exit_id16(&row.exit_id).is_some_and(|id| below_floor.contains(&id)) {
+            row.active = false;
+        }
+    }
+    relays
+}
+
 /// The relay rows Kotlin handed over, judged now for a dial.
 fn decode_relays(relays_json: &str) -> Option<Vec<RelayRow>> {
     decode::<Vec<RelayRow>>("relay list", relays_json)
@@ -337,23 +349,34 @@ pub(crate) fn resolve_exit_pin_for_return_json(pin_json: &str, relays_json: &str
 }
 
 /// [`resolve_automatic_exit`] over the JSON Kotlin hands the JNI export; an
-/// empty `exit_country` is "none preferred". Returns [`index_json`].
+/// empty `exit_country` is "none preferred". `below_floor` names, by exit id,
+/// the exits whose signed descriptor offers no seal at the session's floor,
+/// which the choice leaves out. Returns [`index_json`].
 #[must_use]
-pub(crate) fn resolve_automatic_exit_json(exit_country: &str, relays_json: &str) -> String {
+pub(crate) fn resolve_automatic_exit_json(
+    exit_country: &str,
+    relays_json: &str,
+    below_floor: &[[u8; 16]],
+) -> String {
     let picked = decode_relays(relays_json).and_then(|relays| {
-        resolve_automatic_exit(Some(exit_country).filter(|c| !c.trim().is_empty()), &relays)
+        resolve_automatic_exit(
+            Some(exit_country).filter(|c| !c.trim().is_empty()),
+            &without_exits_below_floor(relays, below_floor),
+        )
     });
     index_json(picked)
 }
 
 /// [`resolve_failover_exit`] over the JSON Kotlin hands the JNI export; an
-/// empty `exit_country` is "none preferred". Returns [`index_json`].
+/// empty `exit_country` is "none preferred", and `below_floor` is
+/// [`resolve_automatic_exit_json`]'s. Returns [`index_json`].
 #[must_use]
 pub(crate) fn resolve_failover_exit_json(
     pin_json: &str,
     exit_country: &str,
     relays_json: &str,
     failed_exit_pubkey_hex: &str,
+    below_floor: &[[u8; 16]],
 ) -> String {
     let picked = match (
         decode::<ExitPinSpec>("pin", pin_json),
@@ -362,7 +385,7 @@ pub(crate) fn resolve_failover_exit_json(
         (Some(pin), Some(relays)) => resolve_failover_exit(
             &pin,
             Some(exit_country).filter(|c| !c.trim().is_empty()),
-            &relays,
+            &without_exits_below_floor(relays, below_floor),
             failed_exit_pubkey_hex,
         ),
         _ => None,
@@ -628,6 +651,29 @@ mod tests {
         format!("{n:032x}")
     }
 
+    #[test]
+    fn automatic_selection_leaves_out_an_exit_without_a_suite_at_or_above_the_floor() {
+        // Row 1 is the heaviest German exit and offers the classical seal
+        // alone; the Android session dials at the post-quantum floor.
+        let rows = serde_json::to_string(&[
+            serde_json::json!({"exit_id": id(1), "exit_pubkey_hex": "k-1", "country": "DE", "active": true, "weight": 100}),
+            serde_json::json!({"exit_id": id(2), "exit_pubkey_hex": "k-2", "country": "DE", "active": true, "weight": 10}),
+            serde_json::json!({"exit_id": id(3), "exit_pubkey_hex": "k-3", "country": "FR", "active": true, "weight": 10}),
+        ])
+        .expect("rows");
+        let below_floor = [exit_id16(&id(1)).expect("16 bytes")];
+
+        assert_eq!(
+            resolve_automatic_exit_json("DE", &rows, &below_floor),
+            r#"{"index":1}"#
+        );
+        assert_eq!(
+            resolve_failover_exit_json(r#"{"kind":"automatic"}"#, "", &rows, "k-3", &below_floor),
+            r#"{"index":1}"#,
+            "a failover from FR lands on the sealed German exit"
+        );
+    }
+
     fn relay(n: u8, country: &str, city: &str, active: bool, weight: u64) -> RelayRow {
         RelayRow {
             exit_id: id(n),
@@ -668,7 +714,7 @@ mod tests {
             r#"{"index":0}"#
         );
         assert_eq!(
-            resolve_failover_exit_json(PIN_COUNTRY_DE, "", &rows, "aa"),
+            resolve_failover_exit_json(PIN_COUNTRY_DE, "", &rows, "aa", &[]),
             r#"{"index":null}"#,
             "Germany has no spare: its other exit is dead"
         );
@@ -778,7 +824,10 @@ mod tests {
             resolve_exit_pin_json(PIN_COUNTRY_DE, &rows),
             r#"{"index":null}"#
         );
-        assert_eq!(resolve_automatic_exit_json("DE", &rows), r#"{"index":1}"#);
+        assert_eq!(
+            resolve_automatic_exit_json("DE", &rows, &[]),
+            r#"{"index":1}"#
+        );
     }
 
     #[test]
@@ -793,7 +842,10 @@ mod tests {
             resolve_exit_pin_json(PIN_COUNTRY_DE, &rows),
             r#"{"index":null}"#
         );
-        assert_eq!(resolve_automatic_exit_json("", &rows), r#"{"index":null}"#);
+        assert_eq!(
+            resolve_automatic_exit_json("", &rows, &[]),
+            r#"{"index":null}"#
+        );
         assert!(!exit_dialable_json(&rows, "aa"));
     }
 
@@ -1104,15 +1156,15 @@ mod tests {
     #[test]
     fn the_failover_json_contract_answers_the_alternative() {
         assert_eq!(
-            resolve_failover_exit_json(r#"{"kind":"automatic"}"#, "", TWO_GERMAN_ROWS, "bb"),
+            resolve_failover_exit_json(r#"{"kind":"automatic"}"#, "", TWO_GERMAN_ROWS, "bb", &[]),
             r#"{"index":0}"#
         );
         assert_eq!(
-            resolve_failover_exit_json(PIN_COUNTRY_DE, "", TWO_GERMAN_ROWS, "aa"),
+            resolve_failover_exit_json(PIN_COUNTRY_DE, "", TWO_GERMAN_ROWS, "aa", &[]),
             r#"{"index":1}"#
         );
         assert_eq!(
-            resolve_failover_exit_json(r#"{"kind":"automatic"}"#, "FR", TWO_GERMAN_ROWS, "aa"),
+            resolve_failover_exit_json(r#"{"kind":"automatic"}"#, "FR", TWO_GERMAN_ROWS, "aa", &[]),
             r#"{"index":null}"#,
             "a preferred exit country scopes an automatic pin"
         );
@@ -1121,22 +1173,25 @@ mod tests {
     #[test]
     fn the_automatic_json_contract_answers_the_shared_pick() {
         assert_eq!(
-            resolve_automatic_exit_json("", TWO_GERMAN_ROWS),
+            resolve_automatic_exit_json("", TWO_GERMAN_ROWS, &[]),
             r#"{"index":1}"#,
             "the heaviest row, not the first one"
         );
         assert_eq!(
-            resolve_automatic_exit_json("DE", TWO_GERMAN_ROWS),
+            resolve_automatic_exit_json("DE", TWO_GERMAN_ROWS, &[]),
             r#"{"index":1}"#
         );
         assert_eq!(
-            resolve_automatic_exit_json("FR", TWO_GERMAN_ROWS),
+            resolve_automatic_exit_json("FR", TWO_GERMAN_ROWS, &[]),
             r#"{"index":1}"#,
             "a preference no active row satisfies still dials the fleet's heaviest"
         );
-        assert_eq!(resolve_automatic_exit_json("", "[]"), r#"{"index":null}"#);
         assert_eq!(
-            resolve_automatic_exit_json("", "{not json"),
+            resolve_automatic_exit_json("", "[]", &[]),
+            r#"{"index":null}"#
+        );
+        assert_eq!(
+            resolve_automatic_exit_json("", "{not json", &[]),
             r#"{"index":null}"#
         );
     }
@@ -1156,7 +1211,7 @@ mod tests {
             r#"{"index":null}"#
         );
         assert_eq!(
-            resolve_failover_exit_json("{", "", TWO_GERMAN_ROWS, "aa"),
+            resolve_failover_exit_json("{", "", TWO_GERMAN_ROWS, "aa", &[]),
             r#"{"index":null}"#
         );
     }
@@ -1209,7 +1264,7 @@ mod tests {
                 "exit vector `{name}` diverged through the JNI contract"
             );
             assert_eq!(
-                resolve_automatic_exit_json("XX", &relays_json),
+                resolve_automatic_exit_json("XX", &relays_json, &[]),
                 serde_json::json!({ "index": case["expected"] }).to_string(),
                 "exit vector `{name}` diverged through the automatic JNI contract"
             );

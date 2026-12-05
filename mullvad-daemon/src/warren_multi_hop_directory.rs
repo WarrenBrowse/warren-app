@@ -1148,7 +1148,10 @@ pub(crate) async fn settle_boot_seed(
         .set_warren_directory_exits(directory_exits(&seed.directory))
         .await;
     let mut unavailable = generator.warren_roster_unavailable_exits().await;
-    for exit_id in exits_below_floor(&seed.directory, generator.warren_seal_floor().await) {
+    for exit_id in talpid_warren_tunnel::app_routes::exits_below_floor(
+        &seed.directory,
+        generator.warren_seal_floor().await,
+    ) {
         if !unavailable.contains(&exit_id) {
             unavailable.push(exit_id);
         }
@@ -1220,23 +1223,6 @@ fn select_boot_circuit(
         &RttCache::new(),
         now_unix,
     )
-}
-
-/// The nodes of `dir` whose exit offers no seal at or above `floor` under
-/// its operational signature, by exit id. The supervisor refuses to dial such
-/// an exit, so selection leaves these nodes out like a withdrawn one.
-fn exits_below_floor(
-    dir: &VerifiedMultiHopDirectory,
-    floor: warrenguard_multihop::KemSuite,
-) -> Vec<[u8; 16]> {
-    dir.nodes
-        .iter()
-        .filter(|n| {
-            warrenguard_multihop::negotiate_seal_suite(&dir.operational_pubkey, &n.exit, floor)
-                .is_err()
-        })
-        .map(|n| *n.exit.exit_id.as_bytes())
-        .collect()
 }
 
 /// The directory's entries this host cannot route now (see
@@ -2213,7 +2199,9 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
                         // would be refused by the supervisor, so it is left
                         // out like a withdrawn one.
                         let floor = cfg.parameters_generator.warren_seal_floor().await;
-                        for exit_id in exits_below_floor(dir, floor) {
+                        for exit_id in
+                            talpid_warren_tunnel::app_routes::exits_below_floor(dir, floor)
+                        {
                             if !excluded.contains(&exit_id) {
                                 excluded.push(exit_id);
                             }
