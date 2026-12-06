@@ -144,12 +144,6 @@ ed25519-dalek = { version = "=2.2.0", default-features = false, features = ["std
 # the allocator can reclaim and recycle the memory. Pair with the
 # `zeroize` feature pinned on `ed25519-dalek` in `mullvad-api`.
 zeroize = { version = "1", default-features = false, features = ["alloc"] }
-# In-RAM BIP39 generation for `warren_signer::bootstrap_fresh_mnemonic`,
-# bypassing `warren_identity::load_or_create_mnemonic`'s mandatory disk
-# write (= avoid transient plaintext file on platforms with OS-native
-# secret storage). `zeroize` feature so `bip39::Mnemonic` is wiped on
-# drop.
-bip39 = { version = "2", features = ["rand", "zeroize"] }
 # Warren exit selector (the relay selection for the
 # Warren backend). Does not depend on `talpid-warren-tunnel` API: it
 # just returns `(WarrenPubkey, WarrenExitAddr)`; the caller assembles

@@ -64,10 +64,10 @@ public final class WarrenWallet {
         }
     }
 
-    /// Generates a new 12-word BIP39 mnemonic and derives the Warren
+    /// Generates the BIP39 mnemonic of a new wallet and derives the Warren
     /// identity (seed + pubkey).
     public static func generate() throws -> WarrenWallet {
-        guard let cstr = warren_wallet_generate_mnemonic(12) else {
+        guard let cstr = warren_wallet_generate_mnemonic() else {
             throw WarrenWalletError.generationFailed
         }
         defer { warren_wallet_free_mnemonic(cstr) }
@@ -88,7 +88,7 @@ public final class WarrenWallet {
         }
     }
 
-    /// Loads a wallet from an existing 12-word BIP39 mnemonic, validating
+    /// Loads a wallet from an existing BIP39 mnemonic of any valid length, validating
     /// the phrase against the BIP39 wordlist + checksum.
     public static func fromMnemonic(_ mnemonic: String) throws -> WarrenWallet {
         let trimmed = mnemonic.trimmingCharacters(in: .whitespacesAndNewlines)

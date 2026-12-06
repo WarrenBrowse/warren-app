@@ -24,7 +24,7 @@ interface WalletRepository {
     val state: StateFlow<WalletState>
 
     /**
-     * Generate a fresh 12-word BIP39 mnemonic via `WarrenJni.generateMnemonic`,
+     * Generate the BIP39 mnemonic of a new wallet via `WarrenJni.generateMnemonic`,
      * persist it (Keystore-encrypted), and transition `state` to
      * [WalletState.Ready] with the derived pubkey. Returns the mnemonic
      * exactly once so the UI can prompt the user to back it up; subsequent

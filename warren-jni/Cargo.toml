@@ -29,12 +29,10 @@ warren-list-reads = { path = "../warren-list-reads" }
 # and the re-read cadence the desktop daemon and the SDK run.
 warren-pin-return = { path = "../../warren-sdk-rs/crates/warren-pin-return" }
 # Explicit versions (rather than `{ workspace = true }`): warren-app's
-# workspace.dependencies does not pin bip39 / ed25519-dalek. Both are
-# pinned with `=` to the same exact versions that warren-core uses so
-# the resolved graph stays single-version AND no silent minor bump of
-# a crypto crate that produces signed requests can sneak through.
-# cf. AUDIT_COMPLET.md M-3.
-bip39 = { version = "2", features = ["rand"] }
+# workspace.dependencies does not pin ed25519-dalek. It is pinned with
+# `=` to the exact version that warren-core uses so the resolved graph
+# stays single-version AND no silent minor bump of a crypto crate that
+# produces signed requests can sneak through.
 ed25519-dalek = { version = "=2.2.0", features = ["zeroize", "rand_core"] }
 warren-identity = { path = "../../warren-sdk-rs/crates/warren-identity" }
 # Fix L-2: wrap the mnemonic string in Zeroizing<String> so it is wiped

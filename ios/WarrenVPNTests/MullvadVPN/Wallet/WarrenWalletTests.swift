@@ -16,13 +16,13 @@ import XCTest
 @testable import WarrenVPN
 
 final class WarrenWalletTests: XCTestCase {
-    /// Generating a fresh wallet yields a valid 12-word BIP39 phrase
-    /// + a 32-byte pubkey + a 32-byte seed.
+    /// Generating a fresh wallet yields a valid BIP39 phrase of a length
+    /// the import screens open + a 32-byte pubkey + a 32-byte seed.
     func test_generate_producesValidWallet() throws {
         let wallet = try WarrenWallet.generate()
 
         let words = wallet.revealMnemonic().split(separator: " ")
-        XCTAssertEqual(words.count, 12, "generate(12) should produce a 12-word phrase")
+        XCTAssertTrue([12, 24].contains(words.count), "the import screens open at 12 and 24 words only")
         for word in words {
             XCTAssertGreaterThan(word.count, 0)
         }

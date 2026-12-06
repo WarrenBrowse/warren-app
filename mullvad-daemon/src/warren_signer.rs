@@ -270,7 +270,7 @@ pub fn set_warren_mnemonic(settings_dir: &Path, mnemonic: &str) -> io::Result<()
     Ok(())
 }
 
-/// Generates a fresh 12-word BIP39 mnemonic **in memory only**.
+/// Generates a fresh BIP39 mnemonic **in memory only**.
 ///
 /// Deliberately bypasses `warren_identity::load_or_create_mnemonic`,
 /// which unconditionally writes a plaintext file at its `path`
@@ -279,13 +279,11 @@ pub fn set_warren_mnemonic(settings_dir: &Path, mnemonic: &str) -> io::Result<()
 /// the "excluded-from-backup" guarantee of the OS-native secret
 /// storage the caller persists into.
 ///
-/// The source `bip39::Mnemonic` holds the entropy and is
-/// `ZeroizeOnDrop`; the returned `String` is wrapped in `Zeroizing`
+/// The SDK draws the phrase at the engine's length, so the desktop keeps
+/// no length of its own; the returned `String` is wrapped in `Zeroizing`
 /// so its heap buffer is wiped on drop. NEVER log the result.
-fn generate_fresh_mnemonic() -> io::Result<Zeroizing<String>> {
-    let mnemonic = bip39::Mnemonic::generate(12)
-        .map_err(|e| io::Error::other(format!("BIP39 mnemonic generation failed: {e}")))?;
-    Ok(Zeroizing::new(mnemonic.to_string()))
+fn generate_fresh_mnemonic() -> Zeroizing<String> {
+    Zeroizing::new(warren_identity::generate_mnemonic())
 }
 
 /// Removes any leftover legacy plaintext mnemonic file at the
@@ -325,7 +323,7 @@ fn remove_legacy_mnemonic_file(settings_dir: &Path, storage: &dyn SecretStorage)
 ///
 /// NEVER log the returned phrase. Only the backend name is logged.
 pub fn generate_and_store_mnemonic(settings_dir: &Path) -> io::Result<Zeroizing<String>> {
-    let phrase = generate_fresh_mnemonic()?;
+    let phrase = generate_fresh_mnemonic();
     let storage = get_storage(settings_dir);
     storage.store(MNEMONIC_KEY, phrase.as_bytes())?;
     remove_legacy_mnemonic_file(settings_dir, &*storage);
@@ -620,9 +618,9 @@ mod tests {
 
         let phrase = generate_and_store_mnemonic(&dir).expect("must mint an identity");
         let word_count = phrase.split_whitespace().count();
-        assert_eq!(
-            word_count, 12,
-            "a fresh Warren identity is a 12-word phrase"
+        assert!(
+            matches!(word_count, 12 | 24),
+            "a fresh Warren identity has a length the import screens open"
         );
 
         // The minted phrase must be the one retrievable from the vault.

@@ -1,6 +1,6 @@
 //! Warren wallet FFI for iOS (BIP39 mnemonic + Ed25519 signing).
 //!
-//! Real implementations over `warren-identity` + `bip39`. The Swift side
+//! Real implementations over `warren-identity`. The Swift side
 //! (`ios/WarrenRustRuntime/WarrenWallet.swift`) wraps these exports behind
 //! an idiomatic Swift API.
 //!
@@ -18,7 +18,6 @@
 use std::ffi::{CStr, CString};
 use std::os::raw::{c_char, c_int};
 
-use bip39::{Language, Mnemonic};
 use ed25519_dalek::{Signer, SigningKey};
 use warren_identity::{derive_node_key, seed_from_mnemonic};
 use zeroize::Zeroizing;
@@ -32,30 +31,21 @@ const RC_INVALID_INPUT: c_int = -1;
 /// The body panicked; no output buffer can be relied on.
 const RC_INTERNAL_ERROR: c_int = -2;
 
-/// Generates a new BIP39 mnemonic with `word_count` words (12 or 24).
+/// Draws the BIP39 phrase of a new wallet through the SDK, at the engine's
+/// length: the app passes no length, so it keeps none of its own.
 ///
 /// Returns a heap-allocated C string. Caller MUST free via
-/// `warren_wallet_free_mnemonic`. Returns null on error (invalid
-/// word_count or RNG failure).
+/// `warren_wallet_free_mnemonic`. Returns null on error.
 ///
 /// # Safety
 /// The returned pointer must be passed back to
 /// `warren_wallet_free_mnemonic` exactly once. Reading the string after
 /// freeing is undefined behaviour.
 #[unsafe(no_mangle)]
-pub extern "C" fn warren_wallet_generate_mnemonic(word_count: u32) -> *mut c_char {
+pub extern "C" fn warren_wallet_generate_mnemonic() -> *mut c_char {
     crate::ffi_guard(std::ptr::null_mut(), || {
-        // BIP39 supports 12, 15, 18, 21, 24 words. Warren UI offers only 12
-        // (default) and 24 (advanced).
-        let count = match word_count {
-            12 | 15 | 18 | 21 | 24 => word_count as usize,
-            _ => return std::ptr::null_mut(),
-        };
-        let mnemonic = match Mnemonic::generate_in(Language::English, count) {
-            Ok(m) => m.to_string(),
-            Err(_) => return std::ptr::null_mut(),
-        };
-        match CString::new(mnemonic) {
+        let mnemonic = Zeroizing::new(warren_identity::generate_mnemonic());
+        match CString::new(mnemonic.as_str()) {
             Ok(s) => s.into_raw(),
             Err(_) => std::ptr::null_mut(),
         }
@@ -289,7 +279,7 @@ mod tests {
 
         // SAFETY: under the probe each body panics before reading a pointer.
         unsafe {
-            let (mnemonic, caught) = panicking(|| warren_wallet_generate_mnemonic(12));
+            let (mnemonic, caught) = panicking(|| warren_wallet_generate_mnemonic());
             assert!(mnemonic.is_null() && caught);
             assert_eq!(
                 panicking(|| warren_wallet_free_mnemonic(null_mut())),

@@ -6,7 +6,7 @@
 //
 // Three primitives, mapped 1:1 to the JNI exports declared in `lib.rs`:
 //
-//   - `generate_mnemonic()` -> fresh 12-word English BIP39 phrase
+//   - `generate_mnemonic()` -> the English BIP39 phrase of a new wallet
 //   - `pubkey_from_mnemonic(...)` -> derives the Ed25519 verifying key
 //   - `sign_message(...)` -> Ed25519 signs an arbitrary byte blob with the
 //     key derived from the supplied mnemonic
@@ -26,17 +26,11 @@ pub enum WalletError {
     InvalidMnemonic(#[from] warren_identity::MnemonicError),
 }
 
-/// Generate a fresh 12-word English BIP39 mnemonic.
-///
-/// Per warren-core convention, 12 words give 128 bits of entropy - enough
-/// for an Ed25519 derivation that itself only consumes 256 bits, and the
-/// usability bump over 24 words is significant (writing 12 words by hand
-/// is realistic on mobile, 24 is not).
+/// The English BIP39 phrase of a new wallet, drawn by the SDK at the
+/// engine's length, so no platform keeps a length of its own.
 #[must_use]
 pub fn generate_mnemonic() -> String {
-    bip39::Mnemonic::generate(12)
-        .expect("BIP39 12-word generation never fails for a valid word count")
-        .to_string()
+    warren_identity::generate_mnemonic()
 }
 
 /// Derive the Ed25519 verifying key (public key) from a BIP39 mnemonic.
@@ -148,12 +142,64 @@ mod tests {
     use super::*;
 
     #[test]
-    fn generated_mnemonic_has_twelve_words() {
+    fn a_new_wallet_phrase_has_a_length_the_import_screens_open() {
         let phrase = generate_mnemonic();
-        assert_eq!(
-            phrase.split_whitespace().count(),
-            12,
-            "BIP39 12-word phrase expected, got {phrase:?}"
+
+        assert!(
+            matches!(phrase.split_whitespace().count(), 12 | 24),
+            "the import screens open at 12 and 24 words only"
+        );
+        pubkey_from_mnemonic(&phrase).expect("the drawn phrase reads back");
+    }
+
+    #[test]
+    fn a_phrase_of_either_length_opens_the_vector_wallet() {
+        // A wallet brought from elsewhere keeps its phrase: 12 words (BIP39
+        // zero entropy) and the 24-word phrase of the shared identity vectors
+        // both open, each to its own key.
+        let twelve = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+        let twenty_four = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art";
+
+        let a = pubkey_from_mnemonic(twelve).expect("a 12-word phrase opens");
+        let b = pubkey_from_mnemonic(twenty_four).expect("a 24-word phrase opens");
+
+        assert_ne!(a, b);
+    }
+
+    /// The SDK draws the phrase of every new wallet, at the engine's length:
+    /// an app crate that drew its own would keep its own length, and the
+    /// wallets of one platform would drift from the others'.
+    #[test]
+    fn no_client_crate_draws_a_phrase_of_its_own() {
+        fn rust_sources(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+            for entry in std::fs::read_dir(dir).expect("read a source directory") {
+                let path = entry.expect("a directory entry").path();
+                if path.is_dir() {
+                    rust_sources(&path, out);
+                } else if path.extension().is_some_and(|e| e == "rs") {
+                    out.push(path);
+                }
+            }
+        }
+        let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let mut sources = Vec::new();
+        for krate in ["mullvad-daemon", "warren-jni", "warren-ios"] {
+            rust_sources(&repo.join(krate).join("src"), &mut sources);
+        }
+        let needle = ["Mnemonic::", "generate"].concat();
+
+        let drawing: Vec<_> = sources
+            .iter()
+            .filter(|p| {
+                std::fs::read_to_string(p)
+                    .expect("read a source file")
+                    .contains(&needle)
+            })
+            .collect();
+
+        assert!(
+            drawing.is_empty(),
+            "these draw a phrase instead of calling warren_identity::generate_mnemonic: {drawing:?}"
         );
     }
 

@@ -2798,7 +2798,6 @@ dependencies = [
  "anyhow",
  "async-trait",
  "base64 0.22.1",
- "bip39",
  "chrono",
  "clap",
  "ctrlc",
@@ -6226,7 +6225,6 @@ name = "warren-ios"
 version = "0.0.0"
 dependencies = [
  "base64 0.22.1",
- "bip39",
  "cbindgen",
  "ed25519-dalek",
  "futures",
@@ -6277,7 +6275,6 @@ name = "warren-jni"
 version = "0.0.0"
 dependencies = [
  "android_logger",
- "bip39",
  "bytes",
  "chrono",
  "data-encoding",

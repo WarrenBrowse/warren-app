@@ -805,18 +805,18 @@ char *warren_higher_priority_product_anchors(void);
 void warren_product_anchors_free(char *ptr);
 
 /**
- * Generates a new BIP39 mnemonic with `word_count` words (12 or 24).
+ * Draws the BIP39 phrase of a new wallet through the SDK, at the engine's
+ * length: the app passes no length, so it keeps none of its own.
  *
  * Returns a heap-allocated C string. Caller MUST free via
- * `warren_wallet_free_mnemonic`. Returns null on error (invalid
- * word_count or RNG failure).
+ * `warren_wallet_free_mnemonic`. Returns null on error.
  *
  * # Safety
  * The returned pointer must be passed back to
  * `warren_wallet_free_mnemonic` exactly once. Reading the string after
  * freeing is undefined behaviour.
  */
-char *warren_wallet_generate_mnemonic(uint32_t word_count);
+char *warren_wallet_generate_mnemonic(void);
 
 /**
  * Frees a mnemonic string previously returned by
