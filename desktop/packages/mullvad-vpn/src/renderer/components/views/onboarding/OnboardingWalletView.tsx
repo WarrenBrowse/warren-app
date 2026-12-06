@@ -18,7 +18,7 @@ import { OnboardingForumHint, OnboardingLayout } from './components';
 // or restored from a phrase, both in `LoginView`. So this step does NOT
 // create or import anything anymore, since that would re-display the
 // current identity behind a "create" label and read as "it recreated the
-// same account". It is purely a second chance to capture the 12 words before
+// same account". It is purely a second chance to capture the phrase before
 // connecting: read the active mnemonic via `getWarrenMnemonic`, show it,
 // and gate "Continue" behind an explicit "I saved it" acknowledgement.
 
@@ -86,7 +86,7 @@ export function OnboardingWalletView() {
       title={messages.pgettext('warren-onboarding', 'Your Warren wallet')}
       description={messages.pgettext(
         'warren-onboarding',
-        'Write down these 12 words in order and keep them somewhere safe. They are the only way to restore your subscription if you lose access to this device.',
+        'Write down these words in order and keep them somewhere safe. They are the only way to restore your subscription if you lose access to this device.',
       )}
       actions={actions}>
       <FlexColumn gap="medium">

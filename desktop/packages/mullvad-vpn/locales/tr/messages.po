@@ -3055,8 +3055,8 @@ msgid "Welcome to Warren VPN"
 msgstr "Warren VPN'e hoş geldin"
 
 msgctxt "warren-onboarding"
-msgid "Write down these 12 words in order and keep them somewhere safe. They are the only way to restore your subscription if you lose access to this device."
-msgstr "Bu 12 kelimeyi sırayla not edin ve güvenli bir yerde saklayın. Bu cihaza erişiminizi kaybederseniz aboneliğinizi geri yüklemenin tek yoludur."
+msgid "Write down these words in order and keep them somewhere safe. They are the only way to restore your subscription if you lose access to this device."
+msgstr "Bu kelimeleri sırayla not edin ve güvenli bir yerde saklayın. Bu cihaza erişiminizi kaybederseniz aboneliğinizi geri yüklemenin tek yoludur."
 
 msgctxt "warren-onboarding"
 msgid "You don’t have an active subscription yet. You buy VPN time in advance, with no account to create. If you choose automatic monthly renewal, you can turn it off at any time, at no cost."
@@ -3175,8 +3175,8 @@ msgid "Done"
 msgstr "Bitti"
 
 msgctxt "keys-view"
-msgid "Enter your 12-word (or 24-word) BIP39 mnemonic, separated by spaces."
-msgstr "12 kelimelik (veya 24 kelimelik) BIP39 kurtarma ifadenizi boşluklarla ayırarak girin."
+msgid "Enter your recovery phrase, 12 or 24 words separated by spaces."
+msgstr "Kurtarma ifadenizi girin: boşluklarla ayrılmış 12 veya 24 kelime."
 
 msgctxt "keys-view"
 msgid "Failed to retrieve mnemonic from daemon."
@@ -3227,8 +3227,8 @@ msgid "Write it down on paper. Never store it in a cloud, screenshot, or email."
 msgstr "Kâğıda yazın. Asla bulutta, ekran görüntüsünde veya e-postada saklamayın."
 
 msgctxt "keys-view"
-msgid "Your 12-word mnemonic is the ONLY way to restore your Warren identity on another device. If lost, your subscription is unrecoverable."
-msgstr "12 kelimelik kurtarma ifadeniz, Warren kimliğinizi başka bir cihazda geri yüklemenin TEK yoludur. Kaybedilirse aboneliğiniz kurtarılamaz."
+msgid "Your recovery phrase is the ONLY way to restore your Warren identity on another device. If lost, your subscription is unrecoverable."
+msgstr "Kurtarma ifadeniz, Warren kimliğinizi başka bir cihazda geri yüklemenin TEK yoludur. Kaybedilirse aboneliğiniz kurtarılamaz."
 
 msgctxt "keys-view"
 msgid "words"
@@ -3271,16 +3271,20 @@ msgid "Discard this new account?"
 msgstr "Bu yeni hesaptan vazgeçilsin mi?"
 
 msgctxt "login-view"
-msgid "Enter your 12-word recovery phrase, separated by spaces, to restore your account on this device."
-msgstr "Hesabınızı bu cihazda geri yüklemek için 12 kelimelik kurtarma ifadenizi boşluklarla ayırarak girin."
+msgid "A phrase that has no Warren account yet opens a new one."
+msgstr "Henüz Warren hesabı olmayan bir ifade yeni bir hesap açar."
+
+msgctxt "login-view"
+msgid "Enter your recovery phrase, 12 or 24 words separated by spaces."
+msgstr "Kurtarma ifadenizi girin: boşluklarla ayrılmış 12 veya 24 kelime."
 
 msgctxt "login-view"
 msgid "Go back only if you meant to restore an account you already have."
 msgstr "Yalnızca zaten sahip olduğunuz bir hesabı geri yüklemek istiyorsanız geri dönün."
 
 msgctxt "login-view"
-msgid "I already have an account"
-msgstr "Zaten bir hesabım var"
+msgid "I already have a recovery phrase"
+msgstr "Zaten bir kurtarma ifadem var"
 
 msgctxt "login-view"
 msgid "I have written down my recovery phrase in a safe place."
@@ -3307,16 +3311,16 @@ msgid "The account that was just created will be abandoned and its recovery phra
 msgstr "Az önce oluşturulan hesap bırakılacak ve kurtarma ifadesi bir daha gösterilmeyecek."
 
 msgctxt "login-view"
-msgid "Warren uses a non-custodial wallet: your account is a 12-word recovery phrase that only you hold."
-msgstr "Warren saklamasız bir cüzdan kullanır: hesabınız yalnızca sizde bulunan 12 kelimelik bir kurtarma ifadesidir."
+msgid "Warren uses a non-custodial wallet: your account is a recovery phrase that only you hold."
+msgstr "Warren saklamasız bir cüzdan kullanır: hesabınız yalnızca sizde bulunan bir kurtarma ifadesidir."
 
 msgctxt "login-view"
 msgid "Welcome to Warren"
 msgstr "Warren'a hoş geldiniz"
 
 msgctxt "login-view"
-msgid "Write these 12 words down and keep them safe. They are the only way to restore your account if you lose this device."
-msgstr "Bu 12 kelimeyi yazın ve güvenli bir yerde saklayın. Bu cihazı kaybederseniz hesabınızı geri yüklemenin tek yolu bunlardır."
+msgid "Write these words down and keep them safe. They are the only way to restore your account if you lose this device."
+msgstr "Bu kelimeleri yazın ve güvenli bir yerde saklayın. Bu cihazı kaybederseniz hesabınızı geri yüklemenin tek yolu bunlardır."
 
 msgctxt "connect-view"
 msgid "I’ve completed payment"

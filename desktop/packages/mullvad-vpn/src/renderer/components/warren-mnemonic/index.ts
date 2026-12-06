@@ -8,3 +8,4 @@ export { mnemonicImportError } from './mnemonic-import-error';
 export { BackupCheckStep } from './BackupCheckStep';
 export type { BackupCheckStepProps } from './BackupCheckStep';
 export { backupCheckPasses, pickBackupCheckPositions } from './backup-check';
+export { isMnemonicWordCount, MNEMONIC_WORD_COUNTS, mnemonicWordTarget } from './mnemonic-length';

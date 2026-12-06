@@ -1443,8 +1443,8 @@ msgid "Done"
 msgstr "Terminé"
 
 msgctxt "keys-view"
-msgid "Enter your 12-word (or 24-word) BIP39 mnemonic, separated by spaces."
-msgstr "Saisissez votre phrase de récupération BIP39 de 12 mots (ou 24 mots), séparés par des espaces."
+msgid "Enter your recovery phrase, 12 or 24 words separated by spaces."
+msgstr "Saisissez votre phrase de récupération, 12 ou 24 mots séparés par des espaces."
 
 #. Generic error when the daemon RPC fails. Shown
 #. only on transient connection issues.
@@ -1506,8 +1506,8 @@ msgid "Write it down on paper. Never store it in a cloud, screenshot, or email."
 msgstr "Notez-la sur papier. Ne la stockez jamais dans un cloud, une capture d'écran ou un e-mail."
 
 msgctxt "keys-view"
-msgid "Your 12-word mnemonic is the ONLY way to restore your Warren identity on another device. If lost, your subscription is unrecoverable."
-msgstr "Votre phrase de récupération de 12 mots est le SEUL moyen de restaurer votre identité Warren sur un autre appareil. Si vous la perdez, votre abonnement est irrécupérable."
+msgid "Your recovery phrase is the ONLY way to restore your Warren identity on another device. If lost, your subscription is unrecoverable."
+msgstr "Votre phrase de récupération est le SEUL moyen de restaurer votre identité Warren sur un autre appareil. Si vous la perdez, votre abonnement est irrécupérable."
 
 #. Status text app is trying to connect to the system service.
 msgctxt "launch-view"
@@ -2784,8 +2784,8 @@ msgid "Welcome to Warren VPN"
 msgstr "Bienvenue dans Warren VPN"
 
 msgctxt "warren-onboarding"
-msgid "Write down these 12 words in order and keep them somewhere safe. They are the only way to restore your subscription if you lose access to this device."
-msgstr "Notez ces 12 mots dans l'ordre et conservez-les en lieu sûr. C'est le seul moyen de restaurer votre abonnement si vous perdez l'accès à cet appareil."
+msgid "Write down these words in order and keep them somewhere safe. They are the only way to restore your subscription if you lose access to this device."
+msgstr "Notez ces mots dans l'ordre et conservez-les en lieu sûr. C'est le seul moyen de restaurer votre abonnement si vous perdez l'accès à cet appareil."
 
 msgctxt "warren-onboarding"
 msgid "You don’t have an active subscription yet. You buy VPN time in advance, with no account to create. If you choose automatic monthly renewal, you can turn it off at any time, at no cost."
@@ -3002,16 +3002,20 @@ msgid "Discard this new account?"
 msgstr "Abandonner ce nouveau compte ?"
 
 msgctxt "login-view"
-msgid "Enter your 12-word recovery phrase, separated by spaces, to restore your account on this device."
-msgstr "Saisissez votre phrase de récupération de 12 mots, séparés par des espaces, pour restaurer votre compte sur cet appareil."
+msgid "A phrase that has no Warren account yet opens a new one."
+msgstr "Une phrase qui n'a pas encore de compte Warren en ouvre un nouveau."
+
+msgctxt "login-view"
+msgid "Enter your recovery phrase, 12 or 24 words separated by spaces."
+msgstr "Saisissez votre phrase de récupération, 12 ou 24 mots séparés par des espaces."
 
 msgctxt "login-view"
 msgid "Go back only if you meant to restore an account you already have."
 msgstr "Revenez en arrière uniquement si vous vouliez restaurer un compte que vous possédez déjà."
 
 msgctxt "login-view"
-msgid "I already have an account"
-msgstr "J'ai déjà un compte"
+msgid "I already have a recovery phrase"
+msgstr "J'ai déjà une phrase de récupération"
 
 msgctxt "login-view"
 msgid "I have written down my recovery phrase in a safe place."
@@ -3038,16 +3042,16 @@ msgid "The account that was just created will be abandoned and its recovery phra
 msgstr "Le compte qui vient d'être créé sera abandonné et sa phrase de récupération ne sera plus affichée."
 
 msgctxt "login-view"
-msgid "Warren uses a non-custodial wallet: your account is a 12-word recovery phrase that only you hold."
-msgstr "Warren utilise un portefeuille non dépositaire : votre compte est une phrase de récupération de 12 mots que vous seul détenez."
+msgid "Warren uses a non-custodial wallet: your account is a recovery phrase that only you hold."
+msgstr "Warren utilise un portefeuille non dépositaire : votre compte est une phrase de récupération que vous seul détenez."
 
 msgctxt "login-view"
 msgid "Welcome to Warren"
 msgstr "Bienvenue dans Warren"
 
 msgctxt "login-view"
-msgid "Write these 12 words down and keep them safe. They are the only way to restore your account if you lose this device."
-msgstr "Notez ces 12 mots et conservez-les en lieu sûr. Ils sont le seul moyen de restaurer votre compte si vous perdez cet appareil."
+msgid "Write these words down and keep them safe. They are the only way to restore your account if you lose this device."
+msgstr "Notez ces mots et conservez-les en lieu sûr. Ils sont le seul moyen de restaurer votre compte si vous perdez cet appareil."
 
 msgctxt "connect-view"
 msgid "I’ve completed payment"

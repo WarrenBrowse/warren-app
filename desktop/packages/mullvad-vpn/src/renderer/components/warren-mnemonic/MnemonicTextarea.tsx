@@ -5,18 +5,22 @@ import { messages } from '../../../shared/gettext';
 import { Text } from '../../lib/components';
 import { FlexColumn } from '../../lib/components/flex-column';
 import { colors, Radius, spacings } from '../../lib/foundations';
+import { mnemonicWordTarget } from './mnemonic-length';
 import { useMnemonicOnScreen } from './use-mnemonic-on-screen';
 
-// 12 or 24 word BIP39 mnemonic input. Shared between the onboarding
-// wallet step (`OnboardingWalletView` - import mode) and the settings
-// restore view (`RestoreMnemonicView`). Includes a live word counter
-// gated on 12 or 24 words for BIP39 validity (the daemon performs the
-// real wordlist + checksum validation; the counter is UI feedback
-// only).
+// 12 or 24 word BIP39 mnemonic input. Shared between the login view's
+// restore step and the settings restore view (`RestoreMnemonicView`).
+// The word counter is feedback only: the daemon performs the wordlist
+// and checksum validation.
 
 const StyledTextarea = styled.textarea`
   width: 100%;
+  /* The field grows with the phrase, so the 24 words of a pasted phrase are
+     all in view for a last look before they are sent. Past the cap it
+     scrolls, which only a paste that is no phrase reaches. */
+  field-sizing: content;
   min-height: 110px;
+  max-height: 260px;
   padding: ${spacings.small};
   background-color: ${colors.darkerBlue50};
   border: 1px solid ${colors.whiteAlpha20};
@@ -77,15 +81,15 @@ export function MnemonicTextarea({
         placeholder={placeholder}
         value={value}
         onChange={onChange}
+        // The words of a phrase are Latin whatever the language of the app.
+        dir="ltr"
         spellCheck={false}
         autoCapitalize="off"
         autoCorrect="off"
         data-testid={rest['data-testid']}
       />
-      <Text variant="labelTiny" color="whiteAlpha60">
-        {wordCount}
-        {' / 12 '}
-        {messages.pgettext('keys-view', 'words')}
+      <Text variant="labelTiny" color="whiteAlpha60" data-testid="mnemonic-word-count">
+        {`${wordCount} / ${mnemonicWordTarget(wordCount)} ${messages.pgettext('keys-view', 'words')}`}
       </Text>
     </FlexColumn>
   );

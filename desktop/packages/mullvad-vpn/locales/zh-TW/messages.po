@@ -2954,8 +2954,8 @@ msgid "Done"
 msgstr "完成"
 
 msgctxt "keys-view"
-msgid "Enter your 12-word (or 24-word) BIP39 mnemonic, separated by spaces."
-msgstr "輸入您的 12 字（或 24 字）BIP39 助記詞，並以空格分隔。"
+msgid "Enter your recovery phrase, 12 or 24 words separated by spaces."
+msgstr "請輸入您的復原短語，12 或 24 個單字，以空格分隔。"
 
 msgctxt "keys-view"
 msgid "Failed to retrieve mnemonic from daemon."
@@ -3006,8 +3006,8 @@ msgid "Write it down on paper. Never store it in a cloud, screenshot, or email."
 msgstr "請抄寫在紙上。切勿儲存於雲端、螢幕截圖或電子郵件中。"
 
 msgctxt "keys-view"
-msgid "Your 12-word mnemonic is the ONLY way to restore your Warren identity on another device. If lost, your subscription is unrecoverable."
-msgstr "您的 12 字助記詞是在其他裝置上還原 Warren 身分的「唯一」方式。一旦遺失，您的訂閱將無法復原。"
+msgid "Your recovery phrase is the ONLY way to restore your Warren identity on another device. If lost, your subscription is unrecoverable."
+msgstr "您的復原短語是在其他裝置上還原 Warren 身分的「唯一」方式。一旦遺失，您的訂閱將無法復原。"
 
 msgctxt "keys-view"
 msgid "words"
@@ -3098,8 +3098,8 @@ msgid "Welcome to Warren VPN"
 msgstr "歡迎使用 Warren VPN"
 
 msgctxt "warren-onboarding"
-msgid "Write down these 12 words in order and keep them somewhere safe. They are the only way to restore your subscription if you lose access to this device."
-msgstr "請依序抄下這 12 個字並妥善保管於安全之處。若您失去對此裝置的存取權，這是還原訂閱的唯一方式。"
+msgid "Write down these words in order and keep them somewhere safe. They are the only way to restore your subscription if you lose access to this device."
+msgstr "請依序抄下這些單字並妥善保管於安全之處。若您失去對此裝置的存取權，這是還原訂閱的唯一方式。"
 
 msgctxt "warren-onboarding"
 msgid "You don’t have an active subscription yet. You buy VPN time in advance, with no account to create. If you choose automatic monthly renewal, you can turn it off at any time, at no cost."
@@ -3162,16 +3162,20 @@ msgid "Discard this new account?"
 msgstr "放棄這個新帳戶？"
 
 msgctxt "login-view"
-msgid "Enter your 12-word recovery phrase, separated by spaces, to restore your account on this device."
-msgstr "輸入以空格分隔的 12 個單字復原短語，以在此裝置上復原您的帳戶。"
+msgid "A phrase that has no Warren account yet opens a new one."
+msgstr "尚無 Warren 帳戶的短語將開通一個新帳戶。"
+
+msgctxt "login-view"
+msgid "Enter your recovery phrase, 12 or 24 words separated by spaces."
+msgstr "請輸入您的復原短語，12 或 24 個單字，以空格分隔。"
 
 msgctxt "login-view"
 msgid "Go back only if you meant to restore an account you already have."
 msgstr "只有當您原本想復原既有帳戶時才返回。"
 
 msgctxt "login-view"
-msgid "I already have an account"
-msgstr "我已有帳戶"
+msgid "I already have a recovery phrase"
+msgstr "我已有復原短語"
 
 msgctxt "login-view"
 msgid "I have written down my recovery phrase in a safe place."
@@ -3198,16 +3202,16 @@ msgid "The account that was just created will be abandoned and its recovery phra
 msgstr "剛建立的帳戶將被放棄，其復原字詞不會再次顯示。"
 
 msgctxt "login-view"
-msgid "Warren uses a non-custodial wallet: your account is a 12-word recovery phrase that only you hold."
-msgstr "Warren 使用非託管錢包：您的帳戶是一組僅由您持有的 12 個單字復原短語。"
+msgid "Warren uses a non-custodial wallet: your account is a recovery phrase that only you hold."
+msgstr "Warren 使用非託管錢包：您的帳戶是一組僅由您持有的復原短語。"
 
 msgctxt "login-view"
 msgid "Welcome to Warren"
 msgstr "歡迎使用 Warren"
 
 msgctxt "login-view"
-msgid "Write these 12 words down and keep them safe. They are the only way to restore your account if you lose this device."
-msgstr "請寫下這 12 個單字並妥善保管。如果您遺失此裝置，它們是復原您帳戶的唯一方式。"
+msgid "Write these words down and keep them safe. They are the only way to restore your account if you lose this device."
+msgstr "請寫下這些單字並妥善保管。如果您遺失此裝置，它們是復原您帳戶的唯一方式。"
 
 msgctxt "connect-view"
 msgid "I’ve completed payment"

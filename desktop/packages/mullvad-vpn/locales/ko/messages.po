@@ -2954,8 +2954,8 @@ msgid "Done"
 msgstr "완료"
 
 msgctxt "keys-view"
-msgid "Enter your 12-word (or 24-word) BIP39 mnemonic, separated by spaces."
-msgstr "12단어(또는 24단어) BIP39 니모닉을 공백으로 구분하여 입력하세요."
+msgid "Enter your recovery phrase, 12 or 24 words separated by spaces."
+msgstr "복구 문구를 입력하세요. 12단어 또는 24단어를 공백으로 구분합니다."
 
 msgctxt "keys-view"
 msgid "Failed to retrieve mnemonic from daemon."
@@ -3006,8 +3006,8 @@ msgid "Write it down on paper. Never store it in a cloud, screenshot, or email."
 msgstr "종이에 적어 두세요. 클라우드, 스크린샷, 이메일에는 절대 저장하지 마세요."
 
 msgctxt "keys-view"
-msgid "Your 12-word mnemonic is the ONLY way to restore your Warren identity on another device. If lost, your subscription is unrecoverable."
-msgstr "12단어 니모닉은 다른 기기에서 Warren 신원을 복구할 수 있는 유일한 방법입니다. 분실하면 구독을 복구할 수 없습니다."
+msgid "Your recovery phrase is the ONLY way to restore your Warren identity on another device. If lost, your subscription is unrecoverable."
+msgstr "복구 문구는 다른 기기에서 Warren 신원을 복구할 수 있는 유일한 방법입니다. 분실하면 구독을 복구할 수 없습니다."
 
 msgctxt "keys-view"
 msgid "words"
@@ -3098,8 +3098,8 @@ msgid "Welcome to Warren VPN"
 msgstr "Warren VPN에 오신 것을 환영합니다"
 
 msgctxt "warren-onboarding"
-msgid "Write down these 12 words in order and keep them somewhere safe. They are the only way to restore your subscription if you lose access to this device."
-msgstr "이 12단어를 순서대로 적어 안전한 곳에 보관하세요. 이 기기에 접근할 수 없게 될 경우 구독을 복구할 수 있는 유일한 방법입니다."
+msgid "Write down these words in order and keep them somewhere safe. They are the only way to restore your subscription if you lose access to this device."
+msgstr "이 단어들을 순서대로 적어 안전한 곳에 보관하세요. 이 기기에 접근할 수 없게 될 경우 구독을 복구할 수 있는 유일한 방법입니다."
 
 msgctxt "warren-onboarding"
 msgid "You don’t have an active subscription yet. You buy VPN time in advance, with no account to create. If you choose automatic monthly renewal, you can turn it off at any time, at no cost."
@@ -3162,16 +3162,20 @@ msgid "Discard this new account?"
 msgstr "이 새 계정을 폐기할까요?"
 
 msgctxt "login-view"
-msgid "Enter your 12-word recovery phrase, separated by spaces, to restore your account on this device."
-msgstr "이 기기에서 계정을 복원하려면 공백으로 구분된 12단어 복구 문구를 입력하세요."
+msgid "A phrase that has no Warren account yet opens a new one."
+msgstr "아직 Warren 계정이 없는 문구를 입력하면 새 계정이 열립니다."
+
+msgctxt "login-view"
+msgid "Enter your recovery phrase, 12 or 24 words separated by spaces."
+msgstr "복구 문구를 입력하세요. 12단어 또는 24단어를 공백으로 구분합니다."
 
 msgctxt "login-view"
 msgid "Go back only if you meant to restore an account you already have."
 msgstr "이미 가지고 있는 계정을 복구하려던 경우에만 돌아가세요."
 
 msgctxt "login-view"
-msgid "I already have an account"
-msgstr "이미 계정이 있습니다"
+msgid "I already have a recovery phrase"
+msgstr "이미 복구 문구가 있습니다"
 
 msgctxt "login-view"
 msgid "I have written down my recovery phrase in a safe place."
@@ -3198,16 +3202,16 @@ msgid "The account that was just created will be abandoned and its recovery phra
 msgstr "방금 만든 계정은 폐기되며 복구 문구는 다시 표시되지 않습니다."
 
 msgctxt "login-view"
-msgid "Warren uses a non-custodial wallet: your account is a 12-word recovery phrase that only you hold."
-msgstr "Warren은 비수탁형 지갑을 사용합니다. 귀하의 계정은 귀하만 보유하는 12단어 복구 문구입니다."
+msgid "Warren uses a non-custodial wallet: your account is a recovery phrase that only you hold."
+msgstr "Warren은 비수탁형 지갑을 사용합니다. 귀하의 계정은 귀하만 보유하는 복구 문구입니다."
 
 msgctxt "login-view"
 msgid "Welcome to Warren"
 msgstr "Warren에 오신 것을 환영합니다"
 
 msgctxt "login-view"
-msgid "Write these 12 words down and keep them safe. They are the only way to restore your account if you lose this device."
-msgstr "이 12개 단어를 적어 안전하게 보관하세요. 이 기기를 분실할 경우 계정을 복구할 수 있는 유일한 방법입니다."
+msgid "Write these words down and keep them safe. They are the only way to restore your account if you lose this device."
+msgstr "이 단어들을 적어 안전하게 보관하세요. 이 기기를 분실할 경우 계정을 복구할 수 있는 유일한 방법입니다."
 
 msgctxt "connect-view"
 msgid "I’ve completed payment"

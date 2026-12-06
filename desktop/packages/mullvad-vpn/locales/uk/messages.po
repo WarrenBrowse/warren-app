@@ -3073,8 +3073,8 @@ msgid "Welcome to Warren VPN"
 msgstr "Ласкаво просимо до Warren VPN"
 
 msgctxt "warren-onboarding"
-msgid "Write down these 12 words in order and keep them somewhere safe. They are the only way to restore your subscription if you lose access to this device."
-msgstr "Запишіть ці 12 слів по порядку та зберігайте їх у надійному місці. Це єдиний спосіб відновити вашу підписку, якщо ви втратите доступ до цього пристрою."
+msgid "Write down these words in order and keep them somewhere safe. They are the only way to restore your subscription if you lose access to this device."
+msgstr "Запишіть ці слова по порядку та зберігайте їх у надійному місці. Це єдиний спосіб відновити вашу підписку, якщо ви втратите доступ до цього пристрою."
 
 msgctxt "warren-onboarding"
 msgid "You don’t have an active subscription yet. You buy VPN time in advance, with no account to create. If you choose automatic monthly renewal, you can turn it off at any time, at no cost."
@@ -3193,8 +3193,8 @@ msgid "Done"
 msgstr "Готово"
 
 msgctxt "keys-view"
-msgid "Enter your 12-word (or 24-word) BIP39 mnemonic, separated by spaces."
-msgstr "Введіть свою мнемонічну фразу BIP39 із 12 слів (або 24 слів), розділених пробілами."
+msgid "Enter your recovery phrase, 12 or 24 words separated by spaces."
+msgstr "Введіть свою фразу відновлення: 12 або 24 слова, розділені пробілами."
 
 msgctxt "keys-view"
 msgid "Failed to retrieve mnemonic from daemon."
@@ -3245,8 +3245,8 @@ msgid "Write it down on paper. Never store it in a cloud, screenshot, or email."
 msgstr "Запишіть її на папері. Ніколи не зберігайте її в хмарі, на скриншоті чи в електронній пошті."
 
 msgctxt "keys-view"
-msgid "Your 12-word mnemonic is the ONLY way to restore your Warren identity on another device. If lost, your subscription is unrecoverable."
-msgstr "Ваша мнемонічна фраза з 12 слів, ЄДИНИЙ спосіб відновити ваш профіль Warren на іншому пристрої. Якщо її втратити, підписку буде неможливо відновити."
+msgid "Your recovery phrase is the ONLY way to restore your Warren identity on another device. If lost, your subscription is unrecoverable."
+msgstr "Ваша фраза відновлення, ЄДИНИЙ спосіб відновити ваш профіль Warren на іншому пристрої. Якщо її втратити, підписку буде неможливо відновити."
 
 msgctxt "keys-view"
 msgid "words"
@@ -3289,16 +3289,20 @@ msgid "Discard this new account?"
 msgstr "Відкинути цей новий обліковий запис?"
 
 msgctxt "login-view"
-msgid "Enter your 12-word recovery phrase, separated by spaces, to restore your account on this device."
-msgstr "Введіть свою фразу відновлення з 12 слів, розділених пробілами, щоб відновити обліковий запис на цьому пристрої."
+msgid "A phrase that has no Warren account yet opens a new one."
+msgstr "Фраза, яка ще не має облікового запису Warren, відкриє новий."
+
+msgctxt "login-view"
+msgid "Enter your recovery phrase, 12 or 24 words separated by spaces."
+msgstr "Введіть свою фразу відновлення: 12 або 24 слова, розділені пробілами."
 
 msgctxt "login-view"
 msgid "Go back only if you meant to restore an account you already have."
 msgstr "Повертайтеся, лише якщо ви хотіли відновити обліковий запис, який у вас уже є."
 
 msgctxt "login-view"
-msgid "I already have an account"
-msgstr "У мене вже є обліковий запис"
+msgid "I already have a recovery phrase"
+msgstr "У мене вже є фраза відновлення"
 
 msgctxt "login-view"
 msgid "I have written down my recovery phrase in a safe place."
@@ -3325,16 +3329,16 @@ msgid "The account that was just created will be abandoned and its recovery phra
 msgstr "Щойно створений обліковий запис буде залишено, а його фразу відновлення більше не буде показано."
 
 msgctxt "login-view"
-msgid "Warren uses a non-custodial wallet: your account is a 12-word recovery phrase that only you hold."
-msgstr "Warren використовує некастодіальний гаманець: ваш обліковий запис, це фраза відновлення з 12 слів, якою володієте лише ви."
+msgid "Warren uses a non-custodial wallet: your account is a recovery phrase that only you hold."
+msgstr "Warren використовує некастодіальний гаманець: ваш обліковий запис, це фраза відновлення, якою володієте лише ви."
 
 msgctxt "login-view"
 msgid "Welcome to Warren"
 msgstr "Ласкаво просимо до Warren"
 
 msgctxt "login-view"
-msgid "Write these 12 words down and keep them safe. They are the only way to restore your account if you lose this device."
-msgstr "Запишіть ці 12 слів і зберігайте їх у надійному місці. Це єдиний спосіб відновити ваш обліковий запис, якщо ви втратите цей пристрій."
+msgid "Write these words down and keep them safe. They are the only way to restore your account if you lose this device."
+msgstr "Запишіть ці слова і зберігайте їх у надійному місці. Це єдиний спосіб відновити ваш обліковий запис, якщо ви втратите цей пристрій."
 
 msgctxt "connect-view"
 msgid "I’ve completed payment"

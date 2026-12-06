@@ -16,6 +16,7 @@ import { NavigationScrollbars } from '../../NavigationScrollbars';
 import { HeaderTitle } from '../../SettingsHeader';
 import {
   countMnemonicWords,
+  isMnemonicWordCount,
   mnemonicImportError,
   MnemonicTextarea,
   normalizeMnemonic,
@@ -45,7 +46,7 @@ export function RestoreMnemonicView() {
   }, []);
 
   const wordCount = countMnemonicWords(input);
-  const wordCountValid = wordCount === 12 || wordCount === 24;
+  const wordCountValid = isMnemonicWordCount(wordCount);
   const canSubmit = wordCountValid && confirmed && !submitting && !success;
 
   const onSubmit = useCallback(async () => {
@@ -99,7 +100,7 @@ export function RestoreMnemonicView() {
                     <Text variant="bodySmall" color="whiteAlpha80">
                       {messages.pgettext(
                         'keys-view',
-                        'Enter your 12-word (or 24-word) BIP39 mnemonic, separated by spaces.',
+                        'Enter your recovery phrase, 12 or 24 words separated by spaces.',
                       )}
                     </Text>
 

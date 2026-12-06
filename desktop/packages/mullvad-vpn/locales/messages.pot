@@ -2229,7 +2229,7 @@ msgid "Done"
 msgstr ""
 
 msgctxt "keys-view"
-msgid "Enter your 12-word (or 24-word) BIP39 mnemonic, separated by spaces."
+msgid "Enter your recovery phrase, 12 or 24 words separated by spaces."
 msgstr ""
 
 msgctxt "keys-view"
@@ -2285,7 +2285,7 @@ msgid "Write it down on paper. Never store it in a cloud, screenshot, or email."
 msgstr ""
 
 msgctxt "keys-view"
-msgid "Your 12-word mnemonic is the ONLY way to restore your Warren identity on another device. If lost, your subscription is unrecoverable."
+msgid "Your recovery phrase is the ONLY way to restore your Warren identity on another device. If lost, your subscription is unrecoverable."
 msgstr ""
 
 #. Status text app is trying to connect to the system service.
@@ -2460,6 +2460,12 @@ msgctxt "login-view"
 msgid "<b>%(lockdownModeSettingName)s</b> is enabled. Disable it to unblock your connection."
 msgstr ""
 
+#. Shown under the field where a recovery phrase is entered. Tells a user
+#. who brings a phrase created somewhere else that it works here too.
+msgctxt "login-view"
+msgid "A phrase that has no Warren account yet opens a new one."
+msgstr ""
+
 #. Title of the step that shows the new recovery phrase.
 msgctxt "login-view"
 msgid "Back up your recovery phrase"
@@ -2487,16 +2493,17 @@ msgid "Discard this new account?"
 msgstr ""
 
 msgctxt "login-view"
-msgid "Enter your 12-word recovery phrase, separated by spaces, to restore your account on this device."
+msgid "Enter your recovery phrase, 12 or 24 words separated by spaces."
 msgstr ""
 
 msgctxt "login-view"
 msgid "Go back only if you meant to restore an account you already have."
 msgstr ""
 
-#. Button that starts restoring an existing account from a recovery phrase.
+#. Button that leads to entering a recovery phrase the user already holds,
+#. whether it restores a Warren account or was created somewhere else.
 msgctxt "login-view"
-msgid "I already have an account"
+msgid "I already have a recovery phrase"
 msgstr ""
 
 msgctxt "login-view"
@@ -2548,7 +2555,7 @@ msgid "Warren could not restore your account right now. Check your internet conn
 msgstr ""
 
 msgctxt "login-view"
-msgid "Warren uses a non-custodial wallet: your account is a 12-word recovery phrase that only you hold."
+msgid "Warren uses a non-custodial wallet: your account is a recovery phrase that only you hold."
 msgstr ""
 
 #. Title of the logged-out welcome screen.
@@ -2564,7 +2571,7 @@ msgid "Word %(position)d"
 msgstr ""
 
 msgctxt "login-view"
-msgid "Write these 12 words down and keep them safe. They are the only way to restore your account if you lose this device."
+msgid "Write these words down and keep them safe. They are the only way to restore your account if you lose this device."
 msgstr ""
 
 #. Title label in navigation bar
@@ -5025,7 +5032,7 @@ msgid "Welcome to Warren VPN"
 msgstr ""
 
 msgctxt "warren-onboarding"
-msgid "Write down these 12 words in order and keep them somewhere safe. They are the only way to restore your subscription if you lose access to this device."
+msgid "Write down these words in order and keep them somewhere safe. They are the only way to restore your subscription if you lose access to this device."
 msgstr ""
 
 msgctxt "warren-onboarding"

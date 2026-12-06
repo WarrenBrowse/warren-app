@@ -13,7 +13,7 @@ export type CopyMnemonicButtonProps = {
   'data-testid'?: string;
 };
 
-// Copies the 12/24-word mnemonic to the clipboard and shows a transient
+// Copies the mnemonic to the clipboard and shows a transient
 // "Copied" confirmation (checkmark) for a couple of seconds. Shared
 // between the onboarding wallet step (`OnboardingWalletView`) and the
 // settings backup view (`KeysView`) so both screens expose an identical,

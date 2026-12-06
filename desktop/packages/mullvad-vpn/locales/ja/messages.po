@@ -2954,8 +2954,8 @@ msgid "Done"
 msgstr "完了"
 
 msgctxt "keys-view"
-msgid "Enter your 12-word (or 24-word) BIP39 mnemonic, separated by spaces."
-msgstr "12単語（または24単語）のBIP39ニーモニックをスペースで区切って入力してください。"
+msgid "Enter your recovery phrase, 12 or 24 words separated by spaces."
+msgstr "リカバリーフレーズ（12単語または24単語）をスペースで区切って入力してください。"
 
 msgctxt "keys-view"
 msgid "Failed to retrieve mnemonic from daemon."
@@ -3006,8 +3006,8 @@ msgid "Write it down on paper. Never store it in a cloud, screenshot, or email."
 msgstr "紙に書き留めてください。クラウド、スクリーンショット、メールには絶対に保存しないでください。"
 
 msgctxt "keys-view"
-msgid "Your 12-word mnemonic is the ONLY way to restore your Warren identity on another device. If lost, your subscription is unrecoverable."
-msgstr "12単語のニーモニックは、別のデバイスでWarren IDを復元する唯一の手段です。紛失すると、サブスクリプションは復元できなくなります。"
+msgid "Your recovery phrase is the ONLY way to restore your Warren identity on another device. If lost, your subscription is unrecoverable."
+msgstr "リカバリーフレーズは、別のデバイスでWarren IDを復元する唯一の手段です。紛失すると、サブスクリプションは復元できなくなります。"
 
 msgctxt "keys-view"
 msgid "words"
@@ -3098,8 +3098,8 @@ msgid "Welcome to Warren VPN"
 msgstr "Warren VPNへようこそ"
 
 msgctxt "warren-onboarding"
-msgid "Write down these 12 words in order and keep them somewhere safe. They are the only way to restore your subscription if you lose access to this device."
-msgstr "この12単語を順番どおりに書き留めて、安全な場所に保管してください。このデバイスにアクセスできなくなった場合、サブスクリプションを復元する唯一の手段となります。"
+msgid "Write down these words in order and keep them somewhere safe. They are the only way to restore your subscription if you lose access to this device."
+msgstr "これらの単語を順番どおりに書き留めて、安全な場所に保管してください。このデバイスにアクセスできなくなった場合、サブスクリプションを復元する唯一の手段となります。"
 
 msgctxt "warren-onboarding"
 msgid "You don’t have an active subscription yet. You buy VPN time in advance, with no account to create. If you choose automatic monthly renewal, you can turn it off at any time, at no cost."
@@ -3162,16 +3162,20 @@ msgid "Discard this new account?"
 msgstr "この新しいアカウントを破棄しますか？"
 
 msgctxt "login-view"
-msgid "Enter your 12-word recovery phrase, separated by spaces, to restore your account on this device."
-msgstr "このデバイスでアカウントを復元するには、12単語のリカバリーフレーズをスペースで区切って入力してください。"
+msgid "A phrase that has no Warren account yet opens a new one."
+msgstr "Warren アカウントがまだないフレーズを入力すると、新しいアカウントが開設されます。"
+
+msgctxt "login-view"
+msgid "Enter your recovery phrase, 12 or 24 words separated by spaces."
+msgstr "リカバリーフレーズ（12単語または24単語）をスペースで区切って入力してください。"
 
 msgctxt "login-view"
 msgid "Go back only if you meant to restore an account you already have."
 msgstr "すでにお持ちのアカウントを復元するつもりだった場合のみ戻ってください。"
 
 msgctxt "login-view"
-msgid "I already have an account"
-msgstr "すでにアカウントを持っています"
+msgid "I already have a recovery phrase"
+msgstr "すでにリカバリーフレーズを持っています"
 
 msgctxt "login-view"
 msgid "I have written down my recovery phrase in a safe place."
@@ -3198,16 +3202,16 @@ msgid "The account that was just created will be abandoned and its recovery phra
 msgstr "作成したばかりのアカウントは破棄され、その復元フレーズは二度と表示されません。"
 
 msgctxt "login-view"
-msgid "Warren uses a non-custodial wallet: your account is a 12-word recovery phrase that only you hold."
-msgstr "Warren は非カストディアル型ウォレットを使用します。アカウントは、あなただけが保有する12単語のリカバリーフレーズです。"
+msgid "Warren uses a non-custodial wallet: your account is a recovery phrase that only you hold."
+msgstr "Warren は非カストディアル型ウォレットを使用します。アカウントは、あなただけが保有するリカバリーフレーズです。"
 
 msgctxt "login-view"
 msgid "Welcome to Warren"
 msgstr "Warren へようこそ"
 
 msgctxt "login-view"
-msgid "Write these 12 words down and keep them safe. They are the only way to restore your account if you lose this device."
-msgstr "この12個の単語を書き留めて安全に保管してください。このデバイスを紛失した場合、アカウントを復元する唯一の方法です。"
+msgid "Write these words down and keep them safe. They are the only way to restore your account if you lose this device."
+msgstr "これらの単語を書き留めて安全に保管してください。このデバイスを紛失した場合、アカウントを復元する唯一の方法です。"
 
 msgctxt "connect-view"
 msgid "I’ve completed payment"

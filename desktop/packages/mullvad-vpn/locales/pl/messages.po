@@ -3073,8 +3073,8 @@ msgid "Welcome to Warren VPN"
 msgstr "Witamy w Warren VPN"
 
 msgctxt "warren-onboarding"
-msgid "Write down these 12 words in order and keep them somewhere safe. They are the only way to restore your subscription if you lose access to this device."
-msgstr "Zapisz te 12 słów w kolejności i przechowuj je w bezpiecznym miejscu. To jedyny sposób na przywrócenie subskrypcji, jeśli utracisz dostęp do tego urządzenia."
+msgid "Write down these words in order and keep them somewhere safe. They are the only way to restore your subscription if you lose access to this device."
+msgstr "Zapisz te słowa w kolejności i przechowuj je w bezpiecznym miejscu. To jedyny sposób na przywrócenie subskrypcji, jeśli utracisz dostęp do tego urządzenia."
 
 msgctxt "warren-onboarding"
 msgid "You don’t have an active subscription yet. You buy VPN time in advance, with no account to create. If you choose automatic monthly renewal, you can turn it off at any time, at no cost."
@@ -3193,8 +3193,8 @@ msgid "Done"
 msgstr "Gotowe"
 
 msgctxt "keys-view"
-msgid "Enter your 12-word (or 24-word) BIP39 mnemonic, separated by spaces."
-msgstr "Wpisz swoją 12-wyrazową (lub 24-wyrazową) frazę odzyskiwania BIP39, oddzielając słowa spacjami."
+msgid "Enter your recovery phrase, 12 or 24 words separated by spaces."
+msgstr "Wprowadź swoją frazę odzyskiwania, 12 lub 24 słowa oddzielone spacjami."
 
 msgctxt "keys-view"
 msgid "Failed to retrieve mnemonic from daemon."
@@ -3245,8 +3245,8 @@ msgid "Write it down on paper. Never store it in a cloud, screenshot, or email."
 msgstr "Zapisz ją na papierze. Nigdy nie przechowuj jej w chmurze, na zrzucie ekranu ani w wiadomości e-mail."
 
 msgctxt "keys-view"
-msgid "Your 12-word mnemonic is the ONLY way to restore your Warren identity on another device. If lost, your subscription is unrecoverable."
-msgstr "Twoja 12-wyrazowa fraza odzyskiwania to JEDYNY sposób na przywrócenie tożsamości Warren na innym urządzeniu. W razie jej utraty subskrypcja będzie nie do odzyskania."
+msgid "Your recovery phrase is the ONLY way to restore your Warren identity on another device. If lost, your subscription is unrecoverable."
+msgstr "Twoja fraza odzyskiwania to JEDYNY sposób na przywrócenie tożsamości Warren na innym urządzeniu. W razie jej utraty subskrypcja będzie nie do odzyskania."
 
 msgctxt "keys-view"
 msgid "words"
@@ -3289,16 +3289,20 @@ msgid "Discard this new account?"
 msgstr "Odrzucić to nowe konto?"
 
 msgctxt "login-view"
-msgid "Enter your 12-word recovery phrase, separated by spaces, to restore your account on this device."
-msgstr "Wprowadź swoją 12-wyrazową frazę odzyskiwania, oddzieloną spacjami, aby przywrócić konto na tym urządzeniu."
+msgid "A phrase that has no Warren account yet opens a new one."
+msgstr "Fraza, która nie ma jeszcze konta Warren, otwiera nowe."
+
+msgctxt "login-view"
+msgid "Enter your recovery phrase, 12 or 24 words separated by spaces."
+msgstr "Wprowadź swoją frazę odzyskiwania, 12 lub 24 słowa oddzielone spacjami."
 
 msgctxt "login-view"
 msgid "Go back only if you meant to restore an account you already have."
 msgstr "Wróć tylko wtedy, gdy chodziło ci o przywrócenie konta, które już masz."
 
 msgctxt "login-view"
-msgid "I already have an account"
-msgstr "Mam już konto"
+msgid "I already have a recovery phrase"
+msgstr "Mam już frazę odzyskiwania"
 
 msgctxt "login-view"
 msgid "I have written down my recovery phrase in a safe place."
@@ -3325,16 +3329,16 @@ msgid "The account that was just created will be abandoned and its recovery phra
 msgstr "Konto, które właśnie utworzono, zostanie porzucone, a jego fraza odzyskiwania nie zostanie pokazana ponownie."
 
 msgctxt "login-view"
-msgid "Warren uses a non-custodial wallet: your account is a 12-word recovery phrase that only you hold."
-msgstr "Warren korzysta z portfela niepowierniczego: Twoje konto to 12-wyrazowa fraza odzyskiwania, którą posiadasz tylko Ty."
+msgid "Warren uses a non-custodial wallet: your account is a recovery phrase that only you hold."
+msgstr "Warren korzysta z portfela niepowierniczego: Twoje konto to fraza odzyskiwania, którą posiadasz tylko Ty."
 
 msgctxt "login-view"
 msgid "Welcome to Warren"
 msgstr "Witamy w Warren"
 
 msgctxt "login-view"
-msgid "Write these 12 words down and keep them safe. They are the only way to restore your account if you lose this device."
-msgstr "Zapisz te 12 słów i przechowuj je w bezpiecznym miejscu. Są jedynym sposobem na przywrócenie konta, jeśli utracisz to urządzenie."
+msgid "Write these words down and keep them safe. They are the only way to restore your account if you lose this device."
+msgstr "Zapisz te słowa i przechowuj je w bezpiecznym miejscu. Są jedynym sposobem na przywrócenie konta, jeśli utracisz to urządzenie."
 
 msgctxt "connect-view"
 msgid "I’ve completed payment"

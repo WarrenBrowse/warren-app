@@ -84,7 +84,7 @@ export function KeysView() {
                   <Text variant="bodySmall" color="whiteAlpha80">
                     {messages.pgettext(
                       'keys-view',
-                      'Your 12-word mnemonic is the ONLY way to restore your Warren identity on another device. If lost, your subscription is unrecoverable.',
+                      'Your recovery phrase is the ONLY way to restore your Warren identity on another device. If lost, your subscription is unrecoverable.',
                     )}
                   </Text>
 

@@ -1,6 +1,7 @@
 // How many words of a freshly shown recovery phrase the user types back before
-// the account is used. Three out of twelve is what a person who wrote the
-// phrase down answers in seconds and someone who only ticked a box cannot.
+// the account is used. Three words, of a 12-word phrase or a 24-word one, is
+// what a person who wrote the phrase down answers in seconds and someone who
+// only ticked a box cannot.
 export const BACKUP_CHECK_WORD_COUNT = 3;
 
 /**

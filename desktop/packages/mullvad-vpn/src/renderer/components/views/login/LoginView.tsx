@@ -15,12 +15,14 @@ import { formatHtml } from '../../../lib/html-formatter';
 import { IconBadge } from '../../../lib/icon-badge';
 import { useSelector } from '../../../redux/store';
 import { AppMainHeader } from '../../app-main-header';
+import CustomScrollbars from '../../CustomScrollbars';
 import { ModalAlert, ModalAlertType } from '../../Modal';
 import {
   backupCheckPasses,
   BackupCheckStep,
   CopyMnemonicButton,
   countMnemonicWords,
+  isMnemonicWordCount,
   MnemonicGrid,
   mnemonicImportError,
   MnemonicTextarea,
@@ -40,10 +42,12 @@ import {
 // type in. Two paths:
 // - "Create a new account": the daemon mints a fresh identity (and logs
 //   in); the GUI then holds on this screen (redux `backup-pending`)
-//   showing the 12-word recovery phrase and requires the user to
+//   showing the new recovery phrase and requires the user to
 //   confirm they saved it before proceeding (mandatory backup step).
-// - "I already have an account": the user pastes their recovery phrase,
-//   which the daemon validates + hot-swaps to restore the identity.
+// - "I already have a recovery phrase": the user pastes a phrase, which
+//   the daemon validates + hot-swaps in. Nothing is asked of the server,
+//   so a phrase that has no Warren account yet opens one, the same way a
+//   freshly created phrase does.
 
 const DangerCallout = styled.div`
   padding: ${spacings.tiny} ${spacings.small};
@@ -196,7 +200,7 @@ export function LoginView() {
   }, [logout, resetBackupCheck]);
 
   const restoreWordCount = countMnemonicWords(restoreInput);
-  const restoreValid = restoreWordCount === 12 || restoreWordCount === 24;
+  const restoreValid = isMnemonicWordCount(restoreWordCount);
 
   const onRestore = useCallback(async () => {
     setError(null);
@@ -230,76 +234,81 @@ export function LoginView() {
             while creating or while the new phrase is awaiting backup. */}
         <AppMainHeader.SettingsButton disabled={isPerformingPostUpgrade || creating || isBackup} />
       </AppMainHeader>
-      <View.Content>
-        <View.Container flexDirection="column" horizontalMargin="medium" justifyContent="center">
-          <FlexColumn gap="medium">
-            {(showBlockMessage || statusIcon) && (
-              <Flex justifyContent="center">
-                {showBlockMessage ? <BlockMessage /> : statusIcon}
-              </Flex>
-            )}
+      {/* A 24-word phrase under long copy is taller than the window: the step
+          scrolls, so the button that goes on and the way back stay within
+          reach in every language. */}
+      <CustomScrollbars fillContainer>
+        <View.Content>
+          <View.Container flexDirection="column" horizontalMargin="medium" justifyContent="center">
+            <FlexColumn gap="medium">
+              {(showBlockMessage || statusIcon) && (
+                <Flex justifyContent="center">
+                  {showBlockMessage ? <BlockMessage /> : statusIcon}
+                </Flex>
+              )}
 
-            <View.Container
-              gap="medium"
-              horizontalMargin="small"
-              justifyContent="center"
-              flexDirection="column">
-              <FlexColumn gap="small">
-                <Text as="h1" variant={isBackup ? 'titleMedium' : 'titleBig'} aria-live="polite">
-                  {title}
-                </Text>
+              <View.Container
+                gap="medium"
+                horizontalMargin="small"
+                justifyContent="center"
+                flexDirection="column">
+                <FlexColumn gap="small">
+                  <Text as="h1" variant={isBackup ? 'titleMedium' : 'titleBig'} aria-live="polite">
+                    {title}
+                  </Text>
 
-                {shownError && (
-                  <FlexColumn gap="small">
-                    <Text variant="bodySmall" color="red">
-                      {shownError}
-                    </Text>
-                    <OnboardingForumHint />
-                  </FlexColumn>
-                )}
+                  {shownError && (
+                    <FlexColumn gap="small">
+                      <Text variant="bodySmall" color="red">
+                        {shownError}
+                      </Text>
+                      <OnboardingForumHint />
+                    </FlexColumn>
+                  )}
 
-                {step === 'loggedIn' ? (
-                  // Neutral transition state: the view lingers here for
-                  // the navigation transition after login settles, and
-                  // rendering any real step in that window flashes the
-                  // wrong screen before the destination appears.
-                  <Flex justifyContent="center">
-                    <Spinner size="big" />
-                  </Flex>
-                ) : checkingBackup && checkPositions !== null ? (
-                  <BackupCheckStep
-                    positions={checkPositions}
-                    answers={checkAnswers}
-                    onAnswerChange={changeCheckAnswer}
-                    mismatch={checkMismatch}
-                    onContinue={onConfirmBackup}
-                    onBack={resetBackupCheck}
-                  />
-                ) : step === 'backup' ? (
-                  <BackupStep
-                    mnemonic={mnemonic}
-                    confirmed={confirmed}
-                    onConfirmedChange={setConfirmed}
-                    onContinue={startBackupCheck}
-                    onBack={backAction === 'discard' ? openDiscardConfirm : undefined}
-                  />
-                ) : step === 'restore' ? (
-                  <RestoreStep
-                    value={restoreInput}
-                    onValueChange={setRestoreInput}
-                    canSubmit={restoreValid && !busy}
-                    busy={busy}
-                    onSubmit={onRestore}
-                    onBack={backAction === 'pick' ? goPick : undefined}
-                  />
-                ) : (
-                  <PickStep creating={creating} onCreate={onCreate} onRestore={goRestore} />
-                )}
-              </FlexColumn>
-            </View.Container>
-          </FlexColumn>
-        </View.Container>
-      </View.Content>
+                  {step === 'loggedIn' ? (
+                    // Neutral transition state: the view lingers here for
+                    // the navigation transition after login settles, and
+                    // rendering any real step in that window flashes the
+                    // wrong screen before the destination appears.
+                    <Flex justifyContent="center">
+                      <Spinner size="big" />
+                    </Flex>
+                  ) : checkingBackup && checkPositions !== null ? (
+                    <BackupCheckStep
+                      positions={checkPositions}
+                      answers={checkAnswers}
+                      onAnswerChange={changeCheckAnswer}
+                      mismatch={checkMismatch}
+                      onContinue={onConfirmBackup}
+                      onBack={resetBackupCheck}
+                    />
+                  ) : step === 'backup' ? (
+                    <BackupStep
+                      mnemonic={mnemonic}
+                      confirmed={confirmed}
+                      onConfirmedChange={setConfirmed}
+                      onContinue={startBackupCheck}
+                      onBack={backAction === 'discard' ? openDiscardConfirm : undefined}
+                    />
+                  ) : step === 'restore' ? (
+                    <RestoreStep
+                      value={restoreInput}
+                      onValueChange={setRestoreInput}
+                      canSubmit={restoreValid && !busy}
+                      busy={busy}
+                      onSubmit={onRestore}
+                      onBack={backAction === 'pick' ? goPick : undefined}
+                    />
+                  ) : (
+                    <PickStep creating={creating} onCreate={onCreate} onRestore={goRestore} />
+                  )}
+                </FlexColumn>
+              </View.Container>
+            </FlexColumn>
+          </View.Container>
+        </View.Content>
+      </CustomScrollbars>
 
       <ModalAlert
         isOpen={discardConfirmOpen}
@@ -397,7 +406,7 @@ function PickStep({ creating, onCreate, onRestore }: PickStepProps) {
       <Text variant="bodySmall" color="whiteAlpha60">
         {messages.pgettext(
           'login-view',
-          'Warren uses a non-custodial wallet: your account is a 12-word recovery phrase that only you hold.',
+          'Warren uses a non-custodial wallet: your account is a recovery phrase that only you hold.',
         )}
       </Text>
       <Button variant="success" onClick={onCreate} disabled={creating} data-testid="login-create">
@@ -411,8 +420,9 @@ function PickStep({ creating, onCreate, onRestore }: PickStepProps) {
       <Button variant="primary" onClick={onRestore} disabled={creating} data-testid="login-restore">
         <Button.Text>
           {
-            // TRANSLATORS: Button that starts restoring an existing account from a recovery phrase.
-            messages.pgettext('login-view', 'I already have an account')
+            // TRANSLATORS: Button that leads to entering a recovery phrase the user already holds,
+            // TRANSLATORS: whether it restores a Warren account or was created somewhere else.
+            messages.pgettext('login-view', 'I already have a recovery phrase')
           }
         </Button.Text>
       </Button>
@@ -448,7 +458,7 @@ function BackupStep({
         <Text variant="footnoteMini" color="white">
           {messages.pgettext(
             'login-view',
-            'Write these 12 words down and keep them safe. They are the only way to restore your account if you lose this device.',
+            'Write these words down and keep them safe. They are the only way to restore your account if you lose this device.',
           )}
         </Text>
       </DangerCallout>
@@ -509,8 +519,16 @@ function RestoreStep({
       <Text variant="bodySmall" color="whiteAlpha60">
         {messages.pgettext(
           'login-view',
-          'Enter your 12-word recovery phrase, separated by spaces, to restore your account on this device.',
-        )}
+          'Enter your recovery phrase, 12 or 24 words separated by spaces.',
+        )}{' '}
+        {
+          // TRANSLATORS: Shown under the field where a recovery phrase is entered. Tells a user
+          // TRANSLATORS: who brings a phrase created somewhere else that it works here too.
+          messages.pgettext(
+            'login-view',
+            'A phrase that has no Warren account yet opens a new one.',
+          )
+        }
       </Text>
       <MnemonicTextarea
         value={value}

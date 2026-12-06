@@ -3055,8 +3055,8 @@ msgid "Welcome to Warren VPN"
 msgstr "Velkommen til Warren VPN"
 
 msgctxt "warren-onboarding"
-msgid "Write down these 12 words in order and keep them somewhere safe. They are the only way to restore your subscription if you lose access to this device."
-msgstr "Skriv ned disse 12 ordene i rekkefølge, og oppbevar dem på et trygt sted. De er den eneste måten å gjenopprette abonnementet ditt på hvis du mister tilgangen til denne enheten."
+msgid "Write down these words in order and keep them somewhere safe. They are the only way to restore your subscription if you lose access to this device."
+msgstr "Skriv ned disse ordene i rekkefølge, og oppbevar dem på et trygt sted. De er den eneste måten å gjenopprette abonnementet ditt på hvis du mister tilgangen til denne enheten."
 
 msgctxt "warren-onboarding"
 msgid "You don’t have an active subscription yet. You buy VPN time in advance, with no account to create. If you choose automatic monthly renewal, you can turn it off at any time, at no cost."
@@ -3175,8 +3175,8 @@ msgid "Done"
 msgstr "Ferdig"
 
 msgctxt "keys-view"
-msgid "Enter your 12-word (or 24-word) BIP39 mnemonic, separated by spaces."
-msgstr "Skriv inn BIP39-gjenopprettingsfrasen din på 12 (eller 24) ord, atskilt med mellomrom."
+msgid "Enter your recovery phrase, 12 or 24 words separated by spaces."
+msgstr "Skriv inn gjenopprettingsfrasen din, 12 eller 24 ord atskilt med mellomrom."
 
 msgctxt "keys-view"
 msgid "Failed to retrieve mnemonic from daemon."
@@ -3227,8 +3227,8 @@ msgid "Write it down on paper. Never store it in a cloud, screenshot, or email."
 msgstr "Skriv den ned på papir. Lagre den aldri i en sky, et skjermbilde eller en e-post."
 
 msgctxt "keys-view"
-msgid "Your 12-word mnemonic is the ONLY way to restore your Warren identity on another device. If lost, your subscription is unrecoverable."
-msgstr "Gjenopprettingsfrasen din på 12 ord er den ENESTE måten å gjenopprette Warren-identiteten din på en annen enhet. Mister du den, kan abonnementet ditt ikke gjenopprettes."
+msgid "Your recovery phrase is the ONLY way to restore your Warren identity on another device. If lost, your subscription is unrecoverable."
+msgstr "Gjenopprettingsfrasen din er den ENESTE måten å gjenopprette Warren-identiteten din på en annen enhet. Mister du den, kan abonnementet ditt ikke gjenopprettes."
 
 msgctxt "keys-view"
 msgid "words"
@@ -3271,16 +3271,20 @@ msgid "Discard this new account?"
 msgstr "Vil du forkaste denne nye kontoen?"
 
 msgctxt "login-view"
-msgid "Enter your 12-word recovery phrase, separated by spaces, to restore your account on this device."
-msgstr "Skriv inn gjenopprettingsfrasen din på 12 ord, atskilt med mellomrom, for å gjenopprette kontoen din på denne enheten."
+msgid "A phrase that has no Warren account yet opens a new one."
+msgstr "En frase som ennå ikke har en Warren-konto, åpner en ny."
+
+msgctxt "login-view"
+msgid "Enter your recovery phrase, 12 or 24 words separated by spaces."
+msgstr "Skriv inn gjenopprettingsfrasen din, 12 eller 24 ord atskilt med mellomrom."
 
 msgctxt "login-view"
 msgid "Go back only if you meant to restore an account you already have."
 msgstr "Gå bare tilbake hvis du mente å gjenopprette en konto du allerede har."
 
 msgctxt "login-view"
-msgid "I already have an account"
-msgstr "Jeg har allerede en konto"
+msgid "I already have a recovery phrase"
+msgstr "Jeg har allerede en gjenopprettingsfrase"
 
 msgctxt "login-view"
 msgid "I have written down my recovery phrase in a safe place."
@@ -3307,16 +3311,16 @@ msgid "The account that was just created will be abandoned and its recovery phra
 msgstr "Kontoen som nettopp ble opprettet, blir forlatt, og gjenopprettingsfrasen vises ikke igjen."
 
 msgctxt "login-view"
-msgid "Warren uses a non-custodial wallet: your account is a 12-word recovery phrase that only you hold."
-msgstr "Warren bruker en ikke-forvaltet lommebok: kontoen din er en gjenopprettingsfrase på 12 ord som bare du har."
+msgid "Warren uses a non-custodial wallet: your account is a recovery phrase that only you hold."
+msgstr "Warren bruker en ikke-forvaltet lommebok: kontoen din er en gjenopprettingsfrase som bare du har."
 
 msgctxt "login-view"
 msgid "Welcome to Warren"
 msgstr "Velkommen til Warren"
 
 msgctxt "login-view"
-msgid "Write these 12 words down and keep them safe. They are the only way to restore your account if you lose this device."
-msgstr "Skriv ned disse 12 ordene og oppbevar dem trygt. De er den eneste måten å gjenopprette kontoen din på hvis du mister denne enheten."
+msgid "Write these words down and keep them safe. They are the only way to restore your account if you lose this device."
+msgstr "Skriv ned disse ordene og oppbevar dem trygt. De er den eneste måten å gjenopprette kontoen din på hvis du mister denne enheten."
 
 msgctxt "connect-view"
 msgid "I’ve completed payment"
