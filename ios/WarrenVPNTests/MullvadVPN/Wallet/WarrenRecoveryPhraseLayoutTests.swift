@@ -133,7 +133,38 @@ final class WarrenRecoveryPhraseLayoutTests: XCTestCase {
         XCTAssertEqual(tooWide, [], "a title word is wider than the smallest iPhone at every size on offer")
     }
 
+    /// The chooser is the door to these screens. Its title and its two
+    /// choices are taller than a small screen at the accessibility text
+    /// sizes, and a screen that does not scroll cuts each of them short.
+    func testTheChooserScrollsWhereItsChoicesAreTallerThanTheScreen() async throws {
+        let shipped = try await chooserOverflow(textSize: .large)
+        XCTAssertLessThanOrEqual(shipped, 1, "the chooser scrolls at the text size the system ships with")
+
+        let largest = try await chooserOverflow(textSize: .accessibilityExtraExtraExtraLarge)
+        XCTAssertGreaterThan(largest, 1, "the chooser holds its choices to the height of the screen")
+    }
+
     // MARK: - Measuring
+
+    /// How much taller than its screen the chooser's content is, on the
+    /// smallest iPhone the app runs on.
+    private func chooserOverflow(textSize: UIContentSizeCategory) async throws -> CGFloat {
+        let coordinator = WarrenWalletLoginCoordinator()
+        coordinator.start(animated: false)
+        let scene = try XCTUnwrap(
+            UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 375, height: 667)
+        window.traitOverrides.preferredContentSizeCategory = textSize
+        window.rootViewController = coordinator.navigationController
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+
+        try await Task.sleep(for: .milliseconds(600))
+        let scrolling = try XCTUnwrap(
+            window.firstDescendant(of: UIScrollView.self), "the chooser does not scroll")
+        return scrolling.contentSize.height - scrolling.bounds.height
+    }
 
     /// The rows the grid lays a phrase in, read off its height against a row
     /// that cannot wrap: a grid of one word of one letter. Each height is

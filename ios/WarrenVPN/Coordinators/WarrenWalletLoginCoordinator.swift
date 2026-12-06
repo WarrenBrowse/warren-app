@@ -88,11 +88,32 @@ final class WarrenWalletLoginCoordinator: Coordinator, Presentable {
 /// Create-or-Restore chooser shown on the wallet login screen, mirroring
 /// the desktop `LoginView` pick step: the Warren lockup above
 /// "Welcome to Warren", then the create / restore choice.
+///
+/// The screen scrolls: at the accessibility text sizes its title and its two
+/// choices are taller than a small iPhone, and held to the height of the
+/// screen each of them is cut short. Where they fit, the content takes the
+/// height of the screen and nothing moves.
 private struct WarrenWalletLoginView: View {
     var onCreate: () -> Void
     var onRestore: () -> Void
 
     var body: some View {
+        GeometryReader { screen in
+            ScrollView {
+                content
+                    .frame(maxWidth: .infinity, minHeight: screen.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .background(Color.Warren.navy.ignoresSafeArea())
+        // NOTE: do NOT put an accessibilityIdentifier on this container.
+        // In SwiftUI a container identifier propagates to every descendant
+        // and clobbers the per-button ids below (walletCreateButton /
+        // walletRestoreButton), which UI tests query directly. The chooser
+        // is detected by the presence of the create button instead.
+    }
+
+    private var content: some View {
         VStack(spacing: 0) {
             Spacer()
 
@@ -108,6 +129,7 @@ private struct WarrenWalletLoginView: View {
                 Text(String(localized: "Welcome to Warren", table: "Onboarding"))
                     .font(.warrenBig)
                     .foregroundColor(.white)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 Text(String(localized: "Warren uses a non-custodial wallet: your account is a recovery phrase that only you hold.", table: "Onboarding"))
                     .font(.warrenSmall)
@@ -124,6 +146,8 @@ private struct WarrenWalletLoginView: View {
                 Button(action: onCreate) {
                     Text(String(localized: "Create a new account", table: "Onboarding"))
                         .font(.warrenSmallSemiBold)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 16)
                         .background(Color.Warren.success)
@@ -136,6 +160,8 @@ private struct WarrenWalletLoginView: View {
                 Button(action: onRestore) {
                     Text(String(localized: "I already have a recovery phrase", table: "Onboarding"))
                         .font(.warrenSmall)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)
                         .foregroundColor(.white.opacity(0.85))
@@ -150,12 +176,5 @@ private struct WarrenWalletLoginView: View {
             .padding(.horizontal, 24)
             .padding(.bottom, 32)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.Warren.navy.ignoresSafeArea())
-        // NOTE: do NOT put an accessibilityIdentifier on this container.
-        // In SwiftUI a container identifier propagates to every descendant
-        // and clobbers the per-button ids below (walletCreateButton /
-        // walletRestoreButton), which UI tests query directly. The chooser
-        // is detected by the presence of the create button instead.
     }
 }
