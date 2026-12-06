@@ -74,9 +74,13 @@ STUB
     # The resolver: answers the address in $WARREN_TEST_SANDBOX/api-ip, or
     # nothing when that file is absent, and records the query in setup-calls
     # so a test can tell whether it came before the seal.
+    # With an api-stalls marker it never answers, like a lookup that stalls
+    # inside the installer; exec keeps the stall in the one process the
+    # script's bound kills.
     cat > "$dir/bin/dscacheutil" <<'STUB'
 #!/usr/bin/env bash
 echo "dscacheutil $*" >> "$WARREN_TEST_SANDBOX/setup-calls"
+[ -e "$WARREN_TEST_SANDBOX/api-stalls" ] && exec sleep 60
 if [ -e "$WARREN_TEST_SANDBOX/api-ip" ]; then
     printf 'name: %s\nip_address: %s\n' "$5" "$(cat "$WARREN_TEST_SANDBOX/api-ip")"
 fi
@@ -320,6 +324,27 @@ if [ "$(api_address_file "$dir")" = absent ]; then
     echo "ok - a host that resolves nothing stores no API address"
 else
     echo "FAIL - a host that resolves nothing stores no API address: $(api_address_file "$dir")"
+    failures=$((failures + 1))
+fi
+
+# The first macOS update that ran this lookup (topic 267, 1.1.63 to 1.1.65)
+# stored nothing and its log only read `ip=`, which cannot tell a stalled
+# lookup from an empty answer. The log has to say which.
+if grep -q "resolved to no address" "$dir/log/preinstall.log"; then
+    echo "ok - a lookup that answers no address is named in the log"
+else
+    echo "FAIL - a lookup that answers no address is named in the log"
+    failures=$((failures + 1))
+fi
+
+dir=$(make_sandbox lookup-stalls 0 with-old-bundle)
+touch "$dir/api-stalls"
+report "an upgrade whose API lookup stalls proceeds" 0 "$(run_preinstall "$dir")" "$dir"
+if [ "$(api_address_file "$dir")" = absent ] \
+    && grep -q "did not resolve within 5 s" "$dir/log/preinstall.log"; then
+    echo "ok - a stalled lookup stores nothing and is named in the log"
+else
+    echo "FAIL - a stalled lookup stores nothing and is named in the log: $(api_address_file "$dir")"
     failures=$((failures + 1))
 fi
 

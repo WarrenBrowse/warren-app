@@ -101,16 +101,25 @@ API_HOST=api.warrenbrowse.com
 # carries DNS. The lookup is bounded: on a host that is already blocked it can
 # only time out. Never fatal.
 store_api_address() {
-    local file=$1 ip
+    local file=$1 ip status=0
     [[ -s "$file" ]] && return 0
     ip=$(
         dscacheutil -q host -a name "$API_HOST" 2>/dev/null &
         lookup=$!
         (sleep 5 && kill "$lookup") >/dev/null 2>&1 &
         wait "$lookup"
-    ) || true
+    ) || status=$?
     ip=$(echo "$ip" | awk '/^ip_address:/ { print $2; exit }')
-    [[ -n "$ip" ]] || return 0
+    # The next daemon starts with no API address in either case, and the two
+    # call for different follow-ups, so the log tells them apart.
+    if [[ -z "$ip" ]]; then
+        if (( status > 128 )); then
+            echo "No stored API address: $API_HOST did not resolve within 5 s"
+        else
+            echo "No stored API address: $API_HOST resolved to no address (status $status)"
+        fi
+        return 0
+    fi
     mkdir -p "$(dirname "$file")" && echo "$ip:443" > "$file" || true
 }
 store_api_address "$CACHE_DIR/api-ip-address.txt"
