@@ -72,9 +72,9 @@ extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`
 
 ## [1.1.66] - 2026-12-06
 ### Modificat
-- [Windows, macOS, Linux] Ecranele de autentificare și de frază de recuperare acceptă o frază de 12
-  sau 24 de cuvinte și afișează întreagă o frază de 24 de cuvinte. Un portofel nou primește în
-  continuare 12 cuvinte.
+- [Windows, macOS, Linux] Ecranele de autentificare și de frază de recuperare afișează întreagă o
+  frază de recuperare de 24 de cuvinte (grila de cuvinte, câmpul și contorul de cuvinte), iar textul
+  lor nu mai vorbește de 12 cuvinte. Un portofel nou primește în continuare 12 cuvinte.
 
 ### Reparat
 - Adresa tunelului rămâne aceeași, fără niciun pachet pierdut, când o conexiune cu două salturi

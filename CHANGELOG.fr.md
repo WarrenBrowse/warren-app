@@ -77,9 +77,9 @@ par l'application, gardez-le tel quel.
 
 ## [1.1.66] - 2026-12-06
 ### Modifié
-- [Windows, macOS, Linux] Accepter une phrase de récupération de 12 ou 24 mots sur les écrans de
-  connexion et de phrase de récupération, et afficher une phrase de 24 mots en entier. Un nouveau
-  portefeuille reçoit toujours 12 mots.
+- [Windows, macOS, Linux] Afficher en entier une phrase de récupération de 24 mots sur les écrans
+  de connexion et de phrase de récupération (grille de mots, champ et compteur de mots), dont le
+  texte ne parle plus de 12 mots. Un nouveau portefeuille reçoit toujours 12 mots.
 
 ### Corrigé
 - Garder l'adresse du tunnel, sans perdre un paquet, quand une connexion à deux sauts revient à son
