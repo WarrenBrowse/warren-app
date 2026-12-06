@@ -69,6 +69,15 @@ Line wrap the file at 100 chars.                                              Th
   back to the last verified copy, and end the session when the VPN stops.
 - [iOS] Report an error instead of closing when the tunnel engine or the wallet fails, and reveal
   the recovery phrase with Face ID.
+
+### Security
+- [iOS] Refuse third-party keyboards and hide the recovery phrase while the screen is recorded or
+  mirrored.
+- [iOS] Keep App Transport Security on, and share only the wallet seed with the VPN extension.
+- [iOS] Keep the post-quantum key exchange required when the settings cannot be read.
+
+## [1.1.66] - 2026-12-06
+### Fixed
 - Keep the tunnel address, with no packet lost, when a two-hop connection returns to its pinned
   entry in the first minute of an hour. Such a return was given another address by the server and
   rebuilt the tunnel, which cut connections for a moment.
@@ -81,15 +90,18 @@ Line wrap the file at 100 chars.                                              Th
 - [Linux] Stop looking up again which program holds a forwarded port on a status read that
   follows another within a second and a half. Such a read could still do the lookup, which walks
   every running program.
+- [Windows, macOS, Linux] Show each notification once behind the notification dot. The update
+  notice was listed again each time the window was opened.
+- [Windows, macOS, Linux] Give the Warren service 20 seconds instead of 3 to send its logs into a
+  problem report, and say in the report why they are missing when it could not send them.
+- [Windows, macOS, Linux, Android] Leave out of the automatic and failover choices, and of the
+  choice of a country or a city, a server that does not offer the post-quantum protection the
+  connection requires, instead of trying it and failing.
 
 ### Security
-- [iOS] Refuse third-party keyboards and hide the recovery phrase while the screen is recorded or
-  mirrored.
-- [iOS] Keep App Transport Security on, and share only the wallet seed with the VPN extension.
 - [Android] Always protect the tunnel with the post-quantum key exchange, and never fall back to
   the classical one, so traffic recorded today cannot be decrypted later by a quantum computer.
   Every server supports it.
-- [iOS] Keep the post-quantum key exchange required when the settings cannot be read.
 
 ## [1.1.65] - 2026-12-05
 ### Added

@@ -66,6 +66,17 @@ par l'application, gardez-le tel quel.
   le VPN s'arrête.
 - [iOS] Signaler une erreur au lieu de se fermer quand le moteur du tunnel ou le portefeuille
   échoue, et afficher la phrase de récupération avec Face ID.
+
+### Sécurité
+- [iOS] Refuser les claviers tiers et masquer la phrase de récupération pendant un enregistrement ou
+  une recopie de l'écran.
+- [iOS] Garder App Transport Security activé, et ne partager avec l'extension VPN que la graine du
+  portefeuille.
+- [iOS] Garder l'échange de clés post-quantique obligatoire quand les réglages ne peuvent pas être
+  lus.
+
+## [1.1.66] - 2026-12-06
+### Corrigé
 - Garder l'adresse du tunnel, sans perdre un paquet, quand une connexion à deux sauts revient à son
   entrée épinglée dans la première minute d'une heure. Ce retour recevait une autre adresse du
   serveur et reconstruisait le tunnel, ce qui coupait les connexions un instant.
@@ -80,17 +91,19 @@ par l'application, gardez-le tel quel.
 - [Linux] Ne plus rechercher à nouveau quel programme tient un port redirigé lors d'une lecture de
   l'état qui en suit une autre de moins d'une seconde et demie. Une telle lecture pouvait encore
   refaire la recherche, qui parcourt tous les programmes en cours.
+- [Windows, macOS, Linux] Afficher chaque notification une seule fois derrière le point de
+  notification. L'avis de mise à jour y était ajouté de nouveau à chaque ouverture de la fenêtre.
+- [Windows, macOS, Linux] Laisser au service Warren 20 secondes au lieu de 3 pour fournir ses
+  journaux à un rapport de problème, et dire dans le rapport pourquoi ils manquent quand il n'a
+  pas pu les fournir.
+- [Windows, macOS, Linux, Android] Écarter des choix automatiques et de secours, et du choix d'un
+  pays ou d'une ville, un serveur qui n'offre pas la protection post-quantique que la connexion
+  exige, au lieu de l'essayer et d'échouer.
 
 ### Sécurité
-- [iOS] Refuser les claviers tiers et masquer la phrase de récupération pendant un enregistrement ou
-  une recopie de l'écran.
-- [iOS] Garder App Transport Security activé, et ne partager avec l'extension VPN que la graine du
-  portefeuille.
 - [Android] Toujours protéger le tunnel par l'échange de clés post-quantique, sans jamais revenir à
   l'échange classique, pour qu'un trafic enregistré aujourd'hui ne puisse pas être déchiffré plus
   tard par un ordinateur quantique. Tous les serveurs le prennent en charge.
-- [iOS] Garder l'échange de clés post-quantique obligatoire quand les réglages ne peuvent pas être
-  lus.
 
 ## [1.1.65] - 2026-12-05
 ### Ajouté

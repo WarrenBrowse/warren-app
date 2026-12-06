@@ -1,32 +1,27 @@
-### Adăugat
-- [Linux] Port forwarding spune acum când portul său e ocupat de o aplicație care nu îi poate
-  răspunde.
-
 ### Reparat
-- [Android] Aplicația părăsește un server pe care lista semnată de servere îl scoate din funcțiune
-  sau îl marchează drept server care nu mai răspunde: recitește lista când o conexiune e refuzată
-  sau pierdută și trece pe alt server. Când toate serverele țării alese sunt scoase din funcțiune,
-  conexiunea trece prin altă țară cu un anunț de mentenanță și revine singură la țara aleasă
-  imediat ce un server de acolo e din nou disponibil. O conexiune fără niciun server disponibil
-  spune asta.
-- [Linux, macOS] Rețeaua rămâne disponibilă când o actualizare se instalează în timp ce VPN-ul e
-  conectat. Actualizarea ștergea adresa serverului Warren de care noua versiune are nevoie ca să se
-  reconecteze din spatele propriului kill switch, iar calculatorul rămânea fără internet până la un
-  clic pe Deconectare. O actualizare păstrează acum această adresă, o salvează mai întâi dacă
-  lipsește, iar aplicația o salvează din nou imediat ce poate.
-- [Windows, macOS, Linux] Aplicația spune că Warren nu își poate contacta serverul și că
-  Deconectarea readuce internetul, când conexiunea nu are niciun token de sesiune și serverul rămâne
-  de neatins 45 de secunde, în loc să încerce să se conecteze în tăcere. Conexiunea revine singură
-  imediat ce serverul răspunde.
-- [Windows, macOS, Linux] Când o conexiune multi-hop trece pe alt server de intrare, închiderea
-  sesiunii precedente ajunge la ieșire, care încetează imediat să-i mai trimită trafic, iar
-  `warren status` arată intrarea folosită de conexiune.
-- [Windows, macOS, Linux, Android] Aplicația arată data de sfârșit a abonamentului înregistrată de
-  server după folosirea unui voucher, în locul datei din răspunsul la folosire, care putea fi
-  greșită.
+- Adresa tunelului rămâne aceeași, fără niciun pachet pierdut, când o conexiune cu două salturi
+  revine la intrarea fixată în primul minut al unei ore. Această revenire primea altă adresă de la
+  server și reconstruia tunelul, ceea ce întrerupea conexiunile pentru o clipă.
+- Tunelul își revine mai repede după o cale de rețea care pierde pe tăcute pachetele mari, cu noua
+  versiune a bibliotecii QUIC pe care rulează.
+- [Linux] Aplicația numește comanda pe care versiunea instalată o livrează cu adevărat când un port
+  redirecționat e ținut de un program nepornit în tunel: `warren-include-beta` în beta, nu
+  `warren-include`.
+- [macOS] Fereastra rămâne deschisă când tastezi un spațiu într-un câmp de text. După ce fereastra
+  era deschisă din pictograma din bara de meniu, tasta spațiu apăsa pictograma și ascundea
+  fereastra.
+- [Linux] Nu mai căuta din nou ce program ține un port redirecționat la o citire a stării care
+  urmează alteia la mai puțin de o secundă și jumătate. O astfel de citire putea totuși reface
+  căutarea, care parcurge toate programele care rulează.
+- [Windows, macOS, Linux] Fiecare notificare apare o singură dată în spatele punctului de
+  notificare. Anunțul de actualizare era adăugat din nou la fiecare deschidere a ferestrei.
+- [Windows, macOS, Linux] Serviciul Warren are 20 de secunde în loc de 3 ca să trimită jurnalele
+  sale într-un raport de problemă, iar raportul spune de ce lipsesc când nu le-a putut trimite.
+- [Windows, macOS, Linux, Android] Alegerile automate și de rezervă, precum și alegerea unei țări
+  sau a unui oraș, lasă deoparte un server care nu oferă protecția post-cuantică cerută de
+  conexiune, în loc să-l încerce și să eșueze.
 
 ### Securitate
-- [Linux] Cu Celelalte aplicații trec: Fără VPN, un program lăsat în afara tunelului nu mai poate
-  fi contactat printr-un port redirecționat (putea răspunde expeditorului de pe adresa dvs. reală),
-  iar un program pornit în tunel răspunde acum la TCP și UDP redirecționat de pe portul
-  redirecționat.
+- [Android] Tunelul e protejat mereu prin schimbul de chei post-cuantic, fără revenire la cel
+  clasic, astfel încât traficul înregistrat azi să nu poată fi decriptat mai târziu de un calculator
+  cuantic. Toate serverele îl suportă.

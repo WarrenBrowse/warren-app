@@ -1,28 +1,25 @@
-### Added
-- [Linux] Port forwarding now says when its port is held by an app that cannot answer it.
-
 ### Fixed
-- [Android] Leave a server that the signed server list takes out of service or marks as no longer
-  answering: the app reads the list again when a connection is refused or lost and moves to another
-  server. When every server of the chosen country is out of service, the connection goes through
-  another country with a maintenance notice, and returns to the chosen country on its own once a
-  server there is available again. A connection with no server available says so.
-- [Linux, macOS] Keep the network when an update is installed while connected. The update removed
-  the address of the Warren server that the new version needs to reconnect from behind its own
-  kill switch, so the computer stayed without internet until Disconnect was pressed. An update now
-  keeps that address, stores it first when it is missing, and the app stores it again as soon as
-  it can.
-- [Windows, macOS, Linux] Say that Warren cannot reach its server, and that Disconnect gives the
-  internet back, when the connection has no session token and the server stays out of reach for
-  45 seconds, instead of trying to connect in silence. The connection comes back by itself once
-  the server answers.
-- [Windows, macOS, Linux] When a multi-hop connection moves to another entry server, let the
-  previous session's close reach the exit, which stops sending to it at once, and show in
-  `warren status` the entry the connection uses.
-- [Windows, macOS, Linux, Android] Show the subscription end date the server records after a
-  voucher is redeemed, rather than the date in the redemption's answer, which could be wrong.
+- Keep the tunnel address, with no packet lost, when a two-hop connection returns to its pinned
+  entry in the first minute of an hour. Such a return was given another address by the server and
+  rebuilt the tunnel, which cut connections for a moment.
+- Recover faster from a network path that silently drops large packets, with the new release of
+  the QUIC library the tunnel runs on.
+- [Linux] Name the command the installed version really ships when a forwarded port is held by a
+  program not started in the tunnel: `warren-include-beta` on the beta, not `warren-include`.
+- [macOS] Keep the window open when typing a space in a text field. Once the window had been opened
+  from the menu bar icon, the space bar clicked that icon and hid the window.
+- [Linux] Stop looking up again which program holds a forwarded port on a status read that
+  follows another within a second and a half. Such a read could still do the lookup, which walks
+  every running program.
+- [Windows, macOS, Linux] Show each notification once behind the notification dot. The update
+  notice was listed again each time the window was opened.
+- [Windows, macOS, Linux] Give the Warren service 20 seconds instead of 3 to send its logs into a
+  problem report, and say in the report why they are missing when it could not send them.
+- [Windows, macOS, Linux, Android] Leave out of the automatic and failover choices, and of the
+  choice of a country or a city, a server that does not offer the post-quantum protection the
+  connection requires, instead of trying it and failing.
 
 ### Security
-- [Linux] With Other apps go: Outside the VPN, a program left outside the tunnel can no longer be
-  reached through a forwarded port (it could answer the sender from your real address), and a
-  program started in the tunnel now answers forwarded TCP and UDP from the forwarded port.
+- [Android] Always protect the tunnel with the post-quantum key exchange, and never fall back to
+  the classical one, so traffic recorded today cannot be decrypted later by a quantum computer.
+  Every server supports it.

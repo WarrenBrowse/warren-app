@@ -1,30 +1,28 @@
-### Ajouté
-- [Linux] Le port forwarding indique désormais quand son port est occupé par une app qui ne peut
-  pas y répondre.
-
 ### Corrigé
-- [Android] Quitter un serveur que la liste signée des serveurs met hors service ou marque comme ne
-  répondant plus : l'app relit la liste quand une connexion est refusée ou perdue et passe sur un
-  autre serveur. Quand tous les serveurs du pays choisi sont hors service, la connexion passe par
-  un autre pays avec un avis de maintenance, et revient d'elle-même au pays choisi dès qu'un
-  serveur y est de nouveau disponible. Une connexion sans serveur disponible le dit.
-- [Linux, macOS] Garder le réseau quand une mise à jour s'installe pendant que le VPN est connecté.
-  La mise à jour effaçait l'adresse du serveur Warren dont la nouvelle version a besoin pour se
-  reconnecter derrière son propre kill switch, et l'ordinateur restait sans internet jusqu'à un clic
-  sur Déconnecter. Une mise à jour garde désormais cette adresse, l'enregistre d'abord si elle
-  manque, et l'app l'enregistre de nouveau dès qu'elle le peut.
-- [Windows, macOS, Linux] Dire que Warren ne joint pas son serveur, et que Déconnecter rend
-  internet, quand la connexion n'a pas de jeton de session et que le serveur reste injoignable
-  45 secondes, au lieu d'essayer de se connecter en silence. La connexion revient d'elle-même dès
-  que le serveur répond.
-- [Windows, macOS, Linux] Quand une connexion multi-saut change de serveur d'entrée, laisser la
-  fermeture de la session précédente atteindre la sortie, qui cesse aussitôt de lui envoyer du
-  trafic, et afficher dans `warren status` l'entrée qu'utilise la connexion.
-- [Windows, macOS, Linux, Android] Afficher la date de fin d'abonnement enregistrée par le serveur
-  après l'échange d'un voucher, plutôt que la date de la réponse à l'échange, qui pouvait être
-  fausse.
+- Garder l'adresse du tunnel, sans perdre un paquet, quand une connexion à deux sauts revient à son
+  entrée épinglée dans la première minute d'une heure. Ce retour recevait une autre adresse du
+  serveur et reconstruisait le tunnel, ce qui coupait les connexions un instant.
+- Se remettre plus vite d'un chemin réseau qui perd en silence les gros paquets, avec la nouvelle
+  version de la bibliothèque QUIC sur laquelle tourne le tunnel.
+- [Linux] Nommer la commande que la version installée fournit vraiment quand un port redirigé est
+  tenu par un programme non lancé dans le tunnel : `warren-include-beta` en bêta, pas
+  `warren-include`.
+- [macOS] Garder la fenêtre ouverte quand on tape une espace dans un champ de texte. Une fois la
+  fenêtre ouverte depuis l'icône de la barre des menus, la barre d'espace cliquait cette icône et
+  masquait la fenêtre.
+- [Linux] Ne plus rechercher à nouveau quel programme tient un port redirigé lors d'une lecture de
+  l'état qui en suit une autre de moins d'une seconde et demie. Une telle lecture pouvait encore
+  refaire la recherche, qui parcourt tous les programmes en cours.
+- [Windows, macOS, Linux] Afficher chaque notification une seule fois derrière le point de
+  notification. L'avis de mise à jour y était ajouté de nouveau à chaque ouverture de la fenêtre.
+- [Windows, macOS, Linux] Laisser au service Warren 20 secondes au lieu de 3 pour fournir ses
+  journaux à un rapport de problème, et dire dans le rapport pourquoi ils manquent quand il n'a
+  pas pu les fournir.
+- [Windows, macOS, Linux, Android] Écarter des choix automatiques et de secours, et du choix d'un
+  pays ou d'une ville, un serveur qui n'offre pas la protection post-quantique que la connexion
+  exige, au lieu de l'essayer et d'échouer.
 
 ### Sécurité
-- [Linux] Avec Les autres apps passent : Hors VPN, un programme laissé hors du tunnel ne peut plus
-  être joint par un port redirigé (il pouvait répondre à l'expéditeur depuis votre adresse réelle),
-  et un programme lancé dans le tunnel répond désormais en TCP et en UDP depuis le port redirigé.
+- [Android] Toujours protéger le tunnel par l'échange de clés post-quantique, sans jamais revenir à
+  l'échange classique, pour qu'un trafic enregistré aujourd'hui ne puisse pas être déchiffré plus
+  tard par un ordinateur quantique. Tous les serveurs le prennent en charge.

@@ -62,6 +62,16 @@ extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`
   pornire cu revenire la ultima copie verificată, iar sesiunea se încheie când VPN-ul se oprește.
 - [iOS] Aplicația semnalează o eroare în loc să se închidă când motorul tunelului sau portofelul
   eșuează, iar fraza de recuperare poate fi afișată cu Face ID.
+
+### Securitate
+- [iOS] Tastaturile terțe sunt refuzate, iar fraza de recuperare e ascunsă cât timp ecranul e
+  înregistrat sau oglindit.
+- [iOS] App Transport Security rămâne activ, iar cu extensia VPN se partajează doar sămânța
+  portofelului.
+- [iOS] Schimbul de chei post-cuantic rămâne obligatoriu când setările nu pot fi citite.
+
+## [1.1.66] - 2026-12-06
+### Reparat
 - Adresa tunelului rămâne aceeași, fără niciun pachet pierdut, când o conexiune cu două salturi
   revine la intrarea fixată în primul minut al unei ore. Această revenire primea altă adresă de la
   server și reconstruia tunelul, ceea ce întrerupea conexiunile pentru o clipă.
@@ -76,16 +86,18 @@ extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`
 - [Linux] Nu mai căuta din nou ce program ține un port redirecționat la o citire a stării care
   urmează alteia la mai puțin de o secundă și jumătate. O astfel de citire putea totuși reface
   căutarea, care parcurge toate programele care rulează.
+- [Windows, macOS, Linux] Fiecare notificare apare o singură dată în spatele punctului de
+  notificare. Anunțul de actualizare era adăugat din nou la fiecare deschidere a ferestrei.
+- [Windows, macOS, Linux] Serviciul Warren are 20 de secunde în loc de 3 ca să trimită jurnalele
+  sale într-un raport de problemă, iar raportul spune de ce lipsesc când nu le-a putut trimite.
+- [Windows, macOS, Linux, Android] Alegerile automate și de rezervă, precum și alegerea unei țări
+  sau a unui oraș, lasă deoparte un server care nu oferă protecția post-cuantică cerută de
+  conexiune, în loc să-l încerce și să eșueze.
 
 ### Securitate
-- [iOS] Tastaturile terțe sunt refuzate, iar fraza de recuperare e ascunsă cât timp ecranul e
-  înregistrat sau oglindit.
-- [iOS] App Transport Security rămâne activ, iar cu extensia VPN se partajează doar sămânța
-  portofelului.
 - [Android] Tunelul e protejat mereu prin schimbul de chei post-cuantic, fără revenire la cel
   clasic, astfel încât traficul înregistrat azi să nu poată fi decriptat mai târziu de un calculator
   cuantic. Toate serverele îl suportă.
-- [iOS] Schimbul de chei post-cuantic rămâne obligatoriu când setările nu pot fi citite.
 
 ## [1.1.65] - 2026-12-05
 ### Adăugat
