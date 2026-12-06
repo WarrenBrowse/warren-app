@@ -370,13 +370,33 @@ jobs:
         if: success() || failure()
         run: cargo deny --manifest-path warren-ios/Cargo.toml --log-level error check licenses
 
+      # A manual dispatch carries neither `before` nor a pull request, and the
+      # probe's fail-safe then blocked it on every advisory of every lockfile:
+      # a dispatch on an unchanged main went red on npm advisories published
+      # that day, which the daily advisory watch reports. A dispatched ref is
+      # compared with the tip of the default branch, as a pull request is with
+      # its base. An empty answer keeps the fail-safe.
+      - name: Resolve the commit the dependency probes compare with
+        id: base
+        if: success() || failure()
+        env:
+          EVENT_BASE: ${{ github.event.before || github.event.pull_request.base.sha }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          base="$EVENT_BASE"
+          if [ -z "$base" ] && [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ -n "$DEFAULT_BRANCH" ]; then
+            base="$(git ls-remote origin "refs/heads/$DEFAULT_BRANCH" | cut -f1)"
+            echo "dispatch: comparing with the tip of $DEFAULT_BRANCH (${base:0:12})"
+          fi
+          echo "sha=$base" >> "$GITHUB_OUTPUT"
+
       # One probe per scanned ecosystem: a push owns the advisories of the
       # lockfiles it moved, not those of an npm lock it never touched.
       - name: Did the commits under test change the Rust or Ruby dependencies?
         id: deps
         if: success() || failure()
         env:
-          BASE: ${{ github.event.before || github.event.pull_request.base.sha }}
+          BASE: ${{ steps.base.outputs.sha }}
         run: >-
           bash scripts/ci/deps_changed.sh "$BASE"
           ':(glob)**/Cargo.lock' ':(glob)**/Cargo.toml' ':(glob)**/deny.toml'
@@ -387,7 +407,7 @@ jobs:
         id: desktop-deps
         if: success() || failure()
         env:
-          BASE: ${{ github.event.before || github.event.pull_request.base.sha }}
+          BASE: ${{ steps.base.outputs.sha }}
         run: >-
           bash scripts/ci/deps_changed.sh "$BASE"
           desktop/package-lock.json desktop/osv-scanner.toml
