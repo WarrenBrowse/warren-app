@@ -80,3 +80,24 @@ reason = "Only builder-util's nested copy, a dev dependency of electron-builder 
 id = "GHSA-m6qr-m48x-3xhh" # CVE-2026-137198
 ignoreUntil = 2027-03-05
 reason = "Only builder-util's nested copy, a dev dependency of electron-builder that spawns its own toolsets at packaging time with arguments written by electron-builder from our own build config and paths; never shipped in the app. The fixed 7.1 breaks the NSIS command line (see the comment above)."
+
+# cross-spawn: command injection on Windows when the command is not a plain
+# program name or path (the batch-file detection is bypassed by quotes, spaces
+# or a trailing dot in the command). Same nested 7.0.6 and same reason as the
+# two above: builder-util spawns electron-builder's own toolsets with command
+# names and arguments electron-builder writes from our build config and paths.
+[[IgnoredVulns]]
+id = "GHSA-w3gc-668g-rf8f" # CVE-2026-137197
+ignoreUntil = 2027-03-05
+reason = "Only builder-util's nested copy, a dev dependency of electron-builder that spawns its own toolsets at packaging time with commands and arguments written by electron-builder from our own build config and paths; never shipped in the app. The fixed 7.1 breaks the NSIS command line (see the comment above the cross-spawn entries)."
+
+# glob 7.2.0: an absolute `ignore` pattern is dropped when the root or cwd path
+# contains braces. Pulled by @electron/asar (packaging), gettext-extractor
+# (string extraction) and rimraf (cleanup), all dev dependencies that run on
+# our build machines over paths of our own checkout, and none is in the
+# packaged app (no glob under node_modules in app.asar). The fix is glob 14,
+# which none of the three accepts (^7.1.6, 5 - 7, ^7.1.3).
+[[IgnoredVulns]]
+id = "GHSA-c6wh-w8c3-cv3g" # CVE-2026-144291
+ignoreUntil = 2027-03-06
+reason = "Dev dependency of @electron/asar, gettext-extractor and rimraf, run at build time over our own checkout; never shipped in the app. The fix is glob 14, which those packages do not accept."
