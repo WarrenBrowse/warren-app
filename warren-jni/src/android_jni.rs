@@ -1306,7 +1306,7 @@ pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_resolveExitPin<'l
     let jnix_env = JnixEnv::from(env);
     let pin = String::from_java(&jnix_env, pin_json);
     let relays = String::from_java(&jnix_env, relays_json);
-    let json = crate::exit_pin::resolve_exit_pin_json(&pin, &relays);
+    let json = crate::exit_pin::resolve_exit_pin_json(&pin, &relays, &exits_below_floor());
     match jnix_env.new_string(json) {
         Ok(s) => s.into_inner() as jstring,
         Err(_) => std::ptr::null_mut(),
@@ -1393,7 +1393,8 @@ pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_resolveExitPinFor
     let jnix_env = JnixEnv::from(env);
     let pin = String::from_java(&jnix_env, pin_json);
     let relays = String::from_java(&jnix_env, relays_json);
-    let json = crate::exit_pin::resolve_exit_pin_for_return_json(&pin, &relays);
+    let json =
+        crate::exit_pin::resolve_exit_pin_for_return_json(&pin, &relays, &exits_below_floor());
     match jnix_env.new_string(json) {
         Ok(s) => s.into_inner() as jstring,
         Err(_) => std::ptr::null_mut(),

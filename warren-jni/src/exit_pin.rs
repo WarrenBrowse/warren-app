@@ -318,31 +318,61 @@ fn decode<T: for<'de> Deserialize<'de>>(what: &str, json: &str) -> Option<T> {
 }
 
 /// [`resolve_exit_pin`] over the JSON Kotlin hands the JNI export:
-/// `pin_json` an `ExitPin`, `relays_json` the `listRelays` array. Returns
-/// [`index_json`].
+/// `pin_json` an `ExitPin`, `relays_json` the `listRelays` array.
+/// `below_floor` is [`resolve_automatic_exit_json`]'s: a country or city pin
+/// leaves those exits out like any other choice, and a pinned exit is never
+/// replaced. Returns [`index_json`].
 #[must_use]
-pub(crate) fn resolve_exit_pin_json(pin_json: &str, relays_json: &str) -> String {
+pub(crate) fn resolve_exit_pin_json(
+    pin_json: &str,
+    relays_json: &str,
+    below_floor: &[[u8; 16]],
+) -> String {
     let picked = match (
         decode::<ExitPinSpec>("pin", pin_json),
         decode_relays(relays_json),
     ) {
-        (Some(pin), Some(relays)) => resolve_exit_pin(&pin, &relays),
+        (Some(pin), Some(relays)) => {
+            let relays = at_floor_unless_one_exit(&pin, relays, below_floor);
+            resolve_exit_pin(&pin, &relays)
+        }
         _ => None,
     };
     index_json(picked)
+}
+
+/// `relays` for `pin`'s choice: without the exits of `below_floor`, except
+/// under a pin naming one exit, which is never replaced.
+fn at_floor_unless_one_exit(
+    pin: &ExitPinSpec,
+    relays: Vec<RelayRow>,
+    below_floor: &[[u8; 16]],
+) -> Vec<RelayRow> {
+    if matches!(pin, ExitPinSpec::Exit { .. }) {
+        relays
+    } else {
+        without_exits_below_floor(relays, below_floor)
+    }
 }
 
 /// [`resolve_exit_pin_json`] for the return to a pin a withdrawal moved the
 /// session off: only an exit the list shows as a candidate counts, never one
 /// it can say nothing of (`Candidacy::serves_a_return`).
 #[must_use]
-pub(crate) fn resolve_exit_pin_for_return_json(pin_json: &str, relays_json: &str) -> String {
+pub(crate) fn resolve_exit_pin_for_return_json(
+    pin_json: &str,
+    relays_json: &str,
+    below_floor: &[[u8; 16]],
+) -> String {
     let picked = match (
         decode::<ExitPinSpec>("pin", pin_json),
         decode::<Vec<RelayRow>>("relay list", relays_json)
             .map(|rows| judged(rows, now_unix(), Judgement::Return)),
     ) {
-        (Some(pin), Some(relays)) => resolve_exit_pin(&pin, &relays),
+        (Some(pin), Some(relays)) => {
+            let relays = at_floor_unless_one_exit(&pin, relays, below_floor);
+            resolve_exit_pin(&pin, &relays)
+        }
         _ => None,
     };
     index_json(picked)
@@ -674,6 +704,32 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_pinned_country_leaves_out_its_exit_below_the_floor_and_a_pinned_exit_is_kept() {
+        // Row 0 is the heavier German exit and offers the classical seal alone.
+        let rows = serde_json::to_string(&[
+            serde_json::json!({"exit_id": id(1), "exit_pubkey_hex": "k-1", "country": "DE", "active": true, "weight": 100}),
+            serde_json::json!({"exit_id": id(2), "exit_pubkey_hex": "k-2", "country": "DE", "active": true, "weight": 10}),
+        ])
+        .expect("rows");
+        let below_floor = [exit_id16(&id(1)).expect("16 bytes")];
+        let pinned_exit = format!(r#"{{"kind":"exit","exit_id":"{}"}}"#, id(1));
+
+        assert_eq!(
+            resolve_exit_pin_json(PIN_COUNTRY_DE, &rows, &below_floor),
+            r#"{"index":1}"#
+        );
+        assert_eq!(
+            resolve_exit_pin_for_return_json(PIN_COUNTRY_DE, &rows, &below_floor),
+            r#"{"index":1}"#
+        );
+        assert_eq!(
+            resolve_exit_pin_json(&pinned_exit, &rows, &below_floor),
+            r#"{"index":0}"#,
+            "a pinned exit is never replaced"
+        );
+    }
+
     fn relay(n: u8, country: &str, city: &str, active: bool, weight: u64) -> RelayRow {
         RelayRow {
             exit_id: id(n),
@@ -710,7 +766,7 @@ mod tests {
         // stale once it is silent past its heartbeat window.
         let rows = stale_heavier_german(Some(10));
         assert_eq!(
-            resolve_exit_pin_json(PIN_COUNTRY_DE, &rows),
+            resolve_exit_pin_json(PIN_COUNTRY_DE, &rows, &[]),
             r#"{"index":0}"#
         );
         assert_eq!(
@@ -728,7 +784,7 @@ mod tests {
             stale_heavier_german(None),
         ] {
             assert_eq!(
-                resolve_exit_pin_json(PIN_COUNTRY_DE, &rows),
+                resolve_exit_pin_json(PIN_COUNTRY_DE, &rows, &[]),
                 r#"{"index":1}"#
             );
         }
@@ -746,7 +802,7 @@ mod tests {
         ])
         .to_string();
         assert_eq!(
-            resolve_exit_pin_json(PIN_COUNTRY_DE, &rows),
+            resolve_exit_pin_json(PIN_COUNTRY_DE, &rows, &[]),
             r#"{"index":1}"#
         );
     }
@@ -767,15 +823,15 @@ mod tests {
         .to_string();
 
         assert_eq!(
-            resolve_exit_pin_json(PIN_COUNTRY_DE, &rows),
+            resolve_exit_pin_json(PIN_COUNTRY_DE, &rows, &[]),
             r#"{"index":0}"#
         );
         assert_eq!(
-            resolve_exit_pin_for_return_json(PIN_COUNTRY_DE, &rows),
+            resolve_exit_pin_for_return_json(PIN_COUNTRY_DE, &rows, &[]),
             r#"{"index":null}"#
         );
         assert_eq!(
-            resolve_exit_pin_for_return_json(r#"{"kind":"country","country":"FR"}"#, &rows),
+            resolve_exit_pin_for_return_json(r#"{"kind":"country","country":"FR"}"#, &rows, &[]),
             r#"{"index":1}"#,
             "a candidate serves a return"
         );
@@ -792,7 +848,7 @@ mod tests {
         }
         let expired = serde_json::Value::Array(rows.clone()).to_string();
         assert_eq!(
-            resolve_exit_pin_json(PIN_COUNTRY_DE, &expired),
+            resolve_exit_pin_json(PIN_COUNTRY_DE, &expired, &[]),
             r#"{"index":1}"#
         );
         assert!(exit_dialable_json(&expired, "bb"));
@@ -802,7 +858,7 @@ mod tests {
         }
         let valid = serde_json::Value::Array(rows).to_string();
         assert_eq!(
-            resolve_exit_pin_json(PIN_COUNTRY_DE, &valid),
+            resolve_exit_pin_json(PIN_COUNTRY_DE, &valid, &[]),
             r#"{"index":0}"#
         );
     }
@@ -821,7 +877,7 @@ mod tests {
         .to_string();
 
         assert_eq!(
-            resolve_exit_pin_json(PIN_COUNTRY_DE, &rows),
+            resolve_exit_pin_json(PIN_COUNTRY_DE, &rows, &[]),
             r#"{"index":null}"#
         );
         assert_eq!(
@@ -839,7 +895,7 @@ mod tests {
         ])
         .to_string();
         assert_eq!(
-            resolve_exit_pin_json(PIN_COUNTRY_DE, &rows),
+            resolve_exit_pin_json(PIN_COUNTRY_DE, &rows, &[]),
             r#"{"index":null}"#
         );
         assert_eq!(
@@ -859,7 +915,7 @@ mod tests {
         ])
         .to_string();
         assert_eq!(
-            resolve_exit_pin_json(PIN_COUNTRY_DE, &rows),
+            resolve_exit_pin_json(PIN_COUNTRY_DE, &rows, &[]),
             r#"{"index":0}"#
         );
     }
@@ -1130,24 +1186,26 @@ mod tests {
     #[test]
     fn the_json_contract_answers_the_index_of_the_chosen_row() {
         assert_eq!(
-            resolve_exit_pin_json(PIN_COUNTRY_DE, TWO_GERMAN_ROWS),
+            resolve_exit_pin_json(PIN_COUNTRY_DE, TWO_GERMAN_ROWS, &[]),
             r#"{"index":1}"#
         );
         assert_eq!(
-            resolve_exit_pin_json(r#"{"kind":"automatic"}"#, TWO_GERMAN_ROWS),
+            resolve_exit_pin_json(r#"{"kind":"automatic"}"#, TWO_GERMAN_ROWS, &[]),
             r#"{"index":null}"#
         );
         assert_eq!(
             resolve_exit_pin_json(
                 r#"{"kind":"city","country":"de","city":"frankfurt"}"#,
-                TWO_GERMAN_ROWS
+                TWO_GERMAN_ROWS,
+                &[]
             ),
             r#"{"index":0}"#
         );
         assert_eq!(
             resolve_exit_pin_json(
                 r#"{"kind":"exit","exit_id":"00000000000000000000000000000002"}"#,
-                TWO_GERMAN_ROWS
+                TWO_GERMAN_ROWS,
+                &[]
             ),
             r#"{"index":1}"#
         );
@@ -1199,15 +1257,15 @@ mod tests {
     #[test]
     fn an_unreadable_input_answers_no_index() {
         assert_eq!(
-            resolve_exit_pin_json("{not json", TWO_GERMAN_ROWS),
+            resolve_exit_pin_json("{not json", TWO_GERMAN_ROWS, &[]),
             r#"{"index":null}"#
         );
         assert_eq!(
-            resolve_exit_pin_json(r#"{"kind":"planet"}"#, TWO_GERMAN_ROWS),
+            resolve_exit_pin_json(r#"{"kind":"planet"}"#, TWO_GERMAN_ROWS, &[]),
             r#"{"index":null}"#
         );
         assert_eq!(
-            resolve_exit_pin_json(PIN_COUNTRY_DE, r#"[{"exit_id":1}]"#),
+            resolve_exit_pin_json(PIN_COUNTRY_DE, r#"[{"exit_id":1}]"#, &[]),
             r#"{"index":null}"#
         );
         assert_eq!(
@@ -1259,7 +1317,7 @@ mod tests {
                 .collect();
             let relays_json = serde_json::Value::Array(rows).to_string();
             assert_eq!(
-                resolve_exit_pin_json(r#"{"kind":"country","country":"xx"}"#, &relays_json),
+                resolve_exit_pin_json(r#"{"kind":"country","country":"xx"}"#, &relays_json, &[]),
                 serde_json::json!({ "index": case["expected"] }).to_string(),
                 "exit vector `{name}` diverged through the JNI contract"
             );
