@@ -87,15 +87,19 @@ final class WalletFlowTests: WalletFlowUITestCase {
             .tapCreateWalletButton()
 
         // The generated phrase is displayed directly with a backup gate.
-        WalletMnemonicDisplayPage(app)
-            .tapConfirmWrittenDownButton()
-
-        // After confirming, the wallet is persisted and the login chooser
-        // is dismissed. Assert we left the chooser screen.
-        XCTAssertFalse(
-            app.otherElements[.walletLoginView].existsAfterWait(timeout: .short),
-            "Login chooser should be dismissed once the wallet is provisioned"
+        let display = WalletMnemonicDisplayPage(app)
+        let words = display.displayedWordCount()
+        XCTAssertTrue(
+            [12, 24].contains(words),
+            "The backup grid shows \(words) words, a length no BIP39 reader here accepts"
         )
+        snap("create-\(words)-grid")
+        display.tapConfirmWrittenDownButton()
+
+        // The wallet is provisioned once the app has left the login flow for
+        // its main screen, as in the restore tests.
+        TunnelControlPage(app)
+        snap("create-\(words)-main")
     }
 
     /// Restore wallet: chooser -> "I already have a recovery phrase" ->

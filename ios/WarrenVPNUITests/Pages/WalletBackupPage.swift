@@ -55,6 +55,11 @@ class WalletMnemonicDisplayPage: Page {
         return self
     }
 
+    /// How many words the grid shows.
+    func displayedWordCount() -> Int {
+        displayedWords().count
+    }
+
     /// The phrase as the grid shows it, by one-based position: each word cell
     /// reads "<position>. <word>" to VoiceOver.
     private func displayedWords() -> [Int: String] {
