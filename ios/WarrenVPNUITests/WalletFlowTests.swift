@@ -58,6 +58,12 @@ class WalletFlowUITestCase: BaseUITestCase {
     static let knownTestMnemonic =
         "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
 
+    /// The 24-word twin of `knownTestMnemonic`, the length a new wallet is
+    /// drawn on: the all-"abandon" vector of 256 bits, whose checksum word
+    /// is "art".
+    static let knownTestMnemonic24 =
+        Array(repeating: "abandon", count: 23).joined(separator: " ") + " art"
+
     /// Returns true if the wallet login chooser is currently shown. With the
     /// onboarding-complete pre-seed in place this is the expected landing
     /// screen, so callers assert on it rather than skip. Detected by the
@@ -93,8 +99,27 @@ final class WalletFlowTests: WalletFlowUITestCase {
     }
 
     /// Restore wallet: chooser -> "I already have a recovery phrase" ->
-    /// paste a known 12-word phrase -> Restore -> wallet provisioned.
+    /// type a known 12-word phrase -> Restore -> wallet provisioned.
     func testRestoreWalletWithKnownPhrase() throws {
+        restoreWallet(from: Self.knownTestMnemonic, words: 12)
+    }
+
+    /// The same way in with 24 words, the length a new wallet is drawn on:
+    /// a wallet created on 12 words and one created on 24 enter by one field.
+    func testRestoreWalletWithATwentyFourWordPhrase() throws {
+        restoreWallet(from: Self.knownTestMnemonic24, words: 24)
+    }
+
+    /// Optional visual QA: when `WARREN_QA_SHOT_DIR` is set (pass as
+    /// `TEST_RUNNER_WARREN_QA_SHOT_DIR` to xcodebuild), write a PNG of
+    /// the current screen there. No-op in normal test runs.
+    private func snap(_ name: String) {
+        guard let dir = ProcessInfo.processInfo.environment["WARREN_QA_SHOT_DIR"] else { return }
+        let png = XCUIScreen.main.screenshot().pngRepresentation
+        try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
+    }
+
+    private func restoreWallet(from phrase: String, words: Int) {
         XCTAssertTrue(
             landsOnWalletLoginChooser(),
             "Expected the wallet login chooser (onboarding-complete is pre-seeded and no wallet exists)"
@@ -103,14 +128,22 @@ final class WalletFlowTests: WalletFlowUITestCase {
         WalletLoginPage(app)
             .tapRestoreWalletButton()
 
-        WalletMnemonicInputPage(app)
-            .enterFullPhrase(Self.knownTestMnemonic)
-            .tapRestoreWalletButton()
-
-        XCTAssertFalse(
-            app.otherElements[.walletLoginView].existsAfterWait(timeout: .short),
-            "Login chooser should be dismissed once the wallet is restored"
+        let input = WalletMnemonicInputPage(app)
+            .enterFullPhrase(phrase)
+        let counter = app.staticTexts["walletMnemonicWordCount"]
+        XCTAssertTrue(counter.existsAfterWait(), "The word counter is missing under the phrase field")
+        XCTAssertTrue(
+            counter.label.hasSuffix("\(words) / \(words)"),
+            "The counter reads \(counter.label) under a \(words)-word phrase"
         )
+        snap("restore-\(words)-typed")
+        input.tapRestoreWalletButton()
+
+        // The wallet is provisioned once the app has left the login flow for
+        // its main screen. The chooser being gone proves nothing: the import
+        // screen covers it from the first tap.
+        TunnelControlPage(app)
+        snap("restore-\(words)-main")
     }
 
     /// The chooser exposes both entry points.
