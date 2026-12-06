@@ -146,7 +146,10 @@ mod tests {
         }
     }
 
-    fn admit_one(request: LocalClientRequest, posture: AppPosture) -> Result<LocalClientGrant<u32>, LocalClientRefusal> {
+    fn admit_one(
+        request: LocalClientRequest,
+        posture: AppPosture,
+    ) -> Result<LocalClientGrant<u32>, LocalClientRefusal> {
         admit(OWNER, request, &verified(), posture, 0)
     }
 
@@ -251,7 +254,16 @@ mod tests {
     #[test]
     fn a_caller_holds_at_most_five_live_grants() {
         let r = request("198.51.100.7:443");
-        assert!(admit(OWNER, r, &verified(), open_posture(), MAX_GRANTS_PER_CALLER - 1).is_ok());
+        assert!(
+            admit(
+                OWNER,
+                r,
+                &verified(),
+                open_posture(),
+                MAX_GRANTS_PER_CALLER - 1
+            )
+            .is_ok()
+        );
         assert_eq!(
             admit(OWNER, r, &verified(), open_posture(), MAX_GRANTS_PER_CALLER),
             Err(LocalClientRefusal::TooManyGrants)
