@@ -119,7 +119,8 @@ public final class WarrenWalletInteractor: @unchecked Sendable {
         WarrenWalletKeychain.exists()
     }
 
-    /// Generates a new 12-word BIP39 mnemonic via the Rust FFI.
+    /// Generates a new BIP39 mnemonic via the Rust FFI, at the engine's
+    /// new-wallet length.
     /// Does NOT persist ; caller decides whether to save after user
     /// confirms the backup step.
     public func generateMnemonic(

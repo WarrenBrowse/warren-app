@@ -8,7 +8,7 @@
 //  Page objects for the two BIP39 wallet screens:
 //    - `WalletMnemonicDisplayPage` (generated phrase + "I have written
 //      them down" confirm), shown after "Generate new wallet".
-//    - `WalletMnemonicInputPage` (12-word grid + "Restore wallet"),
+//    - `WalletMnemonicInputPage` (phrase field + "Restore wallet"),
 //      shown after "I already have a recovery phrase".
 //  Both are fully client-side (Keychain only), so no partner API is
 //  needed to drive them.
@@ -17,7 +17,7 @@
 import Foundation
 import XCTest
 
-/// The freshly generated 12-word recovery phrase display + backup gate.
+/// The freshly generated recovery phrase display + backup gate.
 class WalletMnemonicDisplayPage: Page {
     @discardableResult override init(_ app: XCUIApplication) {
         super.init(app)
@@ -87,7 +87,7 @@ class WalletMnemonicDisplayPage: Page {
     }
 }
 
-/// The 12-word recovery phrase input grid + restore submit.
+/// The recovery phrase input (12 or 24 words) + restore submit.
 class WalletMnemonicInputPage: Page {
     @discardableResult override init(_ app: XCUIApplication) {
         super.init(app)

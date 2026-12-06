@@ -297,7 +297,7 @@ export class DaemonRpc extends GrpcClient {
   }
 
   /**
-   * Returns the BIP39 mnemonic (12 words) so the user can back it up.
+   * Returns the BIP39 mnemonic (12 or 24 words) so the user can back it up.
    * Empty string if the identity has never been bootstrapped. The
    * renderer caller must display it with a safety warning and explicit
    * user confirmation.

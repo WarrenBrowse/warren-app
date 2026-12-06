@@ -337,8 +337,9 @@ fn init_log_file(files_dir: &Path) -> std::io::Result<()> {
 // BIP39 mnemonic + Ed25519 wallet (warren-identity)
 // ---------------------------------------------------------------------------
 
-/// Generate a fresh 12-word BIP39 English mnemonic. Returns the phrase as a
-/// space-separated UTF-8 string. The mnemonic is **never persisted by Rust** -
+/// Generate a fresh BIP39 English mnemonic at the engine's new-wallet length.
+/// Returns the phrase as a space-separated UTF-8 string. The mnemonic is
+/// **never persisted by Rust** -
 /// the Kotlin caller is responsible for storing it via Android Keystore /
 /// EncryptedSharedPreferences.
 #[unsafe(no_mangle)]

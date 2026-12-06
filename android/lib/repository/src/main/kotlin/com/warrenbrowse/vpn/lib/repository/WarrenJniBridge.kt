@@ -25,7 +25,7 @@ package com.warrenbrowse.vpn.lib.repository
  * matching close. Use `<x>` or `(any submodule)` for variable paths.
  */
 interface WarrenJniBridge {
-    /** Generate a fresh 12-word BIP39 English mnemonic. */
+    /** Generate a fresh BIP39 English mnemonic at the engine's new-wallet length. */
     fun generateMnemonic(): String
 
     /**

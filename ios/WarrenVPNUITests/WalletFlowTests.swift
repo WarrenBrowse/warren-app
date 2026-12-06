@@ -74,7 +74,7 @@ class WalletFlowUITestCase: BaseUITestCase {
 }
 
 final class WalletFlowTests: WalletFlowUITestCase {
-    /// Create wallet: chooser -> generate -> 12 words shown -> confirm
+    /// Create wallet: chooser -> generate -> the phrase shown -> confirm
     /// "I have written them down" -> wallet provisioned (leaves the
     /// chooser).
     func testCreateWalletShowsMnemonicAndConfirms() throws {
