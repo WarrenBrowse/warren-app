@@ -77,6 +77,10 @@ Line wrap the file at 100 chars.                                              Th
 - [iOS] Keep the post-quantum key exchange required when the settings cannot be read.
 
 ## [1.1.66] - 2026-12-06
+### Changed
+- [Windows, macOS, Linux] Accept a recovery phrase of 12 or 24 words on the login and recovery
+  phrase screens, and show a 24-word phrase whole. A new wallet still receives 12 words.
+
 ### Fixed
 - Keep the tunnel address, with no packet lost, when a two-hop connection returns to its pinned
   entry in the first minute of an hour. Such a return was given another address by the server and

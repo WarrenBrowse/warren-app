@@ -71,6 +71,11 @@ extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`
 - [iOS] Schimbul de chei post-cuantic rămâne obligatoriu când setările nu pot fi citite.
 
 ## [1.1.66] - 2026-12-06
+### Modificat
+- [Windows, macOS, Linux] Ecranele de autentificare și de frază de recuperare acceptă o frază de 12
+  sau 24 de cuvinte și afișează întreagă o frază de 24 de cuvinte. Un portofel nou primește în
+  continuare 12 cuvinte.
+
 ### Reparat
 - Adresa tunelului rămâne aceeași, fără niciun pachet pierdut, când o conexiune cu două salturi
   revine la intrarea fixată în primul minut al unei ore. Această revenire primea altă adresă de la
