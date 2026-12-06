@@ -15,8 +15,12 @@
 #
 # `alone-same` is the data path a local client session would take (one
 # encapsulation, the physical link), so `nested-same` against `alone-same` is
-# its whole gain. Nested proxies get WARREN_TUNNEL_INITIAL_MTU=1200, as a
-# supervisor that sees a system VPN gives them.
+# its whole gain. The proxy runs as shipped: a dial carried inside the system
+# tunnel starts at 1200 bytes by itself since warren-sdk-rs #5 (2c44710);
+# `--nested-mtu 1200` gives an older build WARREN_TUNNEL_INITIAL_MTU=1200, as
+# a supervisor that sees a system VPN does. A download that did not complete
+# (an error, a timeout, a short body) is left out of the median, and the
+# table says how many were kept.
 #
 # Prerequisites: the app connected to the exit named by --same (the script
 # checks it is Connected, not where), a warren-proxy that nests its dial
@@ -49,7 +53,7 @@ What nesting costs a local Warren SDK client beside the connected app.
 
 Usage: $(basename "$0") <--prod|--beta|--staging> --proxy <warren-proxy> \\
     --mnemonic-file <file> --same <cc/city> --other <cc/city> \\
-    [--size <bytes>] [--runs <n>] [--yes]
+    [--size <bytes>] [--runs <n>] [--nested-mtu <bytes>] [--yes]
 
   --proxy          the warren-proxy binary to measure (a build with the
                    environment of the app's daemon)
@@ -58,6 +62,8 @@ Usage: $(basename "$0") <--prod|--beta|--staging> --proxy <warren-proxy> \\
   --other          another exit
   --size           bytes per download (default 100000000)
   --runs           downloads per path (default 3)
+  --nested-mtu     WARREN_TUNNEL_INITIAL_MTU for the nested proxies only
+                   (default: none, the build's own choice)
   --yes            do not ask before disconnecting the app
 
 Env overrides: WARREN_CLI (CLI to drive), WARREN_RPC_SOCKET_PATH,
@@ -72,6 +78,7 @@ SAME=""
 OTHER=""
 SIZE=100000000
 RUNS=3
+NESTED_MTU=""
 YES=0
 while [ $# -gt 0 ]; do
     if warren_env_flag "$1"; then
@@ -86,6 +93,7 @@ while [ $# -gt 0 ]; do
         --other) OTHER="${2:-}"; shift 2 ;;
         --size) SIZE="${2:-}"; shift 2 ;;
         --runs) RUNS="${2:-}"; shift 2 ;;
+        --nested-mtu) NESTED_MTU="${2:-}"; shift 2 ;;
         --yes) YES=1; shift ;;
         -h|--help) usage; exit 0 ;;
         *)
@@ -136,13 +144,17 @@ stop_proxy() {
 restore() {
     stop_proxy
     "$W" status | grep -q '^Connected' || "$W" connect >/dev/null 2>&1
+    # The run is over: the watchdog must not reconnect an app the owner
+    # disconnects later on purpose.
+    kill "$WATCHDOG_PID" 2>/dev/null
 }
-trap restore EXIT
 # Independent watchdog: the app is reconnected even if this script is killed.
 nohup bash -c "sleep $(( 600 + RUNS * 300 )); '$W' status | grep -q '^Connected' || '$W' connect" >/dev/null 2>&1 &
+WATCHDOG_PID=$!
+trap restore EXIT
 
-start_proxy() { # <exit> <mtu or empty>
-    local exit_spec="$1" mtu="$2"
+start_proxy() { # <exit> <mtu or empty> <label>
+    local exit_spec="$1" mtu="$2" label="$3"
     env -i PATH=/usr/bin:/bin HOME="$HOME" \
         WARREN_MNEMONIC_FILE="$MNEMONIC" WARREN_PROXY_PASSWORD_FILE="$PASS" \
         WARREN_SOCKS_LISTEN="127.0.0.1:${PORT}" \
@@ -150,7 +162,7 @@ start_proxy() { # <exit> <mtu or empty>
         WARREN_HEALTH_LISTEN="127.0.0.1:$((PORT + 2))" \
         WARREN_EXITS="$exit_spec" WARREN_CIRCUIT=single \
         ${mtu:+WARREN_TUNNEL_INITIAL_MTU="$mtu"} \
-        "$PROXY" > "$WORK/proxy-${exit_spec//\//-}.log" 2>&1 &
+        "$PROXY" > "$WORK/proxy-$label.log" 2>&1 &
     PROXY_PID=$!
     local code=""
     for _ in $(seq 1 "${BENCH_UP_TIMEOUT:-120}"); do
@@ -172,37 +184,42 @@ median() { sort -n | awk '{v[NR]=$1} END {if (NR==0) {print "-"; exit} m=(NR%2)?
 
 measure() { # <label> [curl proxy args...]
     local label="$1"; shift
-    local where mbits req
+    local where samples kept mbits req
     where="$(curl -s -m15 "$@" https://www.cloudflare.com/cdn-cgi/trace | grep -E '^(loc|colo)=' | tr '\n' ' ')"
-    mbits="$(for _ in $(seq 1 "$RUNS"); do
-        curl -s -m300 "$@" -o /dev/null -w '%{speed_download}\n' "https://speed.cloudflare.com/__down?bytes=$SIZE"
-    done | awk '$1>0 {printf "%.1f\n", $1*8/1000000}' | median)"
+    # Only a download that ended without error and brought every byte counts.
+    samples="$(for _ in $(seq 1 "$RUNS"); do
+        curl -s -m300 "$@" -o /dev/null \
+            -w '%{exitcode} %{size_download} %{speed_download}\n' \
+            "https://speed.cloudflare.com/__down?bytes=$SIZE"
+    done | awk -v size="$SIZE" '$1==0 && $2==size && $3>0 {printf "%.1f\n", $3*8/1000000}')"
+    kept="$(printf '%s' "$samples" | grep -c .)"
+    mbits="$(printf '%s\n' "$samples" | grep . | median) ($kept/$RUNS)"
     req="$(for _ in 1 2 3 4 5; do
         curl -s -m15 "$@" -o /dev/null -w '%{time_total}\n' https://www.cloudflare.com/cdn-cgi/trace
     done | awk '$1>0 {printf "%.0f\n", $1*1000}' | median)"
-    printf '| %-13s | %-22s | %10s | %8s |\n' "$label" "${where:-unreachable}" "$mbits" "$req"
+    printf '| %-13s | %-22s | %-17s | %10s |\n' "$label" "${where:-unreachable}" "$mbits" "$req"
 }
 
 measure_proxy() { # <label> <exit> <mtu or empty>
-    if start_proxy "$2" "$3"; then
+    if start_proxy "$2" "$3" "$1"; then
         local args=()
         while IFS= read -r a; do args+=("$a"); done < <(proxy_args)
         measure "$1" "${args[@]}"
         stop_proxy
         sleep 3
     else
-        printf '| %-13s | %-22s | %10s | %8s |\n' "$1" "did not come up" "-" "-"
+        printf '| %-13s | %-22s | %-17s | %10s |\n' "$1" "did not come up" "-" "-"
     fi
 }
 
 echo "Environment: $WARREN_PRODUCT_ENV; same=$SAME other=$OTHER; $RUNS x $SIZE bytes per path"
 echo "Proxy: $("$PROXY" --version 2>/dev/null || basename "$PROXY")"
 echo
-echo "| path          | egress                 | Mbit/s med | req ms med |"
-echo "|---------------|------------------------|------------|------------|"
+echo "| path          | egress                 | Mbit/s med (kept) | req ms med |"
+echo "|---------------|------------------------|-------------------|------------|"
 measure app-tunnel
-measure_proxy nested-same "$SAME" 1200
-measure_proxy nested-other "$OTHER" 1200
+measure_proxy nested-same "$SAME" "$NESTED_MTU"
+measure_proxy nested-other "$OTHER" "$NESTED_MTU"
 "$W" disconnect >/dev/null 2>&1
 for _ in $(seq 1 20); do "$W" status | grep -q '^Disconnected' && break; sleep 1; done
 measure physical

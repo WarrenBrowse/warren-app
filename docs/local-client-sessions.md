@@ -2,7 +2,9 @@
 
 Status: **proposed**, an optional feature, off by default. Written
 2026-12-05, rewritten 2026-12-06 after poka's review of pull request #20 and
-the measurements of section 2. Nothing here is decided; it reopens part of
+the measurements of section 2, then after his second review the same day
+(the destination under multihop, poka's own measurements, the bench and the
+code slice). Nothing here is decided; it reopens part of
 the 2026-09-29 decision ("kill switch unchanged", incident
 `2026-09-29-connected-no-internet-sockets-opened-before-the-connect-hang-silently`)
 and needs the owner's arbitration. It fixes no defect: the one that
@@ -32,8 +34,10 @@ any other.
 ## 2. Measured (2026-12-06, macOS, beta app, `single` proxies)
 
 Every proxy binary ran from a path the host's application firewall allowed,
-so no time includes a person's click. Probes are HTTPS requests through the
-proxy's HTTP CONNECT port, one per second.
+so no time includes a person's click, and **every one with
+`WARREN_TUNNEL_INITIAL_MTU=1200` in its environment**, as a supervisor that
+sees a system VPN gives it. Probes are HTTPS requests through the proxy's
+HTTP CONNECT port, one per second.
 
 | Scenario | 0.2.0 (before) | with warren-sdk-rs #5 |
 |---|---|---|
@@ -52,13 +56,34 @@ What these answer of the review:
   included, once the dial is bound into it (point 7; on Linux the bench
   already showed it, point 2). The 2026-12-05 version set nesting aside on a
   TCP connect: wrong too.
-- **What nesting costs in throughput is not known.** On this ~5 Mbit/s link
-  two nested proxies moved 0.35 to 0.59 MB/s, within the spread of three
-  runs each; the link hides any cost. (A "direct" row measured that night
-  went through another local proxy inherited from the shell, and is
-  discarded.)
+- **Without that variable a nested dial may not come up.** poka, the same
+  day, in a macOS 26 VM (beta app 1.1.65, the app's tunnel interface at MTU
+  1280, the proxy run by an unprivileged account with a default
+  environment): a cold start beside the connected app was not healthy after
+  45 s in 8 cells of 12 and took 14 to 24 s in the other 4, the client
+  profile sending 1280-byte datagrams the app's interface refuses. The fourth
+  commit of warren-sdk-rs #5 (`2c44710`) starts every dial carried inside
+  the system tunnel at 1200 bytes: 12 cells of 12 healthy in 1 s, 4 `multi`
+  circuits in 2 s at most, with no variable. The rows above had the
+  variable, which is why this machine never showed it.
+- **Nesting divides throughput by three on poka's VM.** The app's tunnel
+  alone carries 2.6 to 2.8 MB/s; a proxy with the app off, 12 downloads of
+  10 MB, 1.9 to 2.8 MB/s, median 2.5; a nested proxy, 42 downloads of 10 MB,
+  0.21 to 2.4 MB/s, median 0.79, 29 of them under 1 MB/s. The cause is not
+  known; an unverified hypothesis is two stacked QUIC congestion controllers
+  and their datagram queues. On this Mac's ~5 Mbit/s link two nested
+  proxies moved 0.35 to 0.59 MB/s, and the link hid any cost. (A "direct"
+  row measured here that night went through another local proxy inherited
+  from the shell, and is discarded.)
 
 ## 3. The measurement that decides
+
+Poka's numbers already exceed the rule below, but they add two things: the
+cost a double encapsulation has by nature, and a defect of nesting. Nesting
+is the path of every client that cannot reach the management socket, on
+every system, so a throughput divided by three is fixed there first (poka
+takes that diagnosis). The bench then measures what is left, which is the
+only gain this proposal can claim.
 
 `scripts/dev/bench-local-client-nesting.sh` measures six paths on one
 machine: with the app connected to an exit SAME, the app's tunnel alone, a
@@ -69,9 +94,12 @@ client session would take (one encapsulation, no 1200 MTU), so
 `nested-same` against `alone-same` is the whole gain this proposal can bring.
 
 It needs a link fast enough for the encapsulation to matter (hundreds of
-Mbit/s), a `warren-proxy` with warren-sdk-rs #5, and a wallet nothing else
-uses during the run. Proposed rule: under 15 % of throughput and 20 ms of
-request time lost, nesting stays the only mechanism and this page closes.
+Mbit/s), a `warren-proxy` with warren-sdk-rs #5 including `2c44710` (an
+older build needs `--nested-mtu 1200`), and a wallet nothing else uses
+during the run. A download that did not complete is left out of a median,
+and the table says how many were kept. Proposed rule, applied once nesting's
+own defect is fixed: under 15 % of throughput and 20 ms of request time
+lost, nesting stays the only mechanism and this page closes.
 
 ## 4. The proposal, if the measurement calls for it
 
@@ -89,10 +117,13 @@ every other case.**
   nested, as it does today (point 8). The feature can only remove nesting's
   cost, never reachability.
 - **The app's posture wins.** No grant in lockdown mode, where the owner
-  expects zero packets outside the tunnel; a grant carries the transport the
-  app itself uses right now, so when the app fell back to the TLS/TCP carrier
-  because UDP is filtered, the local session uses it too, and a QUIC flow
-  never shows what the app hides (point 4).
+  expects zero packets outside the tunnel, nor while the app runs multihop:
+  the ISP then sees the app's entry alone, and a direct flow to any other
+  verified relay would show a node the owner reaches only through that entry
+  (poka's second review). A grant carries the transport the app itself uses
+  right now, so when the app fell back to the TLS/TCP carrier because UDP is
+  filtered, the local session uses it too, and a QUIC flow never shows what
+  the app hides (point 4).
 
 ### 4.1 A grant
 
@@ -101,7 +132,7 @@ every other case.**
 | caller | the management connection (`getpeereid`, `SO_PEERCRED`, the pipe token), never the request | the request cannot speak for another account |
 | local port | the request: the client binds its socket first | names one socket |
 | destination | the request, checked against the relay endpoints the daemon itself verified | a pass reaches Warren listeners only, never an arbitrary host |
-| transport | the app's current carrier, UDP for QUIC or TCP for `:443/tcp` | no other protocol to that address, nothing the app's own flow does not already show |
+| transport | the app's current carrier, UDP for QUIC or TCP for `:443/tcp`, never the request | no other protocol to that address: the transport shows nothing the app's own flow does not (the destination is bounded by the multihop refusal above) |
 | address family | the destination: IPv4 and IPv6 alike | point 5 |
 | lease | the daemon, 60 s, renewed by the client every 20 s | a dead client's pass lapses on its own |
 
@@ -159,7 +190,7 @@ What remains, stated plainly:
 | 1. A connected proxy survives the app's changes | Confirmed on macOS (section 2); the claim is gone. |
 | 2. Linux reaches the same node through the tunnel | macOS too, once the dial is bound (section 1). |
 | 3. Containers, other accounts, sandboxed helpers cannot reach the socket | Nesting is the default and the fallback; the feature is optional on top (section 4). |
-| 4. Posture: QUIC beside a TCP carrier, lockdown | Off by default twice, refused in lockdown, the app's transport (section 4). |
+| 4. Posture: QUIC beside a TCP carrier, lockdown | Off by default twice, refused in lockdown and under multihop, the app's transport (section 4). |
 | 5. No cap, `keep state` survives, `route-to` rewritten, no IPv6 | 5 grants per caller, `kill_state`, no `route-to`, both families (4.1, 4.2). |
 | 6. The SDK already binds sockets | The client binds, the daemon only opens (4.2). |
 | 7. Alternatives set aside without measurement | Nesting measured (section 2); app routing still not measured (section 6). |
@@ -191,9 +222,12 @@ What remains, stated plainly:
 
 ## 8. Code on the proposal branch
 
-`talpid-types::net::local_client`: the admission of a grant request, pure and
-platform-free (the caller from the connection, the local port, the
-destination against the verified relay endpoints), with its tests. It
-predates this rewrite: the transport taken from the app, the cap per caller
-and the lockdown refusal come with the arbitration. The firewall rules, the
-RPC and the SDK client come after it.
+`talpid-types::net::local_client::admit`: the admission of a grant request,
+pure and platform-free, aligned on 4.1 (the second review): the caller from
+the connection; refused in lockdown, under multihop, and past
+`MAX_GRANTS_PER_CALLER` (5) live grants; the local port; the transport taken
+from the app's carrier (`AppPosture`), never from the request; the
+destination, IPv4 or IPv6, against the relay endpoints the daemon verified
+on that transport. Nothing calls it yet: the firewall rules, the RPC and
+the SDK client come after the arbitration, and it ships with its caller,
+not before.
