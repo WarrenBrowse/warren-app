@@ -622,6 +622,10 @@ mod tests {
         /// Answers registrations and issue requests with the registry's
         /// revocation (403 `{"error":"device_revoked"}`).
         revoke_device: AtomicBool,
+        /// Answers as warren-api answers a wallet that holds no subscription:
+        /// a bare 403 to the device registration, and the unregistered
+        /// device's refusal to every issue request.
+        unsubscribed: AtomicBool,
     }
 
     #[derive(Clone)]
@@ -650,6 +654,7 @@ mod tests {
                 registrations: parking_lot::Mutex::new(Vec::new()),
                 issued_as: parking_lot::Mutex::new(Vec::new()),
                 revoke_device: AtomicBool::new(false),
+                unsubscribed: AtomicBool::new(false),
             }))
         }
 
@@ -707,6 +712,9 @@ mod tests {
                 if self.0.revoke_device.load(Ordering::SeqCst) {
                     return revoked();
                 }
+                if self.0.unsubscribed.load(Ordering::SeqCst) {
+                    return Ok(HttpResponse::new(403, Vec::new()));
+                }
                 return ok(serde_json::to_vec(&warren_api::DeviceView {
                     device_id: registration.device_id,
                     name: registration.name,
@@ -724,6 +732,12 @@ mod tests {
                 request.url
             );
             self.0.issue_calls.fetch_add(1, Ordering::SeqCst);
+            if self.0.unsubscribed.load(Ordering::SeqCst) {
+                return Ok(HttpResponse::new(
+                    403,
+                    br#"{"error":"device_unregistered"}"#.to_vec(),
+                ));
+            }
             if self.0.ban_wallet.load(Ordering::SeqCst) {
                 return Ok(HttpResponse::new(
                     403,
@@ -1263,6 +1277,38 @@ mod tests {
             "a revoked device asks nothing more"
         );
         assert!(source().is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_wallet_without_a_subscription_asks_nothing_and_mints_once_it_subscribes() {
+        // warren-api refuses the device registration of a wallet that holds no
+        // subscription with a bare 403. The SDK reads it as not subscribed and
+        // ends the round there: nothing is asked of the issuer, the round is
+        // lost, and the next one runs a short retry later. That retry is what
+        // brings a wallet that subscribed meanwhile its tokens, with no restart.
+        let dir = tempfile::tempdir().expect("tempdir");
+        let issuer = FakeIssuer::new(&[100]);
+        issuer.0.unsubscribed.store(true, Ordering::SeqCst);
+        let mint = TokenMint::new(now_fixed(), None).with_device(install_device(dir.path()));
+
+        let source = source_a(&mint, &issuer);
+        wait_for(|| !issuer.0.registrations.lock().is_empty()).await;
+        for _ in 0..50 {
+            tokio::task::yield_now().await;
+        }
+        assert_eq!(
+            issuer.0.issue_calls.load(Ordering::SeqCst),
+            0,
+            "a wallet the registry refuses for want of a subscription asks the issuer nothing"
+        );
+        assert!(source().is_empty());
+
+        issuer.0.unsubscribed.store(false, Ordering::SeqCst);
+        tokio::time::advance(warren_app_routes::tokens::FIRST_RETRY).await;
+        wait_for(|| !source().is_empty()).await;
+
+        assert_eq!(source().len(), QUOTA as usize);
+        assert_eq!(issuer.0.registrations.lock().len(), 2);
     }
 
     #[tokio::test(start_paused = true)]
