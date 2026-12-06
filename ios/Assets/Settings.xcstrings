@@ -21095,6 +21095,154 @@
           }
         }
       }
+    },
+    "Warren is a wallet-authenticated, censorship-resistant VPN. Your account is a recovery phrase you alone control - no email, no payment processor account, no centralised identity.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warren هو VPN يعتمد على المصادقة بالمحفظة ويقاوم الرقابة. حسابك هو عبارة استرداد تتحكم بها أنت وحدك: بلا بريد إلكتروني، وبلا حساب لدى معالج مدفوعات، وبلا هوية مركزية."
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warren er en VPN, der godkender med en wallet og modstår censur. Din konto er en gendannelsessætning, som kun du kontrollerer: ingen e-mail, ingen konto hos en betalingsudbyder, ingen centraliseret identitet."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warren ist ein zensurresistentes VPN mit Wallet-Authentifizierung. Ihr Konto ist eine Wiederherstellungsphrase, die nur Sie kontrollieren: keine E-Mail, kein Konto bei einem Zahlungsabwickler, keine zentralisierte Identität."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warren is a wallet-authenticated, censorship-resistant VPN. Your account is a recovery phrase you alone control - no email, no payment processor account, no centralised identity."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warren es una VPN autenticada por monedero y resistente a la censura. Tu cuenta es una frase de recuperación que solo tú controlas: sin correo electrónico, sin cuenta en un procesador de pagos, sin identidad centralizada."
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warren یک VPN مقاوم در برابر سانسور است که با کیف پول احراز هویت می‌کند. حساب شما یک عبارت بازیابی است که فقط شما آن را در اختیار دارید: بدون ایمیل، بدون حساب نزد پردازشگر پرداخت، بدون هویت متمرکز."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warren on lompakolla todennettava, sensuuria kestävä VPN. Tilisi on palautuslause, jota vain sinä hallitset: ei sähköpostia, ei tiliä maksunvälittäjällä, ei keskitettyä identiteettiä."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warren est un VPN authentifié par portefeuille et résistant à la censure. Votre compte est une phrase de récupération que vous seul contrôlez : pas d'e-mail, pas de compte chez un prestataire de paiement, pas d'identité centralisée."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warren è una VPN autenticata tramite wallet e resistente alla censura. Il tuo account è una frase di recupero che solo tu controlli: nessuna email, nessun account presso un processore di pagamenti, nessuna identità centralizzata."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warren は、ウォレットで認証する検閲耐性のある VPN です。アカウントは、あなただけが管理するリカバリーフレーズです。メールアドレスも、決済処理業者のアカウントも、中央集権的な ID も必要ありません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warren은 지갑으로 인증하는 검열 저항형 VPN입니다. 계정은 사용자만 관리하는 복구 문구입니다. 이메일도, 결제 처리업체 계정도, 중앙화된 신원도 필요하지 않습니다."
+          }
+        },
+        "my": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warren သည် wallet ဖြင့် အတည်ပြုသော၊ ဆင်ဆာဖြတ်တောက်မှုကို ခံနိုင်ရည်ရှိသော VPN ဖြစ်သည်။ သင်၏အကောင့်သည် သင်တစ်ဦးတည်းသာ ထိန်းချုပ်သော ပြန်လည်ရယူရေးစကားစုဖြစ်သည်။ အီးမေးလ် မလို၊ ငွေပေးချေမှု ဝန်ဆောင်မှုအကောင့် မလို၊ ဗဟိုချုပ်ကိုင်သော အထောက်အထား မလိုပါ။"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warren er en VPN som autentiserer med lommebok og motstår sensur. Kontoen din er en gjenopprettingsfrase som bare du kontrollerer: ingen e-post, ingen konto hos en betalingsleverandør, ingen sentralisert identitet."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warren is een censuurbestendige VPN met wallet-authenticatie. Je account is een herstelzin die alleen jij beheert: geen e-mail, geen account bij een betalingsverwerker, geen gecentraliseerde identiteit."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warren to odporny na cenzurę VPN z uwierzytelnianiem portfelem. Twoje konto to fraza odzyskiwania, którą kontrolujesz tylko Ty: bez adresu e-mail, bez konta u operatora płatności, bez scentralizowanej tożsamości."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A Warren é uma VPN autenticada por carteira e resistente à censura. A sua conta é uma frase de recuperação que só você controla: sem e-mail, sem conta num processador de pagamentos, sem identidade centralizada."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warren este un VPN autentificat prin portofel și rezistent la cenzură. Contul tău este o frază de recuperare pe care doar tu o controlezi: fără e-mail, fără cont la un procesator de plăți, fără identitate centralizată."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warren является устойчивым к цензуре VPN с аутентификацией по кошельку. Вашей учётной записью служит фраза восстановления, которой управляете только вы: без электронной почты, без учётной записи у платёжного оператора, без централизованной идентификации."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warren är en censurresistent VPN med plånboksautentisering. Ditt konto är en återställningsfras som bara du kontrollerar: ingen e-post, inget konto hos en betalningsförmedlare, ingen centraliserad identitet."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warren คือ VPN ที่ยืนยันตัวตนด้วยกระเป๋าเงินและต้านทานการเซ็นเซอร์ บัญชีของคุณคือวลีกู้คืนที่มีเพียงคุณเท่านั้นที่ควบคุม ไม่มีอีเมล ไม่มีบัญชีกับผู้ให้บริการชำระเงิน ไม่มีตัวตนแบบรวมศูนย์"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warren, cüzdanla kimlik doğrulayan, sansüre dayanıklı bir VPN'dir. Hesabınız yalnızca sizin kontrol ettiğiniz bir kurtarma ifadesidir: e-posta yok, ödeme işlemcisi hesabı yok, merkezi kimlik yok."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warren є стійким до цензури VPN з автентифікацією за гаманцем. Вашим обліковим записом слугує фраза відновлення, якою керуєте лише ви: без електронної пошти, без облікового запису в платіжного оператора, без централізованої ідентичності."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warren 是一款通过钱包认证、抗审查的 VPN。您的账户是一个仅由您掌控的恢复短语：无需电子邮箱，无需支付处理商账户，也没有中心化身份。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warren 是一款透過錢包驗證、抗審查的 VPN。您的帳戶是一組僅由您掌控的復原片語：無需電子郵件，無需支付處理商帳戶，也沒有中心化身分。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

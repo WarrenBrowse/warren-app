@@ -95,6 +95,8 @@
 		2666CE0D3084B1D66164BD03 /* InstrumentSans-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 927D81AFB375E433D648D5B8 /* InstrumentSans-Regular.ttf */; };
 		28A878D8DBB16B560D671178 /* ConsolidatedApplicationLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5871FB95254ADE4E0051A0A4 /* ConsolidatedApplicationLog.swift */; };
 		2993D51289EF38434CC5F014 /* WarrenMnemonicTextTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 455521BD1DA1C969A8EFE36D /* WarrenMnemonicTextTests.swift */; };
+		1D8B8FDD1FF8530688D56FEF /* WarrenRecoveryPhraseLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60159DEC1E21CE481F0AD8E4 /* WarrenRecoveryPhraseLayoutTests.swift */; };
+		2EA8E0095E57A190BCBE1C93 /* WarrenRecoveryPhraseCopyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C704E0CACCD4BB8BE54B8ED /* WarrenRecoveryPhraseCopyTests.swift */; };
 		2A39476B4671F5FF8CACCCDD /* WalletBackupPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2717B95F610627F67950A5E /* WalletBackupPage.swift */; };
 		2B3AF0D1257ACFF3B565A940 /* Locks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09B450D0D3C08B845D609047 /* Locks.swift */; };
 		2BD643FFF26AFD6B5E15F59E /* JetBrainsMono-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 9BE4B5B8D9D7A171C27BD0AF /* JetBrainsMono-Medium.ttf */; };
@@ -1813,6 +1815,8 @@
 		44EC6C592E3BB3EF0087F54A /* PersistentProxyConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersistentProxyConfiguration.swift; sourceTree = "<group>"; };
 		44EE8E052E4CB8B30025196E /* AccountDeletionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountDeletionView.swift; sourceTree = "<group>"; };
 		455521BD1DA1C969A8EFE36D /* WarrenMnemonicTextTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WarrenMnemonicTextTests.swift; sourceTree = "<group>"; };
+		60159DEC1E21CE481F0AD8E4 /* WarrenRecoveryPhraseLayoutTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WarrenRecoveryPhraseLayoutTests.swift; sourceTree = "<group>"; };
+		2C704E0CACCD4BB8BE54B8ED /* WarrenRecoveryPhraseCopyTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WarrenRecoveryPhraseCopyTests.swift; sourceTree = "<group>"; };
 		45B24A4CCD512265926F9073 /* HomeFooterView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HomeFooterView.swift; sourceTree = "<group>"; };
 		4753D09D24E20D9400FFF4D4 /* StorePaymentManagerInteractorTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = StorePaymentManagerInteractorTests.swift; sourceTree = "<group>"; };
 		4B08BC181B9DCA4ED8D13384 /* WarrenDeviceLaunchTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WarrenDeviceLaunchTests.swift; sourceTree = "<group>"; };
@@ -4920,6 +4924,8 @@
 			isa = PBXGroup;
 			children = (
 				455521BD1DA1C969A8EFE36D /* WarrenMnemonicTextTests.swift */,
+				60159DEC1E21CE481F0AD8E4 /* WarrenRecoveryPhraseLayoutTests.swift */,
+				2C704E0CACCD4BB8BE54B8ED /* WarrenRecoveryPhraseCopyTests.swift */,
 				A4C6B4898BF24641DF177E10 /* WarrenSecureMnemonicTests.swift */,
 			);
 			name = Wallet;
@@ -6323,6 +6329,8 @@
 				80ED41D4C498ACFFF07DE25C /* WarrenSecureClipboardTests.swift in Sources */,
 				3896AE79BA5C5EC2F0052E9D /* ConnectionPhaseColorTests.swift in Sources */,
 				2993D51289EF38434CC5F014 /* WarrenMnemonicTextTests.swift in Sources */,
+				1D8B8FDD1FF8530688D56FEF /* WarrenRecoveryPhraseLayoutTests.swift in Sources */,
+				2EA8E0095E57A190BCBE1C93 /* WarrenRecoveryPhraseCopyTests.swift in Sources */,
 				EA58E43AEF9C45C18CB7EDA4 /* ConnectionViewActionsTests.swift in Sources */,
 				C84902AF25E065BD54CC9D97 /* DaitaTruthfulnessTests.swift in Sources */,
 				AE82AEF477BF1DBF44BB5FC3 /* WarrenPinMismatchDetailsTests.swift in Sources */,

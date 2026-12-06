@@ -109,7 +109,7 @@ private struct WarrenWalletLoginView: View {
                     .font(.warrenBig)
                     .foregroundColor(.white)
 
-                Text(String(localized: "Warren uses a non-custodial wallet: your account is a 12-word recovery phrase that only you hold.", table: "Onboarding"))
+                Text(String(localized: "Warren uses a non-custodial wallet: your account is a recovery phrase that only you hold.", table: "Onboarding"))
                     .font(.warrenSmall)
                     .foregroundColor(.white.opacity(0.7))
                     .fixedSize(horizontal: false, vertical: true)
@@ -134,7 +134,7 @@ private struct WarrenWalletLoginView: View {
                 .accessibilityIdentifier(AccessibilityIdentifier.walletCreateButton.asString)
 
                 Button(action: onRestore) {
-                    Text(String(localized: "I already have an account", table: "Onboarding"))
+                    Text(String(localized: "I already have a recovery phrase", table: "Onboarding"))
                         .font(.warrenSmall)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)

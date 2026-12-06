@@ -14,8 +14,8 @@ import SwiftUI
 import UIKit
 
 protocol WarrenWalletImportViewControllerDelegate: AnyObject {
-    /// Called after the user enters a valid 12-word phrase and the
-    /// interactor has successfully persisted it.
+    /// Called after the user enters a valid phrase and the interactor has
+    /// successfully persisted it.
     func walletImportController(_ controller: WarrenWalletImportViewController, didImportMnemonic mnemonic: String)
 
     /// Called if the user backs out of the import flow.
@@ -42,11 +42,10 @@ final class WarrenWalletImportViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .Warren.navy
-        title = NSLocalizedString(
-            "Restore your account",
-            tableName: "Wallet",
-            comment: "Title shown above the mnemonic input grid"
-        )
+        // No nav-bar title: the hosted view carries its own ("Restore your
+        // account"), which wraps, where a nav title is cut short next to the
+        // Cancel button in the longer languages.
+        title = ""
 
         navigationItem.leftBarButtonItem = UIBarButtonItem(
             barButtonSystemItem: .cancel,
@@ -104,7 +103,7 @@ final class WarrenWalletImportViewController: UIViewController {
             )
         case .wrongWordCount:
             message = NSLocalizedString(
-                "Enter exactly 12 (or 24) words, separated by spaces.",
+                "Enter your recovery phrase, 12 or 24 words separated by spaces.",
                 tableName: "Wallet",
                 comment: ""
             )

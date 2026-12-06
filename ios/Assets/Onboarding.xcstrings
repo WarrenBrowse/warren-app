@@ -2369,150 +2369,150 @@
         }
       }
     },
-    "I already have an account" : {
+    "I already have a recovery phrase" : {
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "لديّ حساب بالفعل"
+            "value" : "لديّ عبارة استرداد بالفعل"
           }
         },
         "da" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Jeg har allerede en konto"
+            "value" : "Jeg har allerede en gendannelsessætning"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ich habe bereits ein Konto"
+            "value" : "Ich habe bereits eine Wiederherstellungsphrase"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "I already have an account"
+            "value" : "I already have a recovery phrase"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ya tengo una cuenta"
+            "value" : "Ya tengo una frase de recuperación"
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "از قبل حساب دارم"
+            "value" : "از قبل عبارت بازیابی دارم"
           }
         },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Minulla on jo tili"
+            "value" : "Minulla on jo palautuslause"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "J'ai déjà un compte"
+            "value" : "J'ai déjà une phrase de récupération"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ho già un account"
+            "value" : "Ho già una frase di recupero"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "すでにアカウントを持っています"
+            "value" : "すでにリカバリーフレーズを持っています"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "이미 계정이 있습니다"
+            "value" : "이미 복구 문구가 있습니다"
           }
         },
         "my" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ကျွန်ုပ်တွင် အကောင့်ရှိပြီးသားဖြစ်သည်"
+            "value" : "ကျွန်ုပ်တွင် ပြန်လည်ရယူရေးစကားစု ရှိပြီးသားဖြစ်သည်"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Jeg har allerede en konto"
+            "value" : "Jeg har allerede en gjenopprettingsfrase"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ik heb al een account"
+            "value" : "Ik heb al een herstelzin"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mam już konto"
+            "value" : "Mam już frazę odzyskiwania"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Já tenho uma conta"
+            "value" : "Já tenho uma frase de recuperação"
           }
         },
         "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Am deja un cont"
+            "value" : "Am deja o frază de recuperare"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "У меня уже есть учётная запись"
+            "value" : "У меня уже есть фраза восстановления"
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Jag har redan ett konto"
+            "value" : "Jag har redan en återställningsfras"
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ฉันมีบัญชีอยู่แล้ว"
+            "value" : "ฉันมีวลีกู้คืนอยู่แล้ว"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zaten bir hesabım var"
+            "value" : "Zaten bir kurtarma ifadem var"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "У мене вже є обліковий запис"
+            "value" : "У мене вже є фраза відновлення"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "我已有账户"
+            "value" : "我已有恢复短语"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "我已有帳戶"
+            "value" : "我已有復原短語"
           }
         }
       }
@@ -3701,150 +3701,150 @@
         }
       }
     },
-    "Warren uses a non-custodial wallet: your account is a 12-word recovery phrase that only you hold." : {
+    "Warren uses a non-custodial wallet: your account is a recovery phrase that only you hold." : {
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "يستخدم Warren محفظة غير وصائية: حسابك هو عبارة استرداد مكوّنة من 12 كلمة تملكها أنت وحدك."
+            "value" : "يستخدم Warren محفظة غير وصائية: حسابك هو عبارة استرداد تملكها أنت وحدك."
           }
         },
         "da" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Warren bruger en non-custodial wallet: din konto er en gendannelsessætning på 12 ord, som kun du har."
+            "value" : "Warren bruger en non-custodial wallet: din konto er en gendannelsessætning, som kun du har."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Warren verwendet ein nicht-verwahrtes Wallet: Ihr Konto ist eine 12-Wörter-Wiederherstellungsphrase, die nur Sie besitzen."
+            "value" : "Warren verwendet ein nicht-verwahrtes Wallet: Ihr Konto ist eine Wiederherstellungsphrase, die nur Sie besitzen."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Warren uses a non-custodial wallet: your account is a 12-word recovery phrase that only you hold."
+            "value" : "Warren uses a non-custodial wallet: your account is a recovery phrase that only you hold."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Warren utiliza una cartera sin custodia: tu cuenta es una frase de recuperación de 12 palabras que solo tú posees."
+            "value" : "Warren utiliza una cartera sin custodia: tu cuenta es una frase de recuperación que solo tú posees."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Warren از کیف پول غیرامانی استفاده می‌کند: حساب شما یک عبارت بازیابی ۱۲ کلمه‌ای است که فقط شما آن را دارید."
+            "value" : "Warren از کیف پول غیرامانی استفاده می‌کند: حساب شما یک عبارت بازیابی است که فقط شما آن را دارید."
           }
         },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Warren käyttää ei-säilytyksellistä lompakkoa: tilisi on 12 sanan palautuslause, joka on vain sinun hallussasi."
+            "value" : "Warren käyttää ei-säilytyksellistä lompakkoa: tilisi on palautuslause, joka on vain sinun hallussasi."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Warren utilise un portefeuille non dépositaire : votre compte est une phrase de récupération de 12 mots que vous seul détenez."
+            "value" : "Warren utilise un portefeuille non dépositaire : votre compte est une phrase de récupération que vous seul détenez."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Warren utilizza un wallet non custodial: il tuo account è una frase di recupero di 12 parole che solo tu possiedi."
+            "value" : "Warren utilizza un wallet non custodial: il tuo account è una frase di recupero che solo tu possiedi."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Warren は非カストディアル型ウォレットを使用します。アカウントは、あなただけが保有する12単語のリカバリーフレーズです。"
+            "value" : "Warren は非カストディアル型ウォレットを使用します。アカウントは、あなただけが保有するリカバリーフレーズです。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Warren은 비수탁형 지갑을 사용합니다. 귀하의 계정은 귀하만 보유하는 12단어 복구 문구입니다."
+            "value" : "Warren은 비수탁형 지갑을 사용합니다. 귀하의 계정은 귀하만 보유하는 복구 문구입니다."
           }
         },
         "my" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Warren သည် non-custodial wallet ကို အသုံးပြုသည်။ သင်၏အကောင့်သည် သင်တစ်ဦးတည်းသာ ပိုင်ဆိုင်သော စကားလုံး ၁၂ လုံးပါ ပြန်လည်ရယူရေးစကားစုဖြစ်သည်။"
+            "value" : "Warren သည် non-custodial wallet ကို အသုံးပြုသည်။ သင်၏အကောင့်သည် သင်တစ်ဦးတည်းသာ ပိုင်ဆိုင်သော ပြန်လည်ရယူရေးစကားစုဖြစ်သည်။"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Warren bruker en ikke-forvaltet lommebok: kontoen din er en gjenopprettingsfrase på 12 ord som bare du har."
+            "value" : "Warren bruker en ikke-forvaltet lommebok: kontoen din er en gjenopprettingsfrase som bare du har."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Warren gebruikt een non-custodial wallet: je account is een herstelzin van 12 woorden die alleen jij bezit."
+            "value" : "Warren gebruikt een non-custodial wallet: je account is een herstelzin die alleen jij bezit."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Warren korzysta z portfela niepowierniczego: Twoje konto to 12-wyrazowa fraza odzyskiwania, którą posiadasz tylko Ty."
+            "value" : "Warren korzysta z portfela niepowierniczego: Twoje konto to fraza odzyskiwania, którą posiadasz tylko Ty."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A Warren utiliza uma carteira sem custódia: a sua conta é uma frase de recuperação de 12 palavras que só você detém."
+            "value" : "A Warren utiliza uma carteira sem custódia: a sua conta é uma frase de recuperação que só você detém."
           }
         },
         "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Warren folosește un portofel fără custodie: contul tău este o frază de recuperare din 12 cuvinte pe care doar tu o deții."
+            "value" : "Warren folosește un portofel fără custodie: contul tău este o frază de recuperare pe care doar tu o deții."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Warren использует некастодиальный кошелёк: ваша учётная запись, это фраза восстановления из 12 слов, которой владеете только вы."
+            "value" : "Warren использует некастодиальный кошелёк: ваша учётная запись, это фраза восстановления, которой владеете только вы."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Warren använder en icke-förvaltad plånbok: ditt konto är en återställningsfras på 12 ord som bara du har."
+            "value" : "Warren använder en icke-förvaltad plånbok: ditt konto är en återställningsfras som bara du har."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Warren ใช้กระเป๋าเงินแบบไม่รับฝาก บัญชีของคุณคือวลีกู้คืน 12 คำที่มีเพียงคุณเท่านั้นที่ถือครอง"
+            "value" : "Warren ใช้กระเป๋าเงินแบบไม่รับฝาก บัญชีของคุณคือวลีกู้คืนที่มีเพียงคุณเท่านั้นที่ถือครอง"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Warren saklamasız bir cüzdan kullanır: hesabınız yalnızca sizde bulunan 12 kelimelik bir kurtarma ifadesidir."
+            "value" : "Warren saklamasız bir cüzdan kullanır: hesabınız yalnızca sizde bulunan bir kurtarma ifadesidir."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Warren використовує некастодіальний гаманець: ваш обліковий запис, це фраза відновлення з 12 слів, якою володієте лише ви."
+            "value" : "Warren використовує некастодіальний гаманець: ваш обліковий запис, це фраза відновлення, якою володієте лише ви."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Warren 使用非托管钱包：您的账户是一个仅由您持有的 12 个单词恢复短语。"
+            "value" : "Warren 使用非托管钱包：您的账户是一个仅由您持有的恢复短语。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Warren 使用非託管錢包：您的帳戶是一組僅由您持有的 12 個單字復原短語。"
+            "value" : "Warren 使用非託管錢包：您的帳戶是一組僅由您持有的復原短語。"
           }
         }
       }
@@ -4145,150 +4145,150 @@
         }
       }
     },
-    "Write down these 12 words in order and keep them somewhere safe. They are the only way to restore your subscription if you lose access to this device." : {
+    "Write down these words in order and keep them somewhere safe. They are the only way to restore your subscription if you lose access to this device." : {
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "دوّن هذه الكلمات الـ12 بالترتيب واحتفظ بها في مكان آمن. فهي الطريقة الوحيدة لاستعادة اشتراكك إذا فقدت الوصول إلى هذا الجهاز."
+            "value" : "دوّن هذه الكلمات بالترتيب واحتفظ بها في مكان آمن. فهي الطريقة الوحيدة لاستعادة اشتراكك إذا فقدت الوصول إلى هذا الجهاز."
           }
         },
         "da" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Skriv disse 12 ord ned i rækkefølge, og opbevar dem et sikkert sted. De er den eneste måde at gendanne dit abonnement på, hvis du mister adgangen til denne enhed."
+            "value" : "Skriv disse ord ned i rækkefølge, og opbevar dem et sikkert sted. De er den eneste måde at gendanne dit abonnement på, hvis du mister adgangen til denne enhed."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Notieren Sie diese 12 Wörter in der richtigen Reihenfolge und bewahren Sie sie an einem sicheren Ort auf. Sie sind die einzige Möglichkeit, Ihr Abonnement wiederherzustellen, wenn Sie den Zugriff auf dieses Gerät verlieren."
+            "value" : "Notieren Sie diese Wörter in der richtigen Reihenfolge und bewahren Sie sie an einem sicheren Ort auf. Sie sind die einzige Möglichkeit, Ihr Abonnement wiederherzustellen, wenn Sie den Zugriff auf dieses Gerät verlieren."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Write down these 12 words in order and keep them somewhere safe. They are the only way to restore your subscription if you lose access to this device."
+            "value" : "Write down these words in order and keep them somewhere safe. They are the only way to restore your subscription if you lose access to this device."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Anota estas 12 palabras en orden y guárdalas en un lugar seguro. Son la única forma de restaurar tu suscripción si pierdes el acceso a este dispositivo."
+            "value" : "Anota estas palabras en orden y guárdalas en un lugar seguro. Son la única forma de restaurar tu suscripción si pierdes el acceso a este dispositivo."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "این ۱۲ کلمه را به ترتیب یادداشت کنید و در جای امنی نگه دارید. این کلمات تنها راه بازیابی اشتراک شما در صورت از دست دادن دسترسی به این دستگاه هستند."
+            "value" : "این کلمات را به ترتیب یادداشت کنید و در جای امنی نگه دارید. این کلمات تنها راه بازیابی اشتراک شما در صورت از دست دادن دسترسی به این دستگاه هستند."
           }
         },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kirjoita nämä 12 sanaa muistiin järjestyksessä ja säilytä ne turvallisessa paikassa. Ne ovat ainoa tapa palauttaa tilauksesi, jos menetät pääsyn tähän laitteeseen."
+            "value" : "Kirjoita nämä sanat muistiin järjestyksessä ja säilytä ne turvallisessa paikassa. Ne ovat ainoa tapa palauttaa tilauksesi, jos menetät pääsyn tähän laitteeseen."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Notez ces 12 mots dans l'ordre et conservez-les en lieu sûr. C'est le seul moyen de restaurer votre abonnement si vous perdez l'accès à cet appareil."
+            "value" : "Notez ces mots dans l'ordre et conservez-les en lieu sûr. C'est le seul moyen de restaurer votre abonnement si vous perdez l'accès à cet appareil."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Annota queste 12 parole in ordine e conservale in un luogo sicuro. Sono l'unico modo per ripristinare il tuo abbonamento se perdi l'accesso a questo dispositivo."
+            "value" : "Annota queste parole in ordine e conservale in un luogo sicuro. Sono l'unico modo per ripristinare il tuo abbonamento se perdi l'accesso a questo dispositivo."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "この12単語を順番どおりに書き留めて、安全な場所に保管してください。このデバイスにアクセスできなくなった場合、サブスクリプションを復元する唯一の手段となります。"
+            "value" : "これらの単語を順番どおりに書き留めて、安全な場所に保管してください。このデバイスにアクセスできなくなった場合、サブスクリプションを復元する唯一の手段となります。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "이 12단어를 순서대로 적어 안전한 곳에 보관하세요. 이 기기에 접근할 수 없게 될 경우 구독을 복구할 수 있는 유일한 방법입니다."
+            "value" : "이 단어들을 순서대로 적어 안전한 곳에 보관하세요. 이 기기에 접근할 수 없게 될 경우 구독을 복구할 수 있는 유일한 방법입니다."
           }
         },
         "my" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ဤစကားလုံး ၁၂ လုံးကို အစီအစဉ်အတိုင်း ရေးမှတ်ပြီး လုံခြုံသော နေရာတွင် သိမ်းထားပါ။ ဤစက်ပစ္စည်းကို အသုံးပြုခွင့် ဆုံးရှုံးသွားပါက သင်၏ စာရင်းသွင်းမှုကို ပြန်လည်ရယူရန် တစ်ခုတည်းသော နည်းလမ်းဖြစ်သည်။"
+            "value" : "ဤစကားလုံးများကို အစီအစဉ်အတိုင်း ရေးမှတ်ပြီး လုံခြုံသော နေရာတွင် သိမ်းထားပါ။ ဤစက်ပစ္စည်းကို အသုံးပြုခွင့် ဆုံးရှုံးသွားပါက သင်၏ စာရင်းသွင်းမှုကို ပြန်လည်ရယူရန် တစ်ခုတည်းသော နည်းလမ်းဖြစ်သည်။"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Skriv ned disse 12 ordene i rekkefølge, og oppbevar dem på et trygt sted. De er den eneste måten å gjenopprette abonnementet ditt på hvis du mister tilgangen til denne enheten."
+            "value" : "Skriv ned disse ordene i rekkefølge, og oppbevar dem på et trygt sted. De er den eneste måten å gjenopprette abonnementet ditt på hvis du mister tilgangen til denne enheten."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Schrijf deze 12 woorden in volgorde op en bewaar ze op een veilige plek. Ze zijn de enige manier om je abonnement te herstellen als je de toegang tot dit apparaat verliest."
+            "value" : "Schrijf deze woorden in volgorde op en bewaar ze op een veilige plek. Ze zijn de enige manier om je abonnement te herstellen als je de toegang tot dit apparaat verliest."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zapisz te 12 słów w kolejności i przechowuj je w bezpiecznym miejscu. To jedyny sposób na przywrócenie subskrypcji, jeśli utracisz dostęp do tego urządzenia."
+            "value" : "Zapisz te słowa w kolejności i przechowuj je w bezpiecznym miejscu. To jedyny sposób na przywrócenie subskrypcji, jeśli utracisz dostęp do tego urządzenia."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Anote estas 12 palavras por ordem e guarde-as num local seguro. São a única forma de restaurar a sua subscrição se perder o acesso a este dispositivo."
+            "value" : "Anote estas palavras por ordem e guarde-as num local seguro. São a única forma de restaurar a sua subscrição se perder o acesso a este dispositivo."
           }
         },
         "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Notați aceste 12 cuvinte în ordine și păstrați-le într-un loc sigur. Este singura modalitate de a vă restaura abonamentul dacă pierdeți accesul la acest dispozitiv."
+            "value" : "Notați aceste cuvinte în ordine și păstrați-le într-un loc sigur. Este singura modalitate de a vă restaura abonamentul dacă pierdeți accesul la acest dispozitiv."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Запишите эти 12 слов по порядку и храните их в надёжном месте. Это единственный способ восстановить вашу подписку, если вы потеряете доступ к этому устройству."
+            "value" : "Запишите эти слова по порядку и храните их в надёжном месте. Это единственный способ восстановить вашу подписку, если вы потеряете доступ к этому устройству."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Skriv ner dessa 12 ord i ordning och förvara dem på ett säkert ställe. De är det enda sättet att återställa din prenumeration om du förlorar åtkomsten till den här enheten."
+            "value" : "Skriv ner dessa ord i ordning och förvara dem på ett säkert ställe. De är det enda sättet att återställa din prenumeration om du förlorar åtkomsten till den här enheten."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "จด 12 คำนี้ตามลำดับและเก็บไว้ในที่ปลอดภัย นี่คือวิธีเดียวที่จะกู้คืนการสมัครสมาชิกของคุณ หากคุณสูญเสียการเข้าถึงอุปกรณ์นี้"
+            "value" : "จดคำเหล่านี้ตามลำดับและเก็บไว้ในที่ปลอดภัย นี่คือวิธีเดียวที่จะกู้คืนการสมัครสมาชิกของคุณ หากคุณสูญเสียการเข้าถึงอุปกรณ์นี้"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu 12 kelimeyi sırayla not edin ve güvenli bir yerde saklayın. Bu cihaza erişiminizi kaybederseniz aboneliğinizi geri yüklemenin tek yoludur."
+            "value" : "Bu kelimeleri sırayla not edin ve güvenli bir yerde saklayın. Bu cihaza erişiminizi kaybederseniz aboneliğinizi geri yüklemenin tek yoludur."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Запишіть ці 12 слів по порядку та зберігайте їх у надійному місці. Це єдиний спосіб відновити вашу підписку, якщо ви втратите доступ до цього пристрою."
+            "value" : "Запишіть ці слова по порядку та зберігайте їх у надійному місці. Це єдиний спосіб відновити вашу підписку, якщо ви втратите доступ до цього пристрою."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "请按顺序抄下这 12 个单词并妥善保管。如果您失去对此设备的访问权限，它们将是恢复您订阅的唯一途径。"
+            "value" : "请按顺序抄下这些单词并妥善保管。如果您失去对此设备的访问权限，它们将是恢复您订阅的唯一途径。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "請依序抄下這 12 個字並妥善保管於安全之處。若您失去對此裝置的存取權，這是還原訂閱的唯一方式。"
+            "value" : "請依序抄下這些單字並妥善保管於安全之處。若您失去對此裝置的存取權，這是還原訂閱的唯一方式。"
           }
         }
       }

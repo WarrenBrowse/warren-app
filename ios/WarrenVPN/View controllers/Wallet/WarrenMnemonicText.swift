@@ -56,9 +56,9 @@ enum WarrenMnemonicText {
     }
 
     /// How many words of a freshly shown recovery phrase the user types back
-    /// before the account is used. Three out of twelve is what a person who
-    /// wrote the phrase down answers in seconds and someone who only ticked a
-    /// box cannot. The desktop and Android twins are `backup-check.ts` and
+    /// before the account is used, whatever its length. Three is what a person
+    /// who wrote the phrase down answers in seconds and someone who only ticked
+    /// a box cannot. The desktop and Android twins are `backup-check.ts` and
     /// `BackupCheck.kt`.
     static let backupCheckWordCount = 3
 

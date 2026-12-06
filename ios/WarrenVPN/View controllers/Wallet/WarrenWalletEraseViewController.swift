@@ -64,7 +64,7 @@ final class WarrenWalletEraseViewController: UIViewController {
     private let warningLabel: UILabel = {
         let label = UILabel()
         label.text = NSLocalizedString(
-            "This will permanently delete your wallet from this device. You cannot recover access without your 12-word backup phrase. Continue only if you have safely stored the phrase elsewhere.",
+            "This will permanently delete your wallet from this device. You cannot recover access without your recovery phrase. Continue only if you have safely stored the phrase elsewhere.",
             tableName: "Wallet",
             comment: "Multi-line warning before the destructive Erase wallet action"
         )
@@ -122,7 +122,7 @@ final class WarrenWalletEraseViewController: UIViewController {
                 comment: "Destructive confirmation alert title"
             ),
             message: NSLocalizedString(
-                "This action cannot be undone. Make sure your 12-word backup phrase is recorded somewhere safe.",
+                "This action cannot be undone. Make sure your recovery phrase is recorded somewhere safe.",
                 tableName: "Wallet",
                 comment: "Destructive confirmation alert body"
             ),

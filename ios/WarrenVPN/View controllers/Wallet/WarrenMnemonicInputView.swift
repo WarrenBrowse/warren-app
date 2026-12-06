@@ -10,14 +10,14 @@
 
 import SwiftUI
 
-/// One paste-friendly field for the whole phrase, with a live word counter.
+/// One paste-friendly field for the whole phrase, 12 or 24 words, with a live
+/// word counter. One field takes a pasted phrase of either length, where a
+/// grid of cells has to know the length first. The Android and desktop
+/// clients use a single field for the same reason, and this is their twin
+/// (`MnemonicInput.kt`, `MnemonicTextarea.tsx`).
 ///
-/// This was a grid of twelve cells. A 24-word wallet could not be imported at
-/// all: pasting into the first cell split the phrase and kept its first twelve
-/// words, and the CTA only appeared when all twelve were non-empty, so the
-/// screen both truncated the phrase and then told the user it was ready. The
-/// Android and desktop clients had already moved to a single field for the same
-/// reason, and this is their twin (`MnemonicInput.kt`, `MnemonicTextarea.tsx`).
+/// The screen scrolls: with the keyboard up, the smallest iPhone leaves the
+/// field of a 24-word phrase and the button under it less than a screen.
 ///
 /// The field is controlled: `phrase` is the single source of truth and is
 /// handed back verbatim, so what the CTA is enabled on is always what is on
@@ -39,42 +39,45 @@ public struct WarrenMnemonicInputView: View {
     private var isValidLength: Bool { WarrenMnemonicText.isValidWordCount(phrase) }
 
     public var body: some View {
+        ScrollView {
+            content
+                .padding()
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .background(Color.Warren.navy)
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 16) {
+            WarrenWholeWordTitle(text: String(localized: "Restore your account", table: "Wallet"))
+
             Text(
                 String(
-                    localized: "Enter your 12-word (or 24-word) recovery phrase, separated by spaces.",
+                    localized: "Enter your recovery phrase, 12 or 24 words separated by spaces.",
                     table: "Wallet"
                 )
             )
-            .font(.warrenLarge)
-            .foregroundColor(.white)
+            .font(.warrenSmall)
+            .foregroundColor(.white.opacity(0.8))
             .fixedSize(horizontal: false, vertical: true)
 
-            TextEditor(text: $phrase)
-                .font(.jetBrainsMono(.body))
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled(true)
-                .scrollContentBackground(.hidden)
-                .frame(minHeight: 96)
-                .padding(8)
+            WarrenMnemonicPhraseField(text: $phrase)
                 .background(
                     RoundedRectangle(cornerRadius: 6)
                         .stroke(borderColor, lineWidth: 1)
                 )
-                .foregroundColor(.white)
-                .accessibilityIdentifier(
-                    AccessibilityIdentifier.walletMnemonicPhraseField.asString)
-                .accessibilityLabel(Text(String(localized: "Recovery phrase", table: "Wallet")))
-                // Redacted where the system redacts private content (widgets,
-                // the lock screen); a recording or a shared screen is handled
-                // by the capture mask below.
-                .privacySensitive()
-                .modifier(WarrenHiddenWhileCaptured())
 
             Text(WarrenMnemonicText.counter(for: phrase))
                 .font(.warrenTinySemiBold)
                 .foregroundColor(.white.opacity(0.6))
                 .accessibilityIdentifier("walletMnemonicWordCount")
+
+            // Restoring and opening an account are one gesture here: whoever
+            // pastes a phrase that was never used learns it before sending it.
+            Text(String(localized: "A phrase that has no Warren account yet opens a new one.", table: "Wallet"))
+                .font(.warrenSmall)
+                .foregroundColor(.white.opacity(0.8))
+                .fixedSize(horizontal: false, vertical: true)
 
             // Always on screen, disabled until the phrase is a valid length: a
             // button that appears out of nowhere gives the user nothing to aim
@@ -92,8 +95,6 @@ public struct WarrenMnemonicInputView: View {
             .accessibilityIdentifier(
                 AccessibilityIdentifier.walletMnemonicRestoreSubmitButton.asString)
         }
-        .padding()
-        .background(Color.Warren.navy)
     }
 
     private var borderColor: Color {
@@ -104,6 +105,49 @@ public struct WarrenMnemonicInputView: View {
     private func submit() {
         guard isValidLength else { return }
         onComplete(WarrenMnemonicText.normalize(phrase))
+    }
+}
+
+/// The field a phrase is typed or pasted in. It grows with the phrase, so a
+/// pasted 24-word phrase is in view whole for a last look before it is sent.
+struct WarrenMnemonicPhraseField: View {
+    @Binding var text: String
+
+    // The insets a text view keeps around its text.
+    private static let editorInsets = EdgeInsets(top: 8, leading: 5, bottom: 8, trailing: 5)
+
+    var body: some View {
+        // A text editor takes the height it is given and reports none of its
+        // own. This hidden copy of the phrase, set in the same face with the
+        // same insets, gives the field its height, with a spare line for the
+        // word being typed.
+        Text(verbatim: text + "\n ")
+            .font(.jetBrainsMono(.body))
+            .padding(Self.editorInsets)
+            .frame(maxWidth: .infinity, minHeight: 96, alignment: .topLeading)
+            .hidden()
+            .overlay(editor)
+            .padding(8)
+            // BIP39 words are Latin: the phrase starts at the left in every
+            // language, as it does on the paper it was written on.
+            .environment(\.layoutDirection, .leftToRight)
+    }
+
+    private var editor: some View {
+        TextEditor(text: $text)
+            .font(.jetBrainsMono(.body))
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled(true)
+            .scrollContentBackground(.hidden)
+            .foregroundColor(.white)
+            .accessibilityIdentifier(
+                AccessibilityIdentifier.walletMnemonicPhraseField.asString)
+            .accessibilityLabel(Text(String(localized: "Recovery phrase", table: "Wallet")))
+            // Redacted where the system redacts private content (widgets,
+            // the lock screen); a recording or a shared screen is handled
+            // by the capture mask below.
+            .privacySensitive()
+            .modifier(WarrenHiddenWhileCaptured())
     }
 }
 

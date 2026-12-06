@@ -21,7 +21,7 @@ public enum WarrenWalletEntryPoint {
     /// Show the generate-then-confirm flow first ; the user may
     /// branch to import via the secondary action.
     case generate
-    /// Show the 12-word input grid directly (e.g. from a "Restore"
+    /// Show the recovery phrase field directly (e.g. from a "Restore"
     /// CTA on the login screen).
     case importExisting
     /// Show the backup phrase (Face ID gated) ; e.g. from Settings.

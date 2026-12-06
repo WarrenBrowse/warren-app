@@ -79,7 +79,7 @@ private struct OnboardingBrandHero: View {
 
 // MARK: - Step 2 : Wallet backup reminder
 
-/// Second chance to capture the 12 words before connecting. The wallet
+/// Second chance to capture the phrase before connecting. The wallet
 /// already exists (created or restored on the login screen); this step
 /// re-shows the phrase and gates Continue behind an explicit
 /// acknowledgement, matching the desktop `OnboardingWalletView`.
@@ -92,7 +92,7 @@ struct OnboardingWalletStepView: View {
         OnboardingStepLayout(
             title: String(localized: "Your Warren wallet", table: "Onboarding"),
             description: String(
-                localized: "Write down these 12 words in order and keep them somewhere safe. They are the only way to restore your subscription if you lose access to this device.",
+                localized: "Write down these words in order and keep them somewhere safe. They are the only way to restore your subscription if you lose access to this device.",
                 table: "Onboarding"
             ),
             onSkip: onSkip

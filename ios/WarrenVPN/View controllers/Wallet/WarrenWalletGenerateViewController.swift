@@ -54,7 +54,7 @@ final class WarrenWalletGenerateViewController: UIViewController {
         super.viewDidLoad()
         view.backgroundColor = .Warren.navy
         // No nav-bar title: the hosted view carries its own large title
-        // ("Your 12 recovery words") and the localized nav title truncates
+        // ("Your recovery phrase") and the localized nav title truncates
         // next to the Cancel button on compact widths.
         title = ""
 

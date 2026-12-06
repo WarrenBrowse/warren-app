@@ -1,0 +1,219 @@
+//
+//  WarrenRecoveryPhraseCopyTests.swift
+//  WarrenVPNTests
+//
+//  Copyright © 2026 Warren Browse. All rights reserved.
+//
+
+import Foundation
+import XCTest
+
+/// A recovery phrase has 12 or 24 words, the length its wallet was created
+/// on, so no sentence is written for one length: it may state the two lengths
+/// a phrase can have, never one.
+///
+/// Held on every string catalog in every language, and on the Swift sources
+/// too: a key the sources emit and no catalog carries is shown in English
+/// everywhere, and a walk of the catalogs alone never sees it.
+final class WarrenRecoveryPhraseCopyTests: XCTestCase {
+    private static let iosDir = WarrenStringCatalog.iosDir
+
+    /// The sentences that say what a recovery phrase is, where it is entered
+    /// and what losing it costs, by the catalog each one lives in.
+    static let sentences: [(table: String, key: String)] = [
+        ("Onboarding", "Warren uses a non-custodial wallet: your account is a recovery phrase that only you hold."),
+        (
+            "Onboarding",
+            "Write down these words in order and keep them somewhere safe. "
+                + "They are the only way to restore your subscription if you lose access to this device."
+        ),
+        ("Onboarding", "I already have a recovery phrase"),
+        ("Wallet", "Your recovery phrase"),
+        ("Wallet", "Enter your recovery phrase, 12 or 24 words separated by spaces."),
+        ("Wallet", "A phrase that has no Warren account yet opens a new one."),
+        (
+            "Wallet",
+            "This will permanently delete your wallet from this device. "
+                + "You cannot recover access without your recovery phrase. "
+                + "Continue only if you have safely stored the phrase elsewhere."
+        ),
+        ("Wallet", "This action cannot be undone. Make sure your recovery phrase is recorded somewhere safe."),
+        (
+            "Settings",
+            "Warren is a wallet-authenticated, censorship-resistant VPN. "
+                + "Your account is a recovery phrase you alone control - "
+                + "no email, no payment processor account, no centralised identity."
+        ),
+    ]
+
+    func testNoCatalogSentenceAboutThePhraseNamesASingleLength() throws {
+        let catalogs = try catalogPaths()
+        XCTAssertGreaterThanOrEqual(catalogs.count, 4, "only \(catalogs.count) catalogs reached this reader")
+
+        var offenders: [String] = []
+        for path in catalogs {
+            for (key, localizations) in try WarrenStringCatalog.load(at: path) where isAboutThePhrase(key) {
+                if namesASingleLength(key) {
+                    offenders.append("\(path.lastPathComponent) key: \(key.prefix(60))")
+                }
+                for (language, value) in localizations.sorted(by: { $0.key < $1.key }) where namesASingleLength(value) {
+                    offenders.append("\(path.lastPathComponent) \(language): \(key.prefix(60))")
+                }
+            }
+        }
+        XCTAssertEqual(offenders, [], "\(offenders.count) catalog sentences name one length of the phrase")
+    }
+
+    func testNoSourceSentenceAboutThePhraseNamesASingleLength() throws {
+        let emitted = try emittedKeys()
+        XCTAssertGreaterThanOrEqual(emitted.count, 200, "only \(emitted.count) localized keys reached this reader")
+
+        let offenders =
+            emitted
+            .filter { isAboutThePhrase($0.key) && namesASingleLength($0.key) }
+            .map { "\($0.table): \($0.key.prefix(60))" }
+            .sorted()
+        XCTAssertEqual(offenders, [], "\(offenders.count) source sentences name one length of the phrase")
+    }
+
+    func testEverySentenceIsLocalizedInEveryLanguage() throws {
+        var failures: [String] = []
+        for (table, key) in Self.sentences {
+            let catalog = try WarrenStringCatalog.load(table: table)
+            guard let localizations = catalog[key] else {
+                failures.append("absent from \(table): \(key.prefix(50))")
+                continue
+            }
+            // English is the source language and the key is the English text,
+            // so an entry may carry no "en" localization at all.
+            if let english = localizations["en"], english != key {
+                failures.append("en: \(key.prefix(50)) does not match its own key")
+            }
+            for language in Self.languages {
+                let value = localizations[language] ?? ""
+                if value.isEmpty {
+                    failures.append("\(language): untranslated \(key.prefix(50))")
+                } else if value.contains("\u{2014}") || value.contains("\u{2013}") {
+                    failures.append("\(language): a dash in \(key.prefix(50))")
+                }
+            }
+        }
+        XCTAssertEqual(failures, [], "\(failures.count) unlocalized recovery phrase sentences")
+    }
+
+    /// A sentence the catalogs carry and no screen emits is a sentence no user
+    /// reads: the import screen showed an English-only key for months while
+    /// its translated title sat unused in the catalog.
+    func testEverySentenceIsEmittedByAScreen() throws {
+        let emitted = try emittedKeys()
+        let missing = Self.sentences
+            .filter { sentence in !emitted.contains { $0.table == sentence.table && $0.key == sentence.key } }
+            .map { "\($0.table): \($0.key.prefix(50))" }
+        XCTAssertEqual(missing, [], "\(missing.count) sentences are emitted by no screen")
+    }
+
+    // MARK: - What counts
+
+    private static let languages = [
+        "ar", "da", "de", "es", "fa", "fi", "fr", "it", "ja", "ko", "my", "nb",
+        "nl", "pl", "pt", "ro", "ru", "sv", "th", "tr", "uk", "zh-Hans", "zh-Hant",
+    ]
+
+    // Twelve and twenty-four in the digits the catalogs write numbers in:
+    // Western, Arabic-Indic, Persian and Burmese.
+    private static let twelve = ["12", "١٢", "۱۲", "၁၂"]
+    private static let twentyFour = ["24", "٢٤", "۲۴", "၂၄"]
+
+    /// Judged on the English key: the translations follow their key.
+    private func isAboutThePhrase(_ key: String) -> Bool {
+        key.range(of: #"phrase|mnemonic|\bwords?\b|-word"#, options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
+    private func namesASingleLength(_ text: String) -> Bool {
+        Self.twelve.contains(where: text.contains) != Self.twentyFour.contains(where: text.contains)
+    }
+
+    // MARK: - Reading the catalogs and the sources
+
+    private func files(withExtension pathExtension: String) throws -> [URL] {
+        let enumerator = try XCTUnwrap(
+            FileManager.default.enumerator(
+                at: Self.iosDir,
+                includingPropertiesForKeys: nil,
+                options: [.skipsHiddenFiles]
+            ))
+        var found: [URL] = []
+        for case let url as URL in enumerator {
+            if url.lastPathComponent == "build" {
+                enumerator.skipDescendants()
+            } else if url.pathExtension == pathExtension {
+                found.append(url)
+            }
+        }
+        return found.sorted { $0.path < $1.path }
+    }
+
+    private func catalogPaths() throws -> [URL] {
+        try files(withExtension: "xcstrings")
+    }
+
+    /// Every key the app sources hand to `String(localized:)` or
+    /// `NSLocalizedString`, with the table it is looked up in. A key written
+    /// as literals joined by `+` is read whole.
+    private func emittedKeys() throws -> [(table: String, key: String)] {
+        let literal = #""((?:[^"\\]|\\.)*)""#
+        let pattern = try NSRegularExpression(
+            pattern: #"(?:localized:|NSLocalizedString\()\s*("#
+                + literal + #"(?:\s*\+\s*"# + literal + #")*)"#
+                + #"(?:\s*,\s*(?:table|tableName):\s*"(\w+)")?"#)
+        let part = try NSRegularExpression(pattern: literal)
+
+        var keys: [(table: String, key: String)] = []
+        for path in try files(withExtension: "swift") where !path.path.contains("Tests/") {
+            let source = try String(contentsOf: path, encoding: .utf8)
+            let whole = NSRange(source.startIndex..<source.endIndex, in: source)
+            for match in pattern.matches(in: source, range: whole) {
+                guard let joined = Range(match.range(at: 1), in: source) else { continue }
+                let literals = String(source[joined])
+                let key = part.matches(
+                    in: literals, range: NSRange(literals.startIndex..<literals.endIndex, in: literals)
+                )
+                .compactMap { Range($0.range(at: 1), in: literals).map { String(literals[$0]) } }
+                .joined()
+                .replacingOccurrences(of: #"\""#, with: "\"")
+                let table = Range(match.range(at: 4), in: source).map { String(source[$0]) } ?? "Localizable"
+                keys.append((table, key))
+            }
+        }
+        return keys
+    }
+}
+
+/// The string catalogs as the checkout holds them, read as key to (language
+/// to value).
+enum WarrenStringCatalog {
+    /// `ios/WarrenVPNTests/MullvadVPN/Wallet/WarrenRecoveryPhraseCopyTests.swift`
+    static let iosDir = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+
+    static func load(table: String) throws -> [String: [String: String]] {
+        try load(at: iosDir.appendingPathComponent("Assets/\(table).xcstrings"))
+    }
+
+    static func load(at path: URL) throws -> [String: [String: String]] {
+        let root = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(contentsOf: path)) as? [String: Any])
+        let strings = try XCTUnwrap(root["strings"] as? [String: Any])
+        return strings.reduce(into: [:]) { catalog, entry in
+            let localizations = (entry.value as? [String: Any])?["localizations"] as? [String: Any] ?? [:]
+            catalog[entry.key] = localizations.reduce(into: [:]) { values, localization in
+                guard let unit = (localization.value as? [String: Any])?["stringUnit"] as? [String: Any],
+                    let value = unit["value"] as? String
+                else { return }
+                values[localization.key] = value
+            }
+        }
+    }
+}

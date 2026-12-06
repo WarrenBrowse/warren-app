@@ -1,6 +1,154 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "A phrase that has no Warren account yet opens a new one." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "العبارة التي ليس لها حساب Warren بعد تفتح حسابًا جديدًا."
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En sætning, der endnu ikke har en Warren-konto, åbner en ny."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Phrase, die noch kein Warren-Konto hat, eröffnet ein neues."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A phrase that has no Warren account yet opens a new one."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una frase que aún no tiene cuenta de Warren abre una nueva."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "عبارتی که هنوز حساب Warren ندارد، حساب تازه‌ای باز می‌کند."
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lause, jolla ei vielä ole Warren-tiliä, avaa uuden tilin."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une phrase qui n'a pas encore de compte Warren en ouvre un nouveau."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una frase che non ha ancora un account Warren ne apre uno nuovo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Warren アカウントがまだないフレーズを入力すると、新しいアカウントが開設されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "아직 Warren 계정이 없는 문구를 입력하면 새 계정이 열립니다."
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Warren အကောင့် မရှိသေးသော စကားစုသည် အကောင့်အသစ်တစ်ခုကို ဖွင့်ပေးသည်။"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En frase som ennå ikke har en Warren-konto, åpner en ny."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Een zin die nog geen Warren-account heeft, opent een nieuw account."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fraza, która nie ma jeszcze konta Warren, otwiera nowe."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uma frase que ainda não tem conta Warren abre uma nova."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O frază care nu are încă un cont Warren deschide unul nou."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фраза, у которой ещё нет учётной записи Warren, откроет новую."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En fras som ännu inte har något Warren-konto öppnar ett nytt."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "วลีที่ยังไม่มีบัญชี Warren จะเปิดบัญชีใหม่"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Henüz Warren hesabı olmayan bir ifade yeni bir hesap açar."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фраза, яка ще не має облікового запису Warren, відкриє новий."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "尚无 Warren 账户的短语将开通一个新账户。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "尚無 Warren 帳戶的短語將開通一個新帳戶。"
+          }
+        }
+      }
+    },
     "An unexpected error occurred while restoring your wallet." : {
       "localizations" : {
         "ar" : {
@@ -1777,150 +1925,150 @@
         }
       }
     },
-    "Enter your 12 recovery words" : {
+    "Enter your recovery phrase, 12 or 24 words separated by spaces." : {
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "أدخل كلمات الاسترداد الـ 12 الخاصة بك"
+            "value" : "أدخل عبارة الاسترداد، 12 أو 24 كلمة مفصولة بمسافات."
           }
         },
         "da" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Indtast dine 12 gendannelsesord"
+            "value" : "Indtast din gendannelsessætning, 12 eller 24 ord adskilt af mellemrum."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Geben Sie Ihre 12 Wiederherstellungswörter ein"
+            "value" : "Geben Sie Ihre Wiederherstellungsphrase ein, 12 oder 24 Wörter, durch Leerzeichen getrennt."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Enter your 12 recovery words"
+            "value" : "Enter your recovery phrase, 12 or 24 words separated by spaces."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Introduzca sus 12 palabras de recuperación"
+            "value" : "Introduce tu frase de recuperación, 12 o 24 palabras separadas por espacios."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "۱۲ کلمهٔ بازیابی خود را وارد کنید"
+            "value" : "عبارت بازیابی خود را وارد کنید، ۱۲ یا ۲۴ کلمه که با فاصله جدا شده‌اند."
           }
         },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Syötä 12 palautussanaasi"
+            "value" : "Anna palautuslauseesi, 12 tai 24 sanaa välilyönnein eroteltuna."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Saisissez vos 12 mots de récupération"
+            "value" : "Saisissez votre phrase de récupération, 12 ou 24 mots séparés par des espaces."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Inserisci le tue 12 parole di recupero"
+            "value" : "Inserisci la tua frase di recupero, 12 o 24 parole separate da spazi."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "12個のリカバリーワードを入力してください"
+            "value" : "リカバリーフレーズ（12単語または24単語）をスペースで区切って入力してください。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "12개의 복구 단어를 입력하세요"
+            "value" : "복구 문구를 입력하세요. 12단어 또는 24단어를 공백으로 구분합니다."
           }
         },
         "my" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "သင့်ပြန်လည်ရယူရေးစကားလုံး 12 လုံးကို ထည့်ပါ"
+            "value" : "သင်၏ ပြန်လည်ရယူရေးစကားစု (စကားလုံး ၁၂ လုံး သို့မဟုတ် ၂၄ လုံး) ကို ကွက်လပ်ဖြင့်ခြား၍ ထည့်ပါ။"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Skriv inn de 12 gjenopprettingsordene dine"
+            "value" : "Skriv inn gjenopprettingsfrasen din, 12 eller 24 ord atskilt med mellomrom."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Voer je 12 herstelwoorden in"
+            "value" : "Voer je herstelzin in, 12 of 24 woorden gescheiden door spaties."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wpisz swoje 12 słów odzyskiwania"
+            "value" : "Wprowadź swoją frazę odzyskiwania, 12 lub 24 słowa oddzielone spacjami."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Introduza as suas 12 palavras de recuperação"
+            "value" : "Introduza a sua frase de recuperação, 12 ou 24 palavras separadas por espaços."
           }
         },
         "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Introdu cele 12 cuvinte de recuperare"
+            "value" : "Introdu fraza de recuperare, 12 sau 24 de cuvinte separate prin spații."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Введите 12 слов восстановления"
+            "value" : "Введите свою фразу восстановления: 12 или 24 слова, разделённые пробелами."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ange dina 12 återställningsord"
+            "value" : "Ange din återställningsfras, 12 eller 24 ord åtskilda med mellanslag."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ป้อนคำกู้คืน 12 คำของคุณ"
+            "value" : "ป้อนวลีกู้คืนของคุณ 12 หรือ 24 คำ โดยคั่นด้วยช่องว่าง"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "12 kurtarma kelimenizi girin"
+            "value" : "Kurtarma ifadenizi girin: boşluklarla ayrılmış 12 veya 24 kelime."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Введіть свої 12 слів відновлення"
+            "value" : "Введіть свою фразу відновлення: 12 або 24 слова, розділені пробілами."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "输入您的 12 个恢复单词"
+            "value" : "请输入您的恢复短语，12 或 24 个单词，以空格分隔。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "輸入您的 12 個復原單字"
+            "value" : "請輸入您的復原短語，12 或 24 個單字，以空格分隔。"
           }
         }
       }
@@ -4737,6 +4885,302 @@
         }
       }
     },
+    "This action cannot be undone. Make sure your recovery phrase is recorded somewhere safe." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لا يمكن التراجع عن هذا الإجراء. تأكد من أن عبارة الاسترداد الخاصة بك مدوّنة في مكان آمن."
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Denne handling kan ikke fortrydes. Sørg for, at din gendannelsessætning er noteret et sikkert sted."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Aktion kann nicht rückgängig gemacht werden. Vergewissern Sie sich, dass Ihre Wiederherstellungsphrase an einem sicheren Ort notiert ist."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This action cannot be undone. Make sure your recovery phrase is recorded somewhere safe."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta acción no se puede deshacer. Asegúrate de que tu frase de recuperación esté anotada en un lugar seguro."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "این کار قابل بازگشت نیست. مطمئن شوید عبارت بازیابی شما در جای امنی ثبت شده است."
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tätä toimintoa ei voi kumota. Varmista, että palautuslauseesi on kirjoitettu muistiin turvalliseen paikkaan."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette action est irréversible. Vérifiez que votre phrase de récupération est notée en lieu sûr."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questa azione non può essere annullata. Assicurati che la tua frase di recupero sia annotata in un luogo sicuro."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この操作は取り消せません。リカバリーフレーズが安全な場所に記録されていることを確認してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 작업은 되돌릴 수 없습니다. 복구 문구가 안전한 곳에 기록되어 있는지 확인하세요."
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ဤလုပ်ဆောင်ချက်ကို ပြန်ပြင်၍ မရပါ။ သင့်ပြန်လည်ရယူရေးစကားစုကို လုံခြုံသောနေရာတွင် မှတ်သားထားကြောင်း သေချာပါစေ။"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Denne handlingen kan ikke angres. Sørg for at gjenopprettingsfrasen din er notert et trygt sted."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deze actie kan niet ongedaan worden gemaakt. Zorg dat je herstelzin op een veilige plek is genoteerd."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tej czynności nie można cofnąć. Upewnij się, że Twoja fraza odzyskiwania jest zapisana w bezpiecznym miejscu."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta ação não pode ser anulada. Certifique-se de que a sua frase de recuperação está anotada num local seguro."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Această acțiune nu poate fi anulată. Asigură-te că fraza ta de recuperare este notată într-un loc sigur."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Это действие нельзя отменить. Убедитесь, что ваша фраза восстановления записана в надёжном месте."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den här åtgärden kan inte ångras. Se till att din återställningsfras är nedskriven på ett säkert ställe."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "การดำเนินการนี้ไม่สามารถยกเลิกได้ โปรดตรวจสอบให้แน่ใจว่าได้จดวลีกู้คืนของคุณไว้ในที่ปลอดภัยแล้ว"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu işlem geri alınamaz. Kurtarma ifadenizin güvenli bir yerde kayıtlı olduğundan emin olun."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Цю дію неможливо скасувати. Переконайтеся, що ваша фраза відновлення записана в надійному місці."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此操作无法撤销。请确保您的恢复短语已记录在安全的地方。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此操作無法復原。請確認您的復原片語已記錄在安全的地方。"
+          }
+        }
+      }
+    },
+    "This will permanently delete your wallet from this device. You cannot recover access without your recovery phrase. Continue only if you have safely stored the phrase elsewhere." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "سيؤدي هذا إلى حذف محفظتك نهائيًا من هذا الجهاز. لا يمكنك استعادة الوصول بدون عبارة الاسترداد الخاصة بك. لا تتابع إلا إذا كنت قد حفظت العبارة بأمان في مكان آخر."
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dette sletter din wallet permanent fra denne enhed. Du kan ikke få adgang igen uden din gendannelsessætning. Fortsæt kun, hvis du har gemt sætningen sikkert et andet sted."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dadurch wird Ihre Wallet dauerhaft von diesem Gerät gelöscht. Ohne Ihre Wiederherstellungsphrase können Sie den Zugriff nicht wiederherstellen. Fahren Sie nur fort, wenn Sie die Phrase an einem anderen Ort sicher aufbewahrt haben."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This will permanently delete your wallet from this device. You cannot recover access without your recovery phrase. Continue only if you have safely stored the phrase elsewhere."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esto eliminará permanentemente tu monedero de este dispositivo. No podrás recuperar el acceso sin tu frase de recuperación. Continúa solo si has guardado la frase de forma segura en otro lugar."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "این کار کیف پول شما را برای همیشه از این دستگاه پاک می‌کند. بدون عبارت بازیابی نمی‌توانید دسترسی را بازیابی کنید. فقط در صورتی ادامه دهید که عبارت را در جای امن دیگری نگه داشته‌اید."
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tämä poistaa lompakkosi pysyvästi tältä laitteelta. Et voi palauttaa pääsyä ilman palautuslausettasi. Jatka vain, jos olet tallentanut lauseen turvallisesti muualle."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette action supprime définitivement votre portefeuille de cet appareil. Vous ne pourrez pas retrouver l'accès sans votre phrase de récupération. Continuez seulement si vous avez conservé la phrase en lieu sûr ailleurs."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questa operazione elimina definitivamente il tuo wallet da questo dispositivo. Non potrai recuperare l'accesso senza la tua frase di recupero. Continua solo se hai conservato la frase in un luogo sicuro altrove."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この操作により、ウォレットはこのデバイスから完全に削除されます。リカバリーフレーズがなければアクセスを復元できません。フレーズを別の安全な場所に保管している場合にのみ続行してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 작업은 이 기기에서 지갑을 영구적으로 삭제합니다. 복구 문구가 없으면 접근 권한을 복구할 수 없습니다. 복구 문구를 다른 곳에 안전하게 보관한 경우에만 계속하세요."
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ဤလုပ်ဆောင်ချက်သည် သင့် wallet ကို ဤစက်မှ အပြီးအပိုင် ဖျက်ပစ်ပါမည်။ သင့်ပြန်လည်ရယူရေးစကားစု မရှိဘဲ ဝင်ရောက်ခွင့်ကို ပြန်လည်ရယူ၍ မရပါ။ စကားစုကို အခြားနေရာတွင် လုံခြုံစွာ သိမ်းဆည်းထားမှသာ ဆက်လုပ်ပါ။"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dette sletter lommeboken din permanent fra denne enheten. Du kan ikke få tilgang igjen uten gjenopprettingsfrasen din. Fortsett bare hvis du har lagret frasen trygt et annet sted."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiermee wordt je wallet definitief van dit apparaat gewist. Zonder je herstelzin kun je de toegang niet herstellen. Ga alleen verder als je de zin elders veilig hebt bewaard."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spowoduje to trwałe usunięcie portfela z tego urządzenia. Bez frazy odzyskiwania nie odzyskasz dostępu. Kontynuuj tylko wtedy, gdy fraza jest bezpiecznie przechowywana w innym miejscu."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Isto apaga permanentemente a sua carteira deste dispositivo. Não poderá recuperar o acesso sem a sua frase de recuperação. Continue apenas se tiver guardado a frase em segurança noutro local."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Această acțiune îți șterge definitiv portofelul de pe acest dispozitiv. Nu poți recupera accesul fără fraza ta de recuperare. Continuă doar dacă ai păstrat fraza în siguranță în altă parte."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Это действие безвозвратно удалит ваш кошелёк с этого устройства. Без фразы восстановления вернуть доступ невозможно. Продолжайте, только если вы надёжно сохранили фразу в другом месте."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Detta raderar din plånbok permanent från den här enheten. Du kan inte återfå åtkomsten utan din återställningsfras. Fortsätt bara om du har sparat frasen säkert på ett annat ställe."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "การดำเนินการนี้จะลบกระเป๋าเงินของคุณออกจากอุปกรณ์นี้อย่างถาวร คุณจะไม่สามารถกู้คืนการเข้าถึงได้หากไม่มีวลีกู้คืน ดำเนินการต่อเฉพาะเมื่อคุณเก็บวลีไว้อย่างปลอดภัยในที่อื่นแล้วเท่านั้น"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu işlem cüzdanınızı bu cihazdan kalıcı olarak siler. Kurtarma ifadeniz olmadan erişimi geri kazanamazsınız. Yalnızca ifadeyi başka bir yerde güvenle sakladıysanız devam edin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ця дія назавжди видалить ваш гаманець із цього пристрою. Без фрази відновлення повернути доступ неможливо. Продовжуйте, лише якщо ви надійно зберегли фразу в іншому місці."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此操作将从此设备上永久删除您的钱包。没有恢复短语，您将无法恢复访问权限。仅当您已在别处妥善保存该短语时才继续。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此操作會從此裝置永久刪除您的錢包。沒有復原片語，您將無法復原存取權。僅在您已於他處妥善保存該片語時才繼續。"
+          }
+        }
+      }
+    },
     "To make sure you saved it, type these words from your recovery phrase." : {
       "localizations" : {
         "ar" : {
@@ -5773,150 +6217,150 @@
         }
       }
     },
-    "Your 12 recovery words" : {
+    "Your recovery phrase" : {
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "كلمات الاسترداد الـ 12 الخاصة بك"
+            "value" : "عبارة الاسترداد الخاصة بك"
           }
         },
         "da" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dine 12 gendannelsesord"
+            "value" : "Din gendannelsessætning"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ihre 12 Wiederherstellungswörter"
+            "value" : "Ihre Wiederherstellungsphrase"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your 12 recovery words"
+            "value" : "Your recovery phrase"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sus 12 palabras de recuperación"
+            "value" : "Tu frase de recuperación"
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "۱۲ کلمهٔ بازیابی شما"
+            "value" : "عبارت بازیابی شما"
           }
         },
         "fi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "12 palautussanaasi"
+            "value" : "Palautuslauseesi"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vos 12 mots de récupération"
+            "value" : "Votre phrase de récupération"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le tue 12 parole di recupero"
+            "value" : "La tua frase di recupero"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "あなたの12個のリカバリーワード"
+            "value" : "あなたのリカバリーフレーズ"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "내 12개 복구 단어"
+            "value" : "내 복구 문구"
           }
         },
         "my" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "သင့်ပြန်လည်ရယူရေးစကားလုံး 12 လုံး"
+            "value" : "သင့်ပြန်လည်ရယူရေးစကားစု"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "De 12 gjenopprettingsordene dine"
+            "value" : "Gjenopprettingsfrasen din"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Je 12 herstelwoorden"
+            "value" : "Je herstelzin"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Twoje 12 słów odzyskiwania"
+            "value" : "Twoja fraza odzyskiwania"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "As suas 12 palavras de recuperação"
+            "value" : "A sua frase de recuperação"
           }
         },
         "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cele 12 cuvinte de recuperare ale tale"
+            "value" : "Fraza ta de recuperare"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ваши 12 слов восстановления"
+            "value" : "Ваша фраза восстановления"
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dina 12 återställningsord"
+            "value" : "Din återställningsfras"
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "คำกู้คืน 12 คำของคุณ"
+            "value" : "วลีกู้คืนของคุณ"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "12 kurtarma kelimeniz"
+            "value" : "Kurtarma ifadeniz"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ваші 12 слів відновлення"
+            "value" : "Ваша фраза відновлення"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "您的 12 个恢复单词"
+            "value" : "您的恢复短语"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "您的 12 個復原單字"
+            "value" : "您的復原片語"
           }
         }
       }
