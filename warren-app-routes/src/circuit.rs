@@ -76,22 +76,10 @@ impl MultiHopConfig {
     }
 }
 
-/// The exit's post-quantum key, when `operational_pubkey` signed it under the
-/// post-quantum context, else `None`.
-#[must_use]
-pub fn signed_exit_seal_key(
-    operational_pubkey: &VerifyingKey,
-    exit: &ExitDescriptorSigned,
-) -> Option<Vec<u8>> {
-    match warrenguard_multihop::negotiate_seal_suite(
-        operational_pubkey,
-        exit,
-        warrenguard_multihop::KemSuite::Dhkem,
-    ) {
-        Ok(warrenguard_multihop::KemSuite::XWing768) => exit.exit_mlkem768_pubkey.clone(),
-        _ => None,
-    }
-}
+/// The exit's post-quantum key, when the operational key signed it under the
+/// post-quantum context, else `None`: the engine's single reader, which every
+/// app platform calls rather than restating it.
+pub use warrenguard_multihop::signed_exit_seal_key;
 
 /// The nodes of `dir` whose exit offers no seal at or above `floor` under
 /// the operational signature, by exit id: the exits a session at that floor

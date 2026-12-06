@@ -79,14 +79,7 @@ impl SelectedCircuit {
     /// still verifies with a key added afterwards.
     #[must_use]
     pub fn signed_mlkem768_pubkey(&self) -> Option<Vec<u8>> {
-        match warrenguard_multihop::negotiate_seal_suite(
-            &self.operational_pubkey,
-            &self.exit,
-            warrenguard_multihop::KemSuite::Dhkem,
-        ) {
-            Ok(warrenguard_multihop::KemSuite::XWing768) => self.exit.exit_mlkem768_pubkey.clone(),
-            _ => None,
-        }
+        warrenguard_multihop::signed_exit_seal_key(&self.operational_pubkey, &self.exit)
     }
 }
 
