@@ -84,11 +84,6 @@ fun WarrenWalletBackupScreen(
     // The full phrase is on screen here; block screenshots and the Recents thumbnail.
     SecureScreenWhileInView()
 
-    var confirmLeave by remember { mutableStateOf(false) }
-    // The in-page back arrow and the system back do the same thing, so a swipe
-    // cannot skip the warning the arrow raises.
-    BackHandler { confirmLeave = true }
-
     val snackbarHostState = remember { SnackbarHostState() }
     val copyToClipboard =
         createCopyToClipboardHandle(
@@ -96,12 +91,40 @@ fun WarrenWalletBackupScreen(
             isSensitive = true,
             autoClearAfterMs = MNEMONIC_CLIPBOARD_CLEAR_MS,
         )
+
+    WarrenWalletBackupContent(
+        phrase = mnemonic.phrase,
+        onCopy = { copyToClipboard(mnemonic.phrase, null) },
+        onConfirmed = onConfirmed,
+        onDiscarded = onDiscarded,
+        modifier = modifier,
+        snackbarHostState = snackbarHostState,
+    )
+}
+
+/**
+ * The backup step without its wallet plumbing: the phrase in full with its copy action and the
+ * confirmation, then the check where the user types back a few of its words. It takes the phrase
+ * as plain text so a device test can render it for a phrase of either length.
+ */
+@Composable
+fun WarrenWalletBackupContent(
+    phrase: String,
+    onCopy: () -> Unit,
+    onConfirmed: () -> Unit,
+    onDiscarded: () -> Unit,
+    modifier: Modifier = Modifier,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+) {
+    var confirmLeave by remember { mutableStateOf(false) }
+    // The in-page back arrow and the system back do the same thing, so a swipe
+    // cannot skip the warning the arrow raises.
+    BackHandler { confirmLeave = true }
+
     var confirmed by remember { mutableStateOf(false) }
     // The backup ends with the user typing back a few words of the phrase:
     // `checkPositions` is set while that check is on screen.
     var checkPositions by remember { mutableStateOf<List<Int>?>(null) }
-    var checkAnswers by remember { mutableStateOf(listOf<String>()) }
-    var checkMismatch by remember { mutableStateOf(false) }
 
     ScaffoldWithSmallTopBar(
         modifier = modifier,
@@ -129,101 +152,21 @@ fun WarrenWalletBackupScreen(
         ) {
             val positions = checkPositions
             if (positions != null) {
-                Text(
-                    text = stringResource(R.string.wallet_backup_check_body),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                positions.forEachIndexed { index, position ->
-                    OutlinedTextField(
-                        modifier = Modifier.fillMaxWidth(),
-                        value = checkAnswers[index],
-                        onValueChange = { value ->
-                            checkMismatch = false
-                            checkAnswers =
-                                checkAnswers.mapIndexed { i, answer -> if (i == index) value else answer }
-                        },
-                        label = { Text(stringResource(R.string.wallet_backup_check_word, position + 1)) },
-                        singleLine = true,
-                        isError = checkMismatch,
-                        keyboardOptions =
-                            KeyboardOptions(
-                                capitalization = KeyboardCapitalization.None,
-                                autoCorrectEnabled = false,
-                                keyboardType = KeyboardType.Password,
-                            ),
-                    )
-                }
-                if (checkMismatch) {
-                    Text(
-                        text = stringResource(R.string.wallet_backup_check_mismatch),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-                VariantButton(
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = {
-                        if (backupCheckPasses(mnemonic.phrase, positions, checkAnswers)) {
-                            onConfirmed()
-                        } else {
-                            checkMismatch = true
-                        }
-                    },
-                    text = stringResource(R.string.cont),
-                    isEnabled = checkAnswers.all { it.isNotBlank() },
-                )
-                PrimaryButton(
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = { checkPositions = null },
-                    text = stringResource(R.string.back),
+                BackupCheckStep(
+                    phrase = phrase,
+                    positions = positions,
+                    onPassed = onConfirmed,
+                    onBack = { checkPositions = null },
                 )
             } else {
-                Text(
-                    text = stringResource(R.string.wallet_backup_body),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-
-                Text(
-                    text = stringResource(R.string.wallet_backup_warning),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
-                )
-
-                MnemonicDisplay(phrase = mnemonic.phrase, alwaysRevealed = true)
-
-                PrimaryButton(
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = { copyToClipboard(mnemonic.phrase, null) },
-                    text = stringResource(R.string.copy),
-                )
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { confirmed = !confirmed },
-                    horizontalArrangement = Arrangement.spacedBy(Dimens.buttonSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Checkbox(checked = confirmed, onCheckedChange = { confirmed = it })
-                    Text(
-                        text = stringResource(R.string.wallet_backup_confirm_cta),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-
-                VariantButton(
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = {
-                        val positions = pickBackupCheckPositions(mnemonic.phrase.trim().split(' ').size)
-                        checkPositions = positions
-                        checkAnswers = positions.map { "" }
-                        checkMismatch = false
+                BackupPhraseStep(
+                    phrase = phrase,
+                    confirmed = confirmed,
+                    onConfirmedChange = { confirmed = it },
+                    onCopy = onCopy,
+                    onContinue = {
+                        checkPositions = pickBackupCheckPositions(phrase.trim().split(' ').size)
                     },
-                    text = stringResource(R.string.cont),
-                    isEnabled = confirmed,
                 )
             }
         }
@@ -240,4 +183,111 @@ fun WarrenWalletBackupScreen(
             onBack = { confirmLeave = false },
         )
     }
+}
+
+/** The phrase in full, its copy action, and the confirmation that opens the way on. */
+@Composable
+private fun BackupPhraseStep(
+    phrase: String,
+    confirmed: Boolean,
+    onConfirmedChange: (Boolean) -> Unit,
+    onCopy: () -> Unit,
+    onContinue: () -> Unit,
+) {
+    Text(
+        text = stringResource(R.string.wallet_backup_body),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurface,
+    )
+
+    Text(
+        text = stringResource(R.string.wallet_backup_warning),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.error,
+    )
+
+    MnemonicDisplay(phrase = phrase, alwaysRevealed = true)
+
+    PrimaryButton(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = onCopy,
+        text = stringResource(R.string.copy),
+    )
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onConfirmedChange(!confirmed) },
+        horizontalArrangement = Arrangement.spacedBy(Dimens.buttonSpacing),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(checked = confirmed, onCheckedChange = onConfirmedChange)
+        Text(
+            text = stringResource(R.string.wallet_backup_confirm_cta),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+    }
+
+    VariantButton(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = onContinue,
+        text = stringResource(R.string.cont),
+        isEnabled = confirmed,
+    )
+}
+
+/** The user types back the words at [positions]; the backup is confirmed once they match. */
+@Composable
+private fun BackupCheckStep(
+    phrase: String,
+    positions: List<Int>,
+    onPassed: () -> Unit,
+    onBack: () -> Unit,
+) {
+    var answers by remember { mutableStateOf(positions.map { "" }) }
+    var mismatch by remember { mutableStateOf(false) }
+
+    Text(
+        text = stringResource(R.string.wallet_backup_check_body),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurface,
+    )
+    positions.forEachIndexed { index, position ->
+        OutlinedTextField(
+            modifier = Modifier.fillMaxWidth(),
+            value = answers[index],
+            onValueChange = { value ->
+                mismatch = false
+                answers = answers.mapIndexed { i, answer -> if (i == index) value else answer }
+            },
+            label = { Text(stringResource(R.string.wallet_backup_check_word, position + 1)) },
+            singleLine = true,
+            isError = mismatch,
+            keyboardOptions =
+                KeyboardOptions(
+                    capitalization = KeyboardCapitalization.None,
+                    autoCorrectEnabled = false,
+                    keyboardType = KeyboardType.Password,
+                ),
+        )
+    }
+    if (mismatch) {
+        Text(
+            text = stringResource(R.string.wallet_backup_check_mismatch),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+    VariantButton(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = { if (backupCheckPasses(phrase, positions, answers)) onPassed() else mismatch = true },
+        text = stringResource(R.string.cont),
+        isEnabled = answers.all { it.isNotBlank() },
+    )
+    PrimaryButton(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = onBack,
+        text = stringResource(R.string.back),
+    )
 }

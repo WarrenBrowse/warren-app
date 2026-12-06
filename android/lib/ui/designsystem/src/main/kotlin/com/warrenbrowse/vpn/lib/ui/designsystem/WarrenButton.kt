@@ -161,6 +161,9 @@ fun PrimaryButton(
     leadingIcon: @Composable (() -> Unit)? = null,
     trailingIcon: @Composable (() -> Unit)? = null,
     label: (@Composable RowScope.() -> Unit)? = null,
+    // A label that states a choice in a full sentence runs past one line in the longer languages
+    // on a narrow phone. Raise this where cutting it with an ellipsis would hide the choice.
+    maxLines: Int = 1,
 ) {
     BaseButton(
         onClick = onClick,
@@ -172,6 +175,7 @@ fun PrimaryButton(
         leadingIcon = leadingIcon,
         trailingIcon = trailingIcon,
         label = label,
+        maxLines = maxLines,
     )
 }
 
@@ -275,6 +279,7 @@ private fun BaseButton(
     // Replaces the plain label when the caller needs to animate it. Whatever it
     // renders carries the button's semantics, so it must show [text].
     label: (@Composable RowScope.() -> Unit)? = null,
+    maxLines: Int = 1,
 ) {
     val hasIcon = leadingIcon != null || trailingIcon != null
     Button(
@@ -298,6 +303,7 @@ private fun BaseButton(
             leadingIcon = leadingIcon,
             trailingIcon = trailingIcon,
             label = label,
+            maxLines = maxLines,
         )
     }
 }
@@ -328,6 +334,7 @@ private fun RowScope.BaseButtonContent(
     leadingIcon: @Composable() (() -> Unit)?,
     trailingIcon: @Composable() (() -> Unit)?,
     label: (@Composable RowScope.() -> Unit)? = null,
+    maxLines: Int = 1,
 ) {
     when {
         leadingIcon != null ->
@@ -352,7 +359,7 @@ private fun RowScope.BaseButtonContent(
             // Desktop ButtonText: 14/600 on every variant.
             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
             textDecoration = textDecoration,
-            maxLines = 1,
+            maxLines = maxLines,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )

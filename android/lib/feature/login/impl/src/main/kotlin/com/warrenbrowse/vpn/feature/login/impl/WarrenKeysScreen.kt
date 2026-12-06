@@ -84,6 +84,30 @@ fun WarrenKeysScreen(
             isSensitive = true,
             autoClearAfterMs = MNEMONIC_CLIPBOARD_CLEAR_MS,
         )
+
+    WarrenKeysContent(
+        phrase = mnemonic.phrase,
+        onCopy = { copyToClipboard(mnemonic.phrase, null) },
+        onDone = onDone,
+        onRestoreOtherPhrase = onRestoreOtherPhrase,
+        modifier = modifier,
+        snackbarHostState = snackbarHostState,
+    )
+}
+
+/**
+ * The recovery-phrase screen without its wallet plumbing. It takes the phrase as plain text so a
+ * device test can render it for a phrase of either length.
+ */
+@Composable
+fun WarrenKeysContent(
+    phrase: String,
+    onCopy: () -> Unit,
+    onDone: () -> Unit,
+    onRestoreOtherPhrase: () -> Unit,
+    modifier: Modifier = Modifier,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+) {
     var acknowledged by remember { mutableStateOf(false) }
 
     ScaffoldWithSmallTopBar(
@@ -112,11 +136,11 @@ fun WarrenKeysScreen(
                 color = MaterialTheme.colorScheme.error,
             )
 
-            MnemonicDisplay(phrase = mnemonic.phrase, alwaysRevealed = true)
+            MnemonicDisplay(phrase = phrase, alwaysRevealed = true)
 
             PrimaryButton(
                 modifier = Modifier.fillMaxWidth(),
-                onClick = { copyToClipboard(mnemonic.phrase, null) },
+                onClick = onCopy,
                 text = stringResource(R.string.copy),
             )
 

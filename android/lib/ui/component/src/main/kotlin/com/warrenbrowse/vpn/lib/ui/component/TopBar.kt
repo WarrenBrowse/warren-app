@@ -12,11 +12,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -35,6 +37,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.warrenbrowse.vpn.lib.ui.tag.TOP_BAR_ACCOUNT_BUTTON_TEST_TAG
 import com.warrenbrowse.vpn.lib.ui.tag.TOP_BAR_SETTINGS_BUTTON_TEST_TAG
 import com.warrenbrowse.vpn.lib.ui.tag.TOP_BAR_TEST_TAG
@@ -206,6 +209,14 @@ fun WarrenSmallTopBar(
                 text = title,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                // A title wider than the bar shrinks before it loses its end: on a phone
+                // 360 dp wide "Back up your recovery phrase" was cut in twenty languages.
+                autoSize =
+                    TextAutoSize.StepBased(
+                        minFontSize = TITLE_MIN_SP.sp,
+                        maxFontSize = LocalTextStyle.current.fontSize,
+                        stepSize = 1.sp,
+                    ),
                 modifier = Modifier.semantics { heading() },
             )
         },
@@ -274,3 +285,6 @@ fun WarrenMainHeaderSubRow(
         }
     }
 }
+
+// The size of a body text: a title smaller than what it heads would no longer read as one.
+private const val TITLE_MIN_SP = 16

@@ -29,6 +29,7 @@ import com.warrenbrowse.vpn.lib.ui.component.dialog.NegativeConfirmationDialog
 import com.warrenbrowse.vpn.lib.ui.component.wallet.BiometricPromptAuthorizer
 import com.warrenbrowse.vpn.lib.ui.component.wallet.MnemonicInput
 import com.warrenbrowse.vpn.lib.ui.component.wallet.countMnemonicWords
+import com.warrenbrowse.vpn.lib.ui.component.wallet.isMnemonicWordCount
 import com.warrenbrowse.vpn.lib.ui.designsystem.VariantButton
 import com.warrenbrowse.vpn.lib.ui.resource.R
 import com.warrenbrowse.vpn.lib.ui.theme.Dimens
@@ -55,7 +56,6 @@ fun WarrenRestoreMnemonicScreen(
     val busy by vm.busy.collectAsStateWithLifecycle()
     val phrase by vm.importPhrase.collectAsStateWithLifecycle()
     var inlineError by remember { mutableStateOf<String?>(null) }
-    var confirmOverwrite by remember { mutableStateOf(false) }
 
     val wrongWordCountError = stringResource(R.string.wallet_import_error_word_count)
     val invalidPhraseError = stringResource(R.string.wallet_import_error_invalid)
@@ -83,6 +83,37 @@ fun WarrenRestoreMnemonicScreen(
     // The phrase being typed is on screen; block screenshots and Recents.
     SecureScreenWhileInView()
 
+    WarrenRestoreMnemonicContent(
+        phrase = phrase,
+        onPhraseChange = {
+            vm.setImportPhrase(it)
+            inlineError = null
+        },
+        inlineError = inlineError,
+        busy = busy,
+        onImport = { vm.importWallet(authorizer) },
+        onNavigateBack = onNavigateBack,
+        modifier = modifier,
+    )
+}
+
+/**
+ * The restore step without its wallet plumbing, so a device test can render it with a phrase of
+ * either length. The import replaces the wallet in place, hence the confirmation before
+ * [onImport].
+ */
+@Composable
+fun WarrenRestoreMnemonicContent(
+    phrase: String,
+    onPhraseChange: (String) -> Unit,
+    inlineError: String?,
+    busy: Boolean,
+    onImport: () -> Unit,
+    onNavigateBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var confirmOverwrite by remember { mutableStateOf(false) }
+
     ScaffoldWithSmallTopBar(
         modifier = modifier,
         appBarTitle = stringResource(R.string.wallet_import_title),
@@ -107,14 +138,13 @@ fun WarrenRestoreMnemonicScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-
-            MnemonicInput(
-                phrase = phrase,
-                onPhraseChange = {
-                    vm.setImportPhrase(it)
-                    inlineError = null
-                },
+            Text(
+                text = stringResource(R.string.wallet_import_new_account_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+
+            MnemonicInput(phrase = phrase, onPhraseChange = onPhraseChange)
 
             inlineError?.let { message ->
                 Text(
@@ -125,12 +155,11 @@ fun WarrenRestoreMnemonicScreen(
                 WarrenHelpLink()
             }
 
-            val wordCount = countMnemonicWords(phrase)
             VariantButton(
                 modifier = Modifier.fillMaxWidth(),
                 onClick = { confirmOverwrite = true },
                 text = stringResource(R.string.wallet_import_cta),
-                isEnabled = wordCount == 12 || wordCount == 24,
+                isEnabled = isMnemonicWordCount(countMnemonicWords(phrase)),
                 isLoading = busy,
             )
         }
@@ -142,7 +171,7 @@ fun WarrenRestoreMnemonicScreen(
             confirmationText = stringResource(R.string.wallet_import_cta),
             onConfirm = {
                 confirmOverwrite = false
-                vm.importWallet(authorizer)
+                onImport()
             },
             onBack = { confirmOverwrite = false },
         )

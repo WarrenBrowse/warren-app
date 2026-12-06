@@ -42,6 +42,7 @@ import com.warrenbrowse.vpn.lib.ui.component.toAnnotatedString
 import com.warrenbrowse.vpn.lib.ui.component.wallet.BiometricPromptAuthorizer
 import com.warrenbrowse.vpn.lib.ui.component.wallet.MnemonicInput
 import com.warrenbrowse.vpn.lib.ui.component.wallet.countMnemonicWords
+import com.warrenbrowse.vpn.lib.ui.component.wallet.isMnemonicWordCount
 import com.warrenbrowse.vpn.lib.ui.designsystem.NegativeButton
 import com.warrenbrowse.vpn.lib.ui.designsystem.PrimaryButton
 import com.warrenbrowse.vpn.lib.ui.designsystem.PrimaryTextButton
@@ -57,8 +58,9 @@ import org.koin.compose.koinInject
  *
  * - `Create a new account` (positive/green CTA) emits `BackupGeneratedMnemonic` so the host
  *   NavController routes to `WarrenWalletBackupScreen`.
- * - `I already have an account` (primary/blue) opens an inline `MnemonicInput` for the 12-word
- *   phrase, then `WarrenWalletViewModel.importWallet`, which emits `WalletReady` on success.
+ * - `I already have a recovery phrase` (primary/blue) opens an inline `MnemonicInput` for a phrase
+ *   of either length, then `WarrenWalletViewModel.importWallet`, which emits `WalletReady` on
+ *   success. A phrase that has no account yet opens one: importing asks the server nothing.
  *
  * The ViewModel owns the repository interaction, the phrase being typed (so a rotation does not
  * wipe it) and one-shot event dispatch (Channel) so re-emission on config change does not
@@ -142,6 +144,69 @@ fun WarrenWalletLoginScreen(
         if (walletPresent) confirmOverwrite = true else vm.createWallet(authorizer)
     }
 
+    WarrenWalletLoginContent(
+        importMode = importMode,
+        importPhrase = importPhrase,
+        inlineError = inlineError,
+        busy = busy,
+        blockNotice = blockNotice,
+        onImportPhraseChange = { phrase ->
+            vm.setImportPhrase(phrase)
+            inlineError = null
+        },
+        onImport = { vm.importWallet(authorizer) },
+        onLeaveImportMode = leaveImportMode,
+        onEnterImportMode = {
+            inlineError = null
+            importMode = true
+        },
+        onCreate = startCreate,
+        onUnblock = {
+            // Disabling lockdown alone leaves the blackhole up until the adapter
+            // acts; the release is the disconnect, exactly as desktop's `unlock`.
+            if (blockNotice == LoginBlockNotice.LockdownMode) {
+                localSettings.setLockdownMode(false)
+            }
+            disconnectInvoker.disconnect()
+        },
+        modifier = modifier,
+        onSettingsClicked = onSettingsClicked,
+    )
+
+    if (confirmOverwrite) {
+        NegativeConfirmationDialog(
+            message = stringResource(R.string.wallet_create_overwrite_confirm),
+            confirmationText = stringResource(R.string.wallet_create_overwrite_action),
+            onConfirm = {
+                confirmOverwrite = false
+                vm.createWallet(authorizer)
+            },
+            onBack = { confirmOverwrite = false },
+        )
+    }
+}
+
+/**
+ * The login screen without its wallet plumbing: the two entry choices, or the import step once
+ * the user says they hold a phrase. It takes its state as plain values so a device test can render
+ * the import step with a phrase of either length.
+ */
+@Composable
+fun WarrenWalletLoginContent(
+    importMode: Boolean,
+    importPhrase: String,
+    inlineError: String?,
+    busy: Boolean,
+    blockNotice: LoginBlockNotice?,
+    onImportPhraseChange: (String) -> Unit,
+    onImport: () -> Unit,
+    onLeaveImportMode: () -> Unit,
+    onEnterImportMode: () -> Unit,
+    onCreate: () -> Unit,
+    onUnblock: () -> Unit,
+    modifier: Modifier = Modifier,
+    onSettingsClicked: (() -> Unit)? = null,
+) {
     ScaffoldWithTopBar(
         modifier = modifier,
         topBarColor = MaterialTheme.colorScheme.surface,
@@ -164,115 +229,129 @@ fun WarrenWalletLoginScreen(
             verticalArrangement = Arrangement.spacedBy(Dimens.mediumPadding),
         ) {
             if (importMode) {
-                // The phrase being entered is on screen; block screenshots and Recents.
-                SecureScreenWhileInView()
-                Text(
-                    text = stringResource(R.string.wallet_import_title),
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    textAlign = TextAlign.Center,
-                )
-                Text(
-                    text = stringResource(R.string.wallet_login_import_prompt),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-
-                MnemonicInput(
+                ImportStep(
                     phrase = importPhrase,
-                    onPhraseChange = { phrase ->
-                        vm.setImportPhrase(phrase)
-                        inlineError = null
-                    },
+                    onPhraseChange = onImportPhraseChange,
+                    inlineError = inlineError,
+                    busy = busy,
+                    onImport = onImport,
+                    onBack = onLeaveImportMode,
                 )
-                InlineError(inlineError)
-
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(Dimens.buttonSpacing),
-                ) {
-                    val importWordCount = countMnemonicWords(importPhrase)
-                    VariantButton(
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = { vm.importWallet(authorizer) },
-                        text = stringResource(R.string.wallet_import_cta),
-                        isEnabled = importWordCount == 12 || importWordCount == 24,
-                        isLoading = busy,
-                    )
-                    PrimaryTextButton(
-                        onClick = leaveImportMode,
-                        text = stringResource(R.string.back),
-                        isEnabled = !busy,
-                    )
-                }
             } else {
                 if (blockNotice != null) {
-                    BlockMessage(
-                        notice = blockNotice,
-                        onUnblock = {
-                            // Disabling lockdown alone leaves the blackhole up
-                            // until the adapter acts; the release is the
-                            // disconnect, exactly as desktop's `unlock`.
-                            if (blockNotice == LoginBlockNotice.LockdownMode) {
-                                localSettings.setLockdownMode(false)
-                            }
-                            disconnectInvoker.disconnect()
-                        },
-                    )
+                    BlockMessage(notice = blockNotice, onUnblock = onUnblock)
                 }
-                Text(
-                    text = stringResource(R.string.wallet_login_title),
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    textAlign = TextAlign.Center,
+                EntryStep(
+                    inlineError = inlineError,
+                    busy = busy,
+                    onCreate = onCreate,
+                    onImport = onEnterImportMode,
                 )
-                Text(
-                    text = stringResource(R.string.wallet_login_subtitle),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-                InlineError(inlineError)
-
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(top = Dimens.mediumPadding),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(Dimens.buttonSpacing),
-                ) {
-                    VariantButton(
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = startCreate,
-                        text = stringResource(R.string.wallet_create_cta),
-                        isLoading = busy,
-                    )
-                    PrimaryButton(
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = {
-                            inlineError = null
-                            importMode = true
-                        },
-                        text = stringResource(R.string.wallet_import_entry_cta),
-                        isEnabled = !busy,
-                    )
-                }
             }
         }
     }
+}
 
-    if (confirmOverwrite) {
-        NegativeConfirmationDialog(
-            message = stringResource(R.string.wallet_create_overwrite_confirm),
-            confirmationText = stringResource(R.string.wallet_create_overwrite_action),
-            onConfirm = {
-                confirmOverwrite = false
-                vm.createWallet(authorizer)
-            },
-            onBack = { confirmOverwrite = false },
+/** The field that takes a recovery phrase of either length, and what a phrase with no account does. */
+@Composable
+private fun ImportStep(
+    phrase: String,
+    onPhraseChange: (String) -> Unit,
+    inlineError: String?,
+    busy: Boolean,
+    onImport: () -> Unit,
+    onBack: () -> Unit,
+) {
+    // The phrase being entered is on screen; block screenshots and Recents.
+    SecureScreenWhileInView()
+    Text(
+        text = stringResource(R.string.wallet_import_title),
+        style = MaterialTheme.typography.headlineSmall,
+        color = MaterialTheme.colorScheme.onSurface,
+        textAlign = TextAlign.Center,
+    )
+    Text(
+        text = stringResource(R.string.wallet_login_import_prompt),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+    )
+    Text(
+        text = stringResource(R.string.wallet_import_new_account_hint),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+    )
+
+    MnemonicInput(phrase = phrase, onPhraseChange = onPhraseChange)
+    InlineError(inlineError)
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(Dimens.buttonSpacing),
+    ) {
+        VariantButton(
+            modifier = Modifier.fillMaxWidth(),
+            onClick = onImport,
+            text = stringResource(R.string.wallet_import_cta),
+            isEnabled = isMnemonicWordCount(countMnemonicWords(phrase)),
+            isLoading = busy,
+        )
+        PrimaryTextButton(
+            onClick = onBack,
+            text = stringResource(R.string.back),
+            isEnabled = !busy,
         )
     }
 }
+
+/** The non-custodial explanation and the two ways in: a new wallet, or a phrase already held. */
+@Composable
+private fun EntryStep(
+    inlineError: String?,
+    busy: Boolean,
+    onCreate: () -> Unit,
+    onImport: () -> Unit,
+) {
+    Text(
+        text = stringResource(R.string.wallet_login_title),
+        style = MaterialTheme.typography.headlineSmall,
+        color = MaterialTheme.colorScheme.onSurface,
+        textAlign = TextAlign.Center,
+    )
+    Text(
+        text = stringResource(R.string.wallet_login_subtitle),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+    )
+    InlineError(inlineError)
+
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = Dimens.mediumPadding),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(Dimens.buttonSpacing),
+    ) {
+        VariantButton(
+            modifier = Modifier.fillMaxWidth(),
+            onClick = onCreate,
+            text = stringResource(R.string.wallet_create_cta),
+            isLoading = busy,
+        )
+        PrimaryButton(
+            modifier = Modifier.fillMaxWidth(),
+            onClick = onImport,
+            text = stringResource(R.string.wallet_import_entry_cta),
+            isEnabled = !busy,
+            maxLines = ENTRY_LABEL_MAX_LINES,
+        )
+    }
+}
+
+// "I already have a recovery phrase" is wider than the label of a button on a phone 360 dp wide
+// in German, Danish and Norwegian, where one line would end in an ellipsis.
+private const val ENTRY_LABEL_MAX_LINES = 2
 
 /** Desktop `BlockMessage`: title, cause, and the one destructive action that releases traffic. */
 @Composable

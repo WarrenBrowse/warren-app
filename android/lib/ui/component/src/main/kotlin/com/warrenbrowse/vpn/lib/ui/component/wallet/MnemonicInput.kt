@@ -11,6 +11,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.isSensitiveData
 import androidx.compose.ui.semantics.semantics
@@ -21,7 +22,7 @@ import androidx.compose.ui.unit.dp
 import com.warrenbrowse.vpn.lib.ui.resource.R
 
 /**
- * 12 (or 24) word BIP39 mnemonic input.
+ * BIP39 mnemonic input, for a phrase of either length.
  *
  * Single paste-friendly multi-line field that mirrors the desktop
  * `MnemonicTextarea`: the user pastes or types the whole phrase separated by
@@ -43,12 +44,7 @@ fun MnemonicInput(
     phrase: String,
     onPhraseChange: (String) -> Unit,
     modifier: Modifier = Modifier,
-    wordCount: Int = 12,
 ) {
-    require(wordCount == 12 || wordCount == 24) {
-        "BIP39 mnemonic must be 12 or 24 words, got $wordCount"
-    }
-
     val count = remember(phrase) { countMnemonicWords(phrase) }
 
     Column(
@@ -66,7 +62,7 @@ fun MnemonicInput(
             placeholder = { Text(stringResource(R.string.wallet_import_placeholder)) },
             textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = WarrenFonts.mono),
             minLines = 3,
-            maxLines = 5,
+            maxLines = PHRASE_FIELD_MAX_LINES,
             keyboardOptions = KeyboardOptions(
                 capitalization = KeyboardCapitalization.None,
                 autoCorrectEnabled = false,
@@ -78,7 +74,9 @@ fun MnemonicInput(
             ),
         )
         Text(
-            text = stringResource(R.string.wallet_import_word_count, count, wordCount),
+            text =
+                stringResource(R.string.wallet_import_word_count, count, mnemonicWordTarget(count)),
+            modifier = Modifier.testTag(MNEMONIC_WORD_COUNT_TEST_TAG),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -96,5 +94,12 @@ fun countMnemonicWords(input: String): Int =
  */
 fun normalizeMnemonic(input: String): String =
     input.trim().lowercase().split(WHITESPACE).filter { it.isNotEmpty() }.joinToString(" ")
+
+const val MNEMONIC_WORD_COUNT_TEST_TAG = "mnemonic_word_count_test_tag"
+
+// A 24-word phrase of the longest words takes twelve lines of this font on a phone 320 dp wide.
+// The field grows to show all of it: a phrase scrolled out of its own field cannot be checked
+// against the paper it is copied from.
+private const val PHRASE_FIELD_MAX_LINES = 12
 
 private val WHITESPACE = Regex("\\s+")
