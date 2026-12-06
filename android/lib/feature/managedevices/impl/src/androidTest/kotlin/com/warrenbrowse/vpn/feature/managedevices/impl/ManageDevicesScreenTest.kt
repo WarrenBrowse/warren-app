@@ -171,6 +171,8 @@ class ManageDevicesScreenTest {
                     onClickDismissAnnouncement = {},
                     onClickReEnableAfterStandDown = {},
                     onClickManageDevices = { opened = true },
+                    onClickShowAlwaysOnVpnGuide = {},
+                    onClickDismissAlwaysOnVpnAdvice = {},
                 )
             }
 
