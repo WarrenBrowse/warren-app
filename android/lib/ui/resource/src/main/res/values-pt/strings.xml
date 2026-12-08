@@ -252,6 +252,7 @@
     <string name="wallet_import_placeholder">abandon abandon abandon ... about</string>
     <string name="wallet_import_word_count">%1$d / %2$d palavras</string>
     <string name="wallet_import_error_invalid">Frase de recuperação inválida. Verifique as palavras e a sua ordem e tente novamente.</string>
+    <string name="wallet_import_error_unknown_word">A palavra %1$d não é uma palavra de frase de recuperação. Verifique a ortografia.</string>
     <string name="wallet_import_error_failed">A sua frase de recuperação é válida, mas não foi possível guardá-la neste dispositivo. Tente novamente.</string>
     <string name="wallet_backup_title">A sua frase de recuperação</string>
     <string name="wallet_backup_warning">Qualquer pessoa com estas palavras pode aceder à sua conta. Nunca as partilhe nem as guarde online.</string>

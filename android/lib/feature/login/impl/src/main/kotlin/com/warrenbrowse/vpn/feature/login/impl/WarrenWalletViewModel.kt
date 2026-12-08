@@ -8,6 +8,8 @@ import com.warrenbrowse.vpn.lib.model.wallet.SensitiveOpAuthorizer
 import com.warrenbrowse.vpn.lib.model.wallet.WalletState
 import com.warrenbrowse.vpn.lib.repository.InvalidMnemonicException
 import com.warrenbrowse.vpn.lib.repository.WalletRepository
+import com.warrenbrowse.vpn.lib.repository.WarrenJniBridge
+import com.warrenbrowse.vpn.lib.ui.component.wallet.firstInvalidPhraseWord
 import com.warrenbrowse.vpn.lib.ui.component.wallet.normalizeMnemonic
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -43,6 +45,7 @@ import kotlinx.coroutines.launch
  */
 class WarrenWalletViewModel(
     private val walletRepository: WalletRepository,
+    private val jni: WarrenJniBridge,
 ) : ViewModel() {
 
     val state: StateFlow<WalletState> = walletRepository.state
@@ -62,6 +65,28 @@ class WarrenWalletViewModel(
 
     fun setImportPhrase(value: String) {
         _importPhrase.value = value
+        checkWords()
+    }
+
+    private var phraseFieldFocused = false
+    private val _invalidWordPosition = MutableStateFlow<Int?>(null)
+
+    /**
+     * The 1-based position of the first complete word of [importPhrase] that is in no BIP-39
+     * wordlist. The screen names the word by its position only: echoing it would put a fragment of
+     * the phrase in the accessibility tree.
+     */
+    val invalidWordPosition: StateFlow<Int?> = _invalidWordPosition.asStateFlow()
+
+    /** The word under the cursor is judged once the field lets it go. */
+    fun setPhraseFieldFocused(focused: Boolean) {
+        phraseFieldFocused = focused
+        checkWords()
+    }
+
+    private fun checkWords(fieldFocused: Boolean = phraseFieldFocused) {
+        _invalidWordPosition.value =
+            firstInvalidPhraseWord(_importPhrase.value, fieldFocused, jni::isPhraseWord)
     }
 
     fun createWallet(authorizer: SensitiveOpAuthorizer? = null) {
@@ -82,6 +107,11 @@ class WarrenWalletViewModel(
 
     fun importWallet(authorizer: SensitiveOpAuthorizer? = null) {
         if (_busy.value) return
+        // Submitting ends the typing: the last word is judged like the others, and a word in no
+        // wordlist is named on the field rather than sent for a checksum it cannot pass. The field
+        // may keep its focus, so the next keystroke is judged with it again.
+        checkWords(fieldFocused = false)
+        if (_invalidWordPosition.value != null) return
         viewModelScope.launch {
             _busy.value = true
             try {

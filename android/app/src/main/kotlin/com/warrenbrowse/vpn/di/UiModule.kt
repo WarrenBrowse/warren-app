@@ -260,7 +260,7 @@ val uiModule = module {
     }
     viewModel { DeviceRevokedViewModel(get(), get()) }
     viewModel { ManageDevicesViewModel(devices = get(), revocation = get()) }
-    viewModel { WarrenWalletViewModel(get()) }
+    viewModel { WarrenWalletViewModel(get(), get()) }
     // NavBackStackEntry-scoped: consumes MnemonicCache once at init,
     // holds the Mnemonic for the entry's lifetime, zeros it in
     // onCleared. Survives config changes; dies on process kill.

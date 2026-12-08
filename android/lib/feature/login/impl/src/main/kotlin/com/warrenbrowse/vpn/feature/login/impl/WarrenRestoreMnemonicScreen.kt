@@ -57,6 +57,7 @@ fun WarrenRestoreMnemonicScreen(
 
     val busy by vm.busy.collectAsStateWithLifecycle()
     val phrase by vm.importPhrase.collectAsStateWithLifecycle()
+    val invalidWordPosition by vm.invalidWordPosition.collectAsStateWithLifecycle()
     var inlineError by remember { mutableStateOf<String?>(null) }
 
     val wrongWordCountError = stringResource(R.string.wallet_import_error_word_count)
@@ -96,6 +97,8 @@ fun WarrenRestoreMnemonicScreen(
         onImport = { vm.importWallet(authorizer) },
         onNavigateBack = onNavigateBack,
         modifier = modifier,
+        invalidWordPosition = invalidWordPosition,
+        onPhraseFieldFocusChange = vm::setPhraseFieldFocused,
     )
 }
 
@@ -113,6 +116,8 @@ fun WarrenRestoreMnemonicContent(
     onImport: () -> Unit,
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier,
+    invalidWordPosition: Int? = null,
+    onPhraseFieldFocusChange: (Boolean) -> Unit = {},
 ) {
     var confirmOverwrite by remember { mutableStateOf(false) }
     val scrollState = rememberScrollState()
@@ -129,7 +134,9 @@ fun WarrenRestoreMnemonicContent(
                         modifier = Modifier.fillMaxWidth(),
                         onClick = { confirmOverwrite = true },
                         text = stringResource(R.string.wallet_import_cta),
-                        isEnabled = isMnemonicWordCount(countMnemonicWords(phrase)),
+                        isEnabled =
+                            isMnemonicWordCount(countMnemonicWords(phrase)) &&
+                                invalidWordPosition == null,
                         isLoading = busy,
                         maxLines = Int.MAX_VALUE,
                     )
@@ -150,27 +157,13 @@ fun WarrenRestoreMnemonicContent(
                     ),
                 verticalArrangement = Arrangement.spacedBy(Dimens.mediumPadding),
             ) {
-                Text(
-                    text = stringResource(R.string.wallet_login_import_prompt),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                RestoreForm(
+                    phrase = phrase,
+                    onPhraseChange = onPhraseChange,
+                    invalidWordPosition = invalidWordPosition,
+                    onFocusChange = onPhraseFieldFocusChange,
+                    inlineError = inlineError,
                 )
-                Text(
-                    text = stringResource(R.string.wallet_import_new_account_hint),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-
-                MnemonicInput(phrase = phrase, onPhraseChange = onPhraseChange)
-
-                inlineError?.let { message ->
-                    Text(
-                        text = message,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                    WarrenHelpLink()
-                }
             }
         }
 
@@ -185,5 +178,41 @@ fun WarrenRestoreMnemonicContent(
                 onBack = { confirmOverwrite = false },
             )
         }
+    }
+}
+
+@Composable
+private fun RestoreForm(
+    phrase: String,
+    onPhraseChange: (String) -> Unit,
+    invalidWordPosition: Int?,
+    onFocusChange: (Boolean) -> Unit,
+    inlineError: String?,
+) {
+    Text(
+        text = stringResource(R.string.wallet_login_import_prompt),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Text(
+        text = stringResource(R.string.wallet_import_new_account_hint),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+
+    MnemonicInput(
+        phrase = phrase,
+        onPhraseChange = onPhraseChange,
+        invalidWordPosition = invalidWordPosition,
+        onFocusChange = onFocusChange,
+    )
+
+    inlineError?.let { message ->
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+        )
+        WarrenHelpLink()
     }
 }

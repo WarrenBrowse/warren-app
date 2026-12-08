@@ -1,6 +1,7 @@
 package com.warrenbrowse.vpn.lib.ui.component.wallet
 
 import com.warrenbrowse.vpn.lib.ui.theme.WarrenFonts
+import java.text.Normalizer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,9 +12,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.isSensitiveData
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -45,6 +49,8 @@ fun MnemonicInput(
     phrase: String,
     onPhraseChange: (String) -> Unit,
     modifier: Modifier = Modifier,
+    invalidWordPosition: Int? = null,
+    onFocusChange: (Boolean) -> Unit = {},
 ) {
     val count = remember(phrase) { countMnemonicWords(phrase) }
 
@@ -57,9 +63,11 @@ fun MnemonicInput(
             onValueChange = onPhraseChange,
             modifier = Modifier
                 .fillMaxWidth()
+                .onFocusChanged { onFocusChange(it.isFocused) }
                 // Keep the typed phrase out of the accessibility tree and
                 // sensitivity-honoring screenshots.
                 .semantics { isSensitiveData = true },
+            isError = invalidWordPosition != null,
             placeholder = { Text(stringResource(R.string.wallet_import_placeholder)) },
             // A hyphen inside a word of the phrase would read as part of it.
             textStyle =
@@ -86,6 +94,14 @@ fun MnemonicInput(
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        if (invalidWordPosition != null) {
+            Text(
+                text = stringResource(R.string.wallet_import_error_unknown_word, invalidWordPosition),
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
     }
 }
 
@@ -109,3 +125,26 @@ const val MNEMONIC_WORD_COUNT_TEST_TAG = "mnemonic_word_count_test_tag"
 private const val PHRASE_FIELD_MAX_LINES = 12
 
 private val WHITESPACE = Regex("\\s+")
+
+/**
+ * The 1-based position of the first complete word of [input] that is no phrase word, or null.
+ *
+ * A word is complete once whitespace follows it, or once the field has lost focus. The word being
+ * typed is never flagged: every prefix of "abandon" is no word, and the field would turn red at
+ * each keystroke. [isPhraseWord] is asked the word lowercased and NFKD-normalized, the form the
+ * engine's reader compares against the wordlists.
+ */
+fun firstInvalidPhraseWord(
+    input: String,
+    fieldFocused: Boolean,
+    isPhraseWord: (String) -> Boolean,
+): Int? {
+    val words = input.split(WHITESPACE).filter { it.isNotEmpty() }
+    val beingTyped = fieldFocused && words.isNotEmpty() && !input.last().isWhitespace()
+    val complete = if (beingTyped) words.dropLast(1) else words
+    val invalid =
+        complete.indexOfFirst {
+            !isPhraseWord(Normalizer.normalize(it.lowercase(), Normalizer.Form.NFKD))
+        }
+    return if (invalid < 0) null else invalid + 1
+}

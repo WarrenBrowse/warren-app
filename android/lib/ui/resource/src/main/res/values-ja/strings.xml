@@ -245,6 +245,7 @@
     <string name="wallet_import_placeholder">abandon abandon abandon ... about</string>
     <string name="wallet_import_word_count">%1$d / %2$d 語</string>
     <string name="wallet_import_error_invalid">無効なリカバリーフレーズです。単語とその順序を確認してから、もう一度お試しください。</string>
+    <string name="wallet_import_error_unknown_word">%1$d 番目の単語は復元フレーズの単語ではありません。つづりを確認してください。</string>
     <string name="wallet_import_error_failed">復元フレーズは有効ですが、このデバイスに保存できませんでした。もう一度お試しください。</string>
     <string name="wallet_backup_title">リカバリーフレーズをバックアップ</string>
     <string name="wallet_backup_warning">これらの単語を知っている人は誰でもあなたのアカウントにアクセスできます。決して共有したり、オンラインで保管したりしないでください。</string>

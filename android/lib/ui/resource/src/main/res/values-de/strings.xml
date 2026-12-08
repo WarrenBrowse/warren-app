@@ -249,6 +249,7 @@
     <string name="wallet_import_placeholder">abandon abandon abandon ... about</string>
     <string name="wallet_import_word_count">%1$d / %2$d Wörter</string>
     <string name="wallet_import_error_invalid">Ungültige Wiederherstellungsphrase. Überprüfen Sie die Wörter und ihre Reihenfolge und versuchen Sie es erneut.</string>
+    <string name="wallet_import_error_unknown_word">Wort %1$d ist kein Wort einer Wiederherstellungsphrase. Prüfen Sie seine Schreibweise.</string>
     <string name="wallet_import_error_failed">Ihre Wiederherstellungsphrase ist gültig, konnte aber auf diesem Gerät nicht gespeichert werden. Versuchen Sie es erneut.</string>
     <string name="wallet_backup_title">Ihre Wiederherstellungsphrase</string>
     <string name="wallet_backup_warning">Jeder, der diese Wörter besitzt, kann auf Ihr Konto zugreifen. Teilen Sie sie niemals und speichern Sie sie nicht online.</string>

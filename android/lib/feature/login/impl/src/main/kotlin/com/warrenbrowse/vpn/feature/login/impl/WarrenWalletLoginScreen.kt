@@ -80,6 +80,7 @@ fun WarrenWalletLoginScreen(
     val state by vm.state.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     val importPhrase by vm.importPhrase.collectAsStateWithLifecycle()
+    val invalidWordPosition by vm.invalidWordPosition.collectAsStateWithLifecycle()
 
     // Desktop LoginView `BlockMessage`: a user who logged out under lockdown, or
     // whose tunnel dropped while the kill switch holds, is offline and this
@@ -174,6 +175,8 @@ fun WarrenWalletLoginScreen(
         },
         modifier = modifier,
         onSettingsClicked = onSettingsClicked,
+        invalidWordPosition = invalidWordPosition,
+        onPhraseFieldFocusChange = vm::setPhraseFieldFocused,
     )
 
     if (confirmOverwrite) {
@@ -209,6 +212,8 @@ fun WarrenWalletLoginContent(
     onUnblock: () -> Unit,
     modifier: Modifier = Modifier,
     onSettingsClicked: (() -> Unit)? = null,
+    invalidWordPosition: Int? = null,
+    onPhraseFieldFocusChange: (Boolean) -> Unit = {},
 ) {
     val scrollState = remember(importMode) { ScrollState(0) }
     PhraseScreenTypography {
@@ -226,7 +231,9 @@ fun WarrenWalletLoginContent(
                             modifier = Modifier.fillMaxWidth(),
                             onClick = onImport,
                             text = stringResource(R.string.wallet_import_cta),
-                            isEnabled = isMnemonicWordCount(countMnemonicWords(importPhrase)),
+                            isEnabled =
+                                isMnemonicWordCount(countMnemonicWords(importPhrase)) &&
+                                    invalidWordPosition == null,
                             isLoading = busy,
                             maxLines = Int.MAX_VALUE,
                         )
@@ -253,6 +260,8 @@ fun WarrenWalletLoginContent(
                     ImportStep(
                         phrase = importPhrase,
                         onPhraseChange = onImportPhraseChange,
+                        invalidWordPosition = invalidWordPosition,
+                        onFocusChange = onPhraseFieldFocusChange,
                         inlineError = inlineError,
                         busy = busy,
                         onBack = onLeaveImportMode,
@@ -278,6 +287,8 @@ fun WarrenWalletLoginContent(
 private fun ImportStep(
     phrase: String,
     onPhraseChange: (String) -> Unit,
+    invalidWordPosition: Int?,
+    onFocusChange: (Boolean) -> Unit,
     inlineError: String?,
     busy: Boolean,
     onBack: () -> Unit,
@@ -303,7 +314,12 @@ private fun ImportStep(
         textAlign = TextAlign.Center,
     )
 
-    MnemonicInput(phrase = phrase, onPhraseChange = onPhraseChange)
+    MnemonicInput(
+        phrase = phrase,
+        onPhraseChange = onPhraseChange,
+        invalidWordPosition = invalidWordPosition,
+        onFocusChange = onFocusChange,
+    )
     InlineError(inlineError)
 
     // The way back stays with the content: the footer holds the way on.

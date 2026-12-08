@@ -49,6 +49,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.warrenbrowse.vpn.lib.ui.component.wallet.MNEMONIC_GRID_TEST_TAG
 import com.warrenbrowse.vpn.lib.ui.component.wallet.MNEMONIC_WORD_COUNT_TEST_TAG
 import com.warrenbrowse.vpn.lib.ui.component.wallet.MNEMONIC_WORD_TEST_TAG
+import com.warrenbrowse.vpn.lib.ui.component.wallet.firstInvalidPhraseWord
 import com.warrenbrowse.vpn.lib.ui.resource.R
 import com.warrenbrowse.vpn.screen.test.createEdgeToEdgeComposeExtension
 import com.warrenbrowse.vpn.screen.test.setContentWithTheme
@@ -390,6 +391,57 @@ class RecoveryPhraseScreensTest {
             assertEquals(emptyList<String>(), hidden, "the way on is under the keyboard")
         }
 
+    @Test
+    fun aMisspelledWordAtLoginIsNamedByItsPositionAndHoldsTheWayOn() =
+        assertMisspelledWordHoldsTheWayOn("login-import")
+
+    @Test
+    fun aMisspelledWordAtRestoreIsNamedByItsPositionAndHoldsTheWayOn() =
+        assertMisspelledWordHoldsTheWayOn("restore")
+
+    /**
+     * The field turns to its error style, the message names the word by its position and never
+     * repeats it, it reads whole on the smallest phone, and the way on stays shut.
+     */
+    private fun assertMisspelledWordHoldsTheWayOn(surfaceName: String) =
+        composeExtension.use {
+            val surface = misspelledSurfaces.single { it.name == surfaceName }
+            var shown by mutableStateOf(Shown(surface, cases.first(), 1f))
+            setContentWithTheme {
+                OnPhone(shown.case.locale, fontScale = shown.fontScale, size = SMALL_PHONE) {
+                    key(shown) { shown.surface.content(misspelled(shown.case.phrase)) }
+                }
+            }
+
+            val wrong = mutableListOf<String>()
+            cases
+                .flatMap { case -> FONT_SCALES.map { Shown(surface, case, it) } }
+                .forEach {
+                    shown = it
+                    waitForIdle()
+                    val strings = strings(it.case.locale)
+                    val name = "${surface.name}-${it.case.name}-${fontLabel(it.fontScale)}"
+                    val message =
+                        strings.getString(R.string.wallet_import_error_unknown_word, MISSPELLED_POSITION)
+                    val shownMessage = bringIntoView(message).fetchSemanticsNode()
+                    val fieldInError =
+                        onNode(hasSetTextAction()).fetchSemanticsNode().config.contains(SemanticsProperties.Error)
+                    val actionEnabled =
+                        onNodeWithText(strings.getString(surface.action))
+                            .fetchSemanticsNode()
+                            .config
+                            .getOrNull(SemanticsProperties.Disabled) == null
+                    val messageWhole =
+                        shownMessage.isWholeOnScreen() &&
+                            shownMessage.textLayout()?.isReadWholeOn(lines = Int.MAX_VALUE) == true
+                    if (!fieldInError || actionEnabled || !messageWhole) {
+                        wrong += "$name: error style $fieldInError, way on $actionEnabled, message whole $messageWhole"
+                    }
+                    screenshot("word-$name")
+                }
+            assertEquals(emptyList<String>(), wrong, "a misspelled word is not held")
+        }
+
     @Test fun atTwiceTheFontTheBackupTitleReadsWhole() = assertTitleWholeAtLargestFont("backup")
 
     @Test
@@ -566,7 +618,7 @@ class RecoveryPhraseScreensTest {
     }
 
     @Composable
-    private fun LoginContent(importMode: Boolean, phrase: String) {
+    private fun LoginContent(importMode: Boolean, phrase: String, invalidWordPosition: Int? = null) {
         WarrenWalletLoginContent(
             importMode = importMode,
             importPhrase = phrase,
@@ -579,8 +631,40 @@ class RecoveryPhraseScreensTest {
             onEnterImportMode = {},
             onCreate = {},
             onUnblock = {},
+            invalidWordPosition = invalidWordPosition,
         )
     }
+
+    /**
+     * Both import surfaces with [MISSPELLED_POSITION] misspelled and followed by a space, the field
+     * still focused: what a user sees once the word is typed and before the phrase is done.
+     */
+    private val misspelledSurfaces =
+        listOf(
+            PhraseSurface("login-import", R.string.wallet_import_title, R.string.wallet_import_cta) {
+                LoginContent(importMode = true, phrase = it, invalidWordPosition = flagged(it))
+            },
+            PhraseSurface("restore", R.string.wallet_import_title, R.string.wallet_import_cta) {
+                WarrenRestoreMnemonicContent(
+                    phrase = it,
+                    onPhraseChange = {},
+                    inlineError = null,
+                    busy = false,
+                    onImport = {},
+                    onNavigateBack = {},
+                    invalidWordPosition = flagged(it),
+                )
+            },
+        )
+
+    private fun flagged(phrase: String): Int? =
+        firstInvalidPhraseWord(phrase, fieldFocused = true) { it in PHRASE_24.split(' ') }
+
+    private fun misspelled(phrase: String): String =
+        phrase
+            .split(' ')
+            .mapIndexed { index, word -> if (index == MISSPELLED_POSITION - 1) word.dropLast(1) + "q" else word }
+            .joinToString(" ") + " "
 
     @Composable
     private fun OnPhone(
@@ -722,5 +806,6 @@ class RecoveryPhraseScreensTest {
                 "mosquito kangaroo economy resemble company someone"
         val PHRASE_12 = PHRASE_24.split(' ').take(12).joinToString(" ")
         val PHRASES = listOf(PHRASE_12, PHRASE_24)
+        const val MISSPELLED_POSITION = 2
     }
 }

@@ -249,6 +249,7 @@
     <string name="wallet_import_placeholder">abandon abandon abandon ... about</string>
     <string name="wallet_import_word_count">%1$d / %2$d sanaa</string>
     <string name="wallet_import_error_invalid">Virheellinen palautuslause. Tarkista sanat ja niiden järjestys ja yritä uudelleen.</string>
+    <string name="wallet_import_error_unknown_word">Sana %1$d ei ole palautuslauseen sana. Tarkista sen kirjoitusasu.</string>
     <string name="wallet_import_error_failed">Palautuslauseesi on kelvollinen, mutta sitä ei voitu tallentaa tälle laitteelle. Yritä uudelleen.</string>
     <string name="wallet_backup_title">Varmuuskopioi palautuslauseesi</string>
     <string name="wallet_backup_warning">Kuka tahansa, jolla on nämä sanat, pääsee käsiksi tiliisi. Älä koskaan jaa niitä tai säilytä niitä verkossa.</string>

@@ -257,6 +257,7 @@
     <string name="wallet_import_placeholder">abandon abandon abandon ... about</string>
     <string name="wallet_import_word_count">%1$d / %2$d слов</string>
     <string name="wallet_import_error_invalid">Неверная фраза восстановления. Проверьте слова и их порядок, затем повторите попытку.</string>
+    <string name="wallet_import_error_unknown_word">Слово %1$d не входит в слова фразы восстановления. Проверьте его написание.</string>
     <string name="wallet_import_error_failed">Фраза восстановления верна, но сохранить её на этом устройстве не удалось. Повторите попытку.</string>
     <string name="wallet_backup_title">Ваша фраза восстановления</string>
     <string name="wallet_backup_warning">Любой, у кого есть эти слова, может получить доступ к вашему аккаунту. Никогда не делитесь ими и не храните их в интернете.</string>

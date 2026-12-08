@@ -252,6 +252,7 @@
     <string name="wallet_import_placeholder">abandon abandon abandon ... about</string>
     <string name="wallet_import_word_count">%1$d / %2$d mots</string>
     <string name="wallet_import_error_invalid">Phrase de récupération invalide. Vérifiez les mots et leur ordre, puis réessayez.</string>
+    <string name="wallet_import_error_unknown_word">Le mot %1$d n\'est pas un mot de phrase de récupération. Vérifiez son orthographe.</string>
     <string name="wallet_import_error_failed">Votre phrase de récupération est valide, mais elle n\'a pas pu être enregistrée sur cet appareil. Réessayez.</string>
     <string name="wallet_backup_title">Votre phrase de récupération</string>
     <string name="wallet_backup_warning">Toute personne possédant ces mots peut accéder à votre compte. Ne les partagez jamais et ne les stockez pas en ligne.</string>
