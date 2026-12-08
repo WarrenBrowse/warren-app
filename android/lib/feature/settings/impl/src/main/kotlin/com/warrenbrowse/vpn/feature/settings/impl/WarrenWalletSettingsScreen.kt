@@ -74,6 +74,7 @@ import com.warrenbrowse.vpn.lib.ui.component.ScaffoldWithSmallTopBar
 import com.warrenbrowse.vpn.lib.ui.component.button.NavigateBackIconButton
 import com.warrenbrowse.vpn.lib.ui.component.dialog.LogoutConfirmationDialog
 import com.warrenbrowse.vpn.lib.ui.component.wallet.BiometricPromptAuthorizer
+import com.warrenbrowse.vpn.lib.ui.component.wallet.PhraseScreenTypography
 import com.warrenbrowse.vpn.lib.ui.designsystem.PrimaryButton
 import com.warrenbrowse.vpn.lib.ui.designsystem.VariantButton
 import com.warrenbrowse.vpn.lib.ui.resource.R
@@ -197,154 +198,158 @@ fun WarrenWalletSettings(navigator: Navigator) {
         WalletState.Absent -> null
     }
 
-    ScaffoldWithSmallTopBar(
-        appBarTitle = stringResource(R.string.settings_account),
-        navigationIcon = {
-            unlessIsDetail {
-                NavigateBackIconButton(onNavigateBack = dropUnlessResumed { navigator.goBack() })
-            }
-        },
-    ) { modifier ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .then(modifier)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = Dimens.sideMargin)
-                .padding(top = Dimens.screenTopMargin, bottom = Dimens.screenBottomMargin),
-        ) {
-            if (pubkey == null) {
-                Text(
-                    text = stringResource(R.string.wallet_settings_absent_hint),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                return@Column
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(Dimens.mediumPadding)) {
-                SubscriptionCard(expiryUnixSecs = cachedExpiry)
-                if (productFlags.isBeta) {
-                    BetaBadge(
-                        capBps =
-                            if (networkInfo != null) networkInfo?.defaultRateBps else cachedRateBps,
-                        capResolved = networkInfo != null || cachedRateBps != null,
-                    )
+    // The phrase is named here in its longest form ("Wiederherstellungsphrase"), which the
+    // largest font breaks.
+    PhraseScreenTypography {
+        ScaffoldWithSmallTopBar(
+            appBarTitle = stringResource(R.string.settings_account),
+            navigationIcon = {
+                unlessIsDetail {
+                    NavigateBackIconButton(onNavigateBack = dropUnlessResumed { navigator.goBack() })
                 }
-                PubkeyCard(pubkey = pubkey, onCopy = { copyToClipboard(pubkey, null) })
-                // Desktop "Forum name" row: shown once a sign-in or a report
-                // taught the app the handle this wallet posts under.
-                forumIdentity?.let { ForumHandleCard(handle = it.handle) }
-            }
-
-            viewError?.let { msg ->
-                Text(
-                    text = msg,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(top = Dimens.smallPadding),
-                )
-            }
-
-            Spacer(modifier = Modifier.weight(1f).heightIn(min = Dimens.mediumPadding))
-
-            Column(verticalArrangement = Arrangement.spacedBy(Dimens.smallPadding)) {
-                // Beta builds never expose payment or voucher flows: access
-                // is granted by the server-side auto-voucher instead.
-                if (!productFlags.isBeta) {
-                    VariantButton(
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = {
-                            // App-initiated purchase: mint a purchase claim
-                            // and open the checkout bound to its wpid and pull-secret
-                            // hash (short pubkey rides in the fragment for the landing
-                            // page only, never sent to the server). The signed redeem
-                            // poll is armed here but only fires when the user returns
-                            // to the app (see the LifecycleResumeEffect), so the unlock
-                            // prompt appears after payment, not before.
-                            val claim = PurchaseClaim.mint()
-                            val acct = java.net.URLEncoder.encode(
-                                pubkey.shortWarrenAddress(), "UTF-8",
-                            )
-                            pendingPurchase = claim
-                            uriHandler.safeOpenUri(
-                                "${claim.checkoutUrl(checkoutUrl)}#acct=$acct",
-                            )
-                        },
-                        text = stringResource(R.string.account_buy_more_credit),
-                        icon = {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                                contentDescription = null,
-                            )
-                        },
-                    )
-
-                    PrimaryButton(
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = { showVoucherDialog = true },
-                        text = stringResource(R.string.subscription_redeem_voucher),
-                    )
-                }
-
-                DevicesRow(
-                    activeDevices = activeDevices,
-                    onClick = dropUnlessResumed { navigator.navigate(ManageDevicesNavKey) },
-                )
-                BackupPhraseRow(onClick = revealPhrase)
-
-                // Rare and destructive: a ghost red link kept visually apart
-                // from the everyday actions above (desktop LogoutButton).
-                WarrenTextButton(
-                    modifier = Modifier.align(Alignment.CenterHorizontally),
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error,
-                    ),
-                    onClick = { confirmErase = true },
-                ) {
+            },
+        ) { modifier ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(modifier)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = Dimens.sideMargin)
+                    .padding(top = Dimens.screenTopMargin, bottom = Dimens.screenBottomMargin),
+            ) {
+                if (pubkey == null) {
                     Text(
-                        text = stringResource(R.string.wallet_settings_erase),
-                        style = MaterialTheme.typography.titleSmall,
+                        text = stringResource(R.string.wallet_settings_absent_hint),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    return@Column
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(Dimens.mediumPadding)) {
+                    SubscriptionCard(expiryUnixSecs = cachedExpiry)
+                    if (productFlags.isBeta) {
+                        BetaBadge(
+                            capBps =
+                                if (networkInfo != null) networkInfo?.defaultRateBps else cachedRateBps,
+                            capResolved = networkInfo != null || cachedRateBps != null,
+                        )
+                    }
+                    PubkeyCard(pubkey = pubkey, onCopy = { copyToClipboard(pubkey, null) })
+                    // Desktop "Forum name" row: shown once a sign-in or a report
+                    // taught the app the handle this wallet posts under.
+                    forumIdentity?.let { ForumHandleCard(handle = it.handle) }
+                }
+
+                viewError?.let { msg ->
+                    Text(
+                        text = msg,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(top = Dimens.smallPadding),
+                    )
+                }
+
+                Spacer(modifier = Modifier.weight(1f).heightIn(min = Dimens.mediumPadding))
+
+                Column(verticalArrangement = Arrangement.spacedBy(Dimens.smallPadding)) {
+                    // Beta builds never expose payment or voucher flows: access
+                    // is granted by the server-side auto-voucher instead.
+                    if (!productFlags.isBeta) {
+                        VariantButton(
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = {
+                                // App-initiated purchase: mint a purchase claim
+                                // and open the checkout bound to its wpid and pull-secret
+                                // hash (short pubkey rides in the fragment for the landing
+                                // page only, never sent to the server). The signed redeem
+                                // poll is armed here but only fires when the user returns
+                                // to the app (see the LifecycleResumeEffect), so the unlock
+                                // prompt appears after payment, not before.
+                                val claim = PurchaseClaim.mint()
+                                val acct = java.net.URLEncoder.encode(
+                                    pubkey.shortWarrenAddress(), "UTF-8",
+                                )
+                                pendingPurchase = claim
+                                uriHandler.safeOpenUri(
+                                    "${claim.checkoutUrl(checkoutUrl)}#acct=$acct",
+                                )
+                            },
+                            text = stringResource(R.string.account_buy_more_credit),
+                            icon = {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                                    contentDescription = null,
+                                )
+                            },
+                        )
+
+                        PrimaryButton(
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { showVoucherDialog = true },
+                            text = stringResource(R.string.subscription_redeem_voucher),
+                        )
+                    }
+
+                    DevicesRow(
+                        activeDevices = activeDevices,
+                        onClick = dropUnlessResumed { navigator.navigate(ManageDevicesNavKey) },
+                    )
+                    BackupPhraseRow(onClick = revealPhrase)
+
+                    // Rare and destructive: a ghost red link kept visually apart
+                    // from the everyday actions above (desktop LogoutButton).
+                    WarrenTextButton(
+                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                        colors = ButtonDefaults.textButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error,
+                        ),
+                        onClick = { confirmErase = true },
+                    ) {
+                        Text(
+                            text = stringResource(R.string.wallet_settings_erase),
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                    }
                 }
             }
         }
-    }
 
-    if (showVoucherDialog) {
-        RedeemVoucherDialog(onDismiss = { showVoucherDialog = false })
-    }
+        if (showVoucherDialog) {
+            RedeemVoucherDialog(onDismiss = { showVoucherDialog = false })
+        }
 
-    if (confirmErase) {
-        val dismiss = { confirmErase = false }
-        LogoutConfirmationDialog(
-            onBackUpPhrase = {
-                dismiss()
-                revealPhrase()
-            },
-            onLogOut = {
-                dismiss()
-                scope.launch {
-                    val outcome = logOut()
-                    if (outcome != WarrenLogoutOutcome.LoggedOut) {
-                        Logger.w(throwable = (outcome as? WarrenLogoutOutcome.EraseFailed)?.cause) {
-                            "logout did not complete, wallet kept: ${outcome::class.simpleName}"
+        if (confirmErase) {
+            val dismiss = { confirmErase = false }
+            LogoutConfirmationDialog(
+                onBackUpPhrase = {
+                    dismiss()
+                    revealPhrase()
+                },
+                onLogOut = {
+                    dismiss()
+                    scope.launch {
+                        val outcome = logOut()
+                        if (outcome != WarrenLogoutOutcome.LoggedOut) {
+                            Logger.w(throwable = (outcome as? WarrenLogoutOutcome.EraseFailed)?.cause) {
+                                "logout did not complete, wallet kept: ${outcome::class.simpleName}"
+                            }
+                            // A dead coroutine would leave the user on an account
+                            // screen for a wallet that is still there, with no sign
+                            // anything went wrong.
+                            viewError = eraseFailedError
+                            return@launch
                         }
-                        // A dead coroutine would leave the user on an account
-                        // screen for a wallet that is still there, with no sign
-                        // anything went wrong.
-                        viewError = eraseFailedError
-                        return@launch
+                        // Sign-out: route back to the wallet login screen,
+                        // clearing the stack (mirrors Mullvad logout ->
+                        // NavigateToLogin). Without this the user is stranded
+                        // on an empty account screen after erasing.
+                        navigator.navigate(WarrenWalletNavKey(), clearBackStack = true)
                     }
-                    // Sign-out: route back to the wallet login screen,
-                    // clearing the stack (mirrors Mullvad logout ->
-                    // NavigateToLogin). Without this the user is stranded
-                    // on an empty account screen after erasing.
-                    navigator.navigate(WarrenWalletNavKey(), clearBackStack = true)
-                }
-            },
-            onDismiss = dismiss,
-        )
+                },
+                onDismiss = dismiss,
+            )
+        }
     }
 }
 

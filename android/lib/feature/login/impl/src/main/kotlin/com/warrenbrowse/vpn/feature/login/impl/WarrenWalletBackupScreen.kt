@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
@@ -19,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -35,6 +36,8 @@ import com.warrenbrowse.vpn.lib.ui.component.ScaffoldWithSmallTopBar
 import com.warrenbrowse.vpn.lib.ui.component.button.NavigateBackIconButton
 import com.warrenbrowse.vpn.lib.ui.component.dialog.NegativeConfirmationDialog
 import com.warrenbrowse.vpn.lib.ui.component.wallet.MnemonicDisplay
+import com.warrenbrowse.vpn.lib.ui.component.wallet.PhraseScreenFooter
+import com.warrenbrowse.vpn.lib.ui.component.wallet.PhraseScreenTypography
 import com.warrenbrowse.vpn.lib.ui.designsystem.PrimaryButton
 import com.warrenbrowse.vpn.lib.ui.designsystem.VariantButton
 import com.warrenbrowse.vpn.lib.ui.resource.R
@@ -125,64 +128,101 @@ fun WarrenWalletBackupContent(
     // The backup ends with the user typing back a few words of the phrase:
     // `checkPositions` is set while that check is on screen.
     var checkPositions by remember { mutableStateOf<List<Int>?>(null) }
-
-    ScaffoldWithSmallTopBar(
-        modifier = modifier,
-        appBarTitle =
-            stringResource(
-                if (checkPositions == null) R.string.wallet_backup_title
-                else R.string.wallet_backup_check_title
-            ),
-        navigationIcon = { NavigateBackIconButton(onNavigateBack = { confirmLeave = true }) },
-        snackbarHostState = snackbarHostState,
-    ) { scaffoldModifier ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .then(scaffoldModifier)
-                .background(MaterialTheme.colorScheme.surface)
-                .verticalScroll(rememberScrollState())
-                .padding(
-                    start = Dimens.sideMargin,
-                    end = Dimens.sideMargin,
-                    top = Dimens.screenTopMargin,
-                    bottom = Dimens.screenBottomMargin,
-                ),
-            verticalArrangement = Arrangement.spacedBy(Dimens.mediumPadding),
-        ) {
-            val positions = checkPositions
-            if (positions != null) {
-                BackupCheckStep(
-                    phrase = phrase,
-                    positions = positions,
-                    onPassed = onConfirmed,
-                    onBack = { checkPositions = null },
-                )
-            } else {
-                BackupPhraseStep(
-                    phrase = phrase,
-                    confirmed = confirmed,
-                    onConfirmedChange = { confirmed = it },
-                    onCopy = onCopy,
-                    onContinue = {
-                        checkPositions = pickBackupCheckPositions(phrase.trim().split(' ').size)
-                    },
-                )
-            }
+    val positions = checkPositions
+    var answers by remember(positions) { mutableStateOf(positions.orEmpty().map { "" }) }
+    var mismatch by remember(positions) { mutableStateOf(false) }
+    val scrollState = remember(positions) { ScrollState(0) }
+    val onContinue: () -> Unit = {
+        when {
+            positions == null ->
+                checkPositions = pickBackupCheckPositions(phrase.trim().split(' ').size)
+            backupCheckPasses(phrase, positions, answers) -> onConfirmed()
+            else -> mismatch = true
         }
     }
 
-    if (confirmLeave) {
-        NegativeConfirmationDialog(
-            message = stringResource(R.string.wallet_backup_leave_confirm),
-            confirmationText = stringResource(R.string.wallet_backup_leave_action),
-            onConfirm = {
-                confirmLeave = false
-                onDiscarded()
+    PhraseScreenTypography {
+        // Each step opens at its top, with the bar of a screen that has not been scrolled yet.
+        key(positions != null) {
+        ScaffoldWithSmallTopBar(
+            modifier = modifier,
+            appBarTitle =
+                stringResource(
+                    if (positions == null) R.string.wallet_backup_title
+                    else R.string.wallet_backup_check_title
+                ),
+            navigationIcon = { NavigateBackIconButton(onNavigateBack = { confirmLeave = true }) },
+            snackbarHostState = snackbarHostState,
+            wrapTitle = true,
+            bottomBar = {
+                PhraseScreenFooter(scrollState) {
+                    VariantButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = onContinue,
+                        text = stringResource(R.string.cont),
+                        isEnabled = if (positions == null) confirmed else answers.all { it.isNotBlank() },
+                        maxLines = Int.MAX_VALUE,
+                    )
+                }
             },
-            onBack = { confirmLeave = false },
-        )
+        ) { scaffoldModifier ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(scaffoldModifier)
+                    .background(MaterialTheme.colorScheme.surface)
+                    .verticalScroll(scrollState)
+                    .padding(
+                        start = Dimens.sideMargin,
+                        end = Dimens.sideMargin,
+                        top = Dimens.screenTopMargin,
+                        bottom = Dimens.screenBottomMargin,
+                    ),
+                verticalArrangement = Arrangement.spacedBy(Dimens.mediumPadding),
+            ) {
+                if (positions != null) {
+                    BackupCheckStep(
+                        positions = positions,
+                        answers = answers,
+                        mismatch = mismatch,
+                        onAnswerChange = { index, value ->
+                            mismatch = false
+                            answers = answers.mapIndexed { i, answer -> if (i == index) value else answer }
+                        },
+                        onBack = { checkPositions = null },
+                    )
+                } else {
+                    BackupPhraseStep(
+                        phrase = phrase,
+                        confirmed = confirmed,
+                        onConfirmedChange = { confirmed = it },
+                        onCopy = onCopy,
+                    )
+                }
+            }
+        }
+        }
+
+        if (confirmLeave) {
+            LeaveBackupDialog(
+                onLeave = {
+                    confirmLeave = false
+                    onDiscarded()
+                },
+                onStay = { confirmLeave = false },
+            )
+        }
     }
+}
+
+@Composable
+private fun LeaveBackupDialog(onLeave: () -> Unit, onStay: () -> Unit) {
+    NegativeConfirmationDialog(
+        message = stringResource(R.string.wallet_backup_leave_confirm),
+        confirmationText = stringResource(R.string.wallet_backup_leave_action),
+        onConfirm = onLeave,
+        onBack = onStay,
+    )
 }
 
 /** The phrase in full, its copy action, and the confirmation that opens the way on. */
@@ -192,7 +232,6 @@ private fun BackupPhraseStep(
     confirmed: Boolean,
     onConfirmedChange: (Boolean) -> Unit,
     onCopy: () -> Unit,
-    onContinue: () -> Unit,
 ) {
     Text(
         text = stringResource(R.string.wallet_backup_body),
@@ -228,26 +267,20 @@ private fun BackupPhraseStep(
             color = MaterialTheme.colorScheme.onSurface,
         )
     }
-
-    VariantButton(
-        modifier = Modifier.fillMaxWidth(),
-        onClick = onContinue,
-        text = stringResource(R.string.cont),
-        isEnabled = confirmed,
-    )
 }
 
-/** The user types back the words at [positions]; the backup is confirmed once they match. */
+/**
+ * The user types back the words at [positions]; the footer confirms the backup once they match.
+ * The way back to the phrase stays here: it is not the way on.
+ */
 @Composable
 private fun BackupCheckStep(
-    phrase: String,
     positions: List<Int>,
-    onPassed: () -> Unit,
+    answers: List<String>,
+    mismatch: Boolean,
+    onAnswerChange: (index: Int, value: String) -> Unit,
     onBack: () -> Unit,
 ) {
-    var answers by remember { mutableStateOf(positions.map { "" }) }
-    var mismatch by remember { mutableStateOf(false) }
-
     Text(
         text = stringResource(R.string.wallet_backup_check_body),
         style = MaterialTheme.typography.bodyMedium,
@@ -257,10 +290,7 @@ private fun BackupCheckStep(
         OutlinedTextField(
             modifier = Modifier.fillMaxWidth(),
             value = answers[index],
-            onValueChange = { value ->
-                mismatch = false
-                answers = answers.mapIndexed { i, answer -> if (i == index) value else answer }
-            },
+            onValueChange = { onAnswerChange(index, it) },
             label = { Text(stringResource(R.string.wallet_backup_check_word, position + 1)) },
             singleLine = true,
             isError = mismatch,
@@ -279,12 +309,6 @@ private fun BackupCheckStep(
             color = MaterialTheme.colorScheme.error,
         )
     }
-    VariantButton(
-        modifier = Modifier.fillMaxWidth(),
-        onClick = { if (backupCheckPasses(phrase, positions, answers)) onPassed() else mismatch = true },
-        text = stringResource(R.string.cont),
-        isEnabled = answers.all { it.isNotBlank() },
-    )
     PrimaryButton(
         modifier = Modifier.fillMaxWidth(),
         onClick = onBack,

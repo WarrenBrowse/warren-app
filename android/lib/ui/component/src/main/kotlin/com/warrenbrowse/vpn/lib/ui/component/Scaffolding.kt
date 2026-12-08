@@ -36,10 +36,12 @@ fun ScaffoldWithTopBar(
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     enabled: Boolean = true,
     navigationIcon: @Composable () -> Unit = {},
+    bottomBar: @Composable () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
     Scaffold(
         modifier = modifier,
+        bottomBar = bottomBar,
         topBar = {
             Column {
                 WarrenTopBar(
@@ -86,6 +88,8 @@ fun ScaffoldWithSmallTopBar(
     bottomBar: @Composable () -> Unit = {},
     floatingActionButton: @Composable () -> Unit = {},
     floatingActionButtonPosition: FabPosition = FabPosition.End,
+    // A screen whose title must read whole at every font size: the bar grows to hold it.
+    wrapTitle: Boolean = false,
     content: @Composable (modifier: Modifier) -> Unit,
 ) {
     // Material's scroll-linked container transition, which the bar had no
@@ -104,6 +108,7 @@ fun ScaffoldWithSmallTopBar(
                 navigationIcon = navigationIcon,
                 actions = actions,
                 scrollBehavior = scrollBehavior,
+                wrapTitle = wrapTitle,
             )
         },
         snackbarHost = {

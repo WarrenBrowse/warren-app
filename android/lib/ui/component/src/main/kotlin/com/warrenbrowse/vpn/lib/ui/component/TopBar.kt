@@ -3,6 +3,20 @@
 package com.warrenbrowse.vpn.lib.ui.component
 
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.text.modifiers.TextAutoSizeLayoutScope
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -200,7 +214,12 @@ fun WarrenSmallTopBar(
     // transition. The title stays visible: a persistent small title is the
     // Android idiom, and only the container change was missing.
     scrollBehavior: TopAppBarScrollBehavior? = null,
+    wrapTitle: Boolean = false,
 ) {
+    if (wrapTitle) {
+        WrappingTitleTopBar(title, navigationIcon, actions, scrollBehavior)
+        return
+    }
     TopAppBar(
         // The screen's title is its heading: TalkBack's heading navigation
         // lands on it first.
@@ -286,5 +305,100 @@ fun WarrenMainHeaderSubRow(
     }
 }
 
+/**
+ * The small top bar for a screen whose title must read whole at every font size: it keeps one
+ * line while the title fits on one at a size no smaller than [TITLE_MIN_SP], as the other bars do,
+ * and past that wraps the title over as many lines as it takes and grows to hold them. At twice
+ * the font, one line holds a few words of a German or Russian title, and the rest would be cut.
+ */
+@Composable
+private fun WrappingTitleTopBar(
+    title: String,
+    navigationIcon: @Composable () -> Unit,
+    actions: @Composable RowScope.() -> Unit,
+    scrollBehavior: TopAppBarScrollBehavior?,
+) {
+    val colors =
+        TopAppBarDefaults.topAppBarColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+            actionIconContentColor = MaterialTheme.colorScheme.onSurface,
+        )
+    val minHeightPx = with(LocalDensity.current) { TopAppBarDefaults.TopAppBarExpandedHeight.toPx() }
+    // The state only reports content scrolled under the bar once it knows the bar's height.
+    SideEffect {
+        if (scrollBehavior != null && scrollBehavior.state.heightOffsetLimit != -minHeightPx) {
+            scrollBehavior.state.heightOffsetLimit = -minHeightPx
+        }
+    }
+    val overlapped = (scrollBehavior?.state?.overlappedFraction ?: 0f) > OVERLAP_THRESHOLD
+    val containerColor by
+        animateColorAsState(
+            targetValue = if (overlapped) colors.scrolledContainerColor else colors.containerColor,
+            animationSpec = tween(durationMillis = CONTAINER_COLOR_MS),
+        )
+    val titleStyle = MaterialTheme.typography.titleLarge
+    val autoSize =
+        remember(titleStyle.fontSize) {
+            OneLineThenWrap(minFontSize = TITLE_MIN_SP.sp, maxFontSize = titleStyle.fontSize)
+        }
+
+    Surface(color = containerColor) {
+        Row(
+            modifier =
+                Modifier.fillMaxWidth()
+                    .windowInsetsPadding(TopAppBarDefaults.windowInsets)
+                    .heightIn(min = TopAppBarDefaults.TopAppBarExpandedHeight)
+                    .padding(horizontal = TOP_BAR_HORIZONTAL_PADDING),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CompositionLocalProvider(
+                LocalContentColor provides colors.navigationIconContentColor,
+                content = navigationIcon,
+            )
+            Text(
+                text = title,
+                style = titleStyle,
+                color = colors.titleContentColor,
+                autoSize = autoSize,
+                modifier =
+                    Modifier.weight(1f)
+                        .padding(horizontal = TITLE_INSET, vertical = TITLE_VERTICAL_PADDING)
+                        .semantics { heading() },
+            )
+            CompositionLocalProvider(LocalContentColor provides colors.actionIconContentColor) {
+                Row(verticalAlignment = Alignment.CenterVertically, content = actions)
+            }
+        }
+    }
+}
+
+/**
+ * The largest size, down to [minFontSize], at which the text holds on one line, as
+ * [TextAutoSize.StepBased] would pick. Where no size does, the smallest, over as many lines as it
+ * takes: a title is cut by no ellipsis and by no line it is not given.
+ */
+private data class OneLineThenWrap(val minFontSize: TextUnit, val maxFontSize: TextUnit) :
+    TextAutoSize {
+    override fun TextAutoSizeLayoutScope.getFontSize(
+        constraints: Constraints,
+        text: AnnotatedString,
+    ): TextUnit {
+        var size = maxFontSize.value
+        while (size > minFontSize.value) {
+            val layout = performLayout(constraints, text, size.sp)
+            if (layout.lineCount == 1 && !layout.didOverflowWidth) return size.sp
+            size -= 1f
+        }
+        return minFontSize
+    }
+}
+
 // The size of a body text: a title smaller than what it heads would no longer read as one.
 private const val TITLE_MIN_SP = 16
+// Material's small top bar with a navigation icon: the row's own padding, and the title's padding
+// past the icon, which puts the title 56 dp from the edge.
+private val TOP_BAR_HORIZONTAL_PADDING = 4.dp
+private val TITLE_INSET = 4.dp
+private val TITLE_VERTICAL_PADDING = 8.dp
+private const val OVERLAP_THRESHOLD = 0.01f
+private const val CONTAINER_COLOR_MS = 200

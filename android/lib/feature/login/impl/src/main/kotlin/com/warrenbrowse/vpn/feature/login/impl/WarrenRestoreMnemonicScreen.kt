@@ -28,6 +28,8 @@ import com.warrenbrowse.vpn.lib.ui.component.button.NavigateBackIconButton
 import com.warrenbrowse.vpn.lib.ui.component.dialog.NegativeConfirmationDialog
 import com.warrenbrowse.vpn.lib.ui.component.wallet.BiometricPromptAuthorizer
 import com.warrenbrowse.vpn.lib.ui.component.wallet.MnemonicInput
+import com.warrenbrowse.vpn.lib.ui.component.wallet.PhraseScreenFooter
+import com.warrenbrowse.vpn.lib.ui.component.wallet.PhraseScreenTypography
 import com.warrenbrowse.vpn.lib.ui.component.wallet.countMnemonicWords
 import com.warrenbrowse.vpn.lib.ui.component.wallet.isMnemonicWordCount
 import com.warrenbrowse.vpn.lib.ui.designsystem.VariantButton
@@ -113,67 +115,75 @@ fun WarrenRestoreMnemonicContent(
     modifier: Modifier = Modifier,
 ) {
     var confirmOverwrite by remember { mutableStateOf(false) }
+    val scrollState = rememberScrollState()
 
-    ScaffoldWithSmallTopBar(
-        modifier = modifier,
-        appBarTitle = stringResource(R.string.wallet_import_title),
-        navigationIcon = { NavigateBackIconButton(onNavigateBack = onNavigateBack) },
-    ) { scaffoldModifier ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .then(scaffoldModifier)
-                .background(MaterialTheme.colorScheme.surface)
-                .verticalScroll(rememberScrollState())
-                .padding(
-                    start = Dimens.sideMargin,
-                    end = Dimens.sideMargin,
-                    top = Dimens.screenTopMargin,
-                    bottom = Dimens.screenBottomMargin,
-                ),
-            verticalArrangement = Arrangement.spacedBy(Dimens.mediumPadding),
-        ) {
-            Text(
-                text = stringResource(R.string.wallet_login_import_prompt),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = stringResource(R.string.wallet_import_new_account_hint),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
-            MnemonicInput(phrase = phrase, onPhraseChange = onPhraseChange)
-
-            inlineError?.let { message ->
+    PhraseScreenTypography {
+        ScaffoldWithSmallTopBar(
+            modifier = modifier,
+            appBarTitle = stringResource(R.string.wallet_import_title),
+            navigationIcon = { NavigateBackIconButton(onNavigateBack = onNavigateBack) },
+            wrapTitle = true,
+            bottomBar = {
+                PhraseScreenFooter(scrollState) {
+                    VariantButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { confirmOverwrite = true },
+                        text = stringResource(R.string.wallet_import_cta),
+                        isEnabled = isMnemonicWordCount(countMnemonicWords(phrase)),
+                        isLoading = busy,
+                        maxLines = Int.MAX_VALUE,
+                    )
+                }
+            },
+        ) { scaffoldModifier ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(scaffoldModifier)
+                    .background(MaterialTheme.colorScheme.surface)
+                    .verticalScroll(scrollState)
+                    .padding(
+                        start = Dimens.sideMargin,
+                        end = Dimens.sideMargin,
+                        top = Dimens.screenTopMargin,
+                        bottom = Dimens.screenBottomMargin,
+                    ),
+                verticalArrangement = Arrangement.spacedBy(Dimens.mediumPadding),
+            ) {
                 Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
+                    text = stringResource(R.string.wallet_login_import_prompt),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                WarrenHelpLink()
-            }
+                Text(
+                    text = stringResource(R.string.wallet_import_new_account_hint),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
 
-            VariantButton(
-                modifier = Modifier.fillMaxWidth(),
-                onClick = { confirmOverwrite = true },
-                text = stringResource(R.string.wallet_import_cta),
-                isEnabled = isMnemonicWordCount(countMnemonicWords(phrase)),
-                isLoading = busy,
+                MnemonicInput(phrase = phrase, onPhraseChange = onPhraseChange)
+
+                inlineError?.let { message ->
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    WarrenHelpLink()
+                }
+            }
+        }
+
+        if (confirmOverwrite) {
+            NegativeConfirmationDialog(
+                message = stringResource(R.string.wallet_restore_overwrite_confirm),
+                confirmationText = stringResource(R.string.wallet_import_cta),
+                onConfirm = {
+                    confirmOverwrite = false
+                    onImport()
+                },
+                onBack = { confirmOverwrite = false },
             )
         }
-    }
-
-    if (confirmOverwrite) {
-        NegativeConfirmationDialog(
-            message = stringResource(R.string.wallet_restore_overwrite_confirm),
-            confirmationText = stringResource(R.string.wallet_import_cta),
-            onConfirm = {
-                confirmOverwrite = false
-                onImport()
-            },
-            onBack = { confirmOverwrite = false },
-        )
     }
 }

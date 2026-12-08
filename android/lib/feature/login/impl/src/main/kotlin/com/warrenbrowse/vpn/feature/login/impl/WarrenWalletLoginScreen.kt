@@ -7,7 +7,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -41,6 +42,8 @@ import com.warrenbrowse.vpn.lib.ui.component.dialog.NegativeConfirmationDialog
 import com.warrenbrowse.vpn.lib.ui.component.toAnnotatedString
 import com.warrenbrowse.vpn.lib.ui.component.wallet.BiometricPromptAuthorizer
 import com.warrenbrowse.vpn.lib.ui.component.wallet.MnemonicInput
+import com.warrenbrowse.vpn.lib.ui.component.wallet.PhraseScreenFooter
+import com.warrenbrowse.vpn.lib.ui.component.wallet.PhraseScreenTypography
 import com.warrenbrowse.vpn.lib.ui.component.wallet.countMnemonicWords
 import com.warrenbrowse.vpn.lib.ui.component.wallet.isMnemonicWordCount
 import com.warrenbrowse.vpn.lib.ui.designsystem.NegativeButton
@@ -207,46 +210,64 @@ fun WarrenWalletLoginContent(
     modifier: Modifier = Modifier,
     onSettingsClicked: (() -> Unit)? = null,
 ) {
-    ScaffoldWithTopBar(
-        modifier = modifier,
-        topBarColor = MaterialTheme.colorScheme.surface,
-        onSettingsClicked = onSettingsClicked,
-        onAccountClicked = null,
-    ) { pv ->
-        Column(
-            modifier =
-                Modifier.fillMaxSize()
-                    .background(MaterialTheme.colorScheme.surface)
-                    .padding(pv)
-                    .verticalScroll(rememberScrollState())
-                    .padding(
-                        start = Dimens.sideMargin,
-                        end = Dimens.sideMargin,
-                        top = Dimens.screenTopMargin,
-                        bottom = Dimens.screenBottomMargin,
-                    ),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(Dimens.mediumPadding),
-        ) {
-            if (importMode) {
-                ImportStep(
-                    phrase = importPhrase,
-                    onPhraseChange = onImportPhraseChange,
-                    inlineError = inlineError,
-                    busy = busy,
-                    onImport = onImport,
-                    onBack = onLeaveImportMode,
-                )
-            } else {
-                if (blockNotice != null) {
-                    BlockMessage(notice = blockNotice, onUnblock = onUnblock)
+    val scrollState = remember(importMode) { ScrollState(0) }
+    PhraseScreenTypography {
+        ScaffoldWithTopBar(
+            // The import step pins its action above the keyboard; this scaffold does not pad for
+            // it on its own.
+            modifier = modifier.imePadding(),
+            topBarColor = MaterialTheme.colorScheme.surface,
+            onSettingsClicked = onSettingsClicked,
+            onAccountClicked = null,
+            bottomBar = {
+                if (importMode) {
+                    PhraseScreenFooter(scrollState) {
+                        VariantButton(
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = onImport,
+                            text = stringResource(R.string.wallet_import_cta),
+                            isEnabled = isMnemonicWordCount(countMnemonicWords(importPhrase)),
+                            isLoading = busy,
+                            maxLines = Int.MAX_VALUE,
+                        )
+                    }
                 }
-                EntryStep(
-                    inlineError = inlineError,
-                    busy = busy,
-                    onCreate = onCreate,
-                    onImport = onEnterImportMode,
-                )
+            },
+        ) { pv ->
+            Column(
+                modifier =
+                    Modifier.fillMaxSize()
+                        .background(MaterialTheme.colorScheme.surface)
+                        .padding(pv)
+                        .verticalScroll(scrollState)
+                        .padding(
+                            start = Dimens.sideMargin,
+                            end = Dimens.sideMargin,
+                            top = Dimens.screenTopMargin,
+                            bottom = Dimens.screenBottomMargin,
+                        ),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(Dimens.mediumPadding),
+            ) {
+                if (importMode) {
+                    ImportStep(
+                        phrase = importPhrase,
+                        onPhraseChange = onImportPhraseChange,
+                        inlineError = inlineError,
+                        busy = busy,
+                        onBack = onLeaveImportMode,
+                    )
+                } else {
+                    if (blockNotice != null) {
+                        BlockMessage(notice = blockNotice, onUnblock = onUnblock)
+                    }
+                    EntryStep(
+                        inlineError = inlineError,
+                        busy = busy,
+                        onCreate = onCreate,
+                        onImport = onEnterImportMode,
+                    )
+                }
             }
         }
     }
@@ -259,7 +280,6 @@ private fun ImportStep(
     onPhraseChange: (String) -> Unit,
     inlineError: String?,
     busy: Boolean,
-    onImport: () -> Unit,
     onBack: () -> Unit,
 ) {
     // The phrase being entered is on screen; block screenshots and Recents.
@@ -286,24 +306,8 @@ private fun ImportStep(
     MnemonicInput(phrase = phrase, onPhraseChange = onPhraseChange)
     InlineError(inlineError)
 
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(Dimens.buttonSpacing),
-    ) {
-        VariantButton(
-            modifier = Modifier.fillMaxWidth(),
-            onClick = onImport,
-            text = stringResource(R.string.wallet_import_cta),
-            isEnabled = isMnemonicWordCount(countMnemonicWords(phrase)),
-            isLoading = busy,
-        )
-        PrimaryTextButton(
-            onClick = onBack,
-            text = stringResource(R.string.back),
-            isEnabled = !busy,
-        )
-    }
+    // The way back stays with the content: the footer holds the way on.
+    PrimaryTextButton(onClick = onBack, text = stringResource(R.string.back), isEnabled = !busy)
 }
 
 /** The non-custodial explanation and the two ways in: a new wallet, or a phrase already held. */

@@ -36,6 +36,8 @@ import com.warrenbrowse.vpn.common.compose.createCopyToClipboardHandle
 import com.warrenbrowse.vpn.lib.ui.component.ScaffoldWithSmallTopBar
 import com.warrenbrowse.vpn.lib.ui.component.button.NavigateBackIconButton
 import com.warrenbrowse.vpn.lib.ui.component.wallet.MnemonicDisplay
+import com.warrenbrowse.vpn.lib.ui.component.wallet.PhraseScreenFooter
+import com.warrenbrowse.vpn.lib.ui.component.wallet.PhraseScreenTypography
 import com.warrenbrowse.vpn.lib.ui.designsystem.PrimaryButton
 import com.warrenbrowse.vpn.lib.ui.designsystem.VariantButton
 import com.warrenbrowse.vpn.lib.ui.resource.R
@@ -109,62 +111,70 @@ fun WarrenKeysContent(
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     var acknowledged by remember { mutableStateOf(false) }
+    val scrollState = rememberScrollState()
 
-    ScaffoldWithSmallTopBar(
-        modifier = modifier,
-        appBarTitle = stringResource(R.string.wallet_settings_recovery_phrase_title),
-        navigationIcon = { NavigateBackIconButton(onNavigateBack = onDone) },
-        snackbarHostState = snackbarHostState,
-    ) { scaffoldModifier ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .then(scaffoldModifier)
-                .background(MaterialTheme.colorScheme.surface)
-                .verticalScroll(rememberScrollState())
-                .padding(
-                    start = Dimens.sideMargin,
-                    end = Dimens.sideMargin,
-                    top = Dimens.screenTopMargin,
-                    bottom = Dimens.screenBottomMargin,
-                ),
-            verticalArrangement = Arrangement.spacedBy(Dimens.mediumPadding),
-        ) {
-            Text(
-                text = stringResource(R.string.wallet_backup_warning),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error,
-            )
-
-            MnemonicDisplay(phrase = phrase, alwaysRevealed = true)
-
-            PrimaryButton(
-                modifier = Modifier.fillMaxWidth(),
-                onClick = onCopy,
-                text = stringResource(R.string.copy),
-            )
-
-            RestoreOtherPhraseRow(onClick = onRestoreOtherPhrase)
-
-            Row(
-                modifier = Modifier.fillMaxWidth().clickable { acknowledged = !acknowledged },
-                horizontalArrangement = Arrangement.spacedBy(Dimens.buttonSpacing),
-                verticalAlignment = Alignment.CenterVertically,
+    PhraseScreenTypography {
+        ScaffoldWithSmallTopBar(
+            modifier = modifier,
+            appBarTitle = stringResource(R.string.wallet_settings_recovery_phrase_title),
+            navigationIcon = { NavigateBackIconButton(onNavigateBack = onDone) },
+            snackbarHostState = snackbarHostState,
+            wrapTitle = true,
+            bottomBar = {
+                PhraseScreenFooter(scrollState) {
+                    VariantButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = onDone,
+                        text = stringResource(R.string.wallet_settings_done),
+                        isEnabled = acknowledged,
+                        maxLines = Int.MAX_VALUE,
+                    )
+                }
+            },
+        ) { scaffoldModifier ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(scaffoldModifier)
+                    .background(MaterialTheme.colorScheme.surface)
+                    .verticalScroll(scrollState)
+                    .padding(
+                        start = Dimens.sideMargin,
+                        end = Dimens.sideMargin,
+                        top = Dimens.screenTopMargin,
+                        bottom = Dimens.screenBottomMargin,
+                    ),
+                verticalArrangement = Arrangement.spacedBy(Dimens.mediumPadding),
             ) {
-                Checkbox(checked = acknowledged, onCheckedChange = { acknowledged = it })
                 Text(
-                    text = stringResource(R.string.wallet_backup_confirm_cta),
+                    text = stringResource(R.string.wallet_backup_warning),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = MaterialTheme.colorScheme.error,
                 )
-            }
 
-            VariantButton(
-                modifier = Modifier.fillMaxWidth(),
-                onClick = onDone,
-                text = stringResource(R.string.wallet_settings_done),
-                isEnabled = acknowledged,
-            )
+                MnemonicDisplay(phrase = phrase, alwaysRevealed = true)
+
+                PrimaryButton(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = onCopy,
+                    text = stringResource(R.string.copy),
+                )
+
+                RestoreOtherPhraseRow(onClick = onRestoreOtherPhrase)
+
+                Row(
+                    modifier = Modifier.fillMaxWidth().clickable { acknowledged = !acknowledged },
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.buttonSpacing),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(checked = acknowledged, onCheckedChange = { acknowledged = it })
+                    Text(
+                        text = stringResource(R.string.wallet_backup_confirm_cta),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
         }
     }
 }

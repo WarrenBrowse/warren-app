@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.unit.dp
 import com.warrenbrowse.vpn.lib.ui.resource.R
 
@@ -60,7 +61,12 @@ fun MnemonicInput(
                 // sensitivity-honoring screenshots.
                 .semantics { isSensitiveData = true },
             placeholder = { Text(stringResource(R.string.wallet_import_placeholder)) },
-            textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = WarrenFonts.mono),
+            // A hyphen inside a word of the phrase would read as part of it.
+            textStyle =
+                MaterialTheme.typography.bodyLarge.copy(
+                    fontFamily = WarrenFonts.mono,
+                    hyphens = Hyphens.None,
+                ),
             minLines = 3,
             maxLines = PHRASE_FIELD_MAX_LINES,
             keyboardOptions = KeyboardOptions(

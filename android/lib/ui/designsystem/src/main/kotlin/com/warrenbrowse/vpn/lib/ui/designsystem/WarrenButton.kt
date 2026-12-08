@@ -132,6 +132,8 @@ fun VariantButton(
     isEnabled: Boolean = true,
     isLoading: Boolean = false,
     icon: @Composable (() -> Unit)? = null,
+    // Raise this where the label must read whole at every font size.
+    maxLines: Int = 1,
 ) {
     BaseButton(
         onClick = onClick,
@@ -141,6 +143,7 @@ fun VariantButton(
         isEnabled = isEnabled,
         isLoading = isLoading,
         trailingIcon = icon,
+        maxLines = maxLines,
     )
 }
 

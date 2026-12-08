@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.isSensitiveData
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.Dp
@@ -104,8 +105,9 @@ fun MnemonicDisplay(
 private fun MnemonicGrid(words: List<String>, sizedOn: List<String>, modifier: Modifier = Modifier) {
     val compact = words.size > MNEMONIC_WORD_COUNTS.first()
     val metrics = if (compact) GridMetrics.Compact else GridMetrics.Regular
+    // A hyphen inside a word of the phrase would be copied onto the paper with it.
     val wordStyle =
-        MaterialTheme.typography.bodyMedium.let {
+        MaterialTheme.typography.bodyMedium.copy(hyphens = Hyphens.None).let {
             if (compact) it.copy(fontSize = COMPACT_WORD_SP.sp, letterSpacing = 0.sp) else it
         }
     // A number followed by a period holds no letter, so in a right-to-left language it would
