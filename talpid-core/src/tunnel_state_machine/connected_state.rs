@@ -74,11 +74,14 @@ fn grace_action(is_multi_hop: bool, grace_armed: bool, is_offline: bool) -> Grac
 /// metadata refresh re-enters here, which is how a later measurement reaches
 /// the published endpoint. The relay a live migration landed on replaces the
 /// one the parameters name: the entry of a two-node circuit, the node itself
-/// of a one-node circuit.
+/// of a one-node circuit. That same hop is named over TCP while the session
+/// rides the TLS-over-TCP carrier.
 fn connected_tunnel_endpoint(
     tunnel_parameters: &BackendParams,
     metadata: &TunnelMetadata,
 ) -> talpid_types::net::TunnelEndpoint {
+    use talpid_types::net::TransportProtocol;
+
     let mut endpoint = talpid_types::net::TunnelEndpoint {
         tunnel_interface: Some(metadata.interface.clone()),
         daita: metadata.daita_active,
@@ -87,13 +90,18 @@ fn connected_tunnel_endpoint(
         legs_not_delivering: metadata.legs_not_delivering,
         ..tunnel_parameters.get_tunnel_endpoint()
     };
+    let dialed_hop = match endpoint.entry_endpoint.as_mut() {
+        Some(entry) => entry,
+        None => &mut endpoint.endpoint,
+    };
     if let Some(hop) = metadata.landed_next_hop {
-        let hop = Endpoint::from_socket_address(hop, talpid_types::net::TransportProtocol::Udp);
-        match endpoint.entry_endpoint {
-            Some(_) => endpoint.entry_endpoint = Some(hop),
-            None => endpoint.endpoint = hop,
-        }
+        dialed_hop.address = hop;
     }
+    dialed_hop.protocol = if metadata.over_carrier {
+        TransportProtocol::Tcp
+    } else {
+        TransportProtocol::Udp
+    };
     endpoint
 }
 
@@ -692,6 +700,7 @@ mod connected_endpoint_tests {
             legs_bonded: 0,
             legs_not_delivering: 0,
             landed_next_hop: None,
+            over_carrier: false,
         }
     }
 
@@ -802,6 +811,65 @@ mod connected_endpoint_tests {
         assert_eq!(endpoint.entry_endpoint, None);
     }
 
+    /// A network that drops UDP leaves the session up on the TLS-over-TCP
+    /// carrier, and `warren status -v` printed `<node>:443/UDP` while every
+    /// byte went over TCP. The hop the client dials is the one the carrier
+    /// reaches: the node itself of a one-node circuit, the entry of a
+    /// two-node one, also after a migration landed it elsewhere.
+    #[test]
+    fn a_session_on_the_carrier_names_tcp_for_the_hop_it_dials() {
+        use talpid_types::net::TransportProtocol;
+
+        let one_node = BackendParams::Warren(WarrenBackendInfo {
+            single_node: true,
+            ..warren_info(false)
+        });
+        let on_carrier = TunnelMetadata {
+            over_carrier: true,
+            ..metadata(false)
+        };
+
+        let endpoint = connected_tunnel_endpoint(&one_node, &on_carrier);
+        assert_eq!(endpoint.endpoint.protocol, TransportProtocol::Tcp);
+        assert_eq!(
+            endpoint.endpoint.address,
+            "198.51.100.10:443".parse().unwrap()
+        );
+
+        let endpoint = connected_tunnel_endpoint(&params(false), &on_carrier);
+        assert_eq!(
+            endpoint.entry_endpoint.map(|entry| entry.protocol),
+            Some(TransportProtocol::Tcp)
+        );
+        assert_eq!(
+            endpoint.endpoint.protocol,
+            TransportProtocol::Udp,
+            "the carrier reaches the entry only, the exit hop is not its to name"
+        );
+
+        let landed = TunnelMetadata {
+            landed_next_hop: Some("198.51.100.20:443".parse().unwrap()),
+            ..on_carrier
+        };
+        let endpoint = connected_tunnel_endpoint(&params(false), &landed);
+        assert_eq!(
+            endpoint.entry_endpoint.map(|entry| entry.protocol),
+            Some(TransportProtocol::Tcp)
+        );
+    }
+
+    #[test]
+    fn a_session_on_native_udp_names_udp() {
+        use talpid_types::net::TransportProtocol;
+
+        let one_node = BackendParams::Warren(WarrenBackendInfo {
+            single_node: true,
+            ..warren_info(false)
+        });
+        let endpoint = connected_tunnel_endpoint(&one_node, &metadata(false));
+        assert_eq!(endpoint.endpoint.protocol, TransportProtocol::Udp);
+    }
+
     /// The reduced-MTU verdict is runtime truth from the tunnel monitor: the
     /// Connected endpoint must carry whatever the metadata measured, so a
     /// mid-session metadata refresh can surface (or clear) the indicator.
@@ -886,6 +954,7 @@ mod peer_endpoint_tests {
                 legs_bonded: 0,
                 legs_not_delivering: 0,
                 landed_next_hop: None,
+                over_carrier: false,
             },
             tunnel_events: events.fuse(),
             peer_endpoints: tunnel_parameters.get_next_hop_endpoints(),

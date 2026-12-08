@@ -377,6 +377,7 @@ mod exit_in_use;
 /// kept sending. An indicator sampled post-connect, never a guard.
 mod leg_stall;
 mod migration_watchdog;
+mod path_sample;
 mod peer_fence;
 pub use exit_in_use::SessionCircuit;
 pub use peer_fence::{TestSessions, WarrenMigrateHandle};
@@ -1867,6 +1868,7 @@ impl WarrenTunnelMonitor {
         let daita_shared =
             multi_hop_daita_shared(params.enable_daita, initial_client.primary().daita_spec())?;
         let daita_active = daita_shared.is_some();
+        let over_carrier = initial_client.is_over_carrier();
         // Drop the strong reference; the watch channel still holds one.
         // Lets `MultiHopClient::close` on the watch path release cleanly
         // when the supervisor swaps in a fresh session.
@@ -1945,7 +1947,7 @@ impl WarrenTunnelMonitor {
                 .unwrap_or_else(|_| "<unknown>".to_owned()),
         );
 
-        let metadata = build_tunnel_metadata(&tun, &tun_config, daita_active);
+        let metadata = build_tunnel_metadata(&tun, &tun_config, daita_active, over_carrier);
         #[cfg(not(target_os = "windows"))]
         let async_device = tun.into_inner().into_async_device();
         // On Windows, WindowsTun::into_inner() already yields a tun08::AsyncDevice
@@ -2323,7 +2325,9 @@ impl WarrenTunnelMonitor {
         //
         // It also republishes the relay the session entered through once a
         // swap moved it: the tunnel parameters keep naming the first one, and
-        // so did `warren status` after a return to a pinned entry.
+        // so did `warren status` after a return to a pinned entry. And whether
+        // the session rides the TLS-over-TCP carrier: a redial after a silence
+        // can land it there or bring it back to UDP within the same tunnel.
         {
             let mut sampler_hook = event_hook.clone();
             let mut sampler_rx = client_rx.clone();
@@ -2331,8 +2335,7 @@ impl WarrenTunnelMonitor {
             let sampler_meta = metadata.clone();
             let tun_mtu = usize::from(tun_config.mtu);
             runtime.spawn(async move {
-                let mut last: Option<u16> = None;
-                let mut last_hop: Option<std::net::SocketAddr> = None;
+                let mut published = path_sample::PathSample::published_by(&sampler_meta);
                 let mut legs_published = leg_stall::DebouncedLegCounts::default();
                 let mut previous_legs: Vec<leg_stall::LegDatagrams> = Vec::new();
                 tokio::time::sleep(std::time::Duration::from_secs(4)).await;
@@ -2360,16 +2363,15 @@ impl WarrenTunnelMonitor {
                         );
                         previous_legs = current_legs;
                         let legs_changed = legs_published.observe(legs).is_some();
-                        let hop = *landed_rx.borrow_and_update();
-                        if verdict != last || legs_changed || hop != last_hop {
-                            last = verdict;
-                            last_hop = hop;
-                            let (bonded, not_delivering) = legs_published.published();
-                            let mut refreshed = sampler_meta.clone();
-                            refreshed.effective_mtu = verdict;
-                            refreshed.legs_bonded = bonded;
-                            refreshed.legs_not_delivering = not_delivering;
-                            refreshed.landed_next_hop = hop;
+                        let sample = path_sample::PathSample {
+                            effective_mtu: verdict,
+                            landed_next_hop: *landed_rx.borrow_and_update(),
+                            over_carrier: bundle.is_over_carrier(),
+                        };
+                        if sample != published || legs_changed {
+                            published = sample;
+                            let refreshed =
+                                sample.refresh(&sampler_meta, legs_published.published());
                             sampler_hook.on_event(TunnelEvent::Up(refreshed)).await;
                         }
                     }
@@ -3893,8 +3895,14 @@ fn build_multi_hop_tun_config(
 
 /// Builds the `TunnelMetadata` payload emitted with `Up` / `Down`
 /// events. `daita_active` is the negotiated per-session truth (the exit
-/// granted a machine), never the requested setting.
-fn build_tunnel_metadata(tun: &Tun, config: &TunConfig, daita_active: bool) -> TunnelMetadata {
+/// granted a machine), never the requested setting. `over_carrier` is the
+/// established session's transport (`MultiHopBundle::is_over_carrier`).
+fn build_tunnel_metadata(
+    tun: &Tun,
+    config: &TunConfig,
+    daita_active: bool,
+    over_carrier: bool,
+) -> TunnelMetadata {
     // Interface name: pulled from the device when possible (Linux
     // may have auto-assigned it); fallback to "warren0" otherwise.
     let interface = tun
@@ -3910,6 +3918,7 @@ fn build_tunnel_metadata(tun: &Tun, config: &TunConfig, daita_active: bool) -> T
         legs_bonded: 0,
         legs_not_delivering: 0,
         landed_next_hop: None,
+        over_carrier,
     }
 }
 

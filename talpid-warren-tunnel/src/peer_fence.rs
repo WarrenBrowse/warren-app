@@ -797,6 +797,7 @@ mod tests {
             legs_bonded: 0,
             legs_not_delivering: 0,
             landed_next_hop: None,
+            over_carrier: false,
         }
     }
 

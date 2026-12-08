@@ -2123,6 +2123,7 @@ mod include_only_tests {
             legs_bonded: 0,
             legs_not_delivering: 0,
             landed_next_hop: None,
+            over_carrier: false,
         }
     }
 
@@ -2566,6 +2567,7 @@ mod dns_gate_kernel_tests {
                 legs_bonded: 0,
                 legs_not_delivering: 0,
                 landed_next_hop: None,
+                over_carrier: false,
             },
             allow_lan: true,
             lan_networks: vec!["192.0.2.0/24".parse().unwrap()],
@@ -2729,6 +2731,7 @@ mod lan_in_tunnel_kernel_tests {
                 legs_bonded: 0,
                 legs_not_delivering: 0,
                 landed_next_hop: None,
+                over_carrier: false,
             },
             allow_lan: false,
             lan_networks: vec![],
@@ -2832,6 +2835,7 @@ mod tunnel_source_kernel_tests {
                 legs_bonded: 0,
                 legs_not_delivering: 0,
                 landed_next_hop: None,
+                over_carrier: false,
             },
             allow_lan: true,
             lan_networks: vec!["10.88.0.0/24".parse().unwrap()],
@@ -3107,6 +3111,7 @@ mod forwarded_inbound_kernel_tests {
                 legs_bonded: 0,
                 legs_not_delivering: 0,
                 landed_next_hop: None,
+                over_carrier: false,
             },
             allow_lan: false,
             lan_networks: vec![],

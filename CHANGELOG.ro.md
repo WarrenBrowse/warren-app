@@ -33,6 +33,8 @@ extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`
   internetului. Un server care acceptă doar adresa ta proprie le va refuza.
 
 ### Reparat
+- [Windows, macOS, Linux] `warren status -v` și detaliile conexiunii arată TCP pentru server când
+  rețeaua blochează UDP și tunelul trece prin TCP. Ambele arătau UDP.
 - [iOS] Prezintă un drept de port cu fiecare cerere de port redirecționat, ca pe celelalte
   platforme, astfel încât serverele care îl cer acordă portul în loc să-l refuze.
 - [iOS] Semnează conexiunea cu portofelul afișat în aplicație. Folosea o cheie derivată din aceeași

@@ -104,6 +104,10 @@ pub struct TunnelMetadata {
     /// off the one the tunnel was started with. `None` while it is on that
     /// one: the tunnel parameters name it.
     pub landed_next_hop: Option<std::net::SocketAddr>,
+    /// The session reaches its next hop over the TLS-over-TCP carrier rather
+    /// than native UDP: a network that drops UDP leaves the tunnel up on TCP,
+    /// and every published view of the relay must then name TCP.
+    pub over_carrier: bool,
 }
 
 impl TunnelMetadata {

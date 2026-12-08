@@ -35,6 +35,9 @@ par l'application, gardez-le tel quel.
   partage Internet. Un serveur qui n'accepte que votre propre adresse les refusera.
 
 ### Corrigé
+- [Windows, macOS, Linux] Indiquer TCP pour le serveur dans `warren status -v` et dans le détail de
+  la connexion quand le réseau bloque l'UDP et que le tunnel passe par TCP. Les deux indiquaient
+  UDP.
 - [iOS] Présenter un droit de port avec chaque demande de port redirigé, comme les autres
   plateformes, pour que les serveurs qui l'exigent accordent le port au lieu de le refuser.
 - [iOS] Signer la connexion avec le portefeuille affiché dans l'application. Elle utilisait une clé
