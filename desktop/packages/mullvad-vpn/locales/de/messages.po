@@ -3008,11 +3008,11 @@ msgstr "Abonnementstatus konnte nicht überprüft werden. Bitte erneut versuchen
 
 msgctxt "warren-onboarding"
 msgid "Daemon has no mnemonic yet - log in or restart the app."
-msgstr "Der Daemon hat noch keine Mnemonik, melden Sie sich an oder starten Sie die App neu."
+msgstr "Der Dienst hat noch keine Wiederherstellungsphrase. Melden Sie sich an oder starten Sie die App neu."
 
 msgctxt "warren-onboarding"
 msgid "Failed to retrieve mnemonic from daemon."
-msgstr "Mnemonik konnte nicht vom Daemon abgerufen werden."
+msgstr "Die Wiederherstellungsphrase konnte nicht vom Dienst abgerufen werden."
 
 msgctxt "warren-onboarding"
 msgid "Get started"
@@ -3236,7 +3236,7 @@ msgstr "Wörter"
 
 msgctxt "account-view"
 msgid "Back up my phrase"
-msgstr "Meine Phrase sichern"
+msgstr "Meine Wiederherstellungsphrase sichern"
 
 msgctxt "account-view"
 msgid "I have backed up my recovery phrase and understand this account will be removed from this device."

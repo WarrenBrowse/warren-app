@@ -2959,7 +2959,7 @@ msgstr "請輸入您的復原短語，12 或 24 個單字，以空格分隔。"
 
 msgctxt "keys-view"
 msgid "Failed to retrieve mnemonic from daemon."
-msgstr "無法從服務取得助記詞。"
+msgstr "無法從服務取得復原短語。"
 
 msgctxt "keys-view"
 msgid "I have written it down in a safe place."
@@ -2979,11 +2979,11 @@ msgstr "金鑰"
 
 msgctxt "keys-view"
 msgid "No mnemonic available. Log in or restore an identity first."
-msgstr "沒有可用的助記詞。請先登入或還原身分。"
+msgstr "沒有可用的復原短語。請先登入或還原身分。"
 
 msgctxt "keys-view"
 msgid "Restore from mnemonic"
-msgstr "以助記詞還原"
+msgstr "以復原短語還原"
 
 msgctxt "keys-view"
 msgid "Restore identity"
@@ -2995,7 +2995,7 @@ msgstr "還原中…"
 
 msgctxt "keys-view"
 msgid "Reveal mnemonic"
-msgstr "顯示助記詞"
+msgstr "顯示復原短語"
 
 msgctxt "keys-view"
 msgid "WARNING: This will REPLACE your current identity. Any subscription tied to the current identity will be unrecoverable."
@@ -3051,11 +3051,11 @@ msgstr "無法檢查訂閱狀態。請再試一次。"
 
 msgctxt "warren-onboarding"
 msgid "Daemon has no mnemonic yet - log in or restart the app."
-msgstr "服務尚無助記詞。請登入或重新啟動應用程式。"
+msgstr "服務尚無復原短語。請登入或重新啟動應用程式。"
 
 msgctxt "warren-onboarding"
 msgid "Failed to retrieve mnemonic from daemon."
-msgstr "無法從服務取得助記詞。"
+msgstr "無法從服務取得復原短語。"
 
 msgctxt "warren-onboarding"
 msgid "Get started"
@@ -3127,7 +3127,7 @@ msgstr "• 多重跳躍（預設關閉）：透過兩個中繼節點轉送，�
 
 msgctxt "account-view"
 msgid "Back up my phrase"
-msgstr "備份我的助記詞"
+msgstr "備份我的復原短語"
 
 msgctxt "account-view"
 msgid "I have backed up my recovery phrase and understand this account will be removed from this device."
@@ -3199,7 +3199,7 @@ msgstr "復原您的帳戶"
 
 msgctxt "login-view"
 msgid "The account that was just created will be abandoned and its recovery phrase will not be shown again."
-msgstr "剛建立的帳戶將被放棄，其復原字詞不會再次顯示。"
+msgstr "剛建立的帳戶將被放棄，其復原短語不會再次顯示。"
 
 msgctxt "login-view"
 msgid "Warren uses a non-custodial wallet: your account is a recovery phrase that only you hold."
