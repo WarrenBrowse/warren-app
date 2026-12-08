@@ -28,6 +28,7 @@ private final class MockWarrenQuinnAdapter: WarrenQuinnAdapting {
     private(set) var reconnectCount = 0
     private(set) var lastStartConfig: WarrenTunnelConfig?
     var isPostQuantumSealed = false
+    var isOverCarrier = false
     func start(config: WarrenTunnelConfig) throws {
         startCount += 1
         lastStartConfig = config
@@ -113,6 +114,39 @@ final class WarrenQuinnActorTests: XCTestCase {
             return XCTFail("Expected .connected, got \(state)")
         }
         XCTAssertTrue(conn.isPostQuantum)
+    }
+
+    /// A network that drops UDP leaves the session up on the TLS-over-TCP
+    /// carrier; the connection details named UDP while every byte went over
+    /// TCP.
+    func test_applyEvent_connected_namesTheTransportTheSessionRides() async {
+        let adapter = MockWarrenQuinnAdapter()
+        let actor = makeStartedActor(adapter: adapter)
+
+        actor.applyEvent(.connected)
+        let udp = await actor.observedState
+        adapter.isOverCarrier = true
+        actor.applyEvent(.connected)
+        let carrier = await actor.observedState
+
+        XCTAssertEqual(udp.connectionState?.transportLayer, .udp)
+        XCTAssertEqual(carrier.connectionState?.transportLayer, .tcp)
+    }
+
+    /// A redial that lands the session on the carrier, or back on UDP,
+    /// publishes no engine event of its own: the app's poll is where it shows.
+    func test_observedState_followsATransportChangeUnderALiveSession() async {
+        let adapter = MockWarrenQuinnAdapter()
+        let actor = makeStartedActor(adapter: adapter)
+        actor.applyEvent(.connected)
+
+        adapter.isOverCarrier = true
+        let state = await actor.observedState
+
+        guard case let .connected(conn) = state else {
+            return XCTFail("Expected .connected, got \(state)")
+        }
+        XCTAssertEqual(conn.transportLayer, .tcp)
     }
 
     func test_applyEvent_failover_surfacesReconnecting() async {

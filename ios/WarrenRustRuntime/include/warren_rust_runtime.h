@@ -547,6 +547,12 @@ bool warren_tunnel_daita_active(void);
 bool warren_tunnel_post_quantum_sealed(void);
 
 /**
+ * Whether the live session rides the TLS-over-TCP carrier, so the connection
+ * details name TCP for the hop it dials. `false` while no session is up.
+ */
+bool warren_tunnel_over_carrier(void);
+
+/**
  * Starts a Warren tunnel with the given parameters. Returns an opaque
  * handle on success, or null on failure (invalid parameters, tunnel
  * feature disabled at build time, runtime allocation failure).

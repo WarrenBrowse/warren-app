@@ -35,7 +35,7 @@ extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`
 ### Reparat
 - [Windows, macOS, Linux] `warren status -v` și detaliile conexiunii arată TCP pentru server când
   rețeaua blochează UDP și tunelul trece prin TCP. Ambele arătau UDP.
-- [Android] Detaliile conexiunii arată TCP pentru server când rețeaua blochează UDP și tunelul
+- [Android, iOS] Detaliile conexiunii arată TCP pentru server când rețeaua blochează UDP și tunelul
   trece prin TCP. Arătau UDP.
 - [iOS] Prezintă un drept de port cu fiecare cerere de port redirecționat, ca pe celelalte
   platforme, astfel încât serverele care îl cer acordă portul în loc să-l refuze.

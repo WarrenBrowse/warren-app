@@ -341,6 +341,9 @@ public protocol WarrenQuinnAdapting: AnyObject {
     /// Whether the live session is sealed with the hybrid post-quantum KEM.
     /// False while no session is up.
     var isPostQuantumSealed: Bool { get }
+    /// Whether the live session reaches its first hop over the TLS-over-TCP
+    /// carrier instead of UDP. False while no session is up.
+    var isOverCarrier: Bool { get }
 }
 
 public final class WarrenQuinnAdapter: @unchecked Sendable, WarrenQuinnAdapting {
@@ -531,6 +534,12 @@ public final class WarrenQuinnAdapter: @unchecked Sendable, WarrenQuinnAdapting 
     /// refused. One relaxed atomic load on the Rust side.
     public var isPostQuantumSealed: Bool {
         warren_tunnel_post_quantum_sealed()
+    }
+
+    /// The transport of the live session, followed by the engine through every
+    /// redial: a network that drops UDP puts it on the TLS-over-TCP carrier.
+    public var isOverCarrier: Bool {
+        warren_tunnel_over_carrier()
     }
 
     /// What the goodput prober makes of the live datapath. Healthy while no

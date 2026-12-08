@@ -2276,17 +2276,26 @@ fn record_seal(exit: warrenguard_wire::ExitId, mlkem768_pubkey: Option<&[u8]>) {
 static POST_QUANTUM_SEALED: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 
+/// Whether the live session reaches its first hop over the TLS-over-TCP
+/// carrier instead of UDP. Same cell discipline: false while no session is
+/// up. A session's transport is fixed at its dial, so it moves only when the
+/// supervisor publishes another one.
+static OVER_CARRIER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// Follows the published session and mirrors the seal of the exit it
-/// terminates at into [`POST_QUANTUM_SEALED`], through every overlap move.
-/// Clears the flag when the supervisor drops its sender at teardown.
+/// terminates at into [`POST_QUANTUM_SEALED`], and its transport into
+/// [`OVER_CARRIER`], through every overlap move and redial. Clears both when
+/// the supervisor drops its sender at teardown.
 #[cfg(all(target_os = "ios", feature = "tunnel"))]
 fn install_seal_watch(mut sessions: warrenguard_transport::supervisor::ClientWatch) {
     tokio::spawn(async move {
         loop {
-            let exit = sessions
+            let (exit, over_carrier) = sessions
                 .borrow_and_update()
                 .as_ref()
-                .map(|bundle| *bundle.exit_id().as_bytes());
+                .map_or((None, false), |bundle| {
+                    (Some(*bundle.exit_id().as_bytes()), bundle.is_over_carrier())
+                });
             let sealed = exit.is_some_and(|exit| {
                 SEAL_LEDGER
                     .lock()
@@ -2294,11 +2303,13 @@ fn install_seal_watch(mut sessions: warrenguard_transport::supervisor::ClientWat
                     .is_post_quantum(exit)
             });
             POST_QUANTUM_SEALED.store(sealed, std::sync::atomic::Ordering::Relaxed);
+            OVER_CARRIER.store(over_carrier, std::sync::atomic::Ordering::Relaxed);
             if sessions.changed().await.is_err() {
                 break;
             }
         }
         POST_QUANTUM_SEALED.store(false, std::sync::atomic::Ordering::Relaxed);
+        OVER_CARRIER.store(false, std::sync::atomic::Ordering::Relaxed);
     });
 }
 
@@ -2309,6 +2320,15 @@ fn install_seal_watch(mut sessions: warrenguard_transport::supervisor::ClientWat
 pub extern "C" fn warren_tunnel_post_quantum_sealed() -> bool {
     crate::ffi_guard(false, || {
         POST_QUANTUM_SEALED.load(std::sync::atomic::Ordering::Relaxed)
+    })
+}
+
+/// Whether the live session rides the TLS-over-TCP carrier, so the connection
+/// details name TCP for the hop it dials. `false` while no session is up.
+#[unsafe(no_mangle)]
+pub extern "C" fn warren_tunnel_over_carrier() -> bool {
+    crate::ffi_guard(false, || {
+        OVER_CARRIER.load(std::sync::atomic::Ordering::Relaxed)
     })
 }
 
@@ -3415,6 +3435,10 @@ mod tests {
                 panicking(|| super::warren_tunnel_post_quantum_sealed()),
                 (false, true)
             );
+            assert_eq!(
+                panicking(|| super::warren_tunnel_over_carrier()),
+                (false, true)
+            );
             let (started, caught) = panicking(|| super::warren_tunnel_start(null(), -1));
             assert!(started.is_null() && caught);
             assert_eq!(panicking(|| super::warren_tunnel_stop(handle)), ((), true));
@@ -3528,6 +3552,11 @@ mod tests {
     #[test]
     fn no_session_is_reported_sealed_post_quantum_before_one_is_up() {
         assert!(!super::warren_tunnel_post_quantum_sealed());
+    }
+
+    #[test]
+    fn no_session_is_reported_on_the_carrier_before_one_is_up() {
+        assert!(!super::warren_tunnel_over_carrier());
     }
 
     // ---- Wallet identity: the tunnel signs as the address the app shows ----

@@ -118,8 +118,11 @@ public final class WarrenQuinnActor: PacketTunnelActorProtocol, @unchecked Senda
         stateLock.withLock {
             // An overlap move to an exit that seals differently publishes no
             // engine event: the app's poll is where the seal change shows.
+            // A redial onto the TLS-over-TCP carrier, or back to UDP, does
+            // not either.
             if case let .connected(observed) = currentState, let ctx = connectionContext,
                 observed.isPostQuantum != (adapter?.isPostQuantumSealed ?? false)
+                    || observed.transportLayer != liveTransportLayer
             {
                 currentState = .connected(observedConnectionState(from: ctx))
             }
@@ -298,10 +301,15 @@ public final class WarrenQuinnActor: PacketTunnelActorProtocol, @unchecked Senda
         disconnectContinuation?.resume()
     }
 
+    /// The transport the live session rides: QUIC over UDP, or the
+    /// TLS-over-TCP carrier on a network that drops UDP.
+    private var liveTransportLayer: TransportLayer {
+        (adapter?.isOverCarrier ?? false) ? .tcp : .udp
+    }
+
     /// Build the UI-facing connection state from the captured context.
-    /// Pure (takes no lock) ; callers hold `stateLock`. Warren is QUIC/UDP,
-    /// hence the fixed `transportLayer`; the seal is the one the engine reports
-    /// for the live session.
+    /// Pure (takes no lock) ; callers hold `stateLock`. The transport and the
+    /// seal are the ones the engine reports for the live session.
     /// Reachability is the live NWPath verdict pushed in via
     /// [`updateNetworkReachability(networkPathStatus:)`], never a constant:
     /// the app maps reconnecting-while-unreachable to its offline treatment,
@@ -312,7 +320,7 @@ public final class WarrenQuinnActor: PacketTunnelActorProtocol, @unchecked Senda
             relayConstraints: ctx.relayConstraints,
             networkReachability: networkReachability,
             connectionAttemptCount: 0,
-            transportLayer: .udp,
+            transportLayer: liveTransportLayer,
             remotePort: ctx.remotePort,
             isPostQuantum: adapter?.isPostQuantumSealed ?? false,
             isDaitaEnabled: ctx.isDaitaEnabled
