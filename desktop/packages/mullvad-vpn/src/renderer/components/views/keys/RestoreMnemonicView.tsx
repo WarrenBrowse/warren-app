@@ -21,6 +21,7 @@ import {
   normalizeMnemonic,
   PhraseFooter,
   PhraseNavigationScrollbars,
+  usePhraseWordCheck,
 } from '../../warren-mnemonic';
 
 const DangerCallout = styled.div`
@@ -48,7 +49,9 @@ export function RestoreMnemonicView() {
 
   const wordCount = countMnemonicWords(input);
   const wordCountValid = isMnemonicWordCount(wordCount);
-  const canSubmit = wordCountValid && confirmed && !submitting && !success;
+  const wordCheck = usePhraseWordCheck(input);
+  const canSubmit =
+    wordCountValid && wordCheck.invalidWord === null && confirmed && !submitting && !success;
 
   const onSubmit = useCallback(async () => {
     setError(null);
@@ -108,6 +111,8 @@ export function RestoreMnemonicView() {
                       value={input}
                       onValueChange={setInput}
                       placeholder="abandon abandon abandon ... about"
+                      invalidWord={wordCheck.invalidWord}
+                      onFocusChange={wordCheck.onFocusChange}
                       data-testid="keys-restore-input"
                     />
 

@@ -2978,6 +2978,10 @@ msgctxt "warren-mnemonic"
 msgid "Copy to clipboard"
 msgstr "Kopioi leikepöydälle"
 
+msgctxt "warren-mnemonic"
+msgid "Word %(position)d is not a recovery phrase word. Check its spelling."
+msgstr "Sana %(position)d ei ole palautuslauseen sana. Tarkista sen kirjoitusasu."
+
 msgctxt "warren-onboarding"
 msgid "A VPN experience without compromise on privacy. No logs. No accounts. No tracking. Just bandwidth."
 msgstr "VPN-kokemus ilman tinkimistä yksityisyydestä. Ei lokeja. Ei tilejä. Ei seurantaa. Vain kaistanleveyttä."

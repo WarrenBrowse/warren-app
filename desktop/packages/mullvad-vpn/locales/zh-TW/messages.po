@@ -3021,6 +3021,10 @@ msgctxt "warren-mnemonic"
 msgid "Copy to clipboard"
 msgstr "複製到剪貼簿"
 
+msgctxt "warren-mnemonic"
+msgid "Word %(position)d is not a recovery phrase word. Check its spelling."
+msgstr "第 %(position)d 個單字不是復原短語中的單字。請檢查拼寫。"
+
 msgctxt "warren-onboarding"
 msgid "A VPN experience without compromise on privacy. No logs. No accounts. No tracking. Just bandwidth."
 msgstr "毫不妥協於隱私的 VPN 體驗。無紀錄。無帳號。無追蹤。只有純粹的頻寬。"

@@ -4874,6 +4874,14 @@ msgctxt "warren-mnemonic"
 msgid "Copy to clipboard"
 msgstr ""
 
+#. Shown under the recovery phrase field when a word of the phrase is in
+#. none of the BIP-39 wordlists. The word itself is never shown.
+#. Available placeholders:
+#. %(position)d - the place of the word in the phrase, counted from one
+msgctxt "warren-mnemonic"
+msgid "Word %(position)d is not a recovery phrase word. Check its spelling."
+msgstr ""
+
 msgctxt "warren-multi-hop-view"
 msgid "Entry country"
 msgstr ""

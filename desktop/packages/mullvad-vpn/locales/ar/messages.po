@@ -3066,6 +3066,10 @@ msgctxt "warren-mnemonic"
 msgid "Copy to clipboard"
 msgstr "نسخ إلى الحافظة"
 
+msgctxt "warren-mnemonic"
+msgid "Word %(position)d is not a recovery phrase word. Check its spelling."
+msgstr "الكلمة %(position)d ليست من كلمات عبارة الاسترداد. تحقق من كتابتها."
+
 msgctxt "warren-onboarding"
 msgid "A VPN experience without compromise on privacy. No logs. No accounts. No tracking. Just bandwidth."
 msgstr "تجربة VPN دون أي تنازل عن الخصوصية. بلا سجلّات. بلا حسابات. بلا تتبّع. مجرد عرض نطاق."

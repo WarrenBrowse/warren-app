@@ -3089,6 +3089,10 @@ msgctxt "warren-mnemonic"
 msgid "Copy to clipboard"
 msgstr "Copiați în clipboard"
 
+msgctxt "warren-mnemonic"
+msgid "Word %(position)d is not a recovery phrase word. Check its spelling."
+msgstr "Cuvântul %(position)d nu este un cuvânt al frazei de recuperare. Verificați ortografia."
+
 msgctxt "warren-onboarding"
 msgid "• Always-on obfuscation (ON by default): HTTP/3 mimicry so the wire blends in."
 msgstr "• Ofuscare permanentă (activată implicit): mimetism HTTP/3 pentru ca traficul să se confunde cu cel normal."

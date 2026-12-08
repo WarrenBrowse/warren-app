@@ -3021,6 +3021,10 @@ msgctxt "warren-mnemonic"
 msgid "Copy to clipboard"
 msgstr "클립보드에 복사"
 
+msgctxt "warren-mnemonic"
+msgid "Word %(position)d is not a recovery phrase word. Check its spelling."
+msgstr "%(position)d번째 단어는 복구 문구 단어가 아닙니다. 철자를 확인하세요."
+
 msgctxt "warren-onboarding"
 msgid "A VPN experience without compromise on privacy. No logs. No accounts. No tracking. Just bandwidth."
 msgstr "개인정보 보호를 타협하지 않는 VPN 경험. 로그 없음. 계정 없음. 추적 없음. 오직 대역폭만."

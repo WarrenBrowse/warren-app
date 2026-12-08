@@ -2695,6 +2695,10 @@ msgctxt "warren-mnemonic"
 msgid "Copy to clipboard"
 msgstr "Copier dans le presse-papiers"
 
+msgctxt "warren-mnemonic"
+msgid "Word %(position)d is not a recovery phrase word. Check its spelling."
+msgstr "Le mot %(position)d n'est pas un mot de phrase de récupération. Vérifiez son orthographe."
+
 msgctxt "warren-onboarding"
 msgid "• Always-on obfuscation (ON by default): HTTP/3 mimicry so the wire blends in."
 msgstr "• Obfuscation permanente (activée par défaut) : mimétisme HTTP/3 pour que le trafic se fonde dans la masse."

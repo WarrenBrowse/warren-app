@@ -2978,6 +2978,10 @@ msgctxt "warren-mnemonic"
 msgid "Copy to clipboard"
 msgstr "In Zwischenablage kopieren"
 
+msgctxt "warren-mnemonic"
+msgid "Word %(position)d is not a recovery phrase word. Check its spelling."
+msgstr "Wort %(position)d ist kein Wort einer Wiederherstellungsphrase. Prüfen Sie die Schreibweise."
+
 msgctxt "warren-onboarding"
 msgid "A VPN experience without compromise on privacy. No logs. No accounts. No tracking. Just bandwidth."
 msgstr "Eine VPN-Erfahrung ohne Kompromisse beim Datenschutz. Keine Protokolle. Keine Konten. Kein Tracking. Nur Bandbreite."

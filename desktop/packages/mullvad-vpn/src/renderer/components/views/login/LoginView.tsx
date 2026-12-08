@@ -30,6 +30,7 @@ import {
   PhraseFooter,
   PhraseScrollbars,
   pickBackupCheckPositions,
+  usePhraseWordCheck,
 } from '../../warren-mnemonic';
 import { OnboardingForumHint } from '../onboarding/components';
 import {
@@ -203,6 +204,7 @@ export function LoginView() {
 
   const restoreWordCount = countMnemonicWords(restoreInput);
   const restoreValid = isMnemonicWordCount(restoreWordCount);
+  const restoreWordCheck = usePhraseWordCheck(restoreInput);
 
   const onRestore = useCallback(async () => {
     setError(null);
@@ -250,7 +252,7 @@ export function LoginView() {
   } else if (step === 'restore') {
     actions = (
       <RestoreActions
-        canSubmit={restoreValid && !busy}
+        canSubmit={restoreValid && restoreWordCheck.invalidWord === null && !busy}
         busy={busy}
         onSubmit={onRestore}
         onBack={backAction === 'pick' ? goPick : undefined}
@@ -319,7 +321,12 @@ export function LoginView() {
                       onConfirmedChange={setConfirmed}
                     />
                   ) : step === 'restore' ? (
-                    <RestoreStep value={restoreInput} onValueChange={setRestoreInput} />
+                    <RestoreStep
+                      value={restoreInput}
+                      onValueChange={setRestoreInput}
+                      invalidWord={restoreWordCheck.invalidWord}
+                      onFocusChange={restoreWordCheck.onFocusChange}
+                    />
                   ) : (
                     <PickStep creating={creating} onCreate={onCreate} onRestore={goRestore} />
                   )}
@@ -525,9 +532,11 @@ function BackupActions({ confirmed, onContinue, onBack }: BackupActionsProps) {
 interface RestoreStepProps {
   value: string;
   onValueChange: (value: string) => void;
+  invalidWord: number | null;
+  onFocusChange: (focused: boolean) => void;
 }
 
-function RestoreStep({ value, onValueChange }: RestoreStepProps) {
+function RestoreStep({ value, onValueChange, invalidWord, onFocusChange }: RestoreStepProps) {
   return (
     <FlexColumn gap="medium">
       <Text variant="bodySmall" color="whiteAlpha60">
@@ -548,6 +557,8 @@ function RestoreStep({ value, onValueChange }: RestoreStepProps) {
         value={value}
         onValueChange={onValueChange}
         placeholder="abandon abandon abandon ... about"
+        invalidWord={invalidWord}
+        onFocusChange={onFocusChange}
         data-testid="login-restore-input"
       />
     </FlexColumn>

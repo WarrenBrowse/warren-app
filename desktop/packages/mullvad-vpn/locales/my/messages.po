@@ -3021,6 +3021,10 @@ msgctxt "warren-mnemonic"
 msgid "Copy to clipboard"
 msgstr "clipboard သို့ ကူးယူပါ"
 
+msgctxt "warren-mnemonic"
+msgid "Word %(position)d is not a recovery phrase word. Check its spelling."
+msgstr "စကားလုံး %(position)d သည် ပြန်လည်ရယူရေးစကားစု၏ စကားလုံး မဟုတ်ပါ။ စာလုံးပေါင်းကို စစ်ဆေးပါ။"
+
 msgctxt "warren-onboarding"
 msgid "A VPN experience without compromise on privacy. No logs. No accounts. No tracking. Just bandwidth."
 msgstr "ကိုယ်ရေးကိုယ်တာကို အလျှော့မပေးသော VPN အတွေ့အကြုံ။ မှတ်တမ်းမရှိ။ အကောင့်မရှိ။ ခြေရာခံမှု မရှိ။ bandwidth သက်သက်သာ။"

@@ -3,6 +3,7 @@ import fs from 'fs';
 import { po } from 'gettext-parser';
 import path from 'path';
 import { Locator, Page } from 'playwright';
+import { sprintf } from 'sprintf-js';
 
 import { RoutePath } from '../../../src/shared/routes';
 import { RoutesObjectModel } from '../route-object-models';
@@ -24,8 +25,9 @@ const LOCALES = requested === 'all' ? ALL_LOCALES : requested.split(',');
 
 const NEW_PUBKEY = 'wb1234123412341234123412341234123412341234123412';
 // Eight letters is the longest word of the list, so these phrases are the widest a grid holds.
+// Every word is an English BIP-39 word, since the restore holds a phrase with a word of no list.
 const PHRASE_24 =
-  'absolute umbrella accident aircraft alphabet announce approve argument attitude audience bachelor boundary business calendar champion children clinical creature daughter decorate dinosaur discover envelope evidence';
+  'mushroom umbrella accident tomorrow cinnamon announce cupboard document attitude hedgehog bachelor midnight business mosquito champion mountain kangaroo remember daughter decorate dinosaur discover envelope evidence';
 const PHRASE_12 = PHRASE_24.split(' ').slice(0, 12).join(' ');
 
 // English is the source language and has no catalog of its own.
@@ -281,5 +283,64 @@ for (const locale of LOCALES) {
         await expectPhraseUnbroken(input);
       });
     }
+
+    // A word no BIP-39 list holds is named by its place once it is complete (whitespace after
+    // it, or the field left), and the restore waits for it; the word being typed is left alone.
+    async function expectMisspellingHeld(input: Locator, submit: Locator, screen: string) {
+      // The public BIP-39 test phrase: the layout phrases above hold words of no list.
+      const words = [...Array<string>(11).fill('abandon'), 'about'];
+      words[2] = 'abandn';
+      const message = page.getByText(
+        sprintf(
+          t(
+            'warren-mnemonic',
+            'Word %(position)d is not a recovery phrase word. Check its spelling.',
+          ),
+          { position: 3 },
+        ),
+      );
+
+      await input.fill(words.slice(0, 3).join(' '));
+      await expect(message).toHaveCount(0);
+      await expect(input).not.toHaveAttribute('aria-invalid', 'true');
+
+      await input.fill(words.join(' '));
+      await expect(message).toBeVisible();
+      await expect(message).toBeInViewport({ ratio: 1 });
+      await expect(input).toHaveAttribute('aria-invalid', 'true');
+      await expect(submit).toBeDisabled();
+      await shot(`${screen}-word-invalid`);
+
+      await input.fill(`${words.slice(0, 2).join(' ')} abandon`);
+      await input.blur();
+      await expect(message).toHaveCount(0);
+
+      await input.fill(`${words.slice(0, 2).join(' ')} abandn`);
+      await input.blur();
+      await expect(message).toBeVisible();
+      await expect(submit).toBeDisabled();
+    }
+
+    test('names a misspelled word by its place and holds the restore', async () => {
+      await startLoggedOut();
+      await routes.login.startRestore();
+      await expectMisspellingHeld(
+        routes.login.selectors.restoreInput(),
+        routes.login.selectors.restoreSubmitButton(),
+        'restore',
+      );
+    });
+
+    test('names a misspelled word by its place and holds the restore from the settings', async () => {
+      await openKeys(PHRASE_12);
+      await page.getByRole('button', { name: t('keys-view', 'Restore from mnemonic') }).click();
+      await util.expectRoute(RoutePath.restoreKeys);
+      await page.getByRole('checkbox').click();
+      await expectMisspellingHeld(
+        page.getByTestId('keys-restore-input'),
+        page.getByTestId('keys-restore-submit'),
+        'keys-restore',
+      );
+    });
   });
 }
