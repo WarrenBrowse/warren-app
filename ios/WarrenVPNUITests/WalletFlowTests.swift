@@ -160,14 +160,16 @@ final class WalletFlowTests: WalletFlowUITestCase {
         let input = WalletMnemonicInputPage(app).enterFullPhrase(misspelled)
         let message = app.staticTexts["walletMnemonicUnknownWord"]
         XCTAssertTrue(message.existsAfterWait(), "no message names the misspelled word")
-        // In view above the Restore bar, which the keyboard pushes up.
+        // In view: on screen and above the Restore bar, which the keyboard
+        // pushes up. (A static text reports no reliable `isHittable`.)
         let restore = app.buttons[AccessibilityIdentifier.walletMnemonicRestoreSubmitButton]
         let inView = XCTNSPredicateExpectation(
-            predicate: NSPredicate { _, _ in message.isHittable && message.frame.maxY <= restore.frame.minY },
-            object: nil)
+            predicate: NSPredicate { _, _ in
+                message.frame.minY >= 0 && message.frame.maxY <= restore.frame.minY
+            }, object: nil)
         let seen = XCTWaiter().wait(for: [inView], timeout: 3) == .completed
         keepScreenshot("the misspelled word named")
-        XCTAssertTrue(seen, "the message is hidden under the Restore bar: \(message.frame)")
+        XCTAssertTrue(seen, "the message is out of view: \(message.frame), Restore at \(restore.frame)")
         XCTAssertTrue(message.label.contains("12"), "the message reads \(message.label)")
         XCTAssertFalse(message.label.contains("abuot"), "the message shows the word back")
         XCTAssertFalse(input.isRestoreEnabled, "Restore is offered for a phrase with a misspelled word")
