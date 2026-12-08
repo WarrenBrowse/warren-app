@@ -109,6 +109,11 @@ mod tests {
         let mut config = config_for(&exit, &operational, &assigns, None);
         config.min_suite = warrenguard_transport::KemSuite::DEFAULT_FLOOR;
         let (supervisor, _sessions) = MultiHopSupervisor::new(config);
+        // No token source behind the loopback exit: the wallet admission lets
+        // the dial reach the floor, as in the test above.
+        let supervisor = supervisor.with_session_admission(
+            warrenguard_transport::supervisor::SessionAdmission::TokensOrWallet,
+        );
 
         let ended = tokio::time::timeout(Duration::from_secs(5), supervisor.run())
             .await

@@ -837,7 +837,7 @@ mod tests {
             sealed_node(&op, 3, "fr", 3, 10),
         ]);
         let mut retarget = retarget_on(&d, 0, "");
-        let mut refused = |retarget: &mut CircuitRetarget| {
+        let refused = |retarget: &mut CircuitRetarget| {
             retarget.on_dial_refused(
                 DialRefusedHop::Exit,
                 &[1; 16],
