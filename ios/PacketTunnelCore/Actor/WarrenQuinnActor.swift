@@ -272,6 +272,8 @@ public final class WarrenQuinnActor: PacketTunnelActorProtocol, @unchecked Senda
             nextState = .error(ObservedBlockedState(reason: .noSessionToken))
         case .clockSkew:
             nextState = .error(ObservedBlockedState(reason: .clockSkew))
+        case .exitBelowFloor:
+            nextState = .error(ObservedBlockedState(reason: .exitBelowFloor))
         case .deviceRevocationUnconfirmed:
             // Not the revoked view: nothing proves the account holder asked,
             // so the wallet stays and the banner says why the tunnel is down.

@@ -208,7 +208,7 @@ extension BlockedStateReason {
             .invalidRelayPublicKey, .noRelaysSatisfyingPortConstraints, .tunnelAdapter,
             .noRelaysSatisfyingObfuscationPortConstraints, .offline, .accountBanned,
             .accountBannedPortForwarding, .tooManyDevices, .noSessionToken, .clockSkew,
-            .deviceRevocationUnconfirmed:
+            .exitBelowFloor, .deviceRevocationUnconfirmed:
             return false
         }
     }

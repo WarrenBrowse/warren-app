@@ -240,6 +240,22 @@ final class WarrenQuinnActorTests: XCTestCase {
         XCTAssertFalse(blocked.reason.recoverableError(), "a redial meets the same refusal")
     }
 
+    /// An exit below the seal floor that no other exit could replace: its own
+    /// reason, which says the exit must be updated, and no automatic restart,
+    /// since a redial meets the same refusal.
+    func test_applyEvent_exitBelowFloor_surfacesExitBelowFloor() async {
+        let actor = makeStartedActor()
+        actor.applyEvent(.connected)
+        actor.applyEvent(.exitBelowFloor)
+        let state = await actor.observedState
+        guard case let .error(blocked) = state else {
+            return XCTFail("Expected .error, got \(state)")
+        }
+        XCTAssertEqual(blocked.reason, .exitBelowFloor)
+        XCTAssertFalse(blocked.reason.recoverableError(), "a redial meets the same refusal")
+        XCTAssertFalse(blocked.reason.shouldRestartAutomatically)
+    }
+
     /// No token the exit admits, for another reason than the device limit:
     /// its own reason, on which the screens offer the account's devices.
     func test_applyEvent_noSessionToken_surfacesNoSessionToken() async {

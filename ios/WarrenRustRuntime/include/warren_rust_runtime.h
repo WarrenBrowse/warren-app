@@ -103,6 +103,10 @@ typedef enum WarrenTunnelEventTagC {
    * Terminal counterpart of `DeviceRevocationUnconfirmed`.
    */
   EventDeviceRevocationUnconfirmed = 17,
+  /**
+   * Terminal counterpart of `ExitBelowFloor`.
+   */
+  EventExitBelowFloor = 18,
 } WarrenTunnelEventTagC;
 
 /**
@@ -175,6 +179,12 @@ typedef enum WarrenTunnelStateC {
    * Terminal; the app keeps the wallet and says so.
    */
   DeviceRevocationUnconfirmed = 12,
+  /**
+   * The exit offers no seal at the session's floor (its signed descriptor
+   * carries no post-quantum key) and no other exit the user's location
+   * allows does. Terminal; the app says this exit must be updated.
+   */
+  ExitBelowFloor = 13,
 } WarrenTunnelStateC;
 
 typedef struct ApiContext ApiContext;

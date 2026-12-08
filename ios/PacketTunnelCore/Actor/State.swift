@@ -249,6 +249,11 @@ public enum BlockedStateReason: String, Codable, Equatable, Sendable {
     /// until the user sets the date and time to automatic.
     case clockSkew
 
+    /// The exit offers no seal at the session's floor (its signed descriptor
+    /// carries no post-quantum key) and no other exit the location allows
+    /// does: a redial meets the same refusal until the exit is updated.
+    case exitBelowFloor
+
     /// The API refused this device as revoked, but the account wallet did not
     /// sign that revocation: the session ended, the wallet stays, and the app
     /// says so rather than showing the revoked screen.
@@ -285,7 +290,7 @@ public enum BlockedStateReason: String, Codable, Equatable, Sendable {
             return true
         case .deviceRevoked, .deviceLoggedOut, .tunnelAdapter, .accountExpired, .invalidAccount, .unknown,
             .accountBanned, .accountBannedPortForwarding, .tooManyDevices, .clockSkew,
-            .deviceRevocationUnconfirmed:
+            .exitBelowFloor, .deviceRevocationUnconfirmed:
             return false
         }
     }

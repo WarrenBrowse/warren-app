@@ -197,6 +197,10 @@ pub enum WarrenTunnelStateC {
     /// sign that revocation: the session ended and the identity stays.
     /// Terminal; the app keeps the wallet and says so.
     DeviceRevocationUnconfirmed = 12,
+    /// The exit offers no seal at the session's floor (its signed descriptor
+    /// carries no post-quantum key) and no other exit the user's location
+    /// allows does. Terminal; the app says this exit must be updated.
+    ExitBelowFloor = 13,
 }
 
 /// Tunnel status snapshot.
@@ -272,6 +276,8 @@ pub enum WarrenTunnelEventTagC {
     EventClockSkew = 16,
     /// Terminal counterpart of `DeviceRevocationUnconfirmed`.
     EventDeviceRevocationUnconfirmed = 17,
+    /// Terminal counterpart of `ExitBelowFloor`.
+    EventExitBelowFloor = 18,
 }
 
 /// Tagged-union event payload.
@@ -484,6 +490,9 @@ enum TerminalVerdict {
     ClockSkew,
     /// The API refused this device as revoked without the wallet's signature.
     DeviceRevocationUnconfirmed,
+    /// The exit offers no seal at the floor and no other exit the location
+    /// allows does.
+    ExitBelowFloor,
     /// Everything else: the user disconnected, the tunnel was torn down, or
     /// the refusal was one iOS has nowhere to explain yet.
     Ordinary,
@@ -585,6 +594,7 @@ fn supervisor_stop_verdict(
             Some(TerminalVerdict::DeviceLimit)
         }
         MultiHopError::NoSessionToken(_) => Some(TerminalVerdict::NoSessionToken),
+        MultiHopError::PostQuantumUnavailable => Some(TerminalVerdict::ExitBelowFloor),
         _ => None,
     }
 }
@@ -628,6 +638,10 @@ fn terminal_for(verdict: TerminalVerdict) -> (WarrenTunnelStateC, WarrenTunnelEv
         TerminalVerdict::DeviceRevocationUnconfirmed => (
             WarrenTunnelStateC::DeviceRevocationUnconfirmed,
             WarrenTunnelEventTagC::EventDeviceRevocationUnconfirmed,
+        ),
+        TerminalVerdict::ExitBelowFloor => (
+            WarrenTunnelStateC::ExitBelowFloor,
+            WarrenTunnelEventTagC::EventExitBelowFloor,
         ),
         TerminalVerdict::Ordinary => (
             WarrenTunnelStateC::Disconnected,
@@ -1383,12 +1397,14 @@ fn pins_admit(
 
 /// The supervisor's dial-refusal observer.
 ///
-/// The refusal is charged to the node the connection terminates at,
-/// `relay_id`, whatever hop the engine reports, and it only ever moves the
-/// session to another entry for the same exit (see `CircuitRetarget`). It
-/// runs inline, between two dials: the engine names the circuit current when
-/// it reports, so a retarget applied later could be charged to a dial the
-/// retarget itself started.
+/// A refusal on the path is charged to the node the connection terminates
+/// at, `relay_id`, and only ever moves the session to another entry for the
+/// same exit; an exit below the seal floor, the engine's own verdict, moves
+/// it to another exit the location allows (see
+/// `CircuitRetarget::on_dial_refused`). It runs inline, between two dials:
+/// the engine names the circuit current when it reports, so a retarget
+/// applied later could be charged to a dial the retarget itself started, and
+/// the engine dials the exit named here at once.
 #[cfg(all(target_os = "ios", feature = "tunnel"))]
 fn refusal_hook(
     retarget: std::sync::Arc<std::sync::Mutex<crate::warren_multihop_directory::CircuitRetarget>>,
@@ -1397,19 +1413,26 @@ fn refusal_hook(
     pin_store_path: Option<String>,
     exit_country: String,
 ) -> warrenguard_transport::supervisor::DialRefusedObserver {
-    std::sync::Arc::new(move |_hop, relay_id: [u8; 16], _exit_id| {
+    std::sync::Arc::new(move |hop, relay_id: [u8; 16], exit_id: [u8; 16]| {
         let rtt = entry_rtt
             .lock()
             .map(|cache| cache.clone())
             .unwrap_or_default();
         let moved = retarget.lock().ok().and_then(|mut r| {
-            r.on_refusal(&relay_id, &rtt, now_secs(), |c| {
+            r.on_dial_refused(hop, &relay_id, exit_id, &rtt, now_secs(), |c| {
                 pins_admit(pin_store_path.as_deref(), c, &exit_country)
             })
         });
         if let (Some(circuit), Some(handle)) = (moved, migrate.get()) {
             // No-logs: the category of the reaction, never the node.
-            tracing::info!("multi-hop entry refused the dial; dialing the exit through another");
+            match hop {
+                warrenguard_transport::multihop::DialRefusedHop::Entry => tracing::info!(
+                    "multi-hop entry refused the dial; dialing the exit through another"
+                ),
+                warrenguard_transport::multihop::DialRefusedHop::Exit => tracing::info!(
+                    "multi-hop exit offers no seal at the floor; dialing another exit"
+                ),
+            }
             handle.migrate_to(circuit_target(circuit));
         }
     })
@@ -1562,6 +1585,24 @@ fn spawn_multi_hop(
             crate::warren_multihop_directory::engine_entry_probe,
             seal_floor,
         ) else {
+            if crate::warren_multihop_directory::selection_refused_by_floor(
+                &dir,
+                two_hop,
+                &entry_country,
+                &exit_country,
+                &entry_rtt,
+                now_secs(),
+                crate::warren_multihop_directory::engine_entry_probe,
+                seal_floor,
+            ) {
+                tracing::warn!(
+                    "Warren multi-hop: no exit of the chosen location offers a seal at the floor"
+                );
+                let (state, event) = terminal_for(TerminalVerdict::ExitBelowFloor);
+                arc_for_task.set_state(state);
+                arc_for_task.fire_event(event);
+                return;
+            }
             tracing::warn!(
                 "Warren multi-hop: no valid circuit in the directory (none, or none whose entry \
                  this network routes)"
@@ -3893,6 +3934,28 @@ mod tests {
         assert_eq!(
             super::supervisor_stop_verdict(&MultiHopError::NoSession),
             None
+        );
+    }
+
+    /// An exit below the seal floor that no other exit of the location
+    /// replaces ends on a state and an event of their own, on which the app
+    /// says the exit must be updated; a plain disconnect said nothing.
+    #[cfg(feature = "tunnel")]
+    #[test]
+    fn a_floor_refusal_no_other_exit_answered_ends_on_its_own_state() {
+        use warrenguard_transport::multihop::MultiHopError;
+
+        assert_eq!(
+            super::supervisor_stop_verdict(&MultiHopError::PostQuantumUnavailable),
+            Some(super::TerminalVerdict::ExitBelowFloor)
+        );
+        let (state, event) = super::terminal_for(super::TerminalVerdict::ExitBelowFloor);
+        assert_eq!(state, super::WarrenTunnelStateC::ExitBelowFloor);
+        assert_eq!(event, super::WarrenTunnelEventTagC::EventExitBelowFloor);
+        assert_eq!(
+            (state as i32, event as i32),
+            (13, 18),
+            "WarrenQuinnAdapter reads these values from the generated header"
         );
     }
 

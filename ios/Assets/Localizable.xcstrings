@@ -84740,6 +84740,148 @@
         }
       }
     },
+    "This server must be updated before you can connect to it: it does not offer quantum-resistant encryption.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يجب تحديث هذا الخادم قبل أن تتمكن من الاتصال به: فهو لا يوفر تشفيرًا مقاومًا لهجمات الحواسيب الكمّية."
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Denne server skal opdateres, før du kan oprette forbindelse til den: den tilbyder ikke kvante-modstandsdygtig kryptering."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Server muss aktualisiert werden, bevor Sie sich mit ihm verbinden können: Er bietet keine quantenresistente Verschlüsselung."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este servidor debe actualizarse antes de poder conectarse a él: no ofrece cifrado con resistencia cuántica."
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "این سرور باید به‌روزرسانی شود تا بتوانید به آن وصل شوید: رمزگذاری مقاوم در برابر کوانتوم ارائه نمی‌دهد."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tämä palvelin on päivitettävä, ennen kuin voit muodostaa siihen yhteyden: se ei tarjoa kvanttihyökkäyksiä kestävää salausta."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce serveur doit être mis à jour avant que vous puissiez vous y connecter : il ne propose pas de chiffrement résistant aux attaques quantiques."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questo server deve essere aggiornato prima che tu possa connetterti: non offre una crittografia resistente agli attacchi quantistici."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このサーバーに接続するには、サーバーの更新が必要です。耐量子暗号化に対応していません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 서버에 연결하려면 먼저 서버를 업데이트해야 합니다. 이 서버는 양자 저항 암호화를 제공하지 않습니다."
+          }
+        },
+        "my": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ဤဆာဗာသို့ ချိတ်ဆက်နိုင်ရန် ၎င်းကို အပ်ဒိတ်လုပ်ရန် လိုအပ်ပါသည်။ ၎င်းသည် Quantum ခုခံနိုင်သော ကုဒ်ဝှက်ခြင်းကို မပေးပါ။"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Denne serveren må oppdateres før du kan koble til den: den tilbyr ikke kvantebestandig kryptering."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze server moet worden bijgewerkt voordat je er verbinding mee kunt maken: hij biedt geen kwantumbestendige versleuteling."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten serwer musi zostać zaktualizowany, zanim będzie można się z nim połączyć: nie oferuje szyfrowania odpornego na ataki z użyciem komputerów kwantowych."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este servidor tem de ser atualizado antes de se poder ligar a ele: não oferece encriptação com resistência quântica."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acest server trebuie actualizat înainte de a vă putea conecta la el: nu oferă criptare rezistentă la atacuri cuantice."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Этот сервер нужно обновить, прежде чем к нему можно будет подключиться: он не поддерживает квантово-устойчивое шифрование."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Den här servern måste uppdateras innan du kan ansluta till den: den erbjuder inte kvantresistent kryptering."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ต้องอัปเดตเซิร์ฟเวอร์นี้ก่อนจึงจะเชื่อมต่อได้ เนื่องจากเซิร์ฟเวอร์ไม่รองรับการเข้ารหัสที่ต่อต้านควอนตัม"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu sunucuya bağlanabilmeniz için önce güncellenmesi gerekir: kuantuma dayanıklı şifreleme sunmuyor."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Цей сервер потрібно оновити, перш ніж до нього можна буде підключитися: він не підтримує квантово-стійке шифрування."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此服务器需要更新后才能连接：它不提供抗量子加密。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此伺服器必須更新後才能連線：它不提供抗量子加密。"
+          }
+        }
+      }
+    },
     "This feature allows access to other devices on the local network, such as for sharing, printing, streaming, etc.": {
       "localizations": {
         "ar": {

@@ -69,6 +69,11 @@ extension BlockedStateReason {
             )
         case .clockSkew:
             NSLocalizedString("This device’s clock is off: set it right to connect.", comment: "")
+        case .exitBelowFloor:
+            NSLocalizedString(
+                "This server must be updated before you can connect to it: it does not offer quantum-resistant encryption.",
+                comment: ""
+            )
         case .deviceRevocationUnconfirmed:
             NSLocalizedString(
                 "The server says this device was disconnected from your account, but your account did not confirm it. Nothing was erased from this device.",

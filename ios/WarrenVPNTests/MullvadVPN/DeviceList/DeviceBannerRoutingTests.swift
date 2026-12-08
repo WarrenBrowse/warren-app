@@ -57,6 +57,16 @@ final class DeviceBannerRoutingTests: XCTestCase {
         )
     }
 
+    /// An exit below the seal floor with no other exit to go to: the banner
+    /// says this exit must be updated, and opens nothing.
+    func testTheExitBelowFloorBannerSaysTheExitMustBeUpdated() {
+        XCTAssertNil(TunnelStatusNotificationProvider.action(for: .exitBelowFloor))
+        XCTAssertEqual(
+            TunnelStatusNotificationProvider.bodyText(for: .exitBelowFloor),
+            "This server must be updated before you can connect to it: it does not offer quantum-resistant encryption."
+        )
+    }
+
     /// A revocation the account did not sign: the banner says the wallet was
     /// kept, and opens nothing.
     func testAnUnconfirmedRevocationSaysNothingWasErased() {

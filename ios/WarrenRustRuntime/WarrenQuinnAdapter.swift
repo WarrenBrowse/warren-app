@@ -232,6 +232,9 @@ public enum WarrenTunnelEvent: Sendable {
     /// Two different exits refused this device's time on the dated session
     /// setup. Terminal; the app asks for automatic date and time.
     case clockSkew
+    /// The exit offers no seal at the session's floor and no other exit the
+    /// location allows does. Terminal; the app says this exit must be updated.
+    case exitBelowFloor
     /// The API refused this device as revoked without the account wallet's
     /// signature over that. Terminal; the app keeps the wallet and says so.
     case deviceRevocationUnconfirmed
@@ -582,6 +585,7 @@ public final class WarrenQuinnAdapter: @unchecked Sendable, WarrenQuinnAdapting 
         case DeviceRevoked: mappedState = .failed("device revoked")
         case NoSessionToken: mappedState = .failed("no session token")
         case ClockSkew: mappedState = .failed("device clock refused")
+        case ExitBelowFloor: mappedState = .failed("exit below the seal floor")
         case DeviceRevocationUnconfirmed: mappedState = .failed("device revocation unconfirmed")
         default: mappedState = .disconnected
         }
@@ -1001,6 +1005,7 @@ private let eventCallbackBridge:
         case EventDeviceRevoked: mapped = .deviceRevoked
         case EventNoSessionToken: mapped = .noSessionToken
         case EventClockSkew: mapped = .clockSkew
+        case EventExitBelowFloor: mapped = .exitBelowFloor
         case EventDeviceRevocationUnconfirmed: mapped = .deviceRevocationUnconfirmed
         case EventBanned:
             let reason = event.data_ban_reason.flatMap { String(cString: $0) } ?? ""

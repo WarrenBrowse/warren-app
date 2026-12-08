@@ -138,8 +138,8 @@ enum TunnelState: Equatable, CustomStringConvertible, Sendable {
     var isSecured: Bool {
         switch self {
         case .reconnecting, .connecting, .connected, .waitingForConnectivity(.noConnection), .error(.accountExpired),
-            .error(.tooManyDevices), .error(.noSessionToken), .error(.clockSkew), .error(.deviceRevoked),
-            .error(.deviceRevocationUnconfirmed), .error(.offline),
+            .error(.tooManyDevices), .error(.noSessionToken), .error(.clockSkew), .error(.exitBelowFloor),
+            .error(.deviceRevoked), .error(.deviceRevocationUnconfirmed), .error(.offline),
             .negotiatingEphemeralPeer:
             true
         case .pendingReconnect, .disconnecting, .disconnected, .waitingForConnectivity(.noNetwork), .error:

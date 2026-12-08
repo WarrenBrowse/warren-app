@@ -232,6 +232,29 @@ final class HomeScreenshotTests: XCTestCase {
         }
     }
 
+    /// An exit below the seal floor that no other exit could replace: the home stays blocked and
+    /// the tunnel-status banner says this exit must be updated, in the simulator's language.
+    func testCaptureAnExitBelowTheSealFloor() async throws {
+        let device = UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
+        let language = Locale.preferredLanguages.first ?? "en"
+        let banner = InAppNotificationDescriptor(
+            identifier: .tunnelStatusNotificationProvider,
+            style: .error,
+            title: NSLocalizedString("BLOCKING INTERNET", comment: ""),
+            body: TunnelStatusNotificationProvider.notificationBody(
+                TunnelStatusNotificationProvider.bodyText(for: .exitBelowFloor))
+        )
+        for theme in [WarrenTheme.dark, .light] {
+            let host = makeHost(
+                shot: Shot(name: "exit-below-seal-floor", state: .error(.exitBelowFloor)), theme: theme, badge: nil)
+            let notifications = NotificationController()
+            host.notificationController = notifications
+            let window = try await window(with: host)
+            notifications.setNotifications([banner], animated: false)
+            try await save(window, "\(device)-\(theme)-exit-below-seal-floor-\(language).png")
+        }
+    }
+
     // MARK: - Rendering
 
     private func makeHost(

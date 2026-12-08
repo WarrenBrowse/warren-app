@@ -156,6 +156,39 @@ pub fn select_circuit(
     }
 }
 
+/// Whether [`select_circuit`] finds nothing only because of `floor`: the same
+/// selection under the classical seal finds a circuit. The user's location
+/// then names exits that must be updated, which the session says instead of
+/// failing without a reason.
+// The selection surface of `select_circuit`, which this repeats.
+#[expect(clippy::too_many_arguments)]
+#[must_use]
+pub fn selection_refused_by_floor(
+    dir: &VerifiedMultiHopDirectory,
+    two_hop: bool,
+    entry_country: &str,
+    exit_country: &str,
+    entry_rtt: &RttCache,
+    now_unix: u64,
+    reachable: EntryProbe,
+    floor: KemSuite,
+) -> bool {
+    let select = |floor| {
+        select_circuit(
+            dir,
+            two_hop,
+            entry_country,
+            exit_country,
+            entry_rtt,
+            now_unix,
+            &[],
+            reachable,
+            floor,
+        )
+    };
+    select(floor).is_none() && select(KemSuite::Dhkem).is_some()
+}
+
 /// Verify the signed directory and return its trusted `generation` without
 /// selecting a circuit. Used by the periodic refresh to decide whether the
 /// fleet changed (a higher generation) and a re-selection is warranted.
@@ -435,6 +468,34 @@ impl CircuitRetarget {
         self.move_to(entry_rtt, now_unix, None, admits)
     }
 
+    /// The circuit to move to after the engine reported a refused dial on
+    /// the circuit of `relay_id` and `exit_id`, naming `hop`.
+    ///
+    /// A refusal by the entry is [`Self::on_refusal`]'s. A refusal by the
+    /// exit is the engine's verdict that the exit's signed descriptor offers
+    /// no seal at the floor, computed before any packet leaves, so unlike a
+    /// refusal on the path it may move the exit, as a sealed drain advisory
+    /// does: to another exit the user's location allows, or `None` when there
+    /// is none, and the supervisor then stops on the refusal.
+    pub fn on_dial_refused(
+        &mut self,
+        hop: warrenguard_transport::multihop::DialRefusedHop,
+        relay_id: &[u8; 16],
+        exit_id: [u8; 16],
+        entry_rtt: &RttCache,
+        now_unix: u64,
+        admits: impl Fn(&SelectedCircuit) -> bool,
+    ) -> Option<SelectedCircuit> {
+        match hop {
+            warrenguard_transport::multihop::DialRefusedHop::Entry => {
+                self.on_refusal(relay_id, entry_rtt, now_unix, admits)
+            }
+            warrenguard_transport::multihop::DialRefusedHop::Exit => {
+                self.on_drain(exit_id, entry_rtt, now_unix, admits)
+            }
+        }
+    }
+
     fn avoid(&mut self, node_exit_id: [u8; 16], now_unix: u64) {
         let ttl = self.avoid_ttl_secs;
         self.avoided
@@ -501,6 +562,7 @@ mod tests {
         exit_descriptor_signing_payload, exit_descriptor_signing_payload_pq,
         relay_descriptor_signing_payload, sign_node_attestation,
     };
+    use warrenguard_transport::multihop::DialRefusedHop;
 
     use super::*;
 
@@ -741,6 +803,105 @@ mod tests {
         assert!(
             pinned_de.is_none(),
             "the pinned country has no exit at the floor"
+        );
+    }
+
+    /// A retarget on a one-hop circuit through node `current` of `d`, as a
+    /// session holds it once the engine refused that node's exit.
+    fn retarget_on(
+        d: &VerifiedMultiHopDirectory,
+        current: usize,
+        exit_country: &str,
+    ) -> CircuitRetarget {
+        CircuitRetarget::new(
+            d.clone(),
+            false,
+            "",
+            exit_country,
+            &circuit_from(d, current, current),
+            600,
+            every_entry,
+            KemSuite::DEFAULT_FLOOR,
+        )
+    }
+
+    #[test]
+    fn a_session_stopped_on_a_floor_refusal_reconnects_through_another_exit_when_the_choice_was_automatic()
+     {
+        let op = op_key();
+        // DE offers the classical seal alone: a directory that changed under
+        // the session, which the engine refuses to dial under the floor.
+        let d = dir(vec![
+            node(&op, 1, "de", 1, 1_000),
+            sealed_node(&op, 2, "nl", 2, 10),
+            sealed_node(&op, 3, "fr", 3, 10),
+        ]);
+        let mut retarget = retarget_on(&d, 0, "");
+        let mut refused = |retarget: &mut CircuitRetarget| {
+            retarget.on_dial_refused(
+                DialRefusedHop::Exit,
+                &[1; 16],
+                [1; 16],
+                &RttCache::new(),
+                NOW,
+                |_| true,
+            )
+        };
+
+        let moved = refused(&mut retarget).expect("another exit offers the seal at the floor");
+
+        assert_ne!(*moved.exit.exit_id.as_bytes(), [1; 16]);
+        assert!(
+            moved.signed_mlkem768_pubkey().is_some(),
+            "the session moves to an exit it can seal post-quantum"
+        );
+        assert_eq!(retarget.exit_id(), *moved.exit.exit_id.as_bytes());
+        assert!(
+            refused(&mut retarget).is_none(),
+            "a late report of the exit already left moves nothing"
+        );
+    }
+
+    #[test]
+    fn a_pinned_exit_below_the_floor_ends_with_a_named_reason_and_is_not_replaced() {
+        let op = op_key();
+        let d = dir(vec![
+            node(&op, 1, "de", 1, 1_000),
+            sealed_node(&op, 2, "nl", 2, 10),
+        ]);
+        let mut pinned_de = retarget_on(&d, 0, "de");
+
+        assert!(
+            pinned_de
+                .on_dial_refused(
+                    DialRefusedHop::Exit,
+                    &[1; 16],
+                    [1; 16],
+                    &RttCache::new(),
+                    NOW,
+                    |_| true
+                )
+                .is_none(),
+            "no exit of the pinned country offers the floor: the session stops"
+        );
+        assert_eq!(pinned_de.exit_id(), [1; 16], "the pinned exit is kept");
+        let refused = |exit_country| {
+            selection_refused_by_floor(
+                &d,
+                false,
+                "",
+                exit_country,
+                &RttCache::new(),
+                NOW,
+                every_entry,
+                KemSuite::DEFAULT_FLOOR,
+            )
+        };
+        assert!(refused("de"), "the pin names an exit that must be updated");
+        assert!(!refused(""), "an automatic choice has an exit at the floor");
+        assert!(
+            !refused("se"),
+            "a country with no exit at all is not the floor's"
         );
     }
 
