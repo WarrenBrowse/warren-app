@@ -779,6 +779,7 @@
     <string name="manage_devices">Behandle enheter</string>
     <string name="auth_failed_no_session_token">Denne enheten har ingen øktlegitimasjon akkurat nå. En annen enhet på kontoen din kan ha dem.</string>
     <string name="auth_failed_clock_skew">Klokken på denne enheten går feil: still den riktig for å koble til.</string>
+    <string name="auth_failed_exit_below_seal_floor">Denne serveren må oppdateres før du kan koble til den: den tilbyr ikke kvantebestandig kryptering.</string>
     <string name="home_status_unprotected">Ubeskyttet</string>
     <string name="home_status_protected">Beskyttet</string>
     <string name="home_status_interrupted">Avbrutt</string>

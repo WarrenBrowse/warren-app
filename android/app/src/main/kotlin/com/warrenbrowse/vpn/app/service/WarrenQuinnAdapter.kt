@@ -267,6 +267,13 @@ class WarrenQuinnAdapter(
     @Volatile
     private var exitLeftSinceConnected = false
 
+    // Set when an exit below the seal floor was failed over, cleared once a
+    // connection lands. A second refusal before that ends the session on its
+    // named reason rather than cycling between exits the list held on the
+    // device does not know to be below the floor.
+    @Volatile
+    private var floorRefusedSinceConnected = false
+
     // Kill-switch (lockdown) state. When the tunnel drops while lockdown is
     // enabled we keep `blockingFd` established as a blackhole interface so
     // traffic stays captured instead of leaking to the physical network.
@@ -702,6 +709,29 @@ class WarrenQuinnAdapter(
                         if (failOverNow) scheduleExitFailover()
                         break
                     }
+                    if (code == STATUS_EXIT_BELOW_FLOOR) {
+                        // The exit offers no seal at the floor: its signed
+                        // descriptor carries no post-quantum key, so a redial
+                        // meets the same refusal. Another exit the pin allows
+                        // takes the session at once, as off a leaving exit,
+                        // with no drop counted and no exit-down report (the
+                        // exit is up, it has to be updated). A pinned exit is
+                        // never replaced: the session ends on its named reason.
+                        var failOverNow = false
+                        lock.withLock {
+                            if (userInitiatedDisconnect) {
+                                _state.value = WarrenTunnelState.Disconnected
+                            } else if (!floorRefusedSinceConnected && hasFailoverExit(sessionConfig)) {
+                                floorRefusedSinceConnected = true
+                                failOverNow = true
+                                _state.value = reconnectingFrom(sessionConfig)
+                            } else {
+                                onTerminalRefusal(sessionConfig, EXIT_BELOW_FLOOR_REASON)
+                            }
+                        }
+                        if (failOverNow) scheduleExitFailover()
+                        break
+                    }
                     if (code == STATUS_BANNED) {
                         // Terminal like an expiry: the wallet is suspended
                         // and no exit admits it before
@@ -812,6 +842,7 @@ class WarrenQuinnAdapter(
                                 // escalation.
                                 handoverNotified = false
                                 exitLeftSinceConnected = false
+                                floorRefusedSinceConnected = false
                                 flapDetector.reset()
                                 if (autoRecovery.onConnected()) {
                                     Logger.i("WarrenQuinnAdapter: automatic recovery landed")
@@ -1003,6 +1034,7 @@ class WarrenQuinnAdapter(
         userInitiatedDisconnect = true
         handoverNotified = false
         exitLeftSinceConnected = false
+        floorRefusedSinceConnected = false
         flapDetector.reset()
         // A user action clears any pending recovery attribution: whatever
         // connects next is not an automatic recovery, nor a failover.
@@ -1804,6 +1836,7 @@ class WarrenQuinnAdapter(
             STATUS_DEVICE_LIMIT -> WarrenTunnelState.Failed(DEVICE_LIMIT_REASON)
             STATUS_NO_SESSION_TOKEN -> WarrenTunnelState.Failed(NO_SESSION_TOKEN_REASON)
             STATUS_CLOCK_SKEW -> WarrenTunnelState.Failed(CLOCK_SKEW_REASON)
+            STATUS_EXIT_BELOW_FLOOR -> WarrenTunnelState.Failed(EXIT_BELOW_FLOOR_REASON)
             else -> WarrenTunnelState.Failed("native status code $code")
         }
 
@@ -1845,6 +1878,16 @@ class WarrenQuinnAdapter(
         // Two different exits refused this device's time. Mirrors
         // `warren_jni::redial::SessionStatus::ClockSkew`.
         const val STATUS_CLOCK_SKEW = 11
+
+        // The exit offers no seal at the session's floor. Mirrors
+        // `warren_jni::redial::SessionStatus::ExitBelowFloor`.
+        const val STATUS_EXIT_BELOW_FLOOR = 12
+
+        // Opens on the auth-failed token the desktop daemon blocks with for
+        // the same cause.
+        const val EXIT_BELOW_FLOOR_REASON =
+            "[EXIT_BELOW_SEAL_FLOOR] the exit offers no post-quantum seal and no other exit " +
+                "can serve; this exit must be updated"
 
         // Opens on the auth-failed token the desktop daemon blocks with for
         // the same cause.

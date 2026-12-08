@@ -797,6 +797,7 @@
     <string name="manage_devices">Управление устройствами</string>
     <string name="auth_failed_no_session_token">У этого устройства сейчас нет учётных данных сеанса. Возможно, их занимает другое устройство вашего аккаунта.</string>
     <string name="auth_failed_clock_skew">Часы этого устройства сбиты: настройте их, чтобы подключиться.</string>
+    <string name="auth_failed_exit_below_seal_floor">Этот сервер нужно обновить, прежде чем к нему можно будет подключиться: он не поддерживает квантово-устойчивое шифрование.</string>
     <string name="home_status_unprotected">Без защиты</string>
     <string name="home_status_protected">Защищено</string>
     <string name="home_status_interrupted">Прервано</string>

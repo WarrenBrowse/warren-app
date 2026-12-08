@@ -783,6 +783,7 @@
     <string name="manage_devices">Gestisci dispositivi</string>
     <string name="auth_failed_no_session_token">Questo dispositivo al momento non ha credenziali di sessione. Potrebbe averle un altro dispositivo del tuo account.</string>
     <string name="auth_failed_clock_skew">L\'orologio di questo dispositivo è sfasato: correggilo per connetterti.</string>
+    <string name="auth_failed_exit_below_seal_floor">Questo server deve essere aggiornato prima che tu possa connetterti: non offre una crittografia resistente agli attacchi quantistici.</string>
     <string name="home_status_unprotected">Non protetto</string>
     <string name="home_status_protected">Protetto</string>
     <string name="home_status_interrupted">Interrotto</string>

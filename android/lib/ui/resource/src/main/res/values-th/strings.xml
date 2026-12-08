@@ -770,6 +770,7 @@
     <string name="manage_devices">จัดการอุปกรณ์</string>
     <string name="auth_failed_no_session_token">อุปกรณ์นี้ยังไม่มีข้อมูลรับรองเซสชันในขณะนี้ อุปกรณ์อื่นในบัญชีของคุณอาจถือครองอยู่</string>
     <string name="auth_failed_clock_skew">นาฬิกาของอุปกรณ์นี้คลาดเคลื่อน โปรดตั้งเวลาให้ถูกต้องเพื่อเชื่อมต่อ</string>
+    <string name="auth_failed_exit_below_seal_floor">ต้องอัปเดตเซิร์ฟเวอร์นี้ก่อนจึงจะเชื่อมต่อได้ เนื่องจากเซิร์ฟเวอร์ไม่รองรับการเข้ารหัสที่ต่อต้านควอนตัม</string>
     <string name="home_status_unprotected">ไม่ได้รับการป้องกัน</string>
     <string name="home_status_protected">ได้รับการป้องกัน</string>
     <string name="home_status_interrupted">ขัดข้อง</string>

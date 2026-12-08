@@ -815,6 +815,7 @@
     <string name="manage_devices">إدارة الأجهزة</string>
     <string name="auth_failed_no_session_token">لا يملك هذا الجهاز بيانات اعتماد للجلسة حاليًا. ربما يحتفظ بها جهاز آخر في حسابك.</string>
     <string name="auth_failed_clock_skew">ساعة هذا الجهاز غير مضبوطة: اضبطها للاتصال.</string>
+    <string name="auth_failed_exit_below_seal_floor">يجب تحديث هذا الخادم قبل أن تتمكن من الاتصال به: فهو لا يوفر تشفيرًا مقاومًا لهجمات الحواسيب الكمّية.</string>
     <string name="home_status_unprotected">غير محمي</string>
     <string name="home_status_protected">محمي</string>
     <string name="home_status_interrupted">متقطع</string>

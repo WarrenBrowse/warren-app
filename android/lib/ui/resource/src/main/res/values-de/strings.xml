@@ -779,6 +779,7 @@
     <string name="manage_devices">Geräte verwalten</string>
     <string name="auth_failed_no_session_token">Dieses Gerät hat derzeit keine Sitzungsnachweise. Möglicherweise belegt ein anderes Gerät Ihres Kontos sie.</string>
     <string name="auth_failed_clock_skew">Die Uhr dieses Geräts geht falsch: Stellen Sie sie richtig, um sich zu verbinden.</string>
+    <string name="auth_failed_exit_below_seal_floor">Dieser Server muss aktualisiert werden, bevor Sie sich mit ihm verbinden können: Er bietet keine quantenresistente Verschlüsselung.</string>
     <string name="home_status_unprotected">Ungeschützt</string>
     <string name="home_status_protected">Geschützt</string>
     <string name="home_status_interrupted">Unterbrochen</string>

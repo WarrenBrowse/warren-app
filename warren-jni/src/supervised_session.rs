@@ -157,13 +157,17 @@ pub(crate) fn clock_refusal_status(
 /// Kotlin, `None` for a stop the fail-closed drop policy handles as a plain
 /// teardown. A tokens-only session whose every token the exit said is in use
 /// elsewhere is the device limit; one that found no token for any other
-/// reason is [`SessionStatus::NoSessionToken`].
+/// reason is [`SessionStatus::NoSessionToken`]. An exit below the seal floor
+/// is [`SessionStatus::ExitBelowFloor`]: the engine stops on it once the
+/// retarget hook, which owns the entry only, names no other exit, and Kotlin
+/// owns the exit choice.
 pub(crate) fn supervisor_stop_status(
     error: &warrenguard_transport::multihop::MultiHopError,
 ) -> Option<SessionStatus> {
     use warrenguard_transport::multihop::{MultiHopError, NoSessionTokenCause};
     match error {
         MultiHopError::NoReachableEntry => Some(SessionStatus::NoReachableEntry),
+        MultiHopError::PostQuantumUnavailable => Some(SessionStatus::ExitBelowFloor),
         MultiHopError::NoSessionToken(NoSessionTokenCause::AllInUse) => {
             Some(SessionStatus::DeviceLimit)
         }

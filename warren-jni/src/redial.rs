@@ -49,6 +49,13 @@
 //!   meets the same refusal. Kotlin blocks under its own cause and asks for
 //!   automatic date and time. One exit alone refusing the time only ends the
 //!   attempt, since that exit's clock may be the wrong one.
+//! - `ExitBelowFloor` (12) ends the session because its exit offers no seal at
+//!   the session's floor: its signed descriptor carries no post-quantum key,
+//!   which the engine reads before a packet leaves, so the verdict is the
+//!   exit's own and a redial meets it again. Kotlin, which owns the exit
+//!   choice, moves to another exit when the choice allows one, as off a
+//!   leaving exit, and otherwise ends the session and says this exit must be
+//!   updated.
 
 /// Tunnel session status reported back to Kotlin via
 /// `WarrenJni.getTunnelStatus()`. Encoded as an `i32` rather than an enum
@@ -85,4 +92,6 @@ pub enum SessionStatus {
     DeviceRevoked = 10,
     /// Two different exits refused this device's time: see the module doc.
     ClockSkew = 11,
+    /// The exit offers no seal at the session's floor: see the module doc.
+    ExitBelowFloor = 12,
 }

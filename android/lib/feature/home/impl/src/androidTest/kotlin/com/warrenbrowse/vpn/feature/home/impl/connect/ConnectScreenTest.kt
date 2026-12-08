@@ -1,11 +1,16 @@
 package com.warrenbrowse.vpn.feature.home.impl.connect
 
+import android.graphics.Bitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.test.platform.app.InstrumentationRegistry
 import de.mannodermaus.junit5.compose.ComposeContext
 import io.mockk.MockKAnnotations
 import io.mockk.every
@@ -13,6 +18,7 @@ import io.mockk.mockk
 import io.mockk.unmockkAll
 import io.mockk.verify
 import com.warrenbrowse.vpn.lib.model.ActionAfterDisconnect
+import com.warrenbrowse.vpn.lib.model.AuthFailedError
 import com.warrenbrowse.vpn.lib.model.ErrorState
 import com.warrenbrowse.vpn.lib.model.ErrorStateCause
 import com.warrenbrowse.vpn.lib.model.FeatureIndicator
@@ -31,6 +37,7 @@ import com.warrenbrowse.vpn.lib.ui.tag.SHUFFLE_BUTTON_TEST_TAG
 import com.warrenbrowse.vpn.lib.ui.tag.TOP_BAR_ACCOUNT_BUTTON_TEST_TAG
 import com.warrenbrowse.vpn.screen.test.createEdgeToEdgeComposeExtension
 import com.warrenbrowse.vpn.screen.test.setContentWithTheme
+import java.io.File
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -225,6 +232,53 @@ class ConnectScreenTest {
             onNodeWithText("Connection blocked").assertExists()
             onNodeWithText("Disconnect").assertExists()
             onNodeWithText("BLOCKING INTERNET").assertExists()
+        }
+    }
+
+    /**
+     * An exit below the seal floor that no other exit could replace: the screen stays blocked and
+     * the banner says this exit must be updated. Run with the instrumentation argument
+     * `screenshots=true` to also write the screen as a PNG under the test app's external files
+     * directory.
+     */
+    @Test
+    fun anExitBelowTheSealFloorSaysTheExitMustBeUpdated() {
+        composeExtension.use {
+            val blocked =
+                ErrorState(ErrorStateCause.AuthFailed(AuthFailedError.ExitBelowSealFloor), true)
+            initScreen(
+                state =
+                    ConnectUiState(
+                        location = null,
+                        selectedRelayItemTitle = null,
+                        tunnelState = TunnelState.Error(blocked),
+                        inAppNotification = InAppNotification.TunnelStateError(blocked),
+                        isPlayBuild = false,
+                    )
+            )
+
+            onNodeWithText("BLOCKING INTERNET").assertExists()
+            onNodeWithText(
+                    "This server must be updated before you can connect to it: it does not " +
+                        "offer quantum-resistant encryption."
+                )
+                .assertExists()
+            screenshot("exit-below-seal-floor")
+        }
+    }
+
+    private fun ComposeContext.screenshot(name: String) {
+        val wanted = InstrumentationRegistry.getArguments().getString("screenshots") == "true"
+        if (!wanted) return
+        waitForIdle()
+        val dir =
+            File(
+                InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir(null),
+                "screenshots",
+            )
+        dir.mkdirs()
+        File(dir, "$name.png").outputStream().use {
+            onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
         }
     }
 

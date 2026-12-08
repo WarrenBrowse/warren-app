@@ -797,6 +797,7 @@
     <string name="manage_devices">Керування пристроями</string>
     <string name="auth_failed_no_session_token">Цей пристрій зараз не має облікових даних сеансу. Можливо, їх утримує інший пристрій вашого облікового запису.</string>
     <string name="auth_failed_clock_skew">Годинник цього пристрою збився: налаштуйте його, щоб підключитися.</string>
+    <string name="auth_failed_exit_below_seal_floor">Цей сервер потрібно оновити, перш ніж до нього можна буде підключитися: він не підтримує квантово-стійке шифрування.</string>
     <string name="home_status_unprotected">Без захисту</string>
     <string name="home_status_protected">Захищено</string>
     <string name="home_status_interrupted">Перервано</string>

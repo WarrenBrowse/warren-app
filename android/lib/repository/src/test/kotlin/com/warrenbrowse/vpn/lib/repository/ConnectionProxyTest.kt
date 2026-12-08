@@ -377,6 +377,23 @@ class ConnectionProxyTest {
     }
 
     @Test
+    fun `an exit below the seal floor blocks under a cause of its own`() = runTest {
+        val state =
+            mapped(
+                WarrenConnectedInfo.Blocking(
+                    "[EXIT_BELOW_SEAL_FLOOR] the exit offers no post-quantum seal and no other " +
+                        "exit can serve; this exit must be updated"
+                )
+            ) as TunnelState.Error
+
+        assertTrue(state.errorState.isBlocking)
+        assertEquals(
+            AuthFailedError.ExitBelowSealFloor,
+            (state.errorState.cause as ErrorStateCause.AuthFailed).error,
+        )
+    }
+
+    @Test
     fun `a released device limit is a non-blocking too-many-connections error`() = runTest {
         val state =
             mapped(WarrenConnectedInfo.Failed("[TOO_MANY_CONNECTIONS] too many devices"))

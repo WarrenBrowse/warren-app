@@ -779,6 +779,7 @@
     <string name="manage_devices">Hantera enheter</string>
     <string name="auth_failed_no_session_token">Den här enheten har inga sessionsuppgifter just nu. En annan enhet på ditt konto kan ha dem.</string>
     <string name="auth_failed_clock_skew">Klockan på den här enheten går fel: ställ in den rätt för att ansluta.</string>
+    <string name="auth_failed_exit_below_seal_floor">Den här servern måste uppdateras innan du kan ansluta till den: den erbjuder inte kvantresistent kryptering.</string>
     <string name="home_status_unprotected">Oskyddad</string>
     <string name="home_status_protected">Skyddad</string>
     <string name="home_status_interrupted">Avbruten</string>

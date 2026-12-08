@@ -770,6 +770,7 @@
     <string name="manage_devices">管理设备</string>
     <string name="auth_failed_no_session_token">此设备目前没有会话凭据。您账户中的另一台设备可能正在占用它们。</string>
     <string name="auth_failed_clock_skew">此设备的时钟不准确：请校准时间后再连接。</string>
+    <string name="auth_failed_exit_below_seal_floor">此服务器需要更新后才能连接：它不提供抗量子加密。</string>
     <string name="home_status_unprotected">未受保护</string>
     <string name="home_status_protected">已受保护</string>
     <string name="home_status_interrupted">已中断</string>

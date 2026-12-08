@@ -779,6 +779,7 @@
     <string name="manage_devices">مدیریت دستگاه‌ها</string>
     <string name="auth_failed_no_session_token">این دستگاه در حال حاضر اعتبارنامه نشست ندارد. ممکن است دستگاه دیگری از حساب شما آن‌ها را در اختیار داشته باشد.</string>
     <string name="auth_failed_clock_skew">ساعت این دستگاه درست نیست: برای اتصال آن را تنظیم کنید.</string>
+    <string name="auth_failed_exit_below_seal_floor">این سرور باید به‌روزرسانی شود تا بتوانید به آن وصل شوید: رمزگذاری مقاوم در برابر کوانتوم ارائه نمی‌دهد.</string>
     <string name="home_status_unprotected">محافظت‌نشده</string>
     <string name="home_status_protected">محافظت‌شده</string>
     <string name="home_status_interrupted">قطع‌شده</string>

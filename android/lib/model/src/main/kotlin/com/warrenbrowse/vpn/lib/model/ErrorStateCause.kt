@@ -93,6 +93,11 @@ sealed interface AuthFailedError {
     // device clock is wrong and the app asks for automatic date and time.
     data object ClockSkew : AuthFailedError
 
+    // Warren: the exit offers no seal at the quantum-resistant floor (its signed descriptor
+    // carries no post-quantum key) and no other exit the pin allows does; the exit must be
+    // updated.
+    data object ExitBelowSealFloor : AuthFailedError
+
     // Warren: the account was explicitly revoked (banned) by the operator (its
     // pubkey is on the signed CRL). Distinct from ExpiredAccount (renewable) so
     // the app shows a suspension rather than a renew prompt. [lapsesAtUnixSecs]
@@ -128,7 +133,8 @@ sealed interface AuthFailedError {
          * `[TOKEN]`: a ban (see [banOf]), `[TOO_MANY_CONNECTIONS]` when the
          * exit refused another device past the account's limit, or
          * `[NO_SESSION_TOKEN]` when no session token was at hand, or
-         * `[CLOCK_SKEW]` when two exits refused this device's time. `null` for a
+         * `[CLOCK_SKEW]` when two exits refused this device's time, or
+         * `[EXIT_BELOW_SEAL_FLOOR]` when the exit must be updated. `null` for a
          * reason that carries none of them.
          */
         fun fromReason(reason: String, lapsesAtUnixSecs: Long?): AuthFailedError? =
@@ -137,6 +143,7 @@ sealed interface AuthFailedError {
                     "TOO_MANY_CONNECTIONS" -> TooManyConnections
                     "NO_SESSION_TOKEN" -> NoSessionToken
                     "CLOCK_SKEW" -> ClockSkew
+                    "EXIT_BELOW_SEAL_FLOOR" -> ExitBelowSealFloor
                     else -> null
                 }
     }

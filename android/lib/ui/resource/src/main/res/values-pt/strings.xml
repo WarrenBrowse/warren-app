@@ -783,6 +783,7 @@
     <string name="manage_devices">Gerir dispositivos</string>
     <string name="auth_failed_no_session_token">Este dispositivo não tem credenciais de sessão neste momento. Outro dispositivo da sua conta pode estar a utilizá-las.</string>
     <string name="auth_failed_clock_skew">O relógio deste dispositivo está desacertado: acerte-o para se ligar.</string>
+    <string name="auth_failed_exit_below_seal_floor">Este servidor tem de ser atualizado antes de se poder ligar a ele: não oferece encriptação com resistência quântica.</string>
     <string name="home_status_unprotected">Desprotegido</string>
     <string name="home_status_protected">Protegido</string>
     <string name="home_status_interrupted">Interrompido</string>

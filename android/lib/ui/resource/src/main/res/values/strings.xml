@@ -820,6 +820,7 @@
     <string name="manage_devices">Manage devices</string>
     <string name="auth_failed_no_session_token">This device has no session credentials right now. Another device of your account may be holding them.</string>
     <string name="auth_failed_clock_skew">This device’s clock is off: set it right to connect.</string>
+    <string name="auth_failed_exit_below_seal_floor">This server must be updated before you can connect to it: it does not offer quantum-resistant encryption.</string>
     <string name="home_status_unprotected">Unprotected</string>
     <string name="home_status_protected">Protected</string>
     <string name="home_status_interrupted">Interrupted</string>

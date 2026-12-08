@@ -792,6 +792,7 @@
     <string name="manage_devices">Gestionarea dispozitivelor</string>
     <string name="auth_failed_no_session_token">Acest dispozitiv nu are momentan date de autentificare pentru sesiune. Este posibil ca un alt dispozitiv al contului tău să le folosească.</string>
     <string name="auth_failed_clock_skew">Ceasul acestui dispozitiv este decalat: potriviți-l pentru a vă conecta.</string>
+    <string name="auth_failed_exit_below_seal_floor">Acest server trebuie actualizat înainte de a vă putea conecta la el: nu oferă criptare rezistentă la atacuri cuantice.</string>
     <string name="home_status_unprotected">Neprotejat</string>
     <string name="home_status_protected">Protejat</string>
     <string name="home_status_interrupted">Întrerupt</string>

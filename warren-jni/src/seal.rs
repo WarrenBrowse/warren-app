@@ -86,4 +86,46 @@ mod tests {
             "the exit was dialled although it offers no ML-KEM key"
         );
     }
+
+    /// The stop the floor refusal leaves reaches Kotlin as a status of its
+    /// own: a plain teardown would send it through the drop policy, which
+    /// redials the same exit and reports it down to the operator.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn the_android_bridge_reports_a_floor_refusal_with_a_reason_of_its_own() {
+        use std::time::Duration;
+
+        use ed25519_dalek::SigningKey;
+        use warrenguard_multihop::ExitId;
+        use warrenguard_transport::IpAssignChannel;
+        use warrenguard_transport::supervisor::MultiHopSupervisor;
+
+        use crate::loopback_exit::{LoopbackExit, config_for};
+        use crate::redial::SessionStatus;
+        use crate::supervised_session::supervisor_stop_status;
+
+        let operational = SigningKey::from_bytes(&[0x44; 32]);
+        let exit = LoopbackExit::spawn(&operational, ExitId::from_bytes([0x53; 16]));
+        let assigns = IpAssignChannel::new();
+        let mut config = config_for(&exit, &operational, &assigns, None);
+        config.min_suite = warrenguard_transport::KemSuite::DEFAULT_FLOOR;
+        let (supervisor, _sessions) = MultiHopSupervisor::new(config);
+
+        let ended = tokio::time::timeout(Duration::from_secs(5), supervisor.run())
+            .await
+            .expect("the supervisor stops on the refusal");
+        let Err(stop) = ended else {
+            panic!("the supervisor ended without the refusal");
+        };
+
+        assert_eq!(
+            supervisor_stop_status(&stop),
+            Some(SessionStatus::ExitBelowFloor),
+            "the stop on {stop:?} names the exit below the floor"
+        );
+        assert_eq!(
+            SessionStatus::ExitBelowFloor as i32,
+            12,
+            "WarrenQuinnAdapter.STATUS_EXIT_BELOW_FLOOR mirrors this code"
+        );
+    }
 }

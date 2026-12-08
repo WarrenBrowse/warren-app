@@ -797,6 +797,7 @@
     <string name="manage_devices">Zarządzaj urządzeniami</string>
     <string name="auth_failed_no_session_token">To urządzenie nie ma obecnie danych uwierzytelniających sesji. Może je zajmować inne urządzenie z Twojego konta.</string>
     <string name="auth_failed_clock_skew">Zegar tego urządzenia jest nieprawidłowy: ustaw go poprawnie, aby się połączyć.</string>
+    <string name="auth_failed_exit_below_seal_floor">Ten serwer musi zostać zaktualizowany, zanim będzie można się z nim połączyć: nie oferuje szyfrowania odpornego na ataki z użyciem komputerów kwantowych.</string>
     <string name="home_status_unprotected">Bez ochrony</string>
     <string name="home_status_protected">Chroniony</string>
     <string name="home_status_interrupted">Przerwane</string>

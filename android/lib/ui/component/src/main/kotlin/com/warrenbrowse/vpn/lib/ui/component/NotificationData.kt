@@ -800,6 +800,7 @@ private fun AuthFailedError.errorMessageId(): Int =
         AuthFailedError.TooManyConnections -> R.string.auth_failed_too_many_connections
         AuthFailedError.NoSessionToken -> R.string.auth_failed_no_session_token
         AuthFailedError.ClockSkew -> R.string.auth_failed_clock_skew
+        AuthFailedError.ExitBelowSealFloor -> R.string.auth_failed_exit_below_seal_floor
         // A ban is a suspension, not a renewable expiry: distinct copy so the
         // user contacts support rather than trying to top up. The
         // port-forwarding ban names the forwarded-port cause specifically.

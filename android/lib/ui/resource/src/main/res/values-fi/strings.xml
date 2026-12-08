@@ -779,6 +779,7 @@
     <string name="manage_devices">Hallitse laitteita</string>
     <string name="auth_failed_no_session_token">Tällä laitteella ei ole juuri nyt istunnon tunnistetietoja. Jokin toinen tilisi laite saattaa pitää niitä hallussaan.</string>
     <string name="auth_failed_clock_skew">Tämän laitteen kello on väärässä: korjaa se yhdistääksesi.</string>
+    <string name="auth_failed_exit_below_seal_floor">Tämä palvelin on päivitettävä, ennen kuin voit muodostaa siihen yhteyden: se ei tarjoa kvanttihyökkäyksiä kestävää salausta.</string>
     <string name="home_status_unprotected">Suojaamaton</string>
     <string name="home_status_protected">Suojattu</string>
     <string name="home_status_interrupted">Keskeytynyt</string>

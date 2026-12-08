@@ -770,6 +770,7 @@
     <string name="manage_devices">管理裝置</string>
     <string name="auth_failed_no_session_token">此裝置目前沒有工作階段憑證。您帳戶中的另一台裝置可能正在佔用。</string>
     <string name="auth_failed_clock_skew">此裝置的時鐘不準確：請校正時間後再連線。</string>
+    <string name="auth_failed_exit_below_seal_floor">此伺服器必須更新後才能連線：它不提供抗量子加密。</string>
     <string name="home_status_unprotected">未受保護</string>
     <string name="home_status_protected">已受保護</string>
     <string name="home_status_interrupted">已中斷</string>

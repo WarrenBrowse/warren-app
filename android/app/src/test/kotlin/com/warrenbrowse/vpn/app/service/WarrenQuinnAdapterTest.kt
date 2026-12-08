@@ -74,6 +74,7 @@ class WarrenQuinnAdapterTest {
         const val STATUS_NO_SESSION_TOKEN = 9
         const val STATUS_DEVICE_REVOKED = 10
         const val STATUS_CLOCK_SKEW = 11
+        const val STATUS_EXIT_BELOW_FLOOR = 12
 
         const val SELF_PACKAGE = "com.warrenbrowse.vpn.test"
 
@@ -1609,6 +1610,118 @@ class WarrenQuinnAdapterTest {
         assertTrue(platform.exitDownReports.isEmpty(), "a drained exit is not down")
         val landed = adapter.state.value as WarrenTunnelState.Connected
         assertEquals("exit2.example:443", landed.exitEndpointHost)
+        adapter.disconnect()
+    }
+
+    /**
+     * An exit below the seal floor (its signed descriptor offers no
+     * post-quantum key) stops the session with a status of its own. When the
+     * choice was automatic, another exit takes the session at once, as off a
+     * leaving exit: no drop grace, and no exit-down report, since the exit is
+     * up and only has to be updated.
+     */
+    @Test
+    fun `a session stopped on a floor refusal reconnects through another exit when the choice was automatic`() =
+        runTest {
+            val platform = RecordingPlatform()
+            val alternative =
+                config().copy(exitPubkeyHex = "ef".repeat(32), exitEndpoint = "exit2.example:443")
+            // A drop retry would wait out this grace: only the floor path can
+            // dial the alternative within the test's bound.
+            val adapter =
+                adapterWith(
+                    platform,
+                    failoverConfig = { alternative },
+                    hasFailoverExit = { true },
+                    dropRetryGraceMs = 600_000L,
+                )
+            adapter.connect(config(), Mnemonic(PHRASE))
+            awaitReal("the session must reach Connected") {
+                adapter.state.value is WarrenTunnelState.Connected
+            }
+            platform.calls.clear()
+
+            platform.statusOnConnect = STATUS_CONNECTED
+            platform.status = STATUS_EXIT_BELOW_FLOOR
+            awaitReal("the refused exit must be left for the alternative") {
+                platform.configs.lastOrNull()?.contains("ef".repeat(32)) == true
+            }
+            awaitReal("the failover must land") { adapter.failoverCount.value == 1 }
+
+            assertNoInterfaceSwap(platform.calls.toList())
+            assertTrue(platform.exitDownReports.isEmpty(), "an exit below the floor is not down")
+            val landed = adapter.state.value as WarrenTunnelState.Connected
+            assertEquals("exit2.example:443", landed.exitEndpointHost)
+            adapter.disconnect()
+        }
+
+    /**
+     * A pinned exit is never replaced: with no other exit to go to, a redial
+     * would meet the same refusal forever, so the session ends on the reason
+     * the card names (this exit must be updated) and is not dialled again.
+     */
+    @Test
+    fun `a pinned exit below the floor ends with a named reason and is not replaced`() = runTest {
+        val platform = RecordingPlatform()
+        val other =
+            config().copy(exitPubkeyHex = "ef".repeat(32), exitEndpoint = "exit2.example:443")
+        val adapter =
+            adapterWith(
+                platform,
+                failoverConfig = { other },
+                hasFailoverExit = { false },
+                dropRetryGraceMs = 50L,
+            )
+        adapter.connect(config(), Mnemonic(PHRASE))
+        awaitReal("the session must reach Connected") {
+            adapter.state.value is WarrenTunnelState.Connected
+        }
+        platform.calls.clear()
+
+        platform.status = STATUS_EXIT_BELOW_FLOOR
+        awaitReal("the refusal must end the session", { adapter.state.value.toString() }) {
+            adapter.state.value is WarrenTunnelState.Blocking
+        }
+
+        val blocked = adapter.state.value as WarrenTunnelState.Blocking
+        assertTrue(blocked.reason.startsWith("[EXIT_BELOW_SEAL_FLOOR] "), blocked.reason)
+        assertFalse(blocked.expired, "an exit to update is not an expiry")
+        withContext(Dispatchers.Default) { delay(500) }
+        assertFalse(CONNECT_TUNNEL in platform.calls, "a pinned exit must not be redialed")
+        assertTrue(platform.exitDownReports.isEmpty(), "an exit below the floor is not down")
+        adapter.disconnect()
+    }
+
+    /**
+     * The failover is taken once per connection: an alternative refused for
+     * the same reason before any connection landed ends the session on the
+     * named reason, where a second failover could cycle between exits the
+     * list held on the device does not know to be below the floor.
+     */
+    @Test
+    fun `ensure a second floor refusal before a connection ends on the named reason`() = runTest {
+        val platform = RecordingPlatform()
+        val alternative =
+            config().copy(exitPubkeyHex = "ef".repeat(32), exitEndpoint = "exit2.example:443")
+        val adapter =
+            adapterWith(
+                platform,
+                failoverConfig = { alternative },
+                hasFailoverExit = { true },
+                dropRetryGraceMs = 600_000L,
+            )
+        adapter.connect(config(), Mnemonic(PHRASE))
+        awaitReal("the session must reach Connected") {
+            adapter.state.value is WarrenTunnelState.Connected
+        }
+
+        platform.statusOnConnect = STATUS_EXIT_BELOW_FLOOR
+        platform.status = STATUS_EXIT_BELOW_FLOOR
+        awaitReal("the second refusal must end the session", { adapter.state.value.toString() }) {
+            val state = adapter.state.value
+            state is WarrenTunnelState.Blocking && state.reason.startsWith("[EXIT_BELOW_SEAL_FLOOR] ")
+        }
+        assertEquals(2, platform.configs.size, "one failover, then no more dials")
         adapter.disconnect()
     }
 
