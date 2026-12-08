@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { Page } from 'playwright';
 
+import { NEVER_ACTIVATED_EXPIRY } from '../../../src/shared/account-expiry';
 import { RoutesObjectModel } from '../route-object-models';
 import { MockedTestUtils, startMockedApp } from './mocked-utils';
 
@@ -168,4 +169,36 @@ test.describe('Login view', () => {
     await page.clock.fastForward(1000);
     await routes.main.waitForRoute();
   });
+
+  // A phrase with no subscription yet: the daemon answers its account data with a 404, which the
+  // main process hands on as an expiry in the past. The restore skips the wizard, owed only to an
+  // identity created here, and lands on the out-of-time screen that sells time.
+  for (const [length, phrase] of [
+    [12, RECOVERY_PHRASE],
+    [24, `${'abandon '.repeat(23)}art`],
+  ] as const) {
+    test(`Should land a restored ${length} word phrase with no subscription on the out-of-time screen`, async () => {
+      await routes.login.startRestore();
+      await routes.login.fillRecoveryPhrase(phrase);
+
+      await Promise.all([
+        util.ipc.account.setWarrenMnemonic.expect({ type: 'ok' }),
+        routes.login.submitRestore(),
+      ]);
+
+      await util.ipc.account.device.notify({
+        type: 'logged in',
+        deviceState: {
+          type: 'logged in',
+          warrenIdentity: { pubkey: NEW_PUBKEY },
+        },
+      });
+      await util.ipc.account[''].notify({ expiry: NEVER_ACTIVATED_EXPIRY });
+
+      await routes.expired.waitForRoute();
+      await expect(page.getByTestId('title')).toHaveText('Out of time');
+      await expect(page.getByRole('button', { name: 'Buy more credit' })).toBeVisible();
+      await expect(routes.expired.selectors.redeemVoucherButton()).toBeVisible();
+    });
+  }
 });
