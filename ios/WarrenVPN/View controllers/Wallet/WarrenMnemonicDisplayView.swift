@@ -378,6 +378,10 @@ enum WarrenTitleFit {
 enum WarrenHyphenation {
     static let softHyphen = "\u{00AD}"
 
+    /// Names kept whole: "Warren-Wallet" breaks after "Warren-", never as
+    /// "War-ren".
+    static let unbreakable: Set<String> = ["Warren"]
+
     /// The language the app's strings are shown in.
     static var displayLocale: Locale {
         Locale(identifier: Bundle.main.preferredLocalizations.first ?? "en")
@@ -411,7 +415,8 @@ enum WarrenHyphenation {
         var breaks: [Int] = []
         string.enumerateSubstrings(
             in: NSRange(location: 0, length: string.length), options: .byWords
-        ) { _, word, _, _ in
+        ) { substring, word, _, _ in
+            guard let substring, !unbreakable.contains(substring) else { return }
             breaks += breaksOfWord(word)
         }
         let marked = NSMutableString(string: string)

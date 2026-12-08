@@ -177,6 +177,17 @@ final class WarrenRecoveryPhraseLayoutTests: XCTestCase {
         XCTAssertEqual(WarrenHyphenation.softHyphenated(arabic, locale: Locale(identifier: "ar")), arabic)
     }
 
+    /// The name is kept whole in every language: a compound written with it
+    /// breaks at its own hyphen.
+    func testTheNameWarrenIsNeverBroken() {
+        for language in Self.languagesThatWriteLongWords {
+            for text in ["Ihre Warren-Wallet", "Warren verwendet", "votre portefeuille Warren"] {
+                let marked = WarrenHyphenation.softHyphenated(text, locale: Locale(identifier: language))
+                XCTAssertTrue(marked.contains("Warren"), "\(language) breaks the name in \(marked.debugDescription)")
+            }
+        }
+    }
+
     /// The screens are measured, and shot, with phrases the import screen
     /// takes: a word outside the list would show the message that names it.
     func testThePhrasesMeasuredAreMadeOfPhraseWords() {
