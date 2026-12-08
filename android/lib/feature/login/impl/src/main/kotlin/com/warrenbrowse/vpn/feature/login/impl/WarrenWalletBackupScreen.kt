@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -140,88 +141,103 @@ fun WarrenWalletBackupContent(
             else -> mismatch = true
         }
     }
+    val onAnswerChange: (Int, String) -> Unit = { index, value ->
+        mismatch = false
+        answers = answers.mapIndexed { i, answer -> if (i == index) value else answer }
+    }
 
     PhraseScreenTypography {
         // Each step opens at its top, with the bar of a screen that has not been scrolled yet.
         key(positions != null) {
-        ScaffoldWithSmallTopBar(
-            modifier = modifier,
-            appBarTitle =
-                stringResource(
-                    if (positions == null) R.string.wallet_backup_title
-                    else R.string.wallet_backup_check_title
-                ),
-            navigationIcon = { NavigateBackIconButton(onNavigateBack = { confirmLeave = true }) },
-            snackbarHostState = snackbarHostState,
-            wrapTitle = true,
-            bottomBar = {
-                PhraseScreenFooter(scrollState) {
-                    VariantButton(
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = onContinue,
-                        text = stringResource(R.string.cont),
-                        isEnabled = if (positions == null) confirmed else answers.all { it.isNotBlank() },
-                        maxLines = Int.MAX_VALUE,
-                    )
-                }
-            },
-        ) { scaffoldModifier ->
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .then(scaffoldModifier)
-                    .background(MaterialTheme.colorScheme.surface)
-                    .verticalScroll(scrollState)
-                    .padding(
-                        start = Dimens.sideMargin,
-                        end = Dimens.sideMargin,
-                        top = Dimens.screenTopMargin,
-                        bottom = Dimens.screenBottomMargin,
+            ScaffoldWithSmallTopBar(
+                modifier = modifier,
+                appBarTitle =
+                    stringResource(
+                        if (positions == null) R.string.wallet_backup_title
+                        else R.string.wallet_backup_check_title
                     ),
-                verticalArrangement = Arrangement.spacedBy(Dimens.mediumPadding),
-            ) {
-                if (positions != null) {
-                    BackupCheckStep(
-                        positions = positions,
-                        answers = answers,
-                        mismatch = mismatch,
-                        onAnswerChange = { index, value ->
-                            mismatch = false
-                            answers = answers.mapIndexed { i, answer -> if (i == index) value else answer }
-                        },
-                        onBack = { checkPositions = null },
-                    )
-                } else {
-                    BackupPhraseStep(
-                        phrase = phrase,
-                        confirmed = confirmed,
-                        onConfirmedChange = { confirmed = it },
-                        onCopy = onCopy,
-                    )
+                navigationIcon = {
+                    NavigateBackIconButton(onNavigateBack = { confirmLeave = true })
+                },
+                snackbarHostState = snackbarHostState,
+                wrapTitle = true,
+                bottomBar = {
+                    val canContinue =
+                        if (positions == null) confirmed else answers.all { it.isNotBlank() }
+                    BackupFooter(scrollState, isEnabled = canContinue, onContinue = onContinue)
+                },
+            ) { scaffoldModifier ->
+                BackupStepColumn(scrollState, scaffoldModifier) {
+                    if (positions != null) {
+                        BackupCheckStep(
+                            positions = positions,
+                            answers = answers,
+                            mismatch = mismatch,
+                            onAnswerChange = onAnswerChange,
+                            onBack = { checkPositions = null },
+                        )
+                    } else {
+                        BackupPhraseStep(
+                            phrase = phrase,
+                            confirmed = confirmed,
+                            onConfirmedChange = { confirmed = it },
+                            onCopy = onCopy,
+                        )
+                    }
                 }
             }
         }
-        }
 
-        if (confirmLeave) {
-            LeaveBackupDialog(
-                onLeave = {
-                    confirmLeave = false
-                    onDiscarded()
-                },
-                onStay = { confirmLeave = false },
-            )
-        }
+        if (confirmLeave) LeaveBackupDialog(onLeave = onDiscarded, onClose = { confirmLeave = false })
     }
 }
 
 @Composable
-private fun LeaveBackupDialog(onLeave: () -> Unit, onStay: () -> Unit) {
+private fun BackupStepColumn(
+    scrollState: ScrollState,
+    modifier: Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier =
+            Modifier.fillMaxSize()
+                .then(modifier)
+                .background(MaterialTheme.colorScheme.surface)
+                .verticalScroll(scrollState)
+                .padding(
+                    start = Dimens.sideMargin,
+                    end = Dimens.sideMargin,
+                    top = Dimens.screenTopMargin,
+                    bottom = Dimens.screenBottomMargin,
+                ),
+        verticalArrangement = Arrangement.spacedBy(Dimens.mediumPadding),
+        content = content,
+    )
+}
+
+@Composable
+private fun BackupFooter(scrollState: ScrollState, isEnabled: Boolean, onContinue: () -> Unit) {
+    PhraseScreenFooter(scrollState) {
+        VariantButton(
+            modifier = Modifier.fillMaxWidth(),
+            onClick = onContinue,
+            text = stringResource(R.string.cont),
+            isEnabled = isEnabled,
+            maxLines = Int.MAX_VALUE,
+        )
+    }
+}
+
+@Composable
+private fun LeaveBackupDialog(onLeave: () -> Unit, onClose: () -> Unit) {
     NegativeConfirmationDialog(
         message = stringResource(R.string.wallet_backup_leave_confirm),
         confirmationText = stringResource(R.string.wallet_backup_leave_action),
-        onConfirm = onLeave,
-        onBack = onStay,
+        onConfirm = {
+            onClose()
+            onLeave()
+        },
+        onBack = onClose,
     )
 }
 
