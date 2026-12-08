@@ -6204,7 +6204,6 @@ dependencies = [
 name = "warren-identity"
 version = "0.0.1"
 dependencies = [
- "bip39",
  "ed25519-dalek",
  "thiserror 2.0.21",
  "warren-contract",

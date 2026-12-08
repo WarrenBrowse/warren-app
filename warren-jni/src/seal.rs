@@ -40,6 +40,10 @@ mod tests {
     /// the supervisor never opens a connection to it and stops on the
     /// refusal, so nothing is sealed classically and no session reaches the
     /// tunnel.
+    ///
+    /// The supervisor admits by wallet or tokens here: under the engine's
+    /// default tokens-only admission a session with no token stops before any
+    /// dial on its own refusal, which would leave the seal floor untested.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn the_session_floor_never_dials_an_exit_without_a_post_quantum_key() {
         use std::sync::atomic::Ordering;
@@ -49,7 +53,7 @@ mod tests {
         use warrenguard_multihop::ExitId;
         use warrenguard_transport::IpAssignChannel;
         use warrenguard_transport::multihop::MultiHopError;
-        use warrenguard_transport::supervisor::MultiHopSupervisor;
+        use warrenguard_transport::supervisor::{MultiHopSupervisor, SessionAdmission};
 
         use crate::loopback_exit::{LoopbackExit, config_for};
 
@@ -59,6 +63,7 @@ mod tests {
         let mut config = config_for(&exit, &operational, &assigns, None);
         config.min_suite = warrenguard_transport::KemSuite::DEFAULT_FLOOR;
         let (supervisor, mut sessions) = MultiHopSupervisor::new(config);
+        let supervisor = supervisor.with_session_admission(SessionAdmission::TokensOrWallet);
         let task = tokio::spawn(supervisor.run());
 
         let published = tokio::time::timeout(Duration::from_millis(1500), sessions.changed()).await;
