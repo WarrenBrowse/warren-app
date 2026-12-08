@@ -11,13 +11,14 @@ import XCTest
 
 @testable import WarrenVPN
 
-/// Public test phrases. Eight letters is the longest word of the BIP39 list,
-/// so these are the widest phrases a screen ever holds.
+/// Phrases of words from the BIP39 English list, each of eight letters, the
+/// longest the list has: the widest phrases a screen ever holds, and words
+/// the import screen accepts one by one (no checksum is asked of them).
 private enum TestPhrase {
     static let twentyFour =
-        "absolute umbrella accident aircraft alphabet announce approve argument "
-        + "attitude audience bachelor boundary business calendar champion children "
-        + "clinical creature daughter decorate dinosaur discover envelope evidence"
+        "abstract umbrella accident acoustic announce artefact attitude bachelor "
+        + "broccoli business category champion cinnamon congress consider convince "
+        + "cupboard daughter december decorate dinosaur discover envelope evidence"
     static let twelve = twentyFour.split(separator: " ").prefix(12).joined(separator: " ")
 }
 
@@ -174,6 +175,14 @@ final class WarrenRecoveryPhraseLayoutTests: XCTestCase {
     func testALanguageWithoutHyphenationRulesIsLeftAlone() {
         let arabic = "عبارة الاسترداد الخاصة بك"
         XCTAssertEqual(WarrenHyphenation.softHyphenated(arabic, locale: Locale(identifier: "ar")), arabic)
+    }
+
+    /// The screens are measured, and shot, with phrases the import screen
+    /// takes: a word outside the list would show the message that names it.
+    func testThePhrasesMeasuredAreMadeOfPhraseWords() {
+        for word in TestPhrase.twentyFour.split(separator: " ") {
+            XCTAssertTrue(WarrenMnemonicText.isPhraseWord(String(word)), "\(word) is not a BIP39 word")
+        }
     }
 
     /// Turkish has no system dictionary; its words break between syllables.
