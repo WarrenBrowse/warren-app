@@ -271,6 +271,9 @@ struct WarrenBackupCheckView: View {
                         answers[index] = value
                     }
                 ),
+                // The caption above names the field; a placeholder would
+                // repeat it, in the phrase's face.
+                prompt: Text(verbatim: ""),
                 label: { Text(verbatim: label) }
             )
             .font(.jetBrainsMono(.body))
