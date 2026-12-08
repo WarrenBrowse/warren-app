@@ -30,6 +30,9 @@ const StyledGrid = styled.div<{ $revealed: boolean; $compact: boolean }>`
   border-radius: ${Radius.radius4};
   background-color: ${colors.darkerBlue50};
   font-family: var(--font-family-mono);
+  /* The screen around it hyphenates its copy; a hyphen inside a word of the
+     phrase would read as part of the word. */
+  hyphens: none;
   filter: ${({ $revealed }) => ($revealed ? 'none' : 'blur(8px)')};
   cursor: ${({ $revealed }) => ($revealed ? 'default' : 'pointer')};
   transition: filter 0.15s ease;

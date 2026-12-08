@@ -4,11 +4,12 @@ import { po } from 'gettext-parser';
 import path from 'path';
 import { Locator, Page } from 'playwright';
 
+import { RoutePath } from '../../../src/shared/routes';
 import { RoutesObjectModel } from '../route-object-models';
 import { MockedTestUtils, startMockedApp } from './mocked-utils';
 
 // A new wallet is drawn on 24 words and a wallet created on 12 keeps them, so the screens that
-// show a phrase and the one that takes it are rendered here at both lengths. Twice the words on
+// show a phrase and the ones that take it are rendered here at both lengths. Twice the words on
 // the same window is where long copy pushes the button that goes on out of reach, so the default
 // run takes the catalogs with the longest sentences and one that reads right to left.
 // PHRASE_LOCALES=all renders every catalog, and screenshots land in
@@ -27,7 +28,11 @@ const PHRASE_24 =
   'absolute umbrella accident aircraft alphabet announce approve argument attitude audience bachelor boundary business calendar champion children clinical creature daughter decorate dinosaur discover envelope evidence';
 const PHRASE_12 = PHRASE_24.split(' ').slice(0, 12).join(' ');
 
+// English is the source language and has no catalog of its own.
 function catalog(locale: string) {
+  if (locale === 'en') {
+    return (_context: string, msgid: string) => msgid;
+  }
   const parsed = po.parse(fs.readFileSync(path.join(LOCALES_DIR, locale, 'messages.po')));
   return (context: string, msgid: string) => {
     const msgstr = parsed.translations[context]?.[msgid]?.msgstr[0];
@@ -55,6 +60,33 @@ function clippedWords(grid: Locator): Promise<string[]> {
   });
 }
 
+// The button that goes on sits in a footer pinned under the scrolling content: in view as the
+// screen opens, and still in view once the content is scrolled to its end.
+async function expectPinned(page: Page, content: Locator, ...actions: Locator[]) {
+  for (const action of actions) {
+    await expect(action).toBeInViewport({ ratio: 1 });
+  }
+  await content.hover();
+  await page.mouse.wheel(0, 4000);
+  for (const action of actions) {
+    await expect(action).toBeInViewport({ ratio: 1 });
+  }
+}
+
+// A long word of a title or a sentence breaks at the language's hyphenation points, so the
+// document carries the catalog's language and the text asks for hyphenation. The words of a
+// phrase never break: a hyphen in one would read as part of it.
+async function expectHyphenated(page: Page, locale: string, ...texts: Locator[]) {
+  expect(await page.evaluate(() => document.documentElement.lang)).toBe(locale);
+  for (const text of texts) {
+    expect(await text.evaluate((element) => getComputedStyle(element).hyphens)).toBe('auto');
+  }
+}
+
+async function expectPhraseUnbroken(phrase: Locator) {
+  expect(await phrase.evaluate((element) => getComputedStyle(element).hyphens)).toBe('none');
+}
+
 for (const locale of LOCALES) {
   test.describe(`Recovery phrase screens in ${locale}`, () => {
     let page: Page;
@@ -64,7 +96,7 @@ for (const locale of LOCALES) {
     const shot = (name: string) =>
       page.screenshot({ path: `${SCREENSHOTS}/${locale}/${name}.png` });
 
-    test.beforeEach(async () => {
+    async function start(onboardingPending = false) {
       process.env.WARREN_E2E_LOCALE = locale;
       ({ page, util } = await startMockedApp());
       delete process.env.WARREN_E2E_LOCALE;
@@ -79,15 +111,39 @@ for (const locale of LOCALES) {
         browsedForSplitTunnelingApplications: [],
         changelogDisplayedForVersion: '',
         updateDismissedForVersion: '',
-        onboardingPending: false,
+        onboardingPending,
       });
+    }
+
+    async function startLoggedOut() {
+      await start();
       await routes.main.waitForRoute();
       await util.ipc.account.device.notify({
         type: 'logged out',
         deviceState: { type: 'logged out' },
       });
       await routes.login.waitForRoute();
-    });
+    }
+
+    async function createAccount(phrase: string) {
+      await util.ipc.account.create.handle(NEW_PUBKEY);
+      await util.ipc.account.getWarrenMnemonic.handle(phrase);
+      await routes.login.createNewAccount();
+      await util.ipc.account.device.notify({
+        type: 'logged in',
+        deviceState: { type: 'logged in', warrenIdentity: { pubkey: NEW_PUBKEY } },
+      });
+    }
+
+    async function openKeys(phrase: string) {
+      await start();
+      await routes.main.waitForRoute();
+      await util.ipc.account.getWarrenMnemonic.handle(phrase);
+      await page.getByRole('button', { name: t('', 'Account settings') }).click();
+      await util.expectRoute(RoutePath.account);
+      await page.getByText(t('account-view', 'Backup keys')).click();
+      await util.expectRoute(RoutePath.keys);
+    }
 
     test.afterEach(async () => {
       await util?.closePage();
@@ -98,13 +154,8 @@ for (const locale of LOCALES) {
       [24, PHRASE_24],
     ] as const) {
       test(`shows a new ${length}-word phrase whole, with the way on and the way back within reach`, async () => {
-        await util.ipc.account.create.handle(NEW_PUBKEY);
-        await util.ipc.account.getWarrenMnemonic.handle(phrase);
-        await routes.login.createNewAccount();
-        await util.ipc.account.device.notify({
-          type: 'logged in',
-          deviceState: { type: 'logged in', warrenIdentity: { pubkey: NEW_PUBKEY } },
-        });
+        await startLoggedOut();
+        await createAccount(phrase);
 
         const grid = routes.login.selectors.mnemonicGrid();
         await expect(grid).toBeVisible();
@@ -113,25 +164,44 @@ for (const locale of LOCALES) {
         await expect(grid).toBeInViewport({ ratio: 1 });
         await shot(`backup-${length}`);
 
-        // A wheel moves only what the user can scroll: a step taller than a window that does
-        // not scroll leaves these two below its edge.
-        await grid.hover();
-        await page.mouse.wheel(0, 4000);
-        await expect(routes.login.selectors.backupContinueButton()).toBeInViewport({ ratio: 1 });
-        await expect(routes.login.selectors.backupBackButton()).toBeInViewport({ ratio: 1 });
+        await expectPinned(
+          page,
+          grid,
+          routes.login.selectors.backupContinueButton(),
+          routes.login.selectors.backupBackButton(),
+        );
         await shot(`backup-${length}-end`);
+        await expectHyphenated(page, locale, routes.login.selectors.header());
+        await expectPhraseUnbroken(grid);
+      });
+
+      test(`asks back words of a new ${length}-word phrase with the way on within reach`, async () => {
+        await startLoggedOut();
+        await createAccount(phrase);
+        await routes.login.confirmBackup();
+
+        const firstWord = routes.login.selectors.backupCheckWord(0);
+        await expect(firstWord).toBeVisible();
+        await shot(`backup-check-${length}`);
+        await expectPinned(
+          page,
+          firstWord,
+          routes.login.selectors.backupCheckContinueButton(),
+          routes.login.selectors.backupCheckBackButton(),
+        );
+        await expectHyphenated(page, locale, routes.login.selectors.header());
       });
 
       test(`takes a ${length}-word phrase in a field that shows all of it`, async () => {
+        await startLoggedOut();
         await expect(routes.login.selectors.restoreButton()).toHaveText(
           t('login-view', 'I already have a recovery phrase'),
         );
         await routes.login.startRestore();
-        await expect(
-          page.getByText(
-            t('login-view', 'A phrase that has no Warren account yet opens a new one.'),
-          ),
-        ).toBeVisible();
+        const intro = page.getByText(
+          t('login-view', 'A phrase that has no Warren account yet opens a new one.'),
+        );
+        await expect(intro).toBeVisible();
 
         await routes.login.fillRecoveryPhrase(phrase);
         await expect(page.getByTestId('mnemonic-word-count')).toHaveText(
@@ -142,8 +212,73 @@ for (const locale of LOCALES) {
           .evaluate((element) => [element.scrollHeight, element.clientHeight]);
         expect(field[0]).toBeLessThanOrEqual(field[1]);
         await expect(routes.login.selectors.restoreSubmitButton()).toBeEnabled();
-        await expect(routes.login.selectors.restoreSubmitButton()).toBeInViewport({ ratio: 1 });
         await shot(`restore-${length}`);
+        await expectPinned(
+          page,
+          routes.login.selectors.restoreInput(),
+          routes.login.selectors.restoreSubmitButton(),
+          routes.login.selectors.restoreBackButton(),
+        );
+        await expectHyphenated(page, locale, routes.login.selectors.header(), intro);
+        await expectPhraseUnbroken(routes.login.selectors.restoreInput());
+      });
+
+      test(`shows the ${length}-word phrase again in the wizard with the way on within reach`, async () => {
+        await start(true);
+        await util.ipc.account.getWarrenMnemonic.handle(phrase);
+        await util.expectRoute(RoutePath.onboardingWelcome);
+        await page.getByTestId('onboarding-welcome-next').click();
+        await util.expectRoute(RoutePath.onboardingWallet);
+
+        const grid = page.getByTestId('onboarding-mnemonic-grid');
+        await expect(grid.locator('> *')).toHaveCount(length);
+        expect(await clippedWords(grid)).toEqual([]);
+        await shot(`onboarding-wallet-${length}`);
+        await expectPinned(page, grid, page.getByTestId('onboarding-wallet-confirm'));
+        await shot(`onboarding-wallet-${length}-end`);
+        await expectHyphenated(
+          page,
+          locale,
+          page.getByTestId('onboarding-title'),
+          page.getByText(
+            t(
+              'warren-onboarding',
+              'Write down these words in order and keep them somewhere safe. They are the only way to restore your subscription if you lose access to this device.',
+            ),
+          ),
+        );
+        await expectPhraseUnbroken(grid);
+      });
+
+      test(`reveals the ${length}-word phrase in the settings with the way on within reach`, async () => {
+        await openKeys(phrase);
+        await page.getByRole('button', { name: t('keys-view', 'Reveal mnemonic') }).click();
+
+        const grid = page.getByTestId('keys-mnemonic-grid');
+        await expect(grid.locator('> *')).toHaveCount(length);
+        expect(await clippedWords(grid)).toEqual([]);
+        await shot(`keys-${length}`);
+        await expectPinned(page, grid, page.getByTestId('keys-done'));
+        await shot(`keys-${length}-end`);
+        await expectHyphenated(page, locale, page.getByTestId('keys-title'));
+        await expectPhraseUnbroken(grid);
+      });
+
+      test(`takes a ${length}-word phrase from the settings with the way on within reach`, async () => {
+        await openKeys(phrase);
+        await page.getByRole('button', { name: t('keys-view', 'Restore from mnemonic') }).click();
+        await util.expectRoute(RoutePath.restoreKeys);
+
+        const input = page.getByTestId('keys-restore-input');
+        await input.fill(phrase);
+        await expect(page.getByTestId('mnemonic-word-count')).toHaveText(
+          `${length} / ${length} ${t('keys-view', 'words')}`,
+        );
+        await shot(`keys-restore-${length}`);
+        await expectPinned(page, input, page.getByTestId('keys-restore-submit'));
+        await shot(`keys-restore-${length}-end`);
+        await expectHyphenated(page, locale, page.getByTestId('keys-title'));
+        await expectPhraseUnbroken(input);
       });
     }
   });

@@ -14,9 +14,13 @@ import { useHistory } from '../../../lib/history';
 import { AppNavigationHeader } from '../..';
 import { BackAction } from '../../keyboard-navigation';
 import { NavigationContainer } from '../../NavigationContainer';
-import { NavigationScrollbars } from '../../NavigationScrollbars';
 import { HeaderTitle } from '../../SettingsHeader';
-import { CopyMnemonicButton, MnemonicGrid } from '../../warren-mnemonic';
+import {
+  CopyMnemonicButton,
+  MnemonicGrid,
+  PhraseFooter,
+  PhraseNavigationScrollbars,
+} from '../../warren-mnemonic';
 
 const Callout = styled.div<{ $tone: 'warning' | 'danger' }>`
   padding: ${spacings.small} ${spacings.medium};
@@ -75,10 +79,12 @@ export function KeysView() {
         <NavigationContainer>
           <AppNavigationHeader title={messages.pgettext('keys-view', 'Keys')} />
 
-          <NavigationScrollbars>
+          <PhraseNavigationScrollbars>
             <View.Content>
               <View.Container flexDirection="column" horizontalMargin="medium" gap="medium">
-                <HeaderTitle>{messages.pgettext('keys-view', 'Backup keys')}</HeaderTitle>
+                <HeaderTitle data-testid="keys-title">
+                  {messages.pgettext('keys-view', 'Backup keys')}
+                </HeaderTitle>
 
                 <FlexColumn gap="medium">
                   <Text variant="bodySmall" color="whiteAlpha80">
@@ -103,15 +109,9 @@ export function KeysView() {
                     </Text>
                   )}
 
-                  {!revealed && (
-                    <Button variant="destructive" onClick={onReveal}>
-                      <Button.Text>{messages.pgettext('keys-view', 'Reveal mnemonic')}</Button.Text>
-                    </Button>
-                  )}
-
                   {revealed && mnemonic && (
                     <FlexColumn gap="medium">
-                      <MnemonicGrid mnemonic={mnemonic} revealed />
+                      <MnemonicGrid mnemonic={mnemonic} revealed data-testid="keys-mnemonic-grid" />
 
                       <CopyMnemonicButton mnemonic={mnemonic} data-testid="keys-mnemonic-copy" />
 
@@ -128,10 +128,6 @@ export function KeysView() {
                           </Checkbox.Label>
                         </Flex>
                       </Checkbox>
-
-                      <Button variant="success" disabled={!confirmed} onClick={onDone}>
-                        <Button.Text>{messages.pgettext('keys-view', 'Done')}</Button.Text>
-                      </Button>
                     </FlexColumn>
                   )}
 
@@ -143,7 +139,22 @@ export function KeysView() {
                 </FlexColumn>
               </View.Container>
             </View.Content>
-          </NavigationScrollbars>
+          </PhraseNavigationScrollbars>
+          <PhraseFooter $inset="medium">
+            {revealed && mnemonic ? (
+              <Button
+                variant="success"
+                disabled={!confirmed}
+                onClick={onDone}
+                data-testid="keys-done">
+                <Button.Text>{messages.pgettext('keys-view', 'Done')}</Button.Text>
+              </Button>
+            ) : (
+              <Button variant="destructive" onClick={onReveal}>
+                <Button.Text>{messages.pgettext('keys-view', 'Reveal mnemonic')}</Button.Text>
+              </Button>
+            )}
+          </PhraseFooter>
         </NavigationContainer>
       </BackAction>
     </View>

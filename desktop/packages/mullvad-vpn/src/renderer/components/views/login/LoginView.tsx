@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { ReactNode, useCallback, useEffect, useState } from 'react';
 import { sprintf } from 'sprintf-js';
 import styled from 'styled-components';
 
@@ -15,9 +15,9 @@ import { formatHtml } from '../../../lib/html-formatter';
 import { IconBadge } from '../../../lib/icon-badge';
 import { useSelector } from '../../../redux/store';
 import { AppMainHeader } from '../../app-main-header';
-import CustomScrollbars from '../../CustomScrollbars';
 import { ModalAlert, ModalAlertType } from '../../Modal';
 import {
+  BackupCheckActions,
   backupCheckPasses,
   BackupCheckStep,
   CopyMnemonicButton,
@@ -27,6 +27,8 @@ import {
   mnemonicImportError,
   MnemonicTextarea,
   normalizeMnemonic,
+  PhraseFooter,
+  PhraseScrollbars,
   pickBackupCheckPositions,
 } from '../../warren-mnemonic';
 import { OnboardingForumHint } from '../onboarding/components';
@@ -227,6 +229,35 @@ export function LoginView() {
   // title, so it is suppressed there.
   const shownError = error ?? (!isBackup && mode === 'pick' ? createFailed : null);
 
+  // The transition state after login shows no step, so it has no way on either.
+  let actions: ReactNode = null;
+  if (step !== 'loggedIn' && checkingBackup) {
+    actions = (
+      <BackupCheckActions
+        answers={checkAnswers}
+        onContinue={onConfirmBackup}
+        onBack={resetBackupCheck}
+      />
+    );
+  } else if (step === 'backup' && mnemonic !== null) {
+    actions = (
+      <BackupActions
+        confirmed={confirmed}
+        onContinue={startBackupCheck}
+        onBack={backAction === 'discard' ? openDiscardConfirm : undefined}
+      />
+    );
+  } else if (step === 'restore') {
+    actions = (
+      <RestoreActions
+        canSubmit={restoreValid && !busy}
+        busy={busy}
+        onSubmit={onRestore}
+        onBack={backAction === 'pick' ? goPick : undefined}
+      />
+    );
+  }
+
   return (
     <View>
       <AppMainHeader>
@@ -235,9 +266,9 @@ export function LoginView() {
         <AppMainHeader.SettingsButton disabled={isPerformingPostUpgrade || creating || isBackup} />
       </AppMainHeader>
       {/* A 24-word phrase under long copy is taller than the window: the step
-          scrolls, so the button that goes on and the way back stay within
-          reach in every language. */}
-      <CustomScrollbars fillContainer>
+          scrolls above a footer that holds the button that goes on and the
+          way back, so both are in reach in every language without scrolling. */}
+      <PhraseScrollbars fillContainer>
         <View.Content>
           <View.Container flexDirection="column" horizontalMargin="medium" justifyContent="center">
             <FlexColumn gap="medium">
@@ -280,26 +311,15 @@ export function LoginView() {
                       answers={checkAnswers}
                       onAnswerChange={changeCheckAnswer}
                       mismatch={checkMismatch}
-                      onContinue={onConfirmBackup}
-                      onBack={resetBackupCheck}
                     />
                   ) : step === 'backup' ? (
                     <BackupStep
                       mnemonic={mnemonic}
                       confirmed={confirmed}
                       onConfirmedChange={setConfirmed}
-                      onContinue={startBackupCheck}
-                      onBack={backAction === 'discard' ? openDiscardConfirm : undefined}
                     />
                   ) : step === 'restore' ? (
-                    <RestoreStep
-                      value={restoreInput}
-                      onValueChange={setRestoreInput}
-                      canSubmit={restoreValid && !busy}
-                      busy={busy}
-                      onSubmit={onRestore}
-                      onBack={backAction === 'pick' ? goPick : undefined}
-                    />
+                    <RestoreStep value={restoreInput} onValueChange={setRestoreInput} />
                   ) : (
                     <PickStep creating={creating} onCreate={onCreate} onRestore={goRestore} />
                   )}
@@ -308,7 +328,8 @@ export function LoginView() {
             </FlexColumn>
           </View.Container>
         </View.Content>
-      </CustomScrollbars>
+      </PhraseScrollbars>
+      {actions && <PhraseFooter $inset="large">{actions}</PhraseFooter>}
 
       <ModalAlert
         isOpen={discardConfirmOpen}
@@ -434,17 +455,9 @@ interface BackupStepProps {
   mnemonic: string | null;
   confirmed: boolean;
   onConfirmedChange: (value: boolean) => void;
-  onContinue: () => void;
-  onBack?: () => void;
 }
 
-function BackupStep({
-  mnemonic,
-  confirmed,
-  onConfirmedChange,
-  onContinue,
-  onBack,
-}: BackupStepProps) {
+function BackupStep({ mnemonic, confirmed, onConfirmedChange }: BackupStepProps) {
   if (!mnemonic) {
     return (
       <Flex justifyContent="center">
@@ -479,7 +492,19 @@ function BackupStep({
           </Checkbox.Label>
         </Flex>
       </Checkbox>
+    </FlexColumn>
+  );
+}
 
+interface BackupActionsProps {
+  confirmed: boolean;
+  onContinue: () => void;
+  onBack?: () => void;
+}
+
+function BackupActions({ confirmed, onContinue, onBack }: BackupActionsProps) {
+  return (
+    <>
       <Button
         variant="success"
         onClick={onContinue}
@@ -493,27 +518,16 @@ function BackupStep({
           <Link.Text>{messages.gettext('Back')}</Link.Text>
         </Link>
       )}
-    </FlexColumn>
+    </>
   );
 }
 
 interface RestoreStepProps {
   value: string;
   onValueChange: (value: string) => void;
-  canSubmit: boolean;
-  busy: boolean;
-  onSubmit: () => void;
-  onBack?: () => void;
 }
 
-function RestoreStep({
-  value,
-  onValueChange,
-  canSubmit,
-  busy,
-  onSubmit,
-  onBack,
-}: RestoreStepProps) {
+function RestoreStep({ value, onValueChange }: RestoreStepProps) {
   return (
     <FlexColumn gap="medium">
       <Text variant="bodySmall" color="whiteAlpha60">
@@ -536,6 +550,20 @@ function RestoreStep({
         placeholder="abandon abandon abandon ... about"
         data-testid="login-restore-input"
       />
+    </FlexColumn>
+  );
+}
+
+interface RestoreActionsProps {
+  canSubmit: boolean;
+  busy: boolean;
+  onSubmit: () => void;
+  onBack?: () => void;
+}
+
+function RestoreActions({ canSubmit, busy, onSubmit, onBack }: RestoreActionsProps) {
+  return (
+    <>
       <Button
         variant="success"
         onClick={onSubmit}
@@ -553,7 +581,7 @@ function RestoreStep({
           <Link.Text>{messages.gettext('Back')}</Link.Text>
         </Link>
       )}
-    </FlexColumn>
+    </>
   );
 }
 

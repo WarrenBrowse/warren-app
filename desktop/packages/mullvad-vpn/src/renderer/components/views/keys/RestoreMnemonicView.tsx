@@ -12,7 +12,6 @@ import { useHistory } from '../../../lib/history';
 import { AppNavigationHeader } from '../..';
 import { BackAction } from '../../keyboard-navigation';
 import { NavigationContainer } from '../../NavigationContainer';
-import { NavigationScrollbars } from '../../NavigationScrollbars';
 import { HeaderTitle } from '../../SettingsHeader';
 import {
   countMnemonicWords,
@@ -20,6 +19,8 @@ import {
   mnemonicImportError,
   MnemonicTextarea,
   normalizeMnemonic,
+  PhraseFooter,
+  PhraseNavigationScrollbars,
 } from '../../warren-mnemonic';
 
 const DangerCallout = styled.div`
@@ -69,10 +70,12 @@ export function RestoreMnemonicView() {
         <NavigationContainer>
           <AppNavigationHeader title={messages.pgettext('keys-view', 'Restore identity')} />
 
-          <NavigationScrollbars>
+          <PhraseNavigationScrollbars>
             <View.Content>
               <View.Container flexDirection="column" horizontalMargin="medium" gap="medium">
-                <HeaderTitle>{messages.pgettext('keys-view', 'Restore from mnemonic')}</HeaderTitle>
+                <HeaderTitle data-testid="keys-title">
+                  {messages.pgettext('keys-view', 'Restore from mnemonic')}
+                </HeaderTitle>
 
                 {success ? (
                   <FlexColumn gap="medium">
@@ -82,9 +85,6 @@ export function RestoreMnemonicView() {
                         'Identity restored. Your new Warren wallet is now active.',
                       )}
                     </Text>
-                    <Button variant="success" onClick={onDone}>
-                      <Button.Text>{messages.pgettext('keys-view', 'Done')}</Button.Text>
-                    </Button>
                   </FlexColumn>
                 ) : (
                   <FlexColumn gap="medium">
@@ -108,6 +108,7 @@ export function RestoreMnemonicView() {
                       value={input}
                       onValueChange={setInput}
                       placeholder="abandon abandon abandon ... about"
+                      data-testid="keys-restore-input"
                     />
 
                     <Checkbox checked={confirmed} onCheckedChange={setConfirmed}>
@@ -129,19 +130,30 @@ export function RestoreMnemonicView() {
                         {error}
                       </Text>
                     )}
-
-                    <Button variant="destructive" disabled={!canSubmit} onClick={onSubmit}>
-                      <Button.Text>
-                        {submitting
-                          ? messages.pgettext('keys-view', 'Restoring...')
-                          : messages.pgettext('keys-view', 'Restore identity')}
-                      </Button.Text>
-                    </Button>
                   </FlexColumn>
                 )}
               </View.Container>
             </View.Content>
-          </NavigationScrollbars>
+          </PhraseNavigationScrollbars>
+          <PhraseFooter $inset="medium">
+            {success ? (
+              <Button variant="success" onClick={onDone}>
+                <Button.Text>{messages.pgettext('keys-view', 'Done')}</Button.Text>
+              </Button>
+            ) : (
+              <Button
+                variant="destructive"
+                disabled={!canSubmit}
+                onClick={onSubmit}
+                data-testid="keys-restore-submit">
+                <Button.Text>
+                  {submitting
+                    ? messages.pgettext('keys-view', 'Restoring...')
+                    : messages.pgettext('keys-view', 'Restore identity')}
+                </Button.Text>
+              </Button>
+            )}
+          </PhraseFooter>
         </NavigationContainer>
       </BackAction>
     </View>

@@ -11,7 +11,7 @@ import { useHistory } from '../../../../lib/history';
 import { AppNavigationHeader } from '../../..';
 import { BackAction } from '../../../keyboard-navigation';
 import { NavigationContainer } from '../../../NavigationContainer';
-import { NavigationScrollbars } from '../../../NavigationScrollbars';
+import { PhraseFooter, PhraseNavigationScrollbars } from '../../../warren-mnemonic';
 
 export type OnboardingLayoutProps = React.PropsWithChildren<{
   // Title shown both in the navigation bar (large header) and as the H1
@@ -20,7 +20,7 @@ export type OnboardingLayoutProps = React.PropsWithChildren<{
   // Short tagline rendered under the page title. Optional - omit for
   // screens that put their introduction inside `children`.
   description?: React.ReactNode;
-  // Action buttons shown in a sticky footer at the bottom of the view.
+  // Action buttons shown in a footer pinned under the scrolling content.
   // Pass `Button` components from `lib/components` here.
   actions?: React.ReactNode;
   // When true (default) the user can skip the rest of the wizard via a
@@ -66,11 +66,11 @@ export function OnboardingLayout({
   const body = (
     <NavigationContainer>
       <AppNavigationHeader title={title} />
-      <NavigationScrollbars>
+      <PhraseNavigationScrollbars>
         <View.Content>
           <View.Container horizontalMargin="medium" flexDirection="column" gap="large">
             <FlexColumn gap="small">
-              <Text as="h1" variant="titleBig" color="white">
+              <Text as="h1" variant="titleBig" color="white" data-testid="onboarding-title">
                 {title}
               </Text>
               {description && (
@@ -82,21 +82,21 @@ export function OnboardingLayout({
             {children}
           </View.Container>
         </View.Content>
-        {(actions || allowSkip) && (
-          <View.Container horizontalMargin="medium" flexDirection="column" gap="medium">
-            {actions && <FlexColumn gap="medium">{actions}</FlexColumn>}
-            {allowSkip && (
-              <FlexColumn alignItems="center" gap="small">
-                <Link as="button" onClick={skip} data-testid="onboarding-skip">
-                  <Link.Text variant="labelTinySemiBold">
-                    {messages.pgettext('warren-onboarding', 'Skip wizard (advanced)')}
-                  </Link.Text>
-                </Link>
-              </FlexColumn>
-            )}
-          </View.Container>
-        )}
-      </NavigationScrollbars>
+      </PhraseNavigationScrollbars>
+      {(actions || allowSkip) && (
+        <PhraseFooter $inset="medium">
+          {actions && <FlexColumn gap="medium">{actions}</FlexColumn>}
+          {allowSkip && (
+            <FlexColumn alignItems="center" gap="small">
+              <Link as="button" onClick={skip} data-testid="onboarding-skip">
+                <Link.Text variant="labelTinySemiBold">
+                  {messages.pgettext('warren-onboarding', 'Skip wizard (advanced)')}
+                </Link.Text>
+              </Link>
+            </FlexColumn>
+          )}
+        </PhraseFooter>
+      )}
     </NavigationContainer>
   );
 

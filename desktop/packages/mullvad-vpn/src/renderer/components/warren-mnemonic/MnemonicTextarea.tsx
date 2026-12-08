@@ -27,6 +27,8 @@ const StyledTextarea = styled.textarea`
   border-radius: ${Radius.radius4};
   color: ${colors.white};
   font-family: var(--font-family-mono);
+  /* The screen around it hyphenates its copy, never the words of a phrase. */
+  hyphens: none;
   font-size: 14px;
   line-height: 1.5;
   resize: vertical;

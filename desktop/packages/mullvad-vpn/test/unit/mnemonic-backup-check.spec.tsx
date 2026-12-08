@@ -64,8 +64,6 @@ describe('the recovery phrase backup check', () => {
         answers={['', '', '']}
         onAnswerChange={() => {}}
         mismatch={false}
-        onContinue={() => {}}
-        onBack={() => {}}
       />,
     );
 
@@ -82,8 +80,6 @@ describe('the recovery phrase backup check', () => {
         answers={['legal', 'worth', 'year']}
         onAnswerChange={() => {}}
         mismatch={true}
-        onContinue={() => {}}
-        onBack={() => {}}
       />,
     );
 

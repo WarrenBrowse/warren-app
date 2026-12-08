@@ -17,6 +17,7 @@ export const createSelectors = (page: Page) => ({
   // Backup check (words of the phrase typed back).
   backupCheckWord: (index: number) => page.getByTestId(`login-backup-check-word-${index}`),
   backupCheckContinueButton: () => page.getByTestId('login-backup-check-continue'),
+  backupCheckBackButton: () => page.getByTestId('login-backup-check-back'),
   backupCheckMismatch: () => page.getByRole('alert'),
 
   // Restore step.

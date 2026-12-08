@@ -13,8 +13,6 @@ export interface BackupCheckStepProps {
   answers: string[];
   onAnswerChange: (index: number, value: string) => void;
   mismatch: boolean;
-  onContinue: () => void;
-  onBack: () => void;
 }
 
 export function BackupCheckStep({
@@ -22,11 +20,7 @@ export function BackupCheckStep({
   answers,
   onAnswerChange,
   mismatch,
-  onContinue,
-  onBack,
 }: BackupCheckStepProps) {
-  const complete = answers.every((answer) => answer.trim() !== '');
-
   return (
     <FlexColumn gap="small">
       <Text variant="bodySmall" color="whiteAlpha60">
@@ -55,7 +49,21 @@ export function BackupCheckStep({
           )}
         </Text>
       )}
+    </FlexColumn>
+  );
+}
 
+export interface BackupCheckActionsProps {
+  answers: string[];
+  onContinue: () => void;
+  onBack: () => void;
+}
+
+// The way on and the way back of the check, for the footer of the screen.
+export function BackupCheckActions({ answers, onContinue, onBack }: BackupCheckActionsProps) {
+  const complete = answers.every((answer) => answer.trim() !== '');
+  return (
+    <>
       <Button
         variant="success"
         onClick={onContinue}
@@ -67,7 +75,7 @@ export function BackupCheckStep({
       <Link as="button" onClick={onBack} data-testid="login-backup-check-back">
         <Link.Text>{messages.gettext('Back')}</Link.Text>
       </Link>
-    </FlexColumn>
+    </>
   );
 }
 
