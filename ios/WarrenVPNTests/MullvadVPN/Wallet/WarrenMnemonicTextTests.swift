@@ -68,6 +68,71 @@ final class WarrenMnemonicTextTests: XCTestCase {
     }
 }
 
+/// A misspelled word used to show nothing until Restore refused the whole
+/// phrase. Each complete word is now held to the BIP-39 wordlists as it is
+/// typed, and the first word that belongs to none is named by its position.
+/// Same rule as the desktop and Android apps.
+final class WarrenPhraseWordCheckTests: XCTestCase {
+    private let words: Set<String> = ["abandon", "about", "mine\u{301}ral"]
+    private var isWord: (String) -> Bool { { self.words.contains($0) } }
+
+    private func firstUnknownWord(in phrase: String, isFocused: Bool) -> Int? {
+        WarrenMnemonicText.firstUnknownWord(in: phrase, isFocused: isFocused, isPhraseWord: isWord)
+    }
+
+    func testAWordIsJudgedOnceWhitespaceFollowsIt() {
+        XCTAssertEqual(firstUnknownWord(in: "abandon abandn ", isFocused: true), 2)
+        XCTAssertEqual(firstUnknownWord(in: "abandon abandn\n", isFocused: true), 2)
+    }
+
+    func testTheWordBeingTypedIsNeverJudged() {
+        XCTAssertNil(firstUnknownWord(in: "abandon aban", isFocused: true))
+        XCTAssertNil(firstUnknownWord(in: "", isFocused: true))
+    }
+
+    func testTheLastWordIsJudgedOnceTheFieldLosesFocus() {
+        XCTAssertEqual(firstUnknownWord(in: "abandon aban", isFocused: false), 2)
+        XCTAssertNil(firstUnknownWord(in: "abandon about", isFocused: false))
+    }
+
+    func testTheFirstUnknownWordIsTheOneNamed() {
+        XCTAssertEqual(firstUnknownWord(in: "abandon zzz abandon yyy ", isFocused: true), 2)
+    }
+
+    /// Typed with capitals, or with an accent composed, a word is still the
+    /// word the list holds.
+    func testAWordIsLowercasedAndDecomposedBeforeItIsJudged() {
+        XCTAssertNil(firstUnknownWord(in: "ABANDON Min\u{c9}ral ", isFocused: true))
+    }
+
+    func testAPhraseWithAnUnknownWordCannotBeRestored() {
+        let twelve = Array(repeating: "abandon", count: 11).joined(separator: " ")
+        XCTAssertTrue(WarrenMnemonicText.canRestore(twelve + " about", isPhraseWord: isWord))
+        XCTAssertFalse(WarrenMnemonicText.canRestore(twelve + " abuot", isPhraseWord: isWord))
+        XCTAssertFalse(WarrenMnemonicText.canRestore(twelve, isPhraseWord: isWord))
+    }
+
+    /// Through the engine, the rule the phrase is read with: ten wordlists.
+    func testTheEngineRuleIsTheOneTheScreenUses() {
+        XCTAssertEqual(
+            WarrenMnemonicText.firstUnknownWord(
+                in: "abandon abandn ", isFocused: true, isPhraseWord: WarrenMnemonicText.isPhraseWord), 2)
+        XCTAssertNil(
+            WarrenMnemonicText.firstUnknownWord(
+                in: "abandon min\u{e9}ral ", isFocused: true, isPhraseWord: WarrenMnemonicText.isPhraseWord))
+    }
+
+    func testTheMessageNamesThePositionAndNeverTheWord() throws {
+        XCTAssertEqual(
+            WarrenMnemonicText.unknownWordMessage(position: 3),
+            "Word 3 is not a recovery phrase word. Check its spelling.")
+        let german = try XCTUnwrap(Bundle.main.path(forResource: "de", ofType: "lproj").flatMap(Bundle.init(path:)))
+        XCTAssertEqual(
+            WarrenMnemonicText.unknownWordMessage(position: 3, bundle: german),
+            "Wort 3 ist kein Wort einer Wiederherstellungsphrase. Prüfen Sie die Schreibweise.")
+    }
+}
+
 /// Ticking "I have written it down" proves nothing: before a new account is
 /// used, the backup check asks for words only someone holding the phrase can
 /// give. Same rule and same cases as the desktop and Android apps.

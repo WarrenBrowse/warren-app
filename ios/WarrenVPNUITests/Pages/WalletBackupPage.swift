@@ -75,18 +75,20 @@ class WalletMnemonicDisplayPage: Page {
     }
 
     /// Types back the words the check asks for, each field labelled with its
-    /// one-based position, and continues.
+    /// one-based position, and continues. Return moves to the next field, as
+    /// on a small iPhone where the keyboard covers the fields under the first,
+    /// and closes the keyboard from the last.
     private func answerBackupCheck(words: [Int: String]) {
         let fields = app.textFields.matching(identifier: AccessibilityIdentifier.walletBackupCheckWordField.asString)
         XCTAssertTrue(fields.firstMatch.waitForExistence(timeout: 5))
+        fields.firstMatch.tap()
         for field in fields.allElementsBoundByIndex {
             let digits = field.label.filter(\.isNumber)
             guard let position = Int(digits), let word = words[position] else {
                 XCTFail("backup check field without a known position: \(field.label)")
                 return
             }
-            field.tap()
-            field.typeText(word)
+            field.typeText(word + "\n")
         }
         app.buttons[AccessibilityIdentifier.walletBackupCheckContinueButton].tap()
     }

@@ -11,6 +11,7 @@
 //
 
 import Foundation
+import WarrenRustRuntime
 
 enum WarrenMnemonicText {
     /// The two lengths BIP39 defines, and the only two the daemon accepts.
@@ -53,6 +54,50 @@ enum WarrenMnemonicText {
         input.split(whereSeparator: \.isWhitespace)
             .map { $0.lowercased() }
             .joined(separator: " ")
+    }
+
+    /// The one-based position of the first complete word of `input` that is
+    /// no recovery phrase word, or nil. A word is complete once whitespace
+    /// follows it, and every word is once the field has lost focus; the word
+    /// still being typed is never judged. A word is judged lowercased and
+    /// NFKD-normalized, as the phrase is read.
+    static func firstUnknownWord(
+        in input: String,
+        isFocused: Bool,
+        isPhraseWord: (String) -> Bool
+    ) -> Int? {
+        var words = input.split(whereSeparator: \.isWhitespace)
+        if isFocused, let last = input.last, !last.isWhitespace {
+            words.removeLast()
+        }
+        let unknown = words.firstIndex {
+            !isPhraseWord($0.lowercased().decomposedStringWithCompatibilityMapping)
+        }
+        return unknown.map { $0 + 1 }
+    }
+
+    /// The engine's rule: a word of any of the ten BIP-39 wordlists after
+    /// NFKD, the lists the phrase is read against.
+    static func isPhraseWord(_ word: String) -> Bool {
+        WarrenWallet.isPhraseWord(word)
+    }
+
+    /// Whether the Restore button is offered: a phrase of a valid length whose
+    /// words are all recovery phrase words. The checksum is checked at submit.
+    static func canRestore(_ input: String, isPhraseWord: (String) -> Bool) -> Bool {
+        isValidWordCount(input) && firstUnknownWord(in: input, isFocused: false, isPhraseWord: isPhraseWord) == nil
+    }
+
+    /// The message under the field naming the first word that is no recovery
+    /// phrase word, by its position: the word itself is never shown back.
+    static func unknownWordMessage(position: Int, bundle: Bundle = .main) -> String {
+        let format = NSLocalizedString(
+            "Word %lld is not a recovery phrase word. Check its spelling.",
+            tableName: "Wallet",
+            bundle: bundle,
+            comment: "Under the phrase field: the first typed word that belongs to no BIP-39 wordlist, by its position."
+        )
+        return String(format: format, position)
     }
 
     /// How many words of a freshly shown recovery phrase the user types back

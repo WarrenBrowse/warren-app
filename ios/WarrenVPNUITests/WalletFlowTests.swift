@@ -150,6 +150,29 @@ final class WalletFlowTests: WalletFlowUITestCase {
         snap("restore-\(words)-main")
     }
 
+    /// A misspelled word is named by its position as soon as the next word
+    /// starts, and Restore stays off until it is corrected.
+    func testAMisspelledWordIsNamedByItsPositionAndHoldsRestore() throws {
+        XCTAssertTrue(landsOnWalletLoginChooser(), "Expected the wallet login chooser")
+        WalletLoginPage(app).tapRestoreWalletButton()
+
+        let misspelled = Array(repeating: "abandon", count: 11).joined(separator: " ") + " abuot "
+        let input = WalletMnemonicInputPage(app).enterFullPhrase(misspelled)
+        let message = app.staticTexts["walletMnemonicUnknownWord"]
+        XCTAssertTrue(message.existsAfterWait(), "no message names the misspelled word")
+        // In view above the Restore bar, which the keyboard pushes up.
+        let restore = app.buttons[AccessibilityIdentifier.walletMnemonicRestoreSubmitButton]
+        let inView = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in message.isHittable && message.frame.maxY <= restore.frame.minY },
+            object: nil)
+        let seen = XCTWaiter().wait(for: [inView], timeout: 3) == .completed
+        keepScreenshot("the misspelled word named")
+        XCTAssertTrue(seen, "the message is hidden under the Restore bar: \(message.frame)")
+        XCTAssertTrue(message.label.contains("12"), "the message reads \(message.label)")
+        XCTAssertFalse(message.label.contains("abuot"), "the message shows the word back")
+        XCTAssertFalse(input.isRestoreEnabled, "Restore is offered for a phrase with a misspelled word")
+    }
+
     /// The chooser exposes both entry points.
     func testLoginChooserExposesCreateAndRestore() throws {
         XCTAssertTrue(
@@ -165,5 +188,148 @@ final class WalletFlowTests: WalletFlowUITestCase {
             app.buttons[AccessibilityIdentifier.walletRestoreButton].existsAfterWait(),
             "Restore-wallet button missing from the login chooser"
         )
+    }
+}
+
+/// The primary action of a phrase screen sits in a bar pinned under its
+/// content, so it is in reach without scrolling on the smallest iPhone at the
+/// largest text size, in a language of long words, and above the keyboard
+/// while the phrase is typed. Run on the smallest simulator the app supports.
+final class WalletPhraseReachTests: WalletFlowUITestCase {
+    override class var extraLaunchArguments: [String] {
+        [
+            "-AppleLanguages", "(de)", "-AppleLocale", "de_DE",
+            "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL",
+        ]
+    }
+
+    func testTheBackupButtonsAreInReachWithoutScrolling() throws {
+        XCTAssertTrue(landsOnWalletLoginChooser(), "Expected the wallet login chooser")
+        WalletLoginPage(app).tapCreateWalletButton()
+
+        let confirm = app.buttons[AccessibilityIdentifier.walletMnemonicConfirmButton]
+        XCTAssertTrue(confirm.existsAfterWait(timeout: .long))
+        assertInReach(confirm, "the confirm button of the backup grid")
+
+        let toggle = app.buttons[AccessibilityIdentifier.walletBackupAcknowledgeToggle]
+        toggle.tap()
+        confirm.tap()
+
+        let check = app.buttons[AccessibilityIdentifier.walletBackupCheckContinueButton]
+        XCTAssertTrue(check.existsAfterWait())
+        assertInReach(check, "the continue button of the backup check")
+
+        let field = app.textFields.matching(
+            identifier: AccessibilityIdentifier.walletBackupCheckWordField.asString
+        ).firstMatch
+        field.tap()
+        field.typeText("abandon")
+        assertAboveTheKeyboard(check, "the continue button of the backup check")
+    }
+
+    func testTheRestoreButtonStaysAboveTheKeyboard() throws {
+        XCTAssertTrue(landsOnWalletLoginChooser(), "Expected the wallet login chooser")
+        WalletLoginPage(app).tapRestoreWalletButton()
+
+        let restore = app.buttons[AccessibilityIdentifier.walletMnemonicRestoreSubmitButton]
+        XCTAssertTrue(restore.existsAfterWait())
+        assertInReach(restore, "the restore button")
+
+        WalletMnemonicInputPage(app).enterFullPhrase(Self.knownTestMnemonic24)
+        assertAboveTheKeyboard(restore, "the restore button")
+    }
+
+    /// On screen as the screen opens, with no scroll: inside the window and
+    /// tappable where it is.
+    private func assertInReach(
+        _ button: XCUIElement, _ name: String, file: StaticString = #filePath, line: UInt = #line
+    ) {
+        keepScreenshot(name)
+        let window = app.windows.firstMatch.frame
+        XCTAssertTrue(button.isHittable, "\(name) is out of reach", file: file, line: line)
+        XCTAssertTrue(
+            window.contains(button.frame), "\(name) lies outside the window: \(button.frame)", file: file, line: line)
+    }
+
+    private func assertAboveTheKeyboard(
+        _ button: XCUIElement, _ name: String, file: StaticString = #filePath, line: UInt = #line
+    ) {
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.existsAfterWait(), "no on-screen keyboard to measure against", file: file, line: line)
+        keepScreenshot("\(name) with the keyboard up")
+        XCTAssertTrue(button.isHittable, "\(name) is out of reach with the keyboard up", file: file, line: line)
+        XCTAssertLessThanOrEqual(
+            button.frame.maxY, keyboard.frame.minY + 0.5,
+            "\(name) is under the keyboard: \(button.frame) against \(keyboard.frame)", file: file, line: line)
+    }
+}
+
+/// Where a phrase that has no time on the backend lands once imported on a
+/// fresh install: onboarding done, on the out-of-time screen that offers a
+/// subscription. Checked with the two public BIP-39 test phrases, which no
+/// one holds a subscription for. Opt-in, `TEST_RUNNER_WARREN_PUBLIC_PHRASE_IMPORT=1`:
+/// it asks the backend the build talks to, and anyone who buys time on a
+/// public phrase changes the answer.
+final class WalletPublicPhraseImportTests: BaseUITestCase {
+    override class var authenticationState: LaunchArguments.AuthenticationState { .forceLoggedOut }
+    override class var settingsResetPolicy: UITestSettingsResetPolicy { .all }
+    override class var appPreferencesPolicy: UITestAppPreferencesPolicy { .all }
+    override class var assumeSubscribed: Bool { false }
+
+    override func setUp() async throws {
+        guard ProcessInfo.processInfo.environment["WARREN_PUBLIC_PHRASE_IMPORT"] != nil else {
+            throw XCTSkip("set TEST_RUNNER_WARREN_PUBLIC_PHRASE_IMPORT=1 to import the public phrases")
+        }
+        try await super.setUp()
+    }
+
+    func testTheTwelveWordPublicPhraseLandsOnTheOutOfTimeScreen() throws {
+        importLandsOnOutOfTime(WalletFlowUITestCase.knownTestMnemonic, words: 12)
+    }
+
+    func testTheTwentyFourWordPublicPhraseLandsOnTheOutOfTimeScreen() throws {
+        importLandsOnOutOfTime(WalletFlowUITestCase.knownTestMnemonic24, words: 24)
+    }
+
+    private func importLandsOnOutOfTime(_ phrase: String, words: Int) {
+        XCTAssertTrue(
+            app.buttons[AccessibilityIdentifier.walletCreateButton].existsAfterWait(timeout: .extremelyLong),
+            "a fresh install does not open on the wallet chooser")
+        snap("d13-\(words)-1-chooser")
+        WalletLoginPage(app).tapRestoreWalletButton()
+        let input = WalletMnemonicInputPage(app).enterFullPhrase(phrase)
+        snap("d13-\(words)-2-typed")
+        input.tapRestoreWalletButton()
+
+        let outOfTime = app.otherElements[.outOfTimeView]
+        let landed = outOfTime.existsAfterWait(timeout: .extremelyLong)
+        // The notification prompt a fresh install shows once, over whatever
+        // screen it lands on.
+        if app.otherElements[.notificationPromptView].existsAfterWait(timeout: .default) {
+            snap("d13-\(words)-3-notification-prompt")
+            NotificationPromptPage(app).tapSkipButton()
+        }
+        snap("d13-\(words)-4-landed")
+        XCTAssertTrue(
+            landed, "the import of a \(words)-word phrase with no time did not land on the out-of-time screen")
+        XCTAssertFalse(
+            app.buttons[AccessibilityIdentifier.onboardingWalletContinueButton].exists,
+            "the import replays the onboarding wizard")
+    }
+
+    private func snap(_ name: String) {
+        guard let dir = ProcessInfo.processInfo.environment["WARREN_QA_SHOT_DIR"] else { return }
+        let png = XCUIScreen.main.screenshot().pngRepresentation
+        try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
+    }
+}
+
+extension XCTestCase {
+    /// The screen as a test measured it, kept in the result bundle.
+    fileprivate func keepScreenshot(_ name: String) {
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
     }
 }

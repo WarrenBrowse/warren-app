@@ -1180,7 +1180,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "無法顯示片語"
+            "value" : "無法顯示復原短語"
           }
         }
       }
@@ -2364,7 +2364,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "無法產生新的復原片語。請再試一次。"
+            "value" : "無法產生新的復原短語。請再試一次。"
           }
         }
       }
@@ -3470,7 +3470,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "OK"
+            "value" : "확인"
           }
         },
         "my" : {
@@ -3512,7 +3512,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "OK"
+            "value" : "ОК"
           }
         },
         "sv" : {
@@ -3524,7 +3524,7 @@
         "th" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "OK"
+            "value" : "ตกลง"
           }
         },
         "tr" : {
@@ -3542,13 +3542,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "OK"
+            "value" : "确定"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "OK"
+            "value" : "確定"
           }
         }
       }
@@ -3844,7 +3844,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "復原片語"
+            "value" : "復原短語"
           }
         }
       }
@@ -4436,7 +4436,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "顯示您的 Warren 錢包復原片語"
+            "value" : "顯示您的 Warren 錢包復原短語"
           }
         }
       }
@@ -4584,7 +4584,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "復原片語無效。"
+            "value" : "復原短語無效。"
           }
         }
       }
@@ -4732,7 +4732,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "復原片語無效。請對照 BIP39 單字清單檢查每個單字，然後再試一次。"
+            "value" : "復原短語無效。請對照 BIP39 單字清單檢查每個單字，然後再試一次。"
           }
         }
       }
@@ -5028,7 +5028,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此操作無法復原。請確認您的復原片語已記錄在安全的地方。"
+            "value" : "此操作無法復原。請確認您的復原短語已記錄在安全的地方。"
           }
         }
       }
@@ -5176,7 +5176,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此操作會從此裝置永久刪除您的錢包。沒有復原片語，您將無法復原存取權。僅在您已於他處妥善保存該片語時才繼續。"
+            "value" : "此操作會從此裝置永久刪除您的錢包。沒有復原短語，您將無法復原存取權。僅在您已於他處妥善保存復原短語時才繼續。"
           }
         }
       }
@@ -5921,6 +5921,154 @@
         }
       }
     },
+    "Word %lld is not a recovery phrase word. Check its spelling." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الكلمة %lld ليست من كلمات عبارة الاسترداد. تحقق من تهجئتها."
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ord %lld er ikke et ord fra en gendannelsessætning. Tjek stavningen."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wort %lld ist kein Wort einer Wiederherstellungsphrase. Prüfen Sie die Schreibweise."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Word %lld is not a recovery phrase word. Check its spelling."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La palabra %lld no es una palabra de frase de recuperación. Compruebe su ortografía."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "کلمه %lld از کلمات عبارت بازیابی نیست. املای آن را بررسی کنید."
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sana %lld ei ole palautuslauseen sana. Tarkista sen kirjoitusasu."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le mot %lld n'est pas un mot de phrase de récupération. Vérifiez son orthographe."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La parola %lld non è una parola della frase di recupero. Controlla l'ortografia."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 番目の単語はリカバリーフレーズの単語ではありません。綴りを確認してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld번째 단어는 복구 문구에 쓰이는 단어가 아닙니다. 철자를 확인하세요."
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "စကားလုံး %lld သည် ပြန်လည်ရယူရေးစကားစု၏ စကားလုံး မဟုတ်ပါ။ စာလုံးပေါင်းကို စစ်ဆေးပါ။"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ord %lld er ikke et ord fra en gjenopprettingsfrase. Kontroller stavemåten."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Woord %lld is geen woord van een herstelzin. Controleer de spelling."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Słowo %lld nie jest słowem frazy odzyskiwania. Sprawdź jego pisownię."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A palavra %lld não é uma palavra de frase de recuperação. Verifique a ortografia."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cuvântul %lld nu este un cuvânt al unei fraze de recuperare. Verifică ortografia."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Слово %lld не является словом фразы восстановления. Проверьте его написание."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ord %lld är inte ett ord i en återställningsfras. Kontrollera stavningen."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "คำที่ %lld ไม่ใช่คำของวลีกู้คืน ตรวจสอบการสะกด"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld. kelime bir kurtarma ifadesi kelimesi değil. Yazımını kontrol edin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Слово %lld не є словом фрази відновлення. Перевірте його написання."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "第 %lld 个单词不是恢复短语中的单词。请检查拼写。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "第 %lld 個單字不是復原短語中的單字。請檢查拼寫。"
+          }
+        }
+      }
+    },
     "Words: %lld / %lld" : {
       "localizations" : {
         "ar" : {
@@ -6360,7 +6508,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "您的復原片語"
+            "value" : "您的復原短語"
           }
         }
       }

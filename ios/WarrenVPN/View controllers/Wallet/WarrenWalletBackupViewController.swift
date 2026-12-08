@@ -46,11 +46,10 @@ final class WarrenWalletBackupViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .Warren.navy
-        title = NSLocalizedString(
-            "Recovery phrase",
-            tableName: "Wallet",
-            comment: "Title shown above the wallet backup view"
-        )
+        // No nav-bar title: the hosted view carries its own heading ("Your
+        // recovery phrase"), which wraps, as the creation and import screens
+        // do.
+        title = ""
 
         navigationItem.rightBarButtonItem = UIBarButtonItem(
             barButtonSystemItem: .done,

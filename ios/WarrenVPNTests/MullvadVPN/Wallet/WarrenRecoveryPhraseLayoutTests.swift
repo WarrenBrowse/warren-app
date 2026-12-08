@@ -98,11 +98,19 @@ final class WarrenRecoveryPhraseLayoutTests: XCTestCase {
     /// German writes "recovery phrase" as one word of 24 letters, wider than
     /// the smallest iPhone at the title size, and a text view cuts such a word
     /// where its line ends: three lines, the last one a single letter. Set
-    /// smaller, the title holds on the two lines its two words take.
+    /// smaller, the title holds on the two lines its two words take, wherever
+    /// a size no smaller than the text under it holds that word.
     func testATitleIsSetSmallerRatherThanCutInsideAWord() {
         var cut: [String] = []
+        var measured = 0
         for width in Self.widths {
             for textSize in allTextSizes {
+                let floor = WarrenTitleFit.sizes(for: textSize).last ?? 0
+                guard
+                    WarrenTitleFit.widestWord(of: "Wiederherstellungsphrase", size: floor, textSize: textSize)
+                        <= width
+                else { continue }
+                measured += 1
                 let line = idealHeight(of: WarrenWholeWordTitle(text: "Ihre"), width: width, textSize: textSize)
                 let title = idealHeight(
                     of: WarrenWholeWordTitle(text: "Ihre Wiederherstellungsphrase"), width: width, textSize: textSize)
@@ -111,27 +119,151 @@ final class WarrenRecoveryPhraseLayoutTests: XCTestCase {
                 }
             }
         }
+        XCTAssertGreaterThan(measured, 10, "the title was measured at \(measured) sizes only")
         XCTAssertEqual(cut, [], "the title is cut inside a word")
     }
 
-    /// The smallest size a title falls back to holds the widest word any
-    /// language gives the titles of these screens, at the largest text size.
-    func testTheSmallestTitleSizeHoldsTheWidestWordOfEveryLanguage() throws {
-        let catalog = try WarrenStringCatalog.load(table: "Wallet")
-        let floor = try XCTUnwrap(WarrenTitleFit.sizes.last)
-        var tooWide: [String] = []
-        for key in ["Your recovery phrase", "Check your recovery phrase", "Restore your account"] {
-            let titles = try XCTUnwrap(catalog[key], "no \(key) in the Wallet catalog")
-            XCTAssertGreaterThanOrEqual(titles.count, 23, "\(key) is missing languages")
-            for (language, title) in titles.sorted(by: { $0.key < $1.key }) {
-                let widest = WarrenTitleFit.widestWord(of: title, size: floor, textSize: .accessibility5)
-                if widest > Self.widths[0] {
-                    tooWide.append("\(language): \(title) needs \(Int(widest)) pt")
+    /// A title is a heading: shrinking it below the text under it, as the
+    /// largest text sizes once did to hold a German word, reads upside down.
+    /// It shrinks down to the size of that text and no further; a word that
+    /// still does not hold breaks at its hyphenation points.
+    func testATitleIsNeverSetSmallerThanTheTextUnderIt() {
+        var tooSmall: [String] = []
+        for textSize in allTextSizes {
+            let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(textSize))
+            let body = UIFontMetrics(forTextStyle: .body).scaledValue(
+                for: UIFont.defaultSize(of: .body), compatibleWith: traits)
+            let sizes = WarrenTitleFit.sizes(for: textSize)
+            XCTAssertEqual(
+                sizes.first, WarrenTitleFit.sizes.first, "\(textSize): the title does not start at its own size")
+            for size in sizes {
+                let scaled = UIFontMetrics(forTextStyle: .title1).scaledValue(for: size, compatibleWith: traits)
+                if scaled < body - 0.5 {
+                    tooSmall.append("\(textSize): \(size) pt reads \(Int(scaled)) pt under \(Int(body)) pt text")
                 }
             }
         }
-        XCTAssertEqual(tooWide, [], "a title word is wider than the smallest iPhone at every size on offer")
+        XCTAssertEqual(tooSmall, [], "a title is set smaller than the text under it")
     }
+
+    /// A word wider than its line breaks where its language allows, and only
+    /// there: "Wiederherstellungsphrase" between its syllables, never inside
+    /// one, and the text reads the same once the break points are taken out.
+    func testALongWordBreaksOnlyWhereItsLanguageAllows() {
+        let title = "Ihre Wiederherstellungsphrase"
+        let marked = WarrenHyphenation.softHyphenated(title, locale: Locale(identifier: "de"))
+
+        XCTAssertEqual(marked.replacingOccurrences(of: WarrenHyphenation.softHyphen, with: ""), title)
+        let pieces = marked.components(separatedBy: WarrenHyphenation.softHyphen)
+        XCTAssertGreaterThan(pieces.count, 2, "\(title) has no break point")
+        var allowed = Set<Int>()
+        var offset = 0
+        for syllable in ["Ihre Wie", "der", "her", "stel", "lungs", "phra", "se"] {
+            offset += syllable.count
+            allowed.insert(offset)
+        }
+        offset = 0
+        for piece in pieces.dropLast() {
+            offset += piece.count
+            XCTAssertTrue(allowed.contains(offset), "a break inside a syllable after \(offset) letters: \(pieces)")
+        }
+    }
+
+    /// A language the system has no hyphenation rules for is left as it is:
+    /// its text breaks between words as before.
+    func testALanguageWithoutHyphenationRulesIsLeftAlone() {
+        let arabic = "عبارة الاسترداد الخاصة بك"
+        XCTAssertEqual(WarrenHyphenation.softHyphenated(arabic, locale: Locale(identifier: "ar")), arabic)
+    }
+
+    /// Turkish has no system dictionary; its words break between syllables.
+    func testTurkishBreaksBetweenItsSyllables() {
+        let expected = [
+            "Kaydettiğinizden": "Kay-det-ti-ği-niz-den",
+            "program": "prog-ram",
+            "saat": "sa-at",
+            "Ayarlar'dan": "Ayar-lar'dan",
+            "okul": "okul",
+            "İlişkilendirmesini": "İliş-ki-len-dir-me-si-ni",
+        ]
+        for (word, syllables) in expected {
+            let marked = WarrenHyphenation.softHyphenated(word, locale: Locale(identifier: "tr"))
+            XCTAssertEqual(marked.replacingOccurrences(of: WarrenHyphenation.softHyphen, with: "-"), syllables)
+        }
+    }
+
+    /// No word of the phrase screens is cut where its line happens to end. At
+    /// the largest text size, on the smallest iPhone, every word of every
+    /// language that writes long words breaks at its hyphenation points into
+    /// pieces that each hold on a line: in bold at the body size, the face of
+    /// the actions and the size a title comes down to before it breaks a word,
+    /// and in the large title face for the titles of the onboarding steps,
+    /// which keep their size.
+    func testEveryWordOfThePhraseScreensHoldsItsLineOnceHyphenated() throws {
+        var cut: [String] = []
+        var measuredWords = 0
+        let body = Self.boldFont(scaledAs: .body, size: UIFont.defaultSize(of: .body))
+        for table in ["Wallet", "Onboarding"] {
+            for (key, localizations) in try WarrenStringCatalog.load(table: table) {
+                measuredWords += pieces(of: key, localizations, wider: body, in: table, into: &cut)
+            }
+        }
+        let largeTitle = Self.boldFont(scaledAs: .largeTitle, size: UIFont.defaultSize(of: .largeTitle))
+        let onboarding = try WarrenStringCatalog.load(table: "Onboarding")
+        for key in Self.onboardingStepTitles {
+            let localizations = try XCTUnwrap(onboarding[key], "no step title \(key)")
+            _ = pieces(of: key, localizations, wider: largeTitle, in: "Onboarding title", into: &cut)
+        }
+        XCTAssertGreaterThan(measuredWords, 1000, "only \(measuredWords) words reached this reader")
+        XCTAssertEqual(cut, [], "\(cut.count) words are wider than the line and have no break point that holds")
+    }
+
+    private static let onboardingStepTitles = [
+        "Welcome to Warren VPN", "Your Warren wallet", "Your subscription", "Privacy preferences", "All set",
+    ]
+
+    private static func boldFont(scaledAs style: UIFont.TextStyle, size: CGFloat) -> UIFont {
+        let face = UIFont(name: WarrenFontFace.bold.rawValue, size: size) ?? .boldSystemFont(ofSize: size)
+        return UIFontMetrics(forTextStyle: style).scaledFont(
+            for: face,
+            compatibleWith: UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge))
+    }
+
+    /// Counts the words of `key` in every language that writes long words, and
+    /// adds to `cut` each piece between break points that `font` sets wider
+    /// than the line of the smallest iPhone.
+    private func pieces(
+        of key: String, _ localizations: [String: String], wider font: UIFont, in place: String,
+        into cut: inout [String]
+    ) -> Int {
+        let hyphen = ceil(("-" as NSString).size(withAttributes: [.font: font]).width)
+        var words = 0
+        for language in Self.languagesThatWriteLongWords {
+            let text = language == "en" ? key : (localizations[language] ?? key)
+            let marked = WarrenHyphenation.softHyphenated(text, locale: Locale(identifier: language))
+            for word in marked.split(whereSeparator: \.isWhitespace) {
+                words += 1
+                // A line also breaks after a hyphen the word is written
+                // with, as in "Warren-Konto".
+                let pieces = word.components(separatedBy: WarrenHyphenation.softHyphen)
+                    .flatMap { $0.split(separator: "-", omittingEmptySubsequences: true) }
+                for piece in pieces {
+                    let needed = ceil((piece as NSString).size(withAttributes: [.font: font]).width) + hyphen
+                    if needed > Self.widths[0] {
+                        cut.append("\(language) \(place): \(piece) needs \(Int(needed)) pt")
+                    }
+                }
+            }
+        }
+        return words
+    }
+
+    /// The languages written with spaces between long words. The others break
+    /// between any two characters (Chinese, Japanese, Thai, Burmese) or
+    /// write words that hold on a line (Arabic, Persian, Korean).
+    private static let languagesThatWriteLongWords = [
+        "da", "de", "en", "es", "fi", "fr", "it", "nb", "nl", "pl", "pt", "ro", "ru", "sv", "tr", "uk",
+    ]
 
     /// The chooser is the door to these screens. Its title and its two
     /// choices are taller than a small screen at the accessibility text
@@ -193,6 +325,9 @@ final class WarrenRecoveryPhraseLayoutTests: XCTestCase {
 /// Opt-in: runs only with `TEST_RUNNER_WARREN_SCREENSHOTS_DIR=<dir>` given to
 /// `xcodebuild test`. The text size is `TEST_RUNNER_WARREN_SCREENSHOTS_TEXT_SIZE`
 /// (a `UIContentSizeCategory` raw value suffix such as `XXXL`, default `L`).
+/// A file is named `<tag>-<screen>-<language>-<length>-<text size>-<device>.png`,
+/// the tag and the device given by `TEST_RUNNER_WARREN_SCREENSHOTS_TAG` (say
+/// `before` or `after`) and `TEST_RUNNER_WARREN_SCREENSHOTS_DEVICE`.
 /// The language is the one the simulator is set to: the CI test plan pins
 /// its own, so run this through another plan or a copy of the `.xctestrun`
 /// file with no language in it. Run it on the smallest simulator the app
@@ -200,7 +335,10 @@ final class WarrenRecoveryPhraseLayoutTests: XCTestCase {
 @MainActor
 final class WarrenRecoveryPhraseScreenshotTests: XCTestCase {
     private var directory: URL!
-    private var prefix = ""
+    private var language = "en"
+    private var sizeName = "L"
+    private var tag = "shot"
+    private var device = "device"
     private var textSize = UIContentSizeCategory.large
     private var notes: [String] = []
 
@@ -212,10 +350,11 @@ final class WarrenRecoveryPhraseScreenshotTests: XCTestCase {
         directory = URL(fileURLWithPath: path, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
 
-        let size = environment["WARREN_SCREENSHOTS_TEXT_SIZE"] ?? "L"
-        textSize = UIContentSizeCategory(rawValue: "UICTContentSizeCategory\(size)")
-        let language = Bundle.main.preferredLocalizations.first ?? "en"
-        prefix = "\(language)-\(size)"
+        sizeName = environment["WARREN_SCREENSHOTS_TEXT_SIZE"] ?? "L"
+        textSize = UIContentSizeCategory(rawValue: "UICTContentSizeCategory\(sizeName)")
+        tag = environment["WARREN_SCREENSHOTS_TAG"] ?? tag
+        device = environment["WARREN_SCREENSHOTS_DEVICE"] ?? device
+        language = Bundle.main.preferredLocalizations.first ?? "en"
 
         // Seen on the simulator with the language given as a launch
         // argument: a host that lays its screens out in German and answers
@@ -234,7 +373,7 @@ final class WarrenRecoveryPhraseScreenshotTests: XCTestCase {
 
     override func tearDownWithError() throws {
         guard directory != nil, !notes.isEmpty else { return }
-        let log = directory.appendingPathComponent("\(prefix)-notes.txt")
+        let log = directory.appendingPathComponent("\(tag)-notes-\(language)-\(sizeName)-\(device).txt")
         let earlier = (try? String(contentsOf: log, encoding: .utf8)) ?? ""
         try (earlier + notes.joined(separator: "\n") + "\n").write(to: log, atomically: true, encoding: .utf8)
     }
@@ -248,30 +387,25 @@ final class WarrenRecoveryPhraseScreenshotTests: XCTestCase {
     func testCaptureANewPhrase() async throws {
         for (length, phrase) in [(12, TestPhrase.twelve), (24, TestPhrase.twentyFour)] {
             let view = WarrenMnemonicDisplayView(mnemonic: phrase, requiresAcknowledgement: true, onConfirmed: {})
-            try await capture(shell(view, cancel: true), "create-\(length)")
+            try await capture(shell(view, cancel: true), "create", length: length)
         }
     }
 
     func testCaptureTheBackupCheck() async throws {
-        let view = ScrollView {
-            WarrenBackupCheckView(
-                positions: [1, 11, 23],
-                answers: .constant(["umbrella", "boundary", ""]),
-                mismatch: .constant(false),
-                onContinue: {},
-                onBack: {}
-            )
-            .padding()
-        }
-        .background(Color.Warren.navy)
-        try await capture(shell(view, cancel: true), "check-24")
+        let view = WarrenBackupCheckView(
+            positions: [1, 11, 23],
+            answers: .constant(["umbrella", "boundary", ""]),
+            mismatch: .constant(false),
+            onContinue: {},
+            onBack: {}
+        )
+        try await capture(shell(view, cancel: true), "check", length: 24)
     }
 
     func testCaptureTheRevealedPhrase() async throws {
         for (length, phrase) in [(12, TestPhrase.twelve), (24, TestPhrase.twentyFour)] {
             let view = WarrenMnemonicDisplayView(mnemonic: phrase, onConfirmed: {})
-            let title = NSLocalizedString("Recovery phrase", tableName: "Wallet", comment: "")
-            try await capture(shell(view, title: title, done: true), "reveal-\(length)")
+            try await capture(shell(view, done: true), "reveal", length: length)
         }
     }
 
@@ -286,7 +420,7 @@ final class WarrenRecoveryPhraseScreenshotTests: XCTestCase {
             // The wizard pushes this step, so it carries a back chevron.
             let navigation = UINavigationController(rootViewController: UIViewController())
             navigation.pushViewController(host, animated: false)
-            try await capture(navigation, "onboarding-\(length)")
+            try await capture(navigation, "onboarding", length: length)
         }
     }
 
@@ -298,7 +432,7 @@ final class WarrenRecoveryPhraseScreenshotTests: XCTestCase {
                 interactor: WarrenWalletInteractor(),
                 entryPoint: .importExisting)
             coordinator.start(animated: false)
-            try await capture(navigation, "import-\(length)") { window in
+            try await capture(navigation, "import", length: length) { window in
                 guard !phrase.isEmpty else { return }
                 let field = try XCTUnwrap(window.firstDescendant(of: UITextView.self))
                 field.text = phrase
@@ -347,9 +481,11 @@ final class WarrenRecoveryPhraseScreenshotTests: XCTestCase {
     /// notes how much taller than the screen its content is.
     private func capture(
         _ root: UIViewController,
-        _ name: String,
+        _ screen: String,
+        length: Int? = nil,
         prepare: (UIWindow) throws -> Void = { _ in }
     ) async throws {
+        let name = [screen, length.map(String.init)].compactMap { $0 }.joined(separator: "-")
         let scene = try XCTUnwrap(
             UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
@@ -363,7 +499,7 @@ final class WarrenRecoveryPhraseScreenshotTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(600))
         try prepare(window)
         try await Task.sleep(for: .milliseconds(600))
-        try save(window, name)
+        try save(window, screen, length: length)
 
         let scrolling = window.descendants(of: UIScrollView.self).first {
             !($0 is UITextView) && $0.contentSize.height > $0.bounds.height + 1
@@ -377,15 +513,18 @@ final class WarrenRecoveryPhraseScreenshotTests: XCTestCase {
         scrolling.setContentOffset(
             CGPoint(x: 0, y: overflow + scrolling.adjustedContentInset.bottom), animated: false)
         try await Task.sleep(for: .milliseconds(400))
-        try save(window, "\(name)-end")
+        try save(window, "\(screen)-end", length: length)
     }
 
-    private func save(_ window: UIWindow, _ name: String) throws {
+    private func save(_ window: UIWindow, _ screen: String, length: Int?) throws {
         let renderer = UIGraphicsImageRenderer(bounds: window.bounds)
         let image = renderer.image { _ in
             window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
         }
-        try XCTUnwrap(image.pngData()).write(to: directory.appendingPathComponent("\(prefix)-\(name).png"))
+        let name = [tag, screen, language, length.map(String.init), sizeName, device]
+            .compactMap { $0 }
+            .joined(separator: "-")
+        try XCTUnwrap(image.pngData()).write(to: directory.appendingPathComponent("\(name).png"))
     }
 }
 

@@ -195,6 +195,10 @@ class BaseUITestCase: XCTestCase {
     /// opt out to exercise the real expired routing.
     class var assumeSubscribed: Bool { true }
 
+    /// Arguments the app is launched with on top of the test configuration,
+    /// such as a language or a text size (`-UIPreferredContentSizeCategoryName`).
+    class var extraLaunchArguments: [String] { [] }
+
     /// Test level setup
     override func setUp() async throws {
         currentTestCaseShouldCapturePackets = false  // Reset for each test case run
@@ -211,6 +215,7 @@ class BaseUITestCase: XCTestCase {
         if Self.assumeSubscribed {
             app.launchEnvironment["WARREN_QA_ASSUME_SUBSCRIBED"] = "1"
         }
+        app.launchArguments += Self.extraLaunchArguments
         app.launch()
 
         // Wait until the app finishes launching and displays the initial screen.

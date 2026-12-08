@@ -126,12 +126,12 @@ private struct WarrenWalletLoginView: View {
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 12) {
-                Text(String(localized: "Welcome to Warren", table: "Onboarding"))
+                Text(hyphenating: String(localized: "Welcome to Warren", table: "Onboarding"))
                     .font(.warrenBig)
                     .foregroundColor(.white)
                     .fixedSize(horizontal: false, vertical: true)
 
-                Text(String(localized: "Warren uses a non-custodial wallet: your account is a recovery phrase that only you hold.", table: "Onboarding"))
+                Text(hyphenating: String(localized: "Warren uses a non-custodial wallet: your account is a recovery phrase that only you hold.", table: "Onboarding"))
                     .font(.warrenSmall)
                     .foregroundColor(.white.opacity(0.7))
                     .fixedSize(horizontal: false, vertical: true)
@@ -144,7 +144,7 @@ private struct WarrenWalletLoginView: View {
 
             VStack(spacing: 12) {
                 Button(action: onCreate) {
-                    Text(String(localized: "Create a new account", table: "Onboarding"))
+                    Text(hyphenating: String(localized: "Create a new account", table: "Onboarding"))
                         .font(.warrenSmallSemiBold)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
@@ -158,7 +158,7 @@ private struct WarrenWalletLoginView: View {
                 .accessibilityIdentifier(AccessibilityIdentifier.walletCreateButton.asString)
 
                 Button(action: onRestore) {
-                    Text(String(localized: "I already have a recovery phrase", table: "Onboarding"))
+                    Text(hyphenating: String(localized: "I already have a recovery phrase", table: "Onboarding"))
                         .font(.warrenSmall)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)

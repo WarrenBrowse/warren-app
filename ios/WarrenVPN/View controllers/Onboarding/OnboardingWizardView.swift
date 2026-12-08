@@ -99,9 +99,10 @@ struct OnboardingWalletStepView: View {
         ) {
             if let error = model.mnemonicError {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(error)
+                    Text(hyphenating: error)
                         .font(.warrenSmall)
                         .foregroundColor(.Warren.error)
+                        .fixedSize(horizontal: false, vertical: true)
                     OnboardingHelpLink()
                 }
             } else if let mnemonic = model.mnemonic {
@@ -287,22 +288,31 @@ struct OnboardingStepLayout<Content: View, Actions: View>: View {
     @ViewBuilder var content: () -> Content
     @ViewBuilder var actions: () -> Actions
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(title)
+                        Text(hyphenating: title)
                             .font(.warrenBig)
                             .foregroundColor(.white)
+                            .fixedSize(horizontal: false, vertical: true)
                         if let description {
-                            Text(description)
+                            Text(hyphenating: description)
                                 .font(.warrenSmall)
                                 .foregroundColor(.white.opacity(0.8))
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     content()
+                    // At the accessibility text sizes the footer holds the
+                    // primary action alone: with the skip link beside it, it
+                    // took more of a small screen than the step's content.
+                    if dynamicTypeSize.isAccessibilitySize {
+                        skipLink
+                    }
                 }
                 .padding(.horizontal, 24)
                 .padding(.top, 8)
@@ -311,15 +321,8 @@ struct OnboardingStepLayout<Content: View, Actions: View>: View {
             }
             VStack(spacing: 12) {
                 actions()
-                if let onSkip {
-                    Button(action: onSkip) {
-                        Text(String(localized: "Skip wizard (advanced)", table: "Onboarding"))
-                            .font(.warrenMicroSemiBold)
-                            .foregroundColor(.white.opacity(0.6))
-                            .underline()
-                    }
-                    .accessibilityIdentifier(AccessibilityIdentifier.onboardingSkipButton.asString)
-                    .padding(.top, 4)
+                if !dynamicTypeSize.isAccessibilitySize {
+                    skipLink
                 }
             }
             .padding(.horizontal, 24)
@@ -327,6 +330,22 @@ struct OnboardingStepLayout<Content: View, Actions: View>: View {
         }
         .background(Color.Warren.navy.ignoresSafeArea())
         .preferredColorScheme(.dark)
+    }
+
+    @ViewBuilder private var skipLink: some View {
+        if let onSkip {
+            Button(action: onSkip) {
+                Text(hyphenating: String(localized: "Skip wizard (advanced)", table: "Onboarding"))
+                    .font(.warrenMicroSemiBold)
+                    .foregroundColor(.white.opacity(0.6))
+                    .underline()
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity)
+            .accessibilityIdentifier(AccessibilityIdentifier.onboardingSkipButton.asString)
+            .padding(.top, 4)
+        }
     }
 }
 
@@ -355,8 +374,10 @@ struct OnboardingPrimaryButton: View {
 
     var body: some View {
         Button(action: action) {
-            Text(title)
+            Text(hyphenating: title)
                 .font(.warrenSmallSemiBold)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 16)
                 .background(Color.Warren.success.opacity(disabled ? 0.4 : 1))
@@ -382,8 +403,10 @@ struct OnboardingSecondaryButton: View {
                 if busy {
                     ProgressView().tint(.white)
                 } else {
-                    Text(title)
+                    Text(hyphenating: title)
                         .font(.warrenSmall)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .frame(maxWidth: .infinity)
@@ -436,7 +459,7 @@ private struct OnboardingPrefRow: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 12)
-            Toggle("", isOn: $isOn)
+            Toggle(title, isOn: $isOn)
                 .labelsHidden()
                 .tint(.Warren.success)
                 .disabled(disabled)

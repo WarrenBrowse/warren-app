@@ -112,6 +112,92 @@ final class WarrenRecoveryPhraseCopyTests: XCTestCase {
         XCTAssertEqual(missing, [], "\(missing.count) sentences are emitted by no screen")
     }
 
+    // MARK: - The phrase screens, key by key
+
+    /// The sources of the screens that show or take a recovery phrase, and of
+    /// the chooser and the settings row that lead to them.
+    static let phraseScreenSources = [
+        "WarrenMnemonicDisplayView", "WarrenMnemonicInputView", "WarrenMnemonicText",
+        "WarrenWalletGenerateViewController", "WarrenWalletBackupViewController",
+        "WarrenWalletImportViewController", "WarrenWalletInteractor",
+        "WarrenWalletLoginCoordinator", "WarrenWalletCoordinator", "OnboardingWizardView",
+    ]
+
+    /// A key a screen looks up and its catalog lacks, or carries in English
+    /// only, is shown in English to everyone. The keys are taken where Xcode
+    /// takes them: the compiler's own extraction for SwiftUI and
+    /// `String(localized:)`, which sees a `Text("...")` literal a source
+    /// reader misses, and the source for `NSLocalizedString`, which the
+    /// compiler does not extract.
+    func testEveryKeyOfThePhraseScreensIsTranslatedInEveryLanguage() throws {
+        let keys = try phraseScreenKeys()
+        XCTAssertGreaterThanOrEqual(keys.count, 60, "only \(keys.count) keys reached this reader")
+
+        var failures: [String] = []
+        var catalogs: [String: [String: [String: WarrenStringCatalog.Unit]]] = [:]
+        for entry in keys.sorted(by: { ($0.table, $0.key) < ($1.table, $1.key) }) {
+            let (table, key) = (entry.table, entry.key)
+            if catalogs[table] == nil {
+                catalogs[table] = try WarrenStringCatalog.units(table: table)
+            }
+            guard let localizations = catalogs[table]?[key] else {
+                failures.append("absent from \(table): \(key.prefix(50))")
+                continue
+            }
+            for language in Self.languages {
+                guard let unit = localizations[language], !unit.value.isEmpty else {
+                    failures.append("\(language): no \(table) entry for \(key.prefix(50))")
+                    continue
+                }
+                if unit.state != "translated" {
+                    failures.append("\(language): \(unit.state) \(key.prefix(50))")
+                } else if unit.value == key, !(Self.sameInEnglish[key]?.contains(language) ?? false) {
+                    failures.append("\(language): English left in \(key.prefix(50))")
+                }
+            }
+        }
+        XCTAssertEqual(failures, [], "\(failures.count) phrase screen strings are not translated")
+    }
+
+    /// The words the languages write as English does.
+    private static let sameInEnglish: [String: Set<String>] = [
+        "OK": ["da", "de", "es", "fi", "fr", "it", "ja", "my", "nb", "nl", "pl", "pt", "ro", "sv", "tr", "uk"]
+    ]
+
+    /// Traditional Chinese has three names for a recovery phrase in these
+    /// catalogs; the app uses one, 復原短語, as Android and desktop do.
+    func testTraditionalChineseNamesTheRecoveryPhraseOneWay() throws {
+        var offenders: [String] = []
+        for table in ["Wallet", "Onboarding", "Settings", "Localizable"] {
+            for (key, localizations) in try WarrenStringCatalog.load(table: table) {
+                guard let value = localizations["zh-Hant"] else { continue }
+                if value.contains("片語") || value.contains("助記詞") {
+                    offenders.append("\(table): \(key.prefix(50)) reads \(value.prefix(30))")
+                }
+            }
+        }
+        XCTAssertEqual(offenders.sorted(), [], "\(offenders.count) strings name the phrase otherwise than 復原短語")
+    }
+
+    /// German addresses the reader as "Sie" on the phrase screens, the
+    /// register the German catalogs of the three platforms hold to.
+    func testGermanAddressesTheReaderAsSieOnThePhraseScreens() throws {
+        let informal = try NSRegularExpression(pattern: #"\b(du|dein\w*|dich|dir)\b"#, options: .caseInsensitive)
+        var catalogs: [String: [String: [String: String]]] = [:]
+        var offenders: [String] = []
+        for entry in try phraseScreenKeys() {
+            if catalogs[entry.table] == nil {
+                catalogs[entry.table] = try WarrenStringCatalog.load(table: entry.table)
+            }
+            guard let german = catalogs[entry.table]?[entry.key]?["de"] else { continue }
+            let range = NSRange(german.startIndex..<german.endIndex, in: german)
+            if informal.firstMatch(in: german, range: range) != nil {
+                offenders.append("\(entry.table): \(german.prefix(60))")
+            }
+        }
+        XCTAssertEqual(offenders.sorted(), [], "\(offenders.count) German phrase screen strings say du")
+    }
+
     // MARK: - What counts
 
     private static let languages = [
@@ -160,33 +246,104 @@ final class WarrenRecoveryPhraseCopyTests: XCTestCase {
     /// Every key the app sources hand to `String(localized:)` or
     /// `NSLocalizedString`, with the table it is looked up in. A key written
     /// as literals joined by `+` is read whole.
-    private func emittedKeys() throws -> [(table: String, key: String)] {
+    private func emittedKeys() throws -> [TableKey] {
+        try files(withExtension: "swift")
+            .filter { !$0.path.contains("Tests/") }
+            .flatMap { try localizedKeys(in: $0) }
+    }
+
+    private func phraseScreenKeys() throws -> Set<TableKey> {
+        let sources = try files(withExtension: "swift").filter {
+            !$0.path.contains("Tests/")
+                && Self.phraseScreenSources.contains($0.deletingPathExtension().lastPathComponent)
+        }
+        XCTAssertEqual(sources.count, Self.phraseScreenSources.count, "a phrase screen source was not found")
+        return Set(try sources.flatMap { try localizedKeys(in: $0) })
+    }
+
+    /// The keys one source looks up: `String(localized:)` and
+    /// `NSLocalizedString` in their table, and the string literals SwiftUI
+    /// takes as a key of the `Localizable` table (`Text("...")`, a button's
+    /// title, an accessibility label or value).
+    private func localizedKeys(in path: URL) throws -> [TableKey] {
         let literal = #""((?:[^"\\]|\\.)*)""#
         let pattern = try NSRegularExpression(
             pattern: #"(?:localized:|NSLocalizedString\()\s*("#
                 + literal + #"(?:\s*\+\s*"# + literal + #")*)"#
                 + #"(?:\s*,\s*(?:table|tableName):\s*"(\w+)")?"#)
+        let swiftUIKey = try NSRegularExpression(
+            pattern: #"(?:(?<![\w.])(?:Text|Label|Button|Toggle|TextField|SecureField|Link|Section|Menu|Picker)"#
+                + #"|\.(?:navigationTitle|accessibilityLabel|accessibilityHint|accessibilityValue|help))"#
+                + #"\(\s*(?![^()"]*verbatim:)(?:[^()"]*\?\s*)?"# + literal)
         let part = try NSRegularExpression(pattern: literal)
 
-        var keys: [(table: String, key: String)] = []
-        for path in try files(withExtension: "swift") where !path.path.contains("Tests/") {
-            let source = try String(contentsOf: path, encoding: .utf8)
-            let whole = NSRange(source.startIndex..<source.endIndex, in: source)
-            for match in pattern.matches(in: source, range: whole) {
-                guard let joined = Range(match.range(at: 1), in: source) else { continue }
-                let literals = String(source[joined])
-                let key = part.matches(
-                    in: literals, range: NSRange(literals.startIndex..<literals.endIndex, in: literals)
-                )
-                .compactMap { Range($0.range(at: 1), in: literals).map { String(literals[$0]) } }
-                .joined()
-                .replacingOccurrences(of: #"\""#, with: "\"")
-                let table = Range(match.range(at: 4), in: source).map { String(source[$0]) } ?? "Localizable"
-                keys.append((table, key))
-            }
+        let source = try String(contentsOf: path, encoding: .utf8)
+        let whole = NSRange(source.startIndex..<source.endIndex, in: source)
+        var keys: [TableKey] = []
+        for match in pattern.matches(in: source, range: whole) {
+            guard let joined = Range(match.range(at: 1), in: source) else { continue }
+            let literals = String(source[joined])
+            let key = part.matches(
+                in: literals, range: NSRange(literals.startIndex..<literals.endIndex, in: literals)
+            )
+            .compactMap { Range($0.range(at: 1), in: literals).map { String(literals[$0]) } }
+            .joined()
+            .replacingOccurrences(of: #"\""#, with: "\"")
+            let table = Range(match.range(at: 4), in: source).map { String(source[$0]) } ?? "Localizable"
+            keys.append(TableKey(table: table, key: key))
+        }
+        for match in swiftUIKey.matches(in: source, range: whole) {
+            guard let key = Range(match.range(at: 1), in: source) else { continue }
+            keys.append(TableKey(table: "Localizable", key: String(source[key])))
         }
         return keys
     }
+
+    /// The compiler extracts what SwiftUI looks up on its own, and the reader
+    /// above stands in for it on every run: the two agree on the phrase
+    /// screens whenever the build that runs this test has left its
+    /// extraction (`<source>.stringsdata`) beside its objects.
+    func testTheSourceReaderSeesEveryKeyTheCompilerExtracts() throws {
+        let builtProducts = ProcessInfo.processInfo.environment["__XCODE_BUILT_PRODUCTS_DIR_PATHS"]
+        guard let first = builtProducts?.split(separator: ":").first else {
+            throw XCTSkip("run under xcodebuild, which names the build products")
+        }
+        let products = URL(fileURLWithPath: String(first), isDirectory: true)
+        let objects = products.deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Intermediates.noindex/WarrenVPN.build")
+            .appendingPathComponent(products.lastPathComponent)
+            .appendingPathComponent("WarrenVPN.build/Objects-normal")
+        let architectures = try FileManager.default.contentsOfDirectory(at: objects, includingPropertiesForKeys: nil)
+        let read = try phraseScreenKeys()
+
+        var unseen: [String] = []
+        var extracted = 0
+        for source in Self.phraseScreenSources {
+            let file = try XCTUnwrap(
+                architectures.map { $0.appendingPathComponent("\(source).stringsdata") }
+                    .first { FileManager.default.fileExists(atPath: $0.path) },
+                "no extraction of \(source) under \(objects.path)")
+            let root = try XCTUnwrap(
+                try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+            let tables = try XCTUnwrap(root["tables"] as? [String: [[String: Any]]])
+            for (table, entries) in tables {
+                for entry in entries {
+                    guard let key = entry["key"] as? String else { continue }
+                    extracted += 1
+                    if !read.contains(TableKey(table: table, key: key)) {
+                        unseen.append("\(source) \(table): \(key.prefix(50))")
+                    }
+                }
+            }
+        }
+        XCTAssertGreaterThanOrEqual(extracted, 40, "the compiler extracted \(extracted) keys only")
+        XCTAssertEqual(unseen.sorted(), [], "the source reader misses keys the compiler extracts")
+    }
+}
+
+private struct TableKey: Hashable {
+    let table: String
+    let key: String
 }
 
 /// The string catalogs as the checkout holds them, read as key to (language
@@ -201,6 +358,28 @@ enum WarrenStringCatalog {
 
     static func load(table: String) throws -> [String: [String: String]] {
         try load(at: iosDir.appendingPathComponent("Assets/\(table).xcstrings"))
+    }
+
+    struct Unit {
+        let state: String
+        let value: String
+    }
+
+    /// Key to (language to its state and value), for the checks that care
+    /// whether a value was translated or only copied.
+    static func units(table: String) throws -> [String: [String: Unit]] {
+        let path = iosDir.appendingPathComponent("Assets/\(table).xcstrings")
+        let root = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(contentsOf: path)) as? [String: Any])
+        let strings = try XCTUnwrap(root["strings"] as? [String: Any])
+        return strings.reduce(into: [:]) { catalog, entry in
+            let localizations = (entry.value as? [String: Any])?["localizations"] as? [String: Any] ?? [:]
+            catalog[entry.key] = localizations.reduce(into: [:]) { units, localization in
+                guard let unit = (localization.value as? [String: Any])?["stringUnit"] as? [String: Any],
+                    let value = unit["value"] as? String
+                else { return }
+                units[localization.key] = Unit(state: unit["state"] as? String ?? "", value: value)
+            }
+        }
     }
 
     static func load(at path: URL) throws -> [String: [String: String]] {

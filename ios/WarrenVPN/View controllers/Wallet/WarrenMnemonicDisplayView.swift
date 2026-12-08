@@ -50,25 +50,24 @@ public struct WarrenMnemonicDisplayView: View {
     }
 
     public var body: some View {
-        ScrollView {
-            if let positions = checkPositions {
-                WarrenBackupCheckView(
-                    positions: positions,
-                    answers: $checkAnswers,
-                    mismatch: $checkMismatch,
-                    onContinue: { confirmBackupCheck(positions: positions) },
-                    onBack: { checkPositions = nil }
-                )
-                .padding()
-            } else {
+        if let positions = checkPositions {
+            WarrenBackupCheckView(
+                positions: positions,
+                answers: $checkAnswers,
+                mismatch: $checkMismatch,
+                onContinue: { confirmBackupCheck(positions: positions) },
+                onBack: { checkPositions = nil }
+            )
+        } else {
+            // No container identifier: it would propagate to and clobber the
+            // copy/confirm button ids below. UI tests detect this screen via
+            // the confirm button.
+            WarrenPhraseScreen {
                 phraseContent
-                    .padding()
+            } footer: {
+                confirmButton
             }
         }
-        .background(Color.Warren.navy)
-        // No container identifier: it would propagate to and clobber the
-        // copy/confirm button ids below. UI tests detect this screen via
-        // the confirm button.
     }
 
     private var phraseContent: some View {
@@ -87,7 +86,6 @@ public struct WarrenMnemonicDisplayView: View {
                     identifier: .walletBackupAcknowledgeToggle
                 )
             }
-            confirmButton
         }
     }
 
@@ -118,20 +116,80 @@ public struct WarrenMnemonicDisplayView: View {
 
     private var confirmButton: some View {
         Button(action: confirm) {
-            Text(
-                requiresAcknowledgement
+            WarrenPhraseActionLabel(
+                title: requiresAcknowledgement
                     ? String(localized: "Continue", table: "Wallet")
-                    : String(localized: "I have written them down", table: "Wallet")
+                    : String(localized: "I have written them down", table: "Wallet"),
+                isEnabled: isConfirmEnabled
             )
-            .font(.warrenSmallSemiBold)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 14)
-            .background(Color.Warren.success.opacity(isConfirmEnabled ? 1 : 0.4))
-            .foregroundColor(.white.opacity(isConfirmEnabled ? 1 : 0.6))
-            .cornerRadius(10)
         }
         .disabled(!isConfirmEnabled)
         .accessibilityIdentifier(AccessibilityIdentifier.walletMnemonicConfirmButton.asString)
+    }
+}
+
+/// The frame of a phrase screen: its content scrolls, and its primary action
+/// sits in a bar pinned under it, so the action is in reach without
+/// scrolling whatever the length of the phrase, the text size or the screen,
+/// and rides on the keyboard while a phrase is typed. Secondary actions, such
+/// as copying the phrase, stay in the content.
+struct WarrenPhraseScreen<Content: View, Footer: View>: View {
+    @ViewBuilder var content: () -> Content
+    @ViewBuilder var footer: () -> Footer
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                content()
+                    .padding()
+            }
+            .scrollDismissesKeyboard(.interactively)
+            footer()
+                .padding(.horizontal)
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity)
+                .background(Color.Warren.navy)
+                .overlay(alignment: .top) {
+                    Rectangle()
+                        .fill(Color.white.opacity(0.12))
+                        .frame(height: 1)
+                }
+        }
+        .background(Color.Warren.navy)
+    }
+}
+
+/// The label of a phrase screen's primary action. It wraps, and breaks a word
+/// too long for its line at a hyphenation point, rather than being cut.
+struct WarrenPhraseActionLabel: View {
+    let title: String
+    let background: Color
+    let foreground: Color
+
+    /// The green of a confirmation, dimmed while it is not available.
+    init(title: String, isEnabled: Bool) {
+        self.title = title
+        self.background = Color.Warren.success.opacity(isEnabled ? 1 : 0.4)
+        self.foreground = Color.white.opacity(isEnabled ? 1 : 0.6)
+    }
+
+    init(title: String, background: Color, foreground: Color) {
+        self.title = title
+        self.background = background
+        self.foreground = foreground
+    }
+
+    var body: some View {
+        Text(hyphenating: title)
+            .font(.warrenSmallSemiBold)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 14)
+            .padding(.horizontal, 8)
+            .background(background)
+            .foregroundColor(foreground)
+            .cornerRadius(10)
     }
 }
 
@@ -147,53 +205,55 @@ struct WarrenBackupCheckView: View {
     let onContinue: () -> Void
     let onBack: () -> Void
 
+    /// Return moves to the next word and closes the keyboard from the last
+    /// one: on a small iPhone the fields under the first sit behind the
+    /// keyboard and the action bar, where they cannot be tapped.
+    @FocusState private var focusedField: Int?
+
     private var isComplete: Bool {
         answers.allSatisfy { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            WarrenWholeWordTitle(text: String(localized: "Check your recovery phrase", table: "Wallet"))
-            Text(String(
-                localized: "To make sure you saved it, type these words from your recovery phrase.",
-                table: "Wallet"
-            ))
-            .font(.warrenSmall)
-            .foregroundColor(.white.opacity(0.8))
-            .fixedSize(horizontal: false, vertical: true)
-
-            ForEach(Array(positions.enumerated()), id: \.element) { index, position in
-                wordField(index: index, position: position)
-            }
-
-            if mismatch {
-                Text(String(
-                    localized: "These words do not match your recovery phrase. Check what you wrote down.",
+        WarrenPhraseScreen {
+            VStack(alignment: .leading, spacing: 20) {
+                WarrenWholeWordTitle(text: String(localized: "Check your recovery phrase", table: "Wallet"))
+                Text(hyphenating: String(
+                    localized: "To make sure you saved it, type these words from your recovery phrase.",
                     table: "Wallet"
                 ))
                 .font(.warrenSmall)
-                .foregroundColor(.Warren.error)
+                .foregroundColor(.white.opacity(0.8))
                 .fixedSize(horizontal: false, vertical: true)
-            }
 
+                ForEach(Array(positions.enumerated()), id: \.element) { index, position in
+                    wordField(index: index, position: position)
+                }
+
+                if mismatch {
+                    Text(hyphenating: String(
+                        localized: "These words do not match your recovery phrase. Check what you wrote down.",
+                        table: "Wallet"
+                    ))
+                    .font(.warrenSmall)
+                    .foregroundColor(.Warren.error)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Button(action: onBack) {
+                    Text(hyphenating: String(localized: "Back", table: "Wallet"))
+                        .font(.warrenSmall)
+                        .foregroundColor(.Warren.yellow)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity)
+                }
+            }
+        } footer: {
             Button(action: onContinue) {
-                Text(String(localized: "Continue", table: "Wallet"))
-                    .font(.warrenSmallSemiBold)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 14)
-                    .background(Color.Warren.success.opacity(isComplete ? 1 : 0.4))
-                    .foregroundColor(.white.opacity(isComplete ? 1 : 0.6))
-                    .cornerRadius(10)
+                WarrenPhraseActionLabel(title: String(localized: "Continue", table: "Wallet"), isEnabled: isComplete)
             }
             .disabled(!isComplete)
             .accessibilityIdentifier(AccessibilityIdentifier.walletBackupCheckContinueButton.asString)
-
-            Button(action: onBack) {
-                Text(String(localized: "Back", table: "Wallet"))
-                    .font(.warrenSmall)
-                    .foregroundColor(.Warren.yellow)
-                    .frame(maxWidth: .infinity)
-            }
         }
     }
 
@@ -203,19 +263,25 @@ struct WarrenBackupCheckView: View {
             Text(label)
                 .font(.instrumentSans(.caption2))
                 .foregroundColor(.white.opacity(0.6))
-            TextField("", text: Binding(
-                get: { answers[index] },
-                set: { value in
-                    mismatch = false
-                    answers[index] = value
-                }
-            ))
+            TextField(
+                text: Binding(
+                    get: { answers[index] },
+                    set: { value in
+                        mismatch = false
+                        answers[index] = value
+                    }
+                ),
+                label: { Text(verbatim: label) }
+            )
             .font(.jetBrainsMono(.body))
             .foregroundColor(.white)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
             .keyboardType(.asciiCapable)
             .privacySensitive()
+            .focused($focusedField, equals: index)
+            .submitLabel(index + 1 < positions.count ? .next : .done)
+            .onSubmit { focusedField = index + 1 < positions.count ? index + 1 : nil }
             .padding(.vertical, 8)
             .padding(.horizontal, 6)
             .background(
@@ -231,19 +297,19 @@ struct WarrenBackupCheckView: View {
 /// A screen title that keeps its words whole. German writes "recovery phrase"
 /// as one word of 24 letters, wider than a small iPhone at the title size, and
 /// a text view cuts such a word wherever its line ends. The title is set at
-/// the first size whose widest word holds on one line.
+/// the first size whose widest word holds on one line, down to the size of the
+/// text under it; a word that holds at none of them breaks at its hyphenation
+/// points.
 struct WarrenWholeWordTitle: View {
     let text: String
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
+        let sizes = WarrenTitleFit.sizes(for: dynamicTypeSize)
         ViewThatFits(in: .horizontal) {
-            ForEach(WarrenTitleFit.sizes, id: \.self) { size in
-                Text(text)
-                    .font(.instrumentSans(size: size, weight: .bold, relativeTo: .title))
-                    .foregroundColor(.white)
-                    .fixedSize(horizontal: false, vertical: true)
+            ForEach(sizes, id: \.self) { size in
+                title(Text(text), size: size)
                     // What has to fit is the widest word, not the title on one
                     // line: the title wraps between its words at any size.
                     .frame(
@@ -252,8 +318,17 @@ struct WarrenWholeWordTitle: View {
                         alignment: .leading
                     )
             }
+            title(Text(hyphenating: text), size: sizes.last ?? WarrenTitleFit.sizes[0])
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityAddTraits(.isHeader)
+    }
+
+    private func title(_ text: Text, size: CGFloat) -> some View {
+        text
+            .font(.instrumentSans(size: size, weight: .bold, relativeTo: .title))
+            .foregroundColor(.white)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -262,6 +337,19 @@ enum WarrenTitleFit {
     /// default text size. The last one holds the widest title word of the
     /// catalogs on the smallest iPhone at the largest text size.
     static let sizes: [CGFloat] = [28, 26, 24, 22, 20, 18, 16, 14, 12]
+
+    /// The sizes a title is tried at under `textSize`, largest first: those
+    /// that keep it at least as large as the body text under it, which the
+    /// largest text sizes outgrow first. A heading set smaller than its text
+    /// reads upside down.
+    static func sizes(for textSize: DynamicTypeSize) -> [CGFloat] {
+        let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(textSize))
+        let body = UIFontMetrics(forTextStyle: .body).scaledValue(
+            for: UIFont.defaultSize(of: .body), compatibleWith: traits)
+        let title = UIFontMetrics(forTextStyle: .title1)
+        let admitted = sizes.filter { title.scaledValue(for: $0, compatibleWith: traits) >= body }
+        return admitted.isEmpty ? [sizes[0]] : admitted
+    }
 
     /// The width of the widest word of `title`, set in the title face at
     /// `size` and scaled as a title is at `textSize`.
@@ -281,13 +369,100 @@ enum WarrenTitleFit {
     }
 }
 
+/// Where the words of a text may break across lines. German writes "recovery
+/// phrase" as one word of 24 letters, wider than a small iPhone at the larger
+/// text sizes, and a text view cuts such a word wherever its line ends, with
+/// no hyphen. SwiftUI has no hyphenation setting, but it breaks a word at a
+/// soft hyphen and draws the hyphen there, so the text is given one at each
+/// point the language's own rules allow.
+enum WarrenHyphenation {
+    static let softHyphen = "\u{00AD}"
+
+    /// The language the app's strings are shown in.
+    static var displayLocale: Locale {
+        Locale(identifier: Bundle.main.preferredLocalizations.first ?? "en")
+    }
+
+    /// `text` with a soft hyphen at every point where `locale` may break its
+    /// words. Unchanged in a language with neither a system dictionary nor a
+    /// rule below.
+    static func softHyphenated(_ text: String, locale: Locale = displayLocale) -> String {
+        let language = locale as CFLocale
+        let string = text as NSString
+        let breaksOfWord: (NSRange) -> [Int]
+        if CFStringIsHyphenationAvailableForLocale(language) {
+            breaksOfWord = { word in
+                let limit = CFRange(location: word.location, length: word.length)
+                var breaks: [Int] = []
+                var before = word.location + word.length
+                while true {
+                    let point = CFStringGetHyphenationLocationBeforeIndex(string, before, limit, 0, language, nil)
+                    guard point != kCFNotFound, point > word.location, point < before else { break }
+                    breaks.append(point)
+                    before = point
+                }
+                return breaks
+            }
+        } else if locale.language.languageCode?.identifier == "tr" {
+            breaksOfWord = { word in turkishSyllableBreaks(in: string, word: word) }
+        } else {
+            return text
+        }
+        var breaks: [Int] = []
+        string.enumerateSubstrings(
+            in: NSRange(location: 0, length: string.length), options: .byWords
+        ) { _, word, _, _ in
+            breaks += breaksOfWord(word)
+        }
+        let marked = NSMutableString(string: string)
+        for point in breaks.sorted(by: >) {
+            marked.insert(softHyphen, at: point)
+        }
+        return marked as String
+    }
+
+    /// Turkish has no system hyphenation dictionary, and needs none: its
+    /// spelling is phonetic and a syllable opens on the consonant before each
+    /// vowel, or on a vowel that follows another ("Kay-det-ti-ği-niz-den",
+    /// "prog-ram", "sa-at"). Each side of a break keeps two letters at least,
+    /// and an apostrophe holds its suffix to the word ("Ayar-lar'dan").
+    static func turkishSyllableBreaks(in string: NSString, word: NSRange) -> [Int] {
+        let letters = Array((string.substring(with: word) as String).lowercased(with: Locale(identifier: "tr")).utf16)
+        guard letters.count == word.length, letters.count >= 4 else { return [] }
+        let vowels = Set("aeıioöuüâîû".utf16)
+        let isLetter = { (unit: UInt16) in Character(Unicode.Scalar(unit) ?? " ").isLetter }
+        var breaks: [Int] = []
+        var seenVowel = false
+        for index in 1..<letters.count {
+            seenVowel = seenVowel || vowels.contains(letters[index - 1])
+            guard index >= 2, letters.count - index >= 2, seenVowel else { continue }
+            guard isLetter(letters[index - 1]), isLetter(letters[index]) else { continue }
+            let opensOnConsonant =
+                !vowels.contains(letters[index]) && index + 1 < letters.count && vowels.contains(letters[index + 1])
+            let opensOnVowel = vowels.contains(letters[index]) && vowels.contains(letters[index - 1])
+            if opensOnConsonant || opensOnVowel {
+                breaks.append(word.location + index)
+            }
+        }
+        return breaks
+    }
+}
+
+extension Text {
+    /// `text`, breaking a word too long for its line at a hyphenation point of
+    /// the language it is shown in. VoiceOver reads it as written.
+    init(hyphenating text: String) {
+        self = Text(verbatim: WarrenHyphenation.softHyphenated(text)).accessibilityLabel(Text(verbatim: text))
+    }
+}
+
 /// Red-tinted warning box above the phrase, matching the desktop
 /// `DangerCallout` on the login backup step.
 public struct WarrenMnemonicWarningCallout: View {
     public init() {}
 
     public var body: some View {
-        Text(String(
+        Text(hyphenating: String(
             localized: "Write them down on paper and store them somewhere safe. Anyone with access to these words can recover your Warren wallet.",
             table: "Wallet"
         ))
@@ -438,7 +613,7 @@ struct WarrenHiddenWhileCaptured: ViewModifier {
             .opacity(isCaptured ? 0 : 1)
             .overlay {
                 if isCaptured {
-                    Text(String(
+                    Text(hyphenating: String(
                         localized: "Hidden while the screen is recorded or shared",
                         table: "Wallet"
                     ))
@@ -511,7 +686,7 @@ public struct WarrenAcknowledgeRow: View {
                 Image(systemName: isOn ? "checkmark.square.fill" : "square")
                     .font(.title3)
                     .foregroundColor(isOn ? .Warren.success : .white.opacity(0.6))
-                Text(label)
+                Text(hyphenating: label)
                     .font(.warrenTiny)
                     .foregroundColor(.white)
                     .fixedSize(horizontal: false, vertical: true)
@@ -520,7 +695,7 @@ public struct WarrenAcknowledgeRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityAddTraits(.isButton)
-        .accessibilityValue(isOn ? "1" : "0")
+        .accessibilityValue(Text(verbatim: isOn ? "1" : "0"))
         .accessibilityIdentifier(identifier.asString)
     }
 }
