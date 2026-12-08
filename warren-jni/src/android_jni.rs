@@ -169,6 +169,19 @@ pub(crate) fn set_post_quantum_seal(sealed: bool) {
     }
 }
 
+/// Whether the running session reaches its first hop over the TLS-over-TCP
+/// carrier instead of UDP, read by Kotlin through `isOverCarrier` so the
+/// connection details name TCP for that hop. Sampled from the live bundle.
+static OVER_CARRIER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Publish the session's transport; wakes the waiter only on a change.
+#[cfg(feature = "tunnel")]
+pub(crate) fn set_over_carrier(over_carrier: bool) {
+    if OVER_CARRIER.swap(over_carrier, std::sync::atomic::Ordering::Relaxed) != over_carrier {
+        SESSION_STATUS.bump();
+    }
+}
+
 /// Latest in-tunnel egress verdict: `true` while the exit answers the client
 /// and forwards nothing to the internet. Its own cell rather than a second
 /// writer on [`PATH_HEALTH`], because the two publishers run on unrelated
@@ -811,6 +824,7 @@ pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_disconnectTunnel(
         // so the status flip is observable even before the task wakes.
         SESSION_STATUS.store(crate::redial::SessionStatus::Disconnected as i32);
         POST_QUANTUM_SEAL.store(false, std::sync::atomic::Ordering::Relaxed);
+        OVER_CARRIER.store(false, std::sync::atomic::Ordering::Relaxed);
         reset_natpmp_status();
         reset_path_health();
         reset_egress_dead();
@@ -1023,6 +1037,17 @@ pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_isPostQuantumSeal
     _class: JClass<'_>,
 ) -> jboolean {
     jboolean::from(POST_QUANTUM_SEAL.load(std::sync::atomic::Ordering::Relaxed))
+}
+
+/// Whether the running session rides the TLS-over-TCP carrier (see
+/// [`OVER_CARRIER`]). Read by Kotlin alongside `getTunnelStatus()` on every
+/// status wake.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_isOverCarrier(
+    _env: JNIEnv<'_>,
+    _class: JClass<'_>,
+) -> jboolean {
+    jboolean::from(OVER_CARRIER.load(std::sync::atomic::Ordering::Relaxed))
 }
 
 /// Returns a JSON-encoded array of [`RelayInfo`] objects describing the

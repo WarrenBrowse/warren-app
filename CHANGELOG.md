@@ -44,6 +44,8 @@ Line wrap the file at 100 chars.                                              Th
 ### Fixed
 - [Windows, macOS, Linux] Name TCP for the server in `warren status -v` and in the connection
   details when the network blocks UDP and the tunnel runs over TCP instead. Both said UDP.
+- [Android] Name TCP for the server in the connection details when the network blocks UDP and the
+  tunnel runs over TCP instead. It said UDP.
 - [iOS] Present a port entitlement with each forwarded port request, as the other platforms do, so
   the servers that require one grant the port instead of refusing it.
 - [iOS] Sign the connection with the wallet shown in the app. It used a key derived from the same

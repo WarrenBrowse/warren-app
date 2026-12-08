@@ -1067,14 +1067,19 @@ fn established_tun_mtu(requested: Option<u16>, ipv6: bool) -> u16 {
 /// DPLPMTUD needs a few RTTs to settle, so the first sample waits 4 s after
 /// the dial (sampling at once would flag every network as reduced); after
 /// that a 5 s cadence, republished only when the quantized verdict moves.
-/// Mirrors the desktop daemon's sampler in `talpid-warren-tunnel`. Ends on its
-/// own when the supervisor closes the session watch; the guard aborts it with
-/// the attempt and clears the verdict.
+/// Mirrors the desktop daemon's sampler in `talpid-warren-tunnel`, which also
+/// carries whether the session rides the TLS-over-TCP carrier: a redial can
+/// land it there or bring it back to UDP, so that is sampled on the same
+/// cadence. Ends on its own when the supervisor closes the session watch; the
+/// guard aborts it with the attempt and clears both readings.
 fn spawn_effective_mtu_sampler(
     mut sessions: warrenguard_transport::supervisor::ClientWatch,
     tun_mtu: u16,
 ) -> EffectiveMtuGuard {
     EffectiveMtuGuard(tokio::spawn(async move {
+        if let Some(bundle) = sessions.borrow().clone() {
+            crate::android_jni::set_over_carrier(bundle.is_over_carrier());
+        }
         tokio::time::sleep(std::time::Duration::from_secs(4)).await;
         loop {
             let bundle = sessions.borrow().clone();
@@ -1083,6 +1088,7 @@ fn spawn_effective_mtu_sampler(
                     bundle.max_inner_payload(),
                     tun_mtu,
                 ));
+                crate::android_jni::set_over_carrier(bundle.is_over_carrier());
             }
             tokio::select! {
                 () = tokio::time::sleep(std::time::Duration::from_secs(5)) => {}
@@ -1102,6 +1108,7 @@ impl Drop for EffectiveMtuGuard {
     fn drop(&mut self) {
         self.0.abort();
         crate::android_jni::reset_effective_mtu();
+        crate::android_jni::set_over_carrier(false);
     }
 }
 

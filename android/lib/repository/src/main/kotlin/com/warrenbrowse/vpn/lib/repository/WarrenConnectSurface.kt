@@ -112,7 +112,8 @@ sealed interface WarrenConnectedInfo {
      * `WarrenTunnelConfig` ([entryEndpointHost] is null for single-hop), [exitPubkeyHex] the key of
      * the exit it runs on, multi-hop or not. [postQuantum] is the seal the session dialled with:
      * true on X-Wing, false when the exit publishes no signed ML-KEM key and the session fell back
-     * to X25519.
+     * to X25519. [overCarrier] is set while the session reaches its first hop over the
+     * TLS-over-TCP carrier instead of UDP.
      */
     data class Connected(
         val exitEndpointHost: String,
@@ -122,6 +123,7 @@ sealed interface WarrenConnectedInfo {
         val assignedNatPmpPort: Int?,
         val exitPubkeyHex: String? = null,
         val postQuantum: Boolean = false,
+        val overCarrier: Boolean = false,
     ) : WarrenConnectedInfo
 
     /**

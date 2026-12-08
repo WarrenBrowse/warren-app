@@ -5,6 +5,7 @@ import com.warrenbrowse.vpn.lib.model.ActionAfterDisconnect
 import com.warrenbrowse.vpn.lib.model.AuthFailedError
 import com.warrenbrowse.vpn.lib.model.ErrorStateCause
 import com.warrenbrowse.vpn.lib.model.FeatureIndicator
+import com.warrenbrowse.vpn.lib.model.TransportProtocol
 import com.warrenbrowse.vpn.lib.model.TunnelState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -446,6 +447,27 @@ class ConnectionProxyTest {
             assertTrue(state.featureIndicators.contains(FeatureIndicator.QUIC))
             assertFalse(state.featureIndicators.contains(FeatureIndicator.DAITA))
         }
+
+    // A network that drops UDP leaves the session up on the TLS-over-TCP carrier; the In row
+    // named UDP while every byte went over TCP. The carrier reaches the hop the client dials: the
+    // node of a one-hop circuit, the entry of a two-hop one.
+    @Test
+    fun `a session on the carrier names TCP for the hop it dials`() = runTest {
+        val oneHop = mapped(connectedInfo().copy(overCarrier = true)) as TunnelState.Connected
+        assertEquals(TransportProtocol.Tcp, oneHop.endpoint.endpoint.protocol)
+
+        val twoHops = mapped(
+            connectedInfo().copy(entryEndpointHost = "146.70.1.2:443", overCarrier = true),
+        ) as TunnelState.Connected
+        assertEquals(TransportProtocol.Tcp, twoHops.endpoint.entryEndpoint?.protocol)
+        assertEquals(TransportProtocol.Udp, twoHops.endpoint.endpoint.protocol)
+    }
+
+    @Test
+    fun `a session on UDP names UDP`() = runTest {
+        val state = mapped(connectedInfo()) as TunnelState.Connected
+        assertEquals(TransportProtocol.Udp, state.endpoint.endpoint.protocol)
+    }
 
     @Test
     fun `Connected with a granted NAT-PMP port exposes the PORT_FORWARDING chip`() = runTest {

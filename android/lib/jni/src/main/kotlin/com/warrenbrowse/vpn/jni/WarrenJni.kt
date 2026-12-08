@@ -386,6 +386,12 @@ object WarrenJni {
     external fun isPostQuantumSealed(): Boolean
 
     /**
+     * Whether the running session reaches its first hop over the TLS-over-TCP carrier instead of
+     * UDP, as on a network that drops UDP. Read on every [awaitStatusChange] wake.
+     */
+    external fun isOverCarrier(): Boolean
+
+    /**
      * Returns the live NAT-PMP port-forwarding status as a JSON object: `{"state":
      * "idle"|"requesting"|"mapped"|"rate_limited"|"failed"|"refused", "external_port": Int?,
      * "lifetime_secs": Int?, "retry_after_secs": Int?, "reason": String?}`. `refused` is an exit

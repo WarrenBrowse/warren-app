@@ -187,6 +187,11 @@ class WarrenQuinnAdapter(
     private val _postQuantumSealed = MutableStateFlow(false)
     val postQuantumSealed: StateFlow<Boolean> = _postQuantumSealed.asStateFlow()
 
+    // Whether the session reaches its first hop over the TLS-over-TCP carrier
+    // rather than UDP, so the connection details name TCP for that hop.
+    private val _overCarrier = MutableStateFlow(false)
+    val overCarrier: StateFlow<Boolean> = _overCarrier.asStateFlow()
+
     // When the last automatic recovery landed (`SystemClock.elapsedRealtime`),
     // null until one did. The desktop "Last" row next to "Reconnects".
     private val _lastAutoRecoveryAtMs = MutableStateFlow<Long?>(null)
@@ -625,6 +630,8 @@ class WarrenQuinnAdapter(
                 if (reducedMtu != _effectiveMtu.value) _effectiveMtu.value = reducedMtu
                 val sealed = platform.postQuantumSealed()
                 if (sealed != _postQuantumSealed.value) _postQuantumSealed.value = sealed
+                val carrier = platform.overCarrier()
+                if (carrier != _overCarrier.value) _overCarrier.value = carrier
                 // A refused dial (a drain closing the setup) reads the list, so
                 // the drain it may show moves the session.
                 val refusals = platform.dialRefusals()
@@ -1037,6 +1044,7 @@ class WarrenQuinnAdapter(
         _appRoutesStatus.value = APP_ROUTES_NONE
         _effectiveMtu.value = null
         _postQuantumSealed.value = false
+        _overCarrier.value = false
         _state.value = WarrenTunnelState.Disconnected
     }
 
@@ -1140,6 +1148,7 @@ class WarrenQuinnAdapter(
         _appRoutesStatus.value = APP_ROUTES_NONE
         _effectiveMtu.value = null
         _postQuantumSealed.value = false
+        _overCarrier.value = false
         // Only an unexpected drop counts as a flap; a user teardown must not
         // record one. The blackhole-up-FIRST behaviour (block, then retry) is
         // the Mullvad fail-closed model and lives in KillSwitchPolicy.
@@ -1259,6 +1268,7 @@ class WarrenQuinnAdapter(
         _appRoutesStatus.value = APP_ROUTES_NONE
         _effectiveMtu.value = null
         _postQuantumSealed.value = false
+        _overCarrier.value = false
         flapDetector.reset()
         if (failsClosed(config)) {
             Logger.w("WarrenQuinnAdapter: account unauthorized; blocking (subscription expired)")
@@ -1284,6 +1294,7 @@ class WarrenQuinnAdapter(
         _natPmpStatus.value = NATPMP_IDLE
         _effectiveMtu.value = null
         _postQuantumSealed.value = false
+        _overCarrier.value = false
         flapDetector.reset()
         if (failsClosed(config)) {
             Logger.w("WarrenQuinnAdapter: terminal refusal; blocking")
@@ -1309,6 +1320,7 @@ class WarrenQuinnAdapter(
         _appRoutesStatus.value = APP_ROUTES_NONE
         _effectiveMtu.value = null
         _postQuantumSealed.value = false
+        _overCarrier.value = false
         Logger.w("WarrenQuinnAdapter: no entry reachable on this network; blocking")
         enterBlockingMode(config, NO_DIALABLE_NETWORK)
         (_state.value as? WarrenTunnelState.Blocking)?.let {
@@ -1331,6 +1343,7 @@ class WarrenQuinnAdapter(
         _appRoutesStatus.value = APP_ROUTES_NONE
         _effectiveMtu.value = null
         _postQuantumSealed.value = false
+        _overCarrier.value = false
         flapDetector.reset()
         if (failsClosed(config)) {
             Logger.w("WarrenQuinnAdapter: account banned; blocking")

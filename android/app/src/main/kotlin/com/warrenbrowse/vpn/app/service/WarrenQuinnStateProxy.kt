@@ -51,13 +51,15 @@ class WarrenQuinnStateProxy :
 
     private val _postQuantumSealed = MutableStateFlow(false)
 
+    private val _overCarrier = MutableStateFlow(false)
+
     // Lossless typed projection consumed by ConnectionProxy, the main
     // connection card and the quick settings tile. Carries the real endpoint
-    // hosts, the feature flags, the seal and the distinct Failed/Blocking
-    // states.
+    // hosts, the feature flags, the seal, the transport and the distinct
+    // Failed/Blocking states.
     override val connectedInfo: StateFlow<WarrenConnectedInfo> =
-        combine(tunnelState, _postQuantumSealed) { state, sealed ->
-                state.toConnectedInfo(sealed)
+        combine(tunnelState, _postQuantumSealed, _overCarrier) { state, sealed, carrier ->
+                state.toConnectedInfo(sealed, carrier)
             }
             .stateIn(
                 scope = scope,
@@ -139,6 +141,11 @@ class WarrenQuinnStateProxy :
         _postQuantumSealed.value = sealed
     }
 
+    /** Called by [WarrenVpnService] when the session moves onto the TCP carrier or back to UDP. */
+    fun updateOverCarrier(overCarrier: Boolean) {
+        _overCarrier.value = overCarrier
+    }
+
     /** Called by [WarrenVpnService] on every landed failover. */
     fun updateFailoverCount(count: Int) {
         _failoverCount.value = count
@@ -148,7 +155,10 @@ class WarrenQuinnStateProxy :
         const val NATPMP_IDLE = "{\"state\":\"idle\"}"
     }
 
-    private fun WarrenTunnelState.toConnectedInfo(postQuantum: Boolean): WarrenConnectedInfo =
+    private fun WarrenTunnelState.toConnectedInfo(
+        postQuantum: Boolean,
+        overCarrier: Boolean,
+    ): WarrenConnectedInfo =
         when (this) {
             is WarrenTunnelState.Disconnected -> WarrenConnectedInfo.Disconnected
             is WarrenTunnelState.Connecting ->
@@ -177,6 +187,7 @@ class WarrenQuinnStateProxy :
                     assignedNatPmpPort = assignedNatPmpPort,
                     exitPubkeyHex = exitId.ifEmpty { null },
                     postQuantum = postQuantum,
+                    overCarrier = overCarrier,
                 )
             is WarrenTunnelState.Failed ->
                 WarrenConnectedInfo.Failed(reason, expired, flapping, banLapsesAtUnixSecs)

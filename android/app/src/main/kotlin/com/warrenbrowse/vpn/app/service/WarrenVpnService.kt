@@ -231,6 +231,9 @@ class WarrenVpnService : LifecycleVpnService() {
             }
         }
         lifecycleScope.launch {
+            quinnAdapter.overCarrier.collect { carrier -> quinnStateProxy.updateOverCarrier(carrier) }
+        }
+        lifecycleScope.launch {
             quinnAdapter.lastAutoRecoveryAtMs.collect { at ->
                 quinnStateProxy.updateLastAutoRecoveryAt(at)
             }

@@ -391,6 +391,15 @@ class WarrenQuinnAdapterTest {
 
         override fun postQuantumSealed(): Boolean = sealedPostQuantum
 
+        @Volatile
+        var carrier: Boolean = false
+            set(value) {
+                field = value
+                publish()
+            }
+
+        override fun overCarrier(): Boolean = carrier
+
         /** The exit key of every exit-down report the adapter posted, in order. */
         val exitDownReports = mutableListOf<String>()
 
@@ -2149,6 +2158,27 @@ class WarrenQuinnAdapterTest {
             adapter.disconnect()
             awaitReal("a torn-down session must clear the seal") {
                 !adapter.postQuantumSealed.value
+            }
+        }
+
+    /**
+     * A session that a network dropping UDP put on the TLS-over-TCP carrier says so on the
+     * status wake, and a torn-down session takes the reading along: the In row names the
+     * transport of the live session, never the previous one.
+     */
+    @Test
+    fun `ensure the carrier transport reaches the adapter and clears with the session`() =
+        runTest {
+            val platform = RecordingPlatform()
+            val (adapter, _) = connectedAdapter(platform)
+            assertEquals(false, adapter.overCarrier.value)
+
+            platform.carrier = true
+            awaitReal("the carrier reading must reach the adapter") { adapter.overCarrier.value }
+
+            adapter.disconnect()
+            awaitReal("a torn-down session must clear the carrier reading") {
+                !adapter.overCarrier.value
             }
         }
 

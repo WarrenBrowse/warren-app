@@ -296,15 +296,21 @@ class ConnectionProxy(private val tunnelStateProvider: WarrenTunnelStateProvider
     private fun accountVerdictOf(reason: String, lapsesAtUnixSecs: Long?): AuthFailedError? =
         AuthFailedError.fromReason(reason, lapsesAtUnixSecs)
 
-    private fun buildTunnelEndpoint(info: WarrenConnectedInfo.Connected): TunnelEndpoint =
-        TunnelEndpoint(
-            entryEndpoint = info.entryEndpointHost?.let(::parseEndpoint),
-            endpoint = parseEndpoint(info.exitEndpointHost) ?: sentinelEndpoint,
+    // The hop the client dials is the entry of a two-hop circuit and the node itself of a
+    // one-hop one; that hop is the one the TLS-over-TCP carrier reaches.
+    private fun buildTunnelEndpoint(info: WarrenConnectedInfo.Connected): TunnelEndpoint {
+        val dialled = if (info.overCarrier) TransportProtocol.Tcp else TransportProtocol.Udp
+        val entry = info.entryEndpointHost?.let(::parseEndpoint)?.copy(protocol = dialled)
+        val exit = parseEndpoint(info.exitEndpointHost) ?: sentinelEndpoint
+        return TunnelEndpoint(
+            entryEndpoint = entry,
+            endpoint = if (entry == null) exit.copy(protocol = dialled) else exit,
             quantumResistant = info.postQuantum,
             obfuscation = null,
             daita = info.daita,
             exitPubkeyHex = info.exitPubkeyHex,
         )
+    }
 
     // A dial whose exit host is unknown (or unparseable) reports no endpoint at
     // all rather than the sentinel: the connection details leave the In row

@@ -97,6 +97,9 @@ interface WarrenTunnelPlatform {
     /** Whether the running session seals post-quantum (X-Wing) rather than with X25519 alone. */
     fun postQuantumSealed(): Boolean
 
+    /** Whether the running session rides the TLS-over-TCP carrier rather than UDP. */
+    fun overCarrier(): Boolean = false
+
     /** Waits for the previous session to finish winding down. */
     fun awaitTunnelClosed(timeoutMs: Long): Boolean
 
@@ -291,6 +294,8 @@ class AndroidTunnelPlatform(
     override fun effectiveMtu(): Int = WarrenJni.getEffectiveMtu()
 
     override fun postQuantumSealed(): Boolean = WarrenJni.isPostQuantumSealed()
+
+    override fun overCarrier(): Boolean = WarrenJni.isOverCarrier()
 
     override fun awaitTunnelClosed(timeoutMs: Long): Boolean =
         WarrenJni.awaitTunnelClosed(timeoutMs.toInt()) == 1

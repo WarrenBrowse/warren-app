@@ -38,6 +38,8 @@ par l'application, gardez-le tel quel.
 - [Windows, macOS, Linux] Indiquer TCP pour le serveur dans `warren status -v` et dans le détail de
   la connexion quand le réseau bloque l'UDP et que le tunnel passe par TCP. Les deux indiquaient
   UDP.
+- [Android] Indiquer TCP pour le serveur dans le détail de la connexion quand le réseau bloque
+  l'UDP et que le tunnel passe par TCP. Il indiquait UDP.
 - [iOS] Présenter un droit de port avec chaque demande de port redirigé, comme les autres
   plateformes, pour que les serveurs qui l'exigent accordent le port au lieu de le refuser.
 - [iOS] Signer la connexion avec le portefeuille affiché dans l'application. Elle utilisait une clé
