@@ -10,12 +10,20 @@ pub mod env {
 /// Default API host of the compiled product environment
 /// (`WARREN_PRODUCT_ENV`: prod | staging | beta, prod when unset).
 pub const API_HOST_DEFAULT: &str = warren_product_env::API_HOST;
-/// Warren does not pin a hardcoded API IP (unlike upstream Mullvad, which
-/// pinned `api.mullvad.net` to a fixed address for censorship resistance).
-/// The default host is resolved via DNS at startup; this unspecified sentinel
-/// is only a last-resort fallback when resolution fails.
+/// The "never resolved" sentinel `mullvad_api::ApiEndpoint` answers when DNS
+/// fails. Warren does not pin the API address (see [`API_PINNED_IP`]): the
+/// default host is resolved through DNS.
 pub const API_IP_DEFAULT: IpAddr = IpAddr::V4(Ipv4Addr::UNSPECIFIED);
 pub const API_PORT_DEFAULT: u16 = 443;
+
+/// The address [`API_HOST_DEFAULT`] resolved to when this build was made, for
+/// the one start that has nothing better: no name resolves (the kill switch
+/// drops DNS) and no address was stored by an earlier run. It is never
+/// persisted, and the next start whose lookup answers replaces it, so DNS
+/// stays the authority. Unlike [`API_PINNED_IP`] it changes nothing on a
+/// working network: the hostname is still resolved first and the SNI still
+/// sent.
+pub const API_IP_FALLBACK: IpAddr = IpAddr::V4(warren_product_env::API_FALLBACK_IPV4);
 
 /// Optional **pinned** IP for the API host - the single switch for the
 /// bootstrap-privacy hardening (parity with upstream Mullvad).

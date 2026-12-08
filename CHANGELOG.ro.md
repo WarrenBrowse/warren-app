@@ -64,6 +64,10 @@ extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`
   pornire cu revenire la ultima copie verificată, iar sesiunea se încheie când VPN-ul se oprește.
 - [iOS] Aplicația semnalează o eroare în loc să se închidă când motorul tunelului sau portofelul
   eșuează, iar fraza de recuperare poate fi afișată cu Face ID.
+- [Windows, macOS, Linux] Aplicația contactează serverul Warren când pornește din spatele propriului
+  kill switch fără nicio adresă de server salvată, de exemplu după o actualizare pe un calculator
+  care pierduse această adresă: aplicația are acum adresa la ea și o folosește în acest caz, în loc
+  să lase calculatorul fără internet până la un clic pe Deconectare.
 
 ### Securitate
 - [iOS] Tastaturile terțe sunt refuzate, iar fraza de recuperare e ascunsă cât timp ecranul e

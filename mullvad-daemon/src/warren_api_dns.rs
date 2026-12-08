@@ -15,11 +15,12 @@
 //! bind to the API host exactly as before.
 //!
 //! The cache holds the address this daemon resolved at start, before the
-//! firewall was armed, or the one a previous daemon persisted when this start
-//! resolved nothing (`mullvad_api::AddressCache::resolved_or_persisted`),
-//! which is what keeps a daemon restarted behind its own kill switch able to
-//! reach the API at all. When it holds nothing usable, the system resolver
-//! stays the only option and is used as the fallback.
+//! firewall was armed, or, when this start resolved nothing, the one a
+//! previous daemon persisted, else the one the build ships
+//! (`mullvad_api::AddressCache::resolved_or_persisted`), which is what keeps a
+//! daemon restarted behind its own kill switch able to reach the API at all.
+//! When it holds nothing usable, the system resolver stays the only option
+//! and is used as the fallback.
 
 use std::future::Future;
 use std::net::SocketAddr;

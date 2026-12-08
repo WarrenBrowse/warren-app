@@ -68,6 +68,22 @@ impl ProductEnv {
         }
     }
 
+    /// The IPv4 address [`Self::api_host`] resolves to when this build is
+    /// made, used only by a daemon that can neither resolve the host nor
+    /// read an address it stored earlier: a start behind its own kill
+    /// switch, which drops DNS, on a machine whose cache file is missing.
+    /// DNS stays the authority: the next start whose lookup answers
+    /// replaces this address with the answer, and stores it.
+    /// `ci/check-api-fallback-address.sh` fails when DNS answers otherwise:
+    /// a release tag is refused, and the daily watch opens an issue.
+    pub const fn api_fallback_ipv4(self) -> std::net::Ipv4Addr {
+        match self {
+            ProductEnv::Prod => std::net::Ipv4Addr::new(204, 168, 244, 76),
+            ProductEnv::Staging => std::net::Ipv4Addr::new(37, 27, 198, 240),
+            ProductEnv::Beta => std::net::Ipv4Addr::new(185, 146, 232, 126),
+        }
+    }
+
     /// Base URL of the desktop signed-manifest update channel
     /// (`{this}/{platform}.json`), mirroring the prod layout under each
     /// environment's API host.
@@ -500,6 +516,9 @@ pub const API_URL: &str = CURRENT.api_url();
 /// Host component of [`API_URL`].
 pub const API_HOST: &str = CURRENT.api_host();
 
+/// [`ProductEnv::api_fallback_ipv4`] of the compiled environment.
+pub const API_FALLBACK_IPV4: std::net::Ipv4Addr = CURRENT.api_fallback_ipv4();
+
 /// Compiled default desktop update-channel base URL for [`CURRENT`].
 pub const DESKTOP_UPDATE_URL: &str = CURRENT.desktop_update_url();
 
@@ -766,6 +785,7 @@ mod tests {
             api_host: &'static str,
             update_url: &'static str,
             unix_dir: &'static str,
+            api_fallback: [u8; 4],
             display: &'static str,
             scheme: &'static str,
             app_id: &'static str,
@@ -778,6 +798,7 @@ mod tests {
                 api_host: "api.warrenbrowse.com",
                 update_url: "https://api.warrenbrowse.com/updates/desktop",
                 unix_dir: "warren-vpn",
+                api_fallback: [204, 168, 244, 76],
                 display: "Warren VPN",
                 scheme: "warren",
                 app_id: "com.warrenbrowse.vpn",
@@ -789,6 +810,7 @@ mod tests {
                 api_host: "api.staging.warrenbrowse.com",
                 update_url: "https://api.staging.warrenbrowse.com/updates/desktop",
                 unix_dir: "warren-vpn-staging",
+                api_fallback: [37, 27, 198, 240],
                 display: "Warren VPN Staging",
                 scheme: "warren-staging",
                 app_id: "com.warrenbrowse.vpn.staging",
@@ -800,6 +822,7 @@ mod tests {
                 api_host: "api.beta.warrenbrowse.com",
                 update_url: "https://api.beta.warrenbrowse.com/updates/desktop",
                 unix_dir: "warren-vpn-beta",
+                api_fallback: [185, 146, 232, 126],
                 display: "Warren VPN Beta",
                 scheme: "warren-beta",
                 app_id: "com.warrenbrowse.vpn.beta",
@@ -812,6 +835,7 @@ mod tests {
             assert_eq!(env.api_host(), row.api_host);
             assert_eq!(env.desktop_update_url(), row.update_url);
             assert_eq!(env.unix_product_dir(), row.unix_dir);
+            assert_eq!(env.api_fallback_ipv4().octets(), row.api_fallback);
             assert_eq!(env.display_name(), row.display);
             assert_eq!(env.deep_link_scheme(), row.scheme);
             assert_eq!(env.application_id(), row.app_id);
@@ -1020,10 +1044,17 @@ mod tests {
         let script = std::fs::read_to_string(SCRIPT_PATH)
             .expect("scripts/utils/product-env.sh must exist at the expected path");
 
-        type Anchor = fn(ProductEnv) -> &'static str;
-        let table: [(&str, Anchor); 2] = [
-            ("warren_env_api_host", ProductEnv::api_host),
-            ("warren_env_product_dir", ProductEnv::unix_product_dir),
+        type Anchor = fn(ProductEnv) -> String;
+        let table: [(&str, Anchor); 3] = [
+            ("warren_env_api_host", |env| env.api_host().to_owned()),
+            ("warren_env_product_dir", |env| {
+                env.unix_product_dir().to_owned()
+            }),
+            // The release gate and the daily DNS check read the bundled
+            // address from the shell helper, so it must be this table's.
+            ("warren_env_api_fallback_ipv4", |env| {
+                env.api_fallback_ipv4().to_string()
+            }),
         ];
         for (function, anchor) in table {
             let body = shell_function_body(&script, function);

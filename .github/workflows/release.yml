@@ -241,6 +241,16 @@ jobs:
           git fetch --tags --force origin
           bash ci/check-release-version.sh "$WARREN_CHANNEL" "$WARREN_VERSION"
 
+      # A daemon that starts behind its own kill switch with no stored API
+      # address dials the address this build bundles for its API host. One
+      # that DNS no longer answers walls exactly those machines, so a release
+      # carrying it is refused (ci/check-api-fallback-address.sh).
+      - name: Refuse a tag whose bundled API address DNS no longer answers
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          WARREN_CHANNEL: ${{ steps.channel.outputs.channel }}
+        run: bash ci/check-api-fallback-address.sh "$WARREN_CHANNEL"
+
       # The GitHub release body, the in-app "What's new" and the signed
       # manifests all show the tag's notes, in three languages.
       - name: Refuse a release tag without release notes

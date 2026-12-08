@@ -87,6 +87,9 @@ on:
       # so an edit touching only them must run it.
       - "warren-forum/**"
       - "warren-product-env/**"
+      # The shell mirror of the product anchors: a warren-product-env test
+      # fails on drift, and the bundled API address check reads it.
+      - "scripts/utils/product-env.sh"
       - "warren-standing/**"
       # The client-rule fixtures are replayed by the warren-forum and
       # warren-product-env suites and by the desktop unit suite, all in this

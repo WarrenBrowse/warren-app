@@ -71,6 +71,10 @@ Line wrap the file at 100 chars.                                              Th
   back to the last verified copy, and end the session when the VPN stops.
 - [iOS] Report an error instead of closing when the tunnel engine or the wallet fails, and reveal
   the recovery phrase with Face ID.
+- [Windows, macOS, Linux] Reach the Warren server when the app starts behind its own kill switch
+  with no server address stored, for example after an update on a machine where that address was
+  lost: the app now carries the address and uses it there, instead of leaving the computer without
+  internet until a click on Disconnect.
 
 ### Security
 - [iOS] Refuse third-party keyboards and hide the recovery phrase while the screen is recorded or

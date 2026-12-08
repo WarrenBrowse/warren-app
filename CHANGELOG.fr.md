@@ -69,6 +69,10 @@ par l'application, gardez-le tel quel.
   le VPN s'arrête.
 - [iOS] Signaler une erreur au lieu de se fermer quand le moteur du tunnel ou le portefeuille
   échoue, et afficher la phrase de récupération avec Face ID.
+- [Windows, macOS, Linux] Joindre le serveur Warren quand l'app démarre derrière son propre kill
+  switch sans adresse de serveur enregistrée, par exemple après une mise à jour sur une machine qui
+  avait perdu cette adresse : l'app porte désormais l'adresse et s'en sert dans ce cas, au lieu de
+  laisser l'ordinateur sans internet jusqu'à un clic sur Déconnecter.
 
 ### Sécurité
 - [iOS] Refuser les claviers tiers et masquer la phrase de récupération pendant un enregistrement ou

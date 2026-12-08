@@ -185,6 +185,14 @@ jobs:
           git fetch --tags --force origin
           bash ci/check-release-version.sh "$WARREN_CHANNEL" "$WARREN_VERSION"
 
+      # Same guard as the app's tag-guard: the daemon bundles the API address
+      # it dials when it starts fenced with nothing stored.
+      - name: Refuse a headless tag whose bundled API address DNS no longer answers
+        if: inputs.version == '' && steps.resolve.outputs.publish == 'true'
+        env:
+          WARREN_CHANNEL: ${{ steps.resolve.outputs.channel }}
+        run: bash ci/check-api-fallback-address.sh "$WARREN_CHANNEL"
+
       # Same guard as the app's tag-guard: only a commit main carries ships.
       - name: Refuse a headless tag on a commit main does not carry
         if: inputs.version == '' && steps.resolve.outputs.publish == 'true'

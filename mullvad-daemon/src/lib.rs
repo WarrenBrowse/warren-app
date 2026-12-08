@@ -1820,12 +1820,12 @@ impl Daemon {
                 let _ = account_manager.check_expiry().await;
             });
         }
-        // A daemon that started behind its own kill switch with no stored API
-        // address holds none for its whole run unless it asks again, and its
-        // next fenced start then has nothing to read either. Connected (DNS
-        // goes through the tunnel) and disconnected without lockdown (nothing
-        // blocks) are the states where the lookup leaks nothing. A no-op while
-        // the address is usable.
+        // A daemon that started behind its own kill switch with no API
+        // address (nothing stored, nothing bundled for its host) holds none
+        // for its whole run unless it asks again. Connected (DNS goes through
+        // the tunnel) and disconnected without lockdown (nothing blocks) are
+        // the states where the lookup leaks nothing. A no-op while the address
+        // is usable: a run-time answer never replaces one.
         if matches!(
             tunnel_state_transition,
             TunnelStateTransition::Connected(_)

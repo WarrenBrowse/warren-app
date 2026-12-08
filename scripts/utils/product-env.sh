@@ -69,6 +69,17 @@ warren_env_api_host() {
     esac
 }
 
+# The address each build bundles for its API host (warren-product-env,
+# api_fallback_ipv4). ci/check-api-fallback-address.sh compares it with DNS.
+warren_env_api_fallback_ipv4() {
+    case "${1:-}" in
+        prod)    echo "204.168.244.76" ;;
+        beta)    echo "185.146.232.126" ;;
+        staging) echo "37.27.198.240" ;;
+        *) return 1 ;;
+    esac
+}
+
 # Settles the environment and exports it: the flag the caller parsed wins,
 # then WARREN_PRODUCT_ENV (what the Windows VM build helpers set), and nothing
 # implicit after that. A bare invocation gets the caller's usage and builds

@@ -145,6 +145,47 @@ pub fn is_dialable(address: SocketAddr) -> bool {
     !address.ip().is_unspecified() && address.port() != 0
 }
 
+/// Whether an address is worth keeping for a later start: dialable, and not
+/// one a local network hands out (private, loopback, link-local, shared CGNAT,
+/// multicast, IPv6 unique-local). A captive portal answers every name with an
+/// address of that kind; stored, it would be the one address the next start
+/// behind the kill switch admits, and that start would reach no API.
+#[must_use]
+fn worth_storing(address: SocketAddr) -> bool {
+    if !is_dialable(address) {
+        return false;
+    }
+    match address.ip() {
+        std::net::IpAddr::V4(ip) => {
+            let shared_cgnat = ip.octets()[0] == 100 && (ip.octets()[1] & 0xc0) == 64;
+            !(ip.is_private()
+                || ip.is_loopback()
+                || ip.is_link_local()
+                || ip.is_multicast()
+                || ip.is_broadcast()
+                || shared_cgnat)
+        }
+        std::net::IpAddr::V6(ip) => {
+            let unique_local = (ip.segments()[0] & 0xfe00) == 0xfc00;
+            let link_local = (ip.segments()[0] & 0xffc0) == 0xfe80;
+            !(ip.is_loopback() || ip.is_multicast() || unique_local || link_local)
+        }
+    }
+}
+
+/// The address this build ships for `host`, when `host` is the build's own
+/// API host ([`mullvad_api_constants::API_IP_FALLBACK`]). Any other host (an
+/// overridden test server) has none: the bundled address belongs to the
+/// build's host.
+#[must_use]
+pub fn bundled_api_address(host: &str) -> Option<SocketAddr> {
+    host.eq_ignore_ascii_case(mullvad_api_constants::API_HOST_DEFAULT)
+        .then_some(SocketAddr::new(
+            mullvad_api_constants::API_IP_FALLBACK,
+            mullvad_api_constants::API_PORT_DEFAULT,
+        ))
+}
+
 impl AddressCache<FileAddressCacheBacking> {
     /// A cache with no persisted address to read, for the runtimes that have no
     /// cache directory (API override, tests). Changes still go to `write_path`
@@ -162,7 +203,7 @@ impl AddressCache<FileAddressCacheBacking> {
 
     /// The start-up cache, reading from `read_path` and writing changes to
     /// `write_path`. See [`AddressCache::resolved_or_persisted`] for which of
-    /// the two possible addresses wins.
+    /// the possible addresses wins.
     pub async fn for_startup(
         read_path: &Path,
         write_path: Option<Box<Path>>,
@@ -172,8 +213,13 @@ impl AddressCache<FileAddressCacheBacking> {
             read_path: Some(Arc::from(read_path)),
             write_path: write_path.map(Arc::from),
         };
-        AddressCache::resolved_or_persisted(endpoint.host().to_owned(), Arc::new(backing), endpoint)
-            .await
+        AddressCache::resolved_or_persisted(
+            endpoint.host().to_owned(),
+            Arc::new(backing),
+            endpoint,
+            bundled_api_address(endpoint.host()),
+        )
+        .await
     }
 }
 
@@ -209,12 +255,21 @@ impl<T: AddressCacheBacking> AddressCache<T> {
     /// permits nothing and leaves every recovery fetch on a resolver the
     /// blocking state drops.
     ///
-    /// Nothing here can widen what the firewall admits: the stored value is a
-    /// single `host:port` used exactly where the resolved one would have been,
-    /// it is only ever consulted when the lookup produced nothing, and an
-    /// absent, empty or corrupt file simply leaves the sentinel in place. A
-    /// write failure is logged and ignored, never fatal: an unwritable cache
-    /// dir must not stop the daemon from starting.
+    /// When neither a lookup nor the file gives an address, `bundled` (the
+    /// address the build ships for its own API host) is used, for the machine
+    /// whose cache file is gone. It is never persisted: the file holds only
+    /// what DNS answered on this machine, so an old build's bundled address
+    /// can never outlive a newer one, and the next start whose lookup answers
+    /// replaces it. A stored address beats it because it is a DNS answer more
+    /// recent than the build. An answer from a local network's range (a
+    /// captive portal's) serves this run and is never stored.
+    ///
+    /// Nothing here can widen what the firewall admits beyond the API: each
+    /// candidate is a single `host:port` used exactly where the resolved one
+    /// would have been, and an absent, empty or corrupt file with no bundled
+    /// address simply leaves the sentinel in place. A write failure is logged
+    /// and ignored, never fatal: an unwritable cache dir must not stop the
+    /// daemon from starting.
     ///
     /// The stored address is an address, never a name: the host name still
     /// travels on every request, so TLS certificate and hostname verification
@@ -226,6 +281,7 @@ impl<T: AddressCacheBacking> AddressCache<T> {
         hostname: String,
         backing: Arc<T>,
         endpoint: &ApiEndpoint,
+        bundled: Option<SocketAddr>,
     ) -> Self {
         // A missing, empty or corrupt file is simply "no persisted address":
         // it must never fail start-up and never widen anything. A read that
@@ -253,12 +309,22 @@ impl<T: AddressCacheBacking> AddressCache<T> {
                     log::info!("Using the persisted API address; this host resolves no name");
                     Self::new_inner(address, hostname, backing)
                 }
-                None => Self::new_inner(resolved, hostname, backing),
+                None => match bundled.filter(|address| is_dialable(*address)) {
+                    Some(address) => {
+                        log::info!(
+                            "Using the API address this build ships; this host resolves no \
+                             name and has none stored"
+                        );
+                        Self::new_inner(address, hostname, backing)
+                    }
+                    None => Self::new_inner(resolved, hostname, backing),
+                },
             };
         }
 
         let cache = Self::new_inner(resolved, hostname, backing);
         if persisted != Some(resolved)
+            && worth_storing(resolved)
             && let Err(error) = cache.save_to_backing(&resolved).await
         {
             log::warn!("Failed to persist the API address: {error}");
@@ -267,15 +333,20 @@ impl<T: AddressCacheBacking> AddressCache<T> {
     }
 
     /// Resolve the API host again when this cache holds no dialable address,
-    /// and keep the answer, persisted, for this run and the next start.
+    /// and keep a public answer, persisted, for this run and the next start.
     ///
     /// For a daemon that started behind its own kill switch with nothing
-    /// stored: it holds the unspecified sentinel for its whole life otherwise,
-    /// and its next start behind the kill switch then has nothing to read
-    /// either. Call it once a name can resolve without leaking (the tunnel is
-    /// up and carries DNS, or the host is disconnected and unblocked). A
-    /// usable address is never replaced: the firewall's allowed endpoint and
-    /// every API client read it. Returns whether an address was learned.
+    /// stored and no bundled address (an overridden API host): it holds the
+    /// unspecified sentinel for its whole life otherwise. Call it once a name
+    /// can resolve without leaking (the tunnel is up and carries DNS, or the
+    /// host is disconnected and unblocked).
+    ///
+    /// A usable address is never replaced here. A run-time answer comes from
+    /// the exit's resolver or the local network's; adopted and stored, it is
+    /// the address the next start behind the kill switch dials from the
+    /// host's real address, so a hostile exit could plant one it controls and
+    /// learn who its tunnel served. Only a start-up lookup, made before the
+    /// tunnel exists, replaces an address. Returns whether one was learned.
     pub async fn learn_if_unresolved(&self, endpoint: &ApiEndpoint) -> bool {
         if is_dialable(self.get_address().await) {
             return false;
@@ -283,17 +354,16 @@ impl<T: AddressCacheBacking> AddressCache<T> {
         let endpoint = endpoint.clone();
         let Some(address) = bounded_lookup(RESOLVE_DEADLINE, move || Some(endpoint.address()))
             .await
-            .filter(|address| is_dialable(*address))
+            .filter(|address| worth_storing(*address))
         else {
             return false;
         };
-        {
-            let mut inner = self.inner.lock().await;
-            if is_dialable(inner.address) {
-                return false;
-            }
-            inner.address = address;
+        let mut inner = self.inner.lock().await;
+        if is_dialable(inner.address) {
+            return false;
         }
+        inner.address = address;
+        // Written under the lock, so memory and the file never disagree.
         // Kept in memory even when the disk refuses it: this run can use it.
         if let Err(error) = self.save_to_backing(&address).await {
             log::warn!("Failed to persist the API address: {error}");
@@ -500,6 +570,7 @@ mod tests {
             HOST.to_owned(),
             Arc::clone(&backing),
             &endpoint(resolved),
+            None,
         )
         .await;
 
@@ -516,6 +587,7 @@ mod tests {
             HOST.to_owned(),
             Arc::clone(&backing),
             &endpoint(resolved),
+            None,
         )
         .await;
 
@@ -532,6 +604,7 @@ mod tests {
             HOST.to_owned(),
             Arc::clone(&backing),
             &endpoint("203.0.113.7:443".parse().unwrap()),
+            None,
         )
         .await;
 
@@ -548,6 +621,7 @@ mod tests {
             HOST.to_owned(),
             Arc::clone(&backing),
             &unresolved_endpoint(),
+            None,
         )
         .await;
 
@@ -565,6 +639,7 @@ mod tests {
             HOST.to_owned(),
             Arc::clone(&backing),
             &unresolved_endpoint(),
+            None,
         )
         .await;
 
@@ -585,6 +660,7 @@ mod tests {
             HOST.to_owned(),
             Arc::clone(&backing),
             &unresolved_endpoint(),
+            None,
         )
         .await;
 
@@ -599,6 +675,7 @@ mod tests {
             HOST.to_owned(),
             Arc::new(UnwritableBacking),
             &endpoint(resolved),
+            None,
         )
         .await;
 
@@ -617,27 +694,27 @@ mod tests {
             HOST.to_owned(),
             Arc::clone(&backing),
             &unresolved_endpoint(),
+            None,
         )
         .await;
         let resolved: SocketAddr = "203.0.113.7:443".parse().unwrap();
 
-        let learned = cache.learn_if_unresolved(&endpoint(resolved)).await;
+        assert!(cache.learn_if_unresolved(&endpoint(resolved)).await);
 
-        assert!(learned);
         assert_eq!(cache.get_address().await, resolved);
         assert_eq!(backing.stored().as_deref(), Some("203.0.113.7:443\n"));
     }
 
     #[tokio::test]
-    async fn a_usable_address_is_not_replaced_by_a_later_lookup() {
-        // The firewall's allowed endpoint and every API client read this
-        // address; changing it under a running daemon is not this method's
-        // business.
+    async fn a_held_address_is_never_replaced_at_run_time() {
+        // A run-time answer may come from the exit's resolver: stored, it is
+        // what the next fenced start dials from the host's real address.
         let backing = Arc::new(MemoryBacking::holding("198.51.100.1:443\n"));
         let cache = AddressCache::resolved_or_persisted(
             HOST.to_owned(),
             Arc::clone(&backing),
             &unresolved_endpoint(),
+            None,
         )
         .await;
 
@@ -660,14 +737,158 @@ mod tests {
             HOST.to_owned(),
             Arc::clone(&backing),
             &unresolved_endpoint(),
+            None,
         )
         .await;
 
-        let learned = cache.learn_if_unresolved(&unresolved_endpoint()).await;
+        assert!(!cache.learn_if_unresolved(&unresolved_endpoint()).await);
+        assert_eq!(backing.writes(), 0);
+    }
+
+    #[tokio::test]
+    async fn a_local_network_answer_is_never_learned() {
+        // What a captive portal answers for every name.
+        let backing = Arc::new(MemoryBacking::default());
+        let cache = AddressCache::resolved_or_persisted(
+            HOST.to_owned(),
+            Arc::clone(&backing),
+            &unresolved_endpoint(),
+            None,
+        )
+        .await;
+
+        let learned = cache
+            .learn_if_unresolved(&endpoint("10.1.0.1:443".parse().unwrap()))
+            .await;
 
         assert!(!learned);
         assert!(!is_dialable(cache.get_address().await));
-        assert_eq!(backing.stored(), None);
+        assert_eq!(backing.writes(), 0);
+    }
+
+    #[tokio::test]
+    async fn a_local_network_answer_at_start_up_serves_the_run_but_is_never_stored() {
+        let backing = Arc::new(MemoryBacking::holding("198.51.100.1:443\n"));
+        let portal: SocketAddr = "192.168.1.1:443".parse().unwrap();
+
+        let cache = AddressCache::resolved_or_persisted(
+            HOST.to_owned(),
+            Arc::clone(&backing),
+            &endpoint(portal),
+            None,
+        )
+        .await;
+
+        assert_eq!(cache.get_address().await, portal);
+        assert_eq!(
+            backing.stored().as_deref(),
+            Some("198.51.100.1:443\n"),
+            "the next fenced start must still find the API's address"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_fenced_first_start_of_the_compiled_host_dials_the_bundled_address() {
+        // The wiring of `for_startup`: the compiled API host, nothing resolved
+        // (an explicit unspecified address stands for the blocked lookup) and
+        // no cache file.
+        let file = scratch_file("bundled-first-start");
+        let unresolved = ApiEndpoint::new(
+            mullvad_api_constants::API_HOST_DEFAULT.to_owned(),
+            SocketAddr::new(
+                mullvad_api_constants::API_IP_DEFAULT,
+                mullvad_api_constants::API_PORT_DEFAULT,
+            ),
+            false,
+        );
+
+        let cache =
+            AddressCache::for_startup(&file, Some(file.clone().into_boxed_path()), &unresolved)
+                .await;
+
+        assert_eq!(
+            cache.get_address().await,
+            SocketAddr::new(
+                mullvad_api_constants::API_IP_FALLBACK,
+                mullvad_api_constants::API_PORT_DEFAULT
+            )
+        );
+        assert!(!file.exists(), "the bundled address is never stored");
+    }
+
+    #[tokio::test]
+    async fn a_start_with_nothing_resolved_and_nothing_stored_uses_the_bundled_address() {
+        // The fenced start of a machine whose cache file is gone: without the
+        // bundled address it reaches no API and walls the host.
+        let backing = Arc::new(MemoryBacking::default());
+        let bundled: SocketAddr = "192.0.2.10:443".parse().unwrap();
+
+        let cache = AddressCache::resolved_or_persisted(
+            HOST.to_owned(),
+            Arc::clone(&backing),
+            &unresolved_endpoint(),
+            Some(bundled),
+        )
+        .await;
+
+        assert_eq!(cache.get_address().await, bundled);
+        assert_eq!(
+            backing.stored(),
+            None,
+            "the file keeps only what DNS answered, so a later build's bundled \
+             address is never masked by an older one"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_stored_address_wins_over_the_bundled_one() {
+        // The stored address came from DNS on this machine, after the build.
+        let backing = Arc::new(MemoryBacking::holding("198.51.100.1:443\n"));
+
+        let cache = AddressCache::resolved_or_persisted(
+            HOST.to_owned(),
+            Arc::clone(&backing),
+            &unresolved_endpoint(),
+            Some("192.0.2.10:443".parse().unwrap()),
+        )
+        .await;
+
+        assert_eq!(
+            cache.get_address().await,
+            "198.51.100.1:443".parse::<SocketAddr>().unwrap()
+        );
+    }
+
+    #[tokio::test]
+    async fn a_resolved_address_wins_over_the_bundled_one() {
+        let backing = Arc::new(MemoryBacking::default());
+        let resolved: SocketAddr = "203.0.113.7:443".parse().unwrap();
+
+        let cache = AddressCache::resolved_or_persisted(
+            HOST.to_owned(),
+            Arc::clone(&backing),
+            &endpoint(resolved),
+            Some("192.0.2.10:443".parse().unwrap()),
+        )
+        .await;
+
+        assert_eq!(cache.get_address().await, resolved);
+    }
+
+    #[test]
+    fn only_the_compiled_api_host_gets_the_bundled_address() {
+        // An overridden API host (a test server) has no bundled address: the
+        // build's address belongs to the build's host.
+        let bundled = bundled_api_address(mullvad_api_constants::API_HOST_DEFAULT)
+            .expect("the compiled API host has a bundled address");
+        assert!(is_dialable(bundled));
+        assert_eq!(bundled.ip(), mullvad_api_constants::API_IP_FALLBACK);
+        assert_eq!(bundled.port(), mullvad_api_constants::API_PORT_DEFAULT);
+        assert_eq!(
+            bundled_api_address(&mullvad_api_constants::API_HOST_DEFAULT.to_uppercase()),
+            Some(bundled)
+        );
+        assert_eq!(bundled_api_address(HOST), None);
     }
 
     #[test]
@@ -676,6 +897,31 @@ mod tests {
         assert!(!is_dialable("0.0.0.0:443".parse().unwrap()));
         assert!(!is_dialable("203.0.113.7:0".parse().unwrap()));
         assert!(!is_dialable("[::]:443".parse().unwrap()));
+    }
+
+    #[test]
+    fn only_a_public_address_is_worth_storing() {
+        assert!(worth_storing("203.0.113.7:443".parse().unwrap()));
+        assert!(worth_storing("[2001:db8::7]:443".parse().unwrap()));
+        for local in [
+            "0.0.0.0:443",
+            "10.1.0.1:443",
+            "172.16.0.1:443",
+            "192.168.1.1:443",
+            "127.0.0.1:443",
+            "169.254.1.1:443",
+            "100.64.0.1:443",
+            "100.127.255.254:443",
+            "224.0.0.1:443",
+            "255.255.255.255:443",
+            "[::1]:443",
+            "[fd00::1]:443",
+            "[fe80::1]:443",
+            "[ff02::1]:443",
+        ] {
+            assert!(!worth_storing(local.parse().unwrap()), "{local}");
+        }
+        assert!(worth_storing("100.128.0.1:443".parse().unwrap()));
     }
 
     /// The boot path resolves the API hostname through the system resolver,

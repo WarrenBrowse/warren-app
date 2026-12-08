@@ -1,0 +1,78 @@
+# The daily comparison of the API address each build bundles with what DNS
+# answers (ci/check-api-fallback-address.sh).
+#
+# A daemon dials the bundled address only on a start where no name resolves
+# and nothing is stored, so the day the API moves in DNS nothing on a working
+# network notices, and the builds keep naming the old machine for exactly the
+# hosts that need it. The release tag guard refuses to ship a stale address;
+# this watch says so the day DNS changes, before anyone cuts a tag. A drift
+# becomes one issue (label `api-fallback-drift`), closed by the run that sees
+# the tables match again, and the run stays green: it goes red only when it
+# could not ask DNS at all.
+name: API fallback address watch
+
+on:
+  schedule:
+    - cron: "41 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: api-fallback-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    name: Compare the bundled API addresses with DNS
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Check every environment and sync the drift issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -uo pipefail
+          label=api-fallback-drift
+          title="The API address a build bundles no longer matches DNS"
+          report="$RUNNER_TEMP/report.txt"
+          # The step shell runs with -e: a drift (1) must reach the issue
+          # sync below instead of ending the step.
+          status=0
+          bash ci/check-api-fallback-address.sh > "$report" 2>&1 || status=$?
+          cat "$report"
+          if [ "$status" -ne 0 ] && [ "$status" -ne 1 ]; then
+            echo "::error::DNS could not be asked for every environment"
+            exit 1
+          fi
+          gh label create "$label" --color D93F0B --description "Bundled API address differs from DNS" 2>/dev/null || true
+          open=$(gh issue list --label "$label" --state open --json number --jq '.[0].number // empty')
+          if [ "$status" -eq 0 ]; then
+            if [ -n "$open" ]; then
+              gh issue close "$open" --comment "The bundled API addresses match DNS again: run $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            fi
+            exit 0
+          fi
+          if [ -n "$open" ]; then
+            echo "Drift already reported in issue #$open"
+            exit 0
+          fi
+          body="$RUNNER_TEMP/body.md"
+          {
+            echo "\`ci/check-api-fallback-address.sh\` found a bundled API address DNS no longer answers. Until the tables follow DNS, every release tag is refused, and a daemon starting behind its kill switch with no stored address dials the old machine."
+            echo
+            echo '```'
+            cat "$report"
+            echo '```'
+            echo
+            echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          } > "$body"
+          gh issue create --title "$title" --label "$label" --body-file "$body"
