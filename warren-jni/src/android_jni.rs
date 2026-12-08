@@ -414,6 +414,20 @@ pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_mnemonicPubkeySs5
     }
 }
 
+/// Whether `word` is a word of any BIP-39 wordlist, as the engine's phrase
+/// reader matches it. The import screens call it on each completed word; the
+/// word is never logged.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_isPhraseWord<'local>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    word: JString<'local>,
+) -> jboolean {
+    let env = JnixEnv::from(env);
+    let word = Zeroizing::new(String::from_java(&env, word));
+    jboolean::from(crate::wallet::is_phrase_word(&word))
+}
+
 /// Sign `canonicalMessage` bytes with the Ed25519 signing key derived from
 /// `mnemonic`. Returns a 64-byte signature suitable for the
 /// `X-Warren-Signature` header (cf. `warren-identity::auth`).

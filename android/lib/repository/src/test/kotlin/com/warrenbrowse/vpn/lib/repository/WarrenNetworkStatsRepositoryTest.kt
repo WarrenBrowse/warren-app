@@ -251,6 +251,8 @@ private object NoBridge : WarrenJniBridge {
 
     override fun mnemonicPubkeySs58(mnemonic: String): String = error("unused")
 
+    override fun isPhraseWord(word: String): Boolean = error("unused")
+
     override fun fetchVersionInfo(currentVersion: String): WarrenVersionVerdict = error("unused")
 
     override fun fetchNetworkInfo(): String = error("unused")

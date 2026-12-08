@@ -39,6 +39,9 @@ ed25519-dalek = { version = "=2.2.0", features = ["zeroize", "rand_core"] }
 # silently removed if ed25519-dalek changes its dep tree.
 zeroize = { workspace = true }
 warren-identity = { path = "../../warren-sdk-rs/crates/warren-identity" }
+# The engine owns the rule a phrase reader applies, so a screen that flags a
+# misspelled word asks the same function rather than a wordlist of its own.
+warrenguard-identity = { path = "../../warrenguard/crates/warrenguard-identity" }
 warren-discovery-core = { path = "../../warren-contract/warren-discovery" }
 # Cross-platform (not iOS-target-gated) so the multi-hop circuit selection
 # and its host tests build off the iOS target; still behind `tunnel`.

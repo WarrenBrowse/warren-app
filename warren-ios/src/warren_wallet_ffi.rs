@@ -70,6 +70,28 @@ pub unsafe extern "C" fn warren_wallet_free_mnemonic(ptr: *mut c_char) {
     })
 }
 
+/// Whether `word` is a word of any of the ten BIP-39 wordlists, after NFKD,
+/// as the engine's phrase reader matches it. The import screen asks it for
+/// each completed word, so a misspelling shows before the phrase is sent.
+///
+/// `word` : null-terminated UTF-8 string. Returns `false` for a null pointer,
+/// malformed UTF-8, or a string that is not one listed word.
+///
+/// # Safety
+/// `word` must be null or point to a valid null-terminated C string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn warren_wallet_is_phrase_word(word: *const c_char) -> bool {
+    crate::ffi_guard(false, || {
+        if word.is_null() {
+            return false;
+        }
+        // SAFETY: `word` is a valid null-terminated C string (fn precondition).
+        let cstr = unsafe { CStr::from_ptr(word) };
+        cstr.to_str()
+            .is_ok_and(warrenguard_identity::is_phrase_word)
+    })
+}
+
 /// Derives the Warren identity 32-byte seed from a BIP39 mnemonic.
 ///
 /// `mnemonic` : null-terminated UTF-8 BIP39 phrase (12 or 24 words).
@@ -293,6 +315,10 @@ mod tests {
                 panicking(|| warren_wallet_derive_pubkey(null(), null_mut())),
                 (RC_INTERNAL_ERROR, true)
             );
+            assert_eq!(
+                panicking(|| warren_wallet_is_phrase_word(null())),
+                (false, true)
+            );
             let (address, caught) = panicking(|| warren_wallet_pubkey_ss58(null()));
             assert!(address.is_null() && caught);
             assert_eq!(
@@ -457,5 +483,47 @@ mod tests {
             )
         };
         assert_eq!(rc, RC_INVALID_INPUT);
+    }
+
+    fn is_phrase_word(word: &str) -> bool {
+        let cstr = CString::new(word).expect("no NUL in a test word");
+        // SAFETY: `cstr` is a valid null-terminated C string for the call.
+        unsafe { warren_wallet_is_phrase_word(cstr.as_ptr()) }
+    }
+
+    #[test]
+    fn a_phrase_word_belongs_to_any_bip39_list_and_a_misspelling_does_not() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../vectors/bip39_wordlists_v1.json"
+        );
+        let raw = std::fs::read_to_string(path).unwrap_or_else(|e| {
+            panic!("read {path}: {e}; run `git submodule update --init vectors`")
+        });
+        let vectors: serde_json::Value = serde_json::from_str(&raw).expect("parse the vectors");
+        let accepted = vectors["accept"].as_array().expect("accept array");
+        assert!(
+            accepted.len() >= 10,
+            "one accepted phrase per wordlist at least"
+        );
+        for case in accepted {
+            let phrase = case["mnemonic"].as_str().expect("mnemonic");
+            for word in phrase.split_whitespace() {
+                assert!(
+                    is_phrase_word(word),
+                    "{}: a listed word is refused",
+                    case["name"]
+                );
+            }
+        }
+        assert!(
+            !is_phrase_word("mineral"),
+            "a word typed without its accents"
+        );
+        assert!(!is_phrase_word("abandn"));
+        assert!(!is_phrase_word(""));
+        assert!(!is_phrase_word("abandon about"));
+        // SAFETY: a null pointer is part of the contract.
+        assert!(!unsafe { warren_wallet_is_phrase_word(std::ptr::null()) });
     }
 }

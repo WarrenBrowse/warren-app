@@ -35,7 +35,7 @@ object WarrenJni {
     // Rust process beyond the call boundary. Kotlin owns the
     // Keystore-encrypted persistence (wallet feature module).
 
-    /** Generate a fresh 12-word BIP39 English mnemonic. */
+    /** Draw the English BIP39 phrase of a new wallet, at the engine's new-wallet length. */
     external fun generateMnemonic(): String
 
     /**
@@ -50,6 +50,13 @@ object WarrenJni {
      * bytes-to-address round-trip when only the SS58 form is needed.
      */
     external fun mnemonicPubkeySs58(mnemonic: String): String
+
+    /**
+     * Whether [word] is a word of any of the ten BIP-39 wordlists after NFKD, the rule the
+     * engine's phrase reader applies. An import screen asks it for each completed word, so a
+     * misspelling shows before the phrase is sent. Never log the word.
+     */
+    external fun isPhraseWord(word: String): Boolean
 
     /**
      * Ed25519-sign `canonicalMessage` with the key derived from `mnemonic`. Returns a 64-byte

@@ -33,6 +33,14 @@ pub fn generate_mnemonic() -> String {
     warren_identity::generate_mnemonic()
 }
 
+/// Whether `word` is a word of any of the ten BIP-39 wordlists, after NFKD,
+/// as the engine's phrase reader matches it. The import screens flag a
+/// misspelled word with it as soon as the word is complete.
+#[must_use]
+pub fn is_phrase_word(word: &str) -> bool {
+    warrenguard_identity::is_phrase_word(word)
+}
+
 /// Derive the Ed25519 verifying key (public key) from a BIP39 mnemonic.
 ///
 /// Returns the raw 32-byte public key. Encode it with
@@ -412,5 +420,39 @@ mod tests {
             "01fcbb300c7212762f44992dfe581af2a48dc6f304317f509334838a87d2b58c";
         let pubkey = pubkey_from_mnemonic(PHRASE).unwrap();
         assert_eq!(hex::encode(pubkey), EXPECTED_PUBKEY_HEX);
+    }
+
+    #[test]
+    fn a_phrase_word_belongs_to_any_bip39_list_and_a_misspelling_does_not() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../vectors/bip39_wordlists_v1.json"
+        );
+        let raw = std::fs::read_to_string(path).unwrap_or_else(|e| {
+            panic!("read {path}: {e}; run `git submodule update --init vectors`")
+        });
+        let vectors: serde_json::Value = serde_json::from_str(&raw).expect("parse the vectors");
+        let accepted = vectors["accept"].as_array().expect("accept array");
+        assert!(
+            accepted.len() >= 10,
+            "one accepted phrase per wordlist at least"
+        );
+        for case in accepted {
+            let phrase = case["mnemonic"].as_str().expect("mnemonic");
+            for word in phrase.split_whitespace() {
+                assert!(
+                    is_phrase_word(word),
+                    "{}: a listed word is refused",
+                    case["name"]
+                );
+            }
+        }
+        assert!(
+            !is_phrase_word("mineral"),
+            "a word typed without its accents"
+        );
+        assert!(!is_phrase_word("abandn"));
+        assert!(!is_phrase_word(""));
+        assert!(!is_phrase_word("abandon about"));
     }
 }

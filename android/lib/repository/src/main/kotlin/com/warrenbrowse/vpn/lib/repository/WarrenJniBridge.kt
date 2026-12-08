@@ -34,6 +34,12 @@ interface WarrenJniBridge {
      */
     fun mnemonicPubkeySs58(mnemonic: String): String
 
+    /**
+     * Whether [word] belongs to any of the ten BIP-39 wordlists after NFKD, as the engine's phrase
+     * reader matches it. Pass the word lowercased, as the phrase is sent; never log it.
+     */
+    fun isPhraseWord(word: String): Boolean
+
 
     /**
      * Both verdicts of the signed `android.json` update manifest

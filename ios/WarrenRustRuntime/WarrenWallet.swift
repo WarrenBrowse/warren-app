@@ -88,6 +88,14 @@ public final class WarrenWallet {
         }
     }
 
+    /// Whether `word` is a word of any of the ten BIP-39 wordlists after NFKD,
+    /// the rule the engine's phrase reader applies. The import screen asks it
+    /// for each completed word, lowercased as the phrase is sent, so a
+    /// misspelling shows before the phrase goes out. Never log the word.
+    public static func isPhraseWord(_ word: String) -> Bool {
+        word.withCString { warren_wallet_is_phrase_word($0) }
+    }
+
     /// Loads a wallet from an existing BIP39 mnemonic of any valid length, validating
     /// the phrase against the BIP39 wordlist + checksum.
     public static func fromMnemonic(_ mnemonic: String) throws -> WarrenWallet {

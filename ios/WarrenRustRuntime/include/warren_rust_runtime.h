@@ -835,6 +835,19 @@ char *warren_wallet_generate_mnemonic(void);
 void warren_wallet_free_mnemonic(char *ptr);
 
 /**
+ * Whether `word` is a word of any of the ten BIP-39 wordlists, after NFKD,
+ * as the engine's phrase reader matches it. The import screen asks it for
+ * each completed word, so a misspelling shows before the phrase is sent.
+ *
+ * `word` : null-terminated UTF-8 string. Returns `false` for a null pointer,
+ * malformed UTF-8, or a string that is not one listed word.
+ *
+ * # Safety
+ * `word` must be null or point to a valid null-terminated C string.
+ */
+bool warren_wallet_is_phrase_word(const char *word);
+
+/**
  * Derives the Warren identity 32-byte seed from a BIP39 mnemonic.
  *
  * `mnemonic` : null-terminated UTF-8 BIP39 phrase (12 or 24 words).

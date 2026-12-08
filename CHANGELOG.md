@@ -23,6 +23,9 @@ Line wrap the file at 100 chars.                                              Th
 
 ## [Unreleased]
 ### Added
+- Open a recovery phrase written in any of the ten BIP-39 wordlists (Chinese, Czech, French,
+  Italian, Japanese, Korean, Portuguese or Spanish as well as English), as the other Warren clients
+  read it. The wallet it opens is the one its text seeds; a new phrase is still drawn in English.
 - [iOS] Add a light theme for the connect screen, and a Theme setting: System, Dark or Light. System
   follows the appearance of the device, and stays dark when the device states none.
 - [iOS] Show the warnings recorded against your account when a forwarded port is closed after an
@@ -35,6 +38,8 @@ Line wrap the file at 100 chars.                                              Th
   automatically instead of stopping on the first refusal.
 
 ### Changed
+- Draw the recovery phrase of a new wallet on 24 words instead of 12. A wallet created earlier keeps
+  its 12-word phrase, and both lengths keep opening their wallet.
 - [iOS] Confirm the deletion of an account with the last four characters of its wallet address, and
   call the account row the wallet address, as the desktop app does.
 - [macOS] In include-only split tunneling, send through the tunnel the connections macOS itself

@@ -48,6 +48,20 @@ final class WarrenWalletTests: XCTestCase {
         XCTAssertEqual(a.publicKey, b.publicKey)
     }
 
+    /// A word of any BIP-39 list is a phrase word through the bridge, accented
+    /// as typed or decomposed, and a misspelling or a word without its accents
+    /// is not: the engine's reader rule, not a list the app carries.
+    func test_isPhraseWord_followsTheEngineReaderRule() {
+        XCTAssertTrue(WarrenWallet.isPhraseWord("abandon"))
+        XCTAssertTrue(WarrenWallet.isPhraseWord("min\u{e9}ral"))
+        XCTAssertTrue(WarrenWallet.isPhraseWord("mine\u{301}ral"))
+        XCTAssertTrue(WarrenWallet.isPhraseWord("\u{901A}"))
+        XCTAssertFalse(WarrenWallet.isPhraseWord("mineral"))
+        XCTAssertFalse(WarrenWallet.isPhraseWord("abandn"))
+        XCTAssertFalse(WarrenWallet.isPhraseWord(""))
+        XCTAssertFalse(WarrenWallet.isPhraseWord("abandon about"))
+    }
+
     /// Different mnemonics produce different keys.
     func test_fromMnemonic_differentMnemonics_produceDifferentKeys() throws {
         let m1 = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"

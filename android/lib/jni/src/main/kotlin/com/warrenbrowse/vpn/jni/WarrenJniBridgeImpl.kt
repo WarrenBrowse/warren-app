@@ -56,6 +56,8 @@ class WarrenJniBridgeImpl : WarrenJniBridge, WarrenStandingBridge, WarrenDeviceB
         WarrenJni.mnemonicPubkeySs58(mnemonic)
     }
 
+    override fun isPhraseWord(word: String): Boolean = ready { WarrenJni.isPhraseWord(word) }
+
     override fun fetchVersionInfo(currentVersion: String): WarrenVersionVerdict =
         try {
             val obj =
