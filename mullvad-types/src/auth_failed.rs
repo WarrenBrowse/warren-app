@@ -30,6 +30,12 @@ pub enum AuthFailed {
     /// is redialled, so this names the device clock only once a second exit
     /// agrees; the app asks the user to set the date and time to automatic.
     ClockSkew,
+    /// Warren: the exit's signed descriptor offers no seal at the
+    /// quantum-resistant floor and no other exit can serve (a custom exit is
+    /// never replaced), carried as the `[EXIT_BELOW_SEAL_FLOOR]` token. A
+    /// redial meets the same refusal, so the app says this exit must be
+    /// updated.
+    ExitBelowSealFloor,
     /// Warren: the main session has no session token and the API that mints
     /// them stayed unreachable for the whole refusal patience, carried as the
     /// `[API_UNREACHABLE]` token. The host stays blocked; the app says the
@@ -50,6 +56,7 @@ impl<'a> From<&'a str> for AuthFailed {
             Some("BANNED_PORT_FORWARDING") => BannedPortForwarding,
             Some("NO_SESSION_TOKEN") => NoSessionToken,
             Some("CLOCK_SKEW") => ClockSkew,
+            Some("EXIT_BELOW_SEAL_FLOOR") => ExitBelowSealFloor,
             Some("API_UNREACHABLE") => ApiUnreachable,
             Some(fail_id) => {
                 log::warn!(
@@ -77,6 +84,7 @@ impl AuthFailed {
             BannedPortForwarding => "[BANNED_PORT_FORWARDING]",
             NoSessionToken => "[NO_SESSION_TOKEN]",
             ClockSkew => "[CLOCK_SKEW]",
+            ExitBelowSealFloor => "[EXIT_BELOW_SEAL_FLOOR]",
             ApiUnreachable => "[API_UNREACHABLE]",
             Unknown => "[Unknown]",
         }
@@ -186,6 +194,22 @@ mod tests {
             "an unreachable API must not read as an expired account"
         );
         assert_eq!(AuthFailed::ApiUnreachable.as_str(), "[API_UNREACHABLE]");
+    }
+
+    #[test]
+    fn an_exit_below_the_seal_floor_reads_as_itself() {
+        // The message `talpid-warren-tunnel` carries once no other exit can
+        // replace an exit below the seal floor.
+        let reason = "[EXIT_BELOW_SEAL_FLOOR] the exit offers no post-quantum seal and no other \
+                      exit can serve; this exit must be updated";
+        assert!(
+            matches!(AuthFailed::from(reason), AuthFailed::ExitBelowSealFloor),
+            "an exit below the floor must parse as itself"
+        );
+        assert_eq!(
+            AuthFailed::ExitBelowSealFloor.as_str(),
+            "[EXIT_BELOW_SEAL_FLOOR]"
+        );
     }
 
     #[test]

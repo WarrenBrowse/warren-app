@@ -1069,6 +1069,10 @@ msgid "This device has no session credentials right now. Another device of your 
 msgstr ""
 
 msgctxt "auth-failure"
+msgid "This server must be updated before you can connect to it: it does not offer quantum-resistant encryption."
+msgstr ""
+
+msgctxt "auth-failure"
 msgid "Too many simultaneous connections on this account. Disconnect another device or try connecting again shortly."
 msgstr ""
 

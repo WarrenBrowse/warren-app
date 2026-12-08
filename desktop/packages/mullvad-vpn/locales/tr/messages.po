@@ -4488,6 +4488,10 @@ msgctxt "auth-failure"
 msgid "This device has no session credentials right now. Another device of your account may be holding them."
 msgstr "Bu cihazın şu anda oturum kimlik bilgisi yok. Hesabınızdaki başka bir cihaz bunları tutuyor olabilir."
 
+msgctxt "auth-failure"
+msgid "This server must be updated before you can connect to it: it does not offer quantum-resistant encryption."
+msgstr "Bu sunucuya bağlanabilmeniz için önce güncellenmesi gerekir: kuantuma dayanıklı şifreleme sunmuyor."
+
 msgctxt "device-management"
 msgid "A device of this account runs a version of Warren older than 1.1.36. It no longer blocks your other devices. Update or uninstall it."
 msgstr "Bu hesaptaki bir cihaz, Warren'ın 1.1.36'dan eski bir sürümünü çalıştırıyor. Artık diğer cihazlarınızı engellemiyor. Güncelleyin veya kaldırın."

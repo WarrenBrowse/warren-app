@@ -591,6 +591,7 @@ export namespace ErrorState {
     NO_SESSION_TOKEN = 6,
     CLOCK_SKEW = 7,
     API_UNREACHABLE = 8,
+    EXIT_BELOW_SEAL_FLOOR = 9,
     }
 
     export enum GenerationError {

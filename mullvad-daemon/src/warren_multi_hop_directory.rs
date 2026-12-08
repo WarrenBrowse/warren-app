@@ -5829,6 +5829,93 @@ mod tests {
         }
     }
 
+    #[tokio::test]
+    async fn a_floor_refusal_moves_an_automatic_circuit_and_leaves_a_custom_exit_in_place() {
+        // The tunnel hands the daemon an exit the engine refused below the
+        // seal floor through the drain path. IS offers the classical seal
+        // alone, and the session still dials it when the quantum-resistant
+        // setting turned on before the updater's next pass. An automatic
+        // circuit moves to EE and the tunnel redials it; a custom exit is
+        // never replaced, so the pass answers that nothing else serves and the
+        // tunnel names the reason.
+        let op = op_key();
+        let d = dir(vec![
+            classical_node(&op, 1, "is", 0, 100),
+            node(&op, 2, "ee", 0, 100),
+        ]);
+        let on_is = assemble(&d, 0, 0, true, true).expect("is");
+
+        for (custom_exit, expected) in [
+            (false, WarrenDrainPass::Rebuild),
+            (true, WarrenDrainPass::Stay),
+        ] {
+            let generator = generator_on(&on_is);
+            let mut options = mullvad_types::settings::Settings::default().tunnel_options;
+            options.wireguard.quantum_resistant =
+                mullvad_types::wireguard::QuantumResistantState::Off;
+            generator.set_tunnel_options(&options).await;
+            if custom_exit {
+                generator
+                    .set_warren_custom_exit(mullvad_types::settings::WarrenCustomExitSettings {
+                        enabled: true,
+                        endpoint: "203.0.113.5:443".to_owned(),
+                        pubkey_hex: "aa".repeat(32),
+                        x25519_multihop_pubkey_hex: "bb".repeat(32),
+                        exit_id_hex: "cc".repeat(16),
+                        cover_domain: None,
+                        label: String::new(),
+                    })
+                    .await;
+            }
+            let (settings_tx, settings_rx) = tokio::sync::watch::channel(multi_hop_settings(false));
+            let (drain_tx, drain_rx) = tokio::sync::mpsc::unbounded_channel();
+            generator
+                .set_warren_drain_migration_tx(Some(drain_tx.clone()))
+                .await;
+            spawn(UpdaterConfig {
+                api_url: String::new(),
+                server_pins: Vec::new(),
+                root_mode: RootPinMode::InsecureTofu,
+                settings_rx,
+                parameters_generator: generator.clone(),
+                request_reconnect: std::sync::Arc::new(|| {}),
+                on_maintenance_migration: None,
+                settings_dir: std::path::PathBuf::from("/nonexistent/warren-updater-test"),
+                online_edge_rx: None,
+                drain_migration_rx: Some(drain_rx),
+                roster_changed_rx: None,
+                roster_answered_rx: None,
+                on_pin_fallback: None,
+                secured_rx: None,
+                boot_seed: Some(BootSeed {
+                    directory: d.clone(),
+                    circuit: Some(on_is.clone()),
+                    stale: false,
+                }),
+            });
+            // Let the boot pass and the first timer tick settle on IS, which
+            // the classical floor still accepts.
+            request_drain_migration(Some(&drain_tx), DrainPassCause::ExitDrained).await;
+            for _ in 0..32 {
+                tokio::task::yield_now().await;
+            }
+            options.wireguard.quantum_resistant =
+                mullvad_types::wireguard::QuantumResistantState::On;
+            generator.set_tunnel_options(&options).await;
+
+            let pass = generator.migrate_off_drained_exit([1; 16]).await;
+
+            assert_eq!(pass, expected, "custom exit: {custom_exit}");
+            if !custom_exit {
+                assert!(
+                    circuit_exit_within(&generator, [2; 16], Duration::from_secs(1)).await,
+                    "the redial goes to the exit at the floor"
+                );
+            }
+            drop(settings_tx);
+        }
+    }
+
     #[test]
     fn root_pin_mode_fails_closed_when_unconfigured() {
         // No env, no baked pin → Unconfigured (fail closed), NOT TOFU.

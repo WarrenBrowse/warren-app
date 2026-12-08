@@ -378,6 +378,7 @@ const fn get_auth_failed_message(auth_failed: AuthFailed) -> &'static str {
     const BANNED_PF_MSG: &str = "Your access has been revoked after repeated abuse reports about a forwarded port. You can contest this at https://warren.ro/signalements";
     const NO_SESSION_TOKEN_MSG: &str = "No session token is left for this device although the subscription is active: other devices of this account, or an older Warren version on one of them, hold the current ones. Disconnect a device from the device list in the app, or update the older one.";
     const CLOCK_SKEW_MSG: &str = "Two servers refused this device's clock. Set the date and time to automatic in the system settings, then connect again.";
+    const EXIT_BELOW_SEAL_FLOOR_MSG: &str = "This server must be updated before you can connect to it: it does not offer quantum-resistant encryption.";
     const API_UNREACHABLE_MSG: &str = concat!(
         "Warren cannot reach its server to get the session tokens it connects with, so the \
          internet stays blocked to keep your traffic in the tunnel. It connects by itself once \
@@ -395,6 +396,7 @@ const fn get_auth_failed_message(auth_failed: AuthFailed) -> &'static str {
         AuthFailed::BannedPortForwarding => BANNED_PF_MSG,
         AuthFailed::NoSessionToken => NO_SESSION_TOKEN_MSG,
         AuthFailed::ClockSkew => CLOCK_SKEW_MSG,
+        AuthFailed::ExitBelowSealFloor => EXIT_BELOW_SEAL_FLOOR_MSG,
         AuthFailed::ApiUnreachable => API_UNREACHABLE_MSG,
         AuthFailed::Unknown => UNKNOWN_MSG,
     }
@@ -497,6 +499,14 @@ mod tests {
             "{line}"
         );
         assert!(line.contains("automatic"), "{line}");
+    }
+
+    #[test]
+    fn an_exit_below_the_seal_floor_says_it_must_be_updated() {
+        let line = auth_failed_line(AuthFailed::ExitBelowSealFloor);
+
+        assert!(line.contains("must be updated"), "{line}");
+        assert!(!line.contains("Unknown error"), "{line}");
     }
 
     #[test]

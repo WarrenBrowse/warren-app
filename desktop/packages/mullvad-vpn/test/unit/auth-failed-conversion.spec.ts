@@ -79,3 +79,25 @@ describe('a block for an unreachable API', () => {
     });
   });
 });
+
+// The daemon blocks with this cause when the exit offers no post-quantum seal
+// and no other exit can take the session (a custom or pinned exit): the banner
+// says this exit must be updated.
+describe('a block for an exit below the seal floor', () => {
+  it('reaches the renderer as its own cause', () => {
+    const state = convertFromTunnelState(
+      blockedFor(grpcTypes.ErrorState.AuthFailedError.EXIT_BELOW_SEAL_FLOOR),
+    );
+
+    expect(AuthFailedError.exitBelowSealFloor).to.be.a('number');
+    expect(AuthFailedError.exitBelowSealFloor).to.not.equal(AuthFailedError.unknown);
+    expect(state).to.deep.equal({
+      state: 'error',
+      details: {
+        blockingError: undefined,
+        cause: ErrorStateCause.authFailed,
+        authFailedError: AuthFailedError.exitBelowSealFloor,
+      },
+    });
+  });
+});

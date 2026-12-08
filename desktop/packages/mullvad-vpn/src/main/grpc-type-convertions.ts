@@ -353,6 +353,8 @@ function convertFromAuthFailedError(error: grpcTypes.ErrorState.AuthFailedError)
       return AuthFailedError.clockSkew;
     case grpcTypes.ErrorState.AuthFailedError.API_UNREACHABLE:
       return AuthFailedError.apiUnreachable;
+    case grpcTypes.ErrorState.AuthFailedError.EXIT_BELOW_SEAL_FLOOR:
+      return AuthFailedError.exitBelowSealFloor;
   }
 }
 

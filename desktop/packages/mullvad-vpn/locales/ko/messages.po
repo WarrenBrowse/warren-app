@@ -4476,6 +4476,10 @@ msgctxt "auth-failure"
 msgid "This device has no session credentials right now. Another device of your account may be holding them."
 msgstr "이 장치에는 현재 세션 자격 증명이 없습니다. 계정의 다른 장치가 보유하고 있을 수 있습니다."
 
+msgctxt "auth-failure"
+msgid "This server must be updated before you can connect to it: it does not offer quantum-resistant encryption."
+msgstr "이 서버에 연결하려면 먼저 서버를 업데이트해야 합니다. 이 서버는 양자 저항 암호화를 제공하지 않습니다."
+
 msgctxt "device-management"
 msgid "A device of this account runs a version of Warren older than 1.1.36. It no longer blocks your other devices. Update or uninstall it."
 msgstr "이 계정의 장치 중 하나가 1.1.36보다 오래된 버전의 Warren을 실행하고 있습니다. 더 이상 다른 장치를 차단하지 않습니다. 업데이트하거나 제거하세요."

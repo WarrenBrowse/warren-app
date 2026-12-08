@@ -50,6 +50,68 @@ fn a_first_session_refused_for_want_of_a_post_quantum_seal_says_so() {
 }
 
 #[test]
+fn a_session_stopped_on_a_floor_refusal_reconnects_through_another_exit_when_the_choice_was_automatic()
+ {
+    // The daemon's pass moved the circuit off the refused exit: the state
+    // machine's redial reaches it, so the error stays recoverable.
+    for moved in [WarrenDrainPass::Rebuild, WarrenDrainPass::Migrating] {
+        let mut asked = 0;
+        let error = after_first_session_error(
+            initial_session_closed(SupervisorVerdict::PostQuantumUnavailable),
+            || {
+                asked += 1;
+                Some(moved)
+            },
+        );
+
+        assert_eq!(asked, 1, "the daemon is asked once, on {moved:?}");
+        assert!(error.is_recoverable(), "{moved:?}: {error}");
+        assert!(
+            matches!(
+                error,
+                Error::Handshake(HandshakeFailure::PostQuantumUnavailable)
+            ),
+            "{error:?}"
+        );
+    }
+}
+
+#[test]
+fn a_pinned_exit_below_the_floor_ends_with_a_named_reason_and_is_not_replaced() {
+    // No other exit can serve (a custom exit, or none at the floor), or no
+    // daemon answered: a redial would meet the same refusal forever.
+    for answer in [Some(WarrenDrainPass::Stay), None] {
+        let error = after_first_session_error(
+            initial_session_closed(SupervisorVerdict::PostQuantumUnavailable),
+            || answer,
+        );
+
+        assert!(!error.is_recoverable(), "{answer:?}: {error}");
+        let Error::BackendFatal(cause) = error else {
+            panic!("a fatal error, got {error:?}");
+        };
+        assert_eq!(cause, FatalCause::ExitBelowSealFloor);
+        assert!(
+            cause.to_string().starts_with(EXIT_BELOW_SEAL_FLOOR_REASON),
+            "the app names the reason from its token: {cause}"
+        );
+    }
+}
+
+#[test]
+fn only_a_floor_refusal_asks_the_daemon_to_move_the_exit() {
+    let error = after_first_session_error(
+        initial_session_closed(SupervisorVerdict::Unroutable),
+        || panic!("an unroutable entry is not the exit's verdict"),
+    );
+
+    assert!(
+        matches!(error, Error::Handshake(HandshakeFailure::Unroutable)),
+        "{error:?}"
+    );
+}
+
+#[test]
 fn a_first_session_ended_by_an_unroutable_fleet_names_the_network() {
     let Error::Handshake(unroutable) = initial_session_closed(SupervisorVerdict::Unroutable) else {
         panic!("a handshake failure");

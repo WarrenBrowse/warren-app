@@ -1186,6 +1186,11 @@ fn require_default_route<G>(
 /// account message.
 const CLOCK_SKEW_REASON: &str = "[CLOCK_SKEW]";
 
+/// The auth-failed token of a session that ends on an exit below the seal
+/// floor that no other exit replaces. The app localizes it as "this exit must
+/// be updated".
+const EXIT_BELOW_SEAL_FLOOR_REASON: &str = "[EXIT_BELOW_SEAL_FLOOR]";
+
 /// The clock refusals of every tunnel this process starts: one exit refusing
 /// the time may be that exit's clock, two different exits mean the device's.
 static CLOCK_SKEW_TALLY: std::sync::LazyLock<
@@ -1797,7 +1802,7 @@ impl WarrenTunnelMonitor {
         // so a permanently-unreachable relay surfaces as a clean
         // Error::Handshake instead of hanging the state machine.
         let initial_wait_bound = HANDSHAKE_WAIT_BOUND;
-        let initial_client: Arc<warrenguard_transport::bundle::MultiHopBundle> =
+        let first_session: Result<Arc<warrenguard_transport::bundle::MultiHopBundle>, Error> =
             runtime.block_on(async {
                 let deadline = tokio::time::Instant::now() + initial_wait_bound;
                 loop {
@@ -1852,7 +1857,15 @@ impl WarrenTunnelMonitor {
                         }
                     }
                 }
-            })?;
+            });
+        let initial_client = first_session.map_err(|error| {
+            after_first_session_error(error, || {
+                params
+                    .warren_drain_migrate
+                    .as_ref()
+                    .map(|move_off| runtime.block_on(move_off(*dialled_exit.as_bytes())))
+            })
+        })?;
         // An admitted setup proves the clock good enough somewhere.
         CLOCK_SKEW_TALLY.lock().admitted();
         log::debug!(
@@ -4050,6 +4063,42 @@ fn initial_session_closed(verdict: SupervisorVerdict) -> Error {
             Error::Handshake(HandshakeFailure::PostQuantumUnavailable)
         }
         SupervisorVerdict::Other => Error::Handshake(HandshakeFailure::SupervisorStopped),
+    }
+}
+
+/// The error a first session that did not come up ends in, once the layer
+/// that owns the exit choice has acted on a stop that is the exit's own.
+///
+/// The engine stops on an exit below the seal floor once its retarget hook
+/// names no other exit, and this tunnel's hook owns the entry only, so the
+/// daemon is asked through `move_off`, its drain path: it records the exit
+/// as one to leave out and answers with what its pass did (`None` with no
+/// daemon hook). A circuit it moved to is reached by the state machine's
+/// redial, so the error stays recoverable. When no other exit can serve (a
+/// custom exit, which is never replaced, or no exit at the floor) a redial
+/// would meet the same refusal forever behind the kill switch, so the session
+/// ends on a reason the app names: this exit must be updated.
+fn after_first_session_error(
+    error: Error,
+    move_off: impl FnOnce() -> Option<WarrenDrainPass>,
+) -> Error {
+    let Error::Handshake(HandshakeFailure::PostQuantumUnavailable) = error else {
+        return error;
+    };
+    match move_off() {
+        Some(WarrenDrainPass::Rebuild | WarrenDrainPass::Migrating) => {
+            log::info!(
+                "{TRACE_PREFIX} the exit offers no seal at the floor; redialling the circuit the \
+                 daemon moved to"
+            );
+            error
+        }
+        Some(WarrenDrainPass::Stay) | None => {
+            log::warn!(
+                "{TRACE_PREFIX} the exit offers no seal at the floor and no other exit can serve"
+            );
+            Error::BackendFatal(FatalCause::ExitBelowSealFloor)
+        }
     }
 }
 

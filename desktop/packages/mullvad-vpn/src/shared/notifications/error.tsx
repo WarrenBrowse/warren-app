@@ -312,6 +312,12 @@ export class ErrorNotificationProvider
                 'Warren cannot reach its server to get what it connects with, so your traffic stays blocked. It connects by itself once the server answers. Disconnect to use the internet without the VPN meanwhile.',
               );
 
+            case AuthFailedError.exitBelowSealFloor:
+              return messages.pgettext(
+                'auth-failure',
+                'This server must be updated before you can connect to it: it does not offer quantum-resistant encryption.',
+              );
+
             case AuthFailedError.unknown:
             default:
               return messages.pgettext(

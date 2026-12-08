@@ -5666,7 +5666,8 @@ proto.mullvad_daemon.management_interface.ErrorState.AuthFailedError = {
   BANNED_PORT_FORWARDING: 5,
   NO_SESSION_TOKEN: 6,
   CLOCK_SKEW: 7,
-  API_UNREACHABLE: 8
+  API_UNREACHABLE: 8,
+  EXIT_BELOW_SEAL_FLOOR: 9
 };
 
 /**

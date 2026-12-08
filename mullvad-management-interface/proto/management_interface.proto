@@ -514,6 +514,9 @@ message ErrorState {
     // Warren: no session token, and the API that mints them stayed
     // unreachable; the app says so instead of calling the account expired.
     API_UNREACHABLE = 8;
+    // Warren: the exit offers no seal at the quantum-resistant floor and no
+    // other exit can serve; the app says this exit must be updated.
+    EXIT_BELOW_SEAL_FLOOR = 9;
   }
 
   enum GenerationError {

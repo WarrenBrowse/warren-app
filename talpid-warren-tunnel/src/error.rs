@@ -218,6 +218,10 @@ pub enum FatalCause {
     DeviceLimit(RejectionReason),
     /// Two different exits refused this device's time.
     ClockSkew(RejectionReason),
+    /// The exit's signed descriptor offers no seal at the quantum-resistant
+    /// floor, and no other exit can serve: the exit the user set (a custom
+    /// exit, which is never replaced), or none at the floor at all.
+    ExitBelowSealFloor,
 }
 
 impl std::fmt::Display for FatalCause {
@@ -241,6 +245,11 @@ impl std::fmt::Display for FatalCause {
                 f,
                 "{CLOCK_SKEW_REASON} two exits refused this device's time ({reason}); set the \
                  date and time to automatic"
+            ),
+            FatalCause::ExitBelowSealFloor => write!(
+                f,
+                "{EXIT_BELOW_SEAL_FLOOR_REASON} the exit offers no post-quantum seal and no \
+                 other exit can serve; this exit must be updated"
             ),
         }
     }

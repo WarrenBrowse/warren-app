@@ -127,6 +127,9 @@ export enum AuthFailedError {
   // Warren: no session token, and the API that mints them stayed out of
   // reach; the app says so rather than calling the account expired.
   apiUnreachable,
+  // Warren: the exit offers no seal at the quantum-resistant floor and no
+  // other exit can take the session, so the app says this exit must be updated.
+  exitBelowSealFloor,
 }
 
 export enum TunnelParameterError {

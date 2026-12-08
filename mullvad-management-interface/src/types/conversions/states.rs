@@ -245,6 +245,7 @@ impl From<mullvad_types::auth_failed::AuthFailed> for proto::error_state::AuthFa
             AuthFailed::NoSessionToken => error_state::AuthFailedError::NoSessionToken,
             AuthFailed::ClockSkew => error_state::AuthFailedError::ClockSkew,
             AuthFailed::ApiUnreachable => error_state::AuthFailedError::ApiUnreachable,
+            AuthFailed::ExitBelowSealFloor => error_state::AuthFailedError::ExitBelowSealFloor,
             AuthFailed::Unknown => error_state::AuthFailedError::Unknown,
         }
     }
@@ -271,6 +272,7 @@ impl From<proto::error_state::AuthFailedError> for mullvad_types::auth_failed::A
             error_state::AuthFailedError::NoSessionToken => AuthFailed::NoSessionToken,
             error_state::AuthFailedError::ClockSkew => AuthFailed::ClockSkew,
             error_state::AuthFailedError::ApiUnreachable => AuthFailed::ApiUnreachable,
+            error_state::AuthFailedError::ExitBelowSealFloor => AuthFailed::ExitBelowSealFloor,
             error_state::AuthFailedError::Unknown => AuthFailed::Unknown,
         }
     }
@@ -525,5 +527,16 @@ mod tests {
 
         assert_eq!(sent, AuthFailedError::ApiUnreachable);
         assert!(matches!(AuthFailed::from(sent), AuthFailed::ApiUnreachable));
+    }
+
+    #[test]
+    fn an_exit_below_the_seal_floor_crosses_the_interface_as_itself() {
+        let sent = AuthFailedError::from(AuthFailed::ExitBelowSealFloor);
+
+        assert_eq!(sent, AuthFailedError::ExitBelowSealFloor);
+        assert!(matches!(
+            AuthFailed::from(sent),
+            AuthFailed::ExitBelowSealFloor
+        ));
     }
 }
