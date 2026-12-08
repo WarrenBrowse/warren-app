@@ -3182,6 +3182,7 @@ dependencies = [
  "tokio",
  "vec1",
  "warren-product-env",
+ "warrenguard-suite",
  "zeroize",
 ]
 

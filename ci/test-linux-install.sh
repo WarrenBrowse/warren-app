@@ -116,7 +116,7 @@ echo "proof of origin"
 # to trust in place of the release key (only library mode can do that).
 TEST_SEED=7777777777777777777777777777777777777777777777777777777777777777
 TEST_PUB=c853ad0f0cd2b619aea92ceec4fd56a24d6499d584ce79257e45cfd8139b60a7
-printf '%s\n' "$TEST_PUB" > "$TMP/trusted"
+printf 'ed25519_legacy %s\n' "$TEST_PUB" > "$TMP/trusted"
 R="$TMP/release"
 mkdir -p "$R"
 printf 'warren package\n' > "$R/WarrenVPN-Beta-1.2.3-linux-arm64.deb"
@@ -178,8 +178,8 @@ rm -f "$R/SHA256SUMS.sshsig"
 refuse "an unsigned list is refused" warren_verify_sums "$R"
 
 echo "the pinned key is the release key"
-release_hex="$(grep -v '^[[:space:]]*#' "$SCRIPT_DIR/../mullvad-update/warren-trusted-metadata-signing-pubkeys" \
-	| tr -d ' \t\r' | grep -v '^$' | head -n 1)"
+release_hex="$(tr -d '\r' < "$SCRIPT_DIR/../mullvad-update/warren-trusted-metadata-signing-pubkeys" \
+	| awk '$1 == "ed25519_legacy" && NF == 2 { print tolower($2); exit }')"
 pinned_pem_hex="$(sed -n "/BEGIN/,/END/p" "$INSTALLER" | sed '/-----/d' | tr -d "'\n " \
 	| openssl base64 -d -A | tail -c 32 | od -An -tx1 | tr -d ' \n')"
 same "the PEM form" "$release_hex" "$pinned_pem_hex"

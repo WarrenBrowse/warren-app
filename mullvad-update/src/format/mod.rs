@@ -2,8 +2,9 @@
 //! This includes ensuring authenticity and integrity of version metadata, and rejecting expired
 //! metadata. There are also tools for producing new versions.
 //!
-//! Fundamentally, a version object is a JSON object with a `signed` key and a `signature` key.
-//! `signature` contains a public key and an ed25519 signature of `signed` in canonical JSON form.
+//! Fundamentally, a version object is a JSON object with a `signed` key and a `signatures` key.
+//! `signatures` holds the legacy signature of `signed` in canonical JSON form, and the entries of
+//! a signature set over the same bytes behind a domain label ([`trust`]).
 //! `signed` also contains an `expires` field, which is a timestamp indicating when the object
 //! expires.
 //!
@@ -19,6 +20,7 @@ pub mod release;
 pub mod response;
 #[cfg(feature = "sign")]
 pub mod serializer;
+pub mod trust;
 
 pub use architecture::Architecture;
 

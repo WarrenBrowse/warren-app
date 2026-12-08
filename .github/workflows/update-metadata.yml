@@ -56,6 +56,12 @@ on:
         required: false
       WARREN_UPDATE_SIGNING_KEY:
         required: false
+      # The update signer's seed for this channel, when its trust file pins a
+      # composite key (beta: WARREN_UPDATE_SIGNING_SEED_BETA). The signer
+      # refuses to sign without it for such a channel, and refuses a seed for a
+      # channel that pins none.
+      WARREN_UPDATE_SIGNING_SEED:
+        required: false
       WARREN_UPDATES_SSH_KEY:
         required: false
       WARREN_UPDATES_SSH_HOST:
@@ -215,6 +221,7 @@ jobs:
         id: sign
         env:
           WARREN_UPDATE_SIGNING_KEY: ${{ secrets.WARREN_UPDATE_SIGNING_KEY }}
+          WARREN_UPDATE_SIGNING_SEED: ${{ secrets.WARREN_UPDATE_SIGNING_SEED }}
           WARREN_SUMS_NAMESPACE: warren-desktop-sha256sums/1
         run: |
           set -euo pipefail
@@ -242,6 +249,9 @@ jobs:
             # command line.
             "$signer" sign --file "metadata/unsigned/${platform}.json" > "signed/${platform}.json"
           done
+          # The checksum list is signed by the legacy key alone, and no later
+          # tool of this step needs the seed in its environment.
+          unset WARREN_UPDATE_SIGNING_SEED
           # Website manifest: not part of the signed app-update contract,
           # shipped alongside.
           cp metadata/unsigned/downloads.json signed/downloads.json

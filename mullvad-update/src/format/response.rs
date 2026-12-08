@@ -52,8 +52,17 @@ pub enum ResponseSignature {
         keyid: key::VerifyingKey,
         sig: key::Signature,
     },
+    /// Any other entry. A signature set entry is one: its key type is the
+    /// suite's text id and its key id the 8-byte key id. Kept whole, key type
+    /// included, so the set verifies and re-serializes as it was signed; a
+    /// client that predates the field ignores it.
     #[serde(untagged)]
-    Other { keyid: String, sig: String },
+    Other {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        keytype: Option<String>,
+        keyid: String,
+        sig: String,
+    },
 }
 
 /// Helper type that leaves the signed data untouched

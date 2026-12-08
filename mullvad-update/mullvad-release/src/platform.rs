@@ -560,6 +560,7 @@ mod test {
         // `ci/build-version-metadata.py` must come out of that rewrite intact.
         let mut work = SignedResponse {
             signatures: vec![ResponseSignature::Other {
+                keytype: None,
                 keyid: "unsigned work file".to_owned(),
                 sig: String::new(),
             }],

@@ -6,8 +6,6 @@ use std::sync::Arc;
 
 use anyhow::Context;
 use tokio::fs;
-#[cfg(test)]
-use vec1::Vec1;
 
 use crate::defaults;
 use crate::format::response::SignedResponse;
@@ -164,7 +162,7 @@ impl HttpVersionInfoProvider {
     async fn get_versions_with_keys(
         &self,
         lowest_metadata_version: usize,
-        verifying_keys: &Vec1<crate::format::key::VerifyingKey>,
+        verifying_keys: &crate::format::trust::MetadataTrust,
     ) -> anyhow::Result<SignedResponse> {
         self.get_versions_inner(|raw_json| {
             SignedResponse::deserialize_and_verify_at_time(
@@ -294,9 +292,13 @@ impl HttpVersionInfoProvider {
 mod test {
     use super::*;
 
+    use crate::format::trust::{MetadataTrust, UpdatePolicy};
     use async_tempfile::TempDir;
     use insta::assert_yaml_snapshot;
-    use vec1::vec1;
+
+    fn legacy_test_trust(key: crate::format::key::VerifyingKey) -> MetadataTrust {
+        MetadataTrust::new(vec![key], Vec::new(), UpdatePolicy::EitherForm)
+    }
 
     // These tests rely on `insta` for snapshot testing. If they fail due to snapshot assertions,
     // then most likely the snapshots need to be updated. The most convenient way to review
@@ -335,7 +337,7 @@ mod test {
         let valid_key =
             crate::format::key::VerifyingKey::from_hex(include_str!("../../test-pubkey"))
                 .expect("valid key");
-        let verifying_keys = vec1![valid_key];
+        let verifying_keys = legacy_test_trust(valid_key);
 
         let mut server = mockito::Server::new_async().await;
         let mock = server
@@ -404,7 +406,7 @@ mod test {
         let valid_key =
             crate::format::key::VerifyingKey::from_hex(include_str!("../../test-pubkey"))
                 .expect("valid key");
-        let verifying_keys = vec1![valid_key];
+        let verifying_keys = legacy_test_trust(valid_key);
 
         // Start HTTP server
         let mut server = mockito::Server::new_async().await;

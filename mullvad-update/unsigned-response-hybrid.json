@@ -1,0 +1,28 @@
+{
+  "metadata_version": 1,
+  "metadata_expiry": "2999-01-01T00:00:00Z",
+  "releases": [
+    {
+      "version": "2026.12",
+      "changelog": "[macos] hybrid update signatures\n[windows] hybrid update signatures",
+      "installers": [
+        {
+          "architecture": "x86",
+          "urls": [
+            "https://example.invalid/desktop/releases/2026.12/WarrenVPN-2026.12.exe"
+          ],
+          "size": 101384672,
+          "sha256": "f4b25713d13f2819a300f2ffa94d967463aaeea0d357fbd7479a281154ba0460"
+        },
+        {
+          "architecture": "arm64",
+          "urls": [
+            "https://example.invalid/desktop/releases/2026.12/WarrenVPN-2026.12_arm64.exe"
+          ],
+          "size": 104146312,
+          "sha256": "afd8098a1ff89d69a243ec4e2e946cf5fbf8d1c10998230d6c8fc0a5c9c39541"
+        }
+      ]
+    }
+  ]
+}

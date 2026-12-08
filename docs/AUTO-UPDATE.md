@@ -187,8 +187,16 @@ signature can pass for the other). Do NOT reuse the relay/admin signing key
 
 - Generate it with `cargo run -p mullvad-release -- generate-key` (prints
   "Secret key:" and "Public key:").
-- The **public** key (hex) goes in `mullvad-update/warren-trusted-metadata-signing-pubkeys`
-  (committed). Manifests signed by any other key fail verification, fail-closed.
+- The **public** key goes in `mullvad-update/warren-trusted-metadata-signing-pubkeys`
+  (committed) as `ed25519_legacy <hex>`. Manifests signed by any other key fail
+  verification, fail-closed.
+- A channel may also pin a composite key (`mldsa87_ecdsa_p384_sha512 <hex>`, the
+  beta file does). The signer then adds a signature set entry by it, derived
+  from the seed in `WARREN_UPDATE_SIGNING_SEED` (the CI secret
+  `WARREN_UPDATE_SIGNING_SEED_BETA` for beta); `mullvad-version-metadata
+  public-key` prints the line a seed pins. `update_policy` in
+  `mullvad-update/src/defaults.rs` says whether a channel's clients accept either
+  signature or require the composite one (warren-core doc 119, key class S5b).
 - The **secret** key is the CI secret `WARREN_UPDATE_SIGNING_KEY`, so it is
   online. Only the `sign` job of `.github/workflows/update-metadata.yml` reads
   it, in a single step, on a fresh GitHub-hosted VM attached to the

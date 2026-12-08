@@ -24,6 +24,7 @@ log = { workspace = true }
 mullvad-api-constants = { path = "../mullvad-api/mullvad-api-constants" }
 mullvad-version = { path = "../mullvad-version", features = ["serde"] }
 warren-product-env = { path = "../warren-product-env" }
+warrenguard-suite = { path = "../../warrenguard/crates/warrenguard-suite", features = ["signatures"] }
 # If a consumer enable the `proptest` feature, then we expose proptest generators in the public API
 proptest = { workspace = true, optional = true }
 rand = { workspace = true }

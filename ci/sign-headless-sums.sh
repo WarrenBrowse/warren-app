@@ -102,6 +102,12 @@ openssh_private_key() { # openssh_private_key <seed file> <public key file> <out
 	destroy "$dir/secret" "$dir/private" "$dir/key.bin"
 }
 
+# The legacy keys a trust file pins, one hex key per line. A trust file line is
+# `<suite text id> <public key hex>` (mullvad-update/src/format/trust.rs).
+legacy_keys() { # legacy_keys <trusted keys file>
+	tr -d '\r' < "$1" | awk '$1 == "ed25519_legacy" && NF == 2 { print tolower($2) }'
+}
+
 # Signs <sums> with the Ed25519 <seed hex> into <sums>.sshsig, refusing a key
 # that <trusted keys file> does not list.
 #
@@ -123,7 +129,9 @@ sign_sums() ( # sign_sums <sums> <seed hex> <trusted keys file>
 	openssl pkey -inform DER -in "$work/key.der" -out "$work/key.pem" 2> /dev/null \
 		|| die "openssl cannot load the signing key"
 	pub="$(public_key_hex "$work/key.pem")"
-	grep -v '^[[:space:]]*#' "$trusted" | tr -d ' \t\r' | grep -qx "$pub" \
+	# Only the legacy lines (`ed25519_legacy <hex>`) pin a key this signer can
+	# hold; the composite lines pin the update signer's set key.
+	legacy_keys "$trusted" | grep -qx "$pub" \
 		|| die "the signing key is not one of $trusted"
 
 	hex_to_file "$seed" "$work/seed"

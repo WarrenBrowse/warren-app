@@ -5,9 +5,8 @@
 //! `WARREN_UPDATE_URL` / `WARREN_METADATA_URL` env vars and otherwise
 //! fall back to the Warren defaults below.
 
-use crate::format::key::VerifyingKey;
+use crate::format::trust::{MetadataTrust, UpdatePolicy};
 use std::sync::LazyLock;
-use vec1::Vec1;
 
 /// Warren-branded default for the signed version metadata. The version
 /// router fetches `{this}/{platform}.json` (`macos.json` / `windows.json`
@@ -79,41 +78,44 @@ pub static PINNED_CERTIFICATE: LazyLock<reqwest::Certificate> = LazyLock::new(||
     reqwest::Certificate::from_pem(CERT_BYTES).expect("invalid cert")
 });
 
-/// Pubkeys used to verify metadata from the update channel this binary was
-/// compiled for ([`trusted_metadata_signing_pubkeys`]).
+/// The keys and the policy that verify metadata from the update channel this
+/// binary was compiled for ([`trusted_metadata`]).
 ///
-/// This key signs app-update manifests, i.e. it can ship a new installer
-/// to every user of its channel. It is used for nothing else, NOT the
+/// These keys sign app-update manifests, i.e. they can ship a new installer
+/// to every user of their channel. They are used for nothing else, NOT the
 /// relay/admin signing key (which is online and has a known-burned
 /// lineage). See `warren-trusted-metadata-signing-pubkeys` for the prod
 /// key(s) and the rotation procedure, and the `-beta` and `-staging` files
 /// beside it for the other channels. Updates signed by
 /// any other key fail verification and the daemon reports
 /// `app-upgrade-error` (fail-closed).
-pub static TRUSTED_METADATA_SIGNING_PUBKEYS: LazyLock<Vec1<VerifyingKey>> =
-    LazyLock::new(|| trusted_metadata_signing_pubkeys(warren_product_env::CURRENT));
+pub static TRUSTED_METADATA: LazyLock<MetadataTrust> =
+    LazyLock::new(|| trusted_metadata(warren_product_env::CURRENT));
 
-/// The keys trusted to sign the update manifests of `env`'s channel. Each channel has its own
-/// trust file, so a manifest signed for one channel does not verify on another.
-pub fn trusted_metadata_signing_pubkeys(env: warren_product_env::ProductEnv) -> Vec1<VerifyingKey> {
+/// What verifies the update manifests of `env`'s channel. Each channel has its own trust file,
+/// so a manifest signed for one channel does not verify on another.
+pub fn trusted_metadata(env: warren_product_env::ProductEnv) -> MetadataTrust {
+    MetadataTrust::parse(trust_file(env), update_policy(env))
+        .expect("the trust file compiled for every channel parses")
+}
+
+/// Which signatures `env`'s clients require on its update metadata. Every channel accepts
+/// either form until its clients have installed updates whose composite signature verified;
+/// the release that requires the composite switches its channel here.
+pub fn update_policy(env: warren_product_env::ProductEnv) -> UpdatePolicy {
     use warren_product_env::ProductEnv;
-    parse_keys(match env {
+    match env {
+        ProductEnv::Prod | ProductEnv::Beta | ProductEnv::Staging => UpdatePolicy::EitherForm,
+    }
+}
+
+fn trust_file(env: warren_product_env::ProductEnv) -> &'static str {
+    use warren_product_env::ProductEnv;
+    match env {
         ProductEnv::Prod => include_str!("../warren-trusted-metadata-signing-pubkeys"),
         ProductEnv::Beta => include_str!("../warren-trusted-metadata-signing-pubkeys-beta"),
         ProductEnv::Staging => include_str!("../warren-trusted-metadata-signing-pubkeys-staging"),
-    })
-}
-
-fn parse_keys(keys: &str) -> Vec1<VerifyingKey> {
-    let mut v = vec![];
-    for key in keys.split('\n') {
-        let key = key.trim();
-        if key.starts_with('#') || key.is_empty() {
-            continue;
-        }
-        v.push(VerifyingKey::from_hex(key).expect("invalid pubkey"));
     }
-    v.try_into().expect("need at least one key")
 }
 
 #[cfg(all(test, feature = "client"))]
@@ -242,43 +244,92 @@ mod warren_default_tests {
         });
     }
 
-    /// Anti-regression: the Warren placeholder pubkey file parses to
-    /// at least one valid Ed25519 key. Once poka generates the real
-    /// production key, the placeholder gets swapped in-place; this
-    /// test still passes (the key changes, the contract does not).
+    /// Anti-regression: the compiled trust file pins at least one legacy key, which every
+    /// installed client verifies by until its channel requires the composite.
     #[test]
     fn warren_trusted_metadata_signing_pubkeys_parses() {
-        let keys = &*TRUSTED_METADATA_SIGNING_PUBKEYS;
         assert!(
-            !keys.is_empty(),
-            "warren-trusted-metadata-signing-pubkeys must hold >=1 valid Ed25519 key"
+            !TRUSTED_METADATA.legacy_keys().is_empty(),
+            "warren-trusted-metadata-signing-pubkeys must pin >=1 legacy key"
         );
     }
 }
 
 #[cfg(test)]
-#[test]
-fn test_parse_keys() {
-    let key1 = "AB4EF63FFDCC6BD5A19C30CD23B9DE03099407A04463418F17AE338B98AA09D4".to_lowercase();
-    let key2 = "BB4EF63FFDCC6BD5A19C30CD23B9DE03099407A04463418F17AE338B98AA09D4".to_lowercase();
-    let keys = parse_keys(&format!(
-        r#"
-# test
-{key1}
-# test 2
-{key2}
-"#
-    ));
-    assert_eq!(format!("{}", keys[0]), key1);
-    assert_eq!(format!("{}", keys[1]), key2);
+mod trust_file_tests {
+    use crate::format::trust::{MetadataTrust, UpdatePolicy};
+    use warrenguard_suite::SigAlg;
 
-    // Test that actual keys are validly parsed
-    let _prod = &*TRUSTED_METADATA_SIGNING_PUBKEYS;
+    const KEY1: &str = "ab4ef63ffdcc6bd5a19c30cd23b9de03099407a04463418f17ae338b98aa09d4";
+    const KEY2: &str = "bb4ef63ffdcc6bd5a19c30cd23b9de03099407a04463418f17ae338b98aa09d4";
+
+    #[test]
+    fn each_line_names_the_suite_of_its_key() {
+        let legacy = SigAlg::FROZEN_FORMATS.text_id();
+        let trust = MetadataTrust::parse(
+            &format!("# test\n{legacy} {KEY1}\n\n# test 2\n  {legacy}   {KEY2}  \n"),
+            UpdatePolicy::EitherForm,
+        )
+        .unwrap();
+
+        let keys: Vec<String> = trust.legacy_keys().iter().map(|k| k.to_string()).collect();
+        assert_eq!(keys, [KEY1, KEY2]);
+        assert!(trust.anchor_keys().is_empty());
+    }
+
+    #[test]
+    fn a_line_without_its_suite_is_refused() {
+        MetadataTrust::parse(&format!("{KEY1}\n"), UpdatePolicy::EitherForm)
+            .expect_err("a bare key names no suite");
+        let legacy = SigAlg::FROZEN_FORMATS.text_id();
+        MetadataTrust::parse(
+            &format!("{legacy} {KEY1} extra\n"),
+            UpdatePolicy::EitherForm,
+        )
+        .expect_err("a third field is not part of the format");
+    }
+
+    #[test]
+    fn a_suite_this_build_does_not_register_is_skipped() {
+        let legacy = SigAlg::FROZEN_FORMATS.text_id();
+        let trust = MetadataTrust::parse(
+            &format!("later_suite_v9 00ff\n{legacy} {KEY1}\n"),
+            UpdatePolicy::EitherForm,
+        )
+        .unwrap();
+        assert_eq!(trust.legacy_keys().len(), 1);
+    }
+
+    #[test]
+    fn a_file_that_leaves_the_policy_nothing_to_verify_with_is_refused() {
+        let legacy = SigAlg::FROZEN_FORMATS.text_id();
+        MetadataTrust::parse(
+            &format!("{legacy} {KEY1}\n"),
+            UpdatePolicy::CompositeRequired,
+        )
+        .expect_err("a required set needs an anchor key");
+        MetadataTrust::parse("# nothing\n", UpdatePolicy::EitherForm).expect_err("no key at all");
+    }
+
+    #[test]
+    fn a_composite_line_pins_an_anchor_key() {
+        let trust = MetadataTrust::parse(
+            include_str!("../test-trust"),
+            UpdatePolicy::CompositeRequired,
+        )
+        .unwrap();
+        let [anchor] = trust.anchor_keys() else {
+            panic!("one anchor key");
+        };
+        assert_eq!(anchor.key.alg(), SigAlg::ANCHOR);
+        assert_eq!(trust.legacy_keys().len(), 1);
+    }
 }
 
 #[cfg(test)]
 mod trusted_key_tests {
     use super::*;
+    use crate::format::key::VerifyingKey;
     use warren_product_env::ProductEnv;
 
     /// Each channel reads its own trust file, so the key that signs one channel's manifests
@@ -302,8 +353,8 @@ mod trusted_key_tests {
         assert_eq!(files.len(), warren_product_env::ALL.len());
         for (env, file) in files {
             assert_eq!(
-                trusted_metadata_signing_pubkeys(env),
-                parse_keys(file),
+                trusted_metadata(env),
+                MetadataTrust::parse(file, update_policy(env)).unwrap(),
                 "{}",
                 env.name()
             );
@@ -314,20 +365,61 @@ mod trusted_key_tests {
     #[test]
     fn the_compiled_channel_selects_its_trusted_keys() {
         assert_eq!(
-            *TRUSTED_METADATA_SIGNING_PUBKEYS,
-            trusted_metadata_signing_pubkeys(warren_product_env::CURRENT)
+            *TRUSTED_METADATA,
+            trusted_metadata(warren_product_env::CURRENT)
         );
     }
 
-    /// The test key's private half is published in `update-testdata.sh`: no channel may
-    /// ever trust it.
+    /// The test keys' private halves are published (`update-testdata.sh`,
+    /// `test-composite-seed`): no channel may ever trust either.
     #[test]
     fn no_channel_trusts_the_published_test_key() {
         let test_key = VerifyingKey::from_hex(include_str!("../test-pubkey").trim()).unwrap();
+        let test_trust =
+            MetadataTrust::parse(include_str!("../test-trust"), UpdatePolicy::EitherForm).unwrap();
         for env in warren_product_env::ALL {
+            let trust = trusted_metadata(env);
             assert!(
-                !trusted_metadata_signing_pubkeys(env).contains(&test_key),
+                !trust.legacy_keys().contains(&test_key),
                 "{} trusts the test key",
+                env.name()
+            );
+            for anchor in test_trust.anchor_keys() {
+                assert!(
+                    !trust.anchors(&anchor.key),
+                    "{} trusts the test composite key",
+                    env.name()
+                );
+            }
+        }
+    }
+
+    /// Beta verifies the composite signature of the beta update signer beside the legacy key;
+    /// prod and staging pin no composite key until theirs is generated.
+    #[test]
+    fn beta_pins_the_beta_update_signer() {
+        let anchored = |env| -> Vec<String> {
+            trusted_metadata(env)
+                .anchor_keys()
+                .iter()
+                .map(|anchor| hex::encode(anchor.key.key_id().0))
+                .collect()
+        };
+        assert_eq!(anchored(ProductEnv::Beta), ["bfddf3236b506988"]);
+        assert!(anchored(ProductEnv::Prod).is_empty());
+        assert!(anchored(ProductEnv::Staging).is_empty());
+        assert!(!trusted_metadata(ProductEnv::Beta).legacy_keys().is_empty());
+    }
+
+    /// Until a channel's clients have installed updates whose composite signature verified,
+    /// the legacy signature alone must still install, so every channel accepts either form.
+    #[test]
+    fn every_channel_accepts_either_form_until_its_switch() {
+        for env in warren_product_env::ALL {
+            assert_eq!(
+                update_policy(env),
+                UpdatePolicy::EitherForm,
+                "{}",
                 env.name()
             );
         }
@@ -338,8 +430,17 @@ mod trusted_key_tests {
     #[test]
     #[ignore = "both channels still share one update key"]
     fn prod_and_beta_trust_no_key_in_common() {
-        let prod = trusted_metadata_signing_pubkeys(ProductEnv::Prod);
-        let beta = trusted_metadata_signing_pubkeys(ProductEnv::Beta);
-        assert!(prod.iter().all(|key| !beta.contains(key)));
+        let prod = trusted_metadata(ProductEnv::Prod);
+        let beta = trusted_metadata(ProductEnv::Beta);
+        assert!(
+            prod.legacy_keys()
+                .iter()
+                .all(|key| !beta.legacy_keys().contains(key))
+        );
+        assert!(
+            prod.anchor_keys()
+                .iter()
+                .all(|anchor| !beta.anchors(&anchor.key))
+        );
     }
 }

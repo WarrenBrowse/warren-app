@@ -104,7 +104,7 @@ warren_asset() { # warren_asset <SHA256SUMS> <format> <arch token>
 
 WARREN_SUMS_DOMAIN='warren-desktop-sha256sums/1'
 # The same public key twice, in the form each verifier reads. Its hex form is
-# the line in mullvad-update/warren-trusted-metadata-signing-pubkeys, which
+# the legacy line in mullvad-update/warren-trusted-metadata-signing-pubkeys, which
 # ci/test-linux-install.sh checks both of these against.
 WARREN_SIGNING_KEY_PEM='-----BEGIN PUBLIC KEY-----
 MCowBQYDK2VwAyEAD2hLskWs1aaExGfMybkrtdqiJS7xLommhYO4BuolYKA=

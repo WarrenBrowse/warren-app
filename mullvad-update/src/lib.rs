@@ -8,6 +8,10 @@ pub use client::*;
 
 mod defaults;
 
+/// The trust the build's own channel verifies update metadata with, which the
+/// metadata signer checks its keys against before it signs.
+pub use defaults::TRUSTED_METADATA;
+
 pub mod version;
 
 /// Package-manager side of in-app upgrades on Linux

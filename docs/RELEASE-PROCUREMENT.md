@@ -237,7 +237,8 @@ Powers in-app updates and the forced-update screen. Full setup and rationale in
    ```sh
    cargo run -p mullvad-release -- generate-key   # prints Secret key + Public key
    ```
-   Put the **Public key** in `mullvad-update/warren-trusted-metadata-signing-pubkeys` (committed).
+   Put the **Public key** in `mullvad-update/warren-trusted-metadata-signing-pubkeys` (committed),
+   as the line `ed25519_legacy <public key hex>`.
 2. One-time prep of the update host (Hetzner/Caddy, Let's Encrypt): create
    `/srv/warren-updates/desktop` owned by `warren-deploy`, add a CI deploy SSH key, and
    `docker compose up -d caddy`. See `docs/AUTO-UPDATE.md`.

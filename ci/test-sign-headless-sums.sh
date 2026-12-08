@@ -59,7 +59,9 @@ if [ "$(public_key_hex "$TMP/test.pem")" != "$TEST_PUB" ]; then
 	echo "  FAIL the test key does not derive to its pinned public key" >&2
 	exit 1
 fi
-printf '# trusted for this test only\n%s\n' "$TEST_PUB" > "$TMP/trusted"
+printf '# trusted for this test only\ned25519_legacy %s\n' "$TEST_PUB" > "$TMP/trusted"
+# The same key on a line of another suite pins nothing this signer holds.
+printf 'mldsa87_ecdsa_p384_sha512 %s\n%s\n' "$TEST_PUB" "$TEST_PUB" > "$TMP/not-legacy"
 
 list() { # list <dir>: a checksum list as the finalise job writes it
 	rm -rf "$1"
@@ -114,6 +116,8 @@ list "$D"
 OTHER_SEED=8888888888888888888888888888888888888888888888888888888888888888
 refuse "a key the trusted list does not name signs nothing" \
 	sign_sums "$D/SHA256SUMS" "$OTHER_SEED" "$TMP/trusted"
+refuse "a key listed only outside a legacy line signs nothing" \
+	sign_sums "$D/SHA256SUMS" "$TEST_SEED" "$TMP/not-legacy"
 [ ! -e "$D/SHA256SUMS.sshsig" ] && ok "and leaves no signature behind" \
 	|| fail "and leaves no signature behind"
 bad_seed="$(sign_sums "$D/SHA256SUMS" "${TEST_SEED}00" "$TMP/trusted" 2>&1)" \

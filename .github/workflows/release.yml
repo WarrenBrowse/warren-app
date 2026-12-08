@@ -77,6 +77,12 @@
 #     reuse the relay/admin signing key. When unset, update metadata is not
 #     published.
 #
+#   WARREN_UPDATE_SIGNING_SEED_BETA  (publish-update-metadata, beta only)
+#     The beta update signer's 32-byte seed (64 hex digits). Its composite key
+#     is pinned in `mullvad-update/warren-trusted-metadata-signing-pubkeys-beta`
+#     and signs a signature set entry beside the legacy signature. The beta
+#     signing step refuses to sign without it.
+#
 #   WARREN_UPDATES_SSH_KEY / _HOST / _USER  (publish-update-metadata)
 #     Deploy key and target of the update host's receiver
 #     (ci/publish-to-update-host.sh), which serves the manifests and the
@@ -1488,6 +1494,8 @@ jobs:
     secrets:
       WARREN_CORE_RO_TOKEN: ${{ secrets.WARREN_CORE_RO_TOKEN }}
       WARREN_UPDATE_SIGNING_KEY: ${{ secrets.WARREN_UPDATE_SIGNING_KEY }}
+      # Only the beta channel pins a composite key so far.
+      WARREN_UPDATE_SIGNING_SEED: ${{ needs.tag-guard.outputs.channel == 'beta' && secrets.WARREN_UPDATE_SIGNING_SEED_BETA || '' }}
       WARREN_UPDATES_SSH_KEY: ${{ secrets.WARREN_UPDATES_SSH_KEY }}
       WARREN_UPDATES_SSH_HOST: ${{ secrets.WARREN_UPDATES_SSH_HOST }}
       WARREN_UPDATES_SSH_USER: ${{ secrets.WARREN_UPDATES_SSH_USER }}
