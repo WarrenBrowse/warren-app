@@ -187,8 +187,9 @@ mullvad-problem-report = { path = "../mullvad-problem-report" }
 # `system-vpn` selects the engine's supervised pump driver
 # (`supervised_pump`), the same one the desktop and iOS datapaths run; the TUN
 # it drives here is the VpnService fd, so the privileged route-split half of
-# that feature is never reached on Android.
-warrenguard-transport = { path = "../../warrenguard/crates/warrenguard-transport", optional = true, features = ["system-vpn"] }
+# that feature is never reached on Android. `node-proof`: a node the verified
+# `/v3` directory names with a composite identity proves it on every dial.
+warrenguard-transport = { path = "../../warrenguard/crates/warrenguard-transport", optional = true, features = ["system-vpn", "node-proof"] }
 warrenguard-transport-core = { path = "../../warrenguard/crates/warrenguard-transport-core", optional = true }
 warrenguard-daita = { path = "../../warrenguard/crates/warrenguard-daita", optional = true }
 # Redial schedule of the session supervisor.

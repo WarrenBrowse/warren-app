@@ -21,6 +21,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use warren_app_routes::node_identity::{NodeIdentities, verify_directory_body};
 use warren_discovery_core::VerifiedMultiHopDirectory;
 use warrenguard_transport::IpAssignChannel;
 use warrenguard_transport::supervisor::{MultiHopSupervisor, SupervisorConfig};
@@ -41,6 +42,7 @@ fn families(dir: &VerifiedMultiHopDirectory, i: usize) -> &'static str {
 /// come up within [`SESSION_UP`].
 async fn dial(
     dir: &Arc<VerifiedMultiHopDirectory>,
+    identities: &NodeIdentities,
     signing: &ed25519_dalek::SigningKey,
     entry: usize,
     exit: usize,
@@ -94,9 +96,9 @@ async fn dial(
         min_tls_kx: warrenguard_transport::KxFloor::Classical,
     };
     let (supervisor, mut sessions) = MultiHopSupervisor::new(config);
-    let supervisor = supervisor.with_session_admission(
-        warrenguard_transport::supervisor::SessionAdmission::TokensOrWallet,
-    );
+    let supervisor = supervisor
+        .with_session_admission(warrenguard_transport::supervisor::SessionAdmission::TokensOrWallet)
+        .with_node_identities(identities.clone());
     let _ = migrate.set(supervisor.migrate_handle());
     let run = tokio::spawn(async move {
         if let Err(e) = supervisor.run().await {
@@ -120,8 +122,9 @@ async fn dial(
     up.then(|| retarget.lock().entry())
 }
 
-/// The live directory named by `WARREN_DIRECTORY_FILE`, verified.
-fn live_directory() -> Arc<VerifiedMultiHopDirectory> {
+/// The live directory named by `WARREN_DIRECTORY_FILE`, verified, with the
+/// node identities it names.
+fn live_directory() -> (Arc<VerifiedMultiHopDirectory>, NodeIdentities) {
     let raw = std::fs::read_to_string(
         std::env::var("WARREN_DIRECTORY_FILE").expect("WARREN_DIRECTORY_FILE"),
     )
@@ -129,17 +132,16 @@ fn live_directory() -> Arc<VerifiedMultiHopDirectory> {
     // The live fleet is beta's, whatever environment this test binary is
     // compiled for.
     let beta = warren_product_env::ProductEnv::Beta;
-    Arc::new(
-        warren_discovery_core::verify_multihop_directory_body(
-            &raw,
-            beta.server_keys().expect("beta has a server key").keys(),
-            beta.multihop_root_keys().expect("beta has a root").keys(),
-            warren_discovery_core::DirectoryTrustV3::shipped(beta.contract_environment())
-                .ok()
-                .as_ref(),
-        )
-        .expect("the live directory verifies"),
+    let (dir, identities) = verify_directory_body(
+        &raw,
+        beta.server_keys().expect("beta has a server key").keys(),
+        beta.multihop_root_keys().expect("beta has a root").keys(),
+        warren_discovery_core::DirectoryTrustV3::shipped(beta.contract_environment())
+            .ok()
+            .as_ref(),
     )
+    .expect("the live directory verifies");
+    (Arc::new(dir), identities)
 }
 
 /// The Android session refuses an exit without a signed post-quantum key
@@ -148,7 +150,7 @@ fn live_directory() -> Arc<VerifiedMultiHopDirectory> {
 #[test]
 #[ignore = "needs a live directory (WARREN_DIRECTORY_FILE)"]
 fn every_live_exit_publishes_a_signed_post_quantum_key() {
-    let dir = live_directory();
+    let (dir, _) = live_directory();
     for node in &dir.nodes {
         let key = warren_app_routes::signed_exit_seal_key(&dir.operational_pubkey, &node.exit);
         println!(
@@ -167,7 +169,7 @@ fn every_live_exit_publishes_a_signed_post_quantum_key() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "needs a live directory (WARREN_DIRECTORY_FILE), a subscribed wallet (WARREN_MNEMONIC) and a network"]
 async fn every_exit_is_reached_through_an_entry_this_network_routes() {
-    let dir = live_directory();
+    let (dir, identities) = live_directory();
     let signing = crate::wallet::signing_key_from_mnemonic(
         &std::env::var("WARREN_MNEMONIC").expect("WARREN_MNEMONIC"),
     )
@@ -205,7 +207,7 @@ async fn every_exit_is_reached_through_an_entry_this_network_routes() {
             dir.nodes[chosen.0].country,
             families(&dir, chosen.0),
         );
-        let up = dial(&dir, &signing, chosen.0, exit).await;
+        let up = dial(&dir, &identities, &signing, chosen.0, exit).await;
         println!(
             "  session through the chosen entry: {}",
             up.map_or_else(
@@ -223,7 +225,7 @@ async fn every_exit_is_reached_through_an_entry_this_network_routes() {
     // took moves, through the production refusal hook, to one it routes.
     let (entry, exit) =
         previously_unroutable.expect("this network cannot route an entry the old selection took");
-    let up = dial(&dir, &signing, entry, exit).await;
+    let up = dial(&dir, &identities, &signing, entry, exit).await;
     println!(
         "retarget from {} ({}) to reach exit {}: {}",
         dir.nodes[entry].country,

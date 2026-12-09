@@ -57,6 +57,7 @@ use super::{
     Credentials, RouteAdmissionSource, RouteUnavailable, SessionEvent, TOKEN_ROUTE_SESSIONS,
     controller::RouteSessions, datapath::RouteTun,
 };
+use crate::node_identity::NodeIdentities;
 use crate::{MultiHopConfig, SessionTokenSource, daita_shared, multi_hop_bind_addr};
 
 /// How long a route session waits after it could not run before it tries
@@ -112,6 +113,11 @@ pub struct RouteSessionConfig {
     /// instead of sealing classically, as the main session does. On unless the
     /// tunnel follows a user setting that turns it off.
     pub require_pq: bool,
+    /// The node identities of the verified directory the main session's
+    /// circuit came from ([`crate::node_identity`]): a route to a node it
+    /// names refuses that node unless it proves the identity. Empty asks no
+    /// node for a proof.
+    pub node_identities: NodeIdentities,
 }
 
 impl RouteSessionConfig {
@@ -132,6 +138,7 @@ impl RouteSessionConfig {
             credentials: None,
             setup_clock: None,
             require_pq: true,
+            node_identities: NodeIdentities::new(),
         }
     }
 
@@ -297,17 +304,24 @@ pub(crate) fn route_supervisor_config(
 }
 
 /// A route supervisor admitted under `admission`: by anchor, or on tokens
-/// only. Never the default admission, which would present the wallet.
+/// only. Never the default admission, which would present the wallet. Each
+/// node `node_identities` names proves its identity on every dial.
 pub(crate) fn route_supervisor(
     config: SupervisorConfig,
     admission: SessionAdmission,
+    node_identities: NodeIdentities,
 ) -> (MultiHopSupervisor, ClientWatch) {
     let admission = match admission {
         SessionAdmission::Route(route) => SessionAdmission::Route(route),
         _ => SessionAdmission::TokensOnly,
     };
     let (supervisor, client_rx) = MultiHopSupervisor::new(config);
-    (supervisor.with_session_admission(admission), client_rx)
+    (
+        supervisor
+            .with_session_admission(admission)
+            .with_node_identities(node_identities),
+        client_rx,
+    )
 }
 
 /// Why a route session that ended cannot run, for the user.
@@ -635,6 +649,7 @@ async fn dial(
     let (supervisor, client_rx) = route_supervisor(
         route_supervisor_config(circuit, config, &admission, ip_assign.clone()),
         admission,
+        config.node_identities.clone(),
     );
     Dialed {
         run: Box::pin(supervisor.run()),

@@ -1561,19 +1561,22 @@ fn spawn_multi_hop(
             .lock()
             .map(|cache| cache.clone())
             .unwrap_or_default();
-        let dir = match crate::warren_multihop_directory::verify_directory(
-            &directory_json,
-            now_secs(),
-            min_generation,
-        ) {
-            Ok(dir) => dir,
-            Err(e) => {
-                tracing::error!(error = %e, "Warren multi-hop directory verification failed");
-                arc_for_task.set_state(WarrenTunnelStateC::Failed);
-                arc_for_task.fire_event(WarrenTunnelEventTagC::EventDisconnected);
-                return;
-            }
-        };
+        // A node the directory names with a composite identity proves it on
+        // every dial of this tunnel.
+        let (dir, node_identities) =
+            match crate::warren_multihop_directory::verify_directory_naming_nodes(
+                &directory_json,
+                now_secs(),
+                min_generation,
+            ) {
+                Ok(verified) => verified,
+                Err(e) => {
+                    tracing::error!(error = %e, "Warren multi-hop directory verification failed");
+                    arc_for_task.set_state(WarrenTunnelStateC::Failed);
+                    arc_for_task.fire_event(WarrenTunnelEventTagC::EventDisconnected);
+                    return;
+                }
+            };
         let seal_floor = if require_pq {
             warrenguard_transport::KemSuite::DEFAULT_FLOOR
         } else {
@@ -1803,9 +1806,11 @@ fn spawn_multi_hop(
         // Tokens only: the wallet-signed v6 request tells the exit which account
         // is connected, so the main session never falls back to it (poka,
         // 2026-10-14; desktop `MAIN_SESSION_ADMISSION`, whose test pins it).
-        let supervisor = supervisor.with_session_admission(
-            warrenguard_transport::supervisor::SessionAdmission::TokensOnly,
-        );
+        // A node the directory names with a composite identity proves it on
+        // the very connection dialed, the migrations included.
+        let supervisor = supervisor
+            .with_session_admission(warrenguard_transport::supervisor::SessionAdmission::TokensOnly)
+            .with_node_identities(node_identities);
         let _ = migrate_slot.set(supervisor.migrate_handle());
         arc_for_task.set_supervisor(supervisor.handle());
         // Publish what the exit actually GRANTED, not what the client asked

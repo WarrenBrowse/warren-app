@@ -144,6 +144,8 @@ pub fn assemble_from_last_good(
         features: DEFAULT_FEATURES,
         alpn_protocols: last_good.alpn_protocols.clone(),
         multi_hop,
+        // Set by `produce_warren_tunnel_params` post-assembly.
+        node_identities: Default::default(),
         on_reconnect: None,
         on_path_rtt: None,
         on_exit_draining: None,
@@ -306,6 +308,8 @@ pub fn assemble_for_attempt(
         features: DEFAULT_FEATURES,
         alpn_protocols,
         multi_hop,
+        // Set by `produce_warren_tunnel_params` post-assembly.
+        node_identities: Default::default(),
         // The reconnect observer is wired by the caller
         // (`ParametersGenerator::produce_warren_tunnel_params`) after
         // assembly so the relay-selection logic stays decoupled from
@@ -515,6 +519,8 @@ pub fn assemble_failover_for_attempt(
         features: DEFAULT_FEATURES,
         alpn_protocols,
         multi_hop,
+        // Set by `produce_warren_tunnel_params` post-assembly.
+        node_identities: Default::default(),
         on_reconnect: None,
         on_path_rtt: None,
         // ADR 36: set by `produce_warren_tunnel_params` post-assembly.
@@ -710,6 +716,8 @@ pub fn assemble_custom(
         // ALPNs here; a hand-entered exit advertises none.
         alpn_protocols: Vec::new(),
         multi_hop: Some(multi_hop),
+        // Set by `produce_warren_tunnel_params` post-assembly.
+        node_identities: Default::default(),
         on_reconnect: None,
         on_path_rtt: None,
         on_exit_draining: None,

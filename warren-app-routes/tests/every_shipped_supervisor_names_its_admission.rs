@@ -1,4 +1,5 @@
-//! Every supervisor the app ships names its session admission.
+//! Every supervisor the app ships names its session admission, and is handed
+//! the node identities of the verified directory.
 //!
 //! The engine's default admission is a policy of the engine's, and it has
 //! moved: wallet-signed fallback until warrenguard `4a47dd8`, tokens only
@@ -35,9 +36,21 @@ const KNOWN_TEST_ONLY: [&str; 2] = [
 
 const CONSTRUCTOR: &str = "MultiHopSupervisor::new(";
 const ADMISSION: &str = ".with_session_admission(";
+/// The node identities of the verified directory
+/// (`warren_app_routes::node_identity`): a supervisor built without them asks
+/// no node for the node proof `/v2`, so a node the `/v3` directory names with
+/// a composite identity would be dialed on its TLS key alone.
+const NODE_IDENTITIES: &str = ".with_node_identities(";
 
-#[test]
-fn every_shipped_supervisor_names_its_admission_right_after_it_is_built() {
+/// The shipped and test constructions of the repository, and the shipped ones
+/// that do not call `needed` in their statement or the next one.
+struct Scan {
+    shipped_sites: BTreeSet<String>,
+    test_sites: BTreeSet<String>,
+    unnamed: Vec<String>,
+}
+
+fn scan(needed: &str) -> Scan {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .expect("the crate sits in the repository root");
@@ -62,7 +75,7 @@ fn every_shipped_supervisor_names_its_admission_right_after_it_is_built() {
         let mut found = false;
         for at in occurrences(&code, CONSTRUCTOR) {
             found = true;
-            if !names_admission_after(&code, at) {
+            if !names_after(&code, at, needed) {
                 let line = code[..at].matches('\n').count() + 1;
                 unnamed.push(format!("{relative}:{line}"));
             }
@@ -73,6 +86,42 @@ fn every_shipped_supervisor_names_its_admission_right_after_it_is_built() {
             test_sites.insert(relative);
         }
     }
+    Scan {
+        shipped_sites,
+        test_sites,
+        unnamed,
+    }
+}
+
+#[test]
+fn every_shipped_supervisor_asks_the_nodes_of_the_directory_for_their_identity() {
+    let Scan {
+        shipped_sites,
+        unnamed,
+        ..
+    } = scan(NODE_IDENTITIES);
+
+    assert!(
+        unnamed.is_empty(),
+        "a shipped supervisor dials a node the /v3 directory names with a composite \
+         identity without asking for its proof; hand it the directory's book with \
+         `with_node_identities` right after `MultiHopSupervisor::new`: {unnamed:?}"
+    );
+    for known in KNOWN_SHIPPED {
+        assert!(
+            shipped_sites.contains(known),
+            "the scan no longer finds the shipped supervisor of {known}: {shipped_sites:?}"
+        );
+    }
+}
+
+#[test]
+fn every_shipped_supervisor_names_its_admission_right_after_it_is_built() {
+    let Scan {
+        shipped_sites,
+        test_sites,
+        unnamed,
+    } = scan(ADMISSION);
 
     assert!(
         unnamed.is_empty(),
@@ -218,9 +267,9 @@ fn occurrences(code: &str, needle: &str) -> Vec<usize> {
 }
 
 /// Whether the statement that calls the constructor at `at`, or the one
-/// right after it, names the admission. Brackets are balanced over masked
+/// right after it, calls `needed`. Brackets are balanced over masked
 /// code, so a `;` inside the call's arguments does not end the statement.
-fn names_admission_after(code: &str, at: usize) -> bool {
+fn names_after(code: &str, at: usize, needed: &str) -> bool {
     let bytes = code.as_bytes();
     let mut depth: i64 = 0;
     let mut statements = 0;
@@ -245,7 +294,7 @@ fn names_admission_after(code: &str, at: usize) -> bool {
             _ => {}
         }
     }
-    code[at..end].contains(ADMISSION)
+    code[at..end].contains(needed)
 }
 
 /// `code` with every item under a test-only `cfg` attribute blanked: from

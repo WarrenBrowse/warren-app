@@ -35,12 +35,14 @@
 //! selected circuit, mirroring the daemon's timer-driven updater.
 
 use ed25519_dalek::VerifyingKey;
+use warren_discovery_core::suite_types::NodeDescriptorV3;
 use warren_discovery_core::{
     DEFAULT_RTT_TTL_SECS, DirectoryBodyError, DirectoryTrustV3, ExitCandidate, PathAwareParams,
     RttCache, VerifiedMultiHopDirectory, node_rtt_from, pick_exit, select_circuit_path_aware,
-    valid_circuits, verify_multihop_directory_body,
+    valid_circuits, verify_multihop_directory_body, verify_multihop_directory_v3,
 };
 use warrenguard_multihop::{ExitDescriptorSigned, KemSuite, RelayDescriptorSigned};
+use warrenguard_transport::{NodeIdentities, NodeIdentity};
 
 /// Failure to verify + select a circuit from a fetched directory.
 #[derive(Debug, thiserror::Error)]
@@ -237,6 +239,39 @@ fn verify_directory_for(
     now_unix: u64,
     min_generation: u64,
 ) -> Result<VerifiedMultiHopDirectory, SelectError> {
+    verify_directory_naming_nodes_for(env, None, json, now_unix, min_generation).map(|(dir, _)| dir)
+}
+
+/// [`verify_directory`], with the node identities a `/v3` copy names: the
+/// tunnel's supervisor asks every node they name for its proof on each dial
+/// (the node proof `/v2`). A `/v1` or `/v2` copy names none.
+///
+/// # Errors
+///
+/// As [`verify_directory`].
+pub fn verify_directory_naming_nodes(
+    json: &str,
+    now_unix: u64,
+    min_generation: u64,
+) -> Result<(VerifiedMultiHopDirectory, NodeIdentities), SelectError> {
+    verify_directory_naming_nodes_for(
+        warren_product_env::CURRENT,
+        None,
+        json,
+        now_unix,
+        min_generation,
+    )
+}
+
+/// `trust_v3` stands in for the environment's composite anchors, for a test
+/// of a fleet signed under its own.
+fn verify_directory_naming_nodes_for(
+    env: warren_product_env::ProductEnv,
+    trust_v3: Option<DirectoryTrustV3>,
+    json: &str,
+    now_unix: u64,
+    min_generation: u64,
+) -> Result<(VerifiedMultiHopDirectory, NodeIdentities), SelectError> {
     let servers = env.server_keys()?;
     let roots = env.multihop_root_keys()?;
     // Root pin is the anchor (operational cert is verified against the
@@ -245,9 +280,22 @@ fn verify_directory_for(
     // so a compromised server cannot present a validly-rooted directory
     // signed by a different envelope key. A `/v3` body is held to the
     // composite anchors of the same environment instead.
-    let trust_v3 = DirectoryTrustV3::shipped(env.contract_environment()).ok();
-    let dir =
-        verify_multihop_directory_body(json, servers.keys(), roots.keys(), trust_v3.as_ref())?;
+    let trust_v3 = trust_v3.or_else(|| DirectoryTrustV3::shipped(env.contract_environment()).ok());
+    // A `/v3` envelope verifies here or nowhere: the body verifier below
+    // holds it to the same anchors and gives the same verdict.
+    let (dir, identities) = match trust_v3
+        .as_ref()
+        .and_then(|trust| verify_multihop_directory_v3(json, trust).ok())
+    {
+        Some(verified) => {
+            let identities = node_identities_of(&verified.directory, &verified.descriptors);
+            (verified.directory, identities)
+        }
+        None => (
+            verify_multihop_directory_body(json, servers.keys(), roots.keys(), trust_v3.as_ref())?,
+            NodeIdentities::new(),
+        ),
+    };
     if dir.is_expired(now_unix) {
         return Err(SelectError::Expired);
     }
@@ -257,7 +305,22 @@ fn verify_directory_for(
             min: min_generation,
         });
     }
-    Ok(dir)
+    Ok((dir, identities))
+}
+
+/// The book of every node of `dir` its `/v3` `descriptors` name with a
+/// composite identity ([`crate::warren_node_identity`]), by the relay id of
+/// the node.
+fn node_identities_of(
+    dir: &VerifiedMultiHopDirectory,
+    descriptors: &[NodeDescriptorV3],
+) -> NodeIdentities {
+    let row = crate::warren_node_identity::node_row();
+    let mut book = NodeIdentities::new();
+    for node in crate::warren_node_identity::named_nodes(dir, descriptors) {
+        book.insert(node.relay_id, NodeIdentity::new(node.keys, row.clone()));
+    }
+    book
 }
 
 /// Whether the exit of directory node `idx` offers a seal at or above

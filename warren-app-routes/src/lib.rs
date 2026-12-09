@@ -24,6 +24,7 @@ mod circuit;
 pub mod controller;
 pub mod datapath;
 pub mod main_anchor;
+pub mod node_identity;
 pub mod plan;
 pub mod session;
 pub mod tokens;

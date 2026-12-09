@@ -260,6 +260,11 @@ struct InnerParametersGenerator {
     /// [`ParametersGenerator::on_warren_pre_swap_rejected`]; cleared on
     /// a committed swap. Empty today (one country = one exit).
     warren_migration_candidates: std::collections::VecDeque<MultiHopConfig>,
+    /// The node identities of the verified directory the circuits are
+    /// selected from, set by the directory updater each time it adopts one:
+    /// every dial of the next tunnel refuses a node it names unless the node
+    /// proves that identity. Empty until a `/v3` directory names one.
+    warren_node_identities: talpid_warren_tunnel::app_routes::node_identity::NodeIdentities,
     /// Warren-api URL forwarded from `lib.rs` boot. Used
     /// fire-and-forget to POST `/v1/incidents/exit-down` whenever
     /// `assemble_failover_for_attempt` is dispatched, so the
@@ -514,6 +519,7 @@ impl ParametersGenerator {
             warren_refusal_pass: None,
             warren_found_no_exit: false,
             warren_migration_candidates: std::collections::VecDeque::new(),
+            warren_node_identities: Default::default(),
             warren_api_url,
             warren_api_transport: None,
             warren_standing: None,
@@ -1182,6 +1188,17 @@ impl ParametersGenerator {
         }
     }
 
+    /// The node identities of the verified directory the directory updater
+    /// adopted ([`talpid_warren_tunnel::app_routes::node_identity`]): the
+    /// next call to [`Self::produce_warren_tunnel_params`] hands them to the
+    /// tunnel, whose every dial asks a node they name for its proof.
+    pub async fn set_warren_node_identities(
+        &self,
+        identities: talpid_warren_tunnel::app_routes::node_identity::NodeIdentities,
+    ) {
+        self.0.lock().await.warren_node_identities = identities;
+    }
+
     /// Sets the user's DAITA v2 preference. Mirrors Mullvad
     /// upstream's `wireguard.daita.enabled`. The next call to
     /// [`Self::produce_warren_tunnel_params`] forwards the flag onto
@@ -1322,6 +1339,7 @@ impl ParametersGenerator {
         });
         let enable_daita = inner.warren_enable_daita;
         let require_pq = inner.tunnel_options.wireguard.quantum_resistant.enabled();
+        let node_identities = inner.warren_node_identities.clone();
         let n_connections_setting = inner.warren_n_connections;
         // IPv6 dual-stack opt-in (Mullvad `tunnel_options.generic.enable_ipv6`,
         // default false). Forwarded onto `params.features` post-assemble
@@ -1734,6 +1752,9 @@ impl ParametersGenerator {
         // an exit offering no signed ML-KEM key fails the dial instead of
         // sealing classically.
         params.require_pq = require_pq;
+        // A node the verified `/v3` directory names with a composite identity
+        // proves it in band on every dial of this tunnel.
+        params.node_identities = node_identities;
         // Resolve the parallel-connection count (env var override >
         // persisted setting > compiled default). Mirrors the
         // post-assemble wiring of `enable_daita`.

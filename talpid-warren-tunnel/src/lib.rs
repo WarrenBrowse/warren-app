@@ -540,6 +540,13 @@ pub struct WarrenTunnelParameters {
     /// `talpid_core::tunnel_state_machine::backend_params`.
     pub multi_hop: Option<MultiHopConfig>,
 
+    /// The node identities of the verified directory [`Self::multi_hop`] was
+    /// selected from (`app_routes::node_identity`): the main supervisor, its
+    /// migrations and every route session refuse a node it names unless the
+    /// node proves that identity in band (the node proof `/v2`). Empty for a
+    /// directory read under `/v1` or `/v2`, which asks no node for a proof.
+    pub node_identities: app_routes::node_identity::NodeIdentities,
+
     /// Optional observer fired once per successful reconnect by the
     /// multi-hop supervisor (NOT on the initial connect). `None`
     /// disables the live `reconnect_count` surface; the daemon-side
@@ -767,6 +774,7 @@ impl std::fmt::Debug for WarrenTunnelParameters {
             .field("n_connections", &self.n_connections)
             .field("features", &format_args!("{:#010x}", self.features))
             .field("multi_hop", &self.multi_hop.as_ref().map(|_| "<redacted>"))
+            .field("node_identities", &!self.node_identities.is_empty())
             .field(
                 "on_reconnect",
                 &self.on_reconnect.as_ref().map(|_| "<observer>"),
@@ -1715,7 +1723,9 @@ impl WarrenTunnelMonitor {
         };
         let route_anchor = route_anchor_for(params);
         let (supervisor, mut client_rx) = MultiHopSupervisor::new(supervisor_config);
-        let supervisor = supervisor.with_session_admission(MAIN_SESSION_ADMISSION);
+        let supervisor = supervisor
+            .with_session_admission(MAIN_SESSION_ADMISSION)
+            .with_node_identities(params.node_identities.clone());
         let supervisor = match &route_anchor {
             Some(anchor) => supervisor.with_route_anchor(anchor.clone()),
             None => supervisor,
@@ -2423,6 +2433,7 @@ impl WarrenTunnelMonitor {
             config.credentials = params.credentials.clone();
             config.setup_clock = params.setup_clock.clone();
             config.require_pq = params.require_pq;
+            config.node_identities = params.node_identities.clone();
             #[cfg(target_os = "macos")]
             {
                 config.relay_escape = Some(macos_relay_escape(
@@ -4519,6 +4530,7 @@ mod route_anchor_tests {
             setup_clock: None,
             features: 0,
             multi_hop: None,
+            node_identities: Default::default(),
             alpn_protocols: Vec::new(),
             on_reconnect: None,
             on_path_rtt: None,

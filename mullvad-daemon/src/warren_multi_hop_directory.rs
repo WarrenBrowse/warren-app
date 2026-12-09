@@ -26,6 +26,9 @@
 use std::time::Duration;
 
 use futures::FutureExt;
+use talpid_warren_tunnel::app_routes::node_identity::{
+    NodeIdentities, node_identities_of, verify_directory_body,
+};
 use talpid_warren_tunnel::{MultiHopConfig, WarrenDrainPass};
 use warren_discovery_core::{
     Continent, DEFAULT_RTT_TTL_SECS, DirectoryBodyError, DirectoryError, DirectoryTrustV3,
@@ -33,7 +36,7 @@ use warren_discovery_core::{
     MULTIHOP_DIRECTORY_PATH_V3, NodeEntry, PATH_QUALITY_VERSION, PathAwareParams,
     PathQualityAdvisory, RttCache, VerifiedMultiHopDirectory, continent_of_country, node_rtt_from,
     pick_exit, prefer_client_continent, select_circuit_path_aware, valid_circuits,
-    verify_multihop_directory_body, verify_multihop_directory_v3,
+    verify_multihop_directory_v3,
 };
 
 use crate::warren_artifact_refresh::{
@@ -922,13 +925,16 @@ pub(crate) fn select_one_hop_among(
 /// - [`Error::Status`] on any other non-200.
 /// - [`Error::VerifyBody`] if the trust chain does not verify.
 /// - [`Error::Expired`] if the signed `expires_at` is in the past.
+///
+/// The node identities a `/v3` copy names come with it, for every dial
+/// through the directory.
 pub async fn fetch_and_verify(
     http: &reqwest::Client,
     api_url: &str,
     server_pins: &[String],
     root_pins: &[String],
     now_unix: u64,
-) -> Result<VerifiedMultiHopDirectory, Error> {
+) -> Result<(VerifiedMultiHopDirectory, NodeIdentities), Error> {
     let trust_v3 = crate::warren_product_config::directory_trust_v3();
     match fetch_verify_with_body(
         http,
@@ -941,7 +947,9 @@ pub async fn fetch_and_verify(
     )
     .await?
     {
-        DirectoryFetch::Updated { dir, .. } => Ok(dir),
+        DirectoryFetch::Updated {
+            dir, identities, ..
+        } => Ok((dir, identities)),
         // Unreachable without a validator (the request carries no
         // If-None-Match); surfaced as the raw status defensively.
         DirectoryFetch::NotModified => Err(Error::Status(304)),
@@ -953,11 +961,13 @@ enum DirectoryFetch {
     /// `304`: the cached directory is current.
     NotModified,
     /// A fresh, fully verified directory plus its raw signed body (to
-    /// persist for the cold-start cache) and the next request validator.
+    /// persist for the cold-start cache), the next request validator, and
+    /// the node identities a `/v3` copy names (empty for `/v1` and `/v2`).
     Updated {
         dir: VerifiedMultiHopDirectory,
         body: String,
         etag: Option<String>,
+        identities: NodeIdentities,
     },
 }
 
@@ -1004,7 +1014,8 @@ async fn fetch_verify_with_body(
         FetchResponse::Oversized => return Err(Error::Oversized),
         FetchResponse::Body { body, etag } => (body, etag),
     };
-    let verified = verify_pinned_directory_under(&body, server_pins, root_pins, trust_v3)?;
+    let (verified, identities) =
+        verify_pinned_directory_under(&body, server_pins, root_pins, trust_v3)?;
     if verified.is_expired(now_unix) {
         return Err(Error::Expired);
     }
@@ -1012,6 +1023,7 @@ async fn fetch_verify_with_body(
         dir: verified,
         body,
         etag,
+        identities,
     })
 }
 
@@ -1042,10 +1054,14 @@ async fn fetch_v3(
             // The stack signs under its composite server anchor: from now on
             // its route KEM key must carry the envelope of that anchor too.
             warren_api::CompositeServer::process().learned(trust.server.clone());
+            // Every dial asks a node this copy names with a composite
+            // identity for its proof.
+            let identities = node_identities_of(&verified);
             Ok(Some(DirectoryFetch::Updated {
                 dir: verified.directory,
                 body,
                 etag,
+                identities,
             }))
         }
         Ok(_) => {
@@ -1125,12 +1141,14 @@ enum CachedSeed {
 ///
 /// A body of either form is accepted, as the cache holds whichever route
 /// served it: a `/v3` envelope only under the composite anchors of the
-/// compiled environment, anything else under the Ed25519 pins.
+/// compiled environment, anything else under the Ed25519 pins. The node
+/// identities a `/v3` copy names come with it, so a cached copy holds every
+/// dial to the same proof as the live one.
 fn verify_pinned_directory(
     body: &str,
     server_pins: &[String],
     root_pins: &[String],
-) -> Result<VerifiedMultiHopDirectory, Error> {
+) -> Result<(VerifiedMultiHopDirectory, NodeIdentities), Error> {
     verify_pinned_directory_under(
         body,
         server_pins,
@@ -1144,13 +1162,13 @@ fn verify_pinned_directory_under(
     server_pins: &[String],
     root_pins: &[String],
     trust_v3: Option<&DirectoryTrustV3>,
-) -> Result<VerifiedMultiHopDirectory, Error> {
+) -> Result<(VerifiedMultiHopDirectory, NodeIdentities), Error> {
     if server_pins.is_empty() {
         return Err(Error::NoPinnedServerKey);
     }
     let server_refs: Vec<&str> = server_pins.iter().map(String::as_str).collect();
     let root_refs: Vec<&str> = root_pins.iter().map(String::as_str).collect();
-    Ok(verify_multihop_directory_body(
+    Ok(verify_directory_body(
         body,
         &server_refs,
         &root_refs,
@@ -1162,20 +1180,21 @@ fn verify_pinned_directory_under(
 /// fetch: a tampered or unsigned file fails closed. Freshness is
 /// reported, not enforced ([`CachedSeed::Stale`]): the boot seed is the
 /// one consumer for which an expired-but-authentic directory beats none.
+/// The node identities the body names come with it.
 fn verify_cached_directory(
     body: &str,
     server_pins: &[String],
     root_pins: &[String],
     now_unix: u64,
-) -> Result<CachedSeed, Error> {
-    let verified = verify_pinned_directory(body, server_pins, root_pins)?;
+) -> Result<(CachedSeed, NodeIdentities), Error> {
+    let (verified, identities) = verify_pinned_directory(body, server_pins, root_pins)?;
     if verified.is_expired(now_unix) {
         if now_unix.saturating_sub(verified.expires_at) > STALE_SEED_MAX_AGE.as_secs() {
             return Err(Error::Expired);
         }
-        return Ok(CachedSeed::Stale(verified));
+        return Ok((CachedSeed::Stale(verified), identities));
     }
-    Ok(CachedSeed::Fresh(verified))
+    Ok((CachedSeed::Fresh(verified), identities))
 }
 
 /// What a synchronous boot seed produced from the on-disk cache.
@@ -1183,6 +1202,9 @@ pub(crate) struct BootSeed {
     /// The verified directory, handed to the updater so its first pass
     /// starts from the same trusted set instead of re-reading the file.
     pub directory: VerifiedMultiHopDirectory,
+    /// The node identities the directory names, handed to every dial of
+    /// the boot connect.
+    pub identities: NodeIdentities,
     /// The circuit selected from it. `None` when the directory holds no
     /// pair satisfying the country hints.
     pub circuit: Option<MultiHopConfig>,
@@ -1237,6 +1259,9 @@ pub(crate) async fn settle_boot_seed(
     generator
         .set_warren_directory_exits(directory_exits(&seed.directory))
         .await;
+    generator
+        .set_warren_node_identities(seed.identities.clone())
+        .await;
     let mut unavailable = generator.warren_roster_unavailable_exits().await;
     for exit_id in talpid_warren_tunnel::app_routes::exits_below_floor(
         &seed.directory,
@@ -1277,15 +1302,16 @@ fn boot_seed_from(
     settings: &mullvad_types::settings::WarrenMultiHopSettings,
     now_unix: u64,
 ) -> Option<BootSeed> {
-    let (directory, stale) = match verify_cached_directory(body?, server_pins, root_pins, now_unix)
-    {
-        Ok(CachedSeed::Fresh(dir)) => (dir, false),
-        Ok(CachedSeed::Stale(dir)) => (dir, true),
-        Err(_) => return None,
-    };
+    let (directory, identities, stale) =
+        match verify_cached_directory(body?, server_pins, root_pins, now_unix) {
+            Ok((CachedSeed::Fresh(dir), identities)) => (dir, identities, false),
+            Ok((CachedSeed::Stale(dir), identities)) => (dir, identities, true),
+            Err(_) => return None,
+        };
     let circuit = select_boot_circuit(&directory, settings, now_unix);
     Some(BootSeed {
         directory,
+        identities,
         circuit,
         stale,
     })
@@ -1969,6 +1995,9 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
                 );
             }
             highest_generation = seed.directory.generation;
+            cfg.parameters_generator
+                .set_warren_node_identities(seed.identities)
+                .await;
             cached_dir = Some(seed.directory);
             last_circuit = seed.circuit;
         }
@@ -2179,7 +2208,12 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
                         // Unchanged on the server: the cached directory is
                         // current, nothing to persist or re-verify.
                         Ok(DirectoryFetch::NotModified) => retry_backoff.clear(),
-                        Ok(DirectoryFetch::Updated { dir, body, etag }) => {
+                        Ok(DirectoryFetch::Updated {
+                            dir,
+                            body,
+                            etag,
+                            identities,
+                        }) => {
                             // Advance the validator even on a rollback
                             // reject, so the rejected body is not
                             // re-downloaded every cycle.
@@ -2209,6 +2243,11 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
                                         "Warren multi-hop: could not write directory cache: {e}"
                                     );
                                 }
+                                // The next tunnel dials every node of this
+                                // directory under the identities it names.
+                                cfg.parameters_generator
+                                    .set_warren_node_identities(identities)
+                                    .await;
                                 cached_dir = Some(dir);
                             }
                             // Fresh directory in hand: drop any fast-retry.
@@ -4346,6 +4385,7 @@ mod tests {
             secured_rx: None,
             boot_seed: Some(BootSeed {
                 directory: d.clone(),
+                identities: Default::default(),
                 circuit: Some(on_is.clone()),
                 stale: false,
             }),
@@ -4843,6 +4883,7 @@ mod tests {
                 secured_rx: Some(secured_rx),
                 boot_seed: Some(BootSeed {
                     directory: d.clone(),
+                    identities: Default::default(),
                     circuit: Some(pinned_ee.clone()),
                     stale: false,
                 }),
@@ -5033,6 +5074,7 @@ mod tests {
             .await;
         let mut seed = BootSeed {
             directory: d,
+            identities: Default::default(),
             circuit: Some(cached),
             stale: false,
         };
@@ -5650,6 +5692,7 @@ mod tests {
                 secured_rx: None,
                 boot_seed: Some(BootSeed {
                     directory: d.clone(),
+                    identities: Default::default(),
                     circuit: Some(current.clone()),
                     stale: false,
                 }),
@@ -5722,6 +5765,7 @@ mod tests {
                 secured_rx: None,
                 boot_seed: Some(BootSeed {
                     directory: d.clone(),
+                    identities: Default::default(),
                     circuit: Some(two_hop.clone()),
                     stale: false,
                 }),
@@ -5800,6 +5844,7 @@ mod tests {
                 secured_rx: None,
                 boot_seed: Some(BootSeed {
                     directory: d.clone(),
+                    identities: Default::default(),
                     circuit: Some(on_is.clone()),
                     stale: false,
                 }),
@@ -5889,6 +5934,7 @@ mod tests {
                 secured_rx: None,
                 boot_seed: Some(BootSeed {
                     directory: d.clone(),
+                    identities: Default::default(),
                     circuit: Some(on_is.clone()),
                     stale: false,
                 }),
@@ -6490,8 +6536,9 @@ mod tests {
             root: envelope_trust(&root),
         };
 
-        let verified = verify_pinned_directory_under(&body, &server_pins, &root_pins, Some(&trust))
-            .expect("the /v3 copy verifies under its anchors");
+        let (verified, _) =
+            verify_pinned_directory_under(&body, &server_pins, &root_pins, Some(&trust))
+                .expect("the /v3 copy verifies under its anchors");
         assert_eq!(verified.generation, 9);
         assert!(
             verify_pinned_directory_under(&body, &server_pins, &root_pins, None).is_err(),
@@ -6651,6 +6698,66 @@ mod tests {
         ));
     }
 
+    /// The node identities a fetch hands on, `None` for no directory.
+    fn fetched_identities(fetched: Result<DirectoryFetch, Error>) -> Option<NodeIdentities> {
+        match fetched {
+            Ok(DirectoryFetch::Updated { identities, .. }) => Some(identities),
+            Ok(DirectoryFetch::NotModified) | Err(_) => None,
+        }
+    }
+
+    #[tokio::test]
+    async fn a_v3_directory_naming_a_composite_identity_hands_it_to_every_dial() {
+        use warren_app_routes::node_identity::fixture::{
+            COMPOSITE_NODE, Fleet, TLS_ONLY_NODE, node_key,
+        };
+        let fleet = Fleet::new();
+        let v3 = fleet.v3(Some(&node_key(0x31)), 1_000, 100_000);
+        let mut server = mockito::Server::new_async().await;
+        server
+            .mock("GET", MULTIHOP_DIRECTORY_PATH_V2)
+            .with_status(200)
+            .with_body(fleet.v2(1_000, 100_000))
+            .create_async()
+            .await;
+        server
+            .mock("GET", MULTIHOP_DIRECTORY_PATH_V3)
+            .with_status(200)
+            .with_body(v3.clone())
+            .create_async()
+            .await;
+        let (server_pins, root_pins) = ([fleet.server_pin()], [fleet.root_pin()]);
+        let trust = fleet.trust();
+        let (http, url) = (reqwest::Client::new(), server.url());
+        let fetch = |trust| {
+            fetch_verify_with_body(&http, &url, &server_pins, &root_pins, trust, 50_000, None)
+        };
+
+        let live = fetched_identities(fetch(Some(&trust)).await).expect("the /v3 copy");
+        assert!(
+            live.get(&[COMPOSITE_NODE; 16]).is_some(),
+            "the dial to that node must ask it for the node proof /v2"
+        );
+        assert!(
+            live.get(&[TLS_ONLY_NODE; 16]).is_none(),
+            "a node named by its TLS key alone is dialed as before"
+        );
+
+        let (_, cached) =
+            verify_pinned_directory_under(&v3, &server_pins, &root_pins, Some(&trust))
+                .expect("the cached /v3 copy verifies");
+        assert!(
+            cached.get(&[COMPOSITE_NODE; 16]).is_some(),
+            "a boot from the cached copy holds the dial to the same proof"
+        );
+
+        let v2 = fetched_identities(fetch(None).await).expect("the /v2 copy");
+        assert!(
+            v2.is_empty(),
+            "a directory read under /v2 asks no node for a proof"
+        );
+    }
+
     #[test]
     fn a_directory_is_refused_when_the_build_pins_no_server_key() {
         let (body, _, root_pins) = minted_cache_body(100_000);
@@ -6671,7 +6778,7 @@ mod tests {
         // blocked state with no self-recovery (user report, 2026-08-04).
         let (body, server_pins, root_pins) = minted_cache_body(2_000);
         match verify_cached_directory(&body, &server_pins, &root_pins, 50_000) {
-            Ok(CachedSeed::Stale(dir)) => {
+            Ok((CachedSeed::Stale(dir), _)) => {
                 assert_eq!(dir.generation, 7, "stale seed must keep its generation");
             }
             other => panic!("expired-but-authentic cache must seed as stale, got {other:?}"),
@@ -6682,7 +6789,7 @@ mod tests {
     fn cold_start_cache_returns_an_unexpired_body_as_fresh() {
         let (body, server_pins, root_pins) = minted_cache_body(100_000);
         match verify_cached_directory(&body, &server_pins, &root_pins, 50_000) {
-            Ok(CachedSeed::Fresh(dir)) => {
+            Ok((CachedSeed::Fresh(dir), _)) => {
                 assert_eq!(dir.generation, 7, "fresh seed must keep its generation");
             }
             other => panic!("unexpired cache must seed as fresh, got {other:?}"),
@@ -6706,7 +6813,7 @@ mod tests {
         assert!(
             matches!(
                 verify_cached_directory(&body, &server_pins, &root_pins, at_ceiling),
-                Ok(CachedSeed::Stale(_))
+                Ok((CachedSeed::Stale(_), _))
             ),
             "a cache within the ceiling must still seed as stale"
         );

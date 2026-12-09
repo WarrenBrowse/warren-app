@@ -234,6 +234,9 @@ pub(crate) struct AppRoutesSetup<'a> {
     pub enable_daita: bool,
     pub tokens: &'a crate::token_provider::SessionTokens,
     pub anchor: Option<warrenguard_transport::route_anchor::RouteAnchorHandle>,
+    /// The node identities of the verified directory, asked of every node a
+    /// route session dials, as the main session asks them.
+    pub node_identities: warren_app_routes::node_identity::NodeIdentities,
     /// The main supervisor's session watch: route sessions start once the
     /// main session is up, and the statuses read "waiting for the VPN" while
     /// it is not.
@@ -309,6 +312,7 @@ impl AppRoutes {
         config.wants_ipv6 = setup.wants_ipv6;
         config.enable_daita = setup.enable_daita;
         config.setup_clock = Some(warren_standing::server_clock::setup_clock());
+        config.node_identities = setup.node_identities.clone();
         let draining = events_tx.clone();
         config.on_exit_draining = Some(Arc::new(move |exit| {
             let _ = draining.send(PlannerEvent::Draining(exit));

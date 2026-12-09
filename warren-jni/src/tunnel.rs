@@ -383,8 +383,11 @@ async fn run_multi_hop_session(
             return;
         }
     };
-    let dir = match crate::product::verify_multihop_directory(&raw) {
-        Ok(d) => Arc::new(d),
+    // A node the directory names with a composite identity proves it on
+    // every dial of this tunnel, main session and routes alike.
+    let (dir, node_identities) = match crate::product::verify_multihop_directory_naming_nodes(&raw)
+    {
+        Ok((d, identities)) => (Arc::new(d), identities),
         Err(e) => {
             log::error!("multi-hop: directory verify failed: {e}");
             status.store(SessionStatus::Disconnected as i32);
@@ -610,7 +613,8 @@ async fn run_multi_hop_session(
 
         let (supervisor, sessions) = MultiHopSupervisor::new(supervisor_config);
         let supervisor = supervisor
-            .with_session_admission(warren_app_routes::main_anchor::MAIN_SESSION_ADMISSION);
+            .with_session_admission(warren_app_routes::main_anchor::MAIN_SESSION_ADMISSION)
+            .with_node_identities(node_identities.clone());
         // The main session anchors whenever apps can be attributed, a
         // country set or not, so a country chosen while connected gets its
         // route by anchor without a reconnect (the
@@ -785,6 +789,7 @@ async fn run_multi_hop_session(
                 enable_daita: config.daita.is_some(),
                 tokens: &tokens,
                 anchor: route_anchor.clone(),
+                node_identities: node_identities.clone(),
                 sessions: sessions_for_routes,
             },
         );

@@ -48,6 +48,7 @@ use talpid_app_routing::{
     owner::{OwnerError, OwnerResolver},
     router::SessionAddresses,
 };
+use talpid_warren_tunnel::app_routes::node_identity::NodeIdentities;
 use talpid_warren_tunnel::{
     MultiHopConfig, SessionTokenProvider, SessionTokenSource,
     app_routes::{
@@ -628,6 +629,9 @@ async fn wait_for_connected(
 /// its anchor when route admission is offered), before any router exists.
 struct Harness {
     dir: VerifiedMultiHopDirectory,
+    /// The node identities the directory names, asked of every node the
+    /// main and route sessions dial, as the tunnel does.
+    node_identities: NodeIdentities,
     now: u64,
     main_country: String,
     main_circuit: MultiHopConfig,
@@ -669,9 +673,10 @@ impl Harness {
             .expect("beta has a multi-hop root")
             .to_vec();
         let now = crate::warren_artifact_refresh::now_unix();
-        let dir = fetch_and_verify(&http, API, &beta_server_pins(), &root_pins, now)
-            .await
-            .expect("verified beta directory");
+        let (dir, node_identities) =
+            fetch_and_verify(&http, API, &beta_server_pins(), &root_pins, now)
+                .await
+                .expect("verified beta directory");
         let main_country = std::env::var("WARREN_MAIN_COUNTRY")
             .unwrap_or_else(|_| dir.nodes[0].country.clone())
             .to_lowercase();
@@ -750,7 +755,9 @@ impl Harness {
             ip_assign.clone(),
         ));
         // The tunnel's own admission: tokens only, never the wallet.
-        let main = main.with_session_admission(talpid_warren_tunnel::MAIN_SESSION_ADMISSION);
+        let main = main
+            .with_session_admission(talpid_warren_tunnel::MAIN_SESSION_ADMISSION)
+            .with_node_identities(node_identities.clone());
         let main = match &anchor {
             Some(anchor) => main.with_route_anchor(anchor.clone()),
             None => main,
@@ -803,6 +810,7 @@ impl Harness {
 
         Some(Self {
             dir,
+            node_identities,
             now,
             main_country,
             main_circuit,
@@ -867,6 +875,7 @@ impl Harness {
             crate::warren_token_provider::DirectoryRouteAdmission::of(Arc::clone(&self.manager)),
         ));
         config.retry_unavailable_after = Duration::from_secs(5);
+        config.node_identities = self.node_identities.clone();
         SupervisorRouteSessions::new(tokio::runtime::Handle::current(), config)
     }
 

@@ -21,6 +21,11 @@ mod warren_token_provider;
 // feature) so the selection tests run on the host.
 #[cfg(all(feature = "tunnel", any(target_os = "ios", test)))]
 mod warren_multihop_directory;
+// The node identities a verified `/v3` directory names, which the tunnel asks
+// every dialed node to prove. Engine-free, so its tests run on the host where
+// the `tunnel` feature does not build.
+#[cfg(any(all(target_os = "ios", feature = "tunnel"), test))]
+mod warren_node_identity;
 // Warren PRODUCT/deployment constants (the pinned server keys) the app
 // owns directly instead of depending on warren-core's `warren-config`
 // crate. Consumed by `warren_multihop_directory` (tunnel) and by the

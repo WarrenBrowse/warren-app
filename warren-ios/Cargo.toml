@@ -43,6 +43,12 @@ warren-identity = { path = "../../warren-sdk-rs/crates/warren-identity" }
 # misspelled word asks the same function rather than a wordlist of its own.
 warrenguard-identity = { path = "../../warrenguard/crates/warrenguard-identity" }
 warren-discovery-core = { path = "../../warren-contract/warren-discovery" }
+# The `/v1/network` environment descriptor the beta badge reads (the label,
+# the degraded flag and the bandwidth cap), decoded through the contract's own
+# DTO so the app cannot drift from the server's shape; and the policy row of a
+# node login, which the multi-hop directory's node identities are proven
+# under (`warren_multihop_directory`), so it builds for the host tests too.
+warren-contract = { path = "../../warren-contract" }
 # Cross-platform (not iOS-target-gated) so the multi-hop circuit selection
 # and its host tests build off the iOS target; still behind `tunnel`.
 warrenguard-multihop = { path = "../../warrenguard/crates/warrenguard-multihop", optional = true }
@@ -92,10 +98,6 @@ tracing-subscriber = { workspace = true }
 # the bundled reqwest transport. iOS-only: the module's only consumer is
 # `#[cfg(target_os = "ios")]`.
 warren-api = { path = "../../warren-sdk-rs/crates/warren-api", features = ["reqwest-transport"] }
-# The `/v1/network` environment descriptor the beta badge reads (the label,
-# the degraded flag and the bandwidth cap), decoded through the contract's own
-# DTO so the app cannot drift from the server's shape.
-warren-contract = { path = "../../warren-contract" }
 # The forum login preflight reads the connect host's `Date` header, and the
 # SDK transport's response type carries no headers, so that one GET is made
 # on the same reqwest the SDK transport is built on (`warren_forum_ffi`).
@@ -106,7 +108,9 @@ reqwest = { workspace = true }
 # "api-override tunnel"). The client transport bridges the iOS packet flow via
 # `IosTun` (`NEPacketTunnelFlow.readPackets/writePackets`), so it no
 # longer depends on a tun-rs iOS backend.
-warrenguard-transport = { path = "../../warrenguard/crates/warrenguard-transport", optional = true, features = ["system-vpn", "pq-hpke"] }
+# `node-proof`: a node the verified `/v3` directory names with a composite
+# identity proves it on every dial.
+warrenguard-transport = { path = "../../warrenguard/crates/warrenguard-transport", optional = true, features = ["system-vpn", "pq-hpke", "node-proof"] }
 warrenguard-transport-core = { path = "../../warrenguard/crates/warrenguard-transport-core", optional = true }
 warrenguard-daita = { path = "../../warrenguard/crates/warrenguard-daita", optional = true }
 warrenguard-pump = { path = "../../warrenguard/crates/warrenguard-pump", optional = true }

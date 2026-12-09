@@ -6,6 +6,7 @@
 //! points a beta APK at the beta backend: the Gradle `beta` flavor exports
 //! `WARREN_PRODUCT_ENV=beta` to the cargo build.
 
+use warren_app_routes::node_identity::{NodeIdentities, verify_directory_body};
 use warren_discovery_core::{
     DirectoryBodyError, DirectoryTrustV3, SignedError, VerifiedMultiHopDirectory, VerifiedRelayList,
 };
@@ -70,18 +71,34 @@ impl PinnedVerifyError {
 pub fn verify_multihop_directory(
     raw: &str,
 ) -> Result<VerifiedMultiHopDirectory, PinnedVerifyError> {
-    verify_multihop_directory_for(raw, warren_product_env::CURRENT)
+    verify_multihop_directory_naming_nodes(raw).map(|(directory, _)| directory)
 }
 
+/// [`verify_multihop_directory`], with the node identities a `/v3` copy
+/// names: every dial through the directory asks a node they name for its
+/// proof (`warren_app_routes::node_identity`).
+///
+/// # Errors
+///
+/// As [`verify_multihop_directory`].
+pub fn verify_multihop_directory_naming_nodes(
+    raw: &str,
+) -> Result<(VerifiedMultiHopDirectory, NodeIdentities), PinnedVerifyError> {
+    verify_multihop_directory_for(raw, warren_product_env::CURRENT, None)
+}
+
+/// `trust_v3` stands in for the environment's composite anchors, for a test
+/// of a fleet signed under its own.
 fn verify_multihop_directory_for(
     raw: &str,
     env: ProductEnv,
-) -> Result<VerifiedMultiHopDirectory, PinnedVerifyError> {
+    trust_v3: Option<DirectoryTrustV3>,
+) -> Result<(VerifiedMultiHopDirectory, NodeIdentities), PinnedVerifyError> {
     let servers = env.server_keys()?;
     let roots = env.multihop_root_keys()?;
     // A `/v3` body is held to the composite anchors of the same environment.
-    let trust_v3 = directory_trust_v3_for(env);
-    Ok(warren_discovery_core::verify_multihop_directory_body(
+    let trust_v3 = trust_v3.or_else(|| directory_trust_v3_for(env));
+    Ok(verify_directory_body(
         raw,
         servers.keys(),
         roots.keys(),
@@ -199,7 +216,7 @@ mod pinned_verify {
     #[test]
     fn a_prod_build_refuses_a_self_consistent_directory() {
         let verified =
-            verify_multihop_directory_for(&self_consistent_directory(), ProductEnv::Prod);
+            verify_multihop_directory_for(&self_consistent_directory(), ProductEnv::Prod, None);
 
         assert!(
             matches!(verified, Err(PinnedVerifyError::Unprovisioned(_))),
@@ -210,7 +227,7 @@ mod pinned_verify {
     #[test]
     fn a_beta_build_refuses_a_directory_signed_by_a_stranger() {
         let verified =
-            verify_multihop_directory_for(&self_consistent_directory(), ProductEnv::Beta);
+            verify_multihop_directory_for(&self_consistent_directory(), ProductEnv::Beta, None);
 
         assert!(
             matches!(verified, Err(PinnedVerifyError::Directory(_))),
@@ -247,7 +264,7 @@ mod pinned_verify {
             4_000_000_000,
         );
 
-        let verified = verify_multihop_directory_for(&v3, ProductEnv::Beta);
+        let verified = verify_multihop_directory_for(&v3, ProductEnv::Beta, None);
 
         assert!(
             matches!(
@@ -260,6 +277,25 @@ mod pinned_verify {
         );
         assert!(super::directory_trust_v3_for(ProductEnv::Beta).is_some());
         assert!(super::directory_trust_v3_for(ProductEnv::Prod).is_none());
+    }
+
+    #[test]
+    fn a_v3_directory_naming_a_composite_identity_hands_it_to_the_tunnel_dial() {
+        use warren_app_routes::node_identity::fixture::{
+            COMPOSITE_NODE, Fleet, TLS_ONLY_NODE, node_key,
+        };
+        let fleet = Fleet::new();
+        let v3 = fleet.v3(Some(&node_key(0x31)), 1_000, 4_000_000_000);
+
+        let (_, identities) =
+            verify_multihop_directory_for(&v3, ProductEnv::Beta, Some(fleet.trust()))
+                .expect("the /v3 copy verifies under its anchors");
+
+        assert!(
+            identities.get(&[COMPOSITE_NODE; 16]).is_some(),
+            "the dial to that node must ask it for the node proof /v2"
+        );
+        assert!(identities.get(&[TLS_ONLY_NODE; 16]).is_none());
     }
 
     #[test]

@@ -29,16 +29,23 @@ warrenguard-backoff = { path = "../../warrenguard/crates/warrenguard-backoff" }
 warrenguard-daita = { path = "../../warrenguard/crates/warrenguard-daita" }
 warrenguard-multihop = { path = "../../warrenguard/crates/warrenguard-multihop" }
 # The supervisor and pumps every route session runs, the same as the main
-# session's (`system-vpn` selects the supervised pump driver).
-warrenguard-transport = { path = "../../warrenguard/crates/warrenguard-transport", features = ["system-vpn"] }
+# session's (`system-vpn` selects the supervised pump driver). `node-proof`:
+# a node the verified `/v3` directory names with a composite identity proves
+# it in band on every dial (`node_identity`).
+warrenguard-transport = { path = "../../warrenguard/crates/warrenguard-transport", features = ["system-vpn", "node-proof"] }
 warrenguard-transport-core = { path = "../../warrenguard/crates/warrenguard-transport-core" }
 warrenguard-tun-core = { path = "../../warrenguard/crates/warrenguard-tun-core" }
 warrenguard-wire = { path = "../../warrenguard/crates/warrenguard-wire" }
 
+# The fixture fleet's keys and pins (`node_identity::fixture`).
+hex = { version = "0.4", optional = true }
+
 [features]
 # The signed pretend fleet and the plan parity fixture reader
-# (`plan::fixture`), for the tests of the clients that plan with this crate.
-test-helpers = []
+# (`plan::fixture`), and the `/v3` fleet naming a node identity
+# (`node_identity::fixture`), for the tests of the clients that plan or dial
+# with this crate.
+test-helpers = ["dep:hex"]
 
 [dev-dependencies]
 base64 = "0.22.0"
