@@ -17,7 +17,8 @@
 //
 //  The API can also refuse this build's sign-in (`update_required`: the
 //  account now signs in with its post-quantum key). Rust raises a process
-//  flag on that refusal; it blocks too, with its own explanation.
+//  flag on that refusal and keeps it in the App Group container for the
+//  next launches of the same build; it blocks too, with its own explanation.
 //
 
 import Foundation
@@ -121,9 +122,11 @@ final class WarrenAppVersionGate: @unchecked Sendable {
         self.accountRefused = accountRefused
     }
 
-    /// Whether the API refused this build's sign-in with `update_required`
-    /// in this process (the Rust flag, an in-memory read). It stays raised
-    /// until the app is updated.
+    /// Whether the API refused this build's sign-in with `update_required`:
+    /// in this process, or kept in the App Group container by an earlier
+    /// launch of this build or by the extension (the Rust flag and one small
+    /// file). It stays raised until the app is updated or the API accepts
+    /// this build again.
     var accountUpdateRequired: Bool {
         accountRefused()
     }

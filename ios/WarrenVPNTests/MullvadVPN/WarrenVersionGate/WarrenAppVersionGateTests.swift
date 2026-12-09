@@ -106,6 +106,31 @@ final class WarrenAppVersionGateTests: XCTestCase {
         XCTAssertFalse(warren_account_update_required())
     }
 
+    /// The app configured its device over the App Group container at launch,
+    /// which is where a refusal is kept: one an earlier launch of this build
+    /// met, or the extension, blocks the relaunched app before any call of
+    /// its own, and an updated build does not inherit it. The record is the
+    /// one `warren-standing` writes (`UPDATE_REQUIRED_FILE`).
+    func testARefusalKeptByAnEarlierLaunchOfThisBuildBlocksTheRelaunchOnly() throws {
+        let directory = try XCTUnwrap(
+            WarrenDeviceLaunch.configuredDirectory,
+            "the test host configures its device at launch"
+        )
+        let version = try XCTUnwrap(
+            Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+        )
+        let kept = URL(fileURLWithPath: directory).appendingPathComponent("warren-update-required.json")
+        defer { try? FileManager.default.removeItem(at: kept) }
+        XCTAssertFalse(warren_account_update_required())
+
+        try Data(#"{"refused_version":"\#(version)"}"#.utf8).write(to: kept)
+        XCTAssertTrue(warren_account_update_required(), "the relaunched build is still refused")
+        XCTAssertTrue(try gate(accountRefused: { warren_account_update_required() }).isBlocked)
+
+        try Data(#"{"refused_version":"0.0.1"}"#.utf8).write(to: kept)
+        XCTAssertFalse(warren_account_update_required(), "an updated build does not inherit the refusal")
+    }
+
     func testTheRefusalIsExplainedInEveryShippedLanguageWithoutALongDash() throws {
         let data = try Data(contentsOf: Self.iosDir.appendingPathComponent("Assets/Localizable.xcstrings"))
         let root = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])

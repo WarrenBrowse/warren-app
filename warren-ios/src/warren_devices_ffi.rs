@@ -27,7 +27,10 @@ pub(crate) fn install_device_in(dir: &Path, app_version: &str) -> InstallDevice 
     InstallDevice::new(dir, DevicePlatform::Ios, app_version)
 }
 
-/// Configures this process's registry. The first call wins: the identity
+/// Configures this process's registry, and keeps the API's refusal of this
+/// build in the same directory: the app and the extension both configure
+/// over it, so a refusal either one meets blocks the app, on this launch and
+/// the next ones of the same build. The first call wins: the identity
 /// directory and the version do not change while a process runs.
 #[cfg_attr(
     not(target_os = "ios"),
@@ -35,6 +38,7 @@ pub(crate) fn install_device_in(dir: &Path, app_version: &str) -> InstallDevice 
 )]
 fn configure(dir: &Path, app_version: &str) {
     registry().install(install_device_in(dir, app_version));
+    warren_standing::api_auth::persist_update_required_in(dir, app_version);
 }
 
 /// The process's registry, with no install device until it was configured.

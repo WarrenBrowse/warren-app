@@ -989,9 +989,11 @@ void warren_announcements_free(char *ptr);
 
 /**
  * Whether the API refused this build's authentication for the account
- * (HTTP 401 `update_required`) in this process: the app then shows the
- * blocked update screen with the `account_update_required` wording. Only
- * an update of the app lowers it.
+ * (HTTP 401 `update_required`): in this process, or kept in the App Group
+ * container by an earlier launch of this build or by the extension
+ * (`warren_device_configure`). The app then shows the blocked update screen
+ * with the `account_update_required` wording. An update of the app, or a
+ * call the API accepts again, lowers it.
  */
 bool warren_account_update_required(void);
 

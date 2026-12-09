@@ -619,9 +619,9 @@ final class ApplicationCoordinator: Coordinator, Presenting, @preconcurrency Roo
     }
 
     /// The API's `update_required` refusal can arrive on any signed call while
-    /// the app runs; the Rust flag it raises is read every 15 seconds (an
-    /// in-memory read) and blocks the app once, unless the manifest gate is
-    /// already up.
+    /// the app runs; the Rust flag it raises, here or in the extension, is
+    /// read every 15 seconds and blocks the app once, unless the manifest gate
+    /// is already up.
     private func startAccountUpdateWatch() {
         Task { [weak self] in
             while !WarrenAppVersionGate.shared.accountUpdateRequired {

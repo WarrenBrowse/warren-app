@@ -14,6 +14,7 @@
 //! would derive and log in again on every call. [`WalletClients`] keeps the
 //! one client of the current wallet instead.
 
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use tokio::sync::watch;
@@ -33,46 +34,64 @@ pub const WALLET_SEED_LEN: usize = core::mem::size_of::<HolderSeed>();
 pub type WalletSeed = [u8; WALLET_SEED_LEN];
 
 /// The API's word that it no longer accepts this build's authentication for
-/// the account (HTTP 401 `{"error":"update_required"}`), kept for the life of
-/// the process: the account registered its key set from a newer client, or
-/// the API refuses the wallet signature for everyone, and only an update
-/// ends either. The SDK has retried whatever a retry could fix before the
-/// error reaches here, so nothing ever lowers the flag.
-pub(crate) fn update_required_flag() -> &'static watch::Sender<bool> {
-    static FLAG: OnceLock<watch::Sender<bool>> = OnceLock::new();
-    FLAG.get_or_init(|| watch::Sender::new(false))
+/// the account (HTTP 401 `{"error":"update_required"}`): the account
+/// registered its key set from a newer client, or the API refuses the wallet
+/// signature for everyone, and only an update ends either. The SDK has
+/// retried whatever a retry could fix before the error reaches here, so
+/// nothing lowers the flag of a process.
+///
+/// A platform whose process dies and relaunches under the same build (iOS,
+/// whose app and Network Extension are two processes) also keeps the refusal
+/// on disk ([`persist_update_required_in`]): a relaunch of the refused build
+/// still knows, the other process sees it, an update does not inherit it,
+/// and the first call the API accepts again erases it.
+pub struct UpdateRequired {
+    flag: watch::Sender<bool>,
+    kept: OnceLock<KeptRefusal>,
 }
 
-/// Whether the API refused this build's authentication in this process.
-#[must_use]
-pub fn update_required() -> bool {
-    *update_required_flag().borrow()
-}
-
-/// Told once when the API first refuses this build's authentication.
-#[must_use]
-pub fn subscribe_update_required() -> watch::Receiver<bool> {
-    update_required_flag().subscribe()
-}
-
-/// Raises the update-required flag when `error` is the API's
-/// `update_required`.
-pub fn note(error: &ClientError) {
-    note_on(update_required_flag(), error);
-}
-
-/// `result`, having raised the update-required flag when it is the API's
-/// `update_required`.
-pub fn noted<T>(result: Result<T, ClientError>) -> Result<T, ClientError> {
-    if let Err(error) = &result {
-        note(error);
+impl Default for UpdateRequired {
+    fn default() -> Self {
+        Self::new()
     }
-    result
 }
 
-pub(crate) fn note_on(flag: &watch::Sender<bool>, error: &ClientError) {
-    if matches!(error, ClientError::UpdateRequired) {
-        flag.send_if_modified(|required| {
+impl UpdateRequired {
+    /// No refusal, kept nowhere but in memory.
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            flag: watch::Sender::new(false),
+            kept: OnceLock::new(),
+        }
+    }
+
+    /// Keeps the refusal of the build `app_version` in `dir` from now on. The
+    /// first call wins: a process runs one build from one directory.
+    pub fn keep_in(&self, dir: &Path, app_version: &str) {
+        let _ = self.kept.set(KeptRefusal::in_dir(dir, app_version));
+    }
+
+    /// Whether the API refused this build: in this process, or in another
+    /// process of the same build that keeps its refusal where this one does.
+    #[must_use]
+    pub fn is_raised(&self) -> bool {
+        *self.flag.borrow() || self.kept.get().is_some_and(KeptRefusal::holds)
+    }
+
+    /// Told once when this process learns of the refusal.
+    #[must_use]
+    pub fn subscribe(&self) -> watch::Receiver<bool> {
+        self.flag.subscribe()
+    }
+
+    /// Raises the flag when `error` is the API's `update_required`, and keeps
+    /// the refusal where this process keeps it.
+    pub fn note(&self, error: &ClientError) {
+        if !matches!(error, ClientError::UpdateRequired) {
+            return;
+        }
+        self.flag.send_if_modified(|required| {
             let raised = !*required;
             if raised {
                 log::warn!("The API refuses this build's authentication: update required");
@@ -80,7 +99,122 @@ pub(crate) fn note_on(flag: &watch::Sender<bool>, error: &ClientError) {
             *required = true;
             raised
         });
+        if let Some(kept) = self.kept.get() {
+            kept.record();
+        }
     }
+
+    /// The API accepted an authenticated call of this build: a refusal kept
+    /// on disk no longer holds. The flag of this process stays as it is.
+    pub fn accepted(&self) {
+        if let Some(kept) = self.kept.get() {
+            kept.clear();
+        }
+    }
+}
+
+/// The file in the state directory that keeps a refusal of the build: one
+/// JSON object, `{"refused_version":"<the build's version>"}`.
+pub const UPDATE_REQUIRED_FILE: &str = "warren-update-required.json";
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct RefusalRecord {
+    refused_version: String,
+}
+
+/// A refusal kept in a file, naming the build it refused.
+struct KeptRefusal {
+    path: PathBuf,
+    app_version: String,
+}
+
+impl KeptRefusal {
+    fn in_dir(dir: &Path, app_version: &str) -> Self {
+        Self {
+            path: dir.join(UPDATE_REQUIRED_FILE),
+            app_version: app_version.trim().to_owned(),
+        }
+    }
+
+    /// Read on every ask: the other process of the install may have kept or
+    /// erased it since. An unreadable file holds nothing, so a damaged one
+    /// never locks the app.
+    fn holds(&self) -> bool {
+        std::fs::read(&self.path)
+            .ok()
+            .and_then(|raw| serde_json::from_slice::<RefusalRecord>(&raw).ok())
+            .is_some_and(|record| record.refused_version == self.app_version)
+    }
+
+    /// Written whole beside its place and renamed over it, so the other
+    /// process never reads half a file.
+    fn record(&self) {
+        let record = RefusalRecord {
+            refused_version: self.app_version.clone(),
+        };
+        let Ok(bytes) = serde_json::to_vec(&record) else {
+            return;
+        };
+        let staged = self.path.with_extension("json.tmp");
+        let kept = std::fs::write(&staged, bytes).and_then(|()| std::fs::rename(&staged, &self.path));
+        if let Err(error) = kept {
+            log::warn!(
+                "The refusal of this build could not be kept for the next launch: {}",
+                error.kind()
+            );
+        }
+    }
+
+    fn clear(&self) {
+        match std::fs::remove_file(&self.path) {
+            Ok(()) => log::info!("The API accepts this build again: the kept refusal is erased"),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => log::warn!("The kept refusal could not be erased: {}", error.kind()),
+        }
+    }
+}
+
+/// The process's refusal of its build.
+pub(crate) fn process_update_required() -> &'static UpdateRequired {
+    static PROCESS: OnceLock<UpdateRequired> = OnceLock::new();
+    PROCESS.get_or_init(UpdateRequired::new)
+}
+
+/// Keeps the process's refusal of the build `app_version` in `dir`, the
+/// directory every process of the install shares. The first call wins.
+pub fn persist_update_required_in(dir: &Path, app_version: &str) {
+    process_update_required().keep_in(dir, app_version);
+}
+
+/// Whether the API refused this build's authentication: in this process, or
+/// kept from another process of the same build.
+#[must_use]
+pub fn update_required() -> bool {
+    process_update_required().is_raised()
+}
+
+/// Told once when the API first refuses this build's authentication.
+#[must_use]
+pub fn subscribe_update_required() -> watch::Receiver<bool> {
+    process_update_required().subscribe()
+}
+
+/// Raises the update-required flag when `error` is the API's
+/// `update_required`.
+pub fn note(error: &ClientError) {
+    process_update_required().note(error);
+}
+
+/// `result`, having raised the update-required flag when it is the API's
+/// `update_required`, or erased a kept refusal when the API accepted the
+/// call. Every caller wraps an authenticated call, so an answer proves the
+/// API accepts this build's authentication.
+pub fn noted<T>(result: Result<T, ClientError>) -> Result<T, ClientError> {
+    match &result {
+        Ok(_) => process_update_required().accepted(),
+        Err(error) => note(error),
+    }
+    result
 }
 
 /// The name a Warren app gives itself in a login and in `X-Warren-Client`.
@@ -313,25 +447,91 @@ mod tests {
 
     #[test]
     fn only_update_required_raises_the_flag_and_tells_it_once() {
-        let flag = watch::Sender::new(false);
+        let flag = UpdateRequired::new();
         let mut changes = flag.subscribe();
 
-        note_on(
-            &flag,
-            &ClientError::ServerStatus {
-                status: 401,
-                body: r#"{"error":"bad_signature"}"#.to_owned(),
-            },
-        );
-        assert!(!*flag.borrow());
+        flag.note(&ClientError::ServerStatus {
+            status: 401,
+            body: r#"{"error":"bad_signature"}"#.to_owned(),
+        });
+        assert!(!flag.is_raised());
 
-        note_on(&flag, &ClientError::UpdateRequired);
+        flag.note(&ClientError::UpdateRequired);
         assert!(changes.has_changed().unwrap());
         changes.mark_unchanged();
-        note_on(&flag, &ClientError::UpdateRequired);
+        flag.note(&ClientError::UpdateRequired);
 
-        assert!(*flag.borrow());
+        assert!(flag.is_raised());
         assert!(!changes.has_changed().unwrap(), "told once");
+    }
+
+    /// A process of `version` keeping its refusal in `dir`, as the iOS app and
+    /// its extension each configure theirs over the App Group container.
+    fn process_in(dir: &Path, version: &str) -> UpdateRequired {
+        let process = UpdateRequired::new();
+        process.keep_in(dir, version);
+        process
+    }
+
+    #[test]
+    fn a_relaunch_of_the_refused_build_still_knows_the_api_refused_it() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        process_in(dir.path(), "1.5.2").note(&ClientError::UpdateRequired);
+
+        let relaunched = process_in(dir.path(), "1.5.2");
+
+        assert!(relaunched.is_raised());
+    }
+
+    #[test]
+    fn the_app_sees_a_refusal_its_extension_met_after_the_app_started() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let app = process_in(dir.path(), "1.5.2");
+        assert!(!app.is_raised());
+
+        process_in(dir.path(), "1.5.2").note(&ClientError::UpdateRequired);
+
+        assert!(app.is_raised());
+    }
+
+    #[test]
+    fn an_updated_build_does_not_inherit_the_refusal_of_the_old_one() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        process_in(dir.path(), "1.5.2").note(&ClientError::UpdateRequired);
+
+        assert!(!process_in(dir.path(), "1.5.3").is_raised());
+    }
+
+    #[test]
+    fn a_call_the_api_accepts_again_erases_the_kept_refusal() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        process_in(dir.path(), "1.5.2").note(&ClientError::UpdateRequired);
+
+        process_in(dir.path(), "1.5.2").accepted();
+
+        assert!(!process_in(dir.path(), "1.5.2").is_raised());
+    }
+
+    #[test]
+    fn the_kept_refusal_is_the_refused_version_in_one_small_file() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        process_in(dir.path(), " 1.5.2\n").note(&ClientError::UpdateRequired);
+
+        let kept = std::fs::read_to_string(dir.path().join(UPDATE_REQUIRED_FILE))
+            .expect("the refusal is kept");
+
+        assert_eq!(kept, r#"{"refused_version":"1.5.2"}"#);
+    }
+
+    #[test]
+    fn another_refusal_than_update_required_keeps_nothing() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        process_in(dir.path(), "1.5.2").note(&ClientError::ServerStatus {
+            status: 401,
+            body: r#"{"error":"bad_signature"}"#.to_owned(),
+        });
+
+        assert!(!dir.path().join(UPDATE_REQUIRED_FILE).exists());
     }
 
     #[tokio::test]

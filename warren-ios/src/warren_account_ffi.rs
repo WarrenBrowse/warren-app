@@ -123,9 +123,11 @@ fn client_for_seed(seed: &[u8; SEED_LEN]) -> std::sync::Arc<WarrenApiClient<Reqw
 }
 
 /// Whether the API refused this build's authentication for the account
-/// (HTTP 401 `update_required`) in this process: the app then shows the
-/// blocked update screen with the `account_update_required` wording. Only
-/// an update of the app lowers it.
+/// (HTTP 401 `update_required`): in this process, or kept in the App Group
+/// container by an earlier launch of this build or by the extension
+/// (`warren_device_configure`). The app then shows the blocked update screen
+/// with the `account_update_required` wording. An update of the app, or a
+/// call the API accepts again, lowers it.
 #[unsafe(no_mangle)]
 pub extern "C" fn warren_account_update_required() -> bool {
     warren_standing::api_auth::update_required()

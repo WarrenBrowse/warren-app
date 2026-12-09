@@ -59,7 +59,7 @@ pub struct StandingStore {
     changed: tokio::sync::watch::Sender<u64>,
     /// The update-required flag a refresh refused for this build raises: the
     /// process flag of [`crate::api_auth`], or a test's own.
-    update_flag: &'static tokio::sync::watch::Sender<bool>,
+    update_flag: &'static crate::api_auth::UpdateRequired,
 }
 
 impl StandingStore {
@@ -76,17 +76,14 @@ impl StandingStore {
             }),
             ledger_path,
             changed: tokio::sync::watch::Sender::new(0),
-            update_flag: crate::api_auth::update_required_flag(),
+            update_flag: crate::api_auth::process_update_required(),
         }
     }
 
     /// This store, raising `flag` instead of the process flag, so a test
     /// sees its own refusal and none another test raised.
     #[cfg(test)]
-    fn raising_update_required_on(
-        mut self,
-        flag: &'static tokio::sync::watch::Sender<bool>,
-    ) -> Self {
+    fn raising_update_required_on(mut self, flag: &'static crate::api_auth::UpdateRequired) -> Self {
         self.update_flag = flag;
         self
     }
@@ -102,7 +99,7 @@ impl StandingStore {
         now_unix_secs: u64,
     ) -> bool {
         if let TokenClientError::Api(api) = error {
-            crate::api_auth::note_on(self.update_flag, api);
+            self.update_flag.note(api);
         }
         let Some(ban) = Ban::from_refresh_error(error) else {
             return false;
@@ -561,15 +558,15 @@ mod tests {
     /// the blocked-update screen.
     #[test]
     fn a_refresh_refused_for_an_old_build_raises_the_update_flag_and_is_no_ban() {
-        static FLAG: std::sync::OnceLock<tokio::sync::watch::Sender<bool>> =
+        static FLAG: std::sync::OnceLock<crate::api_auth::UpdateRequired> =
             std::sync::OnceLock::new();
-        let flag = FLAG.get_or_init(|| tokio::sync::watch::Sender::new(false));
+        let flag = FLAG.get_or_init(crate::api_auth::UpdateRequired::new);
         let store = StandingStore::new(None).raising_update_required_on(flag);
         let refused = TokenClientError::Api(ClientError::UpdateRequired);
 
         assert!(!store.on_refresh_error(&WALLET, &refused, NOW));
 
-        assert!(*flag.borrow());
+        assert!(flag.is_raised());
         assert_eq!(store.ban_in_force(&WALLET, NOW), None);
     }
 
