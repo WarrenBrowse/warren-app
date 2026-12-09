@@ -95,6 +95,103 @@ final class WarrenWalletInteractorTests: XCTestCase {
         // Total length : 6 + 1 (ellipsis) + 6 = 13
         XCTAssertEqual(short?.count, 13)
     }
+    // MARK: - Beta access granted at creation
+
+    func test_aWalletCreatedInABetaBuildIsGrantedItsBetaAccessAndTheCallerIsTold() async throws {
+        let recorder = VoucherRedemptionRecorder(answer: .success(Date(timeIntervalSinceNow: 86_400)))
+        let granted = expectation(description: "beta access granted")
+        let interactor = WarrenWalletInteractor(
+            isBetaBuild: true,
+            voucherRedemption: { seed, code in recorder.redeem(seed: seed, code: code) },
+            onBetaAccessGranted: { granted.fulfill() }
+        )
+        let (mnemonic, seed) = try generatedWallet()
+
+        let saved = await save(mnemonic, with: interactor)
+
+        XCTAssertNil(saved.failure)
+        await fulfillment(of: [granted], timeout: 5)
+        XCTAssertEqual(recorder.codes, [""], "the grant is the empty voucher, redeemed once")
+        XCTAssertEqual(recorder.seeds, [seed], "the grant goes to the wallet just created")
+    }
+
+    func test_aWalletCreatedInAProdBuildIsNotGranted() async throws {
+        let recorder = VoucherRedemptionRecorder(answer: .success(Date(timeIntervalSinceNow: 86_400)))
+        let interactor = WarrenWalletInteractor(
+            isBetaBuild: false,
+            voucherRedemption: { seed, code in recorder.redeem(seed: seed, code: code) }
+        )
+        let (mnemonic, _) = try generatedWallet()
+
+        let saved = await save(mnemonic, with: interactor)
+        await drain(interactor)
+
+        XCTAssertNil(saved.failure)
+        XCTAssertEqual(recorder.codes, [])
+    }
+
+    func test_aRestoredWalletIsNotGrantedItsBetaAccess() async throws {
+        let recorder = VoucherRedemptionRecorder(answer: .success(Date(timeIntervalSinceNow: 86_400)))
+        let interactor = WarrenWalletInteractor(
+            isBetaBuild: true,
+            voucherRedemption: { seed, code in recorder.redeem(seed: seed, code: code) }
+        )
+        let (mnemonic, _) = try generatedWallet()
+
+        let imported = await withCheckedContinuation { continuation in
+            interactor.importMnemonic(mnemonic) { continuation.resume(returning: $0) }
+        }
+        await drain(interactor)
+
+        XCTAssertNil(imported.failure)
+        XCTAssertEqual(recorder.codes, [])
+    }
+
+    func test_aRefusedGrantLeavesTheCreatedWalletSavedAndReportsNoGrant() async throws {
+        let recorder = VoucherRedemptionRecorder(
+            answer: .failure(.server(status: 400, message: "server returned status 400"))
+        )
+        let granted = expectation(description: "beta access granted")
+        granted.isInverted = true
+        let interactor = WarrenWalletInteractor(
+            isBetaBuild: true,
+            voucherRedemption: { seed, code in recorder.redeem(seed: seed, code: code) },
+            onBetaAccessGranted: { granted.fulfill() }
+        )
+        let (mnemonic, _) = try generatedWallet()
+
+        let saved = await save(mnemonic, with: interactor)
+        await drain(interactor)
+
+        XCTAssertNil(saved.failure)
+        XCTAssertTrue(WarrenWalletKeychain.exists())
+        XCTAssertEqual(recorder.codes, [""], "the grant was attempted")
+        await fulfillment(of: [granted], timeout: 0.5)
+    }
+
+    private func generatedWallet() throws -> (mnemonic: String, seed: Data) {
+        let wallet = try WarrenWallet.generate()
+        defer { wallet.forgetSecret() }
+        return (wallet.revealMnemonic(), wallet.seed)
+    }
+
+    private func save(
+        _ mnemonic: String,
+        with interactor: WarrenWalletInteractor
+    ) async -> Result<Void, WarrenWalletInteractorError> {
+        await withCheckedContinuation { continuation in
+            interactor.saveMnemonic(mnemonic) { continuation.resume(returning: $0) }
+        }
+    }
+
+    /// Waits until every call queued on the interactor before this one has
+    /// run, the grant included: the interactor runs them in order on one queue.
+    private func drain(_ interactor: WarrenWalletInteractor) async {
+        await withCheckedContinuation { continuation in
+            interactor.loadMnemonicForOnboardingBackup { _ in continuation.resume() }
+        }
+    }
+
     /// Shown when the device offers neither biometrics nor a passcode, which
     /// used to be an English literal in every language.
     func testTheAuthenticationUnavailableMessageIsLocalized() throws {
@@ -126,6 +223,36 @@ final class WarrenWalletInteractorTests: XCTestCase {
         }
         let french = try XCTUnwrap(Bundle.main.path(forResource: "fr", ofType: "lproj").flatMap(Bundle.init(path:)))
         XCTAssertTrue(french.localizedString(forKey: key, value: nil, table: "InfoPlist").contains("proxy"))
+    }
+}
+
+/// Stands in for the warren-api voucher call and records what it was handed.
+private final class VoucherRedemptionRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var recordedCodes: [String] = []
+    private var recordedSeeds: [Data] = []
+    private let answer: Result<Date, WarrenAccountError>
+
+    init(answer: Result<Date, WarrenAccountError>) {
+        self.answer = answer
+    }
+
+    var codes: [String] { lock.withLock { recordedCodes } }
+    var seeds: [Data] { lock.withLock { recordedSeeds } }
+
+    func redeem(seed: Data, code: String) -> Result<Date, WarrenAccountError> {
+        lock.withLock {
+            recordedCodes.append(code)
+            recordedSeeds.append(seed)
+        }
+        return answer
+    }
+}
+
+private extension Result {
+    var failure: Failure? {
+        if case let .failure(error) = self { return error }
+        return nil
     }
 }
 

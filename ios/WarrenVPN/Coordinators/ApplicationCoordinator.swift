@@ -678,7 +678,15 @@ final class ApplicationCoordinator: Coordinator, Presenting, @preconcurrency Roo
     }
 
     private func presentLogin(animated: Bool, completion: @escaping (Coordinator) -> Void) {
-        let coordinator = WarrenWalletLoginCoordinator()
+        // A wallet created here is granted its beta access in the background,
+        // after the first expiry read may already have found none: read again
+        // once the grant lands, so the account does not show out of time.
+        let tunnelManager = tunnelManager
+        let coordinator = WarrenWalletLoginCoordinator(
+            interactor: WarrenWalletInteractor(onBetaAccessGranted: {
+                tunnelManager.updateAccountData()
+            })
+        )
 
         coordinator.didFinish = { [weak self] _ in
             guard let self else { return }

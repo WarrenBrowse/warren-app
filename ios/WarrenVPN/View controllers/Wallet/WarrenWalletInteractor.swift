@@ -60,10 +60,36 @@ public enum WarrenWalletInteractorError: Error, Equatable {
 /// blocking the UI ; results are surfaced via `@MainActor`-isolated
 /// completion handlers.
 public final class WarrenWalletInteractor: @unchecked Sendable {
+    /// The warren-api voucher call (`WarrenAccountClient.redeemVoucher`), held
+    /// as a seam so tests observe the redemption without reaching the network.
+    typealias VoucherRedemption = @Sendable (_ seed: Data, _ code: String) -> Result<Date, WarrenAccountError>
+
     private let logger = Logger(label: "WarrenWalletInteractor")
     private let queue = DispatchQueue(label: "WarrenWalletInteractor", qos: .userInitiated)
+    private let isBetaBuild: Bool
+    private let voucherRedemption: VoucherRedemption
+    private let onBetaAccessGranted: (@Sendable () -> Void)?
 
-    public init() {}
+    /// `onBetaAccessGranted` runs, off the main thread, once a wallet this
+    /// interactor created has been granted its beta access, so the caller can
+    /// refresh the expiry it shows.
+    public convenience init(onBetaAccessGranted: (@Sendable () -> Void)? = nil) {
+        self.init(
+            isBetaBuild: WarrenProductAnchors.current.name == "beta",
+            voucherRedemption: WarrenAccountClient.redeemVoucher,
+            onBetaAccessGranted: onBetaAccessGranted
+        )
+    }
+
+    init(
+        isBetaBuild: Bool,
+        voucherRedemption: @escaping VoucherRedemption,
+        onBetaAccessGranted: (@Sendable () -> Void)? = nil
+    ) {
+        self.isBetaBuild = isBetaBuild
+        self.voucherRedemption = voucherRedemption
+        self.onBetaAccessGranted = onBetaAccessGranted
+    }
 
     /// Synchronously loads the wallet's canonical **Warren SS58
     /// address** (`wb…`) from the Keychain. Returns `nil` if no wallet
@@ -178,7 +204,8 @@ public final class WarrenWalletInteractor: @unchecked Sendable {
         }
     }
 
-    /// Persists a freshly generated mnemonic to the Keychain.
+    /// Persists a freshly generated mnemonic to the Keychain, then, in a beta
+    /// build, grants the new wallet its beta access without waiting for it.
     public func saveMnemonic(
         _ mnemonic: String,
         completion: @escaping @Sendable @MainActor (Result<Void, WarrenWalletInteractorError>) -> Void
@@ -189,6 +216,7 @@ public final class WarrenWalletInteractor: @unchecked Sendable {
                 Task { @MainActor in
                     completion(.success(()))
                 }
+                self?.grantBetaAccessToCreatedWallet()
             } catch let kcErr as WarrenWalletKeychainError {
                 self?.logger.error("saveMnemonic Keychain error: \(kcErr)")
                 Task { @MainActor in
@@ -347,6 +375,7 @@ public final class WarrenWalletInteractor: @unchecked Sendable {
         code: String,
         completion: @escaping @Sendable (Result<Date, WarrenWalletInteractorError>) -> Void
     ) {
+        let voucherRedemption = voucherRedemption
         queue.async { [weak self] in
             guard let mnemonic = try? WarrenWalletKeychain.loadSecure(),
                 let wallet = try? WarrenWallet.fromMnemonic(mnemonic)
@@ -355,13 +384,48 @@ public final class WarrenWalletInteractor: @unchecked Sendable {
                 return
             }
             defer { wallet.forgetSecret() }
-            switch WarrenAccountClient.redeemVoucher(seed: wallet.seed, code: code) {
+            switch voucherRedemption(wallet.seed, code) {
             case let .success(expiry):
                 completion(.success(expiry))
             case let .failure(error):
                 self?.logger.error("voucher redemption failed: \(error)")
                 completion(.failure(.account(error)))
             }
+        }
+    }
+
+    /// A beta wallet is granted its access the moment it is created, as the
+    /// desktop account layer does: a first run that never reaches a voucher
+    /// entry would otherwise leave the wallet unknown to the API and every
+    /// screen saying "out of time". The empty voucher asks the server for its
+    /// beta auto-voucher; the call is idempotent, and a failure is left to the
+    /// out-of-time and voucher screens, which retry. A restored wallet is
+    /// never granted here: it already holds what it was given or bought.
+    private func grantBetaAccessToCreatedWallet() {
+        guard isBetaBuild else { return }
+        let logger = logger
+        let onBetaAccessGranted = onBetaAccessGranted
+        redeemVoucher(code: "") { result in
+            switch result {
+            case .success:
+                onBetaAccessGranted?()
+            case let .failure(error):
+                let reason = Self.grantFailureClass(error)
+                logger.info("beta access not granted at creation (\(reason)), left to the out-of-time screen")
+            }
+        }
+    }
+
+    /// The class of a failed grant, for the log: never the server's text,
+    /// which could echo what the request carried.
+    private static func grantFailureClass(_ error: WarrenWalletInteractorError) -> String {
+        switch error {
+        case let .account(.server(status, _)): return "status \(status)"
+        case .account(.transport): return "transport"
+        case .account(.banned): return "banned"
+        case .account(.invalidInput): return "input"
+        case .noWallet: return "no wallet"
+        default: return "other"
         }
     }
 
