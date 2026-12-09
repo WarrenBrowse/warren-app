@@ -7,11 +7,11 @@
 //! wallet is seen (mint the current epoch + prefetch horizon on a coarse timer,
 //! never at connect), and hands the supervisor a provider closure.
 //!
-//! The identity is built from the SAME Ed25519 signing key the tunnel uses for
-//! its handshake ([`WarrenIdentity::from_signing_key`], no re-derivation), so
-//! the minting wallet is bit-for-bit the subscribed wallet, and the batch is
-//! blinded from the wallet seed, so every client of the wallet holds the same
-//! tokens. An exit leases each serial to one live session in the whole fleet:
+//! The identity is built from the SAME wallet seed the tunnel derives its
+//! handshake key from ([`WarrenIdentity::from_seed`]), so the minting wallet
+//! is bit-for-bit the subscribed wallet and holds the account keys its
+//! authentication `/v2` login signs with, and the batch is blinded from that
+//! seed, so every client of the wallet holds the same tokens. An exit leases each serial to one live session in the whole fleet:
 //! every dial is handed the whole current-epoch batch and the engine walks it,
 //! redialling with the next token when the exit refuses one. Nothing is
 //! consumed. v7 is the only admission; with no token this epoch the provider
@@ -21,7 +21,6 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
-use ed25519_dalek::SigningKey;
 use warren_api::reqwest_transport::ReqwestTransport;
 use warren_api::{BlindingKey, TokenManager, WarrenApiClient};
 use warren_identity::WarrenIdentity;
@@ -107,21 +106,28 @@ fn spawn_refresh(
     }
 }
 
-/// The v7 token provider for `signing_key`'s wallet, whose session blinding
-/// key is `blinding`. Builds (and starts refreshing) a manager the first time
-/// a wallet is seen; reuses it after. The returned closure hands each dial the
-/// current batch, at most what one setup request may carry, and never mints.
+/// The v7 token provider for the wallet of `wallet_seed`, whose session
+/// blinding key is `blinding`. Builds (and starts refreshing) a manager the
+/// first time a wallet is seen; reuses it after. The returned closure hands
+/// each dial the current batch, at most what one setup request may carry, and
+/// never mints.
+///
+/// The manager's identity is built from the seed, so it carries the
+/// account keys authentication `/v2` signs its login with: a wallet that
+/// registered its key set is refused its wallet signature alone.
 ///
 /// `rotation_dir` keeps where this install's sessions start in each batch
 /// across extension processes ([`warren_standing::token_rotation`]): without
 /// it a new process leads with another serial and the exit takes it for a
 /// stranger, which costs it its inner address and its forwarded ports.
 pub(crate) fn provider_for(
-    signing_key: SigningKey,
+    wallet_seed: &[u8; 32],
     blinding: BlindingKey,
     rotation_dir: Option<&std::path::Path>,
 ) -> SessionTokenProvider {
-    let pubkey = signing_key.verifying_key().to_bytes();
+    let pubkey = warren_identity::derive_node_key(wallet_seed)
+        .verifying_key()
+        .to_bytes();
     let device = crate::warren_devices_ffi::registry().device();
     let device_id = device.map(|device| device.identity().device_id);
 
@@ -131,9 +137,9 @@ pub(crate) fn provider_for(
         guard
             .entry((pubkey, device_id))
             .or_insert_with(|| {
-                let client = warren_standing::server_clock::attach(WarrenApiClient::new(
+                let client = crate::warren_api_auth::authenticated(WarrenApiClient::new(
                     WARREN_API_URL.to_owned(),
-                    WarrenIdentity::from_signing_key(signing_key),
+                    WarrenIdentity::from_seed(wallet_seed),
                     ReqwestTransport::new(),
                 ));
                 let manager = Arc::new(warren_standing::device::with_install_device(

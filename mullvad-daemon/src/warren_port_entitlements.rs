@@ -52,7 +52,9 @@ pub(crate) fn provider_for(
     activity: &WalletActivity,
 ) -> PortEntitlementProvider {
     let seed_bytes: [u8; 32] = **seed.read().expect("warren seed RwLock poisoned");
-    let wallet_pubkey = WarrenIdentity::from_seed(&seed_bytes).public_key();
+    let wallet_pubkey = warren_identity::derive_node_key(&seed_bytes)
+        .verifying_key()
+        .to_bytes();
     // Derived from the wallet, so a daemon restart is served the batch the
     // account already holds.
     let blinding = BlindingKey::port_entitlement(&seed_bytes);
@@ -61,6 +63,9 @@ pub(crate) fn provider_for(
         let standing = standing.cloned();
         let mint = EntitlementMint::new(Arc::new(now_unix_secs))
             .with_ban_sink(Arc::new(move |wallet, error| {
+                if let warren_api::TokenClientError::Api(error) = error {
+                    crate::warren_update_required::note(error);
+                }
                 crate::warren_account_standing::report_if_banned(
                     standing.as_ref(),
                     &warren_identity::ss58::encode(wallet),
@@ -82,7 +87,7 @@ pub(crate) fn provider_for(
     });
     let api_url = api_url.to_owned();
     mint.slot_source(wallet_pubkey, blinding, move || {
-        crate::warren_api_clock::shared().attach(WarrenApiClient::new(
+        crate::warren_sdk_client::authenticated(WarrenApiClient::new(
             api_url,
             WarrenIdentity::from_seed(&seed_bytes),
             WarrenApiTransport::new(),

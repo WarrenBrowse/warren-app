@@ -3790,6 +3790,8 @@ export class AppVersionInfo extends jspb.Message {
     clearSuggestedUpgrade(): void;
     getSuggestedUpgrade(): SuggestedUpgrade | undefined;
     setSuggestedUpgrade(value?: SuggestedUpgrade): AppVersionInfo;
+    getAccountUpdateRequired(): boolean;
+    setAccountUpdateRequired(value: boolean): AppVersionInfo;
 
     serializeBinary(): Uint8Array;
     toObject(includeInstance?: boolean): AppVersionInfo.AsObject;
@@ -3805,6 +3807,7 @@ export namespace AppVersionInfo {
     export type AsObject = {
         supported: boolean,
         suggestedUpgrade?: SuggestedUpgrade.AsObject,
+        accountUpdateRequired: boolean,
     }
 }
 

@@ -590,8 +590,21 @@ mod tests {
 
     /// Builds a `SharedWarrenApiClient` around a fixed seed (no hot-swap
     /// needed in these tests: the identity never changes mid-test).
-    fn client_with_seed(api_url: String, seed: [u8; 32]) -> SharedWarrenApiClient {
-        SharedWarrenApiClient::new(api_url, TestArc::new(RwLock::new(Zeroizing::new(seed))))
+    /// `server` is an API without `/v2` (its login answers 404), so the
+    /// signed calls these tests pin stay wallet-signed `/v1`.
+    fn client_with_seed(
+        server: &mut mockito::ServerGuard,
+        seed: [u8; 32],
+    ) -> SharedWarrenApiClient {
+        // A dropped mock keeps answering: mockito removes none on drop.
+        let _no_v2 = server
+            .mock("POST", "/v2/auth/login")
+            .with_status(404)
+            .create();
+        SharedWarrenApiClient::new(
+            server.url(),
+            TestArc::new(RwLock::new(Zeroizing::new(seed))),
+        )
     }
 
     fn address_for_seed(seed: [u8; 32]) -> String {
@@ -613,7 +626,7 @@ mod tests {
         let seed = [61u8; 32];
         let pubkey_ss58 = address_for_seed(seed);
 
-        let backend = WarrenRemoteAccountBackend::new(client_with_seed(server.url(), seed));
+        let backend = WarrenRemoteAccountBackend::new(client_with_seed(&mut server, seed));
         let data = backend
             .get_data(pubkey_ss58.clone())
             .await
@@ -641,7 +654,7 @@ mod tests {
             .create_async()
             .await;
         let seed = [62u8; 32];
-        let backend = WarrenRemoteAccountBackend::new(client_with_seed(server.url(), seed));
+        let backend = WarrenRemoteAccountBackend::new(client_with_seed(&mut server, seed));
 
         let err = backend
             .get_data(address_for_seed(seed))
@@ -668,7 +681,7 @@ mod tests {
             .create_async()
             .await;
         let seed = [63u8; 32];
-        let backend = WarrenRemoteAccountBackend::new(client_with_seed(server.url(), seed));
+        let backend = WarrenRemoteAccountBackend::new(client_with_seed(&mut server, seed));
 
         backend
             .delete_account(address_for_seed(seed))
@@ -690,7 +703,7 @@ mod tests {
             .create_async()
             .await;
         let seed = [64u8; 32];
-        let backend = WarrenRemoteAccountBackend::new(client_with_seed(server.url(), seed));
+        let backend = WarrenRemoteAccountBackend::new(client_with_seed(&mut server, seed));
 
         let err = backend
             .delete_account(address_for_seed(seed))
@@ -767,7 +780,7 @@ mod tests {
             ))
             .create_async()
             .await;
-        let backend = WarrenRemoteAccountBackend::new(client_with_seed(server.url(), seed));
+        let backend = WarrenRemoteAccountBackend::new(client_with_seed(&mut server, seed));
 
         let submission = backend
             .submit_voucher(pubkey_ss58, String::new())
@@ -814,7 +827,7 @@ mod tests {
             .await;
         let seed = [65u8; 32];
         let pubkey_ss58 = address_for_seed(seed);
-        let backend = WarrenRemoteAccountBackend::new(client_with_seed(server.url(), seed));
+        let backend = WarrenRemoteAccountBackend::new(client_with_seed(&mut server, seed));
 
         let submission = backend
             .submit_voucher(pubkey_ss58.clone(), claim_code(wpid))
@@ -875,7 +888,7 @@ mod tests {
             .await;
         let seed = [67u8; 32];
         let pubkey_ss58 = address_for_seed(seed);
-        let backend = WarrenRemoteAccountBackend::new(client_with_seed(server.url(), seed));
+        let backend = WarrenRemoteAccountBackend::new(client_with_seed(&mut server, seed));
 
         let err = backend
             .submit_voucher(pubkey_ss58.clone(), claim_code(wpid))
@@ -912,12 +925,12 @@ mod tests {
     type Reported = TestArc<std::sync::Mutex<Vec<(String, warren_standing::Ban)>>>;
 
     fn reporting_backend(
-        api_url: String,
+        server: &mut mockito::ServerGuard,
         seed: [u8; 32],
     ) -> (WarrenRemoteAccountBackend, Reported) {
         let reported = Reported::default();
         let sink = reported.clone();
-        let backend = WarrenRemoteAccountBackend::new(client_with_seed(api_url, seed))
+        let backend = WarrenRemoteAccountBackend::new(client_with_seed(server, seed))
             .with_ban_sink(TestArc::new(move |wallet, ban| {
                 sink.lock().unwrap().push((wallet, ban));
             }));
@@ -960,7 +973,7 @@ mod tests {
             .await;
         let seed = [68u8; 32];
         let pubkey_ss58 = address_for_seed(seed);
-        let (backend, reported) = reporting_backend(server.url(), seed);
+        let (backend, reported) = reporting_backend(&mut server, seed);
 
         let err = backend
             .submit_voucher(pubkey_ss58.clone(), claim_code(wpid))
@@ -1018,7 +1031,7 @@ mod tests {
             .await;
         let seed = [69u8; 32];
         let pubkey_ss58 = address_for_seed(seed);
-        let (backend, reported) = reporting_backend(server.url(), seed);
+        let (backend, reported) = reporting_backend(&mut server, seed);
 
         let _ = backend
             .submit_voucher(pubkey_ss58, claim_code(wpid))
@@ -1042,7 +1055,7 @@ mod tests {
             .create_async()
             .await;
         let seed = [66u8; 32];
-        let backend = WarrenRemoteAccountBackend::new(client_with_seed(server.url(), seed));
+        let backend = WarrenRemoteAccountBackend::new(client_with_seed(&mut server, seed));
 
         let err = backend
             .submit_voucher(address_for_seed(seed), claim_code(wpid))
@@ -1077,7 +1090,7 @@ mod tests {
             .create_async()
             .await;
         let seed = [70u8; 32];
-        let backend = WarrenRemoteAccountBackend::new(client_with_seed(server.url(), seed));
+        let backend = WarrenRemoteAccountBackend::new(client_with_seed(&mut server, seed));
 
         let submission = backend
             .submit_voucher(address_for_seed(seed), "AAAA-BBBB-CCCC-DDDD".to_owned())
@@ -1123,7 +1136,7 @@ mod tests {
             .create_async()
             .await;
         let seed = [74u8; 32];
-        let backend = WarrenRemoteAccountBackend::new(client_with_seed(server.url(), seed));
+        let backend = WarrenRemoteAccountBackend::new(client_with_seed(&mut server, seed));
 
         let submission = backend
             .submit_voucher(address_for_seed(seed), "AAAA-BBBB-CCCC-DDDD".to_owned())
@@ -1153,7 +1166,7 @@ mod tests {
             .create_async()
             .await;
         let seed = [75u8; 32];
-        let backend = WarrenRemoteAccountBackend::new(client_with_seed(server.url(), seed));
+        let backend = WarrenRemoteAccountBackend::new(client_with_seed(&mut server, seed));
 
         let err = backend
             .submit_voucher(address_for_seed(seed), "AAAA-BBBB-CCCC-DDDD".to_owned())
@@ -1197,7 +1210,7 @@ mod tests {
             .create_async()
             .await;
         let seed = [71u8; 32];
-        let backend = WarrenRemoteAccountBackend::new(client_with_seed(server.url(), seed));
+        let backend = WarrenRemoteAccountBackend::new(client_with_seed(&mut server, seed));
 
         let submission = backend
             .submit_voucher(address_for_seed(seed), "AAAA-BBBB-CCCC-DDDD".to_owned())
@@ -1228,7 +1241,7 @@ mod tests {
             .create_async()
             .await;
         let seed = [72u8; 32];
-        let backend = WarrenRemoteAccountBackend::new(client_with_seed(server.url(), seed));
+        let backend = WarrenRemoteAccountBackend::new(client_with_seed(&mut server, seed));
 
         let err = backend
             .submit_voucher(address_for_seed(seed), "AAAA-BBBB-CCCC-DDDD".to_owned())
@@ -1266,7 +1279,7 @@ mod tests {
             .create_async()
             .await;
         let seed = [73u8; 32];
-        let backend = WarrenRemoteAccountBackend::new(client_with_seed(server.url(), seed));
+        let backend = WarrenRemoteAccountBackend::new(client_with_seed(&mut server, seed));
 
         let err = backend
             .submit_voucher(address_for_seed(seed), "AAAA-BBBB-CCCC-DDDD".to_owned())
@@ -1423,7 +1436,7 @@ mod tests {
             .create_async()
             .await;
         let seed = [73u8; 32];
-        let backend = WarrenRemoteAccountBackend::new(client_with_seed(server.url(), seed));
+        let backend = WarrenRemoteAccountBackend::new(client_with_seed(&mut server, seed));
 
         let err = backend
             .get_data(address_for_seed([74u8; 32]))
@@ -1462,7 +1475,7 @@ mod tests {
             .create_async()
             .await;
         let seed = [75u8; 32];
-        let backend = WarrenRemoteAccountBackend::new(client_with_seed(server.url(), seed));
+        let backend = WarrenRemoteAccountBackend::new(client_with_seed(&mut server, seed));
         let wpid = "aaaabbbbccccddddeeeeffff00001111".to_owned();
 
         let err = backend
@@ -1493,7 +1506,7 @@ mod tests {
             .create_async()
             .await;
         let seed = [77u8; 32];
-        let backend = WarrenRemoteAccountBackend::new(client_with_seed(server.url(), seed));
+        let backend = WarrenRemoteAccountBackend::new(client_with_seed(&mut server, seed));
 
         let err = backend
             .delete_account(address_for_seed([78u8; 32]))
@@ -1546,7 +1559,7 @@ mod tests {
             .await;
         let seed = [80u8; 32];
         let pubkey_ss58 = address_for_seed(seed);
-        let backend = WarrenRemoteAccountBackend::new(client_with_seed(server.url(), seed));
+        let backend = WarrenRemoteAccountBackend::new(client_with_seed(&mut server, seed));
 
         for _ in 0..2 {
             let pulled = backend
@@ -1578,7 +1591,7 @@ mod tests {
             .await;
         let seed = [85u8; 32];
         let pubkey_ss58 = address_for_seed(seed);
-        let backend = WarrenRemoteAccountBackend::new(client_with_seed(server.url(), seed));
+        let backend = WarrenRemoteAccountBackend::new(client_with_seed(&mut server, seed));
         backend
             .pull_purchase_voucher(pubkey_ss58.clone(), claim_code(wpid))
             .await
@@ -1602,7 +1615,7 @@ mod tests {
             .create_async()
             .await;
         let seed = [81u8; 32];
-        let backend = WarrenRemoteAccountBackend::new(client_with_seed(server.url(), seed));
+        let backend = WarrenRemoteAccountBackend::new(client_with_seed(&mut server, seed));
 
         let pulled = backend
             .pull_purchase_voucher(address_for_seed(seed), claim_code(wpid))
@@ -1624,7 +1637,7 @@ mod tests {
             .create_async()
             .await;
         let seed = [82u8; 32];
-        let backend = WarrenRemoteAccountBackend::new(client_with_seed(server.url(), seed));
+        let backend = WarrenRemoteAccountBackend::new(client_with_seed(&mut server, seed));
 
         let desync = backend
             .pull_purchase_voucher(
@@ -1671,7 +1684,7 @@ mod tests {
             .await;
         let seed = [84u8; 32];
         let pubkey_ss58 = address_for_seed(seed);
-        let backend = WarrenRemoteAccountBackend::new(client_with_seed(server.url(), seed));
+        let backend = WarrenRemoteAccountBackend::new(client_with_seed(&mut server, seed));
         backend
             .pull_purchase_voucher(pubkey_ss58.clone(), claim_code(wpid))
             .await

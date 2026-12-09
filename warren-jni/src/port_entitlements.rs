@@ -14,7 +14,6 @@ pub(crate) use android::provider_for;
 mod android {
     use std::sync::{Arc, OnceLock};
 
-    use ed25519_dalek::SigningKey;
     use warren_api::{BlindingKey, WarrenApiClient};
     use warren_identity::WarrenIdentity;
     use warren_standing::entitlements::EntitlementMint;
@@ -41,12 +40,13 @@ mod android {
             .unwrap_or(0)
     }
 
-    /// The entitlement of the Android rule for `signing_key`'s wallet against
-    /// the compiled product API, minting the batches `blinding` (the wallet's
-    /// [`BlindingKey::port_entitlement`] key) derives. The minting identity is
-    /// built from the SAME Ed25519 key the tunnel handshake signs with, so the
-    /// minting wallet is bit-for-bit the subscribed wallet.
-    pub(crate) fn provider_for(signing_key: SigningKey, blinding: BlindingKey) -> RuleCredential {
+    /// The entitlement of the Android rule for the wallet of `wallet_seed`
+    /// against the compiled product API, minting the batches `blinding` (the
+    /// wallet's [`BlindingKey::port_entitlement`] key) derives. The minting
+    /// identity is built from the SAME seed the tunnel handshake key derives
+    /// from, so the minting wallet is bit-for-bit the subscribed wallet and
+    /// logs in under authentication `/v2` ([`crate::api_auth`]).
+    pub(crate) fn provider_for(wallet_seed: &[u8; 32], blinding: BlindingKey) -> RuleCredential {
         let mint = MINT.get_or_init(|| {
             let mint = EntitlementMint::new(Arc::new(now_unix_secs))
                 .with_ban_sink(Arc::new(|wallet, error| {
@@ -60,11 +60,13 @@ mod android {
                 None => mint,
             }
         });
-        let wallet_pubkey = signing_key.verifying_key().to_bytes();
+        let wallet_pubkey = warren_identity::derive_node_key(wallet_seed)
+            .verifying_key()
+            .to_bytes();
         mint.rule_credential(wallet_pubkey, ANDROID_RULE_SLOT, blinding, move || {
-            warren_standing::server_clock::attach(WarrenApiClient::new(
+            crate::api_auth::authenticated(WarrenApiClient::new(
                 crate::product::PRODUCT_API_URL.to_owned(),
-                WarrenIdentity::from_signing_key(signing_key),
+                WarrenIdentity::from_seed(wallet_seed),
                 ProtectedTransport::new(),
             ))
         })

@@ -169,6 +169,7 @@ mod tests {
                 verified_installer_path: verified.then(|| "/var/cache/warren.deb".into()),
                 manual_install_only: manual,
             }),
+            account_update_required: false,
         }
     }
 

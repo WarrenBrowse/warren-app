@@ -280,6 +280,9 @@ fn spawn_refresh(
                     }
                     Err(e) => {
                         log::warn!("Warren v7 token refresh failed (keeping existing tokens): {e}");
+                        if let warren_api::TokenClientError::Api(error) = &e {
+                            crate::warren_update_required::note(error);
+                        }
                         crate::warren_account_standing::report_if_banned(
                             standing.as_ref(),
                             &wallet,
@@ -352,8 +355,10 @@ fn wallet_for(
     activity: &WalletActivity,
 ) -> Wallet {
     let seed_bytes = seed.read().unwrap_or_else(PoisonError::into_inner);
-    let identity = WarrenIdentity::from_seed(&seed_bytes);
-    let key = identity.address();
+    // The address alone, cheap: the full identity derives the account keys,
+    // which only a new manager needs.
+    let key =
+        WarrenIdentity::from_signing_key(warren_identity::derive_node_key(&seed_bytes)).address();
 
     let device = DEVICE.get();
     let device_id = device.map(|device| device.identity().device_id);
@@ -362,9 +367,9 @@ fn wallet_for(
     guard
         .entry((key.clone(), device_id))
         .or_insert_with(|| {
-            let client = crate::warren_api_clock::shared().attach(WarrenApiClient::new(
+            let client = crate::warren_sdk_client::authenticated(WarrenApiClient::new(
                 api_url.to_owned(),
-                identity,
+                WarrenIdentity::from_seed(&seed_bytes),
                 WarrenApiTransport::new(),
             ));
             let manager = Arc::new(

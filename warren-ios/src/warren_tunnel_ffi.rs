@@ -1509,6 +1509,7 @@ fn spawn_multi_hop(
     pin_store_path: Option<String>,
     nat_pmp: NatPmpConfig,
     signing_key: ed25519_dalek::SigningKey,
+    wallet_seed: zeroize::Zeroizing<[u8; 32]>,
     session_blinding: warren_api::BlindingKey,
     entitlement_blinding: warren_api::BlindingKey,
     require_pq: bool,
@@ -1705,17 +1706,16 @@ fn spawn_multi_hop(
             .as_deref()
             .and_then(|path| std::path::Path::new(path).parent());
         let session_token_provider = Some(crate::warren_token_provider::provider_for(
-            signing_key.clone(),
+            &wallet_seed,
             session_blinding,
             rotation_dir,
         ));
         // Port entitlements ride the same wallet and the same coarse refresh.
         // Built even when port forwarding is off, so
         // issuance timing never mirrors the moment the user turns it on.
-        let port_entitlements = crate::warren_port_entitlements::provider_for(
-            signing_key.clone(),
-            entitlement_blinding,
-        );
+        let port_entitlements =
+            crate::warren_port_entitlements::provider_for(&wallet_seed, entitlement_blinding);
+        drop(wallet_seed);
         // ADR-0006 idle cover: resolved from the same `WARREN_IDLE_COVER` knob the
         // desktop daemon reads, coupled to DAITA (off on this path) so the two
         // covers never both run. This single bool drives BOTH the dial config
@@ -2774,6 +2774,9 @@ pub unsafe extern "C" fn warren_tunnel_start(
                 pin_store_path,
                 nat_pmp,
                 signing_key,
+                // The token and entitlement managers build their identity
+                // from it, with the account keys their `/v2` login needs.
+                zeroize::Zeroizing::new(params.wallet_signing_seed),
                 session_blinding,
                 entitlement_blinding,
                 require_pq,

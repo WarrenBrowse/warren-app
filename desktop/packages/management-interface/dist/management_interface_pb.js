@@ -29828,7 +29828,8 @@ proto.mullvad_daemon.management_interface.AppVersionInfo.prototype.toObject = fu
 proto.mullvad_daemon.management_interface.AppVersionInfo.toObject = function(includeInstance, msg) {
   var f, obj = {
     supported: jspb.Message.getBooleanFieldWithDefault(msg, 1, false),
-    suggestedUpgrade: (f = msg.getSuggestedUpgrade()) && proto.mullvad_daemon.management_interface.SuggestedUpgrade.toObject(includeInstance, f)
+    suggestedUpgrade: (f = msg.getSuggestedUpgrade()) && proto.mullvad_daemon.management_interface.SuggestedUpgrade.toObject(includeInstance, f),
+    accountUpdateRequired: jspb.Message.getBooleanFieldWithDefault(msg, 3, false)
   };
 
   if (includeInstance) {
@@ -29874,6 +29875,10 @@ proto.mullvad_daemon.management_interface.AppVersionInfo.deserializeBinaryFromRe
       reader.readMessage(value,proto.mullvad_daemon.management_interface.SuggestedUpgrade.deserializeBinaryFromReader);
       msg.setSuggestedUpgrade(value);
       break;
+    case 3:
+      var value = /** @type {boolean} */ (reader.readBool());
+      msg.setAccountUpdateRequired(value);
+      break;
     default:
       reader.skipField();
       break;
@@ -29916,6 +29921,13 @@ proto.mullvad_daemon.management_interface.AppVersionInfo.serializeBinaryToWriter
       2,
       f,
       proto.mullvad_daemon.management_interface.SuggestedUpgrade.serializeBinaryToWriter
+    );
+  }
+  f = message.getAccountUpdateRequired();
+  if (f) {
+    writer.writeBool(
+      3,
+      f
     );
   }
 };
@@ -29973,6 +29985,24 @@ proto.mullvad_daemon.management_interface.AppVersionInfo.prototype.clearSuggeste
  */
 proto.mullvad_daemon.management_interface.AppVersionInfo.prototype.hasSuggestedUpgrade = function() {
   return jspb.Message.getField(this, 2) != null;
+};
+
+
+/**
+ * optional bool account_update_required = 3;
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.AppVersionInfo.prototype.getAccountUpdateRequired = function() {
+  return /** @type {boolean} */ (jspb.Message.getBooleanFieldWithDefault(this, 3, false));
+};
+
+
+/**
+ * @param {boolean} value
+ * @return {!proto.mullvad_daemon.management_interface.AppVersionInfo} returns this
+ */
+proto.mullvad_daemon.management_interface.AppVersionInfo.prototype.setAccountUpdateRequired = function(value) {
+  return jspb.Message.setProto3BooleanField(this, 3, value);
 };
 
 

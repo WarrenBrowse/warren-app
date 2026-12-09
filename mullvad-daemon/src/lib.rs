@@ -150,6 +150,9 @@ mod warren_token_provider;
 /// Assembles a complete `talpid_warren_tunnel::WarrenTunnelParameters`
 /// from the relay selector + signing_key + config-side constants.
 pub mod warren_tunnel_params;
+/// The API's `update_required` refusal of this build, shown as the blocked
+/// update screen.
+mod warren_update_required;
 mod warren_wallet_activity;
 mod warren_withdrawal;
 
@@ -965,6 +968,8 @@ pub(crate) enum InternalDaemonEvent {
     /// 115), as a session token or port-entitlement refresh learned it.
     /// `verified` when the wallet key signed that revocation for this device.
     WarrenDeviceRevoked { verified: bool },
+    /// The API refused this build's authentication (`update_required`).
+    WarrenAccountUpdateRequired,
     /// A token refresh round left this epoch's session tokens at hand.
     WarrenSessionTokensAtHand,
     /// The server answered a read of the signed exit list, an unchanged one
@@ -1496,6 +1501,7 @@ impl Daemon {
             AppRoutesPlanned => self.publish_app_routes_if_changed(),
             LogoutTeardownDeadline(generation) => self.on_logout_teardown_deadline(generation),
             WarrenDeviceRevoked { verified } => self.on_warren_device_revoked(verified).await,
+            WarrenAccountUpdateRequired => self.on_warren_account_update_required(),
             WarrenSessionTokensAtHand => self.on_warren_session_tokens_at_hand(),
             WarrenRosterAnswered => self.on_warren_roster_answered().await,
         }
@@ -2375,7 +2381,24 @@ impl Daemon {
     fn handle_new_app_version_info(&mut self, app_version_info: AppVersionInfo) {
         self.management_interface
             .notifier()
-            .notify_app_version(app_version_info);
+            .notify_app_version(warren_update_required::apply(app_version_info));
+    }
+
+    /// The API refused this build's authentication: the GUI learns it now,
+    /// from the version check's last answer, or from nothing when there is
+    /// none.
+    fn on_warren_account_update_required(&mut self) {
+        let handle = self.version_handle.clone();
+        let daemon_tx = self.tx.clone();
+        tokio::spawn(async move {
+            let info = match handle.get_latest_version().await {
+                Ok(info) => Some(info),
+                Err(_) => warren_update_required::without_version_check(),
+            };
+            if let Some(info) = info {
+                let _ = daemon_tx.send(InternalDaemonEvent::NewAppVersionInfo(info));
+            }
+        });
     }
 
     async fn handle_device_event(&mut self, event: AccountEvent) {
@@ -3562,11 +3585,17 @@ impl Daemon {
     fn on_get_version_info(&mut self, tx: oneshot::Sender<Result<AppVersionInfo, Error>>) {
         let handle = self.version_handle.clone();
         tokio::spawn(async move {
+            let answer = handle.get_latest_version().await;
+            // A build the API refuses is blocked whatever the version check
+            // says, even when it has nothing to say.
+            let answer = match (answer, warren_update_required::without_version_check()) {
+                (Ok(info), _) => Ok(warren_update_required::apply(info)),
+                (Err(_), Some(blocked)) => Ok(blocked),
+                (Err(error), None) => Err(error),
+            };
             Self::oneshot_send(
                 tx,
-                handle
-                    .get_latest_version()
-                    .await
+                answer
                     .inspect_err(|error| {
                         // In Warren mode the Mullvad version updater is
                         // intentionally disabled at boot (Warren ships

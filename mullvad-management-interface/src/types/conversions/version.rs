@@ -10,6 +10,7 @@ impl From<AppVersionInfo> for proto::AppVersionInfo {
             suggested_upgrade: version_info
                 .suggested_upgrade
                 .map(proto::SuggestedUpgrade::from),
+            account_update_required: version_info.account_update_required,
         }
     }
 }
@@ -24,6 +25,7 @@ impl TryFrom<proto::AppVersionInfo> for AppVersionInfo {
                 .suggested_upgrade
                 .map(SuggestedUpgrade::try_from)
                 .transpose()?,
+            account_update_required: version_info.account_update_required,
         })
     }
 }

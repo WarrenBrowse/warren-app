@@ -57,6 +57,9 @@ pub struct StandingStore {
     ledger_path: Option<PathBuf>,
     /// Bumped on every change, for the tunnel to notice a ban mid-session.
     changed: tokio::sync::watch::Sender<u64>,
+    /// The update-required flag a refresh refused for this build raises: the
+    /// process flag of [`crate::api_auth`], or a test's own.
+    update_flag: &'static tokio::sync::watch::Sender<bool>,
 }
 
 impl StandingStore {
@@ -73,18 +76,34 @@ impl StandingStore {
             }),
             ledger_path,
             changed: tokio::sync::watch::Sender::new(0),
+            update_flag: crate::api_auth::update_required_flag(),
         }
+    }
+
+    /// This store, raising `flag` instead of the process flag, so a test
+    /// sees its own refusal and none another test raised.
+    #[cfg(test)]
+    fn raising_update_required_on(
+        mut self,
+        flag: &'static tokio::sync::watch::Sender<bool>,
+    ) -> Self {
+        self.update_flag = flag;
+        self
     }
 
     /// A token or entitlement refresh of `wallet_pubkey` failed with `error`.
     /// Records the ban it carries, if it is the issuer's ban refusal, and
-    /// answers whether it was one.
+    /// answers whether it was one. A refusal of this build
+    /// (`update_required`) raises the process flag of [`crate::api_auth`].
     pub fn on_refresh_error(
         &self,
         wallet_pubkey: &[u8; 32],
         error: &TokenClientError,
         now_unix_secs: u64,
     ) -> bool {
+        if let TokenClientError::Api(api) = error {
+            crate::api_auth::note_on(self.update_flag, api);
+        }
         let Some(ban) = Ban::from_refresh_error(error) else {
             return false;
         };
@@ -534,6 +553,23 @@ mod tests {
         let store = StandingStore::new(None);
 
         assert!(!store.on_refresh_error(&WALLET, &TokenClientError::BadAttributionKey, NOW));
+        assert_eq!(store.ban_in_force(&WALLET, NOW), None);
+    }
+
+    /// Every platform's token and entitlement refresh reports its failures
+    /// here, so this is where a refresh this build was refused for reaches
+    /// the blocked-update screen.
+    #[test]
+    fn a_refresh_refused_for_an_old_build_raises_the_update_flag_and_is_no_ban() {
+        static FLAG: std::sync::OnceLock<tokio::sync::watch::Sender<bool>> =
+            std::sync::OnceLock::new();
+        let flag = FLAG.get_or_init(|| tokio::sync::watch::Sender::new(false));
+        let store = StandingStore::new(None).raising_update_required_on(flag);
+        let refused = TokenClientError::Api(ClientError::UpdateRequired);
+
+        assert!(!store.on_refresh_error(&WALLET, &refused, NOW));
+
+        assert!(*flag.borrow());
         assert_eq!(store.ban_in_force(&WALLET, NOW), None);
     }
 

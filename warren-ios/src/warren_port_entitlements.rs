@@ -51,7 +51,6 @@ pub(crate) use ios::provider_for;
 mod ios {
     use std::sync::{Arc, OnceLock};
 
-    use ed25519_dalek::SigningKey;
     use warren_api::reqwest_transport::ReqwestTransport;
     use warren_api::{BlindingKey, WarrenApiClient};
     use warren_identity::WarrenIdentity;
@@ -66,14 +65,15 @@ mod ios {
             .unwrap_or(0)
     }
 
-    /// The entitlement slots of `signing_key`'s wallet, minted by the same
-    /// identity as the session tokens from the batches `blinding` (the
+    /// The entitlement slots of the wallet of `wallet_seed`, minted by the
+    /// same identity as the session tokens (built from the seed, so it logs
+    /// in under authentication `/v2`) from the batches `blinding` (the
     /// wallet's [`BlindingKey::port_entitlement`] key) derives, so a restarted
     /// extension is served the batch the account holds. The refresh runs on
     /// the process runtime: a tunnel's own runtime is shut down by
     /// `warren_tunnel_stop`, and the manager outlives it. A ban the issuer
     /// answers goes to the extension's standing, which blocks the tunnel.
-    pub(crate) fn provider_for(signing_key: SigningKey, blinding: BlindingKey) -> SlotSource {
+    pub(crate) fn provider_for(wallet_seed: &[u8; 32], blinding: BlindingKey) -> SlotSource {
         let mint = MINT.get_or_init(|| {
             let mint = EntitlementMint::new(Arc::new(now_unix_secs))
                 .with_ban_sink(Arc::new(|wallet, error| {
@@ -95,11 +95,13 @@ mod ios {
                 Err(_) => mint,
             }
         });
-        let wallet_pubkey = signing_key.verifying_key().to_bytes();
+        let wallet_pubkey = warren_identity::derive_node_key(wallet_seed)
+            .verifying_key()
+            .to_bytes();
         mint.slot_source(wallet_pubkey, blinding, move || {
-            warren_standing::server_clock::attach(WarrenApiClient::new(
+            crate::warren_api_auth::authenticated(WarrenApiClient::new(
                 warren_product_env::API_URL.to_owned(),
-                WarrenIdentity::from_signing_key(signing_key),
+                WarrenIdentity::from_seed(wallet_seed),
                 ReqwestTransport::new(),
             ))
         })

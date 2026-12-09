@@ -22,6 +22,7 @@
 //! entitlement mint and the slot each rule draws its envelope from, the piece
 //! the desktop daemon, Android and iOS present on every NAT-PMP request.
 
+pub mod api_auth;
 pub mod device;
 pub mod device_registry;
 #[cfg(test)]

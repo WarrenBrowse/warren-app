@@ -108,6 +108,12 @@ impl InstallDevice {
             .is_some_and(|current| current.device_id == id)
     }
 
+    /// The version this install runs, as it registers it.
+    #[must_use]
+    pub fn app_version(&self) -> &str {
+        &self.app_version
+    }
+
     /// What this install registers as: its kept identity, its platform and
     /// its version.
     #[must_use]

@@ -796,6 +796,7 @@ async fn wait_for_update(state: &mut State) -> Option<AppVersionInfo> {
                             manual_install_only: false,
                         }
                     }),
+                    account_update_required: false,
                 };
                 *state = State::Downloaded {
                     version_cache: version_cache.clone(),
@@ -841,6 +842,7 @@ fn to_app_version_info(
                 verified_installer_path,
             },
         ),
+        account_update_required: false,
     }
 }
 

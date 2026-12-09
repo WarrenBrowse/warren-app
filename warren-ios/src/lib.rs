@@ -85,6 +85,9 @@ mod warren_register;
 // revocation, and the list, rename and revoke calls.
 #[cfg(any(target_os = "ios", test))]
 mod warren_devices_ffi;
+// How every client of a wallet authenticates to warren-api (`/v2`).
+#[cfg(any(target_os = "ios", test))]
+mod warren_api_auth;
 #[cfg(target_os = "ios")]
 mod warren_forum_ffi;
 // The signed pubkey-mismatch report the exit key-change alert files.

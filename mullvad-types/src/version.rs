@@ -16,6 +16,12 @@ pub struct AppVersionInfo {
     pub current_version_supported: bool,
     /// A newer version that may be upgraded to
     pub suggested_upgrade: Option<SuggestedUpgrade>,
+    /// The API refuses this build's authentication for the account
+    /// (`update_required`): the account registered its post-quantum key
+    /// set, or the API refuses the wallet signature for everyone. It comes
+    /// with `current_version_supported` false, and names why.
+    #[serde(default)]
+    pub account_update_required: bool,
 }
 
 impl Display for AppVersionInfo {

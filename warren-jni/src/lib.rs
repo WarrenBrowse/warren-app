@@ -121,6 +121,9 @@ mod dial_facts;
 // provider that feeds the tunnel handshake is Android-gated inside.
 #[cfg(any(test, all(target_os = "android", feature = "tunnel")))]
 mod devices;
+// How every client of a wallet authenticates to warren-api (`/v2`).
+#[cfg(any(test, target_os = "android"))]
+mod api_auth;
 
 #[cfg(any(test, all(target_os = "android", feature = "tunnel")))]
 mod token_provider;

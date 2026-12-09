@@ -610,8 +610,10 @@ pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_connectTunnel<'lo
         // Zeroizing so it is wiped immediately after key derivation - it never
         // enters the async task nor persists for the session lifetime.
         let mnemonic_zeroing = Zeroizing::new(String::from_java(&jnix_env, mnemonic));
-        let signing_key = match crate::wallet::signing_key_from_mnemonic(&mnemonic_zeroing) {
-            Ok(k) => k,
+        // The seed is zeroized on drop: the session drops it once its token
+        // and entitlement mints are built from it.
+        let wallet_seed = match warren_identity::seed_from_mnemonic(&mnemonic_zeroing) {
+            Ok(seed) => seed,
             Err(e) => {
                 let _ = jnix_env.throw(format!("wallet key derive failed: {e}"));
                 return -1;
@@ -656,7 +658,7 @@ pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_connectTunnel<'lo
 
         let task = runtime.spawn(crate::tunnel::run_session(
             tun,
-            signing_key,
+            wallet_seed,
             session_blinding,
             entitlement_blinding,
             config,
@@ -1526,6 +1528,43 @@ fn retire_api_transport() {
     API_TRANSPORT.retire();
 }
 
+/// The kept clients of the wallets over the shared API stack.
+#[cfg(target_os = "android")]
+static API_CLIENTS: crate::api_auth::WalletClients<ApiTransport> =
+    crate::api_auth::WalletClients::new();
+
+/// The kept client of the wallet of `mnemonic` over the shared API stack,
+/// authenticating under `/v2` ([`crate::api_auth`]).
+#[cfg(target_os = "android")]
+fn api_client(
+    mnemonic: &str,
+) -> Result<std::sync::Arc<warren_api::WarrenApiClient<ApiTransport>>, warren_identity::MnemonicError>
+{
+    crate::api_auth::wallet_client(&API_CLIENTS, PRODUCT_API_URL, mnemonic, api_transport)
+}
+
+/// The kept clients of the wallets over the protected transport.
+#[cfg(target_os = "android")]
+static PROTECTED_CLIENTS: crate::api_auth::WalletClients<IncidentTransport> =
+    crate::api_auth::WalletClients::new();
+
+/// The kept client of the wallet of `mnemonic` over the protected transport
+/// ([`incident_transport`]), authenticating under `/v2`.
+#[cfg(target_os = "android")]
+fn protected_client(
+    mnemonic: &str,
+) -> Result<
+    std::sync::Arc<warren_api::WarrenApiClient<IncidentTransport>>,
+    warren_identity::MnemonicError,
+> {
+    crate::api_auth::wallet_client(
+        &PROTECTED_CLIENTS,
+        PRODUCT_API_URL,
+        mnemonic,
+        incident_transport,
+    )
+}
+
 #[cfg(target_os = "android")]
 static UNSIGNED_CLIENT: OnceLock<warren_api::WarrenApiClient<ApiTransport>> = OnceLock::new();
 
@@ -1891,6 +1930,18 @@ fn fetch_version_verdict(current_version: &str) -> crate::version_check::Version
     version_verdict(&current, &response.signed)
 }
 
+/// Whether warren-api refused this build since the process started because
+/// the account now signs in with its post-quantum key set
+/// (`401 update_required`, `warren_standing::api_auth`). The app then shows
+/// its blocked-update screen with the account wording.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_accountUpdateRequired(
+    _env: JNIEnv<'_>,
+    _class: JClass<'_>,
+) -> jboolean {
+    jboolean::from(warren_standing::api_auth::update_required())
+}
+
 /// Fetch the wallet's subscription status (signed `GET /v1/subscription`).
 /// Returns a JSON object `{"ok": true, "expires_at": <unix secs>}` on
 /// success or `{"ok": false, "error": "..."}` on failure. The mnemonic
@@ -1950,6 +2001,11 @@ fn subscription_error_envelope(err: &SubscriptionFetchError) -> String {
             if let ClientError::ServerStatus { status, .. } = client_err {
                 obj.insert("status".to_owned(), serde_json::json!(status));
             }
+            // The account signs in with its key set and this build is too
+            // old for it: the app shows its blocked-update screen.
+            if matches!(client_err, ClientError::UpdateRequired) {
+                obj.insert("update_required".to_owned(), serde_json::Value::Bool(true));
+            }
             serde_json::Value::Object(obj).to_string()
         }
         SubscriptionFetchError::Setup(msg) => {
@@ -1963,17 +2019,12 @@ fn get_subscription_inner(mnemonic: &str) -> Result<u64, SubscriptionFetchError>
     let runtime = RUNTIME.get().ok_or_else(|| {
         SubscriptionFetchError::Setup("initLogger must be called before getSubscription".to_owned())
     })?;
-    let identity = warren_identity::WarrenIdentity::from_mnemonic(mnemonic)
+    // The wallet's kept client: its session outlives the call, the mnemonic
+    // does not; the HTTP stack under it is the process-wide one.
+    let client = api_client(mnemonic)
         .map_err(|e| SubscriptionFetchError::Setup(format!("invalid mnemonic: {e}")))?;
-    // The identity is per call (the mnemonic never lingers); the HTTP stack
-    // under it is the process-wide one.
-    let client = warren_standing::server_clock::attach(warren_api::WarrenApiClient::new(
-        PRODUCT_API_URL.to_owned(),
-        identity,
-        api_transport(),
-    ));
     let resp = runtime
-        .block_on(client.subscription())
+        .block_on(async { warren_standing::api_auth::noted(client.subscription().await) })
         .map_err(SubscriptionFetchError::Client)?;
     Ok(resp.expires_at)
 }
@@ -2310,23 +2361,24 @@ fn campaign_voucher(mnemonic: &str, campaign_id: &str) -> Result<Option<String>,
         log::warn!("campaignVoucher: initLogger must run first");
         return Err(());
     };
-    let identity = warren_identity::WarrenIdentity::from_mnemonic(mnemonic).map_err(|_| {
+    let seed = warren_identity::seed_from_mnemonic(mnemonic).map_err(|_| {
         log::warn!("campaignVoucher: wallet could not be derived");
     })?;
     // The identity is read BEFORE anything else and the whole cache is dropped
     // when it changed: acting under a desynced identity would show one account
     // the offer drawn for another.
-    let address = identity.address();
+    let address =
+        warren_identity::WarrenIdentity::from_signing_key(warren_identity::derive_node_key(&seed))
+            .address();
     if let Held::Known(code) = CAMPAIGN_CODES.lock().held(&address, campaign_id) {
         return Ok(code);
     }
-    let client = warren_standing::server_clock::attach(warren_api::WarrenApiClient::new(
-        PRODUCT_API_URL.to_owned(),
-        identity,
-        api_transport(),
-    ));
+    let client = crate::api_auth::seed_client(&API_CLIENTS, PRODUCT_API_URL, &seed, api_transport);
+    drop(seed);
     let fetched = runtime
-        .block_on(client.campaign_voucher(campaign_id))
+        .block_on(async {
+            warren_standing::api_auth::noted(client.campaign_voucher(campaign_id).await)
+        })
         .map_err(|e| {
             // The error itself is never rendered: a server body may echo
             // identity material, and the code must never reach a log. Nothing
@@ -2478,35 +2530,30 @@ fn report_pubkey_mismatch(
         .map_err(client_error_class)
 }
 
-/// The runtime and a freshly-signed client for one incident report. The
-/// identity is per call (the mnemonic never lingers), and the transport is
-/// built per call rather than pooled: a report fires at most a handful of
-/// times per session, and the network under it has just changed.
+/// The runtime and the wallet's kept client for one incident report, over
+/// the protected transport, which pools no connection: a report fires at
+/// most a handful of times per session, and the network under it has just
+/// changed. The mnemonic does not outlive the call.
 fn incident_client(
     mnemonic: &str,
 ) -> Result<
     (
         &'static tokio::runtime::Runtime,
-        warren_api::WarrenApiClient<IncidentTransport>,
+        std::sync::Arc<warren_api::WarrenApiClient<IncidentTransport>>,
     ),
     warren_incidents::NotSent,
 > {
     use warren_incidents::NotSent;
 
     let runtime = runtime().ok_or(NotSent::Runtime)?;
-    let identity =
-        warren_identity::WarrenIdentity::from_mnemonic(mnemonic).map_err(|_| NotSent::Identity)?;
-    let client = warren_standing::server_clock::attach(warren_api::WarrenApiClient::new(
-        PRODUCT_API_URL.to_owned(),
-        identity,
-        incident_transport(),
-    ));
+    let client = protected_client(mnemonic).map_err(|_| NotSent::Identity)?;
     Ok((runtime, client))
 }
 
 /// A client failure as one of the report classes. The error itself is never
 /// rendered: a server body may echo identity material.
 fn client_error_class(error: warren_api::ClientError) -> warren_incidents::NotSent {
+    warren_standing::api_auth::note(&error);
     match error {
         warren_api::ClientError::ServerStatus { .. } => warren_incidents::NotSent::Rejected,
         _ => warren_incidents::NotSent::Transport,
@@ -2572,17 +2619,22 @@ fn account_standing(mnemonic: &str) -> String {
         log::warn!("accountStanding: initLogger must run first");
         return NOT_POLLED.to_owned();
     };
-    let Ok(identity) = warren_identity::WarrenIdentity::from_mnemonic(mnemonic) else {
+    let Ok(seed) = warren_identity::seed_from_mnemonic(mnemonic) else {
         log::warn!("accountStanding: wallet could not be derived");
         return NOT_POLLED.to_owned();
     };
-    let wallet_pubkey = identity.public_key();
-    let client = warren_standing::server_clock::attach(warren_api::WarrenApiClient::new(
-        PRODUCT_API_URL.to_owned(),
-        identity,
-        incident_transport(),
-    ));
-    let result = runtime.block_on(client.account_standing());
+    let wallet_pubkey = warren_identity::derive_node_key(&seed)
+        .verifying_key()
+        .to_bytes();
+    let client = crate::api_auth::seed_client(
+        &PROTECTED_CLIENTS,
+        PRODUCT_API_URL,
+        &seed,
+        incident_transport,
+    );
+    drop(seed);
+    let result = runtime
+        .block_on(async { warren_standing::api_auth::noted(client.account_standing().await) });
     if let Err(error) = &result {
         // The class only: the error's body may echo identity material. A 404
         // is an API that does not serve the standing yet, which is quiet.
@@ -2640,22 +2692,12 @@ fn device_call<'local, F, Fut>(
     call: F,
 ) -> jstring
 where
-    F: FnOnce(warren_api::WarrenApiClient<IncidentTransport>) -> Fut,
+    F: FnOnce(std::sync::Arc<warren_api::WarrenApiClient<IncidentTransport>>) -> Fut,
     Fut: std::future::Future<Output = String>,
 {
     let phrase = Zeroizing::new(String::from_java(jnix_env, mnemonic));
-    let json = match (
-        runtime(),
-        warren_identity::WarrenIdentity::from_mnemonic(&phrase),
-    ) {
-        (Some(runtime), Ok(identity)) => {
-            let client = warren_standing::server_clock::attach(warren_api::WarrenApiClient::new(
-                PRODUCT_API_URL.to_owned(),
-                identity,
-                incident_transport(),
-            ));
-            runtime.block_on(call(client))
-        }
+    let json = match (runtime(), protected_client(&phrase)) {
+        (Some(runtime), Ok(client)) => runtime.block_on(call(client)),
         _ => warren_standing::device_registry::failure(
             warren_standing::device_registry::Failure::NoWallet,
         ),
@@ -2677,7 +2719,7 @@ pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_listDevices<'loca
     mnemonic: JString<'local>,
 ) -> jstring {
     device_call(&JnixEnv::from(env), mnemonic, |client| async move {
-        crate::devices::registry().list_json(&client).await
+        crate::devices::registry().list_json(&*client).await
     })
 }
 
@@ -2697,7 +2739,7 @@ pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_renameDevice<'loc
     let name = String::from_java(&jnix_env, name);
     device_call(&jnix_env, mnemonic, |client| async move {
         crate::devices::registry()
-            .rename_json(&client, &device_id, &name)
+            .rename_json(&*client, &device_id, &name)
             .await
     })
 }
@@ -2718,7 +2760,7 @@ pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_revokeDevice<'loc
     let device_id = String::from_java(&jnix_env, device_id);
     device_call(&jnix_env, mnemonic, |client| async move {
         crate::devices::registry()
-            .revoke_json(&client, &device_id)
+            .revoke_json(&*client, &device_id)
             .await
     })
 }
@@ -2905,9 +2947,10 @@ async fn settle_redeemed(mnemonic: &str, redeemed: &str) -> Result<u64, RedeemEr
 /// `Err` when it could not be read.
 #[cfg(target_os = "android")]
 async fn subscription_expiry(mnemonic: &str) -> Result<Option<u64>, ()> {
-    let identity = warren_identity::WarrenIdentity::from_mnemonic(mnemonic).map_err(|_| ())?;
-    let client = warren_standing::server_clock::attach(payment_client(identity));
-    match client.subscription().await {
+    // The wallet's kept client over the payment requests' transport
+    // ([`payment_client`]): the read is signed, so it logs in under `/v2`.
+    let client = protected_client(mnemonic).map_err(|_| ())?;
+    match warren_standing::api_auth::noted(client.subscription().await) {
         Ok(resp) => Ok(Some(resp.expires_at)),
         Err(warren_api::ClientError::ServerStatus { status: 404, .. }) => Ok(None),
         Err(_) => Err(()),
@@ -3059,14 +3102,10 @@ fn redeem_voucher_inner(mnemonic: &str, voucher_or_claim: &str) -> Result<u64, R
                 crate::purchase_claim::RegisterFailure::Banned(ban) => {
                     // The standing store keys the wallet by its public key.
                     #[cfg(feature = "tunnel")]
-                    let ban = warren_identity::WarrenIdentity::from_mnemonic(mnemonic)
+                    let ban = crate::wallet::pubkey_from_mnemonic(mnemonic)
                         .ok()
-                        .and_then(|identity| {
-                            crate::standing::store().on_ban_refusal(
-                                &identity.public_key(),
-                                &e,
-                                unix_now(),
-                            )
+                        .and_then(|pubkey| {
+                            crate::standing::store().on_ban_refusal(&pubkey, &e, unix_now())
                         })
                         .unwrap_or(ban);
                     return Err(RedeemError::Banned(ban));

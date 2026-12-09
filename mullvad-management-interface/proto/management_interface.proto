@@ -1716,6 +1716,10 @@ message SuggestedUpgrade {
 message AppVersionInfo {
   bool supported = 1;
   SuggestedUpgrade suggested_upgrade = 2;
+  // The API refuses this build's authentication for the account
+  // (`update_required`); `supported` is then false. The blocked update
+  // screen names the account as the reason (`account_update_required`).
+  bool account_update_required = 3;
 }
 
 message RelayListCountry {

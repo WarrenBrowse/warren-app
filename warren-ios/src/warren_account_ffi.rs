@@ -7,12 +7,12 @@
 //! account-number REST flows under `src/api_client/`: the Warren identity
 //! is the wallet, not a Mullvad account number.
 //!
-//! Identity model: every call derives the `WarrenIdentity` from the
-//! 32-byte wallet seed at the FFI boundary (`WarrenIdentity::from_seed`),
-//! mirroring the seed-centric shape of `warren_wallet_ffi`. The seed never
-//! escapes Rust and its stack copy is wrapped in `Zeroizing`. Each call
-//! builds a fresh client (stateless FFI boundary, no hot-swap needed: the
-//! caller always hands in the current seed).
+//! Identity model: every call hands in the 32-byte wallet seed at the FFI
+//! boundary, mirroring the seed-centric shape of `warren_wallet_ffi`. The
+//! seed never escapes Rust and its stack copy is wrapped in `Zeroizing`.
+//! Each call takes the kept client of that seed's wallet
+//! (`crate::warren_api_auth`), which authenticates under `/v2`: its
+//! session, granted at the first signed call, serves the calls after it.
 //!
 //! Wire model (lockstep with Android `warren-jni` + daemon backend):
 //! - subscription: signed `GET /v1/subscription`  -> `{ expires_at }`
@@ -53,13 +53,6 @@ use warren_identity::WarrenIdentity;
 use zeroize::Zeroizing;
 
 const SEED_LEN: usize = 32;
-
-/// warren-api base URL of the compiled product environment (no trailing
-/// slash). Kept in lockstep with Android's `PRODUCT_API_URL` (`warren-jni`)
-/// and the daemon's `warren_product_config::WARREN_API_URL` so a signed
-/// request a phone makes is verifiable by the same backend the other
-/// platforms talk to.
-const WARREN_API_URL: &str = warren_product_env::API_URL;
 
 /// Reads a 32-byte seed into a zeroizing buffer. Returns `None` when
 /// `seed` is null.
@@ -105,6 +98,7 @@ fn err_input_json(msg: &str) -> *mut c_char {
 /// shows the suspension, keeps the voucher and leaves a StoreKit transaction
 /// unfinished for after the ban.
 fn err_client_json(err: &ClientError) -> *mut c_char {
+    warren_standing::api_auth::note(err);
     if let Some(ban) = warren_standing::Ban::from_client_error(err) {
         return into_cstring(warren_standing::ban_refusal_envelope(&ban).to_string());
     }
@@ -112,20 +106,29 @@ fn err_client_json(err: &ClientError) -> *mut c_char {
         ClientError::ServerStatus { status, .. } => {
             json!({ "ok": false, "error": err.to_string(), "status": status })
         }
+        // The blocked update screen takes over (`warren_account_update_required`).
+        ClientError::UpdateRequired => {
+            json!({ "ok": false, "error": "update_required", "update_required": true })
+        }
         _ => json!({ "ok": false, "error": err.to_string() }),
     };
     into_cstring(value.to_string())
 }
 
-/// Builds a `WarrenApiClient` around the seed-derived identity. Cheap: no
-/// hot-swap to worry about since the FFI boundary is stateless (the
-/// caller hands in the current seed on every call).
-fn client_for_seed(seed: &[u8; SEED_LEN]) -> WarrenApiClient<ReqwestTransport> {
-    warren_standing::server_clock::attach(WarrenApiClient::new(
-        WARREN_API_URL.to_owned(),
-        WarrenIdentity::from_seed(seed),
-        ReqwestTransport::new(),
-    ))
+/// The kept client of the seed's wallet, under authentication `/v2`
+/// (`crate::warren_api_auth`): the caller hands in the current seed on
+/// every call, and a call with another wallet's seed gets that wallet's.
+fn client_for_seed(seed: &[u8; SEED_LEN]) -> std::sync::Arc<WarrenApiClient<ReqwestTransport>> {
+    crate::warren_api_auth::wallet_client(seed)
+}
+
+/// Whether the API refused this build's authentication for the account
+/// (HTTP 401 `update_required`) in this process: the app then shows the
+/// blocked update screen with the `account_update_required` wording. Only
+/// an update of the app lowers it.
+#[unsafe(no_mangle)]
+pub extern "C" fn warren_account_update_required() -> bool {
+    warren_standing::api_auth::update_required()
 }
 
 /// Signed `GET /v1/subscription`. Returns the wallet's subscription
@@ -253,7 +256,7 @@ pub unsafe extern "C" fn warren_account_redeem_voucher(
             Ok(s) => s.to_owned(),
             Err(_) => return err_input_json("voucher is not valid UTF-8"),
         };
-        let identity = WarrenIdentity::from_seed(&seed);
+        let identity = WarrenIdentity::from_signing_key(warren_identity::derive_node_key(&seed));
         let pubkey_ss58 = match PubkeySs58::try_from(identity.address().as_str()) {
             Ok(pubkey) => pubkey,
             Err(error) => return err_input_json(&format!("invalid pubkey: {error}")),
@@ -269,7 +272,7 @@ pub unsafe extern "C" fn warren_account_redeem_voucher(
         let client = client_for_seed(&seed);
         let req = crate::warren_register::register_request(pubkey_ss58, voucher_secret);
         match handle.block_on(crate::warren_register::register_then_read_expiry(
-            &client,
+            &*client,
             &req,
             std::time::Duration::from_secs(2),
         )) {
@@ -405,14 +408,11 @@ pub unsafe extern "C" fn warren_account_standing(
             Ok(handle) => handle,
             Err(error) => return err_input_json(&format!("runtime unavailable: {error}")),
         };
-        let identity = WarrenIdentity::from_seed(&seed);
-        let wallet_pubkey = identity.public_key();
-        let client = warren_standing::server_clock::attach(WarrenApiClient::new(
-            WARREN_API_URL.to_owned(),
-            identity,
-            ReqwestTransport::new(),
-        ));
-        let result = handle.block_on(client.account_standing());
+        let client = client_for_seed(&seed);
+        let wallet_pubkey = warren_identity::derive_node_key(&seed)
+            .verifying_key()
+            .to_bytes();
+        let result = warren_standing::api_auth::noted(handle.block_on(client.account_standing()));
         if let Err(ClientError::ServerStatus { status, .. }) = &result
             && *status != 404
         {

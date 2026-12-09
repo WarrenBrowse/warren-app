@@ -81,8 +81,17 @@ impl WarrenIdentityManager {
     fn swap_to(&self, seed: Zeroizing<[u8; 32]>) -> [u8; 32] {
         let signing_key = warren_identity::derive_node_key(&seed);
         let pubkey = signing_key.verifying_key().to_bytes();
+        let previous = {
+            let previous = self.seed.read().expect("warren seed RwLock poisoned");
+            warren_identity::derive_node_key(&previous)
+                .verifying_key()
+                .to_bytes()
+        };
         *self.seed.write().expect("warren seed RwLock poisoned") = seed;
         self.signer.replace_signing_key(signing_key);
+        // The kept client of the previous wallet holds its account keys and
+        // its session: neither may outlive a logout or a switch.
+        crate::warren_sdk_client::wallet_clients().forget(&previous);
         pubkey
     }
 

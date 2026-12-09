@@ -104,6 +104,13 @@ impl Daemon {
         warren_token_provider::report_tokens_to(Box::new(move || {
             let _ = tokens_tx.send(InternalDaemonEvent::WarrenSessionTokensAtHand);
         }));
+        let mut update_required = crate::warren_update_required::subscribe();
+        let update_required_tx = internal_event_tx.clone();
+        tokio::spawn(async move {
+            if update_required.wait_for(|required| *required).await.is_ok() {
+                let _ = update_required_tx.send(InternalDaemonEvent::WarrenAccountUpdateRequired);
+            }
+        });
 
         mullvad_api::proxy::ApiConnectionMode::try_delete_cache(&config.cache_dir).await;
         let api_runtime =

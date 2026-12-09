@@ -16,6 +16,8 @@ license.workspace = true
 # directory its caller names.
 [dependencies]
 warren-api = { path = "../../warren-sdk-rs/crates/warren-api" }
+# The wallet identity `api_auth` builds each kept client from.
+warren-identity = { path = "../../warren-sdk-rs/crates/warren-identity" }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
@@ -39,7 +41,6 @@ warrenguard-token = { path = "../../warrenguard/crates/warrenguard-token" }
 warrenguard-natpmp-client = { path = "../../warrenguard/crates/warrenguard-natpmp-client" }
 warrenguard-natpmp-protocol = { path = "../../warrenguard/crates/warrenguard-natpmp-protocol" }
 warren-contract = { path = "../../warren-contract" }
-warren-identity = { path = "../../warren-sdk-rs/crates/warren-identity" }
 # The issuer's clock refusal carries its own clock in a `Date` header.
 httpdate = "1"
 ed25519-dalek = { version = "=2.2.0", features = ["zeroize", "rand_core"] }

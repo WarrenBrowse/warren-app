@@ -186,13 +186,16 @@ pub use crate::redial::SessionStatus;
 /// `'static`-bounded for `runtime.spawn(...)` without an extra `Arc`
 /// allocation.
 ///
-/// The function accepts a pre-derived `signing_key` rather than a raw
-/// mnemonic string: key derivation happens at the JNI boundary
-/// (synchronously, before this task is spawned) and the mnemonic is
-/// zeroized there - it never crosses into the async lifetime.
+/// The function accepts the wallet seed rather than a raw mnemonic string:
+/// seed derivation happens at the JNI boundary (synchronously, before this
+/// task is spawned) and the mnemonic is zeroized there - it never crosses
+/// into the async lifetime. The seed, zeroized on drop, gives the wallet
+/// signing key and the identities the token and entitlement mints log in
+/// with under authentication `/v2` (the account keys it derives); it is
+/// dropped once they are built.
 pub async fn run_session(
     tun: AndroidTun,
-    signing_key: SigningKey,
+    wallet_seed: zeroize::Zeroizing<[u8; 32]>,
     session_blinding: warren_api::BlindingKey,
     entitlement_blinding: warren_api::BlindingKey,
     config: WarrenTunnelConfig,
@@ -204,6 +207,7 @@ pub async fn run_session(
     // (see `android_jni::reset_egress_dead`), so a fresh connect is what clears
     // it, not the teardown it caused.
     crate::android_jni::reset_egress_dead();
+    let signing_key = warren_identity::derive_node_key(&wallet_seed);
 
     // v7 anonymous admission: background-minted Privacy
     // Pass tokens are presented at setup so the exit admits the session
@@ -215,7 +219,7 @@ pub async fn run_session(
     // Every session of the tunnel (the main one and each route session of
     // "Country per app") opens a provider of its own, holding the serial it
     // leads with, so two sessions of this device never lead with the same one.
-    let tokens = crate::token_provider::tokens_for(signing_key.clone(), session_blinding);
+    let tokens = crate::token_provider::tokens_for(&wallet_seed, session_blinding);
     let session_tokens = (tokens.source)();
 
     // Port entitlements ride the same wallet and the same coarse refresh:
@@ -224,9 +228,10 @@ pub async fn run_session(
     // sessions it holds. Built even when port forwarding is off, so issuance
     // timing never mirrors the moment the user turns it on.
     let port_entitlements = std::sync::Arc::new(crate::port_entitlements::provider_for(
-        signing_key.clone(),
+        &wallet_seed,
         entitlement_blinding,
     ));
+    drop(wallet_seed);
 
     // A wallet known to be banned is refused before it dials (warren-core doc
     // 105 §5.3): the issuers' refusal or the standing poll said so, and an

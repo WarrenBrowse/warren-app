@@ -49,10 +49,13 @@ pub fn classify(
     error: &ClientError,
 ) -> DevicesError {
     match error {
-        ClientError::DeviceRevoked { revocation } => DevicesError::Revoked {
+        ClientError::DeviceRevoked {
+            revocation,
+            revocation_v2,
+        } => DevicesError::Revoked {
             verified: this.is_some_and(|this| {
                 client
-                    .verify_device_revocation(revocation.as_ref(), this)
+                    .verify_device_revocation(revocation.as_ref(), revocation_v2.as_ref(), this)
                     .is_ok()
             }),
         },
@@ -218,20 +221,30 @@ mod tests {
     #[test]
     fn an_unsigned_revocation_is_told_but_not_verified() {
         assert_eq!(
-            plain(&ClientError::DeviceRevoked { revocation: None }),
+            plain(&ClientError::DeviceRevoked {
+                revocation: None,
+                revocation_v2: None
+            }),
             DevicesError::Revoked { verified: false }
         );
     }
 
     #[test]
-    fn a_revocation_this_wallet_signed_for_this_device_is_verified() {
-        let wallet = warren_identity::WarrenIdentity::from_seed(&[0x51; 32]).signing_key();
+    fn a_revocation_this_account_signed_for_this_device_is_verified() {
+        let wallet = warren_identity::WarrenIdentity::from_seed(&[0x51; 32]);
+        let keys = wallet.account_keys().expect("a seed derives account keys");
         let signed = |device: DeviceId| ClientError::DeviceRevoked {
-            revocation: Some(warren_contract::device_revocation::sign(
-                &wallet,
-                &device,
-                1_794_960_000,
-            )),
+            revocation: None,
+            revocation_v2: Some(
+                warren_contract::device_revocation::sign_v2(
+                    keys.holder_keys().login(),
+                    &warren_contract::ss58::AccountAddress::Legacy(wallet.public_key()),
+                    &device,
+                    1_794_960_000,
+                    &[9; warren_contract::account_keys::HEDGE_LEN],
+                )
+                .expect("signed"),
+            ),
         };
 
         assert_eq!(
@@ -248,6 +261,24 @@ mod tests {
             DevicesError::Revoked { verified: false },
             "without a device there is nothing to verify against"
         );
+    }
+
+    /// The account's address key authenticates nothing once its key set is
+    /// registered, so a statement it alone signed proves nothing to a client
+    /// under authentication `/v2`.
+    #[test]
+    fn a_revocation_only_the_wallet_key_signed_is_not_verified() {
+        let wallet = warren_identity::WarrenIdentity::from_seed(&[0x51; 32]).signing_key();
+        let signed = ClientError::DeviceRevoked {
+            revocation: Some(warren_contract::device_revocation::sign(
+                &wallet,
+                &id(7),
+                1_794_960_000,
+            )),
+            revocation_v2: None,
+        };
+
+        assert_eq!(plain(&signed), DevicesError::Revoked { verified: false });
     }
 
     #[test]
@@ -305,8 +336,14 @@ mod tests {
         }
     }
 
-    /// A client of a real wallet against `server`.
-    fn client_of(server: &mockito::ServerGuard) -> SharedWarrenApiClient {
+    /// A client of a real wallet against `server`, an API without `/v2`
+    /// (its login answers 404), so the calls stay wallet-signed `/v1`.
+    fn client_of(server: &mut mockito::ServerGuard) -> SharedWarrenApiClient {
+        // A dropped mock keeps answering: mockito removes none on drop.
+        let _no_v2 = server
+            .mock("POST", "/v2/auth/login")
+            .with_status(404)
+            .create();
         SharedWarrenApiClient::new(
             server.url(),
             std::sync::Arc::new(std::sync::RwLock::new(zeroize::Zeroizing::new([0x51; 32]))),
@@ -329,7 +366,7 @@ mod tests {
             .mock("DELETE", path(2).as_str())
             .with_status(204)
             .create();
-        let client = client_of(&server);
+        let client = client_of(&mut server);
 
         assert_eq!(
             revoke(&client, &String::from(id(1)), Some(id(1))).await,
@@ -352,7 +389,7 @@ mod tests {
             .create();
 
         assert_eq!(
-            revoke(&client_of(&server), &String::from(id(3)), None).await,
+            revoke(&client_of(&mut server), &String::from(id(3)), None).await,
             Err(DevicesError::NotFound)
         );
     }
@@ -366,7 +403,7 @@ mod tests {
             .create();
 
         assert_eq!(
-            revoke(&client_of(&server), "short", None).await,
+            revoke(&client_of(&mut server), "short", None).await,
             Err(DevicesError::InvalidDevice)
         );
         never.assert();
@@ -400,7 +437,7 @@ mod tests {
             .with_body(r#"{"devices":[]}"#)
             .create();
 
-        let answer = list(&client_of(&server), Some(id(1))).await;
+        let answer = list(&client_of(&mut server), Some(id(1))).await;
 
         assert_eq!(answer.map(|list| list.devices.len()), Ok(0));
         listed.assert();
@@ -422,7 +459,7 @@ mod tests {
 
         assert_eq!(
             rename(
-                &client_of(&server),
+                &client_of(&mut server),
                 &String::from(id(4)),
                 "  Blue fox ",
                 None
@@ -440,7 +477,7 @@ mod tests {
             .mock("PATCH", mockito::Matcher::Any)
             .expect(0)
             .create();
-        let client = client_of(&server);
+        let client = client_of(&mut server);
         let device = String::from(id(5));
 
         for name in ["", "   ", &"x".repeat(41), "tab\there", "bell\u{7}"] {
@@ -467,7 +504,13 @@ mod tests {
             .create();
 
         assert_eq!(
-            rename(&client_of(&server), &String::from(id(6)), "Blue fox", None).await,
+            rename(
+                &client_of(&mut server),
+                &String::from(id(6)),
+                "Blue fox",
+                None
+            )
+            .await,
             Err(DevicesError::NotFound)
         );
     }

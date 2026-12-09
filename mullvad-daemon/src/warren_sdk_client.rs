@@ -10,24 +10,56 @@
 //! a second time and silently mint a *different* identity.
 //!
 //! So this module keeps its own shared, hot-swappable BIP39 seed (the
-//! pre-derivation input) and rebuilds a fresh `WarrenIdentity` from it on
-//! every call: cheap (one HKDF-SHA256 expand, no I/O, no network) and always
-//! in sync with the daemon-wide identity because both are re-derived from
-//! the same on-disk mnemonic at the same hot-swap events (boot, create /
-//! restore via `on_set_warren_mnemonic`, clear via `on_logout_account`; see
-//! `WarrenIdentityManager`).
+//! pre-derivation input), always in sync with the daemon-wide identity
+//! because both are re-derived from the same on-disk mnemonic at the same
+//! hot-swap events (boot, create / restore via `on_set_warren_mnemonic`,
+//! clear via `on_logout_account`; see `WarrenIdentityManager`).
+//!
+//! Every client of a real wallet authenticates under `/v2`
+//! ([`authenticated`]): the first signed call registers the account's key
+//! set and logs in, silently, and from then on the account is hybrid-only.
+//! The client is kept for the wallet ([`wallet_clients`]) rather than
+//! rebuilt per call, so the account keys are derived and the session
+//! granted once, not on every call.
 
 use std::sync::{Arc, RwLock};
 
 use warren_api::{
-    AccountStandingResponse, ClientError, IncidentExitDownRequest, IncidentPubkeyMismatchRequest,
-    RegisterAccountRequest, RegisterAccountResponse, SubscriptionResponse, WarrenApiClient,
-    dto::WithdrawalAck,
+    AccountStandingResponse, ClientError, HttpTransport, IncidentExitDownRequest,
+    IncidentPubkeyMismatchRequest, RegisterAccountRequest, RegisterAccountResponse,
+    SubscriptionResponse, WarrenApiClient, dto::WithdrawalAck,
 };
-use warren_identity::WarrenIdentity;
+use warren_identity::{WarrenIdentity, derive_node_key};
+use warren_standing::api_auth::{WalletClients, under_auth_v2};
 use zeroize::Zeroizing;
 
 use crate::warren_api_transport::WarrenApiTransport;
+use crate::warren_update_required::noted;
+
+/// `client` as every daemon client of a wallet runs: stamped with the
+/// daemon's one server clock, authenticating under `/v2` as this build
+/// (`warren-app/<version>`) and this install's device.
+pub(crate) fn authenticated<T: HttpTransport>(client: WarrenApiClient<T>) -> WarrenApiClient<T> {
+    let device =
+        crate::warren_token_provider::install_device().map(|device| device.identity().device_id);
+    under_auth_v2(
+        crate::warren_api_clock::shared().attach(client),
+        mullvad_version::VERSION,
+        device,
+    )
+}
+
+/// The daemon's one client of the current wallet.
+pub(crate) fn wallet_clients() -> &'static WalletClients<WarrenApiTransport> {
+    static CLIENTS: WalletClients<WarrenApiTransport> = WalletClients::new();
+    &CLIENTS
+}
+
+/// The address of the wallet `seed` derives, without deriving the account
+/// keys a full identity carries.
+fn address_of(seed: &[u8; 32]) -> String {
+    WarrenIdentity::from_signing_key(derive_node_key(seed)).address()
+}
 
 /// Shared, hot-swappable BIP39 seed backing a Warren identity used only by
 /// the SDK-facing clients in this module. `None` at the `Option` level (the
@@ -51,19 +83,13 @@ pub(crate) fn sentinel_seed() -> Zeroizing<[u8; 32]> {
 #[must_use]
 pub(crate) fn wallet_of(seed: &SharedWarrenSeed) -> Option<String> {
     let guard = seed.read().expect("warren seed RwLock poisoned");
-    (**guard != *sentinel_seed()).then(|| WarrenIdentity::from_seed(&guard).address())
-}
-
-fn snapshot_identity(seed: &SharedWarrenSeed) -> WarrenIdentity {
-    let guard = seed.read().expect("warren seed RwLock poisoned");
-    WarrenIdentity::from_seed(&guard)
+    (**guard != *sentinel_seed()).then(|| address_of(&guard))
 }
 
 /// Signed HTTP client for warren-api built around a shared, hot-swappable
-/// seed. Every call snapshots the current seed into a fresh
-/// `warren_api::WarrenApiClient` (cheap), so a create/restore/logout that
-/// swaps the seed takes effect on the very next call without rebuilding
-/// this wrapper - preserving the hot-swap contract
+/// seed. Every call takes the client of the current seed's wallet, so a
+/// create/restore/logout that swaps the seed takes effect on the very next
+/// call without rebuilding this wrapper - preserving the hot-swap contract
 /// `WarrenRemoteAccountBackend` and the daemon's incident reporters rely on.
 #[derive(Clone)]
 pub(crate) struct SharedWarrenApiClient {
@@ -72,22 +98,21 @@ pub(crate) struct SharedWarrenApiClient {
     /// Shared, so every `WarrenApiClient` rebuilt by this wrapper reuses the
     /// same connection pool instead of paying a fresh TLS warmup per call.
     transport: WarrenApiTransport,
+    /// Where the client of each wallet is kept: the daemon's one table
+    /// ([`wallet_clients`]), which a logout or a switch empties.
+    clients: &'static WalletClients<WarrenApiTransport>,
 }
 
 impl SharedWarrenApiClient {
     #[must_use]
     pub fn new(api_base: String, seed: SharedWarrenSeed) -> Self {
-        Self {
-            api_base,
-            seed,
-            transport: WarrenApiTransport::new(),
-        }
+        Self::with_transport(api_base, seed, WarrenApiTransport::new())
     }
 
     /// Warren SS58 address of the identity currently backing this client.
     #[must_use]
     pub fn address(&self) -> String {
-        snapshot_identity(&self.seed).address()
+        address_of(&self.seed.read().expect("warren seed RwLock poisoned"))
     }
 
     /// The address of the wallet backing this client, `None` while the
@@ -109,32 +134,60 @@ impl SharedWarrenApiClient {
             api_base,
             seed,
             transport,
+            clients: wallet_clients(),
         }
     }
 
-    fn client(&self) -> WarrenApiClient<WarrenApiTransport> {
-        crate::warren_api_clock::shared().attach(WarrenApiClient::new(
-            self.api_base.clone(),
-            snapshot_identity(&self.seed),
-            self.transport.clone(),
-        ))
+    /// The same client keeping its wallet clients in `clients`: a test's own
+    /// table, which the tests running beside it never fill or empty.
+    #[cfg(test)]
+    #[must_use]
+    pub fn keeping_clients_in(
+        mut self,
+        clients: &'static WalletClients<WarrenApiTransport>,
+    ) -> Self {
+        self.clients = clients;
+        self
+    }
+
+    /// The client of the current seed's wallet. The logged-out sentinel gets
+    /// a fresh `/v1` client of its own: it must never register a key set or
+    /// hold a session.
+    fn client(&self) -> Arc<WarrenApiClient<WarrenApiTransport>> {
+        let seed = self.seed.read().expect("warren seed RwLock poisoned");
+        if **seed == *sentinel_seed() {
+            return Arc::new(
+                crate::warren_api_clock::shared().attach(WarrenApiClient::new(
+                    self.api_base.clone(),
+                    WarrenIdentity::from_signing_key(derive_node_key(&seed)),
+                    self.transport.clone(),
+                )),
+            );
+        }
+        self.clients.get(&self.api_base, &seed, |identity| {
+            authenticated(WarrenApiClient::new(
+                self.api_base.clone(),
+                identity,
+                self.transport.clone(),
+            ))
+        })
     }
 
     /// Signed `GET /v1/subscription`.
     pub async fn get_subscription(&self) -> Result<SubscriptionResponse, ClientError> {
-        self.client().subscription().await
+        noted(self.client().subscription().await)
     }
 
     /// Signed `GET /v1/campaign/{campaign_id}/voucher`. `None` = this
     /// account is outside the campaign's cohort.
     pub async fn campaign_voucher(&self, campaign_id: &str) -> Result<Option<String>, ClientError> {
-        self.client().campaign_voucher(campaign_id).await
+        noted(self.client().campaign_voucher(campaign_id).await)
     }
 
     /// Signed `GET /v1/account/standing`: the wallet's port-forward abuse
     /// strikes and ban.
     pub async fn account_standing(&self) -> Result<AccountStandingResponse, ClientError> {
-        self.client().account_standing().await
+        noted(self.client().account_standing().await)
     }
 
     /// Signed `POST /v1/account/refund/by-wpid`: the withdrawal of a purchase
@@ -144,9 +197,11 @@ impl SharedWarrenApiClient {
         wpid: &str,
         refund_address: Option<&str>,
     ) -> Result<WithdrawalAck, ClientError> {
-        self.client()
-            .declare_crypto_withdrawal(wpid, refund_address)
-            .await
+        noted(
+            self.client()
+                .declare_crypto_withdrawal(wpid, refund_address)
+                .await,
+        )
     }
 
     /// Signed `GET /v1/devices`: the account's devices, `this` marked.
@@ -154,7 +209,7 @@ impl SharedWarrenApiClient {
         &self,
         this: Option<warren_api::DeviceId>,
     ) -> Result<warren_api::DeviceListResponse, ClientError> {
-        self.client().list_devices(this).await
+        noted(self.client().list_devices(this).await)
     }
 
     /// Signed `PATCH /v1/devices/{id}`: renames a device of the account.
@@ -163,27 +218,30 @@ impl SharedWarrenApiClient {
         id: warren_api::DeviceId,
         name: &str,
     ) -> Result<(), ClientError> {
-        self.client().rename_device(id, name).await
+        noted(self.client().rename_device(id, name).await)
     }
 
     /// Signed `DELETE /v1/devices/{id}`: revokes a device of the account.
     pub async fn revoke_device(&self, id: warren_api::DeviceId) -> Result<(), ClientError> {
-        self.client().revoke_device(id).await
+        noted(self.client().revoke_device(id).await)
     }
 
-    /// Whether the wallet backing this client signed `revocation` for
-    /// `device` ([`WarrenApiClient::verify_device_revocation`]).
+    /// Whether the account backing this client signed the revocation of
+    /// `device`, given the statements the refusal carried
+    /// ([`WarrenApiClient::verify_device_revocation`]).
     pub fn verify_device_revocation(
         &self,
         revocation: Option<&warren_api::DeviceRevocation>,
+        revocation_v2: Option<&warren_api::DeviceRevocationV2>,
         device: warren_api::DeviceId,
     ) -> Result<(), warren_api::DeviceRevocationError> {
-        self.client().verify_device_revocation(revocation, device)
+        self.client()
+            .verify_device_revocation(revocation, revocation_v2, device)
     }
 
     /// Signed `DELETE /v1/account`.
     pub async fn delete_account(&self) -> Result<(), ClientError> {
-        self.client().delete_account().await
+        noted(self.client().delete_account().await)
     }
 
     /// Unsigned `POST /v1/checkout/{wpid}/voucher`, presenting the
@@ -208,7 +266,7 @@ impl SharedWarrenApiClient {
 
     /// Signed `POST /v1/incidents/exit-down`.
     pub async fn report_exit_down(&self, req: &IncidentExitDownRequest) -> Result<(), ClientError> {
-        self.client().report_exit_down(req).await
+        noted(self.client().report_exit_down(req).await)
     }
 
     /// Signed `POST /v1/incidents/pubkey-mismatch`.
@@ -216,7 +274,7 @@ impl SharedWarrenApiClient {
         &self,
         req: &IncidentPubkeyMismatchRequest,
     ) -> Result<(), ClientError> {
-        self.client().report_pubkey_mismatch(req).await
+        noted(self.client().report_pubkey_mismatch(req).await)
     }
 }
 
@@ -293,6 +351,158 @@ mod tests {
         let shared = crate::warren_api_clock::shared().server_clock();
         assert!(Arc::ptr_eq(client.client().server_clock(), shared));
         assert!(Arc::ptr_eq(client.client().server_clock(), shared));
+    }
+
+    fn grant_json() -> String {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        serde_json::to_string(&warren_contract::auth_v2::grant_session(
+            b"the fake api's secret",
+            warren_contract::auth_v2::AUDIENCE_API,
+            &[7; 16],
+            now + 3600,
+        ))
+        .unwrap()
+    }
+
+    /// First launch after the update: the first signed call finds the
+    /// account unregistered, registers its key set, logs in as this build,
+    /// and every call from then on carries the session, not the wallet
+    /// signature. No prompt, no second login.
+    #[tokio::test]
+    async fn a_wallet_registers_its_key_set_logs_in_once_and_calls_under_the_session() {
+        let mut server = mockito::Server::new_async().await;
+        let unregistered = server
+            .mock("POST", "/v2/auth/login")
+            .with_status(401)
+            .with_body(r#"{"error":"not_registered"}"#)
+            .expect(1)
+            .create_async()
+            .await;
+        let register = server
+            .mock("POST", "/v2/keys/register")
+            .with_status(200)
+            .with_body(r#"{"generation":1}"#)
+            .expect(1)
+            .create_async()
+            .await;
+        let login = server
+            .mock("POST", "/v2/auth/login")
+            .match_body(mockito::Matcher::PartialJson(serde_json::json!({
+                "client": format!("warren-app/{}", mullvad_version::VERSION.trim()),
+            })))
+            .with_status(200)
+            .with_body(grant_json())
+            .expect(1)
+            .create_async()
+            .await;
+        let subscription = server
+            .mock("GET", "/v1/subscription")
+            .match_header(
+                warren_contract::auth_v2::HEADER_SESSION,
+                "07070707070707070707070707070707",
+            )
+            .match_header(warren_identity::HEADER_SIGNATURE, mockito::Matcher::Missing)
+            .with_status(200)
+            .with_body(r#"{"expires_at":4000000000}"#)
+            .expect(2)
+            .create_async()
+            .await;
+        static CLIENTS: WalletClients<WarrenApiTransport> = WalletClients::new();
+        let client = SharedWarrenApiClient::new(server.url(), seed_handle([0x61; 32]))
+            .keeping_clients_in(&CLIENTS);
+
+        client.get_subscription().await.expect("served");
+        client.get_subscription().await.expect("served");
+
+        unregistered.assert_async().await;
+        register.assert_async().await;
+        login.assert_async().await;
+        subscription.assert_async().await;
+    }
+
+    /// An API without authentication `/v2` keeps the wallet signature, and
+    /// the client does not ask again in this process.
+    #[tokio::test]
+    async fn an_api_without_v2_keeps_the_wallet_signature() {
+        let mut server = mockito::Server::new_async().await;
+        let login = server
+            .mock("POST", "/v2/auth/login")
+            .with_status(404)
+            .expect(1)
+            .create_async()
+            .await;
+        let subscription = server
+            .mock("GET", "/v1/subscription")
+            .match_header(
+                warren_identity::HEADER_SIGNATURE,
+                mockito::Matcher::Regex("^[0-9a-f]{128}$".to_owned()),
+            )
+            .match_header(
+                warren_api::HEADER_CLIENT,
+                mockito::Matcher::Regex("^warren-app/".to_owned()),
+            )
+            .with_status(200)
+            .with_body(r#"{"expires_at":4000000000}"#)
+            .expect(2)
+            .create_async()
+            .await;
+        static CLIENTS: WalletClients<WarrenApiTransport> = WalletClients::new();
+        let client = SharedWarrenApiClient::new(server.url(), seed_handle([0x62; 32]))
+            .keeping_clients_in(&CLIENTS);
+
+        client.get_subscription().await.expect("served under /v1");
+        client.get_subscription().await.expect("served under /v1");
+
+        login.assert_async().await;
+        subscription.assert_async().await;
+    }
+
+    /// The API refusing this build's authentication reaches the GUI as the
+    /// blocked update screen.
+    #[tokio::test]
+    async fn update_required_raises_the_blocked_update_flag() {
+        let mut server = mockito::Server::new_async().await;
+        let _refused = server
+            .mock("POST", "/v2/auth/login")
+            .with_status(401)
+            .with_body(r#"{"error":"update_required"}"#)
+            .create_async()
+            .await;
+        static CLIENTS: WalletClients<WarrenApiTransport> = WalletClients::new();
+        let client = SharedWarrenApiClient::new(server.url(), seed_handle([0x63; 32]))
+            .keeping_clients_in(&CLIENTS);
+
+        let answer = client.get_subscription().await;
+
+        assert!(
+            matches!(answer, Err(ClientError::UpdateRequired)),
+            "{answer:?}"
+        );
+        assert!(crate::warren_update_required::is_required());
+    }
+
+    /// The logged-out sentinel never registers a key set nor logs in.
+    #[tokio::test]
+    async fn the_logged_out_sentinel_stays_on_the_wallet_signature() {
+        let mut server = mockito::Server::new_async().await;
+        let login = server
+            .mock("POST", "/v2/auth/login")
+            .expect(0)
+            .create_async()
+            .await;
+        let _subscription = server
+            .mock("GET", "/v1/subscription")
+            .with_status(401)
+            .create_async()
+            .await;
+        let client = SharedWarrenApiClient::new(server.url(), seed_handle(*sentinel_seed()));
+
+        let _ = client.get_subscription().await;
+
+        login.assert_async().await;
     }
 
     #[test]

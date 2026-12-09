@@ -199,11 +199,15 @@ impl DeviceRegistry {
         error: &ClientError,
         bad_request: Failure,
     ) -> String {
+        crate::api_auth::note(error);
         match error {
-            ClientError::DeviceRevoked { revocation } => {
+            ClientError::DeviceRevoked {
+                revocation,
+                revocation_v2,
+            } => {
                 let verified = self.this().is_some_and(|this| {
                     client
-                        .verify_device_revocation(revocation.as_ref(), this)
+                        .verify_device_revocation(revocation.as_ref(), revocation_v2.as_ref(), this)
                         .is_ok()
                 });
                 self.on_revoked(verified);
@@ -418,7 +422,7 @@ mod tests {
         let statement: warren_api::DeviceRevocation =
             serde_json::from_slice(&body).expect("the revocation is signed");
         assert_eq!(
-            client(&registry).verify_device_revocation(Some(&statement), this),
+            client(&registry).verify_device_revocation(Some(&statement), None, this),
             Ok(())
         );
     }

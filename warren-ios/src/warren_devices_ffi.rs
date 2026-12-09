@@ -46,10 +46,10 @@ pub(crate) fn registry() -> &'static DeviceRegistry {
 mod ffi {
     use std::ffi::{CStr, CString};
     use std::os::raw::c_char;
+    use std::sync::Arc;
 
     use warren_api::WarrenApiClient;
     use warren_api::reqwest_transport::ReqwestTransport;
-    use warren_identity::WarrenIdentity;
     use warren_standing::device_registry::{Failure, failure};
     use zeroize::Zeroizing;
 
@@ -81,7 +81,7 @@ mod ffi {
     /// `seed`, when non-null, must point to at least 32 readable bytes.
     unsafe fn device_call<F, Fut>(seed: *const u8, call: F) -> *mut c_char
     where
-        F: FnOnce(WarrenApiClient<ReqwestTransport>) -> Fut,
+        F: FnOnce(Arc<WarrenApiClient<ReqwestTransport>>) -> Fut,
         Fut: std::future::Future<Output = String>,
     {
         if seed.is_null() {
@@ -93,11 +93,7 @@ mod ffi {
         let Ok(runtime) = crate::warren_ios_runtime() else {
             return into_cstring(failure(Failure::Unavailable));
         };
-        let client = warren_standing::server_clock::attach(WarrenApiClient::new(
-            warren_product_env::API_URL.to_owned(),
-            WarrenIdentity::from_seed(&bytes),
-            ReqwestTransport::new(),
-        ));
+        let client = crate::warren_api_auth::wallet_client(&bytes);
         into_cstring(runtime.block_on(call(client)))
     }
 
@@ -139,10 +135,9 @@ mod ffi {
         crate::ffi_guard(std::ptr::null_mut(), || {
             // SAFETY: `seed` upholds the documented precondition.
             unsafe {
-                device_call(
-                    seed,
-                    |client| async move { registry().list_json(&client).await },
-                )
+                device_call(seed, |client| async move {
+                    registry().list_json(&*client).await
+                })
             }
         })
     }
@@ -171,7 +166,7 @@ mod ffi {
             // SAFETY: `seed` upholds the documented precondition.
             unsafe {
                 device_call(seed, |client| async move {
-                    registry().rename_json(&client, &id, &name).await
+                    registry().rename_json(&*client, &id, &name).await
                 })
             }
         })
@@ -200,7 +195,7 @@ mod ffi {
             // SAFETY: `seed` upholds the documented precondition.
             unsafe {
                 device_call(seed, |client| async move {
-                    registry().revoke_json(&client, &id).await
+                    registry().revoke_json(&*client, &id).await
                 })
             }
         })
