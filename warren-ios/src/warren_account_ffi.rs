@@ -48,7 +48,7 @@ use std::os::raw::c_char;
 
 use serde_json::json;
 use warren_api::reqwest_transport::ReqwestTransport;
-use warren_api::{ClientError, PubkeySs58, RegisterAccountRequest, WarrenApiClient};
+use warren_api::{ClientError, PubkeySs58, WarrenApiClient};
 use warren_identity::WarrenIdentity;
 use zeroize::Zeroizing;
 
@@ -227,7 +227,8 @@ pub unsafe extern "C" fn warren_account_storekit_check(
 /// signed `GET /v1/subscription` (the register answer's own is not
 /// authoritative). Returns `{"ok":true,"expires_at":<unix secs>}` or an
 /// error envelope, also when the voucher was redeemed but the read-back kept
-/// failing. The voucher secret is never logged.
+/// failing. An empty `voucher` asks for the server's beta auto-voucher. The
+/// voucher secret is never logged.
 ///
 /// # Safety
 /// `seed`, when non-null, must point to at least 32 readable bytes;
@@ -266,11 +267,7 @@ pub unsafe extern "C" fn warren_account_redeem_voucher(
         // from the real seed here is harmless and avoids a separate
         // unsigned-only client type.
         let client = client_for_seed(&seed);
-        let req = RegisterAccountRequest {
-            pubkey_ss58,
-            voucher_secret: Some(voucher_secret),
-            referral_code: None,
-        };
+        let req = crate::warren_register::register_request(pubkey_ss58, voucher_secret);
         match handle.block_on(crate::warren_register::register_then_read_expiry(
             &client,
             &req,

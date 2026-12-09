@@ -5,7 +5,20 @@
 
 use std::time::Duration;
 
-use warren_api::{ClientError, HttpTransport, RegisterAccountRequest, WarrenApiClient};
+use warren_api::{ClientError, HttpTransport, PubkeySs58, RegisterAccountRequest, WarrenApiClient};
+
+/// The register request for `voucher`, as the desktop daemon and Android build
+/// it: an EMPTY voucher asks the server for its configured auto-voucher (the
+/// beta grant, idempotent for a wallet already holding it), which the server
+/// reads from the field being absent. Sent as an empty string, it is refused
+/// as an unknown voucher.
+pub(crate) fn register_request(pubkey_ss58: PubkeySs58, voucher: String) -> RegisterAccountRequest {
+    RegisterAccountRequest {
+        pubkey_ss58,
+        voucher_secret: (!voucher.is_empty()).then_some(voucher),
+        referral_code: None,
+    }
+}
 
 /// What a redemption produced: the subscription's expiry as the signed
 /// `GET /v1/subscription` reports it, and the time the voucher itself added.
@@ -58,7 +71,7 @@ mod tests {
     use warren_api::{ClientError, PubkeySs58, RegisterAccountRequest, WarrenApiClient};
     use warren_identity::WarrenIdentity;
 
-    use super::{Redeemed, register_then_read_expiry};
+    use super::{Redeemed, register_request, register_then_read_expiry};
 
     const SEED: [u8; 32] = [76u8; 32];
 
@@ -70,13 +83,55 @@ mod tests {
         )
     }
 
-    fn request() -> RegisterAccountRequest {
+    fn pubkey() -> PubkeySs58 {
         let address = WarrenIdentity::from_seed(&SEED).address();
+        PubkeySs58::try_from(address.as_str()).expect("valid address")
+    }
+
+    fn request() -> RegisterAccountRequest {
         RegisterAccountRequest {
-            pubkey_ss58: PubkeySs58::try_from(address.as_str()).expect("valid address"),
+            pubkey_ss58: pubkey(),
             voucher_secret: Some("AAAA-BBBB-CCCC-DDDD".to_owned()),
             referral_code: None,
         }
+    }
+
+    #[tokio::test]
+    async fn an_empty_voucher_registers_without_a_voucher_secret_on_the_wire() {
+        let mut server = mockito::Server::new_async().await;
+        let address = WarrenIdentity::from_seed(&SEED).address();
+        let register = server
+            .mock("POST", "/v1/register")
+            .match_body(mockito::Matcher::Json(
+                serde_json::json!({ "pubkey_ss58": address }),
+            ))
+            .with_status(201)
+            .with_body(r#"{"expires_at":0,"added_secs":2592000}"#)
+            .create_async()
+            .await;
+        let _subscription = server
+            .mock("GET", "/v1/subscription")
+            .with_status(200)
+            .with_body(r#"{"expires_at":1900000000}"#)
+            .create_async()
+            .await;
+
+        let redeemed = register_then_read_expiry(
+            &client(server.url()),
+            &register_request(pubkey(), String::new()),
+            Duration::ZERO,
+        )
+        .await;
+
+        assert!(redeemed.is_ok(), "got {redeemed:?}");
+        register.assert_async().await;
+    }
+
+    #[test]
+    fn a_voucher_code_is_sent_as_typed() {
+        let req = register_request(pubkey(), "AAAA-BBBB-CCCC-DDDD".to_owned());
+
+        assert_eq!(req.voucher_secret.as_deref(), Some("AAAA-BBBB-CCCC-DDDD"));
     }
 
     #[tokio::test]
