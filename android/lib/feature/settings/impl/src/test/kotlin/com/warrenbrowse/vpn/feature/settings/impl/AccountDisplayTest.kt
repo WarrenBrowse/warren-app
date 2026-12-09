@@ -4,6 +4,7 @@ import com.warrenbrowse.vpn.lib.repository.NEVER_ACTIVATED_EXPIRY_UNIX_SECS
 import java.time.ZoneOffset
 import java.util.Locale
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -49,6 +50,26 @@ class AccountDisplayTest {
                 betaGrantPending = false,
             ),
         )
+    }
+
+    @Test
+    fun `the paid until label is dropped while the beta grant is pending and comes back when it ends`() {
+        // Nothing is paid for yet: a "Paid until" label over the activation line read as a date.
+        val pending =
+            paidUntilDisplay(
+                NEVER_ACTIVATED_EXPIRY_UNIX_SECS,
+                nowSecs = 1_000,
+                betaGrantPending = true,
+            )
+        assertFalse(pending.showsPaidUntilLabel)
+
+        val ended =
+            paidUntilDisplay(
+                NEVER_ACTIVATED_EXPIRY_UNIX_SECS,
+                nowSecs = 1_000,
+                betaGrantPending = false,
+            )
+        assertTrue(ended.showsPaidUntilLabel)
     }
 
     @Test

@@ -14,12 +14,20 @@ import java.util.Locale
  * An account with no subscription at all is cached as a past instant, so it
  * reads OUT OF TIME like the desktop never-activated epoch, except while the
  * beta grant of a wallet just created is pending: the out-of-time gate holds
- * that read back, and the row says the access is being activated.
+ * that read back, and the row says the access is being activated, without the
+ * "Paid until" label.
  */
 sealed interface PaidUntilDisplay {
+    val showsPaidUntilLabel: Boolean
+        get() = true
+
     data object OutOfTime : PaidUntilDisplay
 
-    data object BetaAccessPending : PaidUntilDisplay
+    /** Nothing is paid for yet, so the activation line stands alone, with no label over it. */
+    data object BetaAccessPending : PaidUntilDisplay {
+        override val showsPaidUntilLabel: Boolean
+            get() = false
+    }
 
     data class Date(val expiryUnixSecs: Long) : PaidUntilDisplay
 

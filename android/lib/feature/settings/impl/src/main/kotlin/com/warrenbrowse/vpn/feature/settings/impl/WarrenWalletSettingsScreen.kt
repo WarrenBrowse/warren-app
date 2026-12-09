@@ -380,12 +380,15 @@ private fun SubscriptionCard(expiryUnixSecs: Long, betaGrantPending: Boolean) {
                 modifier = Modifier.padding(bottom = Dimens.smallPadding),
             )
         }
-        Text(
-            text = stringResource(R.string.account_paid_until),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        when (val display = paidUntilDisplay(expiryUnixSecs, nowSecs, betaGrantPending)) {
+        val display = paidUntilDisplay(expiryUnixSecs, nowSecs, betaGrantPending)
+        if (display.showsPaidUntilLabel) {
+            Text(
+                text = stringResource(R.string.account_paid_until),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        when (display) {
             PaidUntilDisplay.OutOfTime -> Text(
                 text = stringResource(R.string.account_out_of_time),
                 style = MaterialTheme.typography.bodyMedium,
