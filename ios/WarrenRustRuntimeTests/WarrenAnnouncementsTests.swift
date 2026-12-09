@@ -104,17 +104,28 @@ final class WarrenAnnouncementsTests: XCTestCase {
         )
     }
 
-    func testTheLiveVerifierRefusesAnEnvelopeThatIsNotSignedByThePinnedKey() {
-        // The real FFI, with a body nothing signed. Anything able to answer for
-        // the API host could otherwise put a link on every home screen.
-        XCTAssertNil(
-            WarrenAnnouncementsVerifier.verify(
-                envelope: Data(#"{"version":1,"announcements":[]}"#.utf8),
-                currentVersion: "2026.3"
-            )
-        )
-        XCTAssertNil(
-            WarrenAnnouncementsVerifier.verify(envelope: Data(), currentVersion: "2026.3")
+    func testAReadCarriesItsClassBesideTheSet() throws {
+        let ok = """
+            {"fetch":"ok","announcements":[{"id":"a1","headline":"Production is open",\
+            "body":"","level":"info","cta":null,"voucher_campaign_id":null}],\
+            "active_until":1800003600}
+            """
+
+        guard case let .verified(verified) = WarrenAnnouncementsVerifier.decodeRead(ok) else {
+            return XCTFail("an ok read carries the set to display")
+        }
+        XCTAssertEqual(verified.announcements.map(\.id), ["a1"])
+        XCTAssertEqual(WarrenAnnouncementsVerifier.decodeRead(#"{"fetch":"rejected"}"#), .refused)
+        XCTAssertEqual(WarrenAnnouncementsVerifier.decodeRead(#"{"fetch":"transport"}"#), .unanswered)
+    }
+
+    func testAReadThatDoesNotParseIsARefusalAndNeverASet() {
+        XCTAssertEqual(WarrenAnnouncementsVerifier.decodeRead("not json at all"), .refused)
+        XCTAssertEqual(WarrenAnnouncementsVerifier.decodeRead("{}"), .refused)
+        XCTAssertEqual(
+            WarrenAnnouncementsVerifier.decodeRead(#"{"fetch":"ok","announcements":[]}"#),
+            .refused,
+            "an ok read with no expiry has no anti-freeze bound and must not be believed"
         )
     }
 }

@@ -7,6 +7,7 @@
 
 use std::ffi::{CString, c_char};
 
+#[cfg(target_os = "ios")]
 use warren_product_env::{PinnedKeys, UnprovisionedAnchor};
 
 /// The server signing keys of the compiled environment (64 lowercase hex
@@ -19,10 +20,35 @@ use warren_product_env::{PinnedKeys, UnprovisionedAnchor};
 /// (prod, until its key is provisioned): the caller refuses what it fetched.
 /// Never replace it with an empty set, which every contract verifier reads as
 /// trust-on-first-use.
+#[cfg(target_os = "ios")]
 pub fn server_pins() -> Result<&'static [&'static str], UnprovisionedAnchor> {
     warren_product_env::CURRENT
         .server_keys()
         .map(PinnedKeys::keys)
+}
+
+/// Keeps the anchors the `/v3` documents are verified under in `state_dir`
+/// (the App Group container), so a relaunch starts from the anchor a
+/// succession chain moved them to. Call it once per process at launch,
+/// before the first `/v3` read, which would otherwise follow the anchors with
+/// no store; later calls change nothing.
+///
+/// # Safety
+/// `state_dir`, when non-null, must be a valid null-terminated C string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn warren_anchors_keep_in(state_dir: *const c_char) {
+    crate::ffi_guard((), || {
+        if state_dir.is_null() {
+            return;
+        }
+        // SAFETY: non-null, and a valid C string by the precondition.
+        let dir = unsafe { std::ffi::CStr::from_ptr(state_dir) }.to_string_lossy();
+        if !dir.is_empty() {
+            warren_product_env::followed::install_followers(Some(std::path::Path::new(
+                dir.as_ref(),
+            )));
+        }
+    });
 }
 
 /// The compiled product environment's anchor table as a heap-allocated JSON

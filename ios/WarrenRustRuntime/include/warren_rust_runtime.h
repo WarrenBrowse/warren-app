@@ -782,6 +782,18 @@ int warren_pin_trust(const char *pin_store_path,
 int64_t warren_pin_reset(const char *pin_store_path);
 
 /**
+ * Keeps the anchors the `/v3` documents are verified under in `state_dir`
+ * (the App Group container), so a relaunch starts from the anchor a
+ * succession chain moved them to. Call it once per process at launch,
+ * before the first `/v3` read, which would otherwise follow the anchors with
+ * no store; later calls change nothing.
+ *
+ * # Safety
+ * `state_dir`, when non-null, must be a valid null-terminated C string.
+ */
+void warren_anchors_keep_in(const char *state_dir);
+
+/**
  * The compiled product environment's anchor table as a heap-allocated JSON
  * C string: one object whose keys are the columns of
  * `fixtures/client-rules/product_env.json` (`deep_link_scheme`,
@@ -952,37 +964,37 @@ char *warren_version_check_verify(const uint8_t *manifest,
 void warren_version_check_free(char *ptr);
 
 /**
- * Verify a fetched `GET /v1/announcements` envelope and render what this
- * build must display right now.
+ * One read of the launch announcements (`GET /v3/announcements` under the
+ * server anchor followed, `GET /v1/announcements` against the pinned server
+ * key when `/v3` answers 404), rendered for what this build must display
+ * right now.
  *
- * `envelope` / `envelope_len`: raw bytes of the fetched body.
  * `current_version`: null-terminated running app version string, used for the
  * per-announcement client-version range. An empty string withholds every
  * range-targeted announcement, because a targeted card shown to an untargeted
  * client is worse than one not shown.
  *
  * Returns a heap-allocated JSON C string
- * `{"announcements":[{"id":..,"headline":..,"body":..,"level":..,"cta":..,
- * "voucher_campaign_id":..}],"active_until":<unix secs>}`. Returns null when
- * the envelope does not verify, moves the generation backwards, or is
- * unreadable: the caller must then keep what it already holds and never trust
- * the body.
+ * `{"fetch":"ok","announcements":[{"id":..,"headline":..,"body":..,"level":..,
+ * "cta":..,"voucher_campaign_id":..}],"active_until":<unix secs>}`, or
+ * `{"fetch":"rejected"}` when an answer did not verify or moved the
+ * generation backwards, or `{"fetch":"transport"}` when none came or the
+ * server answered with an error status: the caller
+ * then keeps what it already holds. Null only when the string could not be
+ * built. Blocks on the network: call off the main thread.
  *
  * # Safety
- * `envelope` must point to `envelope_len` readable bytes. `current_version`
- * must be a valid null-terminated C string. The returned pointer must be
- * passed to `warren_announcements_free` exactly once.
+ * `current_version` must be a valid null-terminated C string. The returned
+ * pointer must be passed to `warren_announcements_free` exactly once.
  */
-char *warren_announcements_verify(const uint8_t *envelope,
-                                  uintptr_t envelope_len,
-                                  const char *current_version);
+char *warren_announcements_fetch(const char *current_version);
 
 /**
- * Frees a string previously returned by `warren_announcements_verify`. No-op
+ * Frees a string previously returned by `warren_announcements_fetch`. No-op
  * on null.
  *
  * # Safety
- * `ptr` must have been returned by `warren_announcements_verify` and must not
+ * `ptr` must have been returned by `warren_announcements_fetch` and must not
  * have been freed already.
  */
 void warren_announcements_free(char *ptr);
@@ -1300,9 +1312,10 @@ uintptr_t warren_forum_max_log_gz_bytes(void);
 char *warren_forum_code_probe(const char *sid, const char *host);
 
 /**
- * One conditional fetch of the broadcast forum activity digest
- * (`GET /v1/forum/digest` on the API host), verified against the pinned
- * server key with the anti-rollback and freshness rules of
+ * One fetch of the broadcast forum activity digest (`GET /v3/forum/digest`
+ * on the API host under the server anchor followed, and the conditional
+ * `GET /v1/forum/digest` against the pinned server key when `/v3` answers
+ * 404), with the anti-rollback and freshness rules of
  * [`warren_forum::digest`]. Returns `{"counts":"<hex>"|null,"fetch":"<class>"}`:
  * `counts` is the whole anonymous document while a fresh one is held (Swift
  * indexes its own slot into it), `fetch` is `ok`, `not-modified`, `rejected`

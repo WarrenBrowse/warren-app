@@ -9,6 +9,7 @@ use mullvad_api::{
     rest::{self, MullvadRestHandle},
 };
 use mullvad_types::access_method::AccessMethodSetting;
+use warren_product_env::followed::Answer;
 
 use super::{
     SwiftApiContext,
@@ -242,11 +243,70 @@ fn warren_exits_response(
     }
 }
 
+/// One unsigned `GET` of `path` through `handle`, for the `/v3` reads: the
+/// status and the body of any answer, a `404` included, which is what moves
+/// a read to the legacy route. A body past the largest signed document the
+/// contract parses is not read to its end, and reads as an empty one, which
+/// no verifier accepts.
+async fn rest_get(handle: &MullvadRestHandle, path: String) -> Answer {
+    const ANSWERED: &[StatusCode] = &[StatusCode::OK, StatusCode::NOT_FOUND];
+    let Ok(request) = handle.factory.get(path.trim_start_matches('/')) else {
+        return Answer::Unanswered;
+    };
+    let request = request
+        .timeout(EXIT_DIRECTORY_TIMEOUT)
+        .expected_status(ANSWERED);
+    match handle.service().request(request).await {
+        Ok(response) => {
+            let status = response.status().as_u16();
+            match response
+                .body_with_max_size(warren_contract::envelope::MAX_ENVELOPE_LEN)
+                .await
+            {
+                Ok(body) => Answer::Http {
+                    status,
+                    body: String::from_utf8_lossy(&body).into_owned(),
+                },
+                Err(rest::Error::BodyTooLarge) => Answer::Http {
+                    status,
+                    body: String::new(),
+                },
+                Err(_) => Answer::Unanswered,
+            }
+        }
+        Err(rest::Error::ApiError(status, _)) => Answer::Http {
+            status: status.as_u16(),
+            body: String::new(),
+        },
+        Err(_) => Answer::Unanswered,
+    }
+}
+
 async fn mullvad_ios_get_relays_inner(
     rest_client: MullvadRestHandle,
     retry_strategy: RetryStrategy,
     etag: Option<ETag>,
 ) -> Result<SwiftMullvadApiResponse, rest::Error> {
+    let now_unix = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    // `/v3/exits` under the server anchor followed; the legacy route below on
+    // a 404 only. A `/v3` list carries no ETag.
+    let follower = warren_product_env::followed::follower(warren_product_env::Anchor::ServerKey);
+    let get = |path| rest_get(&rest_client, path);
+    if let Some(v3) = crate::warren_exit_directory::read_v3(follower, &get, now_unix).await {
+        return match v3 {
+            Ok(projected) => SwiftMullvadApiResponse::verified_body(projected.into_bytes(), None),
+            Err(err) => {
+                log::warn!("Warren exit directory rejected, keeping cached relay list: {err}");
+                Ok(SwiftMullvadApiResponse::warren_verify_error(
+                    &err.to_string(),
+                ))
+            }
+        };
+    }
+
     let future_factory = || warren_exits_response(&rest_client, etag.clone());
     let response = retry_request(retry_strategy, future_factory).await?;
 
@@ -259,10 +319,6 @@ async fn mullvad_ios_get_relays_inner(
     // Verification canonicalizes and signature-checks the body, so a
     // byte mangled by the lossy conversion cannot be accepted.
     let raw = String::from_utf8_lossy(&raw);
-    let now_unix = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
 
     match crate::warren_exit_directory::verify_and_project(
         &raw,

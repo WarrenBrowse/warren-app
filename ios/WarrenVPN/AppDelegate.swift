@@ -481,18 +481,18 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
     private func makeAnnouncementNotificationProvider() -> WarrenAnnouncementNotificationProvider {
         let feed = WarrenLaunchAnnouncements(
             backend: WarrenLaunchAnnouncements.Backend(
-                fetch: { url in
-                    var request = URLRequest(url: url)
-                    request.timeoutInterval = 15
-                    guard let (data, response) = try? await URLSession.shared.data(for: request),
-                        (response as? HTTPURLResponse)?.statusCode == 200
-                    else {
-                        return nil
+                read: { version in
+                    // The read blocks on an HTTP round trip on the Rust side,
+                    // so it runs on a queue of its own rather than parking a
+                    // thread of the cooperative pool.
+                    await withCheckedContinuation {
+                        (continuation: CheckedContinuation<WarrenAnnouncementsRead, Never>) in
+                        Self.announcementsReadQueue.async {
+                            continuation.resume(
+                                returning: WarrenAnnouncementsVerifier.read(currentVersion: version)
+                            )
+                        }
                     }
-                    return data
-                },
-                verify: { body, version in
-                    WarrenAnnouncementsVerifier.verify(envelope: body, currentVersion: version)
                 },
                 address: {
                     // Reading the wallet derives a seed from the phrase, which
@@ -693,6 +693,12 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
     /// Where the blocking, wallet-signed campaign lookup runs.
     private static let campaignVoucherQueue = DispatchQueue(
         label: "WarrenCampaignVoucher",
+        qos: .utility
+    )
+
+    /// Where the blocking read of the launch announcements runs.
+    private static let announcementsReadQueue = DispatchQueue(
+        label: "WarrenAnnouncementsRead",
         qos: .utility
     )
 

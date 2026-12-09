@@ -145,6 +145,8 @@ tempfile = "3"
 # a mock server; on iOS both come from the target dependencies above.
 warren-api = { path = "../../warren-sdk-rs/crates/warren-api", features = ["reqwest-transport"] }
 mockito = { workspace = true }
+# The test anchor the `/v3` reads are tested under.
+warren-product-env = { path = "../warren-product-env", features = ["test-helpers"] }
 
 [features]
 default = []

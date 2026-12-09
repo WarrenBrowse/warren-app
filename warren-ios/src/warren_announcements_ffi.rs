@@ -1,11 +1,13 @@
-//! The server-signed launch announcements (`GET /v1/announcements`) on iOS.
+//! The server-signed launch announcements on iOS: `GET /v3/announcements`
+//! under the server anchor followed (`warren_product_env::followed`), and
+//! `GET /v1/announcements` against the pinned server key when `/v3` answers
+//! 404.
 //!
-//! Swift fetches the envelope with URLSession, exactly as it fetches the
-//! update manifest, and hands the raw bytes here. Everything that decides
-//! whether a card may be shown at all happens on this side: the Ed25519
-//! signature against the pinned server key, the anti-rollback generation, the
-//! signed envelope expiry, each announcement's own TTL, the client-version
-//! range, and whether the call to action is safe to render as a link.
+//! The read happens on this side and Swift receives what to display.
+//! Everything that decides whether a card may be shown at all happens here:
+//! the signature, the anti-rollback generation, the signed envelope expiry,
+//! each announcement's own TTL, the client-version range, and whether the call
+//! to action is safe to render as a link.
 //!
 //! An announcement is operator-authored text rendered verbatim on the home
 //! screen next to a clickable link, which is a ready-made phishing surface.
@@ -27,11 +29,17 @@
 //! learning who asks about what. It comes from the second, wallet-signed call
 //! in `warren_account_ffi`.
 
-use std::ffi::{CStr, CString, c_char};
+use std::ffi::{CString, c_char};
+use std::future::Future;
 use std::sync::Mutex;
 
 use serde::Serialize;
-use warren_discovery_core::{AnnouncementsError, verify_signed_announcements_any};
+use warren_discovery_core::{
+    ANNOUNCEMENTS_PATH_V3, AnnouncementsError, VerifiedAnnouncements, verify_announcements_v3,
+    verify_signed_announcements_any,
+};
+use warren_product_env::UnprovisionedAnchor;
+use warren_product_env::followed::{AnchorFollower, Answer, DocumentRead, read_document};
 
 /// A call to action Swift may turn into a button. Present only when the
 /// contract's own URL check passed: withholding the button and never the
@@ -115,6 +123,17 @@ impl AnnouncementsVerifier {
                 return None;
             }
         };
+        self.hold(verified, now_unix, client_version)
+    }
+
+    /// Renders `verified`, already verified, unless it would move the
+    /// generation backwards; `None` then.
+    fn hold(
+        &mut self,
+        verified: VerifiedAnnouncements,
+        now_unix: u64,
+        client_version: Option<&str>,
+    ) -> Option<Verified> {
         if verified.generation < self.highest_generation {
             tracing::warn!(
                 "announcements: generation went backwards ({} < {}); ignoring",
@@ -177,79 +196,168 @@ fn describe(e: &AnnouncementsError) -> &'static str {
 
 /// The high-water mark this process has reached. In memory only, exactly like
 /// Android's: it must not survive a reinstall as a floor nothing can lower.
+#[cfg(target_os = "ios")]
 static VERIFIER: Mutex<AnnouncementsVerifier> = Mutex::new(AnnouncementsVerifier::new());
 
-/// Verify a fetched `GET /v1/announcements` envelope and render what this
-/// build must display right now.
+/// The legacy route, read only when `/v3` answers `404`.
+const LEGACY_PATH: &str = "/v1/announcements";
+
+/// What one read hands to Swift: `fetch` is `ok` with the set to display
+/// beside it, `rejected` when an answer was refused (Swift keeps the set it
+/// holds), or `transport` when no answer came (Swift retries early).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub(crate) struct Read {
+    fetch: &'static str,
+    #[serde(flatten)]
+    verified: Option<Verified>,
+}
+
+impl Read {
+    const fn refused() -> Self {
+        Self {
+            fetch: "rejected",
+            verified: None,
+        }
+    }
+
+    const fn unanswered() -> Self {
+        Self {
+            fetch: "transport",
+            verified: None,
+        }
+    }
+}
+
+/// One read of the announcements through `get`: `/v3` under `follower`, and
+/// the legacy route verified against `pins` only when `/v3` answered `404`;
+/// rendered at `now_unix` for `client_version` by `verifier`.
+pub(crate) async fn read<G, F>(
+    verifier: &Mutex<AnnouncementsVerifier>,
+    follower: Option<&AnchorFollower>,
+    get: &G,
+    pins: Result<&[&str], UnprovisionedAnchor>,
+    now_unix: u64,
+    client_version: Option<&str>,
+) -> Read
+where
+    G: Fn(String) -> F,
+    F: Future<Output = Answer>,
+{
+    let v3 = read_document(
+        follower,
+        get,
+        ANNOUNCEMENTS_PATH_V3,
+        verify_announcements_v3,
+    );
+    /// What came back before the verifier is taken: a `/v3` set already
+    /// verified, or a legacy body still to verify against the pins.
+    enum Fetched {
+        V3(VerifiedAnnouncements),
+        Legacy(String),
+    }
+    let fetched = match v3.await {
+        DocumentRead::Verified(verified) => Fetched::V3(verified),
+        // A server error is retried early, as the legacy route's always was;
+        // only a document that does not verify is a refusal.
+        DocumentRead::Refused { status: Some(_) } | DocumentRead::Unanswered => {
+            return Read::unanswered();
+        }
+        DocumentRead::Refused { status: None } => return Read::refused(),
+        DocumentRead::Legacy => match get(LEGACY_PATH.to_owned()).await {
+            Answer::Http { status: 200, body } => Fetched::Legacy(body),
+            _ => {
+                tracing::debug!("announcements: fetch failed");
+                return Read::unanswered();
+            }
+        },
+    };
+    let Ok(mut verifier) = verifier.lock() else {
+        return Read::refused();
+    };
+    let verified = match fetched {
+        Fetched::V3(verified) => verifier.hold(verified, now_unix, client_version),
+        Fetched::Legacy(body) => match pins {
+            Ok(pins) => verifier.accept(&body, pins, now_unix, client_version),
+            Err(unprovisioned) => {
+                tracing::error!("announcements: refused, {unprovisioned}");
+                None
+            }
+        },
+    };
+    match verified {
+        Some(verified) => Read {
+            fetch: "ok",
+            verified: Some(verified),
+        },
+        None => Read::refused(),
+    }
+}
+
+/// One read of the launch announcements (`GET /v3/announcements` under the
+/// server anchor followed, `GET /v1/announcements` against the pinned server
+/// key when `/v3` answers 404), rendered for what this build must display
+/// right now.
 ///
-/// `envelope` / `envelope_len`: raw bytes of the fetched body.
 /// `current_version`: null-terminated running app version string, used for the
 /// per-announcement client-version range. An empty string withholds every
 /// range-targeted announcement, because a targeted card shown to an untargeted
 /// client is worse than one not shown.
 ///
 /// Returns a heap-allocated JSON C string
-/// `{"announcements":[{"id":..,"headline":..,"body":..,"level":..,"cta":..,
-/// "voucher_campaign_id":..}],"active_until":<unix secs>}`. Returns null when
-/// the envelope does not verify, moves the generation backwards, or is
-/// unreadable: the caller must then keep what it already holds and never trust
-/// the body.
+/// `{"fetch":"ok","announcements":[{"id":..,"headline":..,"body":..,"level":..,
+/// "cta":..,"voucher_campaign_id":..}],"active_until":<unix secs>}`, or
+/// `{"fetch":"rejected"}` when an answer did not verify or moved the
+/// generation backwards, or `{"fetch":"transport"}` when none came or the
+/// server answered with an error status: the caller
+/// then keeps what it already holds. Null only when the string could not be
+/// built. Blocks on the network: call off the main thread.
 ///
 /// # Safety
-/// `envelope` must point to `envelope_len` readable bytes. `current_version`
-/// must be a valid null-terminated C string. The returned pointer must be
-/// passed to `warren_announcements_free` exactly once.
+/// `current_version` must be a valid null-terminated C string. The returned
+/// pointer must be passed to `warren_announcements_free` exactly once.
+#[cfg(target_os = "ios")]
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn warren_announcements_verify(
-    envelope: *const u8,
-    envelope_len: usize,
-    current_version: *const c_char,
-) -> *mut c_char {
-    if envelope.is_null() || current_version.is_null() {
-        return std::ptr::null_mut();
-    }
-    // SAFETY: `envelope` points to `envelope_len` readable bytes (fn precondition).
-    let bytes = unsafe { std::slice::from_raw_parts(envelope, envelope_len) };
-    let Ok(body) = std::str::from_utf8(bytes) else {
-        return std::ptr::null_mut();
-    };
-    // SAFETY: `current_version` is a valid null-terminated C string (fn precondition).
-    let Ok(version) = (unsafe { CStr::from_ptr(current_version) }).to_str() else {
-        return std::ptr::null_mut();
-    };
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-    let client_version = Some(version).filter(|v| !v.is_empty());
-    let pins = match crate::warren_product_config::server_pins() {
-        Ok(pins) => pins,
-        Err(unprovisioned) => {
-            tracing::error!("announcements: refused, {unprovisioned}");
+pub unsafe extern "C" fn warren_announcements_fetch(current_version: *const c_char) -> *mut c_char {
+    crate::ffi_guard(std::ptr::null_mut(), || {
+        if current_version.is_null() {
             return std::ptr::null_mut();
         }
-    };
-    let Ok(mut verifier) = VERIFIER.lock() else {
-        return std::ptr::null_mut();
-    };
-    let Some(verified) = verifier.accept(body, pins, now, client_version) else {
-        return std::ptr::null_mut();
-    };
-    drop(verifier);
-    let Ok(json) = serde_json::to_string(&verified) else {
-        return std::ptr::null_mut();
-    };
-    match CString::new(json) {
-        Ok(s) => s.into_raw(),
-        Err(_) => std::ptr::null_mut(),
-    }
+        // SAFETY: `current_version` is a valid null-terminated C string (fn precondition).
+        let version = unsafe { std::ffi::CStr::from_ptr(current_version) }.to_string_lossy();
+        let client_version = Some(version.as_ref()).filter(|v| !v.is_empty());
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let read = match (
+            crate::warren_ios_runtime(),
+            crate::warren_v3_reads::client(),
+        ) {
+            (Ok(runtime), Some(client)) => {
+                let get = |path| crate::warren_v3_reads::get(&client, path);
+                runtime.block_on(read(
+                    &VERIFIER,
+                    warren_product_env::followed::follower(warren_product_env::Anchor::ServerKey),
+                    &get,
+                    crate::warren_product_config::server_pins(),
+                    now,
+                    client_version,
+                ))
+            }
+            _ => Read::unanswered(),
+        };
+        serde_json::to_string(&read)
+            .ok()
+            .and_then(|json| CString::new(json).ok())
+            .map_or(std::ptr::null_mut(), CString::into_raw)
+    })
 }
 
-/// Frees a string previously returned by `warren_announcements_verify`. No-op
+/// Frees a string previously returned by `warren_announcements_fetch`. No-op
 /// on null.
 ///
 /// # Safety
-/// `ptr` must have been returned by `warren_announcements_verify` and must not
+/// `ptr` must have been returned by `warren_announcements_fetch` and must not
 /// have been freed already.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn warren_announcements_free(ptr: *mut c_char) {
@@ -567,5 +675,162 @@ mod tests {
     fn freeing_a_null_table_is_a_no_op() {
         // SAFETY: null is the documented no-op input.
         unsafe { warren_announcements_free(std::ptr::null_mut()) };
+    }
+
+    mod v3 {
+        use std::cell::RefCell;
+        use std::collections::HashMap;
+
+        use warren_discovery_core::suite_types::SigningKey as AnchorKey;
+        use warren_discovery_core::{
+            AnnouncementsV3, NoticesV3, sign_announcements_v3, sign_notices_v3,
+        };
+        use warren_product_env::followed::test_helpers::{composite, follower};
+
+        use super::*;
+
+        fn announcements_v3(key: &AnchorKey, headline: &str) -> String {
+            let signed = sign_announcements_v3(
+                &AnnouncementsV3 {
+                    announcements: vec![announcement("v3", headline)],
+                    generation: 3,
+                    signed_at: NOW,
+                    expires_at: NOW + 3600,
+                },
+                &[key],
+            )
+            .expect("signed announcements");
+            serde_json::to_string(&signed).expect("an envelope")
+        }
+
+        /// One read over an API answering `v3` on the `/v3` route, the legacy
+        /// envelope on the legacy route and `404` on any other path; with the
+        /// paths it was asked.
+        async fn read_with(key: &AnchorKey, v3: (u16, String)) -> (Read, Vec<String>) {
+            let answers = HashMap::from([
+                (
+                    ANNOUNCEMENTS_PATH_V3.to_owned(),
+                    Answer::Http {
+                        status: v3.0,
+                        body: v3.1,
+                    },
+                ),
+                (
+                    LEGACY_PATH.to_owned(),
+                    Answer::Http {
+                        status: 200,
+                        body: signed(vec![announcement("v1", "from v1")], 1, NOW + 3600),
+                    },
+                ),
+            ]);
+            let asked = RefCell::new(Vec::new());
+            let get = |path: String| {
+                asked.borrow_mut().push(path.clone());
+                let answer = answers.get(&path).cloned().unwrap_or(Answer::Http {
+                    status: 404,
+                    body: String::new(),
+                });
+                async move { answer }
+            };
+            let verifier = Mutex::new(AnnouncementsVerifier::new());
+            let pin = pin();
+            let read = read(
+                &verifier,
+                Some(follower(key, None)),
+                &get,
+                Ok(&[pin.as_str()]),
+                NOW,
+                None,
+            )
+            .await;
+            (read, asked.into_inner())
+        }
+
+        fn ids(read: &Read) -> Vec<String> {
+            read.verified
+                .iter()
+                .flat_map(|verified| verified.announcements.iter().map(|a| a.id.clone()))
+                .collect()
+        }
+
+        #[tokio::test]
+        async fn the_v3_announcements_reach_swift_and_the_legacy_route_is_never_asked() {
+            let key = composite(1);
+
+            let (read, asked) = read_with(&key, (200, announcements_v3(&key, "from v3"))).await;
+
+            assert_eq!(read.fetch, "ok");
+            assert_eq!(ids(&read), ["v3"]);
+            assert!(!asked.iter().any(|path| path == LEGACY_PATH));
+            let json = serde_json::to_string(&read).expect("serialize");
+            assert!(
+                json.starts_with(r#"{"fetch":"ok","announcements":[{"id":"v3","#)
+                    && json.ends_with(r#""active_until":1800003600}"#),
+                "the table Swift decodes: {json}"
+            );
+        }
+
+        #[tokio::test]
+        async fn a_404_on_v3_reads_the_legacy_route() {
+            let key = composite(1);
+
+            let (read, _) = read_with(&key, (404, String::new())).await;
+
+            assert_eq!(read.fetch, "ok");
+            assert_eq!(ids(&read), ["v1"]);
+        }
+
+        #[tokio::test]
+        async fn a_refused_v3_answer_hands_swift_nothing_and_never_reads_the_legacy_route() {
+            let key = composite(1);
+            let other_schema = serde_json::to_string(
+                &sign_notices_v3(
+                    &NoticesV3 {
+                        notices: Vec::new(),
+                        generation: 3,
+                        signed_at: NOW,
+                        expires_at: NOW + 3600,
+                    },
+                    &[&key],
+                )
+                .expect("signed notices"),
+            )
+            .expect("an envelope");
+            let cases = [
+                ("a 500", 500, String::new(), Read::unanswered()),
+                ("a 503", 503, String::new(), Read::unanswered()),
+                (
+                    "a changed body",
+                    200,
+                    announcements_v3(&key, "from v3").replace("from v3", "phish v3"),
+                    Read::refused(),
+                ),
+                (
+                    "a foreign signer",
+                    200,
+                    announcements_v3(&composite(9), "from v3"),
+                    Read::refused(),
+                ),
+                ("another schema", 200, other_schema, Read::refused()),
+            ];
+            for (case, status, body, expected) in cases {
+                let (read, asked) = read_with(&key, (status, body)).await;
+
+                assert_eq!(read, expected, "{case}");
+                assert!(
+                    !asked.iter().any(|path| path == LEGACY_PATH),
+                    "{case}: the legacy route is not read"
+                );
+            }
+        }
+
+        #[test]
+        fn the_read_swift_decodes_carries_its_class_beside_the_set() {
+            let refused = serde_json::to_string(&Read::refused()).expect("serialize");
+            let unanswered = serde_json::to_string(&Read::unanswered()).expect("serialize");
+
+            assert_eq!(refused, r#"{"fetch":"rejected"}"#);
+            assert_eq!(unanswered, r#"{"fetch":"transport"}"#);
+        }
     }
 }

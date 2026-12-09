@@ -1,6 +1,8 @@
 //! Signed Warren exit directory for the iOS relay-list path.
 //!
-//! `GET /v1/exits` returns a server-signed v10 `SignedRelayList`. The shared
+//! `GET /v3/exits` returns the list in an envelope signed under the server
+//! anchor followed (`warren_product_env::followed`); on a 404 alone, the
+//! legacy `GET /v2/exits` returns a server-signed `SignedRelayList`. The shared
 //! `warren-discovery-core` verifier is the single place that parses and
 //! signature-checks it (same crate as the desktop daemon updater and
 //! warren-jni), so no parsing or verification logic is duplicated here. This
@@ -17,11 +19,16 @@
 //! directory store (`warren_multihop_generation`). The relay list only feeds
 //! the location picker UI.
 
+use std::future::Future;
 use std::net::SocketAddr;
 
 use base64::Engine as _;
-use warren_discovery_core::{SignedError, WarrenRelay, verify_signed_relay_list_any};
+use warren_discovery_core::{
+    RELAY_LIST_PATH_V3, SignedError, VerifiedRelayList, WarrenRelay, verify_relay_list_v3,
+    verify_signed_relay_list_any,
+};
 use warren_product_env::UnprovisionedAnchor;
+use warren_product_env::followed::{AnchorFollower, Answer, DocumentRead, read_document};
 
 /// Failure to accept a fetched exit directory. The caller keeps its
 /// previously cached relay list on any of these.
@@ -38,6 +45,48 @@ pub enum ExitDirectoryError {
     /// The build pins no server key, so no exit list can be trusted.
     #[error("no server key is pinned for this build")]
     Unpinned,
+    /// `/v3/exits` answered and its answer is refused; the legacy route is
+    /// not read on it. The reason is logged where the read is refused.
+    #[error("the /v3 exit directory is refused")]
+    V3Refused,
+    /// `/v3/exits` gave no HTTP answer.
+    #[error("the /v3 exit directory request got no answer")]
+    V3Unanswered,
+}
+
+/// The `/v3` exit list, verified under the server anchor `follower` holds
+/// and projected as [`verify_and_project`] projects a legacy one; `None` when
+/// `/v3` answered `404` and the caller reads the legacy route.
+///
+/// # Errors
+/// [`ExitDirectoryError::V3Refused`] for any other answer that does not
+/// verify, [`ExitDirectoryError::V3Unanswered`] for no answer,
+/// [`ExitDirectoryError::Expired`] for a verified list past its expiry.
+pub async fn read_v3<G, F>(
+    follower: Option<&AnchorFollower>,
+    get: &G,
+    now_unix: u64,
+) -> Option<Result<String, ExitDirectoryError>>
+where
+    G: Fn(String) -> F,
+    F: Future<Output = Answer>,
+{
+    match read_document(follower, get, RELAY_LIST_PATH_V3, verify_relay_list_v3).await {
+        DocumentRead::Verified(verified) => Some(fresh_projection(&verified, now_unix)),
+        DocumentRead::Refused { .. } => Some(Err(ExitDirectoryError::V3Refused)),
+        DocumentRead::Unanswered => Some(Err(ExitDirectoryError::V3Unanswered)),
+        DocumentRead::Legacy => None,
+    }
+}
+
+fn fresh_projection(
+    verified: &VerifiedRelayList,
+    now_unix: u64,
+) -> Result<String, ExitDirectoryError> {
+    if verified.is_expired(now_unix) {
+        return Err(ExitDirectoryError::Expired);
+    }
+    Ok(project(verified.relays.relays()))
 }
 
 /// Verifies the raw signed `/v1/exits` body against the pinned server
@@ -61,10 +110,7 @@ pub fn verify_and_project(
         .filter(|pins| !pins.is_empty())
         .ok_or(ExitDirectoryError::Unpinned)?;
     let verified = verify_signed_relay_list_any(raw, server_pins)?;
-    if verified.is_expired(now_unix) {
-        return Err(ExitDirectoryError::Expired);
-    }
-    Ok(project(verified.relays.relays()))
+    fresh_projection(&verified, now_unix)
 }
 
 fn project(relays: &[WarrenRelay]) -> String {
@@ -596,5 +642,117 @@ mod tests {
                 .len(),
             2
         );
+    }
+
+    mod v3 {
+        use std::collections::HashMap;
+
+        use warren_discovery_core::suite_types::SigningKey as AnchorKey;
+        use warren_discovery_core::{NoticesV3, RelayListV3, sign_notices_v3, sign_relay_list_v3};
+        use warren_product_env::followed::test_helpers::{composite, follower};
+
+        use super::*;
+
+        fn list_v3(key: &AnchorKey, expires_at: u64) -> String {
+            let signed = sign_relay_list_v3(
+                &RelayListV3 {
+                    nodes: vec![node(5, "fi", "Helsinki", "198.51.100.1", "ipv4")],
+                    generation: 12,
+                    signed_at: 1_700_000_000,
+                    expires_at,
+                },
+                &[key],
+            )
+            .expect("signed list");
+            serde_json::to_string(&signed).expect("an envelope")
+        }
+
+        /// One `/v3` read over an API answering `status` and `body` on
+        /// `/v3/exits`, `404` on any other path.
+        async fn read(
+            key: &AnchorKey,
+            status: u16,
+            body: String,
+        ) -> Option<Result<String, ExitDirectoryError>> {
+            let answers =
+                HashMap::from([(RELAY_LIST_PATH_V3.to_owned(), Answer::Http { status, body })]);
+            let get = |path: String| {
+                let answer = answers.get(&path).cloned().unwrap_or(Answer::Http {
+                    status: 404,
+                    body: String::new(),
+                });
+                async move { answer }
+            };
+            read_v3(Some(follower(key, None)), &get, NOW).await
+        }
+
+        #[tokio::test]
+        async fn the_v3_exit_list_is_projected_for_the_swift_cache() {
+            let key = composite(1);
+
+            let read = read(&key, 200, list_v3(&key, FAR_FUTURE)).await;
+
+            let projected = read.expect("not a fallback").expect("verified");
+            let json: serde_json::Value = serde_json::from_str(&projected).expect("valid JSON");
+            assert_eq!(
+                json["wireguard"]["relays"]
+                    .as_array()
+                    .expect("relays")
+                    .len(),
+                1
+            );
+        }
+
+        #[tokio::test]
+        async fn a_404_on_v3_leaves_the_legacy_route_to_read() {
+            let key = composite(1);
+
+            assert!(read(&key, 404, String::new()).await.is_none());
+        }
+
+        #[tokio::test]
+        async fn a_lapsed_v3_exit_list_is_refused() {
+            let key = composite(1);
+
+            let read = read(&key, 200, list_v3(&key, NOW)).await;
+
+            assert!(matches!(read, Some(Err(ExitDirectoryError::Expired))));
+        }
+
+        #[tokio::test]
+        async fn a_refused_v3_exit_list_is_an_error_and_never_a_fallback() {
+            let key = composite(1);
+            let other_schema = serde_json::to_string(
+                &sign_notices_v3(
+                    &NoticesV3 {
+                        notices: Vec::new(),
+                        generation: 12,
+                        signed_at: 1_700_000_000,
+                        expires_at: FAR_FUTURE,
+                    },
+                    &[&key],
+                )
+                .expect("signed notices"),
+            )
+            .expect("an envelope");
+            let cases = [
+                ("a 500", 500, String::new()),
+                (
+                    "a changed body",
+                    200,
+                    list_v3(&key, FAR_FUTURE).replace("Helsinki", "Tampere"),
+                ),
+                ("a foreign signer", 200, list_v3(&composite(9), FAR_FUTURE)),
+                ("another schema", 200, other_schema),
+            ];
+            for (case, status, body) in cases {
+                let read = read(&key, status, body).await;
+
+                assert!(
+                    matches!(read, Some(Err(ExitDirectoryError::V3Refused))),
+                    "{case}: {read:?}"
+                );
+            }
+        }
     }
 }

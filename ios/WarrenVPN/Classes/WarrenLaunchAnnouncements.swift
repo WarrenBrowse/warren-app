@@ -82,13 +82,11 @@ final class WarrenLaunchAnnouncements: @unchecked Sendable {
     static let checkInterval: TimeInterval = 5 * 60
 
     /// The network and the wallet, injected so the whole poll can be driven
-    /// without URLSession, the keychain or a signed request.
+    /// without the network, the keychain or a signed request.
     struct Backend {
-        /// One `GET /v1/announcements` against the compiled environment's API
-        /// host, `nil` when the request never got an answer.
-        var fetch: (URL) async -> Data?
-        /// Verification, which is where every display rule lives.
-        var verify: (Data, String) -> WarrenVerifiedAnnouncements?
+        /// One read of the announcements for the running version, made and
+        /// verified on the Rust side, which is where every display rule lives.
+        var read: (String) async -> WarrenAnnouncementsRead
         /// Warren SS58 address of the identity the voucher lookup would sign
         /// with, `nil` when this device holds no wallet at all. It keys the
         /// held codes and nothing else, and it never reaches a log.
@@ -104,7 +102,6 @@ final class WarrenLaunchAnnouncements: @unchecked Sendable {
     var didChange: (() -> Void)?
 
     private let logger = Logger(label: "WarrenLaunchAnnouncements")
-    private let apiURL: URL?
     private let currentVersion: String
     private let backend: Backend
     private let lock = NSLock()
@@ -128,11 +125,9 @@ final class WarrenLaunchAnnouncements: @unchecked Sendable {
     private var codesByCampaign: [String: WarrenCampaignVoucherAnswer] = [:]
 
     init(
-        anchors: WarrenProductAnchors = .current,
         currentVersion: String = Bundle.main.productVersion,
         backend: Backend
     ) {
-        self.apiURL = URL(string: anchors.apiURL.trimmingTrailingSlash() + "/v1/announcements")
         self.currentVersion = currentVersion
         self.backend = backend
     }
@@ -194,20 +189,20 @@ final class WarrenLaunchAnnouncements: @unchecked Sendable {
     /// announcement the operator has not withdrawn. The set goes on its own
     /// when its `activeUntil` passes.
     func refresh() async {
-        guard let apiURL else {
-            logger.error("The API host could not be read; announcements stay unfetched")
-            return
-        }
-        guard let body = await backend.fetch(apiURL) else {
+        let verified: WarrenVerifiedAnnouncements
+        switch await backend.read(currentVersion) {
+        case .unanswered:
             logger.debug("Announcements fetch failed")
             return
-        }
-        lock.withLock { lastFetch = Date() }
-        guard let verified = backend.verify(body, currentVersion) else {
-            // Rust has already logged the redacted reason. Never fall back to
-            // the body: an unverified envelope is exactly the phishing case
-            // the signature exists to stop.
+        case .refused:
+            // Rust has already logged the redacted reason, and an answer it
+            // refused is never shown in any form: it is exactly the phishing
+            // case the signature exists to stop.
+            lock.withLock { lastFetch = Date() }
             return
+        case let .verified(read):
+            lock.withLock { lastFetch = Date() }
+            verified = read
         }
         publish(
             WarrenHeldAnnouncements(
@@ -296,13 +291,5 @@ final class WarrenLaunchAnnouncements: @unchecked Sendable {
         }
         guard changed else { return }
         didChange?()
-    }
-}
-
-extension String {
-    /// The base URL without its trailing slash, so a path can be appended to
-    /// it without producing a double slash the server would not route.
-    fileprivate func trimmingTrailingSlash() -> String {
-        hasSuffix("/") ? String(dropLast()) : self
     }
 }

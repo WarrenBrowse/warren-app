@@ -95,6 +95,10 @@ mod warren_devices_ffi;
 mod warren_api_auth;
 #[cfg(target_os = "ios")]
 mod warren_forum_ffi;
+// The GET of the `/v3` reads Rust makes on its own (announcements, forum
+// digest); the read rule itself is `warren_product_env::followed`'s.
+#[cfg(target_os = "ios")]
+mod warren_v3_reads;
 // The signed pubkey-mismatch report the exit key-change alert files.
 mod warren_incidents_ffi;
 // The licence text and the source revisions of the licences screen.

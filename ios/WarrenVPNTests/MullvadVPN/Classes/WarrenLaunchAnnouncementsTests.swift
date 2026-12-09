@@ -80,7 +80,7 @@ final class WarrenLaunchAnnouncementsTests: XCTestCase {
             announcements: [announcement(id: "a1")],
             activeUntil: Date().addingTimeInterval(3600)
         )
-        let feed = makeFeed(verify: { _, _ in live })
+        let feed = makeFeed(read: { _ in .verified(live) })
         feed.didChange = { changes += 1 }
 
         await feed.refresh()
@@ -100,7 +100,7 @@ final class WarrenLaunchAnnouncementsTests: XCTestCase {
             announcements: [announcement(id: "a1")],
             activeUntil: Date().addingTimeInterval(3600)
         )
-        let feed = makeFeed(verify: { _, _ in verified ? live : nil })
+        let feed = makeFeed(read: { _ in verified ? .verified(live) : .refused })
         await feed.refresh()
         XCTAssertEqual(feed.announcements.count, 1)
 
@@ -120,10 +120,7 @@ final class WarrenLaunchAnnouncementsTests: XCTestCase {
             announcements: [announcement(id: "a1")],
             activeUntil: Date().addingTimeInterval(3600)
         )
-        let feed = makeFeed(
-            fetch: { _ in reachable ? Data("{}".utf8) : nil },
-            verify: { _, _ in live }
-        )
+        let feed = makeFeed(read: { _ in reachable ? .verified(live) : .unanswered })
         await feed.refresh()
         XCTAssertEqual(feed.announcements.count, 1)
 
@@ -133,6 +130,24 @@ final class WarrenLaunchAnnouncementsTests: XCTestCase {
         XCTAssertEqual(feed.announcements.map(\.id), ["a1"])
     }
 
+    func testAnUnansweredReadIsDueAgainAndARefusedOneWaitsForTheInterval() async {
+        var reads = 0
+        var answer = WarrenAnnouncementsRead.unanswered
+        let feed = makeFeed(read: { _ in
+            reads += 1
+            return answer
+        })
+
+        await feed.refreshIfDue()
+        await feed.refreshIfDue()
+        XCTAssertEqual(reads, 2, "no answer came, so the next activation asks again")
+
+        answer = .refused
+        await feed.refreshIfDue()
+        await feed.refreshIfDue()
+        XCTAssertEqual(reads, 3, "a refused answer is an answer: the next one waits for the interval")
+    }
+
     func testTheWalletIsOnlyTouchedForAnAnnouncementThatCarriesAnOffer() async {
         var asked: [String] = []
         let live = WarrenVerifiedAnnouncements(
@@ -140,7 +155,7 @@ final class WarrenLaunchAnnouncementsTests: XCTestCase {
             activeUntil: Date().addingTimeInterval(3600)
         )
         let feed = makeFeed(
-            verify: { _, _ in live },
+            read: { _ in .verified(live) },
             voucher: { campaign in
                 asked.append(campaign)
                 return .drawn("ABCD1234EFGH5678")
@@ -167,7 +182,7 @@ final class WarrenLaunchAnnouncementsTests: XCTestCase {
             activeUntil: Date().addingTimeInterval(3600)
         )
         let feed = makeFeed(
-            verify: { _, _ in live },
+            read: { _ in .verified(live) },
             voucher: { campaign in
                 asked.append(campaign)
                 return .drawn("ABCD1234EFGH5678")
@@ -185,7 +200,7 @@ final class WarrenLaunchAnnouncementsTests: XCTestCase {
             announcements: [announcement(id: "launch", campaign: "prod-launch")],
             activeUntil: Date().addingTimeInterval(3600)
         )
-        let feed = makeFeed(verify: { _, _ in live }, voucher: { _ in .outside })
+        let feed = makeFeed(read: { _ in .verified(live) }, voucher: { _ in .outside })
 
         await feed.refresh()
 
@@ -200,7 +215,7 @@ final class WarrenLaunchAnnouncementsTests: XCTestCase {
             activeUntil: Date().addingTimeInterval(3600)
         )
         let feed = makeFeed(
-            verify: { _, _ in live },
+            read: { _ in .verified(live) },
             voucher: { campaign in
                 asked.append(campaign)
                 return .drawn("ABCD1234EFGH5678")
@@ -226,7 +241,7 @@ final class WarrenLaunchAnnouncementsTests: XCTestCase {
             activeUntil: Date().addingTimeInterval(3600)
         )
         let feed = makeFeed(
-            verify: { _, _ in live },
+            read: { _ in .verified(live) },
             voucher: { campaign in
                 asked.append(campaign)
                 return .outside
@@ -249,7 +264,7 @@ final class WarrenLaunchAnnouncementsTests: XCTestCase {
             activeUntil: Date().addingTimeInterval(3600)
         )
         let feed = makeFeed(
-            verify: { _, _ in live },
+            read: { _ in .verified(live) },
             voucher: { campaign in
                 asked.append(campaign)
                 return reachable ? .drawn("ABCD1234EFGH5678") : .unanswered
@@ -276,7 +291,7 @@ final class WarrenLaunchAnnouncementsTests: XCTestCase {
             activeUntil: Date().addingTimeInterval(3600)
         )
         let feed = makeFeed(
-            verify: { _, _ in live },
+            read: { _ in .verified(live) },
             voucher: { campaign in
                 asked.append(campaign)
                 return .drawn("ABCD1234EFGH5678")
@@ -302,7 +317,7 @@ final class WarrenLaunchAnnouncementsTests: XCTestCase {
             activeUntil: Date().addingTimeInterval(3600)
         )
         let feed = makeFeed(
-            verify: { _, _ in live },
+            read: { _ in .verified(live) },
             voucher: { _ in
                 // The user restores another wallet while the signed request is
                 // in flight.
@@ -327,7 +342,7 @@ final class WarrenLaunchAnnouncementsTests: XCTestCase {
             activeUntil: Date().addingTimeInterval(3600)
         )
         let feed = makeFeed(
-            verify: { _, _ in live },
+            read: { _ in .verified(live) },
             voucher: { campaign in
                 asked.append(campaign)
                 return .drawn("ABCD1234EFGH5678")
@@ -343,16 +358,14 @@ final class WarrenLaunchAnnouncementsTests: XCTestCase {
     }
 
     private func makeFeed(
-        fetch: @escaping (URL) async -> Data? = { _ in Data("{}".utf8) },
-        verify: @escaping (Data, String) -> WarrenVerifiedAnnouncements?,
+        read: @escaping (String) async -> WarrenAnnouncementsRead,
         voucher: @escaping (String) async -> WarrenCampaignVoucherAnswer = { _ in .outside },
         address: @escaping () async -> String? = { "wbAAAA" }
     ) -> WarrenLaunchAnnouncements {
         WarrenLaunchAnnouncements(
             currentVersion: "2026.3",
             backend: WarrenLaunchAnnouncements.Backend(
-                fetch: fetch,
-                verify: verify,
+                read: read,
                 address: address,
                 voucher: voucher
             )

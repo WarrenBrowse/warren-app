@@ -653,9 +653,10 @@ fn forum_code_probe(sid: &str, host: &str) -> CodePlacement {
 /// a disk cache.
 static DIGEST: std::sync::Mutex<DigestState> = std::sync::Mutex::new(DigestState::new());
 
-/// One conditional fetch of the broadcast forum activity digest
-/// (`GET /v1/forum/digest` on the API host), verified against the pinned
-/// server key with the anti-rollback and freshness rules of
+/// One fetch of the broadcast forum activity digest (`GET /v3/forum/digest`
+/// on the API host under the server anchor followed, and the conditional
+/// `GET /v1/forum/digest` against the pinned server key when `/v3` answers
+/// 404), with the anti-rollback and freshness rules of
 /// [`warren_forum::digest`]. Returns `{"counts":"<hex>"|null,"fetch":"<class>"}`:
 /// `counts` is the whole anonymous document while a fresh one is held (Swift
 /// indexes its own slot into it), `fetch` is `ok`, `not-modified`, `rejected`
@@ -693,16 +694,30 @@ fn forum_digest_fetch() -> String {
         Ok(state) => state.etag(),
         Err(_) => return warren_forum::digest::envelope(None, Refresh::Transport),
     };
-    let fetched = handle.block_on(get_conditional(&client, url, etag.as_deref()));
+    // `/v3` under the server anchor followed, the conditional legacy read on
+    // a 404 only. The `/v3` read rides the HTTPS-only client of the other
+    // `/v3` reads.
+    let Some(v3_client) = crate::warren_v3_reads::client() else {
+        return warren_forum::digest::envelope(None, Refresh::Transport);
+    };
+    let get = |path| crate::warren_v3_reads::get(&v3_client, path);
+    let fetched = handle.block_on(warren_forum::digest::read(
+        warren_product_env::followed::follower(warren_product_env::Anchor::ServerKey),
+        &get,
+        || get_conditional(&client, url, etag.as_deref()),
+    ));
     let Ok(mut state) = DIGEST.lock() else {
         return warren_forum::digest::envelope(None, Refresh::Transport);
     };
-    let refresh = match crate::warren_product_config::server_pins() {
-        Ok(pins) => state.accept(fetched, pins),
-        Err(unprovisioned) => {
+    let refresh = match (crate::warren_product_config::server_pins(), fetched) {
+        (Ok(pins), fetched) => state.accept(fetched, pins),
+        (Err(unprovisioned), Fetched::Body { .. }) => {
             log::error!("forumDigest: refused, {unprovisioned}");
             Refresh::Rejected
         }
+        // Not a legacy body, so no pin is read: a `/v3` document verified
+        // under the anchor followed needs none.
+        (Err(_), fetched) => state.accept(fetched, &[]),
     };
     let counts = state.counts(device_now());
     warren_forum::digest::envelope(counts.as_deref(), refresh)

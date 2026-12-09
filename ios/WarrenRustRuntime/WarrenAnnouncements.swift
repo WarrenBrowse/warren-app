@@ -5,12 +5,13 @@
 //  Copyright © 2026 Warren Browse. All rights reserved.
 //
 //  Swift facade over the `warren_announcements_ffi` Rust exports
-//  (`warren-ios/src/warren_announcements_ffi.rs`). The Rust side verifies
-//  the Ed25519 signature of the fetched `GET /v1/announcements` envelope
-//  against the pinned server key, refuses an envelope that would move the
+//  (`warren-ios/src/warren_announcements_ffi.rs`). The Rust side reads
+//  `GET /v3/announcements` under the server anchor it follows, and
+//  `GET /v1/announcements` against the pinned server key when `/v3` answers
+//  404, verifies the signature, refuses a document that would move the
 //  generation backwards, and applies the signed expiry, each announcement's
 //  own TTL, the client-version range and the call-to-action URL check. No
-//  crypto and no filtering rule in Swift.
+//  request, no crypto and no filtering rule in Swift.
 //
 //  An announcement is operator-authored text rendered verbatim next to a
 //  clickable link, which is why the verification is where it is: what
@@ -101,30 +102,47 @@ public struct WarrenVerifiedAnnouncements: Equatable, Sendable {
     }
 }
 
-public enum WarrenAnnouncementsVerifier {
-    /// Verifies `envelope` (raw bytes of the fetched `GET /v1/announcements`
-    /// body) and renders what must be displayed right now.
-    ///
-    /// Returns `nil` when the envelope does not verify, moves the generation
-    /// backwards, or is unreadable. A `nil` is never a reason to take a card
-    /// down: the caller keeps the set it holds until that set's `activeUntil`
+/// What one read of the announcements brought back.
+public enum WarrenAnnouncementsRead: Equatable, Sendable {
+    /// The set to display right now.
+    case verified(WarrenVerifiedAnnouncements)
+    /// An answer came and was refused. Never a reason to take a card down:
+    /// the caller keeps the set it holds until that set's `activeUntil`
     /// passes.
-    public static func verify(envelope: Data, currentVersion: String) -> WarrenVerifiedAnnouncements? {
-        let raw: UnsafeMutablePointer<CChar>? = envelope.withUnsafeBytes { buffer in
-            // An empty body can carry a null base address; refuse it here
-            // rather than handing the FFI a null pointer.
-            guard let base = buffer.baseAddress else {
-                return nil
-            }
-            return warren_announcements_verify(
-                base.assumingMemoryBound(to: UInt8.self),
-                UInt(buffer.count),
-                currentVersion
-            )
-        }
-        guard let raw else { return nil }
+    case refused
+    /// No answer came; the caller asks again on its next poll.
+    case unanswered
+}
+
+public enum WarrenAnnouncementsVerifier {
+    /// Reads the announcements and renders what must be displayed right now.
+    /// Rust makes the request and verifies the answer (`/v3` under the server
+    /// anchor it follows, the legacy route on a 404 only), so no crypto and no
+    /// filtering rule runs here. Blocks on the network: call it off the main
+    /// thread and off the cooperative pool.
+    public static func read(currentVersion: String) -> WarrenAnnouncementsRead {
+        guard let raw = warren_announcements_fetch(currentVersion) else { return .unanswered }
         defer { warren_announcements_free(raw) }
-        return decode(String(cString: raw))
+        return decodeRead(String(cString: raw))
+    }
+
+    /// Decodes the read the FFI returns. Pure, so the shape is exercised off
+    /// the device. A table that does not parse is a refusal, never a set.
+    static func decodeRead(_ json: String) -> WarrenAnnouncementsRead {
+        guard let data = json.data(using: .utf8),
+            let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let fetch = object["fetch"] as? String
+        else {
+            return .refused
+        }
+        switch fetch {
+        case "ok":
+            return decode(json).map(WarrenAnnouncementsRead.verified) ?? .refused
+        case "transport":
+            return .unanswered
+        default:
+            return .refused
+        }
     }
 
     /// Decodes the JSON table the FFI returns. Pure, so the shape is exercised

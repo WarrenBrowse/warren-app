@@ -840,13 +840,16 @@ public final class WarrenQuinnAdapter: @unchecked Sendable, WarrenQuinnAdapting 
 
     /// Configures this process's device in the account's registry: its
     /// identity kept in `stateDirectory` (the App Group container), registering
-    /// as `ios` with the bundle's version. The first call of a process wins.
+    /// as `ios` with the bundle's version. The same directory keeps the anchors
+    /// the `/v3` documents are verified under, once a succession chain moved
+    /// them past the shipped ones. The first call of a process wins.
     public static func configureDevice(stateDirectory: String) {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
         stateDirectory.withCString { dirC in
             version.withCString { versionC in
                 warren_device_configure(dirC, versionC)
             }
+            warren_anchors_keep_in(dirC)
         }
     }
 
