@@ -707,6 +707,16 @@ mod tests {
         /// envelope on the legacy route and `404` on any other path; with the
         /// paths it was asked.
         async fn read_with(key: &AnchorKey, v3: (u16, String)) -> (Read, Vec<String>) {
+            let pin = pin();
+            read_under(key, v3, Ok(&[pin.as_str()])).await
+        }
+
+        /// [`read_with`] under `pins`.
+        async fn read_under(
+            key: &AnchorKey,
+            v3: (u16, String),
+            pins: Result<&[&str], UnprovisionedAnchor>,
+        ) -> (Read, Vec<String>) {
             let answers = HashMap::from([
                 (
                     ANNOUNCEMENTS_PATH_V3.to_owned(),
@@ -733,16 +743,7 @@ mod tests {
                 async move { answer }
             };
             let verifier = Mutex::new(AnnouncementsVerifier::new());
-            let pin = pin();
-            let read = read(
-                &verifier,
-                Some(follower(key, None)),
-                &get,
-                Ok(&[pin.as_str()]),
-                NOW,
-                None,
-            )
-            .await;
+            let read = read(&verifier, Some(follower(key, None)), &get, pins, NOW, None).await;
             (read, asked.into_inner())
         }
 
@@ -778,6 +779,26 @@ mod tests {
 
             assert_eq!(read.fetch, "ok");
             assert_eq!(ids(&read), ["v1"]);
+        }
+
+        #[tokio::test]
+        async fn a_build_with_no_pinned_key_hands_swift_a_v3_set_and_refuses_a_legacy_body() {
+            let key = composite(1);
+            let unpinned = || {
+                warren_product_env::ProductEnv::Prod
+                    .server_keys()
+                    .map(warren_product_env::PinnedKeys::keys)
+            };
+            assert!(unpinned().is_err(), "the prod build pins no server key yet");
+
+            let (shown, _) =
+                read_under(&key, (200, announcements_v3(&key, "from v3")), unpinned()).await;
+            let (refused, asked) = read_under(&key, (404, String::new()), unpinned()).await;
+
+            assert_eq!(shown.fetch, "ok");
+            assert_eq!(ids(&shown), ["v3"]);
+            assert!(asked.iter().any(|path| path == LEGACY_PATH));
+            assert_eq!(refused, Read::refused());
         }
 
         #[tokio::test]

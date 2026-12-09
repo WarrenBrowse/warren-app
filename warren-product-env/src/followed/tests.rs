@@ -393,7 +393,8 @@ fn a_file_store_never_writes_through_a_link_planted_beside_it() {
     let target = elsewhere.path().join("target");
     std::fs::write(&target, "untouched").expect("a target");
     let store = FileStore::in_dir(dir.path(), Anchor::ServerKey);
-    // The temporary names an earlier build used, planted in advance.
+    // Links planted in advance under the predictable temporary names
+    // `<file>.json.tmp.<pid>`, for this process and for pid 1.
     for pid in [std::process::id(), 1] {
         let planted = store.path().with_extension(format!("json.tmp.{pid}"));
         std::os::unix::fs::symlink(&target, planted).expect("a planted link");

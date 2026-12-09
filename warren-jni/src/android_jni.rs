@@ -2141,16 +2141,7 @@ fn notices_fetch(current_version: &str) -> String {
         follower(Anchor::ServerKey),
     ));
     let mut state = NOTICES.lock();
-    let refresh = match (crate::product::server_pins(), fetched) {
-        (Ok(pins), fetched) => state.accept(fetched, pins),
-        (Err(unprovisioned), crate::notices::Fetched::Body(_)) => {
-            log::error!("notices: refused, {unprovisioned}");
-            Refresh::Rejected
-        }
-        // Not a legacy body, so no pin is read: a `/v3` document verified
-        // under the anchor followed needs none.
-        (Err(_), fetched) => state.accept(fetched, &[]),
-    };
+    let refresh = state.accept_pinned(fetched, crate::product::server_pins());
     envelope(&state.display(now, client_version), refresh)
 }
 
@@ -2220,16 +2211,7 @@ fn announcements_fetch(current_version: &str) -> String {
         follower(Anchor::ServerKey),
     ));
     let mut state = ANNOUNCEMENTS.lock();
-    let refresh = match (crate::product::server_pins(), fetched) {
-        (Ok(pins), fetched) => state.accept(fetched, pins),
-        (Err(unprovisioned), crate::announcements::Fetched::Body(_)) => {
-            log::error!("announcements: refused, {unprovisioned}");
-            Refresh::Rejected
-        }
-        // Not a legacy body, so no pin is read: a `/v3` document verified
-        // under the anchor followed needs none.
-        (Err(_), fetched) => state.accept(fetched, &[]),
-    };
+    let refresh = state.accept_pinned(fetched, crate::product::server_pins());
     envelope(&state.display(now, client_version), refresh)
 }
 

@@ -21,6 +21,7 @@ use warren_discovery_core::{
     FORUM_DIGEST_PATH_V3, ForumDigestError, VerifiedForumDigest, verify_forum_digest_any,
     verify_forum_digest_v3,
 };
+use warren_product_env::UnprovisionedAnchor;
 use warren_product_env::followed::{AnchorFollower, Answer, DocumentRead, read_document};
 
 /// What one read brought back.
@@ -138,6 +139,25 @@ impl DigestState {
                     Refresh::Rejected
                 }
             },
+        }
+    }
+
+    /// [`Self::accept`] under the server keys the build pins, or none: a
+    /// `/v3` document verified under the anchor followed needs no pin, and a
+    /// legacy body is refused when no key is pinned, never verified against an
+    /// empty set, which would read as trust on first use.
+    pub fn accept_pinned(
+        &mut self,
+        fetched: Fetched,
+        pins: Result<&[&str], UnprovisionedAnchor>,
+    ) -> Refresh {
+        match (pins, fetched) {
+            (Ok(pins), fetched) => self.accept(fetched, pins),
+            (Err(unprovisioned), Fetched::Body { .. }) => {
+                log::error!("forumDigest: refused, {unprovisioned}");
+                Refresh::Rejected
+            }
+            (Err(_), fetched) => self.accept(fetched, &[]),
         }
     }
 
@@ -484,6 +504,30 @@ mod tests {
                 );
                 assert!(!legacy_read, "{case}: the legacy route is not read");
             }
+        }
+
+        #[tokio::test]
+        async fn a_build_with_no_pinned_key_holds_a_v3_digest_and_refuses_a_legacy_body() {
+            let key = composite(1);
+            let unpinned = || {
+                warren_product_env::ProductEnv::Prod
+                    .server_keys()
+                    .map(warren_product_env::PinnedKeys::keys)
+            };
+            assert!(unpinned().is_err(), "the prod build pins no server key yet");
+            let mut state = DigestState::new();
+            let mut fresh = DigestState::new();
+
+            let (fetched, _) = read_with(&key, (200, digest_v3(&key, "5"))).await;
+            let held = state.accept_pinned(fetched, unpinned());
+            let (fetched, legacy_read) = read_with(&key, (404, String::new())).await;
+            let refused = fresh.accept_pinned(fetched, unpinned());
+
+            assert_eq!(held, Refresh::Ok);
+            assert_eq!(state.counts(NOW).as_deref(), Some("5"));
+            assert!(legacy_read);
+            assert_eq!(refused, Refresh::Rejected);
+            assert_eq!(fresh.counts(NOW), None);
         }
     }
 

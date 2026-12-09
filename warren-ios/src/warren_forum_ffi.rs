@@ -709,16 +709,7 @@ fn forum_digest_fetch() -> String {
     let Ok(mut state) = DIGEST.lock() else {
         return warren_forum::digest::envelope(None, Refresh::Transport);
     };
-    let refresh = match (crate::warren_product_config::server_pins(), fetched) {
-        (Ok(pins), fetched) => state.accept(fetched, pins),
-        (Err(unprovisioned), Fetched::Body { .. }) => {
-            log::error!("forumDigest: refused, {unprovisioned}");
-            Refresh::Rejected
-        }
-        // Not a legacy body, so no pin is read: a `/v3` document verified
-        // under the anchor followed needs none.
-        (Err(_), fetched) => state.accept(fetched, &[]),
-    };
+    let refresh = state.accept_pinned(fetched, crate::warren_product_config::server_pins());
     let counts = state.counts(device_now());
     warren_forum::digest::envelope(counts.as_deref(), refresh)
 }

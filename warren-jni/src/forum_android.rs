@@ -931,16 +931,7 @@ fn forum_digest_fetch() -> String {
         legacy,
     ));
     let mut state = DIGEST.lock();
-    let refresh = match (crate::product::server_pins(), fetched) {
-        (Ok(pins), fetched) => state.accept(fetched, pins),
-        (Err(unprovisioned), Fetched::Body { .. }) => {
-            log::error!("forumDigest: refused, {unprovisioned}");
-            Refresh::Rejected
-        }
-        // Not a legacy body, so no pin is read: a `/v3` document verified
-        // under the anchor followed needs none.
-        (Err(_), fetched) => state.accept(fetched, &[]),
-    };
+    let refresh = state.accept_pinned(fetched, crate::product::server_pins());
     let counts = state.counts(now);
     warren_forum::digest::envelope(counts.as_deref(), refresh)
 }

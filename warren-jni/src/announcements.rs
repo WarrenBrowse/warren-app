@@ -33,6 +33,7 @@ use warren_discovery_core::{
     ANNOUNCEMENTS_PATH_V3, AnnouncementsError, VerifiedAnnouncements, verify_announcements_v3,
     verify_signed_announcements_any,
 };
+use warren_product_env::UnprovisionedAnchor;
 use warren_product_env::followed::{AnchorFollower, Answer, DocumentRead};
 
 /// The legacy route, read only when `/v3` answers `404`.
@@ -180,6 +181,25 @@ impl AnnouncementsState {
                     Refresh::Rejected
                 }
             },
+        }
+    }
+
+    /// [`Self::accept`] under the server keys the build pins, or none: a
+    /// `/v3` document verified under the anchor followed needs no pin, and a
+    /// legacy body is refused when no key is pinned, never verified against an
+    /// empty set, which would read as trust on first use.
+    pub(crate) fn accept_pinned(
+        &mut self,
+        fetched: Fetched,
+        pins: Result<&[&str], UnprovisionedAnchor>,
+    ) -> Refresh {
+        match (pins, fetched) {
+            (Ok(pins), fetched) => self.accept(fetched, pins),
+            (Err(unprovisioned), Fetched::Body(_)) => {
+                log::error!("announcements: refused, {unprovisioned}");
+                Refresh::Rejected
+            }
+            (Err(_), fetched) => self.accept(fetched, &[]),
         }
     }
 
@@ -823,6 +843,39 @@ mod tests {
                     "{case}: the legacy route is not read"
                 );
             }
+        }
+
+        #[tokio::test]
+        async fn a_build_with_no_pinned_key_shows_a_v3_document_and_refuses_a_legacy_body() {
+            let key = composite(1);
+            let unpinned = || {
+                warren_product_env::ProductEnv::Prod
+                    .server_keys()
+                    .map(warren_product_env::PinnedKeys::keys)
+            };
+            assert!(unpinned().is_err(), "the prod build pins no server key yet");
+            let v3 = Api::new().answer(
+                ANNOUNCEMENTS_PATH_V3,
+                200,
+                announcements_v3(&key, "v3", "from v3"),
+            );
+            let legacy = Api::new().answer(ANNOUNCEMENTS_PATH_V3, 404, "").answer(
+                LEGACY_PATH,
+                200,
+                legacy_body(),
+            );
+            let mut state = AnnouncementsState::new();
+            let mut fresh = AnnouncementsState::new();
+
+            let fetched = read(&v3, BASE, Some(follower(&key, None))).await;
+            let shown = state.accept_pinned(fetched, unpinned());
+            let fetched = read(&legacy, BASE, Some(follower(&key, None))).await;
+            let refused = fresh.accept_pinned(fetched, unpinned());
+
+            assert_eq!(shown, Refresh::Ok);
+            assert_eq!(ids(&state), ["v3"]);
+            assert_eq!(refused, Refresh::Rejected);
+            assert!(ids(&fresh).is_empty());
         }
     }
 
