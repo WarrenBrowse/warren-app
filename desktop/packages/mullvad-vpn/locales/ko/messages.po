@@ -419,6 +419,10 @@ msgid "Account"
 msgstr "계정"
 
 msgctxt "account-view"
+msgid "Activating your beta access"
+msgstr "베타 액세스를 활성화하는 중"
+
+msgctxt "account-view"
 msgid "Currently unavailable"
 msgstr "현재 사용 가능"
 

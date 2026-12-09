@@ -425,6 +425,10 @@ msgid "Account"
 msgstr "Conta"
 
 msgctxt "account-view"
+msgid "Activating your beta access"
+msgstr "A ativar o teu acesso beta"
+
+msgctxt "account-view"
 msgid "Currently unavailable"
 msgstr "Atualmente indisponível"
 

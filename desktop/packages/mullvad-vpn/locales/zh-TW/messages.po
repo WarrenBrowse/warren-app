@@ -419,6 +419,10 @@ msgid "Account"
 msgstr "帳戶"
 
 msgctxt "account-view"
+msgid "Activating your beta access"
+msgstr "正在啟用您的 Beta 存取權"
+
+msgctxt "account-view"
 msgid "Currently unavailable"
 msgstr "目前不可用"
 

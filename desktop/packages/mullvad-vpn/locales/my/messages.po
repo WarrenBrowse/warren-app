@@ -419,6 +419,10 @@ msgid "Account"
 msgstr "အကောင့်"
 
 msgctxt "account-view"
+msgid "Activating your beta access"
+msgstr "သင့်အစမ်းသုံး ဝင်ရောက်ခွင့်ကို ဖွင့်နေသည်"
+
+msgctxt "account-view"
 msgid "Currently unavailable"
 msgstr "လက်ရှိ၌ မရရှိနိုင်ပါ"
 

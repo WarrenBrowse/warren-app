@@ -425,6 +425,10 @@ msgid "Account"
 msgstr "Hesap"
 
 msgctxt "account-view"
+msgid "Activating your beta access"
+msgstr "Beta erişiminiz etkinleştiriliyor"
+
+msgctxt "account-view"
 msgid "Currently unavailable"
 msgstr "Şu an kullanılamıyor"
 

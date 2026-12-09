@@ -425,6 +425,10 @@ msgid "Account"
 msgstr "حساب"
 
 msgctxt "account-view"
+msgid "Activating your beta access"
+msgstr "در حال فعال‌سازی دسترسی بتای شما"
+
+msgctxt "account-view"
 msgid "Currently unavailable"
 msgstr "در حال حاضر در دسترس نیست"
 

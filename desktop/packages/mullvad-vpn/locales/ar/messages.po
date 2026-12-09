@@ -449,6 +449,10 @@ msgid "Account"
 msgstr "الحساب"
 
 msgctxt "account-view"
+msgid "Activating your beta access"
+msgstr "جارٍ تفعيل وصولك التجريبي"
+
+msgctxt "account-view"
 msgid "Currently unavailable"
 msgstr "غير متاح حاليًا"
 

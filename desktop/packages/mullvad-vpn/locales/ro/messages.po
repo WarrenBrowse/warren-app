@@ -445,6 +445,10 @@ msgctxt "account-view"
 msgid "Account"
 msgstr "Cont"
 
+msgctxt "account-view"
+msgid "Activating your beta access"
+msgstr "Se activează accesul dvs. beta"
+
 #. Button label that opens the Keys
 #. backup view (= reveal/copy BIP39 mnemonic).
 msgctxt "account-view"

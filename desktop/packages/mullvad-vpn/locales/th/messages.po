@@ -419,6 +419,10 @@ msgid "Account"
 msgstr "บัญชี"
 
 msgctxt "account-view"
+msgid "Activating your beta access"
+msgstr "กำลังเปิดใช้งานสิทธิ์เข้าใช้งานเบต้าของคุณ"
+
+msgctxt "account-view"
 msgid "Currently unavailable"
 msgstr "ไม่พร้อมใช้งานในปัจจุบัน"
 

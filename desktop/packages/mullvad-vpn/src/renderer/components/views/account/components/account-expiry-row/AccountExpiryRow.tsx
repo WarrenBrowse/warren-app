@@ -3,6 +3,13 @@ import { FormattedAccountExpiry } from '../formatted-account-expiry/FormattedAcc
 
 export function AccountExpiryRow() {
   const accountExpiry = useSelector((state) => state.account.expiry);
+  const betaGrantPending = useSelector((state) => state.account.betaGrantPending);
   const expiryLocale = useSelector((state) => state.userInterface.locale);
-  return <FormattedAccountExpiry expiry={accountExpiry} locale={expiryLocale} />;
+  return (
+    <FormattedAccountExpiry
+      expiry={accountExpiry}
+      locale={expiryLocale}
+      betaGrantPending={betaGrantPending}
+    />
+  );
 }
