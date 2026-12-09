@@ -58,6 +58,7 @@ import com.warrenbrowse.vpn.feature.login.api.WarrenWalletNavKey
 import com.warrenbrowse.vpn.lib.common.util.AccountStandingText
 import com.warrenbrowse.vpn.lib.model.wallet.WalletState
 import com.warrenbrowse.vpn.lib.model.wallet.shortWarrenAddress
+import com.warrenbrowse.vpn.lib.repository.BetaAccessGrantState
 import com.warrenbrowse.vpn.lib.repository.DeviceRepository
 import com.warrenbrowse.vpn.lib.repository.ForumIdentityRepository
 import com.warrenbrowse.vpn.lib.repository.MnemonicCache
@@ -115,6 +116,10 @@ fun WarrenWalletSettings(navigator: Navigator) {
     val subscriptionInvoker = koinInject<WarrenSubscriptionInvoker>()
     val settings = koinInject<WarrenLocalSettingsRepository>()
     val cachedExpiry by settings.cachedSubscriptionExpiry.collectAsStateWithLifecycle()
+    // While a new beta wallet's grant is on its way, the out-of-time gate holds its 404 read back,
+    // and so does this screen.
+    val betaGrantPending by
+        koinInject<BetaAccessGrantState>().grantPending.collectAsStateWithLifecycle()
     // Beta program surfaces: payments are masked and the badge explains
     // the free degraded network. Gated on the COMPILED flavor.
     val productFlags = koinInject<WarrenProductFlags>()
@@ -227,7 +232,10 @@ fun WarrenWalletSettings(navigator: Navigator) {
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(Dimens.mediumPadding)) {
-                    SubscriptionCard(expiryUnixSecs = cachedExpiry)
+                    SubscriptionCard(
+                        expiryUnixSecs = cachedExpiry,
+                        betaGrantPending = betaGrantPending,
+                    )
                     if (productFlags.isBeta) {
                         BetaBadge(
                             capBps =
@@ -360,7 +368,7 @@ fun WarrenWalletSettings(navigator: Navigator) {
  * the expiry is unknown.
  */
 @Composable
-private fun SubscriptionCard(expiryUnixSecs: Long) {
+private fun SubscriptionCard(expiryUnixSecs: Long, betaGrantPending: Boolean) {
     val nowSecs = System.currentTimeMillis() / 1000
     AccountCard {
         when (val remaining = remainingTime(expiryUnixSecs, nowSecs)) {
@@ -377,11 +385,16 @@ private fun SubscriptionCard(expiryUnixSecs: Long) {
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        when (val display = paidUntilDisplay(expiryUnixSecs, nowSecs)) {
+        when (val display = paidUntilDisplay(expiryUnixSecs, nowSecs, betaGrantPending)) {
             PaidUntilDisplay.OutOfTime -> Text(
                 text = stringResource(R.string.account_out_of_time),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.error,
+            )
+            PaidUntilDisplay.BetaAccessPending -> Text(
+                text = stringResource(R.string.account_beta_access_activating),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
             )
             is PaidUntilDisplay.Date -> Text(
                 text = formatExpiryDateTime(display.expiryUnixSecs),

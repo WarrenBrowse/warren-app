@@ -481,6 +481,7 @@
     </plurals>
     <string name="account_out_of_time">A EXPIRAT TIMPUL</string>
     <string name="account_expiry_unavailable">Momentan indisponibil</string>
+    <string name="account_beta_access_activating">Se activează accesul dvs. beta</string>
     <string name="account_pubkey_card_label">Cheie publică (adresa portofelului)</string>
     <string name="account_buy_more_credit">Cumpărați mai mult credit</string>
     <string name="account_remaining_less_than_day">mai puțin de o zi</string>

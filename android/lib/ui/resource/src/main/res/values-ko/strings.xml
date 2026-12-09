@@ -467,6 +467,7 @@
     </plurals>
     <string name="account_out_of_time">시간 초과</string>
     <string name="account_expiry_unavailable">현재 사용 가능</string>
+    <string name="account_beta_access_activating">베타 액세스를 활성화하는 중</string>
     <string name="account_pubkey_card_label">공개 키(지갑 주소)</string>
     <string name="account_buy_more_credit">추가 크레딧 구매</string>
     <string name="account_remaining_less_than_day">1일 미만</string>

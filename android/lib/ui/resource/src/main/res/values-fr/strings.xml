@@ -476,6 +476,7 @@
     </plurals>
     <string name="account_out_of_time">PLUS DE TEMPS</string>
     <string name="account_expiry_unavailable">Actuellement indisponible</string>
+    <string name="account_beta_access_activating">Activation de votre accès bêta</string>
     <string name="account_pubkey_card_label">Clé publique (adresse du portefeuille)</string>
     <string name="account_buy_more_credit">Acheter plus de crédits</string>
     <string name="account_remaining_less_than_day">moins d\'un jour</string>

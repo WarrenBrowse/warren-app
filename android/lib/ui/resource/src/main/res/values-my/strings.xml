@@ -467,6 +467,7 @@
     </plurals>
     <string name="account_out_of_time">အချိန်စေ့သွားပါပြီ</string>
     <string name="account_expiry_unavailable">လက်ရှိ၌ မရရှိနိုင်ပါ</string>
+    <string name="account_beta_access_activating">သင့်အစမ်းသုံး ဝင်ရောက်ခွင့်ကို ဖွင့်နေသည်</string>
     <string name="account_pubkey_card_label">အများသုံးသော့ (ပိုက်ဆံအိတ် လိပ်စာ)</string>
     <string name="account_buy_more_credit">ခရက်ဒစ်များ ဝယ်ရန်</string>
     <string name="account_remaining_less_than_day">တစ်ရက်အောက်</string>

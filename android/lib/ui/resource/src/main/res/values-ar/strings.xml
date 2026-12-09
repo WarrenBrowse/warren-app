@@ -492,6 +492,7 @@
     </plurals>
     <string name="account_out_of_time">انتهى الوقت</string>
     <string name="account_expiry_unavailable">غير متاح حاليًا</string>
+    <string name="account_beta_access_activating">جارٍ تفعيل وصولك التجريبي</string>
     <string name="account_pubkey_card_label">المفتاح العام (عنوان المحفظة)</string>
     <string name="account_buy_more_credit">شراء رصيد إضافي</string>
     <string name="account_remaining_less_than_day">أقل من يوم</string>

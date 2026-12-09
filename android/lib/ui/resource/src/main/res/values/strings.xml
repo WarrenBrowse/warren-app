@@ -485,6 +485,8 @@
     <!-- Account page (desktop AccountView parity) + out-of-time screen. -->
     <string name="account_out_of_time">OUT OF TIME</string>
     <string name="account_expiry_unavailable">Currently unavailable</string>
+    <!-- In place of the paid-until date while the beta access of a wallet just created is being granted. -->
+    <string name="account_beta_access_activating">Activating your beta access</string>
     <string name="account_pubkey_card_label">Public key (wallet address)</string>
     <string name="account_buy_more_credit">Buy more credit</string>
     <string name="account_remaining_less_than_day">less than a day</string>

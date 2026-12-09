@@ -30,6 +30,40 @@ class AccountDisplayTest {
     }
 
     @Test
+    fun `a never activated read while the beta grant is pending reads as being activated`() {
+        // The out-of-time gate holds this read back while the grant is on its way, and so
+        // does the account screen.
+        assertEquals(
+            PaidUntilDisplay.BetaAccessPending,
+            paidUntilDisplay(
+                NEVER_ACTIVATED_EXPIRY_UNIX_SECS,
+                nowSecs = 1_000,
+                betaGrantPending = true,
+            ),
+        )
+        assertEquals(
+            PaidUntilDisplay.OutOfTime,
+            paidUntilDisplay(
+                NEVER_ACTIVATED_EXPIRY_UNIX_SECS,
+                nowSecs = 1_000,
+                betaGrantPending = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `a pending beta grant never hides a live date or an unknown expiry`() {
+        assertEquals(
+            PaidUntilDisplay.Date(2_000L),
+            paidUntilDisplay(2_000L, nowSecs = 1_000, betaGrantPending = true),
+        )
+        assertEquals(
+            PaidUntilDisplay.Unavailable,
+            paidUntilDisplay(0L, nowSecs = 1_000, betaGrantPending = true),
+        )
+    }
+
+    @Test
     fun `paid until is out of time when the expiry is in the past`() {
         assertEquals(PaidUntilDisplay.OutOfTime, paidUntilDisplay(999L, nowSecs = 1_000))
         assertEquals(PaidUntilDisplay.OutOfTime, paidUntilDisplay(1_000L, nowSecs = 1_000))

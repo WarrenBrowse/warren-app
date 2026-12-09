@@ -467,6 +467,7 @@
     </plurals>
     <string name="account_out_of_time">逾時</string>
     <string name="account_expiry_unavailable">目前不可用</string>
+    <string name="account_beta_access_activating">正在啟用您的 Beta 存取權</string>
     <string name="account_pubkey_card_label">公鑰（錢包位址）</string>
     <string name="account_buy_more_credit">購買更多點數</string>
     <string name="account_remaining_less_than_day">不足 1 天</string>

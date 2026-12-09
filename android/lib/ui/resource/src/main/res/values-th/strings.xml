@@ -467,6 +467,7 @@
     </plurals>
     <string name="account_out_of_time">หมดเวลา</string>
     <string name="account_expiry_unavailable">ไม่พร้อมใช้งานในปัจจุบัน</string>
+    <string name="account_beta_access_activating">กำลังเปิดใช้งานสิทธิ์เข้าใช้งานเบต้าของคุณ</string>
     <string name="account_pubkey_card_label">กุญแจสาธารณะ (ที่อยู่กระเป๋าเงิน)</string>
     <string name="account_buy_more_credit">ซื้อเครดิตเพิ่ม</string>
     <string name="account_remaining_less_than_day">น้อยกว่าหนึ่งวัน</string>

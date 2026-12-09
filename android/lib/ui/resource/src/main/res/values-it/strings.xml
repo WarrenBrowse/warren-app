@@ -476,6 +476,7 @@
     </plurals>
     <string name="account_out_of_time">SCADUTO</string>
     <string name="account_expiry_unavailable">Attualmente non disponibile</string>
+    <string name="account_beta_access_activating">Attivazione del tuo accesso beta</string>
     <string name="account_pubkey_card_label">Chiave pubblica (indirizzo del portafoglio)</string>
     <string name="account_buy_more_credit">Acquista altro credito</string>
     <string name="account_remaining_less_than_day">meno di un giorno</string>

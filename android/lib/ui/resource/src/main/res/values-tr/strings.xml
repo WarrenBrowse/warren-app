@@ -472,6 +472,7 @@
     </plurals>
     <string name="account_out_of_time">SÜRE DOLDU</string>
     <string name="account_expiry_unavailable">Şu an kullanılamıyor</string>
+    <string name="account_beta_access_activating">Beta erişiminiz etkinleştiriliyor</string>
     <string name="account_pubkey_card_label">Genel anahtar (cüzdan adresi)</string>
     <string name="account_buy_more_credit">Daha fazla kredi satın alın</string>
     <string name="account_remaining_less_than_day">bir günden az</string>

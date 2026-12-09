@@ -472,6 +472,7 @@
     </plurals>
     <string name="account_out_of_time">ZEIT ABGELAUFEN</string>
     <string name="account_expiry_unavailable">Derzeit nicht verfügbar</string>
+    <string name="account_beta_access_activating">Ihr Beta-Zugang wird aktiviert</string>
     <string name="account_pubkey_card_label">Öffentlicher Schlüssel (Wallet-Adresse)</string>
     <string name="account_buy_more_credit">Mehr Guthaben erwerben</string>
     <string name="account_remaining_less_than_day">weniger als ein Tag</string>

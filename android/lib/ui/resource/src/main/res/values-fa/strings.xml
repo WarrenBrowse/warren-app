@@ -472,6 +472,7 @@
     </plurals>
     <string name="account_out_of_time">زمان به پایان رسیده است</string>
     <string name="account_expiry_unavailable">در حال حاضر در دسترس نیست</string>
+    <string name="account_beta_access_activating">در حال فعال‌سازی دسترسی بتای شما</string>
     <string name="account_pubkey_card_label">کلید عمومی (نشانی کیف پول)</string>
     <string name="account_buy_more_credit">خرید اعتبار بیشتر</string>
     <string name="account_remaining_less_than_day">کمتر از یک روز</string>

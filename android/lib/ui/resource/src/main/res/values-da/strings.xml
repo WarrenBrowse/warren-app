@@ -472,6 +472,7 @@
     </plurals>
     <string name="account_out_of_time">TID UDLØBET</string>
     <string name="account_expiry_unavailable">Ikke tilgængelig i øjeblikket</string>
+    <string name="account_beta_access_activating">Aktiverer din betaadgang</string>
     <string name="account_pubkey_card_label">Offentlig nøgle (tegnebogsadresse)</string>
     <string name="account_buy_more_credit">Køb mere kredit</string>
     <string name="account_remaining_less_than_day">mindre end én dag</string>

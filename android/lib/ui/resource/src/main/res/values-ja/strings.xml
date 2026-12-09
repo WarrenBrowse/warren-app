@@ -467,6 +467,7 @@
     </plurals>
     <string name="account_out_of_time">時間切れ</string>
     <string name="account_expiry_unavailable">現在使用不可</string>
+    <string name="account_beta_access_activating">ベータアクセスを有効化しています</string>
     <string name="account_pubkey_card_label">公開鍵（ウォレットアドレス）</string>
     <string name="account_buy_more_credit">追加クレジットを購入</string>
     <string name="account_remaining_less_than_day">1 日未満</string>

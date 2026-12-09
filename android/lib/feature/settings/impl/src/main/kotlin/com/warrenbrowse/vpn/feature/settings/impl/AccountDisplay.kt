@@ -12,18 +12,27 @@ import java.util.Locale
  * a known-future expiry shows the date, and an unknown expiry (never fetched,
  * cached as 0) reads as "Currently unavailable" rather than a bogus 1970 date.
  * An account with no subscription at all is cached as a past instant, so it
- * reads OUT OF TIME like the desktop never-activated epoch.
+ * reads OUT OF TIME like the desktop never-activated epoch, except while the
+ * beta grant of a wallet just created is pending: the out-of-time gate holds
+ * that read back, and the row says the access is being activated.
  */
 sealed interface PaidUntilDisplay {
     data object OutOfTime : PaidUntilDisplay
+
+    data object BetaAccessPending : PaidUntilDisplay
 
     data class Date(val expiryUnixSecs: Long) : PaidUntilDisplay
 
     data object Unavailable : PaidUntilDisplay
 }
 
-internal fun paidUntilDisplay(expiryUnixSecs: Long, nowSecs: Long): PaidUntilDisplay = when {
+internal fun paidUntilDisplay(
+    expiryUnixSecs: Long,
+    nowSecs: Long,
+    betaGrantPending: Boolean = false,
+): PaidUntilDisplay = when {
     expiryUnixSecs <= 0L -> PaidUntilDisplay.Unavailable
+    expiryUnixSecs <= nowSecs && betaGrantPending -> PaidUntilDisplay.BetaAccessPending
     expiryUnixSecs <= nowSecs -> PaidUntilDisplay.OutOfTime
     else -> PaidUntilDisplay.Date(expiryUnixSecs)
 }

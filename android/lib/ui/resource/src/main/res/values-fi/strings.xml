@@ -472,6 +472,7 @@
     </plurals>
     <string name="account_out_of_time">EI KÄYTTÖAIKAA</string>
     <string name="account_expiry_unavailable">Ei saatavilla</string>
+    <string name="account_beta_access_activating">Beetakäyttöoikeuttasi aktivoidaan</string>
     <string name="account_pubkey_card_label">Julkinen avain (lompakon osoite)</string>
     <string name="account_buy_more_credit">Uudista tilaus</string>
     <string name="account_remaining_less_than_day">alle vuorokausi</string>

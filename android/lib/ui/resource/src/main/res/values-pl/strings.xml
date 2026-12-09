@@ -482,6 +482,7 @@
     </plurals>
     <string name="account_out_of_time">KONIEC CZASU</string>
     <string name="account_expiry_unavailable">Obecnie niedostępne</string>
+    <string name="account_beta_access_activating">Aktywowanie dostępu do wersji beta</string>
     <string name="account_pubkey_card_label">Klucz publiczny (adres portfela)</string>
     <string name="account_buy_more_credit">Doładuj konto</string>
     <string name="account_remaining_less_than_day">mniej niż jeden dzień</string>

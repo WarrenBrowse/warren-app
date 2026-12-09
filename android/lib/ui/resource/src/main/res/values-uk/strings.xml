@@ -482,6 +482,7 @@
     </plurals>
     <string name="account_out_of_time">ЗАКІНЧИВСЯ ЧАС</string>
     <string name="account_expiry_unavailable">Зараз недоступно</string>
+    <string name="account_beta_access_activating">Активація бета-доступу</string>
     <string name="account_pubkey_card_label">Відкритий ключ (адреса гаманця)</string>
     <string name="account_buy_more_credit">Поповнити баланс</string>
     <string name="account_remaining_less_than_day">менше ніж 1 день</string>

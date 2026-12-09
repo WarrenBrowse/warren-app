@@ -476,6 +476,7 @@
     </plurals>
     <string name="account_out_of_time">TIEMPO AGOTADO</string>
     <string name="account_expiry_unavailable">No disponible actualmente</string>
+    <string name="account_beta_access_activating">Activando tu acceso beta</string>
     <string name="account_pubkey_card_label">Clave pública (dirección del monedero)</string>
     <string name="account_buy_more_credit">Comprar más créditos</string>
     <string name="account_remaining_less_than_day">menos de un día</string>

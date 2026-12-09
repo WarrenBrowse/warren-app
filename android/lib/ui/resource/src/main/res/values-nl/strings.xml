@@ -472,6 +472,7 @@
     </plurals>
     <string name="account_out_of_time">GEEN TIJD MEER</string>
     <string name="account_expiry_unavailable">Momenteel niet beschikbaar</string>
+    <string name="account_beta_access_activating">Je bètatoegang wordt geactiveerd</string>
     <string name="account_pubkey_card_label">Openbare sleutel (portemonnee-adres)</string>
     <string name="account_buy_more_credit">Meer krediet kopen</string>
     <string name="account_remaining_less_than_day">minder dan een dag</string>
