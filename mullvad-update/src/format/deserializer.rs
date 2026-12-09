@@ -154,21 +154,7 @@ fn signature_set_holds(
     signatures: &[ResponseSignature],
     canon_data: &[u8],
 ) -> anyhow::Result<()> {
-    let entries: Vec<JsonSetEntry> = signatures
-        .iter()
-        .filter_map(|entry| match entry {
-            ResponseSignature::Other {
-                keytype,
-                keyid,
-                sig,
-            } => Some(JsonSetEntry {
-                alg: keytype.clone(),
-                key_id_hex: keyid.clone(),
-                sig_hex: sig.clone(),
-            }),
-            ResponseSignature::Ed25519 { .. } => None,
-        })
-        .collect();
+    let entries: Vec<JsonSetEntry> = signatures.iter().filter_map(set_member).collect();
     let set = SignatureSet::from_json_entries(&entries)
         .map_err(|_| anyhow::anyhow!("The metadata's signature set is malformed"))?;
     let mut body = UPDATE_METADATA_DOMAIN.to_vec();
@@ -181,6 +167,31 @@ fn signature_set_holds(
         Verification::Object,
     )
     .map_err(|refusal| anyhow::anyhow!("No signature by a trusted key ({refusal})"))
+}
+
+/// The key type of the legacy entries, the tag of [`ResponseSignature::Ed25519`].
+const LEGACY_KEYTYPE: &str = "ed25519";
+
+/// `entry` as a member of the signature set, or nothing for an entry of the legacy form. An entry
+/// tagged with the legacy key type whose key or signature does not parse is deserialized as
+/// [`ResponseSignature::Other`], yet it is still a legacy entry, one that cannot verify: it is
+/// ignored like any legacy entry that fails, and never makes the set malformed.
+fn set_member(entry: &ResponseSignature) -> Option<JsonSetEntry> {
+    match entry {
+        ResponseSignature::Other { keytype, .. } if keytype.as_deref() == Some(LEGACY_KEYTYPE) => {
+            None
+        }
+        ResponseSignature::Other {
+            keytype,
+            keyid,
+            sig,
+        } => Some(JsonSetEntry {
+            alg: keytype.clone(),
+            key_id_hex: keyid.clone(),
+            sig_hex: sig.clone(),
+        }),
+        ResponseSignature::Ed25519 { .. } => None,
+    }
 }
 
 #[cfg(test)]
@@ -285,6 +296,54 @@ mod test {
         );
 
         verify_at_epoch(&trust, HYBRID).expect_err("the set is by a key this anchor does not pin");
+    }
+
+    /// An entry tagged with the legacy key type whose key or signature does not parse can never
+    /// verify, so it is ignored like any legacy entry that fails: it is never read as a member of
+    /// the signature set, where it would make the whole set malformed and refuse metadata whose
+    /// composite signature holds.
+    #[test]
+    fn a_malformed_legacy_entry_is_ignored_and_never_read_as_a_set_member() {
+        let legacy_entry =
+            &serde_json::from_slice::<serde_json::Value>(HYBRID).unwrap()["signatures"][0];
+        assert!(matches!(
+            serde_json::from_value(legacy_entry.clone()),
+            Ok(ResponseSignature::Ed25519 { .. })
+        ));
+        assert_eq!(
+            legacy_entry["keytype"], LEGACY_KEYTYPE,
+            "the constant names the tag of the legacy variant"
+        );
+
+        for malformed in [
+            serde_json::json!({ "keytype": "ed25519", "keyid": "not a key", "sig": "00" }),
+            serde_json::json!({
+                "keytype": "ed25519",
+                "keyid": include_str!("../../test-pubkey").trim(),
+                "sig": "not a signature",
+            }),
+        ] {
+            let mut value: serde_json::Value = serde_json::from_slice(HYBRID).unwrap();
+            value["signatures"]
+                .as_array_mut()
+                .unwrap()
+                .insert(0, malformed.clone());
+            let with_malformed = serde_json::to_vec(&value).unwrap();
+
+            for policy in [UpdatePolicy::CompositeRequired, UpdatePolicy::EitherForm] {
+                verify_at_epoch(&test_trust(policy), &with_malformed).unwrap_or_else(|error| {
+                    panic!("{malformed} beside a valid set is ignored under {policy:?}: {error:#}")
+                });
+            }
+
+            let mut alone: serde_json::Value = serde_json::from_slice(HYBRID).unwrap();
+            alone["signatures"] = serde_json::json!([malformed]);
+            verify_at_epoch(
+                &test_trust(UpdatePolicy::EitherForm),
+                &serde_json::to_vec(&alone).unwrap(),
+            )
+            .expect_err("an entry that cannot verify signs nothing");
+        }
     }
 
     #[test]
