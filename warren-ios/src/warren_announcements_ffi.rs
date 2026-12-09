@@ -248,6 +248,7 @@ where
         get,
         ANNOUNCEMENTS_PATH_V3,
         verify_announcements_v3,
+        |set: &VerifiedAnnouncements| set.is_expired(now_unix),
     );
     /// What came back before the verifier is taken: a `/v3` set already
     /// verified, or a legacy body still to verify against the pins.
@@ -708,12 +709,13 @@ mod tests {
         /// paths it was asked.
         async fn read_with(key: &AnchorKey, v3: (u16, String)) -> (Read, Vec<String>) {
             let pin = pin();
-            read_under(key, v3, Ok(&[pin.as_str()])).await
+            read_under(follower(key, None), v3, Ok(&[pin.as_str()])).await
         }
 
-        /// [`read_with`] under `pins`.
+        /// [`read_with`] under `follower`, which a test reuses across reads,
+        /// and `pins`.
         async fn read_under(
-            key: &AnchorKey,
+            follower: &AnchorFollower,
             v3: (u16, String),
             pins: Result<&[&str], UnprovisionedAnchor>,
         ) -> (Read, Vec<String>) {
@@ -743,7 +745,7 @@ mod tests {
                 async move { answer }
             };
             let verifier = Mutex::new(AnnouncementsVerifier::new());
-            let read = read(&verifier, Some(follower(key, None)), &get, pins, NOW, None).await;
+            let read = read(&verifier, Some(follower), &get, pins, NOW, None).await;
             (read, asked.into_inner())
         }
 
@@ -791,14 +793,39 @@ mod tests {
             };
             assert!(unpinned().is_err(), "the prod build pins no server key yet");
 
-            let (shown, _) =
-                read_under(&key, (200, announcements_v3(&key, "from v3")), unpinned()).await;
-            let (refused, asked) = read_under(&key, (404, String::new()), unpinned()).await;
+            let (shown, _) = read_under(
+                follower(&key, None),
+                (200, announcements_v3(&key, "from v3")),
+                unpinned(),
+            )
+            .await;
+            let (refused, asked) =
+                read_under(follower(&key, None), (404, String::new()), unpinned()).await;
 
             assert_eq!(shown.fetch, "ok");
             assert_eq!(ids(&shown), ["v3"]);
             assert!(asked.iter().any(|path| path == LEGACY_PATH));
             assert_eq!(refused, Read::refused());
+        }
+
+        #[tokio::test]
+        async fn a_404_after_a_verified_v3_set_is_refused_and_never_reads_the_legacy_route() {
+            let key = composite(1);
+            let follower = follower(&key, None);
+            let pin = pin();
+            let (served, _) = read_under(
+                follower,
+                (200, announcements_v3(&key, "from v3")),
+                Ok(&[pin.as_str()]),
+            )
+            .await;
+            assert_eq!(ids(&served), ["v3"]);
+
+            let (read, asked) =
+                read_under(follower, (404, String::new()), Ok(&[pin.as_str()])).await;
+
+            assert_eq!(read, Read::refused());
+            assert!(!asked.iter().any(|path| path == LEGACY_PATH));
         }
 
         #[tokio::test]

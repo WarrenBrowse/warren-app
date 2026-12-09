@@ -4,8 +4,10 @@
 //! mirrors [`crate::warren_relay_list_updater`] (periodic fetch of a
 //! signed artifact from warren-api, verified before use) but targets
 //! `GET {api_url}/v3/multihop/directory` when the build ships composite
-//! anchors, then `/v2` (falling back to the frozen `/v1` route on a backend
-//! that predates it), a [`warren_discovery_core::SignedMultiHopDirectory`].
+//! anchors, read under the server and root anchors as this daemon follows
+//! them, then `/v2` (falling back to the frozen `/v1` route on a backend
+//! that predates it) only on a `404` from a `/v3` route no verified copy was
+//! taken from yet, a [`warren_discovery_core::SignedMultiHopDirectory`].
 //!
 //! Trust chain enforced on every fetch (see
 //! [`warren_discovery_core::verify_multihop_directory_body`]):
@@ -32,12 +34,12 @@ use talpid_warren_tunnel::app_routes::node_identity::{
 use talpid_warren_tunnel::{MultiHopConfig, WarrenDrainPass};
 use warren_discovery_core::{
     Continent, DEFAULT_RTT_TTL_SECS, DirectoryBodyError, DirectoryError, DirectoryTrustV3,
-    ExitCandidate, MULTIHOP_DIRECTORY_PATH_V1, MULTIHOP_DIRECTORY_PATH_V2,
-    MULTIHOP_DIRECTORY_PATH_V3, NodeEntry, PATH_QUALITY_VERSION, PathAwareParams,
-    PathQualityAdvisory, RttCache, VerifiedMultiHopDirectory, continent_of_country, node_rtt_from,
-    pick_exit, prefer_client_continent, select_circuit_path_aware, valid_circuits,
-    verify_multihop_directory_v3,
+    ExitCandidate, MULTIHOP_DIRECTORY_PATH_V1, MULTIHOP_DIRECTORY_PATH_V2, NodeEntry,
+    PATH_QUALITY_VERSION, PathAwareParams, PathQualityAdvisory, RttCache,
+    VerifiedMultiHopDirectory, continent_of_country, node_rtt_from, pick_exit,
+    prefer_client_continent, select_circuit_path_aware, valid_circuits,
 };
+use warren_product_env::followed::{AnchorFollower, DocumentRead, read_multihop_directory_under};
 
 use crate::warren_artifact_refresh::{
     FETCH_TIMEOUT, FetchResponse, TransportRetryBackoff, conditional_get, now_unix, split_pins,
@@ -101,6 +103,14 @@ pub enum Error {
     /// The build pins no server key, so no directory can be trusted.
     #[error("no server key is pinned for this build")]
     NoPinnedServerKey,
+    /// The `/v3` answer is refused, and `/v2` is not read on it: a directory
+    /// that does not verify or has lapsed, or a `404` on a route a verified
+    /// directory was taken from (no status), or another status.
+    #[error("the /v3 directory is refused (status {0:?})")]
+    V3Refused(Option<u16>),
+    /// The `/v3` route gave no HTTP answer.
+    #[error("the /v3 directory route did not answer")]
+    V3Unanswered,
 }
 
 /// Explicit sentinel that opts a deployment into TOFU (trust the carried
@@ -935,13 +945,12 @@ pub async fn fetch_and_verify(
     root_pins: &[String],
     now_unix: u64,
 ) -> Result<(VerifiedMultiHopDirectory, NodeIdentities), Error> {
-    let trust_v3 = crate::warren_product_config::directory_trust_v3();
     match fetch_verify_with_body(
         http,
         api_url,
         server_pins,
         root_pins,
-        trust_v3.as_ref(),
+        crate::warren_product_config::directory_followers(),
         now_unix,
         None,
     )
@@ -974,18 +983,30 @@ enum DirectoryFetch {
 /// Like [`fetch_and_verify`] but conditional (`etag`) and returning the raw
 /// signed JSON body, so the caller can persist it for a cold-start disk
 /// cache and later re-verify it from scratch (see
-/// [`verify_cached_directory`]). `trust_v3` is the composite anchors of the
-/// compiled environment ([`crate::warren_product_config::directory_trust_v3`]):
-/// with them the `/v3` route is read first.
+/// [`verify_cached_directory`]). `followers` are the server and root anchors
+/// of the compiled environment as this daemon follows them
+/// ([`crate::warren_product_config::directory_followers`]): with them the
+/// `/v3` route is read first, and `/v2` only on a `404` from a route no
+/// verified `/v3` directory was taken from yet.
 async fn fetch_verify_with_body(
     http: &reqwest::Client,
     api_url: &str,
     server_pins: &[String],
     root_pins: &[String],
-    trust_v3: Option<&DirectoryTrustV3>,
+    followers: Option<(&AnchorFollower, &AnchorFollower)>,
     now_unix: u64,
     etag: Option<String>,
 ) -> Result<DirectoryFetch, Error> {
+    if let Some(followers) = followers
+        && let Some(fetched) = fetch_v3(http, api_url, followers, now_unix).await?
+    {
+        return Ok(fetched);
+    }
+    let trust_v3 = followers.map(|(server, root)| DirectoryTrustV3 {
+        server: server.trust(),
+        root: root.trust(),
+    });
+    let trust_v3 = trust_v3.as_ref();
     // The DUAL-STACK route first: it is the only copy carrying each relay's
     // second address family, without which a host on an IPv6-only network has
     // nothing to dial. A backend that predates the route answers 404, and the
@@ -993,12 +1014,6 @@ async fn fetch_verify_with_body(
     // against both (`incidents/2026-09-21-a-new-directory-field-*` explains why
     // it is a route and not a field).
     let base = api_url.trim_end_matches('/');
-    if let Some(trust) = trust_v3 {
-        let url = format!("{base}{MULTIHOP_DIRECTORY_PATH_V3}");
-        if let Some(fetched) = fetch_v3(http, &url, trust, now_unix, etag.clone()).await? {
-            return Ok(fetched);
-        }
-    }
     let dual_stack = format!("{base}{MULTIHOP_DIRECTORY_PATH_V2}");
     let frozen = format!("{base}{MULTIHOP_DIRECTORY_PATH_V1}");
     let (body, etag) = match conditional_get(http, &dual_stack, etag.clone()).await? {
@@ -1027,33 +1042,38 @@ async fn fetch_verify_with_body(
     })
 }
 
-/// The `/v3` directory under the composite anchors, or `None` to read
-/// `/v2`: a `404` (a backend without anchor keys or chain), another status,
-/// an expired copy or one that does not verify. While `/v2` is served a
-/// `404` already leads there, so refusing a bad `/v3` copy would add no
-/// protection and would cost the circuit on a misconfigured stack.
+/// The `/v3` directory under the followed server and root anchors, read as
+/// every `/v3` document of the app is
+/// ([`warren_product_env::followed::read_multihop_directory_under`]), or
+/// `None` to read `/v2`: a `404` from a route no verified `/v3` directory was
+/// taken from yet (a backend without anchor keys or chain). The `/v3` read is
+/// unconditional: a copy read there is downloaded and verified in full.
 ///
 /// # Errors
 ///
-/// [`Error::Http`] when the host does not answer: `/v2` lives on the same
-/// host, and asking it would only cost the refresh a second timeout.
+/// [`Error::V3Refused`] for any other answer that is not a verified, unexpired
+/// directory, a `404` on a route one was taken from included: the cached
+/// directory stays, and `/v2` is not read on it. [`Error::V3Unanswered`] when
+/// the host does not answer: `/v2` lives on the same host, and asking it
+/// would only cost the refresh a second timeout.
 async fn fetch_v3(
     http: &reqwest::Client,
-    url: &str,
-    trust: &DirectoryTrustV3,
+    api_url: &str,
+    (server, root): (&AnchorFollower, &AnchorFollower),
     now_unix: u64,
-    etag: Option<String>,
 ) -> Result<Option<DirectoryFetch>, Error> {
-    let (body, etag) = match conditional_get(http, url, etag).await? {
-        FetchResponse::NotModified => return Ok(Some(DirectoryFetch::NotModified)),
-        FetchResponse::Body { body, etag } => (body, etag),
-        FetchResponse::Status(_) | FetchResponse::Oversized => return Ok(None),
-    };
-    match verify_multihop_directory_v3(&body, trust) {
-        Ok(verified) if !verified.directory.is_expired(now_unix) => {
+    let read = read_multihop_directory_under(
+        Some(server),
+        Some(root),
+        &|path| crate::warren_artifact_refresh::v3_get(http, api_url, path),
+        |verified| verified.directory.is_expired(now_unix),
+    )
+    .await;
+    match read {
+        DocumentRead::Verified((body, verified)) => {
             // The stack signs under its composite server anchor: from now on
             // its route KEM key must carry the envelope of that anchor too.
-            warren_api::CompositeServer::process().learned(trust.server.clone());
+            warren_api::CompositeServer::process().learned(server.trust());
             // Every dial asks a node this copy names with a composite
             // identity for its proof.
             let identities = node_identities_of(&verified);
@@ -1065,18 +1085,13 @@ async fn fetch_v3(
             Ok(Some(DirectoryFetch::Updated {
                 dir: verified.directory,
                 body,
-                etag,
+                etag: None,
                 identities,
             }))
         }
-        Ok(_) => {
-            log::warn!("multi-hop directory: the /v3 copy is expired, reading /v2");
-            Ok(None)
-        }
-        Err(e) => {
-            log::warn!("multi-hop directory: the /v3 copy is refused, reading /v2: {e}");
-            Ok(None)
-        }
+        DocumentRead::Legacy => Ok(None),
+        DocumentRead::Refused { status } => Err(Error::V3Refused(status)),
+        DocumentRead::Unanswered => Err(Error::V3Unanswered),
     }
 }
 
@@ -2121,7 +2136,7 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
         // directory then costs a header round trip (304), not a body
         // re-download + full PKI re-verification every half hour.
         let mut dir_etag: Option<String> = None;
-        let directory_trust_v3 = crate::warren_product_config::directory_trust_v3();
+        let directory_followers = crate::warren_product_config::directory_followers();
 
         loop {
             let settings = cfg.settings_rx.borrow().clone();
@@ -2235,7 +2250,7 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
                         &cfg.api_url,
                         &cfg.server_pins,
                         &root_pins,
-                        directory_trust_v3.as_ref(),
+                        directory_followers,
                         now_unix(),
                         dir_etag.clone(),
                     )
@@ -2293,7 +2308,7 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
                         // cached directory but schedule a SHORT retry so we
                         // converge as soon as connectivity returns instead of
                         // sitting stale until the next 30 min tick.
-                        Err(e @ Error::Http(_)) => {
+                        Err(e @ (Error::Http(_) | Error::V3Unanswered)) => {
                             let next = retry_backoff.on_transport_failure();
                             log::warn!(
                                 "Warren multi-hop directory fetch failed ({e}); \
@@ -2304,7 +2319,12 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
                         // Server reachable but no/!published directory: not a
                         // connectivity problem, fast-retry would not help.
                         // Keep the cached directory and wait for the timer.
-                        Err(e @ (Error::Status(_) | Error::NotPublished | Error::Oversized)) => {
+                        Err(
+                            e @ (Error::Status(_)
+                            | Error::NotPublished
+                            | Error::Oversized
+                            | Error::V3Refused(Some(_))),
+                        ) => {
                             retry_backoff.clear();
                             log::warn!(
                                 "Warren multi-hop directory fetch failed ({e}); \
@@ -2313,11 +2333,14 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
                         }
                         // Verification / freshness failures are SECURITY
                         // failures: never trust the forged answer; keep cache.
+                        // So is a `/v3` route withdrawn after it served a
+                        // verified directory.
                         Err(
                             e @ (Error::Verify(_)
                             | Error::VerifyBody(_)
                             | Error::Expired
-                            | Error::NoPinnedServerKey),
+                            | Error::NoPinnedServerKey
+                            | Error::V3Refused(None)),
                         ) => {
                             retry_backoff.clear();
                             log::warn!(
@@ -3002,7 +3025,9 @@ mod tests {
     use std::net::SocketAddr;
 
     use ed25519_dalek::{Signer, SigningKey};
-    use warren_discovery_core::{EntryPathQuality, LegQuality, NodeEntry};
+    use warren_discovery_core::{
+        EntryPathQuality, LegQuality, MULTIHOP_DIRECTORY_PATH_V3, NodeEntry,
+    };
     use warrenguard_multihop::{
         ExitDescriptorSigned, ExitId, MLKEM768_ENCAPS_KEY_LEN, RelayDescriptorSigned,
         exit_descriptor_signing_payload, exit_descriptor_signing_payload_pq,
@@ -6585,14 +6610,30 @@ mod tests {
         );
     }
 
+    /// The server and root followers a build ships at `trust`, fresh: no
+    /// `/v3` route seen yet.
+    fn followers_at(
+        trust: &DirectoryTrustV3,
+    ) -> (&'static AnchorFollower, &'static AnchorFollower) {
+        use warren_product_env::Anchor;
+        use warren_product_env::followed::test_helpers::follower_trusting;
+        (
+            follower_trusting(Anchor::ServerKey, &trust.server, None),
+            follower_trusting(Anchor::MultihopRoot, &trust.root, None),
+        )
+    }
+
     /// A stack serving `/v2` (generation 7, from [`minted_cache_body`]) and,
-    /// when `v3` is set, `/v3` with that status and body, plus the trust a
-    /// build holds for its composite anchors and the `/v3` copy a stack
+    /// when `v3` is set, `/v3` with that status and body, plus the followers
+    /// a build holds for its composite anchors and the `/v3` copy a stack
     /// signed under them (generation 9).
     struct DualStack {
         server: mockito::ServerGuard,
+        v2: mockito::Mock,
         server_pins: [String; 1],
         root_pins: [String; 1],
+        followers: (&'static AnchorFollower, &'static AnchorFollower),
+        /// The anchors the followers start from, for the cached-copy reads.
         trust: DirectoryTrustV3,
         signers: (
             warren_discovery_core::suite_types::SigningKey,
@@ -6605,7 +6646,7 @@ mod tests {
         async fn new() -> Self {
             let (v2, server_pins, root_pins) = minted_cache_body(100_000);
             let mut server = mockito::Server::new_async().await;
-            server
+            let v2 = server
                 .mock("GET", MULTIHOP_DIRECTORY_PATH_V2)
                 .with_status(200)
                 .with_body(v2)
@@ -6620,13 +6661,21 @@ mod tests {
                 server: envelope_trust(&signers.2),
                 root: envelope_trust(&signers.0),
             };
+            let followers = followers_at(&trust);
             Self {
                 server,
+                v2,
                 server_pins,
                 root_pins,
+                followers,
                 trust,
                 signers,
             }
+        }
+
+        /// Whether `/v2` was read.
+        async fn read_v2(&self) -> bool {
+            self.v2.matched_async().await
         }
 
         fn v3_body(&self, server: &warren_discovery_core::suite_types::SigningKey) -> String {
@@ -6671,13 +6720,13 @@ mod tests {
             )
         }
 
-        async fn serve_v3(&mut self, status: usize, body: String) {
+        async fn serve_v3(&mut self, status: usize, body: String) -> mockito::Mock {
             self.server
                 .mock("GET", MULTIHOP_DIRECTORY_PATH_V3)
                 .with_status(status)
                 .with_body(body)
                 .create_async()
-                .await;
+                .await
         }
 
         /// The generation the daemon's fetch reads at `now`, with or
@@ -6688,7 +6737,7 @@ mod tests {
                 &self.server.url(),
                 &self.server_pins,
                 &self.root_pins,
-                with_trust.then_some(&self.trust),
+                with_trust.then_some(self.followers),
                 now,
                 None,
             )
@@ -6711,6 +6760,7 @@ mod tests {
             warren_api::CompositeServer::process().required().is_some(),
             "the route KEM key is now held to the composite anchor's envelope"
         );
+        assert!(!stack.read_v2().await);
         assert_eq!(
             stack.read(false, 50_000).await.unwrap(),
             7,
@@ -6776,31 +6826,65 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_missing_or_failing_v3_route_falls_back_to_v2() {
-        for status in [404, 500] {
-            let mut stack = DualStack::new().await;
-            stack.serve_v3(status, String::new()).await;
+    async fn a_404_before_any_verified_v3_directory_falls_back_to_v2() {
+        let mut stack = DualStack::new().await;
+        stack.serve_v3(404, String::new()).await;
 
-            assert_eq!(stack.read(true, 50_000).await.unwrap(), 7, "{status}");
-        }
+        assert_eq!(stack.read(true, 50_000).await.unwrap(), 7);
     }
 
     #[tokio::test]
-    async fn a_v3_copy_signed_outside_the_anchors_falls_back_to_v2() {
+    async fn a_failing_v3_route_is_refused_and_never_reads_v2() {
+        let mut stack = DualStack::new().await;
+        stack.serve_v3(500, String::new()).await;
+
+        assert!(matches!(
+            stack.read(true, 50_000).await,
+            Err(Error::V3Refused(Some(500)))
+        ));
+        assert!(!stack.read_v2().await, "/v2 is read on a 404 alone");
+    }
+
+    #[tokio::test]
+    async fn a_forged_v3_directory_is_refused_and_never_reads_v2() {
         let mut stack = DualStack::new().await;
         let body = stack.v3_body(&composite("server", 0x41));
         stack.serve_v3(200, body).await;
 
-        assert_eq!(stack.read(true, 50_000).await.unwrap(), 7);
+        assert!(matches!(
+            stack.read(true, 50_000).await,
+            Err(Error::V3Refused(None))
+        ));
+        assert!(!stack.read_v2().await, "/v2 is read on a 404 alone");
     }
 
     #[tokio::test]
-    async fn an_expired_v3_copy_falls_back_to_a_fresh_v2_one() {
+    async fn an_expired_v3_directory_is_refused_and_never_reads_v2() {
         let mut stack = DualStack::new().await;
         let body = stack.v3_body_expiring(&stack.signers.2, 40_000);
         stack.serve_v3(200, body).await;
 
-        assert_eq!(stack.read(true, 50_000).await.unwrap(), 7);
+        assert!(matches!(
+            stack.read(true, 50_000).await,
+            Err(Error::V3Refused(None))
+        ));
+        assert!(!stack.read_v2().await, "/v2 is read on a 404 alone");
+    }
+
+    #[tokio::test]
+    async fn a_404_after_a_verified_v3_directory_is_refused_and_never_reads_v2() {
+        let mut stack = DualStack::new().await;
+        let body = stack.v3_body(&stack.signers.2);
+        let served = stack.serve_v3(200, body).await;
+        assert_eq!(stack.read(true, 50_000).await.unwrap(), 9);
+        served.remove_async().await;
+        stack.serve_v3(404, String::new()).await;
+
+        assert!(matches!(
+            stack.read(true, 50_000).await,
+            Err(Error::V3Refused(None))
+        ));
+        assert!(!stack.read_v2().await, "/v2 is read on a 404 alone");
     }
 
     #[tokio::test]
@@ -6810,7 +6894,7 @@ mod tests {
 
         assert!(matches!(
             stack.read(true, 50_000).await,
-            Err(Error::Status(304))
+            Err(Error::V3Refused(Some(304)))
         ));
     }
 
@@ -6845,11 +6929,20 @@ mod tests {
         let (server_pins, root_pins) = ([fleet.server_pin()], [fleet.root_pin()]);
         let trust = fleet.trust();
         let (http, url) = (reqwest::Client::new(), server.url());
-        let fetch = |trust| {
-            fetch_verify_with_body(&http, &url, &server_pins, &root_pins, trust, 50_000, None)
+        let fetch = |followers| {
+            fetch_verify_with_body(
+                &http,
+                &url,
+                &server_pins,
+                &root_pins,
+                followers,
+                50_000,
+                None,
+            )
         };
 
-        let live = fetched_identities(fetch(Some(&trust)).await).expect("the /v3 copy");
+        let live =
+            fetched_identities(fetch(Some(followers_at(&trust))).await).expect("the /v3 copy");
         assert!(
             live.get(&[COMPOSITE_NODE; 16]).is_some(),
             "the dial to that node must ask it for the node proof /v2"

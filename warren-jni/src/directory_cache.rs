@@ -14,8 +14,11 @@
 //! (`tunnel::run_multi_hop_session`), so the cache decides only whether a
 //! fetch is worth issuing.
 
+use std::future::Future;
+
 use parking_lot::Mutex;
-use warren_api::{ClientError, HttpTransport, WarrenApiClient};
+use warren_api::{HttpTransport, WarrenApiClient};
+use warren_product_env::followed::DocumentRead;
 
 /// The daemon's `UPDATE_INTERVAL`: a copy older than this is refetched.
 const STALE_AFTER_SECS: u64 = 60 * 60;
@@ -33,7 +36,7 @@ struct Entry {
 
 /// Whether a copy expiring at `expires_at` stays valid past the dial it
 /// feeds.
-fn fresh_until(now_unix: u64, expires_at: u64) -> bool {
+pub(crate) fn fresh_until(now_unix: u64, expires_at: u64) -> bool {
     now_unix.saturating_add(EXPIRY_MARGIN_SECS) < expires_at
 }
 
@@ -144,46 +147,55 @@ impl DirectoryCache {
         }
     }
 
-    /// [`Self::fetch_or_cached`], reading the `/v3` directory first: the build
-    /// holds composite anchors, so the copy signed under them is preferred.
-    /// While both routes are served, a `/v3` that is missing, unreachable or
-    /// refused by [`verify`] costs one request and the dial proceeds on the
-    /// `/v2` copy, the same fallback the daemon and the exit apply.
-    /// `on_v3_read` runs when a `/v3` copy is taken: the stack signs under
-    /// its composite server anchor.
+    /// [`Self::fetch_or_cached`], reading the `/v3` directory first with
+    /// `read_v3`, the shared read under the followed server and root anchors
+    /// (`crate::v3_reads::read_multihop_directory`): `/v2` is read only on a
+    /// `404` from a route no verified `/v3` directory was taken from yet. Any
+    /// other `/v3` outcome (a refused copy, a server error, a `404` on a route
+    /// a copy was taken from, no answer) keeps the unexpired copy and never
+    /// reads `/v2`. `read_v3` is awaited only when the fresh copy does not
+    /// serve. `on_v3_read` runs when a `/v3` copy is taken: the stack signs
+    /// under its composite server anchor.
     pub(crate) async fn fetch_or_cached_preferring_v3<T: HttpTransport>(
         &self,
         client: &WarrenApiClient<T>,
         now_unix: u64,
         verify: impl Fn(&str) -> bool,
+        read_v3: impl Future<Output = DocumentRead<String>>,
         on_v3_read: impl FnOnce(),
     ) -> Option<String> {
         if let Some(raw) = self.fresh(now_unix) {
             return Some(raw);
         }
-        match client.fetch_multihop_directory_v3().await {
-            // An expired copy would only be refused at dial time, so a stack
-            // whose `/v3` signing stalled is read on `/v2` like a refused one.
-            Ok(Some(raw))
-                if verify(&raw)
-                    && expires_at_of(&raw)
-                        .is_some_and(|expires_at| fresh_until(now_unix, expires_at)) =>
-            {
+        match read_v3.await {
+            DocumentRead::Verified(raw) => {
+                // The engine's dial-time check, on the same anchors: a copy
+                // it would reject is never remembered.
+                if !verify(&raw) {
+                    log::warn!(
+                        "fetchMultihopDirectory: v3 directory rejected; keeping the last good copy"
+                    );
+                    return self.unexpired(now_unix);
+                }
                 self.store(&raw, now_unix);
                 on_v3_read();
-                return Some(raw);
+                Some(raw)
             }
-            Ok(Some(_)) => log::warn!("fetchMultihopDirectory: v3 directory rejected; reading v2"),
-            Ok(None) => log::info!("fetchMultihopDirectory: no v3 directory served; reading v2"),
-            // Both routes are on the same host: an unreachable one would cost
-            // the connect a second timeout on `/v2`.
-            Err(e @ (ClientError::Transport(_) | ClientError::AllHostsBlocked)) => {
-                log::warn!("fetchMultihopDirectory: fetch failed: {e}");
-                return self.unexpired(now_unix);
+            DocumentRead::Legacy => {
+                log::info!("fetchMultihopDirectory: no v3 directory served; reading v2");
+                self.fetch_or_cached(client, now_unix, verify).await
             }
-            Err(e) => log::warn!("fetchMultihopDirectory: v3 fetch failed: {e}; reading v2"),
+            DocumentRead::Refused { .. } => {
+                log::warn!(
+                    "fetchMultihopDirectory: v3 directory refused; keeping the last good copy"
+                );
+                self.unexpired(now_unix)
+            }
+            DocumentRead::Unanswered => {
+                log::warn!("fetchMultihopDirectory: v3 fetch failed; keeping the last good copy");
+                self.unexpired(now_unix)
+            }
         }
-        self.fetch_or_cached(client, now_unix, verify).await
     }
 }
 
@@ -208,7 +220,11 @@ mod tests {
     use parking_lot::Mutex;
     use warren_api::WarrenApiClient;
     use warren_api::transport::{HttpRequest, HttpResponse, HttpTransport, TransportError};
+    use warren_discovery_core::DirectoryTrustV3;
     use warren_identity::WarrenIdentity;
+    use warren_product_env::Anchor;
+    use warren_product_env::followed::AnchorFollower;
+    use warren_product_env::followed::test_helpers::follower_trusting;
 
     use super::DirectoryCache;
 
@@ -217,6 +233,7 @@ mod tests {
     enum Answer {
         Body(String),
         NotFound,
+        Status(u16),
         Down,
     }
 
@@ -261,6 +278,10 @@ mod tests {
 
     impl HttpTransport for CountingTransport {
         async fn execute(&self, request: HttpRequest) -> Result<HttpResponse, TransportError> {
+            // The anchors never rotated.
+            if request.url.contains("/v3/anchors/") {
+                return Ok(HttpResponse::new(404, Vec::new()));
+            }
             let answer = if request.url.ends_with("/v3/multihop/directory") {
                 self.0.v3_calls.fetch_add(1, Ordering::SeqCst);
                 &self.0.v3_answer
@@ -280,6 +301,7 @@ mod tests {
             match &*answer.lock() {
                 Answer::Body(body) => Ok(HttpResponse::new(200, body.as_bytes().to_vec())),
                 Answer::NotFound => Ok(HttpResponse::new(404, Vec::new())),
+                Answer::Status(status) => Ok(HttpResponse::new(*status, Vec::new())),
                 // An `Io` failure, the class a request dying in its timeout
                 // reports; a `Connect` one would make the SDK retry the other
                 // hosts and the no-SNI path, which is its own contract.
@@ -465,33 +487,64 @@ mod tests {
         );
     }
 
-    /// A `/v3` envelope around a directory: the cache reads its validity
-    /// from the signed body text.
+    /// The `/v3` copy of the fixture fleet, signed under its composite
+    /// anchors: the cache reads its validity from the signed body text.
     fn envelope(expires_at: u64) -> String {
-        serde_json::json!({
-            "schema": "warren/multihop-directory/v3",
-            "body": directory(expires_at),
-            "signatures": [],
-        })
-        .to_string()
+        warren_app_routes::node_identity::fixture::Fleet::new().v3(None, NOW, expires_at)
+    }
+
+    /// Fresh followers of the fixture fleet's server and root anchors: no
+    /// `/v3` route seen yet. With `forged`, they hold each other's anchor,
+    /// so no copy of the fleet verifies under them.
+    fn followers(forged: bool) -> (&'static AnchorFollower, &'static AnchorFollower) {
+        let DirectoryTrustV3 { server, root } =
+            warren_app_routes::node_identity::fixture::Fleet::new().trust();
+        let (server, root) = if forged {
+            (root, server)
+        } else {
+            (server, root)
+        };
+        (
+            follower_trusting(Anchor::ServerKey, &server, None),
+            follower_trusting(Anchor::MultihopRoot, &root, None),
+        )
+    }
+
+    /// One dial's directory, `/v3` read under `followers` on `transport`.
+    async fn dial(
+        cache: &DirectoryCache,
+        transport: &CountingTransport,
+        followers: (&'static AnchorFollower, &'static AnchorFollower),
+        now: u64,
+        on_v3_read: impl FnOnce(),
+    ) -> Option<String> {
+        let read_v3 = crate::v3_reads::read_multihop_directory(
+            followers,
+            transport,
+            "https://api.example.test",
+            now,
+        );
+        cache
+            .fetch_or_cached_preferring_v3(&client(transport), now, accept, read_v3, on_v3_read)
+            .await
     }
 
     #[tokio::test]
     async fn a_build_with_composite_anchors_reads_and_keeps_the_v3_directory() {
         let transport = CountingTransport::answering(directory(NOW + 6 * 3600));
-        transport.set_v3(Answer::Body(envelope(NOW + 6 * 3600)));
-        let client = client(&transport);
+        let served = envelope(NOW + 6 * 3600);
+        transport.set_v3(Answer::Body(served.clone()));
         let cache = DirectoryCache::new();
+        let followers = followers(false);
 
         let learned = std::cell::Cell::new(0);
-        let first = cache
-            .fetch_or_cached_preferring_v3(&client, NOW, accept, || learned.set(learned.get() + 1))
-            .await;
-        let second = cache
-            .fetch_or_cached_preferring_v3(&client, NOW + 3599, accept, || unreachable!())
-            .await;
+        let first = dial(&cache, &transport, followers, NOW, || {
+            learned.set(learned.get() + 1);
+        })
+        .await;
+        let second = dial(&cache, &transport, followers, NOW + 3599, || unreachable!()).await;
 
-        assert_eq!(first, Some(envelope(NOW + 6 * 3600)));
+        assert_eq!(first, Some(served));
         assert_eq!(second, first, "the envelope's signed expiry keys the cache");
         assert_eq!((transport.v3_calls(), transport.calls()), (1, 0));
         assert_eq!(
@@ -507,64 +560,90 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_missing_or_refused_v3_directory_falls_back_to_v2() {
+    async fn a_404_before_any_verified_v3_directory_falls_back_to_v2() {
         let transport = CountingTransport::answering(directory(NOW + 6 * 3600));
-        let client = client(&transport);
         let cache = DirectoryCache::new();
 
-        let missing = cache
-            .fetch_or_cached_preferring_v3(&client, NOW, accept, no_v3)
-            .await;
+        let missing = dial(&cache, &transport, followers(false), NOW, no_v3).await;
+
         assert_eq!(missing, Some(directory(NOW + 6 * 3600)));
-
-        transport.set_v3(Answer::Body(envelope(NOW + 6 * 3600)));
-        let refuses_v3 = |raw: &str| !raw.contains("\"schema\"");
-        let refused = cache
-            .fetch_or_cached_preferring_v3(&client, NOW + 3600, refuses_v3, no_v3)
-            .await;
-
-        assert_eq!(refused, Some(directory(NOW + 6 * 3600)));
-        assert_eq!((transport.v3_calls(), transport.calls()), (2, 2));
+        assert_eq!((transport.v3_calls(), transport.calls()), (1, 1));
     }
 
     #[tokio::test]
-    async fn an_expired_v3_directory_falls_back_to_a_fresh_v2_one() {
-        // A stack whose `/v3` signing stalled still serves a valid `/v2`.
+    async fn a_forged_v3_directory_is_refused_and_never_reads_v2() {
         let transport = CountingTransport::answering(directory(NOW + 6 * 3600));
-        transport.set_v3(Answer::Body(envelope(NOW + 30)));
-        let client = client(&transport);
+        transport.set_v3(Answer::Body(envelope(NOW + 6 * 3600)));
         let cache = DirectoryCache::new();
 
-        let read = cache
-            .fetch_or_cached_preferring_v3(&client, NOW, accept, no_v3)
-            .await;
+        let read = dial(&cache, &transport, followers(true), NOW, no_v3).await;
 
-        assert_eq!(read, Some(directory(NOW + 6 * 3600)));
-        assert_eq!((transport.v3_calls(), transport.calls()), (1, 1));
+        assert_eq!(read, None, "no good copy is held, and /v2 is not read");
+        assert_eq!(transport.calls(), 0, "/v2 is read on a 404 alone");
+    }
+
+    #[tokio::test]
+    async fn a_404_after_a_verified_v3_directory_is_refused_and_never_reads_v2() {
+        let transport = CountingTransport::answering(directory(NOW + 6 * 3600));
+        transport.set_v3(Answer::Body(envelope(NOW + 6 * 3600)));
+        let cache = DirectoryCache::new();
+        let followers = followers(false);
+        let first = dial(&cache, &transport, followers, NOW, || {}).await;
+
+        transport.set_v3(Answer::NotFound);
+        let later = dial(&cache, &transport, followers, NOW + 3600, no_v3).await;
+
+        assert_eq!(later, first, "the last good copy is kept");
+        assert_eq!(transport.calls(), 0, "/v2 is read on a 404 alone");
+    }
+
+    #[tokio::test]
+    async fn a_server_error_on_v3_is_refused_and_never_reads_v2() {
+        let transport = CountingTransport::answering(directory(NOW + 6 * 3600));
+        transport.set_v3(Answer::Status(500));
+        let cache = DirectoryCache::new();
+
+        let read = dial(&cache, &transport, followers(false), NOW, no_v3).await;
+
+        assert_eq!(read, None);
+        assert_eq!(transport.calls(), 0, "/v2 is read on a 404 alone");
+    }
+
+    #[tokio::test]
+    async fn an_expired_v3_directory_is_refused_and_never_reads_v2() {
+        let transport = CountingTransport::answering(directory(NOW + 6 * 3600));
+        transport.set_v3(Answer::Body(envelope(NOW + 30)));
+        let cache = DirectoryCache::new();
+        let followers = followers(false);
+
+        let read = dial(&cache, &transport, followers, NOW, no_v3).await;
+
+        assert_eq!(read, None);
+        assert_eq!(transport.calls(), 0, "/v2 is read on a 404 alone");
+        assert!(
+            !followers.0.has_seen("/v3/multihop/directory"),
+            "a refused copy marks nothing"
+        );
     }
 
     #[tokio::test]
     async fn an_unreachable_api_costs_one_request_and_serves_the_unexpired_copy() {
         let transport = CountingTransport::answering(directory(NOW + 6 * 3600));
         transport.set_v3(Answer::Body(envelope(NOW + 6 * 3600)));
-        let client = client(&transport);
         let cache = DirectoryCache::new();
-        let first = cache
-            .fetch_or_cached_preferring_v3(&client, NOW, accept, || {})
-            .await;
+        let followers = followers(false);
+        let first = dial(&cache, &transport, followers, NOW, || {}).await;
 
         transport.set_v3(Answer::Down);
-        let later = cache
-            .fetch_or_cached_preferring_v3(&client, NOW + 3600, accept, no_v3)
-            .await;
+        let later = dial(&cache, &transport, followers, NOW + 3600, no_v3).await;
 
         assert_eq!(
             later, first,
             "the last good copy is served through the outage"
         );
         assert_eq!(
-            (transport.v3_calls(), transport.calls()),
-            (2, 0),
+            transport.calls(),
+            0,
             "the /v2 route of the same host is not asked to time out again"
         );
     }

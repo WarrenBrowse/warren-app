@@ -1190,9 +1190,10 @@ pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_exitDialable<'loc
     jboolean::from(crate::exit_pin::exit_dialable_json(&relays, &exit))
 }
 
-/// The raw signed multi-hop directory (`GET /v2/multihop/directory`, frozen
-/// `/v1` on an older backend) as its
-/// verbatim JSON, or an empty string when none is available.
+/// The raw signed multi-hop directory (`GET /v3/multihop/directory` under the
+/// followed server and root anchors; `/v2`, frozen `/v1` on an older
+/// backend, only on a `404` from a `/v3` route no verified copy was taken
+/// from yet) as its verbatim JSON, or an empty string when none is available.
 ///
 /// Served from the process cache while the copy is under an hour old and
 /// still valid (the daemon's refresh cadence, `crate::directory_cache`), so
@@ -1536,17 +1537,25 @@ fn fetch_multihop_directory_raw() -> String {
     // resolver never holds the connect.
     let resolutions = crate::protected_transport::mint_resolutions();
     runtime.spawn(async move { resolutions.prime(PRODUCT_API_URL).await });
-    // A build whose table holds composite anchors reads `/v3` first; any
-    // other keeps the `/v2` route it can verify.
+    // A build whose table holds composite anchors reads `/v3` first, under
+    // the server and root anchors it follows; any other keeps the `/v2`
+    // route it can verify.
     let now = now_unix_secs();
     let fetch = async {
-        if let Some(trust) = crate::product::directory_trust_v3() {
+        if let Some(followers) = crate::product::directory_followers() {
+            let read_v3 = crate::v3_reads::read_multihop_directory(
+                followers,
+                client.transport(),
+                PRODUCT_API_URL,
+                now,
+            );
             // The stack signs under its composite server anchor once its
             // `/v3` copy is taken: its route KEM key is then held to the
             // envelope of that anchor (`warren_api::CompositeServer`).
-            let learned = move || warren_api::CompositeServer::process().learned(trust.server);
+            let learned =
+                move || warren_api::CompositeServer::process().learned(followers.0.trust());
             DIRECTORY_CACHE
-                .fetch_or_cached_preferring_v3(client, now, verify_directory, learned)
+                .fetch_or_cached_preferring_v3(client, now, verify_directory, read_v3, learned)
                 .await
         } else {
             DIRECTORY_CACHE

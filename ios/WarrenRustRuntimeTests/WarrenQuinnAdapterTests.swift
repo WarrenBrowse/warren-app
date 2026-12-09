@@ -112,4 +112,29 @@ final class WarrenQuinnAdapterTests: XCTestCase {
         XCTAssertEqual(tuple.3, 0)
         XCTAssertEqual(tuple.31, 0)
     }
+
+    // MARK: - The /v3 directory read
+
+    /// Each outcome the Rust read renders crosses the boundary as itself:
+    /// only `legacy` lets the tunnel read `/v2`.
+    func testEachDirectoryReadOutcomeCrossesTheBoundaryAsItself() {
+        XCTAssertEqual(
+            WarrenQuinnAdapter.decodeMultihopDirectoryV3Read(#"{"outcome":"verified","body":"{}"}"#),
+            .verified("{}")
+        )
+        XCTAssertEqual(WarrenQuinnAdapter.decodeMultihopDirectoryV3Read(#"{"outcome":"legacy"}"#), .legacy)
+        XCTAssertEqual(WarrenQuinnAdapter.decodeMultihopDirectoryV3Read(#"{"outcome":"refused"}"#), .refused)
+        XCTAssertEqual(
+            WarrenQuinnAdapter.decodeMultihopDirectoryV3Read(#"{"outcome":"unanswered"}"#),
+            .unanswered
+        )
+    }
+
+    /// An answer the decoder cannot read is a refusal: reading `/v2` on it
+    /// would let a damaged answer steer the tunnel to the legacy copy.
+    func testAnUnreadableDirectoryReadIsARefusalAndNeverALegacyRead() {
+        for json in ["", "not json", #"{"outcome":"verified"}"#, #"{"outcome":"later"}"#, "{}"] {
+            XCTAssertEqual(WarrenQuinnAdapter.decodeMultihopDirectoryV3Read(json), .refused, json)
+        }
+    }
 }

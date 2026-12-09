@@ -22,13 +22,16 @@ log = { workspace = true, optional = true }
 tempfile = { version = "3", optional = true }
 # The statements of a test chain, in hex (`test-helpers`).
 hex = { version = "0.4", optional = true }
+# The `/v3` multi-hop directory, read under the two anchors it is signed
+# under (`trust-anchors`).
+warren-discovery-core = { path = "../../warren-contract/warren-discovery", optional = true }
 
 [features]
 # The server keys and multi-hop roots of each environment, read from the
 # contract's table, and the followers that move them along their succession
 # chains. Off by default so the crates that only need names and paths do not
 # compile the contract.
-trust-anchors = ["dep:warren-contract", "dep:warrenguard-suite", "dep:log", "dep:tempfile"]
+trust-anchors = ["dep:warren-contract", "dep:warrenguard-suite", "dep:log", "dep:tempfile", "dep:warren-discovery-core"]
 # The test anchor, keys and chains the `/v3` reader tests of every platform
 # share. Never enabled by a production build.
 test-helpers = ["trust-anchors", "dep:hex"]
@@ -41,8 +44,9 @@ workspace = true
 # of the table as text.
 regex = "1"
 # The follower tests sign `/v3` documents and succession statements with
-# composite keys, and drive its async reads to completion.
-warren-discovery-core = { path = "../../warren-contract/warren-discovery" }
+# composite keys, mint `/v3` directories, and drive its async reads to
+# completion.
+warren-discovery-core = { path = "../../warren-contract/warren-discovery", features = ["test-helpers"] }
 futures = { workspace = true }
 hex = "0.4"
 tempfile = "3"

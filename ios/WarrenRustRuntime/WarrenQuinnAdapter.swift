@@ -321,6 +321,21 @@ public enum WarrenQuinnAdapterError: Error {
     case invalidKeyLength(field: String, expected: Int, actual: Int)
 }
 
+/// What one `/v3` read of the multi-hop directory brought back.
+public enum MultihopDirectoryV3Read: Equatable, Sendable {
+    /// A directory that verified under the followed anchors, unexpired and
+    /// at or above the generation high-water mark: its signed body.
+    case verified(String)
+    /// Read `/v2`, then `/v1`: `/v3` answered `404` on a route no verified
+    /// directory was taken from yet, or the build follows no anchor a `/v3`
+    /// copy verifies under.
+    case legacy
+    /// The answer is refused: keep the directory held, never read `/v2` on it.
+    case refused
+    /// No answer came; the caller tries again on its next fetch.
+    case unanswered
+}
+
 /// High-level Swift facade over the warren-tunnel / warren-ios FFI.
 ///
 /// Replaces the upstream Mullvad `WgAdapter` (WireGuardKit wrapper)
@@ -812,6 +827,42 @@ public final class WarrenQuinnAdapter: @unchecked Sendable, WarrenQuinnAdapting 
 
         guard let raw = handlePtr else { throw WarrenQuinnAdapterError.ffiStartFailed }
         return OpaquePointer(raw)
+    }
+
+    /// Reads the `/v3` multi-hop directory: Rust makes the request and
+    /// verifies the answer under the server and root anchors it follows, kept
+    /// in the App Group container beside `generationStatePath`. `/v2` is read
+    /// on `.legacy` alone: a `404` from a route no verified `/v3` directory was
+    /// taken from yet. Blocks on the network: call it off the main thread.
+    public static func readMultihopDirectoryV3(generationStatePath: String?) -> MultihopDirectoryV3Read {
+        guard let raw = withOptionalCString(generationStatePath, { warren_multihop_directory_v3_read($0) })
+        else {
+            return .unanswered
+        }
+        defer { warren_multihop_directory_v3_free(raw) }
+        return decodeMultihopDirectoryV3Read(String(cString: raw))
+    }
+
+    /// Decodes the read the FFI returns. Pure, so the shape is exercised off
+    /// the device. An answer that does not parse is a refusal, never a
+    /// fallback to `/v2`.
+    static func decodeMultihopDirectoryV3Read(_ json: String) -> MultihopDirectoryV3Read {
+        guard let data = json.data(using: .utf8),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let outcome = object["outcome"] as? String
+        else {
+            return .refused
+        }
+        switch outcome {
+        case "verified":
+            return (object["body"] as? String).map(MultihopDirectoryV3Read.verified) ?? .refused
+        case "legacy":
+            return .legacy
+        case "unanswered":
+            return .unanswered
+        default:
+            return .refused
+        }
     }
 
     /// Verify a freshly fetched multi-hop directory and return its trusted

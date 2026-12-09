@@ -43,15 +43,30 @@ pub enum Fetched {
 
 /// One read of the digest: `/v3` under `follower` through the platform's
 /// `get`, and the platform's conditional GET of the legacy route, `legacy`,
-/// only when `/v3` answered `404`.
-pub async fn read<G, F, L, LF>(follower: Option<&AnchorFollower>, get: &G, legacy: L) -> Fetched
+/// only when `/v3` answered `404` and no verified digest was ever taken from
+/// it. A `/v3` digest lapsed at `now_unix` is refused.
+pub async fn read<G, F, L, LF>(
+    follower: Option<&AnchorFollower>,
+    get: &G,
+    legacy: L,
+    now_unix: u64,
+) -> Fetched
 where
     G: Fn(String) -> F,
     F: Future<Output = Answer>,
     L: FnOnce() -> LF,
     LF: Future<Output = Fetched>,
 {
-    match read_document(follower, get, FORUM_DIGEST_PATH_V3, verify_forum_digest_v3).await {
+    let lapsed = |digest: &VerifiedForumDigest| digest.is_expired(now_unix);
+    match read_document(
+        follower,
+        get,
+        FORUM_DIGEST_PATH_V3,
+        verify_forum_digest_v3,
+        lapsed,
+    )
+    .await
+    {
         DocumentRead::Verified(verified) => Fetched::Verified(verified),
         DocumentRead::Refused { .. } => Fetched::Refused,
         DocumentRead::Unanswered => Fetched::Transport,
@@ -403,6 +418,11 @@ mod tests {
         /// any other path, and the legacy digest when the legacy route is read;
         /// with whether it was.
         async fn read_with(key: &AnchorKey, v3: (u16, String)) -> (Fetched, bool) {
+            read_under(follower(key, None), v3).await
+        }
+
+        /// [`read_with`] under `follower`, which a test reuses across reads.
+        async fn read_under(follower: &AnchorFollower, v3: (u16, String)) -> (Fetched, bool) {
             let answers = HashMap::from([(
                 FORUM_DIGEST_PATH_V3.to_owned(),
                 Answer::Http {
@@ -418,10 +438,15 @@ mod tests {
                 async move { answer }
             };
             let legacy_read = Cell::new(false);
-            let fetched = read(Some(follower(key, None)), &get, || async {
-                legacy_read.set(true);
-                body(signed_json(&[1], 1, NOW + 3600))
-            })
+            let fetched = read(
+                Some(follower),
+                &get,
+                || async {
+                    legacy_read.set(true);
+                    body(signed_json(&[1], 1, NOW + 3600))
+                },
+                NOW,
+            )
             .await;
             (fetched, legacy_read.get())
         }
@@ -435,6 +460,25 @@ mod tests {
 
             assert_eq!(state.accept(fetched, &[&pin()]), Refresh::Ok);
             assert_eq!(state.counts(NOW).as_deref(), Some("5"));
+            assert!(!legacy_read);
+        }
+
+        #[tokio::test]
+        async fn a_404_after_a_verified_v3_digest_is_refused_and_never_reads_the_legacy_route() {
+            let key = composite(1);
+            let follower = follower(&key, None);
+            let mut state = DigestState::new();
+            let (served, _) = read_under(follower, (200, digest_v3(&key, "5"))).await;
+            assert_eq!(state.accept(served, &[&pin()]), Refresh::Ok);
+
+            let (fetched, legacy_read) = read_under(follower, (404, String::new())).await;
+
+            assert_eq!(state.accept(fetched, &[&pin()]), Refresh::Rejected);
+            assert_eq!(
+                state.counts(NOW).as_deref(),
+                Some("5"),
+                "what is held stays"
+            );
             assert!(!legacy_read);
         }
 

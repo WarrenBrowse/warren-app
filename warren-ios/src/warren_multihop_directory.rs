@@ -7,15 +7,15 @@
 //! country diverse) or a 1-hop circuit collapsed onto a single trusted
 //! node (classic-VPN privacy, same wire).
 //!
-//! Transport split: Swift fetches `GET {api}/v3/multihop/directory`, then
-//! `/v2` (frozen `/v1` on an older backend) over
-//! URLSession (native TLS, no reqwest on the iOS Rust target) and hands
+//! Transport split: Rust reads `GET {api}/v3/multihop/directory` under the
+//! server and root anchors it follows ([`read_v3`], the read of the desktop
+//! daemon and Android); Swift fetches `/v2` (frozen `/v1` on an older
+//! backend) over URLSession only when that read answers `legacy`, and hands
 //! the raw JSON to the FFI. This module performs the SECURITY half in
 //! Rust, mirroring `mullvad-daemon::warren_multi_hop_directory`: it
 //! verifies the signed directory against the pinned offline root
-//! (`verify_multihop_directory_body`, which also takes the `/v3` envelope
-//! the Swift fetcher asks for first, under the composite anchors) and
-//! selects a circuit. The trust
+//! (`verify_multihop_directory_body`, which also takes the `/v3` envelope,
+//! under the followed anchors) and selects a circuit. The trust
 //! anchor is the baked root pubkey; warren-api cannot forge a node
 //! without the offline operational key the root vouches for.
 //!
@@ -234,9 +234,10 @@ pub fn verify_directory(
     now_unix: u64,
     min_generation: u64,
 ) -> Result<VerifiedMultiHopDirectory, SelectError> {
-    verify_directory_for(warren_product_env::CURRENT, json, now_unix, min_generation)
+    verify_directory_naming_nodes(json, now_unix, min_generation).map(|(dir, _)| dir)
 }
 
+#[cfg(test)]
 fn verify_directory_for(
     env: warren_product_env::ProductEnv,
     json: &str,
@@ -258,17 +259,66 @@ pub fn verify_directory_naming_nodes(
     now_unix: u64,
     min_generation: u64,
 ) -> Result<(VerifiedMultiHopDirectory, NodeIdentities), SelectError> {
+    // A `/v3` copy is held to the anchors as this process follows them, the
+    // anchors its live read verified it under.
     verify_directory_naming_nodes_for(
         warren_product_env::CURRENT,
-        None,
+        warren_product_env::followed::directory_trust(),
         json,
         now_unix,
         min_generation,
     )
 }
 
+/// What one `/v3` read of the directory hands Swift, which reads `/v2` (and
+/// the frozen `/v1`) on `legacy` alone.
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(tag = "outcome", rename_all = "snake_case")]
+pub enum DirectoryV3Read {
+    /// A `/v3` directory that verified under the followed anchors, is
+    /// unexpired and holds the generation high-water mark: its raw body.
+    Verified {
+        /// The signed body, for the tunnel and the App Group cache.
+        body: String,
+    },
+    /// `/v3` answered `404` on a route no verified directory was taken from
+    /// yet, or the build follows no anchor a `/v3` copy verifies under.
+    Legacy,
+    /// The answer is refused: the session keeps the directory it holds.
+    Refused,
+    /// The route gave no HTTP answer.
+    Unanswered,
+}
+
+/// The `/v3` directory read under `server` and `root`
+/// ([`warren_product_env::followed::read_multihop_directory_under`]): a copy
+/// expired at `now_unix` or below `min_generation` is refused like one that
+/// does not verify, and marks nothing.
+pub async fn read_v3<G, F>(
+    server: Option<&warren_product_env::followed::AnchorFollower>,
+    root: Option<&warren_product_env::followed::AnchorFollower>,
+    get: &G,
+    now_unix: u64,
+    min_generation: u64,
+) -> DirectoryV3Read
+where
+    G: Fn(String) -> F,
+    F: std::future::Future<Output = warren_product_env::followed::Answer>,
+{
+    use warren_product_env::followed::{DocumentRead, read_multihop_directory_under};
+    let read = read_multihop_directory_under(server, root, get, |verified| {
+        verified.directory.is_expired(now_unix) || verified.directory.generation < min_generation
+    });
+    match read.await {
+        DocumentRead::Verified((body, _)) => DirectoryV3Read::Verified { body },
+        DocumentRead::Legacy => DirectoryV3Read::Legacy,
+        DocumentRead::Refused { .. } => DirectoryV3Read::Refused,
+        DocumentRead::Unanswered => DirectoryV3Read::Unanswered,
+    }
+}
+
 /// `trust_v3` stands in for the environment's composite anchors, for a test
-/// of a fleet signed under its own.
+/// of a fleet signed under its own, and for the followed ones.
 fn verify_directory_naming_nodes_for(
     env: warren_product_env::ProductEnv,
     trust_v3: Option<DirectoryTrustV3>,
@@ -1553,5 +1603,200 @@ mod tests {
             std::mem::discriminant(&generation),
             std::mem::discriminant(&directory)
         );
+    }
+
+    /// The `/v3` read of the tunnel: what it hands Swift, which reads `/v2`
+    /// on `Legacy` alone.
+    mod v3 {
+        use std::collections::HashMap;
+        use std::sync::Mutex;
+
+        use warren_discovery_core::suite_types::{
+            AnchorKey, HolderSeed, KeyClass, KeyPurpose, PolicyRow, SigAlg, SigPolicy,
+            SigningKey as CompositeKey, TrustAnchor,
+        };
+        use warren_discovery_core::test_helpers::{DirectoryV3Signers, mint_directory_v3_json};
+        use warren_discovery_core::{EnvelopeTrust, MULTIHOP_DIRECTORY_PATH_V3};
+        use warren_product_env::Anchor;
+        use warren_product_env::followed::test_helpers::follower_trusting;
+        use warren_product_env::followed::{AnchorFollower, Answer};
+
+        use super::super::{DirectoryV3Read, read_v3};
+        use super::NOW;
+
+        fn composite(class: &'static str, seed: u8) -> CompositeKey {
+            CompositeKey::derive(
+                &HolderSeed::from_bytes([seed; 32]),
+                KeyClass::new(class).expect("a key class"),
+                SigAlg::ANCHOR,
+                KeyPurpose::Objects,
+            )
+            .expect("a composite key")
+        }
+
+        fn trust(key: &CompositeKey) -> EnvelopeTrust {
+            EnvelopeTrust {
+                anchor: TrustAnchor::new(
+                    b"warren/test/anchor".to_vec(),
+                    1,
+                    vec![AnchorKey {
+                        key: key.public_key().clone(),
+                        purpose: key.purpose(),
+                    }],
+                ),
+                row: PolicyRow::new(
+                    SigPolicy::Hybrid,
+                    vec![SigAlg::ANCHOR],
+                    vec![SigAlg::ANCHOR],
+                    Vec::new(),
+                )
+                .expect("a hybrid row"),
+            }
+        }
+
+        /// A stack signing its directory under `server` and `root`, and the
+        /// fresh followers of a build shipped at the stack's own anchors.
+        struct Stack {
+            server: CompositeKey,
+            root: CompositeKey,
+            followers: (&'static AnchorFollower, &'static AnchorFollower),
+            answer: Mutex<HashMap<String, (u16, String)>>,
+        }
+
+        impl Stack {
+            fn new() -> Self {
+                let (server, root) = (composite("server", 6), composite("root", 4));
+                let followers = (
+                    follower_trusting(Anchor::ServerKey, &trust(&server), None),
+                    follower_trusting(Anchor::MultihopRoot, &trust(&root), None),
+                );
+                Self {
+                    server,
+                    root,
+                    followers,
+                    answer: Mutex::new(HashMap::new()),
+                }
+            }
+
+            /// A directory of generation `generation`, its envelope signed
+            /// by `server`.
+            fn directory(&self, server: &CompositeKey, generation: u64) -> String {
+                mint_directory_v3_json(
+                    &DirectoryV3Signers {
+                        root: &self.root,
+                        operational: &composite("operational", 5),
+                        operational_legacy: &ed25519_dalek::SigningKey::from_bytes(&[0x02; 32]),
+                        server,
+                    },
+                    generation,
+                    NOW - 10,
+                    NOW + 3_600,
+                )
+            }
+
+            fn serve(&self, status: u16, body: String) {
+                self.answer
+                    .lock()
+                    .expect("answers")
+                    .insert(MULTIHOP_DIRECTORY_PATH_V3.to_owned(), (status, body));
+            }
+
+            async fn read(&self, min_generation: u64) -> DirectoryV3Read {
+                let get = |path: String| {
+                    let (status, body) = self
+                        .answer
+                        .lock()
+                        .expect("answers")
+                        .get(&path)
+                        .cloned()
+                        .unwrap_or((404, String::new()));
+                    std::future::ready(Answer::Http { status, body })
+                };
+                read_v3(
+                    Some(self.followers.0),
+                    Some(self.followers.1),
+                    &get,
+                    NOW,
+                    min_generation,
+                )
+                .await
+            }
+        }
+
+        #[tokio::test]
+        async fn a_v3_directory_under_the_followed_anchors_is_handed_on_verbatim() {
+            let stack = Stack::new();
+            let body = stack.directory(&stack.server, 9);
+            stack.serve(200, body.clone());
+
+            assert_eq!(stack.read(0).await, DirectoryV3Read::Verified { body });
+        }
+
+        #[tokio::test]
+        async fn a_forged_v3_directory_is_refused_and_never_a_legacy_read() {
+            let stack = Stack::new();
+            stack.serve(200, stack.directory(&composite("server", 0x41), 9));
+
+            assert_eq!(stack.read(0).await, DirectoryV3Read::Refused);
+        }
+
+        #[tokio::test]
+        async fn a_404_before_any_verified_v3_directory_is_a_legacy_read() {
+            let stack = Stack::new();
+            stack.serve(404, String::new());
+
+            assert_eq!(stack.read(0).await, DirectoryV3Read::Legacy);
+        }
+
+        #[tokio::test]
+        async fn a_404_after_a_verified_v3_directory_is_refused() {
+            let stack = Stack::new();
+            stack.serve(200, stack.directory(&stack.server, 9));
+            assert!(matches!(
+                stack.read(0).await,
+                DirectoryV3Read::Verified { .. }
+            ));
+            stack.serve(404, String::new());
+
+            assert_eq!(stack.read(0).await, DirectoryV3Read::Refused);
+        }
+
+        #[tokio::test]
+        async fn a_server_error_is_refused_and_never_a_legacy_read() {
+            let stack = Stack::new();
+            stack.serve(500, String::new());
+
+            assert_eq!(stack.read(0).await, DirectoryV3Read::Refused);
+        }
+
+        #[tokio::test]
+        async fn a_v3_directory_below_the_high_water_mark_is_refused_and_marks_nothing() {
+            let stack = Stack::new();
+            stack.serve(200, stack.directory(&stack.server, 9));
+
+            assert_eq!(stack.read(10).await, DirectoryV3Read::Refused);
+            assert!(!stack.followers.0.has_seen(MULTIHOP_DIRECTORY_PATH_V3));
+        }
+
+        #[test]
+        fn the_outcome_crosses_the_ffi_in_the_shape_swift_decodes() {
+            let verified = DirectoryV3Read::Verified {
+                body: "{}".to_owned(),
+            };
+            assert_eq!(
+                serde_json::to_string(&verified).expect("rendered"),
+                r#"{"outcome":"verified","body":"{}"}"#
+            );
+            for (read, outcome) in [
+                (DirectoryV3Read::Legacy, "legacy"),
+                (DirectoryV3Read::Refused, "refused"),
+                (DirectoryV3Read::Unanswered, "unanswered"),
+            ] {
+                assert_eq!(
+                    serde_json::to_string(&read).expect("rendered"),
+                    format!(r#"{{"outcome":"{outcome}"}}"#)
+                );
+            }
+        }
     }
 }

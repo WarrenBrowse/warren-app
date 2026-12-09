@@ -408,3 +408,438 @@ fn a_file_store_never_writes_through_a_link_planted_beside_it() {
         "untouched"
     );
 }
+
+/// The sticky `/v3` fallback: once a verified document was taken from a
+/// route, a `404` there is a refusal.
+mod sticky {
+    use warren_discovery_core::ANNOUNCEMENTS_PATH_V3;
+
+    use super::super::test_helpers::follower_seen;
+    use super::super::{DocumentRead, read_document};
+    use super::*;
+    use crate::ProductEnv;
+
+    fn notices_expiring(expires_at: u64, signer: &SigningKey) -> String {
+        serde_json::to_string(
+            &sign_notices_v3(
+                &NoticesV3 {
+                    notices: Vec::new(),
+                    generation: 4,
+                    signed_at: NOW,
+                    expires_at,
+                },
+                &[signer],
+            )
+            .expect("signed notices"),
+        )
+        .expect("an envelope")
+    }
+
+    fn document(follower: &AnchorFollower, api: &Api, path: &str) -> DocumentRead<VerifiedNotices> {
+        block_on(read_document(
+            Some(follower),
+            &get(api),
+            path,
+            verify_notices_v3,
+            |notices: &VerifiedNotices| notices.is_expired(NOW),
+        ))
+    }
+
+    #[test]
+    fn a_404_after_a_verified_document_is_refused_and_never_a_fallback() {
+        let key = composite(1);
+        let follower = unstored(&key);
+        let api = Api::default();
+        api.serve(NOTICES_PATH_V3, ok(notices(4, &key)));
+        assert!(matches!(
+            read_notices(&follower, &api),
+            Ok(V3Read::Verified(_))
+        ));
+        api.serve(NOTICES_PATH_V3, status(404));
+
+        let read = read_notices(&follower, &api);
+        let document = document(&follower, &api, NOTICES_PATH_V3);
+
+        assert!(
+            matches!(read, Ok(V3Read::Refused(V3Refusal::Withdrawn))),
+            "{read:?}"
+        );
+        assert!(
+            matches!(document, DocumentRead::Refused { status: None }),
+            "{document:?}"
+        );
+    }
+
+    #[test]
+    fn a_refused_or_fallen_back_read_marks_nothing() {
+        let key = composite(1);
+        let follower = unstored(&key);
+        let api = Api::default();
+        for answer in [
+            ok(notices(4, &composite(9))),
+            status(500),
+            status(404),
+            ok(notices_expiring(NOW - 1, &key)),
+        ] {
+            api.serve(NOTICES_PATH_V3, answer);
+            let _ = document(&follower, &api, NOTICES_PATH_V3);
+        }
+
+        assert!(!follower.has_seen(NOTICES_PATH_V3));
+        api.serve(NOTICES_PATH_V3, status(404));
+        assert!(matches!(
+            document(&follower, &api, NOTICES_PATH_V3),
+            DocumentRead::Legacy
+        ));
+    }
+
+    #[test]
+    fn a_lapsed_document_is_refused_and_marks_nothing() {
+        let key = composite(1);
+        let follower = unstored(&key);
+        let api = Api::default();
+        api.serve(NOTICES_PATH_V3, ok(notices_expiring(NOW - 1, &key)));
+
+        let read = document(&follower, &api, NOTICES_PATH_V3);
+
+        assert!(
+            matches!(read, DocumentRead::Refused { status: None }),
+            "{read:?}"
+        );
+        assert!(!follower.has_seen(NOTICES_PATH_V3));
+    }
+
+    #[test]
+    fn the_mark_of_one_route_leaves_another_falling_back() {
+        let key = composite(1);
+        let follower = unstored(&key);
+        let api = Api::default();
+        api.serve(NOTICES_PATH_V3, ok(notices(4, &key)));
+        let _ = document(&follower, &api, NOTICES_PATH_V3);
+
+        api.serve(ANNOUNCEMENTS_PATH_V3, status(404));
+
+        assert!(matches!(
+            document(&follower, &api, ANNOUNCEMENTS_PATH_V3),
+            DocumentRead::Legacy
+        ));
+        assert!(follower.has_seen(NOTICES_PATH_V3));
+        assert!(!follower.has_seen(ANNOUNCEMENTS_PATH_V3));
+    }
+
+    #[test]
+    fn the_mark_survives_a_restart_through_its_store() {
+        let key = composite(1);
+        let store = MemoryStore::default();
+        let api = Api::default();
+        api.serve(NOTICES_PATH_V3, ok(notices(4, &key)));
+        let _ = document(
+            follower_seen(&key, Box::new(store.clone())),
+            &api,
+            NOTICES_PATH_V3,
+        );
+        assert_eq!(store.routes(), Some(vec![NOTICES_PATH_V3.to_owned()]));
+
+        let restarted = follower_seen(&key, Box::new(store.clone()));
+        api.serve(NOTICES_PATH_V3, status(404));
+
+        assert!(matches!(
+            document(restarted, &api, NOTICES_PATH_V3),
+            DocumentRead::Refused { status: None }
+        ));
+    }
+
+    #[test]
+    fn a_damaged_mark_store_counts_as_no_mark() {
+        let key = composite(1);
+        let store = MemoryStore::default();
+        store.save("not a list");
+        let follower = follower_seen(&key, Box::new(store));
+        let api = Api::default();
+        api.serve(NOTICES_PATH_V3, status(404));
+
+        assert!(matches!(
+            document(follower, &api, NOTICES_PATH_V3),
+            DocumentRead::Legacy
+        ));
+    }
+
+    #[test]
+    fn each_api_environment_keeps_its_marks_in_a_file_of_its_own() {
+        let dir = tempfile::tempdir().expect("a temporary directory");
+        let prod = FileStore::seen_in_dir(dir.path(), ProductEnv::Prod);
+        let beta = FileStore::seen_in_dir(dir.path(), ProductEnv::Beta);
+        let key = composite(1);
+        let api = Api::default();
+        api.serve(NOTICES_PATH_V3, ok(notices(4, &key)));
+
+        let _ = document(
+            follower_seen(&key, Box::new(beta.clone())),
+            &api,
+            NOTICES_PATH_V3,
+        );
+
+        assert_ne!(prod.path(), beta.path());
+        assert_eq!(beta.load().as_deref(), Some(r#"["/v3/notices"]"#));
+        assert_eq!(prod.load(), None);
+        assert!(
+            follower_seen(&key, Box::new(beta.clone())).has_seen(NOTICES_PATH_V3),
+            "a restart over the same file keeps the mark"
+        );
+    }
+
+    #[test]
+    fn the_installed_server_follower_restores_the_marks_kept_beside_its_anchor() {
+        let dir = tempfile::tempdir().expect("a temporary directory");
+        FileStore::seen_in_dir(dir.path(), ProductEnv::Beta)
+            .save(&format!(r#"["{NOTICES_PATH_V3}"]"#));
+
+        let followers = super::super::followers_in(Some(dir.path()), ProductEnv::Beta);
+
+        let server = followers
+            .server
+            .as_ref()
+            .expect("beta ships a composite server anchor");
+        assert!(server.has_seen(NOTICES_PATH_V3));
+        let root = followers
+            .root
+            .as_ref()
+            .expect("beta ships a composite multi-hop root");
+        assert!(
+            !root.has_seen(NOTICES_PATH_V3),
+            "the root follower lends its trust and keeps no mark"
+        );
+    }
+
+    #[test]
+    fn a_mark_another_process_overwrote_is_written_back_by_the_next_verified_read() {
+        let key = composite(1);
+        let store = MemoryStore::default();
+        let follower = follower_seen(&key, Box::new(store.clone()));
+        let api = Api::default();
+        api.serve(NOTICES_PATH_V3, ok(notices(4, &key)));
+        let _ = document(follower, &api, NOTICES_PATH_V3);
+        store.save(&format!(r#"["{ANNOUNCEMENTS_PATH_V3}"]"#));
+
+        let _ = document(follower, &api, NOTICES_PATH_V3);
+
+        let mut saved = store.routes().expect("the marks are saved");
+        saved.sort();
+        assert_eq!(
+            saved,
+            vec![ANNOUNCEMENTS_PATH_V3.to_owned(), NOTICES_PATH_V3.to_owned()]
+        );
+    }
+
+    #[test]
+    fn a_save_keeps_the_marks_another_process_saved_meanwhile() {
+        let key = composite(1);
+        let store = MemoryStore::default();
+        let follower = follower_seen(&key, Box::new(store.clone()));
+        store.save(&format!(r#"["{ANNOUNCEMENTS_PATH_V3}"]"#));
+        let api = Api::default();
+        api.serve(NOTICES_PATH_V3, ok(notices(4, &key)));
+
+        let _ = document(follower, &api, NOTICES_PATH_V3);
+
+        let mut saved = store.routes().expect("the marks are saved");
+        saved.sort();
+        assert_eq!(
+            saved,
+            vec![ANNOUNCEMENTS_PATH_V3.to_owned(), NOTICES_PATH_V3.to_owned()]
+        );
+    }
+}
+
+mod directory {
+    use warren_discovery_core::test_helpers::{DirectoryV3Signers, mint_directory_v3_json};
+    use warren_discovery_core::warren_types::SigningKey as LegacyKey;
+    use warren_discovery_core::{MULTIHOP_DIRECTORY_PATH_V3, VerifiedMultiHopDirectoryV3};
+
+    use super::super::{DocumentRead, read_multihop_directory_under};
+    use super::*;
+
+    /// The server and root followers a test build ships, under `server`
+    /// and `root`.
+    fn followers(server: &SigningKey, root: &SigningKey) -> (AnchorFollower, AnchorFollower) {
+        (
+            AnchorFollower::new(shipped(server), Anchor::ServerKey, None),
+            AnchorFollower::new(shipped(root), Anchor::MultihopRoot, None),
+        )
+    }
+
+    /// A `/v3` directory of generation `generation` whose envelope `server`
+    /// signs and whose operational certificate `root` signs.
+    fn directory(server: &SigningKey, root: &SigningKey, generation: u64) -> String {
+        mint_directory_v3_json(
+            &DirectoryV3Signers {
+                root,
+                operational: &composite(5),
+                operational_legacy: &LegacyKey::from_bytes(&[0x02; 32]),
+                server,
+            },
+            generation,
+            NOW - 10,
+            NOW + 3_600,
+        )
+    }
+
+    fn read(
+        (server, root): &(AnchorFollower, AnchorFollower),
+        api: &Api,
+    ) -> DocumentRead<(String, VerifiedMultiHopDirectoryV3)> {
+        block_on(read_multihop_directory_under(
+            Some(server),
+            Some(root),
+            &get(api),
+            |directory| directory.directory.is_expired(NOW),
+        ))
+    }
+
+    #[test]
+    fn a_directory_verifies_under_both_followed_anchors_and_marks_its_route() {
+        let (server, root) = (composite(1), composite(3));
+        let followers = followers(&server, &root);
+        let api = Api::default();
+        let body = directory(&server, &root, 9);
+        api.serve(MULTIHOP_DIRECTORY_PATH_V3, ok(body.clone()));
+
+        let read = read(&followers, &api);
+
+        let DocumentRead::Verified((raw, verified)) = read else {
+            panic!("{read:?}");
+        };
+        assert_eq!(raw, body, "the raw body comes with it, for the cache");
+        assert_eq!(verified.directory.generation, 9);
+        assert!(followers.0.has_seen(MULTIHOP_DIRECTORY_PATH_V3));
+        assert!(
+            api.asked().contains(&followers.1.succession_path()),
+            "the root's chain is asked for at start too"
+        );
+    }
+
+    #[test]
+    fn a_directory_signed_outside_either_anchor_is_refused_and_marks_nothing() {
+        let (server, root) = (composite(1), composite(3));
+        let followers = followers(&server, &root);
+        let api = Api::default();
+        for forged in [
+            directory(&composite(9), &root, 9),
+            directory(&server, &composite(9), 9),
+        ] {
+            api.serve(MULTIHOP_DIRECTORY_PATH_V3, ok(forged));
+
+            let read = read(&followers, &api);
+
+            assert!(
+                matches!(read, DocumentRead::Refused { status: None }),
+                "{read:?}"
+            );
+        }
+        assert!(!followers.0.has_seen(MULTIHOP_DIRECTORY_PATH_V3));
+    }
+
+    #[test]
+    fn a_404_before_any_verified_directory_falls_back() {
+        let followers = followers(&composite(1), &composite(3));
+        let api = Api::default();
+        api.serve(MULTIHOP_DIRECTORY_PATH_V3, status(404));
+
+        assert!(matches!(read(&followers, &api), DocumentRead::Legacy));
+    }
+
+    #[test]
+    fn a_404_after_a_verified_directory_is_refused() {
+        let (server, root) = (composite(1), composite(3));
+        let followers = followers(&server, &root);
+        let api = Api::default();
+        api.serve(MULTIHOP_DIRECTORY_PATH_V3, ok(directory(&server, &root, 9)));
+        assert!(matches!(read(&followers, &api), DocumentRead::Verified(_)));
+        api.serve(MULTIHOP_DIRECTORY_PATH_V3, status(404));
+
+        let read = read(&followers, &api);
+
+        assert!(
+            matches!(read, DocumentRead::Refused { status: None }),
+            "{read:?}"
+        );
+    }
+
+    #[test]
+    fn a_server_error_is_refused_with_its_status() {
+        let followers = followers(&composite(1), &composite(3));
+        let api = Api::default();
+        api.serve(MULTIHOP_DIRECTORY_PATH_V3, status(500));
+
+        let read = read(&followers, &api);
+
+        assert!(
+            matches!(read, DocumentRead::Refused { status: Some(500) }),
+            "{read:?}"
+        );
+    }
+
+    #[test]
+    fn an_expired_directory_is_refused_and_marks_nothing() {
+        let (server, root) = (composite(1), composite(3));
+        let followers = followers(&server, &root);
+        let api = Api::default();
+        api.serve(MULTIHOP_DIRECTORY_PATH_V3, ok(directory(&server, &root, 9)));
+
+        let read = block_on(read_multihop_directory_under(
+            Some(&followers.0),
+            Some(&followers.1),
+            &get(&api),
+            |directory| directory.directory.is_expired(NOW + 7_200),
+        ));
+
+        assert!(
+            matches!(read, DocumentRead::Refused { status: None }),
+            "{read:?}"
+        );
+        assert!(!followers.0.has_seen(MULTIHOP_DIRECTORY_PATH_V3));
+    }
+
+    #[test]
+    fn a_directory_under_the_roots_successor_verifies_once_its_chain_is_followed() {
+        let (server, root, next) = (composite(1), composite(3), composite(4));
+        let followers = followers(&server, &root);
+        let api = Api::default();
+        api.serve(MULTIHOP_DIRECTORY_PATH_V3, ok(directory(&server, &root, 9)));
+        assert!(matches!(read(&followers, &api), DocumentRead::Verified(_)));
+        api.serve(
+            &followers.1.succession_path(),
+            ok(chain(&[statement(2, &next, &root)])),
+        );
+        api.serve(
+            MULTIHOP_DIRECTORY_PATH_V3,
+            ok(directory(&server, &next, 10)),
+        );
+
+        let read = read(&followers, &api);
+
+        assert!(matches!(read, DocumentRead::Verified(_)), "{read:?}");
+        assert_eq!(followers.1.generation(), 2);
+    }
+
+    #[test]
+    fn without_a_root_follower_the_directory_is_read_from_the_legacy_route() {
+        let server = composite(1);
+        let api = Api::default();
+        api.serve(MULTIHOP_DIRECTORY_PATH_V3, status(500));
+
+        let read = block_on(read_multihop_directory_under(
+            Some(&AnchorFollower::new(
+                shipped(&server),
+                Anchor::ServerKey,
+                None,
+            )),
+            None,
+            &get(&api),
+            |_| false,
+        ));
+
+        assert!(matches!(read, DocumentRead::Legacy), "{read:?}");
+        assert!(api.asked().is_empty(), "nothing is asked of /v3");
+    }
+}

@@ -743,6 +743,35 @@ int64_t warren_multihop_check_generation(const char *directory_json,
                                          const char *generation_state_path);
 
 /**
+ * One read of the `/v3` multi-hop directory under the server and root
+ * anchors this process follows, the request included: a heap JSON C string
+ * `{"outcome": "verified", "body": ...}`, `{"outcome": "legacy"}` (read
+ * `/v2`, then `/v1`), `{"outcome": "refused"}` or `{"outcome": "unanswered"}`
+ * (keep the directory held, never read `/v2` on it). A copy expired, or below
+ * the high-water mark at `generation_state_path`, is refused. Blocks on the
+ * network: call it off the main thread. Null only when the tunnel feature is
+ * off or the answer cannot be rendered.
+ *
+ * The returned pointer must be passed to
+ * `warren_multihop_directory_v3_free` exactly once.
+ *
+ * # Safety
+ * `generation_state_path`, when non-null, must be a valid null-terminated
+ * UTF-8 C string.
+ */
+char *warren_multihop_directory_v3_read(const char *generation_state_path);
+
+/**
+ * Frees a string returned by `warren_multihop_directory_v3_read`. No-op on
+ * null.
+ *
+ * # Safety
+ * `read` must be null or a pointer returned by
+ * `warren_multihop_directory_v3_read`, not yet freed.
+ */
+void warren_multihop_directory_v3_free(char *read);
+
+/**
  * Take (and clear) the JSON details of the last exit-pubkey TOFU mismatch
  * recorded on `handle`, if any. Returns a heap C string
  * `{"exit_id","observed","pinned","country"}` the caller MUST free via

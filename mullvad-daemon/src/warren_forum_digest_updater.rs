@@ -213,6 +213,7 @@ impl WarrenForumDigestUpdater {
             &self.api_url,
             FORUM_DIGEST_PATH_V3,
             verify_forum_digest_v3,
+            VerifiedForumDigest::is_expired,
         )
         .await
         {
@@ -660,6 +661,36 @@ mod tests {
             let outcome = updater.refresh_once().await;
 
             assert!(matches!(outcome, RefreshOutcome::Ok));
+            assert_eq!(held(&updater), Some(pack_unread_counts(&[5])));
+            legacy.assert_async().await;
+        }
+
+        #[tokio::test]
+        async fn a_404_after_a_verified_v3_digest_is_refused_and_never_reads_the_legacy_route() {
+            let key = composite(1);
+            let mut server = mockito::Server::new_async().await;
+            let served = server
+                .mock("GET", FORUM_DIGEST_PATH_V3)
+                .with_body(digest_v3(&key, 5))
+                .create_async()
+                .await;
+            let legacy = server
+                .mock("GET", "/v1/forum/digest")
+                .expect(0)
+                .create_async()
+                .await;
+            let mut updater = updater_over(&server, &key);
+            assert!(matches!(updater.refresh_once().await, RefreshOutcome::Ok));
+            served.remove_async().await;
+            let _withdrawn = server
+                .mock("GET", FORUM_DIGEST_PATH_V3)
+                .with_status(404)
+                .create_async()
+                .await;
+
+            let outcome = updater.refresh_once().await;
+
+            assert!(matches!(outcome, RefreshOutcome::Rejected));
             assert_eq!(held(&updater), Some(pack_unread_counts(&[5])));
             legacy.assert_async().await;
         }

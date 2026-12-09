@@ -5,6 +5,7 @@
 
 use std::sync::{Arc, Mutex};
 
+use warren_contract::envelope::EnvelopeTrust;
 use warren_contract::product::{Anchor, AnchorSuccessionChain};
 use warren_contract::v3_read::FollowedAnchor;
 use warrenguard_suite::signature::{
@@ -82,6 +83,30 @@ pub fn follower(key: &SigningKey, store: Option<Box<dyn AnchorStore>>) -> &'stat
     )))
 }
 
+/// [`follower`], with the `/v3` routes it took a document from kept in
+/// `seen`: two calls over one `seen` store are a restart.
+#[must_use]
+pub fn follower_seen(key: &SigningKey, seen: Box<dyn AnchorStore>) -> &'static AnchorFollower {
+    Box::leak(Box::new(
+        AnchorFollower::new(shipped(key), Anchor::ServerKey, None).with_seen_store(Some(seen)),
+    ))
+}
+
+/// The follower of `anchor` a test build ships at `trust` (a directory test's
+/// server or root anchor), with the `/v3` routes it took a document from
+/// kept in `seen` when one is given, for the life of the test binary.
+#[must_use]
+pub fn follower_trusting(
+    anchor: Anchor,
+    trust: &EnvelopeTrust,
+    seen: Option<Box<dyn AnchorStore>>,
+) -> &'static AnchorFollower {
+    let shipped = FollowedAnchor::new(trust.anchor.clone(), trust.row.clone(), trust.row.clone());
+    Box::leak(Box::new(
+        AnchorFollower::new(shipped, anchor, None).with_seen_store(seen),
+    ))
+}
+
 /// The statement, in hex, that hands generation `generation` to `next`,
 /// signed by `by`, the key set it replaces.
 ///
@@ -143,5 +168,16 @@ impl MemoryStore {
                 .expect("a saved chain")
                 .statements_hex
         })
+    }
+
+    /// The `/v3` routes saved, when this store keeps a follower's marks.
+    ///
+    /// # Panics
+    ///
+    /// When what is saved is not a list of routes.
+    #[must_use]
+    pub fn routes(&self) -> Option<Vec<String>> {
+        self.load()
+            .map(|text| serde_json::from_str(&text).expect("saved routes"))
     }
 }

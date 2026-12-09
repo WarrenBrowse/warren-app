@@ -4,10 +4,13 @@
 //! document through.
 //!
 //! The rules themselves are the contract's ([`warren_contract::v3_read`]): a
-//! `404` alone falls back to the legacy route, any other answer that does not
-//! verify is a refusal, and the follower never moves to a lower generation.
-//! This module adds what each platform would otherwise write three times: the
+//! `404` alone falls back to the legacy route, until this client has taken a
+//! verified document from that route, after which a `404` there is a refusal
+//! too ([`read_v3_sticky`]); any other answer that does not verify is a
+//! refusal, and the follower never moves to a lower generation. This module
+//! adds what each platform would otherwise write three times: the
 //! process-wide follower of each anchor, the store its statements are kept in,
+//! the routes it has taken a document from and the store they are kept in,
 //! the chain fetched once at start and again after a refused document, and the
 //! document verified once more when the chain moved the anchor.
 //!
@@ -23,7 +26,13 @@ use std::sync::{Mutex, OnceLock};
 
 use warren_contract::envelope::EnvelopeTrust;
 use warren_contract::product::{ANCHOR_SUCCESSION_PATH_V3, Anchor, AnchorSuccessionChain};
-use warren_contract::v3_read::{Followed, FollowedAnchor, V3Read, V3Refusal, read_v3};
+use warren_contract::v3_read::{
+    Followed, FollowedAnchor, V3Read, V3Refusal, V3Seen, read_v3_sticky,
+};
+use warren_discovery_core::{
+    DirectoryTrustV3, MULTIHOP_DIRECTORY_PATH_V3, VerifiedMultiHopDirectoryV3,
+    verify_multihop_directory_v3,
+};
 use warrenguard_suite::signature::KeyPurpose;
 
 use crate::ProductEnv;
@@ -96,6 +105,18 @@ impl FileStore {
     }
 }
 
+impl FileStore {
+    /// The store of the `/v3` routes a build for `env` has taken a verified
+    /// document from, in the directory `dir`: one per API environment, so a
+    /// prod and a beta build sharing a directory never share their marks.
+    #[must_use]
+    pub fn seen_in_dir(dir: &Path, env: ProductEnv) -> Self {
+        Self {
+            path: dir.join(format!("warren-v3-seen-{}.json", env.name())),
+        }
+    }
+}
+
 impl AnchorStore for FileStore {
     fn load(&self) -> Option<String> {
         let file = std::fs::File::open(&self.path).ok()?;
@@ -122,7 +143,7 @@ impl AnchorStore for FileStore {
             })
             .and_then(|tmp| tmp.persist(&self.path).map_err(|error| error.error));
         if let Err(error) = written {
-            log::warn!("The followed anchor could not be saved: {}", error.kind());
+            log::warn!("A followed /v3 state could not be saved: {}", error.kind());
         }
     }
 }
@@ -137,6 +158,11 @@ pub struct AnchorFollower {
     /// Set once the succession route answered in this process. Until then the
     /// first read asks for the chain before it reads its document.
     started: AtomicBool,
+    /// The `/v3` routes a verified document was taken from, which a `404`
+    /// no longer sends to the legacy route.
+    seen: Mutex<V3Seen>,
+    /// Where `seen` is kept between runs.
+    seen_store: Option<Box<dyn AnchorStore>>,
 }
 
 impl std::fmt::Debug for AnchorFollower {
@@ -177,6 +203,87 @@ impl AnchorFollower {
             held: Mutex::new(followed),
             store,
             started: AtomicBool::new(false),
+            seen: Mutex::new(V3Seen::new()),
+            seen_store: None,
+        }
+    }
+
+    /// This follower with the `/v3` routes it has taken a verified document
+    /// from kept in `store`, and restored from it now. A store that cannot be
+    /// read, or does not parse, counts as no route seen; a mark that cannot be
+    /// saved holds for the life of the process.
+    #[must_use]
+    pub fn with_seen_store(mut self, store: Option<Box<dyn AnchorStore>>) -> Self {
+        if let Some(text) = store.as_ref().and_then(|store| store.load()) {
+            match serde_json::from_str::<Vec<String>>(&text) {
+                Ok(routes) => self.seen_lock().restore(&routes),
+                Err(_) => log::warn!("The saved /v3 routes do not parse"),
+            }
+        }
+        self.seen_store = store;
+        self
+    }
+
+    /// Whether a verified document was taken from the `/v3` route `path`, so
+    /// that a `404` there is a refusal.
+    #[must_use]
+    pub fn has_seen(&self, path: &str) -> bool {
+        self.seen_lock().is_seen(path)
+    }
+
+    fn seen_lock(&self) -> std::sync::MutexGuard<'_, V3Seen> {
+        // The set only ever grows, one route at a time, so a panic while it
+        // was held leaves a set that is still true.
+        self.seen
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// One `/v3` answer of `path`, read under the sticky rule, with the marks
+    /// kept once a document verified. The document is verified on a copy of
+    /// the marks, outside their lock, so one read never waits behind the
+    /// verification of another; marks only grow, so the copy is merged back.
+    fn read_sticky<T, E>(
+        &self,
+        path: &str,
+        status: u16,
+        body: &str,
+        verify: impl FnOnce(&str) -> Result<T, E>,
+    ) -> V3Read<T, E> {
+        let mut seen = self.seen_lock().clone();
+        let sticky = read_v3_sticky(&mut seen, path, status, body, verify);
+        if matches!(sticky.read, V3Read::Verified(_)) {
+            self.keep(&seen);
+        }
+        sticky.read
+    }
+
+    /// Merge `read` into the marks held, and bring the store up to them.
+    /// The file may be shared with another process (the iOS app and its
+    /// tunnel extension keep theirs in one App Group container): its marks
+    /// are taken in first, and it is written whenever it lacks one held here,
+    /// so a mark the other process overwrote in a concurrent save is written
+    /// back by the next verified read. Saved under the lock, so two reads of
+    /// this process cannot leave the smaller set on disk.
+    fn keep(&self, read: &V3Seen) {
+        let mut seen = self.seen_lock();
+        seen.restore(&read.persisted());
+        let Some(store) = &self.seen_store else {
+            return;
+        };
+        let mut on_disk = V3Seen::new();
+        if let Some(routes) = store
+            .load()
+            .and_then(|text| serde_json::from_str::<Vec<String>>(&text).ok())
+        {
+            on_disk.restore(&routes);
+        }
+        seen.restore(&on_disk.persisted());
+        if *seen == on_disk {
+            return;
+        }
+        if let Ok(text) = serde_json::to_string(&seen.persisted()) {
+            store.save(&text);
         }
     }
 
@@ -297,6 +404,10 @@ impl AnchorFollower {
     /// the anchor held. The chain is asked for first when this process has
     /// not had it answered yet, and again after a refused document: when the
     /// anchor moved, the same body is verified once more under the new trust.
+    /// A `404` on a route a verified document was taken from is refused
+    /// ([`V3Refusal::Withdrawn`]); a verified document marks its route.
+    /// `verify` carries the reader's acceptance rules too, so a document they
+    /// refuse marks nothing.
     ///
     /// # Errors
     ///
@@ -311,18 +422,50 @@ impl AnchorFollower {
         G: Fn(String) -> F,
         F: Future<Output = Answer>,
     {
-        if !self.started.load(Ordering::Acquire) {
-            // Logged by `follow`; the read goes on under whatever is held.
-            let _ = self.follow(get).await;
+        self.read_with(&[], get, path, verify).await
+    }
+
+    /// [`Self::read`] of a document also signed under the anchors `also`
+    /// follow (the multi-hop directory, under the server anchor and the
+    /// multi-hop root): their chains are asked for at start and after a
+    /// refused document too, and `verify` reads their trust itself. The
+    /// routes seen are this follower's.
+    ///
+    /// # Errors
+    ///
+    /// [`Unanswered`] when the document route gave no HTTP answer.
+    pub async fn read_with<T, E, G, F>(
+        &self,
+        also: &[&AnchorFollower],
+        get: &G,
+        path: &str,
+        verify: impl Fn(&str, &EnvelopeTrust) -> Result<T, E>,
+    ) -> Result<V3Read<T, E>, Unanswered>
+    where
+        G: Fn(String) -> F,
+        F: Future<Output = Answer>,
+    {
+        for follower in std::iter::once(self).chain(also.iter().copied()) {
+            if !follower.started.load(Ordering::Acquire) {
+                // Logged by `follow`; the read goes on under whatever is held.
+                let _ = follower.follow(get).await;
+            }
         }
         let Answer::Http { status, body } = get(path.to_owned()).await else {
             return Err(Unanswered);
         };
         let trust = self.trust();
-        match read_v3(status, &body, |raw| verify(raw, &trust)) {
-            V3Read::Refused(V3Refusal::Document(_)) if self.follow(get).await.advanced => {
+        match self.read_sticky(path, status, &body, |raw| verify(raw, &trust)) {
+            refused @ V3Read::Refused(V3Refusal::Document(_)) => {
+                let mut advanced = false;
+                for follower in std::iter::once(self).chain(also.iter().copied()) {
+                    advanced |= follower.follow(get).await.advanced;
+                }
+                if !advanced {
+                    return Ok(refused);
+                }
                 let trust = self.trust();
-                Ok(read_v3(status, &body, |raw| verify(raw, &trust)))
+                Ok(self.read_sticky(path, status, &body, |raw| verify(raw, &trust)))
             }
             read => Ok(read),
         }
@@ -335,14 +478,16 @@ pub enum DocumentRead<T> {
     /// The `/v3` document verified: the reader takes it as it would take
     /// a verified legacy one, its own freshness and rollback rules included.
     Verified(T),
-    /// Read the legacy route: the `/v3` route answered `404`, or the build
-    /// follows no anchor that `/v3` documents could verify under.
+    /// Read the legacy route: the `/v3` route answered `404` and no verified
+    /// document was ever taken from it, or the build follows no anchor that
+    /// `/v3` documents could verify under.
     Legacy,
     /// The `/v3` answer is refused. The reader keeps what it holds and never
     /// reads the legacy route on it.
     Refused {
-        /// The status of a refused answer other than `200`, for a reader
-        /// that retries a server error sooner; `None` for a document refused.
+        /// The status of a refused answer other than `200` and `404`, for a
+        /// reader that retries a server error sooner; `None` for a document
+        /// refused, and for a `404` on a route a document was taken from.
         status: Option<u16>,
     },
     /// The `/v3` route gave no HTTP answer: the reader retries as after any
@@ -350,14 +495,55 @@ pub enum DocumentRead<T> {
     Unanswered,
 }
 
+/// Why a `/v3` document that reached the reader's rules is not taken.
+#[derive(Debug)]
+enum Unaccepted<E> {
+    /// It does not verify.
+    Verify(E),
+    /// It verifies, and the reader's rules refuse it (it lapsed, or it is
+    /// older than the one held).
+    Refused,
+}
+
+impl<E: std::fmt::Display> std::fmt::Display for Unaccepted<E> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Verify(error) => error.fmt(f),
+            Self::Refused => f.write_str("the document is not accepted"),
+        }
+    }
+}
+
 /// Read the `/v3` document at `path` under `follower`, as every reader of
-/// the app does: [`DocumentRead::Legacy`] without a follower or on a `404`
-/// alone. The refusal is logged by its class only.
+/// the app does: [`DocumentRead::Legacy`] without a follower, or on a `404`
+/// from a route no verified document was taken from yet. A document that
+/// verifies with `verify` and is `lapsed` is refused like one that does not
+/// verify, so it never marks its route. The refusal is logged by its class
+/// only.
 pub async fn read_document<T, E, G, F>(
     follower: Option<&AnchorFollower>,
     get: &G,
     path: &str,
     verify: impl Fn(&str, &EnvelopeTrust) -> Result<T, E>,
+    lapsed: impl Fn(&T) -> bool,
+) -> DocumentRead<T>
+where
+    E: std::fmt::Display,
+    G: Fn(String) -> F,
+    F: Future<Output = Answer>,
+{
+    read_document_with(follower, &[], get, path, verify, lapsed).await
+}
+
+/// [`read_document`] of a document also signed under the anchors `also`
+/// follow, which `verify` reads the trust of itself.
+async fn read_document_with<T, E, G, F>(
+    follower: Option<&AnchorFollower>,
+    also: &[&AnchorFollower],
+    get: &G,
+    path: &str,
+    verify: impl Fn(&str, &EnvelopeTrust) -> Result<T, E>,
+    lapsed: impl Fn(&T) -> bool,
 ) -> DocumentRead<T>
 where
     E: std::fmt::Display,
@@ -367,7 +553,12 @@ where
     let Some(follower) = follower else {
         return DocumentRead::Legacy;
     };
-    match follower.read(get, path, verify).await {
+    let accepted = |raw: &str, trust: &EnvelopeTrust| match verify(raw, trust) {
+        Ok(document) if lapsed(&document) => Err(Unaccepted::Refused),
+        Ok(document) => Ok(document),
+        Err(error) => Err(Unaccepted::Verify(error)),
+    };
+    match follower.read_with(also, get, path, accepted).await {
         Ok(V3Read::Verified(document)) => DocumentRead::Verified(document),
         Ok(V3Read::FallBack) => DocumentRead::Legacy,
         Ok(V3Read::Refused(refusal)) => {
@@ -383,32 +574,89 @@ where
     }
 }
 
+/// The `/v3` multi-hop directory, read under `server` (its envelope) and
+/// `root` (its operational certificate and node list), each followed along
+/// its own succession chain, as every reader of the app reads it. The routes
+/// seen are the server follower's. [`DocumentRead::Legacy`] when either
+/// anchor is not followed. `refused` holds the reader's acceptance rules over
+/// a directory that verifies (expiry, rollback): a directory it refuses is
+/// refused like one that does not verify, and marks nothing. The raw body
+/// comes with the directory, for a reader that keeps it.
+pub async fn read_multihop_directory_under<G, F>(
+    server: Option<&AnchorFollower>,
+    root: Option<&AnchorFollower>,
+    get: &G,
+    refused: impl Fn(&VerifiedMultiHopDirectoryV3) -> bool,
+) -> DocumentRead<(String, VerifiedMultiHopDirectoryV3)>
+where
+    G: Fn(String) -> F,
+    F: Future<Output = Answer>,
+{
+    let Some(root) = root else {
+        return DocumentRead::Legacy;
+    };
+    let verify = |raw: &str, server: &EnvelopeTrust| {
+        let trust = DirectoryTrustV3 {
+            server: server.clone(),
+            root: root.trust(),
+        };
+        verify_multihop_directory_v3(raw, &trust).map(|directory| (raw.to_owned(), directory))
+    };
+    read_document_with(
+        server,
+        &[root],
+        get,
+        MULTIHOP_DIRECTORY_PATH_V3,
+        verify,
+        |(_, directory)| refused(directory),
+    )
+    .await
+}
+
+/// The `/v3` directory trust of this process: both anchors as its followers
+/// hold them now, for a reader that verifies a directory it kept. `None`
+/// when either anchor is not followed.
+#[must_use]
+pub fn directory_trust() -> Option<DirectoryTrustV3> {
+    Some(DirectoryTrustV3 {
+        server: follower(Anchor::ServerKey)?.trust(),
+        root: follower(Anchor::MultihopRoot)?.trust(),
+    })
+}
+
 /// The process-wide followers, one per anchor, installed once.
 /// The anchors this build follows: the server anchor, which every `/v3`
-/// document the app reads is signed under. The multi-hop root joins it when
-/// the app reads a `/v3` document signed under that one.
+/// document the app reads is signed under, and the multi-hop root, which
+/// the `/v3` directory's operational certificate and node list are signed
+/// under.
 struct Followers {
     server: Option<AnchorFollower>,
+    root: Option<AnchorFollower>,
 }
 
 static FOLLOWERS: OnceLock<Followers> = OnceLock::new();
 
 /// Install the followers of this build's anchors, kept in `dir` (the daemon's
 /// cache directory, the Android app's files directory, the iOS App Group
-/// container). The first call wins, and so does a read that came before any
-/// call: it installs followers kept for the life of the process only. Call it
-/// before the first `/v3` read.
+/// container), with the `/v3` routes they have taken a document from kept
+/// beside them, one file per API environment. The first call wins, and so
+/// does a read that came before any call: it installs followers kept for the
+/// life of the process only. Call it before the first `/v3` read.
 pub fn install_followers(dir: Option<&Path>) {
-    FOLLOWERS.get_or_init(|| followers_in(dir));
+    FOLLOWERS.get_or_init(|| followers_in(dir, crate::CURRENT));
 }
 
-fn followers_in(dir: Option<&Path>) -> Followers {
+fn followers_in(dir: Option<&Path>, env: ProductEnv) -> Followers {
     let follower = |anchor| {
         let store = dir.map(|dir| Box::new(FileStore::in_dir(dir, anchor)) as Box<dyn AnchorStore>);
-        AnchorFollower::shipped(crate::CURRENT, anchor, store)
+        AnchorFollower::shipped(env, anchor, store)
     };
+    let seen = dir.map(|dir| Box::new(FileStore::seen_in_dir(dir, env)) as Box<dyn AnchorStore>);
     Followers {
-        server: follower(Anchor::ServerKey),
+        // The routes seen are kept by the server follower alone: every `/v3`
+        // document is read under it, the root follower only lends its trust.
+        server: follower(Anchor::ServerKey).map(|follower| follower.with_seen_store(seen)),
+        root: follower(Anchor::MultihopRoot),
     }
 }
 
@@ -417,9 +665,10 @@ fn followers_in(dir: Option<&Path>) -> Followers {
 /// legacy routes alone.
 #[must_use]
 pub fn follower(anchor: Anchor) -> Option<&'static AnchorFollower> {
-    let followers = FOLLOWERS.get_or_init(|| followers_in(None));
+    let followers = FOLLOWERS.get_or_init(|| followers_in(None, crate::CURRENT));
     match anchor {
         Anchor::ServerKey => followers.server.as_ref(),
+        Anchor::MultihopRoot => followers.root.as_ref(),
         _ => None,
     }
 }

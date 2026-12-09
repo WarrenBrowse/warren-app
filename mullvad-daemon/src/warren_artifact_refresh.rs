@@ -186,15 +186,24 @@ pub(crate) async fn v3_get(http: &reqwest::Client, api_url: &str, path: String) 
 
 /// Read the `/v3` document at `path` under `follower` with `http`: the
 /// shared read of every document the daemon fetches
-/// ([`warren_product_env::followed::read_document`]).
+/// ([`warren_product_env::followed::read_document`]), a document `lapsed`
+/// at this instant refused like one that does not verify.
 pub(crate) async fn read_v3_document<T, E: std::fmt::Display>(
     follower: Option<&AnchorFollower>,
     http: &reqwest::Client,
     api_url: &str,
     path: &str,
     verify: impl Fn(&str, &EnvelopeTrust) -> Result<T, E>,
+    lapsed: impl Fn(&T, u64) -> bool,
 ) -> DocumentRead<T> {
-    read_document(follower, &|path| v3_get(http, api_url, path), path, verify).await
+    read_document(
+        follower,
+        &|path| v3_get(http, api_url, path),
+        path,
+        verify,
+        |document| lapsed(document, now_unix()),
+    )
+    .await
 }
 
 /// Atomically replaces the on-disk artifact cache: write to a temp sibling,

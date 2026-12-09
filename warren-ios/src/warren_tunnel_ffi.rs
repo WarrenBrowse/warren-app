@@ -3240,9 +3240,10 @@ pub unsafe extern "C" fn warren_multihop_check_generation(
             };
             // SAFETY: `generation_state_path` is null or a valid null-terminated
             // C string for this call (caller precondition).
-            let min_generation = unsafe { cstr_to_str(generation_state_path) }
-                .map(std::path::PathBuf::from)
-                .as_deref()
+            let state_path =
+                unsafe { cstr_to_str(generation_state_path) }.map(std::path::Path::new);
+            keep_anchors_beside(state_path);
+            let min_generation = state_path
                 .map(crate::warren_multihop_generation::read_high_water)
                 .unwrap_or(0);
             match crate::warren_multihop_directory::verify_generation(
@@ -3260,6 +3261,106 @@ pub unsafe extern "C" fn warren_multihop_check_generation(
             -1
         }
     })
+}
+
+/// Follows the anchors of the `/v3` documents in the directory of
+/// `state_path` (the App Group container, where the app keeps them too), so a
+/// read in this process starts from the anchors reached and keeps the `/v3`
+/// routes it took a document from. The first call of a process wins.
+#[cfg(all(target_os = "ios", feature = "tunnel"))]
+fn keep_anchors_beside(state_path: Option<&std::path::Path>) {
+    if let Some(dir) = state_path.and_then(std::path::Path::parent) {
+        warren_product_env::followed::install_followers(Some(dir));
+    }
+}
+
+/// The whole `/v3` directory read, its succession chains included. Past it
+/// the read is unanswered and the session keeps the directory it holds: on a
+/// host that does not answer, each of the three requests would otherwise
+/// wait out its own timeout before the tunnel starts.
+#[cfg(all(target_os = "ios", feature = "tunnel"))]
+const DIRECTORY_V3_READ_DEADLINE: std::time::Duration = std::time::Duration::from_secs(20);
+
+/// One read of the `/v3` multi-hop directory under the server and root
+/// anchors this process follows, the request included: a heap JSON C string
+/// `{"outcome": "verified", "body": ...}`, `{"outcome": "legacy"}` (read
+/// `/v2`, then `/v1`), `{"outcome": "refused"}` or `{"outcome": "unanswered"}`
+/// (keep the directory held, never read `/v2` on it). A copy expired, or below
+/// the high-water mark at `generation_state_path`, is refused. Blocks on the
+/// network: call it off the main thread. Null only when the tunnel feature is
+/// off or the answer cannot be rendered.
+///
+/// The returned pointer must be passed to
+/// `warren_multihop_directory_v3_free` exactly once.
+///
+/// # Safety
+/// `generation_state_path`, when non-null, must be a valid null-terminated
+/// UTF-8 C string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn warren_multihop_directory_v3_read(
+    generation_state_path: *const c_char,
+) -> *mut c_char {
+    crate::ffi_guard(std::ptr::null_mut(), || {
+        #[cfg(all(target_os = "ios", feature = "tunnel"))]
+        {
+            use crate::warren_multihop_directory::DirectoryV3Read;
+            use warren_product_env::Anchor;
+            use warren_product_env::followed::follower;
+            // SAFETY: `generation_state_path` is null or a valid
+            // null-terminated C string for this call (caller precondition).
+            let state_path =
+                unsafe { cstr_to_str(generation_state_path) }.map(std::path::Path::new);
+            keep_anchors_beside(state_path);
+            let min_generation = state_path
+                .map(crate::warren_multihop_generation::read_high_water)
+                .unwrap_or(0);
+            let read = match (
+                crate::warren_ios_runtime(),
+                crate::warren_v3_reads::client(),
+            ) {
+                (Ok(runtime), Some(client)) => {
+                    let get = |path| crate::warren_v3_reads::get(&client, path);
+                    let read = crate::warren_multihop_directory::read_v3(
+                        follower(Anchor::ServerKey),
+                        follower(Anchor::MultihopRoot),
+                        &get,
+                        now_secs(),
+                        min_generation,
+                    );
+                    runtime.block_on(async {
+                        tokio::time::timeout(DIRECTORY_V3_READ_DEADLINE, read)
+                            .await
+                            .unwrap_or(DirectoryV3Read::Unanswered)
+                    })
+                }
+                _ => DirectoryV3Read::Unanswered,
+            };
+            serde_json::to_string(&read)
+                .ok()
+                .and_then(|json| std::ffi::CString::new(json).ok())
+                .map_or(std::ptr::null_mut(), std::ffi::CString::into_raw)
+        }
+        #[cfg(not(all(target_os = "ios", feature = "tunnel")))]
+        {
+            let _ = generation_state_path;
+            std::ptr::null_mut()
+        }
+    })
+}
+
+/// Frees a string returned by `warren_multihop_directory_v3_read`. No-op on
+/// null.
+///
+/// # Safety
+/// `read` must be null or a pointer returned by
+/// `warren_multihop_directory_v3_read`, not yet freed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn warren_multihop_directory_v3_free(read: *mut c_char) {
+    if !read.is_null() {
+        // SAFETY: the pointer came from `CString::into_raw` in
+        // `warren_multihop_directory_v3_read` and is freed once (precondition).
+        drop(unsafe { std::ffi::CString::from_raw(read) });
+    }
 }
 
 /// Take (and clear) the JSON details of the last exit-pubkey TOFU mismatch

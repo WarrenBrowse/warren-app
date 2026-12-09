@@ -11,7 +11,9 @@ use warren_api::transport::{HttpRequest, HttpTransport, Method};
 use warren_discovery_core::{
     EnvelopeTrust, RELAY_LIST_PATH_V3, VerifiedRelayList, verify_relay_list_v3,
 };
-use warren_product_env::followed::{AnchorFollower, Answer, DocumentRead, read_document};
+use warren_product_env::followed::{
+    AnchorFollower, Answer, DocumentRead, read_document, read_multihop_directory_under,
+};
 
 use crate::product::PinnedVerifyError;
 
@@ -45,25 +47,53 @@ pub(crate) async fn get<T: HttpTransport>(transport: &T, api_url: &str, path: St
 }
 
 /// The `/v3` document at `path`, verified under the anchor `follower`
-/// holds; see [`read_document`].
+/// holds, and refused when `lapsed` at this instant; see [`read_document`].
 pub(crate) async fn read_v3<D, E, T>(
     follower: Option<&AnchorFollower>,
     transport: &T,
     api_url: &str,
     path: &str,
     verify: impl Fn(&str, &EnvelopeTrust) -> Result<D, E>,
+    lapsed: impl Fn(&D, u64) -> bool,
 ) -> DocumentRead<D>
 where
     E: Display,
     T: HttpTransport,
 {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs());
     read_document(
         follower,
         &|path| get(transport, api_url, path),
         path,
         verify,
+        |document| lapsed(document, now),
     )
     .await
+}
+
+/// The `/v3` multi-hop directory on `transport`, under the server and root
+/// anchors `followers` hold, as its raw signed body for the directory cache;
+/// see [`read_multihop_directory_under`]. A copy that would no longer be
+/// valid by the dial it feeds at `now_unix` is refused like one that does not
+/// verify.
+pub(crate) async fn read_multihop_directory<T: HttpTransport>(
+    (server, root): (&AnchorFollower, &AnchorFollower),
+    transport: &T,
+    api_url: &str,
+    now_unix: u64,
+) -> DocumentRead<String> {
+    let get = |path| get(transport, api_url, path);
+    let read = read_multihop_directory_under(Some(server), Some(root), &get, |verified| {
+        !crate::directory_cache::fresh_until(now_unix, verified.directory.expires_at)
+    });
+    match read.await {
+        DocumentRead::Verified((raw, _)) => DocumentRead::Verified(raw),
+        DocumentRead::Legacy => DocumentRead::Legacy,
+        DocumentRead::Refused { status } => DocumentRead::Refused { status },
+        DocumentRead::Unanswered => DocumentRead::Unanswered,
+    }
 }
 
 /// The exit list: `/v3` under `follower` on the transport of `client`, and the
@@ -82,6 +112,7 @@ pub(crate) async fn read_relay_list<T: HttpTransport>(
         api_url,
         RELAY_LIST_PATH_V3,
         verify_relay_list_v3,
+        VerifiedRelayList::is_expired,
     );
     match v3.await {
         DocumentRead::Verified(list) => Ok(list),
@@ -209,14 +240,43 @@ mod tests {
         Result<VerifiedRelayList, &'static str>,
         warren_api::WarrenApiClient<Api>,
     ) {
+        read_under(api, follower(key, None)).await
+    }
+
+    /// [`read`] under `follower`, which a test reuses across reads.
+    async fn read_under(
+        api: Api,
+        follower: &AnchorFollower,
+    ) -> (
+        Result<VerifiedRelayList, &'static str>,
+        warren_api::WarrenApiClient<Api>,
+    ) {
         let client =
             warren_api::WarrenApiClient::new(BASE, WarrenIdentity::from_seed(&[0; 32]), api);
         let pin = hex::encode(legacy_key().verifying_key().as_bytes());
-        let read = read_relay_list(&client, BASE, Some(follower(key, None)), |raw| {
+        let read = read_relay_list(&client, BASE, Some(follower), |raw| {
             Ok(verify_signed_relay_list_any(raw, &[pin.as_str()])?)
         })
         .await;
         (read, client)
+    }
+
+    #[tokio::test]
+    async fn a_404_after_a_verified_v3_list_is_refused_and_never_reads_the_legacy_route() {
+        let key = composite(1);
+        let follower = follower(&key, None);
+        let served = Api::new().answer(RELAY_LIST_PATH_V3, 200, list_v3(&key, 12));
+        let withdrawn =
+            Api::new()
+                .answer(RELAY_LIST_PATH_V3, 404, "")
+                .answer(LEGACY_PATH, 200, legacy_list());
+        let (first, _) = read_under(served, follower).await;
+        assert_eq!(first.expect("the /v3 list").generation, 12);
+
+        let (read, client) = read_under(withdrawn, follower).await;
+
+        assert_eq!(read.expect_err("a refusal"), "v3-refused");
+        assert!(!client.transport().asked(LEGACY_PATH));
     }
 
     #[tokio::test]

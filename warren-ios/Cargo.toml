@@ -91,7 +91,8 @@ talpid-future = { path = "../talpid-future" }
 # `UIDevice.systemVersion` / `UIDevice.model` directly via Swift, which
 # the Swift side passes to FFI as platform user-agent string.
 talpid-types = { path = "../talpid-types" }
-tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+# `time`: the deadline of the tunnel's `/v3` directory read.
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
 tonic = { workspace = true }
 tracing-subscriber = { workspace = true }
 # Signed HTTP client for warren-api (`warren_account_ffi`), consumed with
@@ -147,6 +148,8 @@ warren-api = { path = "../../warren-sdk-rs/crates/warren-api", features = ["reqw
 mockito = { workspace = true }
 # The test anchor the `/v3` reads are tested under.
 warren-product-env = { path = "../warren-product-env", features = ["test-helpers"] }
+# The `/v3` directories the tunnel's directory read is tested on.
+warren-discovery-core = { path = "../../warren-contract/warren-discovery", features = ["test-helpers"] }
 
 [features]
 default = []

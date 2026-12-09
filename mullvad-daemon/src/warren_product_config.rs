@@ -69,35 +69,48 @@ pub(crate) fn keep_anchors_in(cache_dir: &std::path::Path) {
 /// The development override of the multi-hop root set.
 pub(crate) const MULTIHOP_ROOT_OVERRIDE: &str = "WARREN_MULTIHOP_ROOT_PUBKEY";
 
-/// The composite anchors the `/v3` multi-hop directory is verified under:
-/// the compiled environment's. `None` while an override replaces the server
-/// key or the root (that stack signs with no anchor of this build), and
-/// while the environment's table holds no composite key; the directory is
-/// then read from `/v2` alone. Resolved once per process: the table is
-/// compiled and the overrides are read at start, so every fetch and every
-/// cache read holds the same anchors without parsing the table again.
-pub(crate) fn directory_trust_v3() -> Option<warren_discovery_core::DirectoryTrustV3> {
-    static TRUST: std::sync::OnceLock<Option<warren_discovery_core::DirectoryTrustV3>> =
-        std::sync::OnceLock::new();
-    TRUST
-        .get_or_init(|| {
-            directory_trust_v3_from(
-                anchor_override(SERVER_PUBKEY_OVERRIDE).is_some()
-                    || anchor_override(MULTIHOP_ROOT_OVERRIDE).is_some(),
-                warren_product_env::CURRENT,
-            )
-        })
-        .clone()
+/// The followers of the server and multi-hop root anchors, which the `/v3`
+/// multi-hop directory is read under. `None` while an override replaces the
+/// server key or the root (that stack signs with no anchor of this build),
+/// and while the environment's table holds no composite key for either; the
+/// directory is then read from `/v2` alone.
+pub(crate) fn directory_followers() -> Option<DirectoryFollowers> {
+    directory_followers_from(
+        anchor_override(SERVER_PUBKEY_OVERRIDE).is_some()
+            || anchor_override(MULTIHOP_ROOT_OVERRIDE).is_some(),
+        warren_product_env::followed::follower(warren_product_env::Anchor::ServerKey),
+        warren_product_env::followed::follower(warren_product_env::Anchor::MultihopRoot),
+    )
 }
 
-fn directory_trust_v3_from(
+/// The server anchor's follower and the multi-hop root's.
+pub(crate) type DirectoryFollowers = (
+    &'static warren_product_env::followed::AnchorFollower,
+    &'static warren_product_env::followed::AnchorFollower,
+);
+
+fn directory_followers_from<'a>(
     overridden: bool,
-    env: ProductEnv,
-) -> Option<warren_discovery_core::DirectoryTrustV3> {
+    server: Option<&'a warren_product_env::followed::AnchorFollower>,
+    root: Option<&'a warren_product_env::followed::AnchorFollower>,
+) -> Option<(
+    &'a warren_product_env::followed::AnchorFollower,
+    &'a warren_product_env::followed::AnchorFollower,
+)> {
     if overridden {
         return None;
     }
-    warren_discovery_core::DirectoryTrustV3::shipped(env.contract_environment()).ok()
+    Some((server?, root?))
+}
+
+/// The composite anchors a `/v3` multi-hop directory is verified under, as
+/// [`directory_followers`] hold them now: the cached copy is verified under
+/// the same anchors as the live one.
+pub(crate) fn directory_trust_v3() -> Option<warren_discovery_core::DirectoryTrustV3> {
+    directory_followers().map(|(server, root)| warren_discovery_core::DirectoryTrustV3 {
+        server: server.trust(),
+        root: root.trust(),
+    })
 }
 
 /// The value of the environment variable `name` when it replaces a compiled trust anchor (the
@@ -183,19 +196,29 @@ mod product_env_drift_gate {
     }
 
     #[test]
-    fn the_v3_directory_is_read_under_the_composite_anchors_of_the_compiled_table() {
+    fn the_v3_directory_is_read_under_the_followed_anchors_of_the_compiled_table() {
+        use warren_product_env::Anchor;
+        use warren_product_env::followed::AnchorFollower;
+        let followers = |env| {
+            (
+                AnchorFollower::shipped(env, Anchor::ServerKey, None),
+                AnchorFollower::shipped(env, Anchor::MultihopRoot, None),
+            )
+        };
         for env in [ProductEnv::Beta, ProductEnv::Staging] {
+            let (server, root) = followers(env);
             assert!(
-                super::directory_trust_v3_from(false, env).is_some(),
+                super::directory_followers_from(false, server.as_ref(), root.as_ref()).is_some(),
                 "{} ships composite anchors",
                 env.name()
             );
             assert!(
-                super::directory_trust_v3_from(true, env).is_none(),
+                super::directory_followers_from(true, server.as_ref(), root.as_ref()).is_none(),
                 "an overridden stack signs with no anchor of this build"
             );
         }
-        assert!(super::directory_trust_v3_from(false, ProductEnv::Prod).is_none());
+        let (server, root) = followers(ProductEnv::Prod);
+        assert!(super::directory_followers_from(false, server.as_ref(), root.as_ref()).is_none());
     }
 
     #[test]

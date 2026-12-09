@@ -56,12 +56,13 @@ pub enum ExitDirectoryError {
 
 /// The `/v3` exit list, verified under the server anchor `follower` holds
 /// and projected as [`verify_and_project`] projects a legacy one; `None` when
-/// `/v3` answered `404` and the caller reads the legacy route.
+/// `/v3` answered `404`, no verified list having ever been taken from it, and
+/// the caller reads the legacy route.
 ///
 /// # Errors
 /// [`ExitDirectoryError::V3Refused`] for any other answer that does not
-/// verify, [`ExitDirectoryError::V3Unanswered`] for no answer,
-/// [`ExitDirectoryError::Expired`] for a verified list past its expiry.
+/// verify, a verified list past its expiry and a `404` after a verified list,
+/// [`ExitDirectoryError::V3Unanswered`] for no answer.
 pub async fn read_v3<G, F>(
     follower: Option<&AnchorFollower>,
     get: &G,
@@ -71,7 +72,16 @@ where
     G: Fn(String) -> F,
     F: Future<Output = Answer>,
 {
-    match read_document(follower, get, RELAY_LIST_PATH_V3, verify_relay_list_v3).await {
+    let lapsed = |list: &VerifiedRelayList| list.is_expired(now_unix);
+    match read_document(
+        follower,
+        get,
+        RELAY_LIST_PATH_V3,
+        verify_relay_list_v3,
+        lapsed,
+    )
+    .await
+    {
         DocumentRead::Verified(verified) => Some(fresh_projection(&verified, now_unix)),
         DocumentRead::Refused { .. } => Some(Err(ExitDirectoryError::V3Refused)),
         DocumentRead::Unanswered => Some(Err(ExitDirectoryError::V3Unanswered)),
@@ -674,6 +684,15 @@ mod tests {
             status: u16,
             body: String,
         ) -> Option<Result<String, ExitDirectoryError>> {
+            read_under(follower(key, None), status, body).await
+        }
+
+        /// [`read`] under `follower`, which a test reuses across reads.
+        async fn read_under(
+            follower: &AnchorFollower,
+            status: u16,
+            body: String,
+        ) -> Option<Result<String, ExitDirectoryError>> {
             let answers =
                 HashMap::from([(RELAY_LIST_PATH_V3.to_owned(), Answer::Http { status, body })]);
             let get = |path: String| {
@@ -683,7 +702,22 @@ mod tests {
                 });
                 async move { answer }
             };
-            read_v3(Some(follower(key, None)), &get, NOW).await
+            read_v3(Some(follower), &get, NOW).await
+        }
+
+        #[tokio::test]
+        async fn a_404_after_a_verified_v3_list_is_refused_and_never_a_fallback() {
+            let key = composite(1);
+            let follower = follower(&key, None);
+            let served = read_under(follower, 200, list_v3(&key, FAR_FUTURE)).await;
+            assert!(matches!(served, Some(Ok(_))));
+
+            let read = read_under(follower, 404, String::new()).await;
+
+            assert!(
+                matches!(read, Some(Err(ExitDirectoryError::V3Refused))),
+                "a refusal, never None (the legacy route): {read:?}"
+            );
         }
 
         #[tokio::test]
@@ -716,7 +750,7 @@ mod tests {
 
             let read = read(&key, 200, list_v3(&key, NOW)).await;
 
-            assert!(matches!(read, Some(Err(ExitDirectoryError::Expired))));
+            assert!(matches!(read, Some(Err(ExitDirectoryError::V3Refused))));
         }
 
         #[tokio::test]

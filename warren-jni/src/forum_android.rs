@@ -929,6 +929,7 @@ fn forum_digest_fetch() -> String {
         warren_product_env::followed::follower(warren_product_env::Anchor::ServerKey),
         &|path| crate::v3_reads::get(&api, api_url, path),
         legacy,
+        now,
     ));
     let mut state = DIGEST.lock();
     let refresh = state.accept_pinned(fetched, crate::product::server_pins());

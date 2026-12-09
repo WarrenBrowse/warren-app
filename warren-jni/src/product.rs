@@ -84,7 +84,11 @@ pub fn verify_multihop_directory(
 pub fn verify_multihop_directory_naming_nodes(
     raw: &str,
 ) -> Result<(VerifiedMultiHopDirectory, NodeIdentities), PinnedVerifyError> {
-    verify_multihop_directory_for(raw, warren_product_env::CURRENT, None)
+    verify_multihop_directory_for(
+        raw,
+        warren_product_env::CURRENT,
+        warren_product_env::followed::directory_trust(),
+    )
 }
 
 /// `trust_v3` stands in for the environment's composite anchors, for a test
@@ -106,11 +110,18 @@ fn verify_multihop_directory_for(
     )?)
 }
 
-/// The composite anchors the compiled environment verifies the `/v3`
-/// directory under, `None` while its table holds no composite key.
+/// The followers of the server and multi-hop root anchors the `/v3`
+/// directory is read under, `None` while the compiled environment's table
+/// holds no composite key for either.
 #[must_use]
-pub fn directory_trust_v3() -> Option<DirectoryTrustV3> {
-    directory_trust_v3_for(warren_product_env::CURRENT)
+pub fn directory_followers() -> Option<(
+    &'static warren_product_env::followed::AnchorFollower,
+    &'static warren_product_env::followed::AnchorFollower,
+)> {
+    Some((
+        warren_product_env::followed::follower(warren_product_env::Anchor::ServerKey)?,
+        warren_product_env::followed::follower(warren_product_env::Anchor::MultihopRoot)?,
+    ))
 }
 
 fn directory_trust_v3_for(env: ProductEnv) -> Option<DirectoryTrustV3> {

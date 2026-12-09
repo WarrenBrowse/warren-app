@@ -71,6 +71,7 @@ pub(crate) async fn read<T: HttpTransport>(
         api_url,
         ANNOUNCEMENTS_PATH_V3,
         verify_announcements_v3,
+        VerifiedAnnouncements::is_expired,
     );
     match v3.await {
         DocumentRead::Verified(verified) => Fetched::Verified(verified),
@@ -843,6 +844,30 @@ mod tests {
                     "{case}: the legacy route is not read"
                 );
             }
+        }
+
+        #[tokio::test]
+        async fn a_404_after_a_verified_v3_set_is_refused_and_never_reads_the_legacy_route() {
+            let key = composite(1);
+            let follower = Some(follower(&key, None));
+            let served = Api::new().answer(
+                ANNOUNCEMENTS_PATH_V3,
+                200,
+                announcements_v3(&key, "v3", "from v3"),
+            );
+            let withdrawn = Api::new().answer(ANNOUNCEMENTS_PATH_V3, 404, "").answer(
+                LEGACY_PATH,
+                200,
+                legacy_body(),
+            );
+            let mut state = AnnouncementsState::new();
+            state.accept(read(&served, BASE, follower).await, &[&pin()]);
+
+            let refresh = state.accept(read(&withdrawn, BASE, follower).await, &[&pin()]);
+
+            assert_eq!(refresh, Refresh::Rejected);
+            assert_eq!(ids(&state), ["v3"], "what is held stays");
+            assert!(!withdrawn.asked(LEGACY_PATH));
         }
 
         #[tokio::test]

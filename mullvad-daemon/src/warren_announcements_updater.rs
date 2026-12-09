@@ -318,6 +318,7 @@ impl WarrenAnnouncementsUpdater {
             &self.api_url,
             ANNOUNCEMENTS_PATH_V3,
             verify_announcements_v3,
+            VerifiedAnnouncements::is_expired,
         )
         .await
         {
@@ -1068,6 +1069,39 @@ mod tests {
             let outcome = updater.refresh_once().await;
 
             assert!(matches!(outcome, RefreshOutcome::Ok));
+            assert_eq!(shown(&published), ["a3"]);
+            legacy.assert_async().await;
+        }
+
+        #[tokio::test]
+        async fn a_404_after_verified_v3_announcements_is_refused_and_never_reads_the_legacy_route()
+        {
+            let key = composite(1);
+            let legacy_key = ed25519_dalek::SigningKey::from_bytes(&[0x22; 32]);
+            let mut server = mockito::Server::new_async().await;
+            let served = server
+                .mock("GET", ANNOUNCEMENTS_PATH_V3)
+                .with_body(announcements_v3(&key))
+                .create_async()
+                .await;
+            let legacy = server
+                .mock("GET", "/v1/announcements")
+                .with_body(announcements_v1(&legacy_key))
+                .expect(0)
+                .create_async()
+                .await;
+            let (mut updater, published) = updater_over(&server, &key, &legacy_key);
+            assert!(matches!(updater.refresh_once().await, RefreshOutcome::Ok));
+            served.remove_async().await;
+            let _withdrawn = server
+                .mock("GET", ANNOUNCEMENTS_PATH_V3)
+                .with_status(404)
+                .create_async()
+                .await;
+
+            let outcome = updater.refresh_once().await;
+
+            assert!(matches!(outcome, RefreshOutcome::Rejected));
             assert_eq!(shown(&published), ["a3"]);
             legacy.assert_async().await;
         }

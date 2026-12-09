@@ -932,6 +932,7 @@ impl WarrenRelayListUpdater {
             |raw, trust| {
                 verify_relay_list_v3(raw, trust).map(|verified| (raw.to_owned(), verified))
             },
+            |(_, verified), now| verified.is_expired(now),
         );
         match v3.await {
             DocumentRead::Verified((raw, verified)) => {
@@ -2040,6 +2041,49 @@ mod tests {
                 }
                 other => panic!("the /v3 list must be read, got {other:?}"),
             }
+            legacy.assert_async().await;
+        }
+
+        #[tokio::test]
+        async fn a_404_after_a_verified_v3_list_is_refused_and_never_reads_the_legacy_route() {
+            let key = composite(1);
+            let legacy_key = SigningKey::from_bytes(&[0x22; 32]);
+            let follower = follower(&key, None);
+            let mut server = mockito::Server::new_async().await;
+            let served = server
+                .mock("GET", RELAY_LIST_PATH_V3)
+                .with_body(list_v3(&key, 7, 12))
+                .create_async()
+                .await;
+            let legacy = server
+                .mock("GET", LEGACY_PATH)
+                .expect(0)
+                .create_async()
+                .await;
+            let url = server.url();
+            let fetch = || {
+                WarrenRelayListUpdater::fetch_once(
+                    Arc::new(reqwest::Client::new()),
+                    url.clone(),
+                    Some(follower),
+                    None,
+                    Some(pubkey_hex(&legacy_key)),
+                )
+            };
+            assert!(matches!(fetch().await, Ok(FetchOutcome::Updated { .. })));
+            served.remove_async().await;
+            let _withdrawn = server
+                .mock("GET", RELAY_LIST_PATH_V3)
+                .with_status(404)
+                .create_async()
+                .await;
+
+            let outcome = fetch().await;
+
+            assert!(
+                matches!(outcome, Err(Error::V3Refused(None))),
+                "{outcome:?}"
+            );
             legacy.assert_async().await;
         }
 

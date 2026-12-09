@@ -361,7 +361,10 @@ public final class WarrenQuinnTunnelImplementation: TunnelImplementation, @unche
         let cachePath = directoryCachePath()
         return MultihopDirectoryLoader(
             fetch: {
-                await Self.fetchMultihopDirectory(accepts: { Self.directoryAccepted($0, statePath: statePath) })
+                await Self.fetchMultihopDirectory(
+                    statePath: statePath,
+                    accepts: { Self.directoryAccepted($0, statePath: statePath) }
+                )
             },
             verify: { directory in Self.directoryAccepted(directory, statePath: statePath) },
             readCache: {
@@ -397,7 +400,10 @@ public final class WarrenQuinnTunnelImplementation: TunnelImplementation, @unche
     }
 
     private func refreshDirectoryOnce(statePath: String?) async {
-        guard let fresh = await Self.fetchMultihopDirectory(accepts: { Self.directoryAccepted($0, statePath: statePath) }),
+        guard let fresh = await Self.fetchMultihopDirectory(
+                  statePath: statePath,
+                  accepts: { Self.directoryAccepted($0, statePath: statePath) }
+              ),
               let freshGeneration = WarrenQuinnAdapter.checkMultihopGeneration(
                   directoryJSON: fresh,
                   generationStatePath: statePath
@@ -439,21 +445,24 @@ public final class WarrenQuinnTunnelImplementation: TunnelImplementation, @unche
     /// re-serialization of the parsed nodes, so an unknown field breaks the
     /// signature outright.
     ///
-    /// The `/v3` copy, signed under the composite anchors, is asked for
-    /// before both, and kept only when `accepts` takes it. A `/v3` answer
-    /// that is missing, another status, expired or refused leads to `/v2`,
-    /// the rule of the desktop daemon, Android and the SDK: while `/v2` is
-    /// served a 404 already leads there, so refusing a bad `/v3` copy would
-    /// add no protection and would cost the tunnel its directory on a
-    /// misconfigured stack. A host that does not answer at all is not asked
-    /// again on `/v2`, which lives on the same host.
-    private static func fetchMultihopDirectory(accepts: (String) -> Bool) async -> String? {
-        switch await fetchDirectory(atPath: "/v3/multihop/directory") {
-        case let .body(body) where accepts(body):
-            return body
-        case .unreachable:
+    /// The `/v3` copy is read before both, by Rust, under the server and root
+    /// anchors it follows (`WarrenQuinnAdapter.readMultihopDirectoryV3`), the
+    /// read of the desktop daemon and Android. `/v2` is asked for only when
+    /// `/v3` answered `404` on a route no verified `/v3` copy was taken from
+    /// yet: any other `/v3` outcome (a copy refused, expired or rolled back, a
+    /// server error, a `404` once a copy was taken, no answer) keeps the
+    /// directory held, so a stack that withdraws `/v3` cannot steer the tunnel
+    /// back to the legacy copy.
+    private static func fetchMultihopDirectory(
+        statePath: String?,
+        accepts: (String) -> Bool
+    ) async -> String? {
+        switch await readMultihopDirectoryV3(statePath: statePath) {
+        case let .verified(body):
+            return accepts(body) ? body : nil
+        case .refused, .unanswered:
             return nil
-        case .body, .status:
+        case .legacy:
             break
         }
         if case let .body(body) = await fetchDirectory(atPath: "/v2/multihop/directory") {
@@ -463,6 +472,20 @@ public final class WarrenQuinnTunnelImplementation: TunnelImplementation, @unche
             return body
         }
         return nil
+    }
+
+    /// The queue the `/v3` read blocks on: it makes its HTTP round trip on
+    /// the Rust side, so it never parks a thread of the cooperative pool.
+    private static let directoryReadQueue = DispatchQueue(label: "warren.multihop-directory-v3")
+
+    private static func readMultihopDirectoryV3(statePath: String?) async -> MultihopDirectoryV3Read {
+        await withCheckedContinuation { (continuation: CheckedContinuation<MultihopDirectoryV3Read, Never>) in
+            directoryReadQueue.async {
+                continuation.resume(
+                    returning: WarrenQuinnAdapter.readMultihopDirectoryV3(generationStatePath: statePath)
+                )
+            }
+        }
     }
 
     /// One directory request: a 200 body, another status, or no answer.

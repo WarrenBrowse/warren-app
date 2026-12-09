@@ -705,6 +705,7 @@ fn forum_digest_fetch() -> String {
         warren_product_env::followed::follower(warren_product_env::Anchor::ServerKey),
         &get,
         || get_conditional(&client, url, etag.as_deref()),
+        device_now(),
     ));
     let Ok(mut state) = DIGEST.lock() else {
         return warren_forum::digest::envelope(None, Refresh::Transport);
