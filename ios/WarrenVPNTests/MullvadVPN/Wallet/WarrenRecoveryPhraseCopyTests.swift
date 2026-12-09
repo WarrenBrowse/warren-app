@@ -217,6 +217,39 @@ final class WarrenRecoveryPhraseCopyTests: XCTestCase {
         XCTAssertEqual(offenders.sorted(), [], "\(offenders.count) German phrase screen strings say du")
     }
 
+    /// The first run says "Sie" in German from its first screen: the privacy
+    /// screen before the wizard and every onboarding step, as Android and
+    /// desktop do. A "du" above a "Sie" on the next screen reads as two apps.
+    func testGermanAddressesTheReaderAsSieOnTheOnboardingScreens() throws {
+        let informal = try NSRegularExpression(pattern: #"\b(du|dein\w*|dich|dir)\b"#, options: .caseInsensitive)
+        var german: [(String, String)] = []
+        for (key, localizations) in try WarrenStringCatalog.load(table: "Onboarding") {
+            if let value = localizations["de"] { german.append(("Onboarding: \(key.prefix(50))", value)) }
+        }
+        let localizable = try WarrenStringCatalog.load(table: "Localizable")
+        for key in Self.privacyScreenKeys {
+            let value = try XCTUnwrap(localizable[key]?["de"], "no German for \(key.prefix(50))")
+            german.append(("Localizable: \(key.prefix(50))", value))
+        }
+        XCTAssertGreaterThanOrEqual(german.count, 30, "only \(german.count) onboarding strings reached this reader")
+
+        let offenders = german.filter { _, value in
+            informal.firstMatch(in: value, range: NSRange(value.startIndex..<value.endIndex, in: value)) != nil
+        }
+        .map(\.0)
+        XCTAssertEqual(offenders.sorted(), [], "\(offenders.count) German onboarding strings say du")
+    }
+
+    /// What `TermsOfServiceView`, the privacy screen of the first run, shows.
+    private static let privacyScreenKeys = [
+        "Before you start",
+        "Warren keeps no activity logs and asks for no name or email.\n\n"
+            + "The privacy policy lists the data Warren does process, such as payment references kept for "
+            + "refunds, and the data you choose to send, for example in a problem report.",
+        "privacy policy",
+        "Agree and continue",
+    ]
+
     // MARK: - What counts
 
     private static let languages = [

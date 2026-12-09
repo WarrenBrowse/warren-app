@@ -41,6 +41,16 @@ final class OutOfTimeBetaCopyTests: XCTestCase {
         XCTAssertFalse(contentView.betaMessageLabel.isHidden)
     }
 
+    /// The refresh is the beta screen's one way back: it takes the success
+    /// style desktop gives it and Android its positive button, and its label
+    /// wraps rather than lose its end at the largest text sizes.
+    func testTheBetaRefreshTakesTheSuccessStyleAndWrapsItsLabel() {
+        let button = OutOfTimeContentView().betaRefreshButton
+
+        XCTAssertEqual(button.style, .success)
+        XCTAssertEqual(button.configuration?.titleLineBreakMode, .byWordWrapping)
+    }
+
     func testABuildThatSellsTimeKeepsItsPurchaseButtons() {
         let contentView = OutOfTimeContentView()
 
