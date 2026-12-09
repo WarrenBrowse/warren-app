@@ -587,7 +587,7 @@ async fn run_multi_hop_session(
             setup_clock: Some(warren_standing::server_clock::setup_clock()),
             min_suite: warrenguard_transport::KemSuite::DEFAULT_FLOOR,
             // Classical until every exit of the environment negotiates the
-            // hybrid (warren-core doc 119 section 1.5).
+            // hybrid.
             min_tls_kx: warrenguard_transport::KxFloor::Classical,
         };
 

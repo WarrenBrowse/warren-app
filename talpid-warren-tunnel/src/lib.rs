@@ -1672,7 +1672,7 @@ impl WarrenTunnelMonitor {
             setup_clock: params.setup_clock.clone(),
             min_suite: warren_app_routes::seal_floor(params.require_pq),
             // Classical until every exit of the environment negotiates the
-            // hybrid (warren-core doc 119 section 1.5).
+            // hybrid.
             min_tls_kx: warrenguard_transport::KxFloor::Classical,
             // The pre-swap NAT-PMP reservation and the
             // post-swap re-map observer are wired by the daemon from its

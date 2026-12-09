@@ -1796,7 +1796,7 @@ fn spawn_multi_hop(
             setup_clock: Some(warren_standing::server_clock::setup_clock()),
             min_suite: seal_floor,
             // Classical until every exit of the environment negotiates the
-            // hybrid (warren-core doc 119 section 1.5).
+            // hybrid.
             min_tls_kx: warrenguard_transport::KxFloor::Classical,
         };
         let (supervisor, watch) = MultiHopSupervisor::new(cfg);

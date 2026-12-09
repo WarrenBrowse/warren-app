@@ -283,7 +283,7 @@ pub(crate) fn route_supervisor_config(
         setup_clock: config.setup_clock.clone(),
         min_suite: crate::seal_floor(config.require_pq),
         // Classical until every exit of the environment negotiates the
-        // hybrid (warren-core doc 119 section 1.5).
+        // hybrid.
         min_tls_kx: warrenguard_transport::KxFloor::Classical,
         pre_swap_check: None,
         on_overlap_swapped: None,
