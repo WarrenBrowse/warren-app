@@ -144,7 +144,7 @@ val uiModule = module {
     single { ExitSwitchedNotificationUseCase(get()) } bind InAppNotificationUseCase::class
     // Expiry competes for the single banner slot instead of drawing its own
     // strip above it.
-    single { AccountExpiryNotificationUseCase(get()) } bind
+    single { AccountExpiryNotificationUseCase(get(), get()) } bind
         InAppNotificationUseCase::class
     single {
         VersionNotificationUseCase(get(), BuildConfig.ENABLE_IN_APP_VERSION_NOTIFICATIONS)

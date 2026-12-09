@@ -5,12 +5,14 @@ import com.warrenbrowse.vpn.lib.common.test.TestCoroutineRule
 import com.warrenbrowse.vpn.lib.model.InAppNotification
 import com.warrenbrowse.vpn.lib.model.StatusLevel
 import com.warrenbrowse.vpn.lib.model.VersionInfo
+import com.warrenbrowse.vpn.lib.repository.BetaAccessGrantState
 import com.warrenbrowse.vpn.lib.repository.WarrenLocalSettingsRepository
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.unmockkAll
 import kotlin.test.assertEquals
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
@@ -20,15 +22,23 @@ import org.junit.jupiter.api.extension.ExtendWith
 private const val DAY_SECS = 86_400L
 private const val NOW = 1_800_000_000L
 
+// What the subscription read caches for a wallet the API does not know yet.
+private const val NEVER_ACTIVATED = 1L
+
 @ExtendWith(TestCoroutineRule::class)
 class AccountExpiryNotificationUseCaseTest {
 
     private val expiry = MutableStateFlow(0L)
+    private val grantPending = MutableStateFlow(false)
     private val localSettings: WarrenLocalSettingsRepository = mockk()
+    private val betaGrant =
+        object : BetaAccessGrantState {
+            override val grantPending: StateFlow<Boolean> = this@AccountExpiryNotificationUseCaseTest.grantPending
+        }
 
     private fun useCase(): AccountExpiryNotificationUseCase {
         every { localSettings.cachedSubscriptionExpiry } returns expiry
-        return AccountExpiryNotificationUseCase(localSettings, now = { NOW })
+        return AccountExpiryNotificationUseCase(localSettings, betaGrant, now = { NOW })
     }
 
     @AfterEach
@@ -88,6 +98,40 @@ class AccountExpiryNotificationUseCaseTest {
             InAppNotification.CloseToExpiry(daysLeft = 1).priority <
                 InAppNotification.UnsupportedVersion(versionInfo).priority,
         )
+    }
+
+    @Test
+    fun `a 404 read while the beta grant is pending raises nothing until the grant ends`() =
+        runTest {
+            grantPending.value = true
+            expiry.value = NEVER_ACTIVATED
+
+            useCase()().test {
+                assertNull(awaitItem())
+                grantPending.value = false
+                assertEquals(InAppNotification.CloseToExpiry(daysLeft = 0), awaitItem())
+            }
+        }
+
+    @Test
+    fun `a granted access read while the grant is still pending raises nothing`() = runTest {
+        grantPending.value = true
+        expiry.value = NEVER_ACTIVATED
+
+        useCase()().test {
+            assertNull(awaitItem())
+            expiry.value = NOW + 22 * DAY_SECS
+            grantPending.value = false
+            expectNoEvents()
+        }
+    }
+
+    @Test
+    fun `a pending grant never hides the days left of a live subscription`() = runTest {
+        grantPending.value = true
+        expiry.value = NOW + 2 * DAY_SECS
+
+        useCase()().test { assertEquals(InAppNotification.CloseToExpiry(daysLeft = 2), awaitItem()) }
     }
 
     @Test

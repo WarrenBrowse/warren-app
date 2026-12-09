@@ -1,10 +1,11 @@
 package com.warrenbrowse.vpn.lib.usecase.inappnotification
 
 import com.warrenbrowse.vpn.lib.model.InAppNotification
+import com.warrenbrowse.vpn.lib.repository.BetaAccessGrantState
 import com.warrenbrowse.vpn.lib.repository.WarrenLocalSettingsRepository
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 
 /**
  * Subscription expiry banner, fed by the cached expiry the subscription fetch
@@ -17,11 +18,18 @@ import kotlinx.coroutines.flow.map
  */
 class AccountExpiryNotificationUseCase(
     private val localSettings: WarrenLocalSettingsRepository,
+    private val betaGrant: BetaAccessGrantState,
     private val now: () -> Long = { System.currentTimeMillis() / 1000 },
 ) : InAppNotificationUseCase {
+    // A wallet just created in a beta build reads as never activated until its grant lands: the
+    // out-of-time gate holds that verdict back while the grant is pending, and so does this banner.
+    // A live subscription's days left are not a verdict the grant can change, so they still show.
     override operator fun invoke(): Flow<InAppNotification?> =
-        localSettings.cachedSubscriptionExpiry
-            .map { expiry -> closeToExpiryNotification(expiry, now()) }
+        combine(localSettings.cachedSubscriptionExpiry, betaGrant.grantPending) { expiry, pending ->
+                closeToExpiryNotification(expiry, now()).takeUnless {
+                    pending && it == InAppNotification.CloseToExpiry(daysLeft = 0)
+                }
+            }
             .distinctUntilChanged()
 
     companion object {
