@@ -103,6 +103,19 @@ class OnboardingFlowTest {
     }
 
     @Test
+    fun `a phrase imported at the wallet step completes the wizard and roots Connect`() {
+        // A restored identity already has its funding and its preferences: desktop owes the
+        // wizard to a created account only, and an account with no time meets the out-of-time
+        // screen from Connect.
+        val navigator = navigatorAt(OnboardingNavKey, WarrenWalletNavKey(onboarding = true))
+
+        leaveAfterImport(settings, navigator)
+
+        verify(exactly = 1) { settings.setOnboardingCompleted(true) }
+        assertEquals(listOf(ConnectNavKey), navigator.backStack.toList())
+    }
+
+    @Test
     fun `the funding step advances once credit lands`() {
         assertTrue(shouldAdvanceFromFundingStep(alreadyAdvanced = false, funded = true))
     }

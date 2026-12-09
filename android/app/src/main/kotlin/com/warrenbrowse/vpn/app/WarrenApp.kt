@@ -76,6 +76,7 @@ import com.warrenbrowse.vpn.feature.settings.api.ForumActivityNavKey
 import com.warrenbrowse.vpn.lib.repository.AppVersionInfoRepository
 import com.warrenbrowse.vpn.lib.repository.DeviceRepository
 import com.warrenbrowse.vpn.lib.repository.ForumActivityOpenRequests
+import com.warrenbrowse.vpn.lib.repository.WarrenLocalSettingsRepository
 import com.warrenbrowse.vpn.lib.repository.WarrenProductFlags
 import com.warrenbrowse.vpn.screen.navigation.SplashNavKey
 import com.warrenbrowse.vpn.feature.home.api.ConnectNavKey
@@ -93,6 +94,7 @@ import com.warrenbrowse.vpn.screen.navigation.outOfTimeEntry
 import com.warrenbrowse.vpn.screen.navigation.privacyDisclaimerEntry
 import com.warrenbrowse.vpn.screen.navigation.reachedFromSplash
 import com.warrenbrowse.vpn.screen.navigation.splashEntry
+import com.warrenbrowse.vpn.screen.onboarding.leaveAfterImport
 import com.warrenbrowse.vpn.screen.outoftime.OutOfTimeGateAction
 import com.warrenbrowse.vpn.screen.outoftime.OutOfTimeGateViewModel
 import com.warrenbrowse.vpn.screen.outoftime.outOfTimeGateAction
@@ -143,6 +145,7 @@ fun WarrenApp(serviceConnectionManager: ServiceConnectionManager) {
     // from its view model, so the shell no longer recomposes on every tunnel
     // edge or clock tick, only when the verdict changes.
     val productFlags = koinInject<WarrenProductFlags>()
+    val localSettings = koinInject<WarrenLocalSettingsRepository>()
     val lapsed by koinViewModel<OutOfTimeGateViewModel>().lapsed.collectAsStateWithLifecycle()
     val inMainFlow = navigationState.backStack.any { it is ConnectNavKey }
     val outOfTime = outOfTimeGateActive(lapsed = lapsed, inMainFlow = inMainFlow)
@@ -188,17 +191,17 @@ fun WarrenApp(serviceConnectionManager: ServiceConnectionManager) {
     // verdict, and rebuilding 25 entry registrations each time was pure
     // allocation. Everything the entries capture is stable across the shell's
     // life (the navigator and the product flags).
-    val entryProvider = remember(nav3, productFlags) {
+    val entryProvider = remember(nav3, productFlags, localSettings) {
         entryProvider {
         autoConnectEntry(nav3)
         changelogEntry(nav3)
         homeEntry(nav3)
         languageEntry(nav3)
         manageDevicesEntry(nav3)
-        // First-run onboarding continues the post-wallet step into the
+        // First-run onboarding continues a new wallet's backup into the
         // subscription -> done wizard (beta flavor: the auto-granted beta
-        // access step, no payment surface); every other wallet entry goes
-        // to Connect.
+        // access step, no payment surface). A phrase imported there ends the
+        // wizard, and every other wallet entry goes to Connect.
         walletEntry(
             navigator = nav3,
             postWalletDestination = { onboarding ->
@@ -209,6 +212,7 @@ fun WarrenApp(serviceConnectionManager: ServiceConnectionManager) {
                 }
             },
             reachedByRootSwap = { nav3.reachedFromSplash() },
+            onPhraseImported = { leaveAfterImport(localSettings, nav3) },
         )
         walletSettingsEntry(nav3)
         warrenTunnelSettingsEntry(nav3)

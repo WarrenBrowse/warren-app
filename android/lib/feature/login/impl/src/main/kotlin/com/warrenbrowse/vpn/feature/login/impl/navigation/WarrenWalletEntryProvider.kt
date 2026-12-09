@@ -54,6 +54,9 @@ fun EntryProviderScope<NavKey2>.walletEntry(
     // wizard step. Supplied by the host for the same reason as above: only it knows
     // which of its own keys are roots.
     reachedByRootSwap: () -> Boolean = { false },
+    // Where an imported phrase leads, supplied by the host: an identity restored from its phrase
+    // skips the wizard, and only the host owns the flag that says the wizard is done.
+    onPhraseImported: () -> Unit = { navigator.navigate(ConnectNavKey, clearBackStack = true) },
 ) {
     entry<WarrenWalletNavKey>(metadata = wizardForwardTransition(reachedByRootSwap)) { key ->
         WarrenWalletLoginScreen(
@@ -61,9 +64,7 @@ fun EntryProviderScope<NavKey2>.walletEntry(
                 MnemonicCache.put(mnemonic)
                 navigator.navigate(WarrenWalletBackupNavKey(onboarding = key.onboarding))
             },
-            onWalletReady = {
-                navigator.navigate(postWalletDestination(key.onboarding), clearBackStack = true)
-            },
+            onWalletReady = onPhraseImported,
             // Desktop keeps the settings escape on the pick and restore steps
             // and disables it only while the backup gate is up.
             onSettingsClicked = { navigator.navigate(SettingsNavKey) },
