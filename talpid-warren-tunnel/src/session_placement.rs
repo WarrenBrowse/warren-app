@@ -44,9 +44,10 @@ pub(crate) struct SessionPlacement {
 }
 
 /// `<exit id as 32 lowercase hex digits> <IPv4>`, the mirror file's one line.
+/// The SDK's placement mirror writes the same line through the same ExitId,
+/// so the two clients cannot drift apart on it.
 fn encode(exit: ExitId, assigned: Ipv4Addr) -> String {
-    let hex: String = exit.as_bytes().iter().map(|b| format!("{b:02x}")).collect();
-    format!("{hex} {assigned}")
+    format!("{} {assigned}", exit.to_hex())
 }
 
 /// Parse [`encode`]'s line. A file written before the exit was recorded holds
@@ -54,15 +55,9 @@ fn encode(exit: ExitId, assigned: Ipv4Addr) -> String {
 /// exit, so it must not be named to any.
 fn decode(line: &str) -> Option<(ExitId, Ipv4Addr)> {
     let (hex, addr) = line.trim().split_once(' ')?;
-    if hex.len() != 32 {
-        return None;
-    }
-    let mut exit = [0u8; 16];
-    for (i, byte) in exit.iter_mut().enumerate() {
-        *byte = u8::from_str_radix(hex.get(2 * i..2 * i + 2)?, 16).ok()?;
-    }
+    let exit = ExitId::from_hex(hex).ok()?;
     let addr = addr.parse::<Ipv4Addr>().ok()?;
-    (!addr.is_unspecified()).then_some((ExitId::from_bytes(exit), addr))
+    (!addr.is_unspecified()).then_some((exit, addr))
 }
 
 impl SessionPlacement {
@@ -224,6 +219,34 @@ mod tests {
             placement.recall(),
             Some((other, Ipv4Addr::new(10, 66, 0, 206)))
         );
+    }
+
+    /// The mirror line is the engine's hex form of the exit id, the format
+    /// the SDK's placement mirror shares, and a line whose exit id the engine
+    /// would not read names no exit.
+    #[test]
+    fn the_mirror_line_keeps_its_format_and_refuses_a_malformed_exit_id() {
+        let exit = ExitId::from_bytes([0x5a; 16]);
+        let address = Ipv4Addr::new(10, 66, 3, 9);
+        let line = format!("{} 10.66.3.9", "5a".repeat(16));
+
+        assert_eq!(encode(exit, address), line);
+        assert_eq!(decode(&line), Some((exit, address)));
+        assert_eq!(
+            decode(&line.to_uppercase()),
+            Some((exit, address)),
+            "a hand-edited file in capitals still names the same exit"
+        );
+        for malformed in [
+            format!("{} 10.66.3.9", "5a".repeat(15)),
+            format!("{}5 10.66.3.9", "5a".repeat(15)),
+            format!("{}zz 10.66.3.9", "5a".repeat(15)),
+            format!("{} 10.66.3.9", "+a".repeat(16)),
+            format!("{}\u{e9} 10.66.3.9", "5a".repeat(15)),
+            format!("{} 0.0.0.0", "5a".repeat(16)),
+        ] {
+            assert_eq!(decode(&malformed), None, "{malformed:?} must not decode");
+        }
     }
 
     /// The all-zero address is the wire sentinel for "no predecessor", so
