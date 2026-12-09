@@ -417,6 +417,63 @@ final class OutOfTimeBetaScreenTests: BaseUITestCase {
     }
 }
 
+/// A wallet created on the login screen of a beta build, onboarding already
+/// done, so no wizard step grants the beta access: the grant runs in the
+/// background, and the first subscription read can find no subscription
+/// before it answers. The out-of-time screen must never show on the way to
+/// the main screen. Opt-in, `TEST_RUNNER_WARREN_BETA_CREATE_GRANT=1`: it
+/// creates an account on the backend the build talks to. No screenshot is
+/// taken while the phrase is on screen.
+final class WalletBetaCreateGrantTests: WalletFlowUITestCase {
+    override class var assumeSubscribed: Bool { false }
+
+    override func setUp() async throws {
+        guard ProcessInfo.processInfo.environment["WARREN_BETA_CREATE_GRANT"] != nil else {
+            throw XCTSkip("set TEST_RUNNER_WARREN_BETA_CREATE_GRANT=1 to create a wallet on the backend")
+        }
+        try await super.setUp()
+    }
+
+    func testAWalletCreatedOutsideTheWizardNeverShowsTheOutOfTimeScreen() throws {
+        XCTAssertTrue(landsOnWalletLoginChooser(), "the login chooser is not the first screen")
+        snap("create-0-chooser")
+        WalletLoginPage(app).tapCreateWalletButton()
+        WalletMnemonicDisplayPage(app).tapConfirmWrittenDownButton()
+        // The phrase leaves the screen before the first screenshot.
+        XCTAssertTrue(
+            app.buttons[AccessibilityIdentifier.walletMnemonicConfirmButton].waitForNonExistence(timeout: 10),
+            "the phrase is still on screen")
+
+        let outOfTime = app.otherElements[.outOfTimeView]
+        let watchSeconds = Double(ProcessInfo.processInfo.environment["WARREN_BETA_CREATE_WATCH_SECONDS"] ?? "") ?? 30
+        let start = Date()
+        var frame = 1
+        var sawOutOfTime = false
+        while Date().timeIntervalSince(start) < watchSeconds {
+            if app.otherElements[.notificationPromptView].exists {
+                snap(String(format: "create-%03d-notification-prompt", frame))
+                NotificationPromptPage(app).tapSkipButton()
+            }
+            if outOfTime.exists {
+                sawOutOfTime = true
+            }
+            snap(String(format: "create-%03d-%04.1fs%@", frame, Date().timeIntervalSince(start),
+                        outOfTime.exists ? "-OUT-OF-TIME" : ""))
+            frame += 1
+        }
+        snap("create-999-landed")
+        XCTAssertFalse(sawOutOfTime, "the out-of-time screen showed while the beta grant was on its way")
+        // Waits for the main screen, and fails the test when it never shows.
+        TunnelControlPage(app)
+    }
+
+    private func snap(_ name: String) {
+        guard let dir = ProcessInfo.processInfo.environment["WARREN_QA_SHOT_DIR"] else { return }
+        let png = XCUIScreen.main.screenshot().pngRepresentation
+        try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
+    }
+}
+
 /// A phrase no account has used, drawn by the engine inside the test process
 /// for one run. It is never printed, logged or written anywhere: it reaches
 /// the app through the pasteboard, which typing would put in the activity log.
