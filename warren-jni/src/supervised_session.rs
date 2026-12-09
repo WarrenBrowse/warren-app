@@ -167,7 +167,11 @@ pub(crate) fn supervisor_stop_status(
     use warrenguard_transport::multihop::{MultiHopError, NoSessionTokenCause};
     match error {
         MultiHopError::NoReachableEntry => Some(SessionStatus::NoReachableEntry),
-        MultiHopError::PostQuantumUnavailable => Some(SessionStatus::ExitBelowFloor),
+        // Below the TLS key-exchange floor, the user verdict is the seal
+        // floor's: this exit must be updated.
+        MultiHopError::PostQuantumUnavailable | MultiHopError::TlsKeyExchangeBelowFloor => {
+            Some(SessionStatus::ExitBelowFloor)
+        }
         MultiHopError::NoSessionToken(NoSessionTokenCause::AllInUse) => {
             Some(SessionStatus::DeviceLimit)
         }
@@ -917,6 +921,12 @@ mod tests {
             Some(SessionStatus::NoReachableEntry)
         );
         assert_eq!(supervisor_stop_status(&MultiHopError::NoSession), None);
+        assert_eq!(
+            supervisor_stop_status(&MultiHopError::TlsKeyExchangeBelowFloor),
+            Some(SessionStatus::ExitBelowFloor),
+            "a TLS key-exchange floor refusal says what a seal floor refusal says: \
+             this exit must be updated"
+        );
         assert_eq!(
             SessionStatus::NoSessionToken as i32,
             9,

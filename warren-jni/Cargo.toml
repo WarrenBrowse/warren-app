@@ -127,7 +127,7 @@ warrenguard-config = { path = "../../warrenguard/crates/warrenguard-config" }
 # The fork the workspace patches crates.io's quinn to, so the loopback exit's
 # endpoint is the very `quinn` instance the engine dials with (a second copy
 # would be a different `ServerConfig` type).
-quinn = { git = "https://github.com/WarrenBrowse/warren-quinn.git", tag = "v0.11.19-fork.18", package = "warren-quinn" }
+quinn = { git = "https://github.com/WarrenBrowse/warren-quinn.git", tag = "v0.11.19-fork.19", package = "warren-quinn" }
 # Paused-time (`start_paused`) tests for the token-provider timers.
 tokio = { workspace = true, features = ["test-util"] }
 # The engine's NAT-PMP events, which `natpmp_refusal` classifies. It builds on
@@ -197,6 +197,8 @@ warrenguard-pump = { path = "../../warrenguard/crates/warrenguard-pump", optiona
 warrenguard-wire = { path = "../../warrenguard/crates/warrenguard-wire", optional = true }
 warrenguard-multihop = { path = "../../warrenguard/crates/warrenguard-multihop", optional = true }
 warrenguard-natpmp-client = { path = "../../warrenguard/crates/warrenguard-natpmp-client", optional = true }
+# The post-quantum key-exchange list of the protected forum transport.
+warrenguard-tls = { path = "../../warrenguard/crates/warrenguard-tls", optional = true }
 # Token buckets for the client-side bandwidth ceiling enforced on the
 # tunnel packet device (config `max_rate_bps`).
 warrenguard-ratelimit = { path = "../../warrenguard/crates/warrenguard-ratelimit", optional = true }
@@ -218,6 +220,7 @@ tunnel = [
   "dep:warrenguard-wire",
   "dep:warrenguard-multihop",
   "dep:warrenguard-natpmp-client",
+  "dep:warrenguard-tls",
   "dep:warrenguard-ratelimit",
   "dep:rand_v9",
   "pq-hpke",

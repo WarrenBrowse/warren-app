@@ -31,8 +31,10 @@ pub struct TlsStream<S: AsyncRead + AsyncWrite + Unpin> {
 
 static TLS_CONFIG: LazyLock<Arc<ClientConfig>> = LazyLock::new(|| {
     let config = {
+        // The engine's ring provider: the post-quantum hybrid first, then
+        // `X25519`, the list every Warren client offers a Warren host.
         let mut config =
-            ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+            ClientConfig::builder_with_provider(warrenguard_tls::default_crypto_provider())
                 .with_protocol_versions(&[&rustls::version::TLS13])
                 .expect("ring crypt-prover should support TLS 1.3")
                 .with_root_certificates(read_cert_store().expect("Failed to parse pem file"))
@@ -142,5 +144,25 @@ mod test {
     #[test]
     fn test_cert_loading() {
         let _certs = read_cert_store();
+    }
+
+    /// The API host accepts the post-quantum hybrid: the client lists it
+    /// first and `X25519` second, as every engine client does.
+    #[test]
+    fn the_api_client_offers_the_post_quantum_hybrid_then_x25519() {
+        let groups: Vec<rustls::NamedGroup> = TLS_CONFIG
+            .crypto_provider()
+            .kx_groups
+            .iter()
+            .map(|g| g.name())
+            .collect();
+
+        assert_eq!(
+            groups,
+            [
+                rustls::NamedGroup::X25519MLKEM768,
+                rustls::NamedGroup::X25519
+            ]
+        );
     }
 }

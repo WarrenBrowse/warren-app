@@ -157,6 +157,8 @@ warren-discovery-core = { path = "../../warren-contract/warren-discovery" }
 # `talpid-warren-tunnel`: the loader is a daemon concern that should
 # not pull verifier logic into the tunnel adapter crate.
 warrenguard-multihop = { path = "../../warrenguard/crates/warrenguard-multihop" }
+# The post-quantum key-exchange list of the daemon's HTTPS clients (`warren_tls`).
+warrenguard-tls = { path = "../../warrenguard/crates/warrenguard-tls" }
 # Signed HTTP client for warren-api (consumed by
 # `WarrenRemoteAccountBackend` + `WarrenRemoteDeviceBackend` to replace
 # `mullvad_api::AccountsProxy/DevicesProxy` when

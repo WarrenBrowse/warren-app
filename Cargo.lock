@@ -2857,6 +2857,7 @@ dependencies = [
  "vec1",
  "warren-contract",
  "warren-identity",
+ "warrenguard-tls",
  "zeroize",
 ]
 
@@ -2974,6 +2975,7 @@ dependencies = [
  "warrenguard-backoff",
  "warrenguard-config",
  "warrenguard-multihop",
+ "warrenguard-tls",
  "warrenguard-transport",
  "warrenguard-transport-core",
  "webpki-roots",
@@ -6324,6 +6326,7 @@ dependencies = [
  "warren-discovery-core",
  "warren-identity",
  "warrenguard-multihop",
+ "warrenguard-tls",
  "warrenguard-token",
  "webpki-roots",
  "zeroize",
@@ -6577,8 +6580,8 @@ dependencies = [
 
 [[package]]
 name = "warren-quinn"
-version = "0.11.12-fork.18"
-source = "git+https://github.com/WarrenBrowse/warren-quinn.git?tag=v0.11.19-fork.18#eeb20b0244f0ced09f017984998c865ed7401e72"
+version = "0.11.12-fork.19"
+source = "git+https://github.com/WarrenBrowse/warren-quinn.git?tag=v0.11.19-fork.19#7208438a4ebcc62e6987f529d8701016128c5495"
 dependencies = [
  "bytes",
  "cfg_aliases",
@@ -6596,8 +6599,8 @@ dependencies = [
 
 [[package]]
 name = "warren-quinn-proto"
-version = "0.11.19-fork.18"
-source = "git+https://github.com/WarrenBrowse/warren-quinn.git?tag=v0.11.19-fork.18#eeb20b0244f0ced09f017984998c865ed7401e72"
+version = "0.11.19-fork.19"
+source = "git+https://github.com/WarrenBrowse/warren-quinn.git?tag=v0.11.19-fork.19#7208438a4ebcc62e6987f529d8701016128c5495"
 dependencies = [
  "bytes",
  "fastbloom",
@@ -6619,8 +6622,8 @@ dependencies = [
 
 [[package]]
 name = "warren-quinn-udp"
-version = "0.6.1-fork.18"
-source = "git+https://github.com/WarrenBrowse/warren-quinn.git?tag=v0.11.19-fork.18#eeb20b0244f0ced09f017984998c865ed7401e72"
+version = "0.6.1-fork.19"
+source = "git+https://github.com/WarrenBrowse/warren-quinn.git?tag=v0.11.19-fork.19#7208438a4ebcc62e6987f529d8701016128c5495"
 dependencies = [
  "cfg_aliases",
  "libc",

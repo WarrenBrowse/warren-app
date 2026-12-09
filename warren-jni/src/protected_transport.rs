@@ -593,17 +593,13 @@ fn tls_configs() -> (Arc<rustls::ClientConfig>, Arc<rustls::ClientConfig>) {
         .clone()
 }
 
+/// The engine's config for a server Warren runs: the post-quantum hybrid then
+/// `X25519`, TLS 1.3, no session resumption, HTTP/1.1.
 fn tls_config(sni: bool) -> rustls::ClientConfig {
     let mut roots = rustls::RootCertStore::empty();
     roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-    let mut config = rustls::ClientConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
-    ))
-    .with_safe_default_protocol_versions()
-    .expect("ring provider supports the default TLS versions")
-    .with_root_certificates(roots)
-    .with_no_client_auth();
-    config.alpn_protocols = vec![b"http/1.1".to_vec()];
+    let mut config = warrenguard_tls::https_client_config(roots, &[b"http/1.1"])
+        .expect("the engine's HTTPS config builds from a fixed provider");
     config.enable_sni = sni;
     config
 }
@@ -829,6 +825,31 @@ mod tests {
             Arc::ptr_eq(&a.tls_no_sni, &b.tls_no_sni),
             "one no-SNI root store per process"
         );
+    }
+
+    /// The API and forum hosts accept the post-quantum hybrid: both configs
+    /// list it first and `X25519` second, as every engine client does.
+    #[test]
+    fn both_configs_offer_the_post_quantum_hybrid_then_x25519() {
+        use tokio_rustls::rustls;
+
+        let (sni, no_sni) = super::tls_configs();
+
+        for config in [sni, no_sni] {
+            let groups: Vec<rustls::NamedGroup> = config
+                .crypto_provider()
+                .kx_groups
+                .iter()
+                .map(|g| g.name())
+                .collect();
+            assert_eq!(
+                groups,
+                [
+                    rustls::NamedGroup::X25519MLKEM768,
+                    rustls::NamedGroup::X25519
+                ]
+            );
+        }
     }
 
     const CANNED_OK: &str = "HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\nhi";

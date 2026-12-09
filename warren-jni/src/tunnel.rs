@@ -586,6 +586,9 @@ async fn run_multi_hop_session(
             session_token_provider: token_provider.clone(),
             setup_clock: Some(warren_standing::server_clock::setup_clock()),
             min_suite: warrenguard_transport::KemSuite::DEFAULT_FLOOR,
+            // Classical until every exit of the environment negotiates the
+            // hybrid (warren-core doc 119 section 1.5).
+            min_tls_kx: warrenguard_transport::KxFloor::Classical,
         };
 
         let (supervisor, sessions) = MultiHopSupervisor::new(supervisor_config);

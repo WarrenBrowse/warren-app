@@ -1671,6 +1671,9 @@ impl WarrenTunnelMonitor {
             n_connections: usize::from(params.n_connections).max(1),
             setup_clock: params.setup_clock.clone(),
             min_suite: warren_app_routes::seal_floor(params.require_pq),
+            // Classical until every exit of the environment negotiates the
+            // hybrid (warren-core doc 119 section 1.5).
+            min_tls_kx: warrenguard_transport::KxFloor::Classical,
             // The pre-swap NAT-PMP reservation and the
             // post-swap re-map observer are wired by the daemon from its
             // live port-forward config (next step); the transport carries
@@ -4001,7 +4004,11 @@ impl SupervisorVerdict {
         match error {
             MultiHopError::NoReachableEntry => Self::Unroutable,
             MultiHopError::NoSessionToken(cause) => Self::NoToken(*cause),
-            MultiHopError::PostQuantumUnavailable => Self::PostQuantumUnavailable,
+            // Below the TLS key-exchange floor, the user verdict is the seal
+            // floor's: this exit must be updated.
+            MultiHopError::PostQuantumUnavailable | MultiHopError::TlsKeyExchangeBelowFloor => {
+                Self::PostQuantumUnavailable
+            }
             _ => Self::Other,
         }
     }

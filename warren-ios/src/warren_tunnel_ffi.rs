@@ -594,7 +594,11 @@ fn supervisor_stop_verdict(
             Some(TerminalVerdict::DeviceLimit)
         }
         MultiHopError::NoSessionToken(_) => Some(TerminalVerdict::NoSessionToken),
-        MultiHopError::PostQuantumUnavailable => Some(TerminalVerdict::ExitBelowFloor),
+        // Below the TLS key-exchange floor, the user verdict is the seal
+        // floor's: this exit must be updated.
+        MultiHopError::PostQuantumUnavailable | MultiHopError::TlsKeyExchangeBelowFloor => {
+            Some(TerminalVerdict::ExitBelowFloor)
+        }
         _ => None,
     }
 }
@@ -1791,6 +1795,9 @@ fn spawn_multi_hop(
             n_connections: 1,
             setup_clock: Some(warren_standing::server_clock::setup_clock()),
             min_suite: seal_floor,
+            // Classical until every exit of the environment negotiates the
+            // hybrid (warren-core doc 119 section 1.5).
+            min_tls_kx: warrenguard_transport::KxFloor::Classical,
         };
         let (supervisor, watch) = MultiHopSupervisor::new(cfg);
         // Tokens only: the wallet-signed v6 request tells the exit which account
@@ -3946,6 +3953,19 @@ mod tests {
 
         assert_eq!(
             super::supervisor_stop_verdict(&MultiHopError::PostQuantumUnavailable),
+            Some(super::TerminalVerdict::ExitBelowFloor)
+        );
+    }
+
+    /// An exit below the TLS key-exchange floor ends on the same verdict:
+    /// this exit must be updated.
+    #[cfg(feature = "tunnel")]
+    #[test]
+    fn a_supervisor_stopped_on_the_tls_key_exchange_floor_names_the_floor() {
+        use warrenguard_transport::multihop::MultiHopError;
+
+        assert_eq!(
+            super::supervisor_stop_verdict(&MultiHopError::TlsKeyExchangeBelowFloor),
             Some(super::TerminalVerdict::ExitBelowFloor)
         );
     }

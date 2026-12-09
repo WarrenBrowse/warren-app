@@ -224,6 +224,15 @@ fn the_supervisor_verdict_names_a_missing_token() {
 }
 
 #[test]
+fn an_exit_below_the_tls_key_exchange_floor_ends_like_one_below_the_seal_floor() {
+    // Both refusals say the same to the user: this exit must be updated.
+    assert_eq!(
+        SupervisorVerdict::of(&MultiHopError::TlsKeyExchangeBelowFloor),
+        SupervisorVerdict::PostQuantumUnavailable
+    );
+}
+
+#[test]
 fn a_relay_the_probe_did_not_keep_is_named_by_its_relay_id() {
     let relay = |tag: u8| RelayDescriptorSigned {
         relay_id: [tag; 16],

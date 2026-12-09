@@ -1408,5 +1408,6 @@ fn main_supervisor_config(
         session_token_provider: Some(tokens),
         setup_clock: None,
         min_suite: warrenguard_transport::KemSuite::Dhkem,
+        min_tls_kx: warrenguard_transport::KxFloor::Classical,
     }
 }

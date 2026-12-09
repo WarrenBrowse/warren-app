@@ -29,8 +29,9 @@
 # command's own exit status. The command gets a closed stdin.
 #
 # Canonical copy: warren-app ci/codemagic/watchdog.sh, tested by
-# ci/codemagic/test-watchdog.sh. warren-sdk-rs, warren-sdk-ts and wclaude carry
-# byte-identical copies under scripts/ci/codemagic/; change them together.
+# ci/codemagic/test-watchdog.sh. warren-sdk-ts carries a byte-identical copy
+# under scripts/ci/codemagic/, and warren-sdk-rs one of its own under
+# scripts/ci/windows/; change them together.
 set -uo pipefail
 exec < /dev/null
 

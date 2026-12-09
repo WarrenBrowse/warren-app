@@ -76,6 +76,8 @@ tokio-rustls = { version = "0.26.0", default-features = false, features = [
 ] }
 tokio-socks = "0.5.1"
 tower = { workspace = true }
+# The post-quantum key-exchange list of the API client (`tls_stream`).
+warrenguard-tls = { path = "../../warrenguard/crates/warrenguard-tls" }
 vec1 = { workspace = true, features = ["serde"] }
 
 [dev-dependencies]

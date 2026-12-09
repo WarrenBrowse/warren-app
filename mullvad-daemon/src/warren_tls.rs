@@ -8,8 +8,6 @@
 //! A preconfigured config replaces every TLS option of the reqwest builder, `tls_sni` included,
 //! so SNI is chosen here and nowhere else.
 
-use std::sync::Arc;
-
 /// Hands `builder` the daemon's TLS config, with or without SNI, and the transport rules every
 /// Warren client follows: no redirect, since a signed request replays wherever it is sent until
 /// its window closes, and no proxy, since none is ever configured for the daemon and one found
@@ -43,19 +41,12 @@ fn warren_roots() -> rustls::RootCertStore {
     )
 }
 
-/// The ring provider and the protocol versions reqwest's rustls backend uses, HTTP/1.1 over
-/// ALPN since the daemon's reqwest has no HTTP/2, and no resumption.
+/// The engine's config for a server Warren runs: the post-quantum hybrid then `X25519`, TLS
+/// 1.3, no resumption, and HTTP/1.1 over ALPN since the daemon's reqwest has no HTTP/2.
 fn client_config(roots: rustls::RootCertStore, sni: bool) -> rustls::ClientConfig {
-    let mut config = rustls::ClientConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
-    ))
-    .with_safe_default_protocol_versions()
-    .expect("the ring provider supports the default protocol versions")
-    .with_root_certificates(roots)
-    .with_no_client_auth();
-    config.resumption = rustls::client::Resumption::disabled();
+    let mut config = warrenguard_tls::https_client_config(roots, &[b"http/1.1"])
+        .expect("the engine's HTTPS config builds from a fixed provider");
     config.enable_sni = sni;
-    config.alpn_protocols = vec![b"http/1.1".to_vec()];
     config
 }
 
@@ -64,6 +55,7 @@ mod tests {
     use super::*;
     use rustls::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject};
     use rustls::{HandshakeKind, ServerConfig};
+    use std::sync::Arc;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     const CA: &[u8] = include_bytes!("testdata/tls-test-ca.cert.pem");
@@ -75,12 +67,14 @@ mod tests {
     struct Seen {
         sni: Option<String>,
         kind: Option<HandshakeKind>,
+        kx: Option<rustls::NamedGroup>,
     }
 
     /// A TLS server that issues session tickets and would resume on them, so a client that
-    /// resumes shows up as a resumed handshake.
+    /// resumes shows up as a resumed handshake. It accepts the post-quantum hybrid and the
+    /// classical groups, as the Warren hosts do.
     async fn server() -> (u16, tokio::sync::mpsc::UnboundedReceiver<Seen>) {
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let provider = warrenguard_tls::exit_server_crypto_provider();
         let mut config = ServerConfig::builder_with_provider(provider)
             .with_safe_default_protocol_versions()
             .unwrap()
@@ -107,6 +101,7 @@ mod tests {
                 let _ = tx.send(Seen {
                     sni: connection.server_name().map(str::to_owned),
                     kind: connection.handshake_kind(),
+                    kx: connection.negotiated_key_exchange_group().map(|g| g.name()),
                 });
                 let mut request = [0u8; 1024];
                 let _ = tls.read(&mut request).await;
@@ -242,5 +237,22 @@ mod tests {
         let handshakes = two_connections(false).await;
 
         assert!(handshakes.iter().all(|seen| seen.sni.is_none()));
+    }
+
+    /// The Warren hosts accept the post-quantum hybrid, and the daemon lists it first, so
+    /// every connection settles on it, with SNI and without.
+    #[tokio::test]
+    async fn every_connection_settles_on_the_post_quantum_hybrid() {
+        for sni in [true, false] {
+            let handshakes = two_connections(sni).await;
+
+            assert!(
+                handshakes
+                    .iter()
+                    .all(|seen| seen.kx == Some(rustls::NamedGroup::X25519MLKEM768)),
+                "sni {sni}: {:?}",
+                handshakes.iter().map(|seen| seen.kx).collect::<Vec<_>>()
+            );
+        }
     }
 }

@@ -263,9 +263,9 @@ The released Windows installers and headless bundle are built on GitHub-hosted
 release-daemon.yml run `ci/codemagic/windows-*.sh` (named after the Codemagic
 machines they were written for) through `.github/actions/windows-build`, each
 phase under `ci/codemagic/watchdog.sh`, which kills a step that goes silent
-on an idle machine. The watchdog is canonical here; warren-sdk-rs,
-warren-sdk-ts and wclaude carry copies, so a change lands here and is copied
-to the three others in the same campaign. Its native Windows cases run in
+on an idle machine. The watchdog is canonical here; warren-sdk-rs and
+warren-sdk-ts carry copies, so a change lands here and is copied to the two
+others in the same campaign. Its native Windows cases run in
 warren-tests.yml's `windows-watchdog` job. Every change to the Windows code
 runs warren-tests.yml's `windows-daemon` job (winfw built, clippy and the tests
 of the Windows crates, the `#[ignore]` winfw tests elevated): a crate you add
