@@ -179,6 +179,25 @@ final class WarrenRecoveryPhraseCopyTests: XCTestCase {
         XCTAssertEqual(offenders.sorted(), [], "\(offenders.count) strings name the phrase otherwise than 復原短語")
     }
 
+    /// Japanese names the recovery phrase リカバリーフレーズ, as the Android
+    /// and desktop catalogs do: never 復元フレーズ, and never a bare フレーズ
+    /// where the English names the phrase as the user's own.
+    func testJapaneseNamesTheRecoveryPhraseOneWay() throws {
+        var offenders: [String] = []
+        for table in ["Wallet", "Onboarding", "Settings", "Localizable"] {
+            for (key, localizations) in try WarrenStringCatalog.load(table: table) {
+                guard let value = localizations["ja"] else { continue }
+                let namesThePhrase =
+                    key.range(of: #"recovery phrase|mnemonic|my phrase"#, options: [.regularExpression, .caseInsensitive])
+                    != nil
+                if value.contains("復元フレーズ") || (namesThePhrase && !value.contains("リカバリーフレーズ")) {
+                    offenders.append("\(table): \(key.prefix(50)) reads \(value.prefix(30))")
+                }
+            }
+        }
+        XCTAssertEqual(offenders.sorted(), [], "\(offenders.count) strings name the phrase otherwise than リカバリーフレーズ")
+    }
+
     /// German addresses the reader as "Sie" on the phrase screens, the
     /// register the German catalogs of the three platforms hold to.
     func testGermanAddressesTheReaderAsSieOnThePhraseScreens() throws {
