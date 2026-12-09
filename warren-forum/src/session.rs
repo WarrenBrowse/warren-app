@@ -201,6 +201,19 @@ enum Held {
     Session(SessionCredential),
     /// The broker has no `/v2`: the wallet signature, for the process.
     Wallet,
+    /// The account moved to another recovery phrase (`account_closed`):
+    /// nothing more is sent for this wallet, the refusal is the answer.
+    Closed,
+}
+
+/// The broker's `account_closed` refusal, answered again without asking.
+fn account_closed() -> HttpResponse {
+    let body = serde_json::to_vec(&AuthRefusal::AccountClosed).unwrap_or_default();
+    HttpResponse::new(401, body)
+}
+
+fn closes_the_account(answer: &HttpResponse) -> bool {
+    answer.status == 401 && refusal(&answer.body) == Some(AuthRefusal::AccountClosed)
 }
 
 struct Entry {
@@ -296,6 +309,9 @@ pub enum SendError<E> {
 ///
 /// A login refused for any other reason is the answer, so the caller's
 /// outcome table classes it as it would the request's (a `clock_skew` 401).
+/// An `account_closed` 401, to the login or to the request, is terminal for
+/// the wallet at that host: every later call answers it again without
+/// sending anything, until another wallet asks.
 ///
 /// # Errors
 ///
@@ -319,6 +335,7 @@ where
     let mut asked_again = false;
     loop {
         let session = match sessions.held(host, &wallet, timestamp) {
+            Some(Held::Closed) => return Ok(account_closed()),
             Some(Held::Session(session)) => Some(session),
             Some(Held::Wallet) => None,
             None if !has_keys => None,
@@ -326,6 +343,10 @@ where
                 let login = build_session_login_request(caller, host, timestamp)
                     .map_err(|_| SendError::Build)?;
                 let answer = send(login).await.map_err(SendError::Transport)?;
+                if closes_the_account(&answer) {
+                    sessions.keep(host, wallet, Held::Closed);
+                    return Ok(answer);
+                }
                 match session_login_outcome(answer.status, &answer.body) {
                     SessionLogin::Granted(session) => {
                         sessions.keep(host, wallet, Held::Session(session.clone()));
@@ -347,6 +368,10 @@ where
         }
         .map_err(|_| SendError::Build)?;
         let answer = send(request).await.map_err(SendError::Transport)?;
+        if closes_the_account(&answer) {
+            sessions.keep(host, wallet, Held::Closed);
+            return Ok(answer);
+        }
         let ask_again = answer.status == 401
             && match (&session, refusal(&answer.body)) {
                 (Some(_), Some(AuthRefusal::SessionExpired)) => true,
@@ -498,6 +523,64 @@ mod tests {
             );
             assert_eq!(connect.header(request, "X-Warren-Sig"), None);
         }
+    }
+
+    const ACCOUNT_CLOSED: &[u8] = br#"{"error":"account_closed"}"#;
+
+    #[tokio::test]
+    async fn a_closed_account_logs_in_no_more_and_sends_nothing_more() {
+        let sessions = ForumSessions::new();
+        let identity = WarrenIdentity::from_seed(&[0x43; 32]);
+        let connect = Connect::new(&[(401, ACCOUNT_CLOSED)], &[]);
+
+        let first = notifications(&sessions, &identity, &connect).await.unwrap();
+        let again = notifications(&sessions, &identity, &connect).await.unwrap();
+
+        assert_eq!(connect.paths(), [SESSION_LOGIN_PATH]);
+        for answer in [first, again] {
+            assert_eq!(answer.status, 401);
+            assert_eq!(answer.body, ACCOUNT_CLOSED);
+        }
+    }
+
+    #[tokio::test]
+    async fn an_account_closed_under_its_session_logs_in_no_more() {
+        let sessions = ForumSessions::new();
+        let identity = WarrenIdentity::from_seed(&[0x44; 32]);
+        let connect = Connect::new(&[(200, &grant(AUDIENCE_FORUM))], &[(401, ACCOUNT_CLOSED)]);
+
+        notifications(&sessions, &identity, &connect).await.unwrap();
+        let again = notifications(&sessions, &identity, &connect).await.unwrap();
+
+        assert_eq!(
+            connect.paths(),
+            [SESSION_LOGIN_PATH, "/v1/forum/notifications"]
+        );
+        assert_eq!((again.status, again.body.as_slice()), (401, ACCOUNT_CLOSED));
+    }
+
+    #[tokio::test]
+    async fn the_new_wallet_of_a_closed_account_logs_in() {
+        let sessions = ForumSessions::new();
+        let closed = WarrenIdentity::from_seed(&[0x45; 32]);
+        let moved_to = WarrenIdentity::from_seed(&[0x46; 32]);
+        let connect = Connect::new(
+            &[(401, ACCOUNT_CLOSED), (200, &grant(AUDIENCE_FORUM))],
+            &[(200, b"[]")],
+        );
+
+        notifications(&sessions, &closed, &connect).await.unwrap();
+        let answer = notifications(&sessions, &moved_to, &connect).await.unwrap();
+
+        assert_eq!(answer.status, 200);
+        assert_eq!(
+            connect.paths(),
+            [
+                SESSION_LOGIN_PATH,
+                SESSION_LOGIN_PATH,
+                "/v1/forum/notifications"
+            ]
+        );
     }
 
     #[tokio::test]
