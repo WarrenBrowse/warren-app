@@ -376,6 +376,14 @@ sealed interface WarrenSubscriptionOutcome {
 }
 
 /**
+ * The expiry cached when the API answered 404: the wallet has no subscription row at all. It is a
+ * past instant, so every reader treats the account as out of time (desktop
+ * `NEVER_ACTIVATED_EXPIRY`, the iOS 404 epoch), and it is not 0, which stays "never fetched": a
+ * cache that has no answer yet must not lock out a user who started offline.
+ */
+const val NEVER_ACTIVATED_EXPIRY_UNIX_SECS = 1L
+
+/**
  * Why a signed account request (a subscription fetch, a voucher redemption) did not complete.
  * Carries no server or exception text, so an outcome is safe to log and compare as it is.
  */

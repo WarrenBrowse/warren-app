@@ -10,8 +10,9 @@ import java.util.Locale
  * How the account "Paid until" row renders, mirroring the desktop
  * `FormattedAccountExpiry`: a known-past expiry is the red OUT OF TIME state,
  * a known-future expiry shows the date, and an unknown expiry (never fetched,
- * or no subscription bound to the wallet yet, both cached as 0) reads as
- * "Currently unavailable" rather than a bogus 1970 date.
+ * cached as 0) reads as "Currently unavailable" rather than a bogus 1970 date.
+ * An account with no subscription at all is cached as a past instant, so it
+ * reads OUT OF TIME like the desktop never-activated epoch.
  */
 sealed interface PaidUntilDisplay {
     data object OutOfTime : PaidUntilDisplay

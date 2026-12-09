@@ -1,5 +1,6 @@
 package com.warrenbrowse.vpn.feature.settings.impl
 
+import com.warrenbrowse.vpn.lib.repository.NEVER_ACTIVATED_EXPIRY_UNIX_SECS
 import java.time.ZoneOffset
 import java.util.Locale
 import kotlin.test.assertEquals
@@ -10,10 +11,22 @@ class AccountDisplayTest {
 
     @Test
     fun `paid until is unavailable when the expiry is unknown`() {
-        // 0 is both "never fetched" and the 404 no-subscription sentinel; both
-        // must read as unavailable, never as expired-in-1970.
+        // 0 is "never fetched": it reads as unavailable, never as expired-in-1970.
         assertEquals(PaidUntilDisplay.Unavailable, paidUntilDisplay(0L, nowSecs = 1_000))
         assertEquals(PaidUntilDisplay.Unavailable, paidUntilDisplay(-5L, nowSecs = 1_000))
+    }
+
+    @Test
+    fun `an account with no subscription reads out of time, with no date and no time left`() {
+        // Desktop FormattedAccountExpiry parity: its never-activated epoch is past, so OUT OF TIME.
+        assertEquals(
+            PaidUntilDisplay.OutOfTime,
+            paidUntilDisplay(NEVER_ACTIVATED_EXPIRY_UNIX_SECS, nowSecs = 1_000),
+        )
+        assertEquals(
+            RemainingTime.None,
+            remainingTime(NEVER_ACTIVATED_EXPIRY_UNIX_SECS, nowSecs = 1_000),
+        )
     }
 
     @Test

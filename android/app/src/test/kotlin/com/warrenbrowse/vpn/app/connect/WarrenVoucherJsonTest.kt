@@ -3,6 +3,7 @@ package com.warrenbrowse.vpn.app.connect
 import com.warrenbrowse.vpn.lib.model.AccountBan
 import com.warrenbrowse.vpn.lib.model.AccountStanding
 import com.warrenbrowse.vpn.lib.repository.AccountRequestFailure
+import com.warrenbrowse.vpn.lib.repository.NEVER_ACTIVATED_EXPIRY_UNIX_SECS
 import com.warrenbrowse.vpn.lib.repository.WarrenSubscriptionOutcome
 import com.warrenbrowse.vpn.lib.repository.WarrenVoucherOutcome
 import kotlin.test.assertEquals
@@ -91,9 +92,12 @@ class WarrenVoucherJsonTest {
     }
 
     @Test
-    fun `a fetched subscription carries its expiry, and no subscription yet reads as the epoch`() {
+    fun `a fetched subscription carries its expiry, no subscription reads as never activated`() {
         assertEquals(
-            listOf(WarrenSubscriptionOutcome.Success(1_900_000_000), WarrenSubscriptionOutcome.Success(0)),
+            listOf(
+                WarrenSubscriptionOutcome.Success(1_900_000_000),
+                WarrenSubscriptionOutcome.Success(NEVER_ACTIVATED_EXPIRY_UNIX_SECS),
+            ),
             listOf(
                 parseSubscriptionJson("""{"ok":true,"expires_at":1900000000}"""),
                 parseSubscriptionJson("""{"ok":false,"status":404,"error":"not found"}"""),

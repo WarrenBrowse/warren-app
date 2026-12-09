@@ -72,8 +72,10 @@ class WarrenSubscriptionUseCase(
                 parseSubscriptionJson(rawJson).also { outcome ->
                     // Cache the freshly fetched expiry into the shared StateFlow so
                     // every observer (account "Paid until", home header "Time
-                    // left") refreshes. A 404 resolves to 0 (no subscription),
-                    // which correctly clears a stale cached value.
+                    // left") refreshes. A 404 resolves to the never-activated
+                    // past instant, which raises the out-of-time gate. A failed
+                    // fetch writes nothing, so an offline start keeps the last
+                    // answer (0 when there never was one).
                     if (outcome is WarrenSubscriptionOutcome.Success) {
                         localSettings.setCachedSubscriptionExpiry(outcome.expiresAtUnixSecs)
                     }

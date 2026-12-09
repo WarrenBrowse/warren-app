@@ -152,7 +152,8 @@ class WarrenLocalSettingsRepository(context: Context) : WarrenEnvStandDownStore 
     val maxRateBps: StateFlow<Long> = _maxRateBps.asStateFlow()
 
     /**
-     * Last-known subscription expiry (Unix epoch seconds; 0 = unknown).
+     * Last-known subscription expiry (Unix epoch seconds; 0 = unknown,
+     * [NEVER_ACTIVATED_EXPIRY_UNIX_SECS] = the API knows no subscription).
      * Cached from the on-demand `/v1/subscription` fetch + voucher redeem so
      * the UI can surface the subscription status (and a near-expiry warning)
      * without a fresh biometric-gated request on every screen open.

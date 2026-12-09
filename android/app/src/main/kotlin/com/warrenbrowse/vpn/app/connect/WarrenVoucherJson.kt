@@ -4,6 +4,7 @@ import com.warrenbrowse.vpn.app.standing.accountBanOf
 import com.warrenbrowse.vpn.lib.model.AccountBan
 import com.warrenbrowse.vpn.lib.model.AccountStanding
 import com.warrenbrowse.vpn.lib.repository.AccountRequestFailure
+import com.warrenbrowse.vpn.lib.repository.NEVER_ACTIVATED_EXPIRY_UNIX_SECS
 import com.warrenbrowse.vpn.lib.repository.WarrenSubscriptionOutcome
 import com.warrenbrowse.vpn.lib.repository.WarrenVoucherOutcome
 import kotlinx.serialization.json.Json
@@ -42,8 +43,9 @@ internal fun parseVoucherJson(rawJson: String): WarrenVoucherOutcome =
 /**
  * The outcome of `WarrenJni.getSubscription`: `{"ok":true,"expires_at":N}`, or
  * `{"ok":false,"status":N,"error":"<class>"}`. A 404 means no subscription is
- * bound yet (a fresh wallet), which resolves to the Unix epoch as on iOS and
- * desktop, so the UI shows "no active subscription" rather than a fetch error.
+ * bound to the wallet, which resolves to [NEVER_ACTIVATED_EXPIRY_UNIX_SECS], a
+ * past instant like the epoch iOS and desktop use, so the account reads out of
+ * time rather than as a fetch error or as unknown.
  */
 @Suppress("TooGenericExceptionCaught")
 internal fun parseSubscriptionJson(rawJson: String): WarrenSubscriptionOutcome =
@@ -54,7 +56,7 @@ internal fun parseSubscriptionJson(rawJson: String): WarrenSubscriptionOutcome =
                 root["expires_at"]?.jsonPrimitive?.long?.let { WarrenSubscriptionOutcome.Success(it) }
                     ?: WarrenSubscriptionOutcome.Failure(AccountRequestFailure.MalformedResponse)
             root["status"]?.jsonPrimitive?.intOrNull == HTTP_NOT_FOUND ->
-                WarrenSubscriptionOutcome.Success(0L)
+                WarrenSubscriptionOutcome.Success(NEVER_ACTIVATED_EXPIRY_UNIX_SECS)
             else -> WarrenSubscriptionOutcome.Failure(AccountRequestFailure.Refused)
         }
     } catch (_: Exception) {

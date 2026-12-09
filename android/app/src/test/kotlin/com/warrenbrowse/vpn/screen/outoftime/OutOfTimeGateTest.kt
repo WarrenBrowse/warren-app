@@ -1,5 +1,7 @@
 package com.warrenbrowse.vpn.screen.outoftime
 
+import com.warrenbrowse.vpn.app.connect.parseSubscriptionJson
+import com.warrenbrowse.vpn.lib.repository.WarrenSubscriptionOutcome
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -47,9 +49,26 @@ class OutOfTimeGateTest {
     }
 
     @Test
+    fun `gate raises for an account the API answered 404 for`() {
+        // No subscription row at all is out of time, as on desktop and iOS,
+        // so the gate offers the subscription instead of landing on Connect.
+        val noSubscription =
+            parseSubscriptionJson("""{"ok":false,"status":404,"error":"not found"}""")
+                as WarrenSubscriptionOutcome.Success
+        assertTrue(
+            gate(
+                expiryUnixSecs = noSubscription.expiresAtUnixSecs,
+                nowSecs = now,
+                inMainFlow = true,
+                tunnelExpired = false,
+            ),
+        )
+    }
+
+    @Test
     fun `gate stays down on an unknown expiry without a tunnel verdict`() {
-        // 0 = never fetched or no subscription bound: shown as "Currently
-        // unavailable" on the account page, not a lockout.
+        // 0 = never fetched, or every fetch failed (offline start): shown as
+        // "Currently unavailable" on the account page, not a lockout.
         assertFalse(
             gate(
                 expiryUnixSecs = 0L,

@@ -4,15 +4,21 @@ package com.warrenbrowse.vpn.screen.outoftime
  * Whether the subscription has lapsed, the verdict behind the out-of-time
  * gate (desktop `ExpiredAccountErrorView`, iOS `.outOfTime` route).
  *
- * The rules mirror the iOS coordinator:
+ * The rules mirror the iOS coordinator and the desktop account cache:
  *   - A cached expiry in the future dismisses the gate the moment credit
  *     arrives (voucher redeem, purchase poll, manual re-check all write the
  *     shared cached expiry).
- *   - An unknown expiry (0: never fetched, or no subscription bound yet) is
- *     NOT "expired": it renders as "Currently unavailable" on the account
- *     screen instead of locking the user out. The verdict still lapses when
- *     the exit itself refused the account ([tunnelExpired]), which is the
- *     authoritative signal.
+ *   - An account the API answered 404 for has no subscription at all and is
+ *     cached as
+ *     [com.warrenbrowse.vpn.lib.repository.NEVER_ACTIVATED_EXPIRY_UNIX_SECS],
+ *     a past instant, so it
+ *     lapses like an expired one (desktop `NEVER_ACTIVATED_EXPIRY`, iOS maps
+ *     the 404 to the epoch the same way).
+ *   - An unknown expiry (0: never fetched, or every fetch failed) is NOT
+ *     "expired": it renders as "Currently unavailable" on the account screen
+ *     instead of locking out a user who started offline. The verdict still
+ *     lapses when the exit itself refused the account ([tunnelExpired]),
+ *     which is the authoritative signal.
  */
 internal fun subscriptionLapsed(expiryUnixSecs: Long, nowSecs: Long, tunnelExpired: Boolean): Boolean {
     if (expiryUnixSecs > nowSecs) return false
