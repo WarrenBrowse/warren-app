@@ -24,7 +24,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.warrenbrowse.vpn.lib.ui.theme.AppTheme
@@ -132,8 +131,6 @@ fun VariantButton(
     isEnabled: Boolean = true,
     isLoading: Boolean = false,
     icon: @Composable (() -> Unit)? = null,
-    // Raise this where the label must read whole at every font size.
-    maxLines: Int = 1,
 ) {
     BaseButton(
         onClick = onClick,
@@ -143,7 +140,6 @@ fun VariantButton(
         isEnabled = isEnabled,
         isLoading = isLoading,
         trailingIcon = icon,
-        maxLines = maxLines,
     )
 }
 
@@ -164,9 +160,6 @@ fun PrimaryButton(
     leadingIcon: @Composable (() -> Unit)? = null,
     trailingIcon: @Composable (() -> Unit)? = null,
     label: (@Composable RowScope.() -> Unit)? = null,
-    // A label that states a choice in a full sentence runs past one line in the longer languages
-    // on a narrow phone. Raise this where cutting it with an ellipsis would hide the choice.
-    maxLines: Int = 1,
 ) {
     BaseButton(
         onClick = onClick,
@@ -178,7 +171,6 @@ fun PrimaryButton(
         leadingIcon = leadingIcon,
         trailingIcon = trailingIcon,
         label = label,
-        maxLines = maxLines,
     )
 }
 
@@ -282,7 +274,6 @@ private fun BaseButton(
     // Replaces the plain label when the caller needs to animate it. Whatever it
     // renders carries the button's semantics, so it must show [text].
     label: (@Composable RowScope.() -> Unit)? = null,
-    maxLines: Int = 1,
 ) {
     val hasIcon = leadingIcon != null || trailingIcon != null
     Button(
@@ -306,7 +297,6 @@ private fun BaseButton(
             leadingIcon = leadingIcon,
             trailingIcon = trailingIcon,
             label = label,
-            maxLines = maxLines,
         )
     }
 }
@@ -337,7 +327,6 @@ private fun RowScope.BaseButtonContent(
     leadingIcon: @Composable() (() -> Unit)?,
     trailingIcon: @Composable() (() -> Unit)?,
     label: (@Composable RowScope.() -> Unit)? = null,
-    maxLines: Int = 1,
 ) {
     when {
         leadingIcon != null ->
@@ -362,8 +351,8 @@ private fun RowScope.BaseButtonContent(
             // Desktop ButtonText: 14/600 on every variant.
             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
             textDecoration = textDecoration,
-            maxLines = maxLines,
-            overflow = TextOverflow.Ellipsis,
+            // A label wraps, never ends in an ellipsis: cut, it loses the end of the action,
+            // which in German is the verb that names it, at the larger font sizes.
             modifier = Modifier.weight(1f),
         )
     }

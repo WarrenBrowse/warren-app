@@ -223,7 +223,6 @@ private fun BackupFooter(scrollState: ScrollState, isEnabled: Boolean, onContinu
             onClick = onContinue,
             text = stringResource(R.string.cont),
             isEnabled = isEnabled,
-            maxLines = Int.MAX_VALUE,
         )
     }
 }

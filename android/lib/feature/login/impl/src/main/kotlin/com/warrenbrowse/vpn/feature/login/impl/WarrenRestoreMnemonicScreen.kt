@@ -138,7 +138,6 @@ fun WarrenRestoreMnemonicContent(
                             isMnemonicWordCount(countMnemonicWords(phrase)) &&
                                 invalidWordPosition == null,
                         isLoading = busy,
-                        maxLines = Int.MAX_VALUE,
                     )
                 }
             },

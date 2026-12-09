@@ -241,7 +241,6 @@ fun WarrenWalletLoginContent(
                                 isMnemonicWordCount(countMnemonicWords(importPhrase)) &&
                                     invalidWordPosition == null,
                             isLoading = busy,
-                            maxLines = Int.MAX_VALUE,
                         )
                     }
                 }
@@ -380,14 +379,9 @@ private fun EntryStep(
             onClick = onImport,
             text = stringResource(R.string.wallet_import_entry_cta),
             isEnabled = !busy,
-            maxLines = ENTRY_LABEL_MAX_LINES,
         )
     }
 }
-
-// "I already have a recovery phrase" is wider than the label of a button on a phone 360 dp wide
-// in German, Danish and Norwegian, where one line would end in an ellipsis.
-private const val ENTRY_LABEL_MAX_LINES = 2
 
 /** Desktop `BlockMessage`: title, cause, and the one destructive action that releases traffic. */
 @Composable

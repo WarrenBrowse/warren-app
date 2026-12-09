@@ -127,7 +127,6 @@ fun WarrenKeysContent(
                         onClick = onDone,
                         text = stringResource(R.string.wallet_settings_done),
                         isEnabled = acknowledged,
-                        maxLines = Int.MAX_VALUE,
                     )
                 }
             },
