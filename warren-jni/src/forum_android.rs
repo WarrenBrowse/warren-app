@@ -46,6 +46,17 @@ fn forum_transport() -> ForumTransport {
     ForumTransport::new()
 }
 
+/// The POST of a built forum request.
+fn post(signed: forum::SignedForumRequest) -> HttpRequest {
+    HttpRequest {
+        method: Method::Post,
+        url: signed.url,
+        headers: signed.headers,
+        body: signed.body,
+        use_sni: true,
+    }
+}
+
 /// A GET whose `Date` header is read back, for the clock preflight.
 #[cfg(feature = "tunnel")]
 async fn get_dated(
@@ -259,23 +270,24 @@ fn forum_login(mnemonic: &str, sid: &str, host: &str) -> ForumLoginOutcome {
         log::warn!("forumLogin: could not stamp the request");
         return ForumLoginOutcome::Failed(FailReason::Build);
     };
-    let signed = match forum::build_signed_request_at(mnemonic, sid, host, timestamp) {
-        Ok(req) => req,
-        Err(_) => {
-            // No values: the cause could otherwise echo sid/host/mnemonic state.
-            log::warn!("forumLogin: could not build signed request");
-            return ForumLoginOutcome::Failed(FailReason::Build);
-        }
-    };
-    let request = HttpRequest {
-        method: Method::Post,
-        url: signed.url,
-        headers: signed.headers,
-        body: signed.body,
-        use_sni: true,
+    let Ok(wallet) = forum::ForumWallet::of(mnemonic) else {
+        // No values: the cause could otherwise echo sid/host/mnemonic state.
+        log::warn!("forumLogin: could not build signed request");
+        return ForumLoginOutcome::Failed(FailReason::Build);
     };
     let started = std::time::Instant::now();
-    match runtime.block_on(transport.execute(request)) {
+    match runtime.block_on(warren_forum::send_authenticated(
+        forum::ForumSessions::process(),
+        &wallet.caller(),
+        host,
+        timestamp,
+        |auth| warren_forum::build_signed_request_at(auth, sid, host, timestamp),
+        |signed| transport.execute(post(signed)),
+    )) {
+        Err(forum::SendError::Build) => {
+            log::warn!("forumLogin: could not build signed request");
+            ForumLoginOutcome::Failed(FailReason::Build)
+        }
         Ok(response) => {
             let outcome = forum::outcome_for_response(response.status, &response.body, sid);
             log::info!(
@@ -286,7 +298,7 @@ fn forum_login(mnemonic: &str, sid: &str, host: &str) -> ForumLoginOutcome {
             );
             outcome
         }
-        Err(err) => {
+        Err(forum::SendError::Transport(err)) => {
             log::warn!(
                 "forumLogin: transport error ({}) after {} ms",
                 transport_class(&err),
@@ -505,27 +517,40 @@ fn forum_attach_logs(
         log::warn!("forumAttachLogs: could not stamp the request");
         return ForumAttachOutcome::Failed(FailReason::Build);
     };
-    let signed = match forum::build_signed_attach_request(
-        mnemonic, sid, host, topic_id, log_gz, timestamp,
-    ) {
-        Ok(req) => req,
+    match forum::attach_body(sid, topic_id, log_gz) {
+        Ok(_) => {}
         Err(ForumRequestError::LogTooLarge) => return ForumAttachOutcome::TooLarge,
         Err(_) => {
             log::warn!("forumAttachLogs: could not build signed request");
             return ForumAttachOutcome::Failed(FailReason::Build);
         }
+    }
+    let Ok(wallet) = forum::ForumWallet::of(mnemonic) else {
+        log::warn!("forumAttachLogs: could not build signed request");
+        return ForumAttachOutcome::Failed(FailReason::Build);
     };
-    let bytes = signed.body.len();
-    let request = HttpRequest {
-        method: Method::Post,
-        url: signed.url,
-        headers: signed.headers,
-        body: signed.body,
-        use_sni: true,
-    };
+    let bytes = log_gz.len();
+    // Each request under its own body-sized deadline: the upload's runs to
+    // megabytes, the login a session may need first is a few hundred bytes.
     let deadline = forum::upload_deadline(bytes);
     let started = std::time::Instant::now();
-    match runtime.block_on(post_within(&transport, request, deadline)) {
+    match runtime.block_on(warren_forum::send_authenticated(
+        forum::ForumSessions::process(),
+        &wallet.caller(),
+        host,
+        timestamp,
+        |auth| {
+            warren_forum::build_signed_attach_request(auth, sid, host, topic_id, log_gz, timestamp)
+        },
+        |signed| {
+            let within = forum::upload_deadline(signed.body.len());
+            post_within(&transport, post(signed), within)
+        },
+    )) {
+        Err(forum::SendError::Build) => {
+            log::warn!("forumAttachLogs: could not build signed request");
+            ForumAttachOutcome::Failed(FailReason::Build)
+        }
         Ok(response) => {
             let outcome = forum::attach_outcome_for_response(response.status, &response.body);
             log::info!(
@@ -537,10 +562,10 @@ fn forum_attach_logs(
             );
             outcome
         }
-        Err(err) => {
+        Err(forum::SendError::Transport(err)) => {
             let class = transport_class(&err);
             log::warn!(
-                "forumAttachLogs: transport error ({class}) after {} ms of a {} s deadline for a {bytes} byte body",
+                "forumAttachLogs: transport error ({class}) after {} ms of a {} s deadline for a {bytes} byte log",
                 started.elapsed().as_millis(),
                 deadline.as_secs()
             );
@@ -745,9 +770,8 @@ fn forum_report(mnemonic: &str, report_json: &str, log_gz: Option<&[u8]>) -> Rep
     let Some(timestamp) = forum::timestamp_with_offset(offset_secs) else {
         return ReportOutcome::Failed(FailReason::Build);
     };
-    let signed = match forum::build_signed_report_request(mnemonic, report_json, log_gz, timestamp)
-    {
-        Ok(req) => req,
+    let bytes = match warren_forum::report_body(report_json, log_gz) {
+        Ok(body) => body.len(),
         Err(ForumRequestError::LogTooLarge) => {
             log::warn!("forumReport: log over the size cap, not sent");
             return ReportOutcome::TooLarge;
@@ -759,17 +783,27 @@ fn forum_report(mnemonic: &str, report_json: &str, log_gz: Option<&[u8]>) -> Rep
             return ReportOutcome::Failed(FailReason::Build);
         }
     };
-    let bytes = signed.body.len();
-    let request = HttpRequest {
-        method: Method::Post,
-        url: signed.url,
-        headers: signed.headers,
-        body: signed.body,
-        use_sni: true,
+    let Ok(wallet) = forum::ForumWallet::of(mnemonic) else {
+        log::warn!("forumReport: could not build signed request");
+        return ReportOutcome::Failed(FailReason::Build);
     };
     let deadline = forum::upload_deadline(bytes);
     let started = std::time::Instant::now();
-    match runtime.block_on(post_within(&transport, request, deadline)) {
+    match runtime.block_on(warren_forum::send_authenticated(
+        forum::ForumSessions::process(),
+        &wallet.caller(),
+        forum::connect_host(),
+        timestamp,
+        |auth| warren_forum::build_signed_report_request(auth, report_json, log_gz, timestamp),
+        |signed| {
+            let within = forum::upload_deadline(signed.body.len());
+            post_within(&transport, post(signed), within)
+        },
+    )) {
+        Err(forum::SendError::Build) => {
+            log::warn!("forumReport: could not build signed request");
+            ReportOutcome::Failed(FailReason::Build)
+        }
         Ok(response) => {
             let outcome = forum::report_outcome_for_response(response.status, &response.body);
             log::info!(
@@ -781,7 +815,7 @@ fn forum_report(mnemonic: &str, report_json: &str, log_gz: Option<&[u8]>) -> Rep
             );
             outcome
         }
-        Err(err) => {
+        Err(forum::SendError::Transport(err)) => {
             let class = transport_class(&err);
             log::warn!(
                 "forumReport: transport error ({class}) after {} ms of a {} s deadline for a {bytes} byte body",
@@ -921,11 +955,9 @@ pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_forumNotification
 }
 
 fn forum_notifications(mnemonic: &str) -> ForumNotificationsOutcome {
-    match signed_forum_post(
-        mnemonic,
-        "forumNotifications",
-        forum::build_signed_notifications_request,
-    ) {
+    match signed_forum_post(mnemonic, "forumNotifications", |auth, timestamp| {
+        warren_forum::build_signed_notifications_request(auth, timestamp)
+    }) {
         Ok(response) => {
             let outcome =
                 forum::notifications_outcome_for_response(response.status, &response.body);
@@ -964,11 +996,9 @@ pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_forumNotification
 }
 
 fn forum_notifications_seen(mnemonic: &str) -> Result<(), FailReason> {
-    let response = signed_forum_post(
-        mnemonic,
-        "forumNotificationsSeen",
-        forum::build_signed_notifications_seen_request,
-    )?;
+    let response = signed_forum_post(mnemonic, "forumNotificationsSeen", |auth, timestamp| {
+        warren_forum::build_signed_notifications_seen_request(auth, timestamp)
+    })?;
     let outcome = forum::seen_outcome_for_response(response.status);
     log::info!(
         "forumNotificationsSeen: provider answered {} ({})",
@@ -984,7 +1014,7 @@ fn forum_notifications_seen(mnemonic: &str) -> Result<(), FailReason> {
 fn signed_forum_post(
     mnemonic: &str,
     flow: &str,
-    build: fn(&str, u64) -> Result<forum::SignedForumRequest, ForumRequestError>,
+    build: fn(&forum::ForumAuth<'_>, u64) -> Result<forum::SignedForumRequest, ForumRequestError>,
 ) -> Result<HttpResponse, FailReason> {
     let Some(runtime) = crate::android_jni::runtime() else {
         log::warn!("{flow}: initLogger must run first");
@@ -993,26 +1023,34 @@ fn signed_forum_post(
     let transport = forum_transport();
     let offset_secs = connect_clock_offset(runtime, &transport, flow);
     let timestamp = forum::timestamp_with_offset(offset_secs).ok_or(FailReason::Build)?;
-    let signed = build(mnemonic, timestamp).map_err(|_| {
+    let wallet = forum::ForumWallet::of(mnemonic).map_err(|_| {
         log::warn!("{flow}: could not build signed request");
         FailReason::Build
     })?;
-    let request = HttpRequest {
-        method: Method::Post,
-        url: signed.url,
-        headers: signed.headers,
-        body: signed.body,
-        use_sni: true,
-    };
     let started = std::time::Instant::now();
-    runtime.block_on(transport.execute(request)).map_err(|err| {
-        log::warn!(
-            "{flow}: transport error ({}) after {} ms",
-            transport_class(&err),
-            started.elapsed().as_millis()
-        );
-        FailReason::Transport
-    })
+    runtime
+        .block_on(warren_forum::send_authenticated(
+            forum::ForumSessions::process(),
+            &wallet.caller(),
+            forum::connect_host(),
+            timestamp,
+            |auth| build(auth, timestamp),
+            |signed| transport.execute(post(signed)),
+        ))
+        .map_err(|error| match error {
+            forum::SendError::Build => {
+                log::warn!("{flow}: could not build signed request");
+                FailReason::Build
+            }
+            forum::SendError::Transport(err) => {
+                log::warn!(
+                    "{flow}: transport error ({}) after {} ms",
+                    transport_class(&err),
+                    started.elapsed().as_millis()
+                );
+                FailReason::Transport
+            }
+        })
 }
 
 fn report_class(outcome: &ReportOutcome) -> &'static str {

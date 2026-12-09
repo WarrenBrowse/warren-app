@@ -22,6 +22,51 @@ pub use warren_forum::{
     upload_deadline,
 };
 
+pub use warren_forum::{ForumAuth, ForumCaller, ForumSessions, SendError};
+
+/// The wallet of a mnemonic as this install logs in to warren-connect with
+/// it (forum login v3, [`warren_forum::send_authenticated`]): its identity,
+/// built from the seed so it holds the account keys, the device the install
+/// registered and the version that device names.
+pub struct ForumWallet {
+    identity: warren_identity::WarrenIdentity,
+    device: Option<warren_api::DeviceId>,
+    client: String,
+}
+
+impl ForumWallet {
+    /// The wallet of `mnemonic`.
+    ///
+    /// # Errors
+    ///
+    /// [`ForumRequestError::Invalid`] if the mnemonic is malformed.
+    pub fn of(mnemonic: &str) -> Result<Self, ForumRequestError> {
+        let identity = warren_identity::WarrenIdentity::from_mnemonic(mnemonic)
+            .map_err(|_| ForumRequestError::Invalid)?;
+        #[cfg(any(test, all(target_os = "android", feature = "tunnel")))]
+        let device = crate::devices::registry().device();
+        #[cfg(not(any(test, all(target_os = "android", feature = "tunnel"))))]
+        let device: Option<&warren_standing::device::InstallDevice> = None;
+        Ok(Self {
+            identity,
+            device: device.map(|device| device.identity().device_id),
+            client: warren_standing::api_auth::client_label(
+                device.map_or(mullvad_version::VERSION, |device| device.app_version()),
+            ),
+        })
+    }
+
+    /// Who the forum requests of this wallet log in as.
+    #[must_use]
+    pub fn caller(&self) -> ForumCaller<'_> {
+        ForumCaller {
+            identity: &self.identity,
+            device: self.device,
+            client: &self.client,
+        }
+    }
+}
+
 /// Build the signed forum-login request for `sid` against `host`, deriving the
 /// signing key from the wallet `mnemonic` (the Android secret-store shape; iOS
 /// passes a seed-derived key instead), stamped with the device clock.
@@ -156,6 +201,19 @@ mod tests {
         let names: Vec<&str> = req.headers.iter().map(|(n, _)| n.as_str()).collect();
         assert!(names.contains(&"X-Warren-Sig"));
         assert!(names.contains(&"Content-Type"));
+    }
+
+    #[test]
+    fn a_forum_wallet_logs_in_as_this_build_with_the_account_keys_of_its_phrase() {
+        let wallet = ForumWallet::of(PHRASE).expect("a valid phrase");
+        let caller = wallet.caller();
+
+        assert!(caller.identity.account_keys().is_some());
+        assert_eq!(
+            caller.client,
+            format!("warren-app/{}", mullvad_version::VERSION.trim())
+        );
+        assert!(ForumWallet::of("not a mnemonic").is_err());
     }
 
     #[test]

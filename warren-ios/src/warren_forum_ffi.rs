@@ -31,7 +31,7 @@ use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
 use std::time::Duration;
 
-use warren_api::{HttpRequest, HttpTransport, Method, ReqwestTransport};
+use warren_api::{HttpRequest, HttpResponse, HttpTransport, Method, ReqwestTransport};
 use warren_identity::WarrenIdentity;
 use zeroize::Zeroizing;
 
@@ -40,6 +40,7 @@ use crate::forum::{
     ForumNotificationsOutcome, ForumRequestError, SessionPreflight,
 };
 use warren_forum::digest::{DigestState, Fetched, Refresh};
+use warren_forum::{ForumAuth, ForumCaller, ForumSessions, SendError};
 
 const SEED_LEN: usize = 32;
 
@@ -261,24 +262,60 @@ pub unsafe extern "C" fn warren_forum_login(
             return envelope_cstring(ForumLoginOutcome::Failed(FailReason::Build));
         };
         let identity = WarrenIdentity::from_seed(&seed);
-        let signed = match forum::build_signed_request_at(&identity, &sid, &host, timestamp) {
-            Ok(req) => req,
-            Err(_) => return envelope_cstring(ForumLoginOutcome::Failed(FailReason::Build)),
-        };
-
-        let request = HttpRequest {
-            method: Method::Post,
-            url: signed.url,
-            headers: signed.headers,
-            body: signed.body,
-            use_sni: true,
-        };
-        let outcome = match handle.block_on(ReqwestTransport::new().execute(request)) {
+        let install = Install::now();
+        let transport = ReqwestTransport::new();
+        let outcome = match handle.block_on(warren_forum::send_authenticated(
+            ForumSessions::process(),
+            &install.caller(&identity),
+            &host,
+            timestamp,
+            |auth| warren_forum::build_signed_request_at(auth, &sid, &host, timestamp),
+            |signed| transport.execute(post(signed)),
+        )) {
             Ok(response) => forum::outcome_for_response(response.status, &response.body, &sid),
-            Err(_) => ForumLoginOutcome::Failed(FailReason::Transport),
+            Err(SendError::Build) => ForumLoginOutcome::Failed(FailReason::Build),
+            Err(SendError::Transport(_)) => ForumLoginOutcome::Failed(FailReason::Transport),
         };
         envelope_cstring(outcome)
     })
+}
+
+/// Who this install logs in to warren-connect as (forum login v3): the
+/// device it registered and the version that device names.
+struct Install {
+    device: Option<warren_api::DeviceId>,
+    client: String,
+}
+
+impl Install {
+    fn now() -> Self {
+        let device = crate::warren_devices_ffi::registry().device();
+        Self {
+            device: device.map(|device| device.identity().device_id),
+            client: warren_standing::api_auth::client_label(
+                device.map_or("", |device| device.app_version()),
+            ),
+        }
+    }
+
+    fn caller<'a>(&'a self, identity: &'a WarrenIdentity) -> ForumCaller<'a> {
+        ForumCaller {
+            identity,
+            device: self.device,
+            client: &self.client,
+        }
+    }
+}
+
+/// The POST of a built forum request through the SDK transport.
+fn post(signed: forum::SignedForumRequest) -> HttpRequest {
+    HttpRequest {
+        method: Method::Post,
+        url: signed.url,
+        headers: signed.headers,
+        body: signed.body,
+        use_sni: true,
+    }
 }
 
 /// An unsigned, bodyless POST whose answer nobody waits for: the two cancel
@@ -404,35 +441,53 @@ fn forum_attach_logs(
         log::warn!("forumAttachLogs: could not stamp the request");
         return ForumAttachOutcome::Failed(FailReason::Build);
     };
+    match warren_forum::attach_body(sid, topic_id, log_gz) {
+        Ok(_) => {}
+        Err(ForumRequestError::LogTooLarge) => return ForumAttachOutcome::TooLarge,
+        Err(_) => {
+            log::warn!("forumAttachLogs: could not build signed request");
+            return ForumAttachOutcome::Failed(FailReason::Build);
+        }
+    }
     let identity = WarrenIdentity::from_seed(seed);
-    let signed =
-        match forum::build_signed_attach_request(&identity, sid, host, topic_id, log_gz, timestamp)
-        {
-            Ok(req) => req,
-            Err(ForumRequestError::LogTooLarge) => return ForumAttachOutcome::TooLarge,
-            Err(_) => {
-                log::warn!("forumAttachLogs: could not build signed request");
-                return ForumAttachOutcome::Failed(FailReason::Build);
-            }
-        };
-    let bytes = signed.body.len();
+    let install = Install::now();
+    let bytes = log_gz.len();
     // The upload rides the flow's client under its own body-sized deadline:
     // the SDK transport's 15 s is sized for a few hundred bytes, and a report
     // with a few MiB of logs on a mobile uplink died in it after the data was
-    // spent.
+    // spent. The login before it, when the session must be granted first, is
+    // a few hundred bytes and gets the floor of the same rule.
     let deadline = forum::upload_deadline(bytes);
-    let mut request = client.post(&signed.url).timeout(deadline);
-    for (name, value) in &signed.headers {
-        request = request.header(name.as_str(), value.as_str());
-    }
+    let send = |signed: forum::SignedForumRequest| {
+        let mut request = client
+            .post(&signed.url)
+            .timeout(forum::upload_deadline(signed.body.len()));
+        for (name, value) in &signed.headers {
+            request = request.header(name.as_str(), value.as_str());
+        }
+        async move {
+            let response = request.body(signed.body).send().await?;
+            let status = response.status().as_u16();
+            let body = response.bytes().await?;
+            Ok::<HttpResponse, reqwest::Error>(HttpResponse::new(status, body.to_vec()))
+        }
+    };
     let started = std::time::Instant::now();
-    match handle.block_on(async {
-        let response = request.body(signed.body).send().await?;
-        let status = response.status().as_u16();
-        let body = response.bytes().await?;
-        Ok::<(u16, Vec<u8>), reqwest::Error>((status, body.to_vec()))
-    }) {
-        Ok((status, body)) => {
+    match handle.block_on(warren_forum::send_authenticated(
+        ForumSessions::process(),
+        &install.caller(&identity),
+        host,
+        timestamp,
+        |auth| {
+            warren_forum::build_signed_attach_request(auth, sid, host, topic_id, log_gz, timestamp)
+        },
+        send,
+    )) {
+        Err(SendError::Build) => {
+            log::warn!("forumAttachLogs: could not build signed request");
+            ForumAttachOutcome::Failed(FailReason::Build)
+        }
+        Ok(HttpResponse { status, body, .. }) => {
             let outcome = forum::attach_outcome_for_response(status, &body);
             log::info!(
                 "forumAttachLogs: provider answered {status} in {} ms for a {bytes} byte body ({})",
@@ -441,14 +496,14 @@ fn forum_attach_logs(
             );
             outcome
         }
-        Err(err) => {
+        Err(SendError::Transport(err)) => {
             let class = if err.is_timeout() {
                 "timeout"
             } else {
                 "transport"
             };
             log::warn!(
-                "forumAttachLogs: transport error ({class}) after {} ms of a {} s deadline for a {bytes} byte body",
+                "forumAttachLogs: transport error ({class}) after {} ms of a {} s deadline for a {bytes} byte log",
                 started.elapsed().as_millis(),
                 deadline.as_secs()
             );
@@ -714,11 +769,9 @@ pub unsafe extern "C" fn warren_forum_notifications(seed: *const u8) -> *mut c_c
                 &ForumNotificationsOutcome::Failed(FailReason::Build),
             ));
         };
-        let outcome = match signed_forum_post(
-            &seed,
-            "forumNotifications",
-            forum::build_signed_notifications_request,
-        ) {
+        let outcome = match signed_forum_post(&seed, "forumNotifications", |auth, timestamp| {
+            warren_forum::build_signed_notifications_request(auth, timestamp)
+        }) {
             Ok((status, body)) => {
                 let outcome = forum::notifications_outcome_for_response(status, &body);
                 log::info!(
@@ -754,11 +807,9 @@ pub unsafe extern "C" fn warren_forum_notifications_seen(seed: *const u8) -> *mu
         let Some(seed) = (unsafe { read_seed(seed) }) else {
             return json_cstring(forum::seen_envelope(&Err(FailReason::Build)));
         };
-        let outcome = signed_forum_post(
-            &seed,
-            "forumNotificationsSeen",
-            forum::build_signed_notifications_seen_request,
-        )
+        let outcome = signed_forum_post(&seed, "forumNotificationsSeen", |auth, timestamp| {
+            warren_forum::build_signed_notifications_seen_request(auth, timestamp)
+        })
         .and_then(|(status, _)| {
             let outcome = forum::seen_outcome_for_response(status);
             log::info!(
@@ -790,19 +841,21 @@ pub unsafe extern "C" fn warren_forum_unlink(seed: *const u8) -> *mut c_char {
         let Some(seed) = (unsafe { read_seed(seed) }) else {
             return json_cstring(forum::seen_envelope(&Err(FailReason::Build)));
         };
-        let outcome = signed_forum_post(&seed, "forumUnlink", forum::build_signed_unlink_request)
-            .and_then(|(status, _)| {
-                let outcome = forum::seen_outcome_for_response(status);
-                log::info!(
-                    "forumUnlink: provider answered {status} ({})",
-                    if outcome.is_ok() {
-                        "unlinked"
-                    } else {
-                        "failed"
-                    }
-                );
-                outcome
-            });
+        let outcome = signed_forum_post(&seed, "forumUnlink", |auth, timestamp| {
+            warren_forum::build_signed_unlink_request(auth, timestamp)
+        })
+        .and_then(|(status, _)| {
+            let outcome = forum::seen_outcome_for_response(status);
+            log::info!(
+                "forumUnlink: provider answered {status} ({})",
+                if outcome.is_ok() {
+                    "unlinked"
+                } else {
+                    "failed"
+                }
+            );
+            outcome
+        });
         json_cstring(forum::seen_envelope(&outcome))
     })
 }
@@ -814,25 +867,29 @@ pub unsafe extern "C" fn warren_forum_unlink(seed: *const u8) -> *mut c_char {
 fn signed_forum_post(
     seed: &[u8; SEED_LEN],
     flow: &str,
-    build: fn(&WarrenIdentity, u64) -> Result<forum::SignedForumRequest, ForumRequestError>,
+    build: fn(&ForumAuth<'_>, u64) -> Result<forum::SignedForumRequest, ForumRequestError>,
 ) -> Result<(u16, Vec<u8>), FailReason> {
     let handle = crate::warren_ios_runtime().map_err(|_| FailReason::Runtime)?;
     let client = client().ok_or(FailReason::Build)?;
     let offset_secs = handle.block_on(connect_clock_offset(&client, flow));
     let timestamp = forum::timestamp_with_offset(offset_secs).ok_or(FailReason::Build)?;
     let identity = WarrenIdentity::from_seed(seed);
-    let signed = build(&identity, timestamp).map_err(|_| FailReason::Build)?;
-    let request = HttpRequest {
-        method: Method::Post,
-        url: signed.url,
-        headers: signed.headers,
-        body: signed.body,
-        use_sni: true,
-    };
+    let install = Install::now();
+    let transport = ReqwestTransport::new();
     handle
-        .block_on(ReqwestTransport::new().execute(request))
+        .block_on(warren_forum::send_authenticated(
+            ForumSessions::process(),
+            &install.caller(&identity),
+            forum::connect_host(),
+            timestamp,
+            |auth| build(auth, timestamp),
+            |signed| transport.execute(post(signed)),
+        ))
         .map(|response| (response.status, response.body))
-        .map_err(|_| FailReason::Transport)
+        .map_err(|error| match error {
+            SendError::Build => FailReason::Build,
+            SendError::Transport(_) => FailReason::Transport,
+        })
 }
 
 /// The connect host's clock, as its `Date` header states it, minus this

@@ -16,8 +16,12 @@
 #![forbid(unsafe_code)]
 
 pub mod digest;
+pub mod session;
 
-use warren_identity::ed25519_dalek::SigningKey;
+pub use session::{
+    AUDIENCE_FORUM, ForumAuth, ForumCaller, ForumSessions, ForumSigner, SendError,
+    SessionCredential, build_session_login_request, send_authenticated,
+};
 use warren_identity::signing::sign_request;
 
 /// True iff `host` is the allowlisted connect host: the one the product table
@@ -146,12 +150,12 @@ impl std::error::Error for ForumRequestError {}
 /// [`ForumRequestError::Invalid`] if the host is not allowlisted, the `sid` is
 /// malformed, or the OS RNG / clock is unavailable.
 pub fn build_signed_request(
-    signing_key: &SigningKey,
+    auth: &impl ForumSigner,
     sid: &str,
     host: &str,
 ) -> Result<SignedForumRequest, ForumRequestError> {
     let timestamp = unix_secs_now().ok_or(ForumRequestError::Invalid)?;
-    build_signed_request_at(signing_key, sid, host, timestamp)
+    build_signed_request_at(auth, sid, host, timestamp)
 }
 
 /// [`build_signed_request`] with an explicit timestamp, for a caller that has
@@ -165,13 +169,13 @@ pub fn build_signed_request(
 /// [`ForumRequestError::Invalid`] if the host is not allowlisted, the `sid` is
 /// malformed, or the OS RNG is unavailable.
 pub fn build_signed_request_at(
-    signing_key: &SigningKey,
+    auth: &impl ForumSigner,
     sid: &str,
     host: &str,
     timestamp: u64,
 ) -> Result<SignedForumRequest, ForumRequestError> {
     let nonce = nonce_16().ok_or(ForumRequestError::Invalid)?;
-    build_signed_request_with_nonce(signing_key, sid, host, timestamp, nonce)
+    build_signed_request_with_nonce(auth, sid, host, timestamp, nonce)
 }
 
 /// [`build_signed_request_at`] with the nonce supplied by the caller, so the
@@ -184,7 +188,7 @@ pub fn build_signed_request_at(
 /// [`ForumRequestError::Invalid`] if the host is not allowlisted or the `sid`
 /// is malformed.
 pub(crate) fn build_signed_request_with_nonce(
-    signing_key: &SigningKey,
+    auth: &impl ForumSigner,
     sid: &str,
     host: &str,
     timestamp: u64,
@@ -194,7 +198,7 @@ pub(crate) fn build_signed_request_with_nonce(
         return Err(ForumRequestError::Invalid);
     }
     signed_post_with_nonce(
-        signing_key,
+        auth,
         host,
         FORUM_LOGIN_PATH,
         login_body(sid)?,
@@ -241,13 +245,13 @@ pub fn login_body(sid: &str) -> Result<Vec<u8>, ForumRequestError> {
 /// already carries a `log_gz_b64` field, or if the OS RNG is unavailable;
 /// [`ForumRequestError::LogTooLarge`] if `log_gz` is over [`MAX_LOG_GZ_BYTES`].
 pub fn build_signed_report_request(
-    signing_key: &SigningKey,
+    auth: &impl ForumSigner,
     report_json: &str,
     log_gz: Option<&[u8]>,
     timestamp: u64,
 ) -> Result<SignedForumRequest, ForumRequestError> {
     let nonce = nonce_16().ok_or(ForumRequestError::Invalid)?;
-    build_signed_report_request_with_nonce(signing_key, report_json, log_gz, timestamp, nonce)
+    build_signed_report_request_with_nonce(auth, report_json, log_gz, timestamp, nonce)
 }
 
 /// [`build_signed_report_request`] with the nonce supplied by the caller, for
@@ -257,7 +261,7 @@ pub fn build_signed_report_request(
 ///
 /// As [`build_signed_report_request`], minus the RNG.
 pub(crate) fn build_signed_report_request_with_nonce(
-    signing_key: &SigningKey,
+    auth: &impl ForumSigner,
     report_json: &str,
     log_gz: Option<&[u8]>,
     timestamp: u64,
@@ -265,7 +269,7 @@ pub(crate) fn build_signed_report_request_with_nonce(
 ) -> Result<SignedForumRequest, ForumRequestError> {
     let body = report_body(report_json, log_gz)?;
     signed_post_with_nonce(
-        signing_key,
+        auth,
         warren_product_env::CONNECT_HOST,
         FORUM_REPORT_PATH,
         body,
@@ -305,17 +309,19 @@ pub fn report_body(report_json: &str, log_gz: Option<&[u8]>) -> Result<Vec<u8>, 
 }
 
 fn signed_post(
-    signing_key: &SigningKey,
+    auth: &impl ForumSigner,
     host: &str,
     path: &str,
     body: Vec<u8>,
     timestamp: u64,
 ) -> Result<SignedForumRequest, ForumRequestError> {
     let nonce = nonce_16().ok_or(ForumRequestError::Invalid)?;
-    signed_post_with_nonce(signing_key, host, path, body, timestamp, nonce)
+    signed_post_with_nonce(auth, host, path, body, timestamp, nonce)
 }
 
-/// The raw signed POST of `body` to `path` on `host`, with the caller's nonce.
+/// The raw signed POST of `body` to `path` on `host`, with the caller's nonce:
+/// the wallet signature of `/v1` or the session tag of authentication `/v2`
+/// ([`ForumAuth`]), over the same method, path, stamp, nonce and body.
 ///
 /// Crate-private on purpose: it signs for ANY host, so nothing outside this
 /// module may reach it. Every wallet-signed flow the crate exposes puts
@@ -329,19 +335,28 @@ fn signed_post(
 /// Never today; the `Result` keeps the signature of the minting twin, whose
 /// one failure is the OS RNG.
 pub(crate) fn signed_post_with_nonce(
-    signing_key: &SigningKey,
+    auth: &impl ForumSigner,
     host: &str,
     path: &str,
     body: Vec<u8>,
     timestamp: u64,
     nonce: [u8; 16],
 ) -> Result<SignedForumRequest, ForumRequestError> {
-    let sig = sign_request(signing_key, "POST", path, &body, timestamp, nonce);
-    let mut headers: Vec<(String, String)> = sig
-        .headers()
-        .into_iter()
-        .map(|(name, value)| (name.to_owned(), value))
-        .collect();
+    let mut headers: Vec<(String, String)> = match auth.forum_auth() {
+        ForumAuth::Wallet(signing_key) => {
+            sign_request(signing_key, "POST", path, &body, timestamp, nonce)
+                .headers()
+                .into_iter()
+                .map(|(name, value)| (name.to_owned(), value))
+                .collect()
+        }
+        ForumAuth::Session(session) => session
+            .sign_request("POST", path, &body, timestamp, nonce)
+            .headers()
+            .into_iter()
+            .map(|(name, value)| (name.to_owned(), value))
+            .collect(),
+    };
     headers.push(("Content-Type".to_owned(), "application/json".to_owned()));
     Ok(SignedForumRequest {
         url: format!("https://{host}{path}"),
@@ -932,7 +947,7 @@ pub fn report_logs_body(topic_id: u64, log_gz: &[u8]) -> Result<Vec<u8>, ForumRe
 /// is malformed, the log is empty or the RNG is unusable;
 /// [`ForumRequestError::LogTooLarge`] over [`MAX_LOG_GZ_BYTES`].
 pub fn build_signed_attach_request(
-    signing_key: &SigningKey,
+    auth: &impl ForumSigner,
     sid: &str,
     host: &str,
     topic_id: u64,
@@ -940,15 +955,7 @@ pub fn build_signed_attach_request(
     timestamp: u64,
 ) -> Result<SignedForumRequest, ForumRequestError> {
     let nonce = nonce_16().ok_or(ForumRequestError::Invalid)?;
-    build_signed_attach_request_with_nonce(
-        signing_key,
-        sid,
-        host,
-        topic_id,
-        log_gz,
-        timestamp,
-        nonce,
-    )
+    build_signed_attach_request_with_nonce(auth, sid, host, topic_id, log_gz, timestamp, nonce)
 }
 
 /// [`build_signed_attach_request`] with the nonce supplied by the caller, for
@@ -958,7 +965,7 @@ pub fn build_signed_attach_request(
 ///
 /// As [`build_signed_attach_request`], minus the RNG.
 pub(crate) fn build_signed_attach_request_with_nonce(
-    signing_key: &SigningKey,
+    auth: &impl ForumSigner,
     sid: &str,
     host: &str,
     topic_id: u64,
@@ -972,7 +979,7 @@ pub(crate) fn build_signed_attach_request_with_nonce(
         return Err(ForumRequestError::Invalid);
     }
     let body = attach_body(sid, topic_id, log_gz)?;
-    signed_post_with_nonce(signing_key, host, FORUM_ATTACH_PATH, body, timestamp, nonce)
+    signed_post_with_nonce(auth, host, FORUM_ATTACH_PATH, body, timestamp, nonce)
 }
 
 /// The refusals of an attach upload that cost no round trip, applied before
@@ -1279,11 +1286,11 @@ const NOTIFICATIONS_BODY: &[u8] = b"{}";
 ///
 /// [`ForumRequestError::Invalid`] if the OS RNG is unavailable.
 pub fn build_signed_notifications_request(
-    signing_key: &SigningKey,
+    auth: &impl ForumSigner,
     timestamp: u64,
 ) -> Result<SignedForumRequest, ForumRequestError> {
     signed_post(
-        signing_key,
+        auth,
         warren_product_env::CONNECT_HOST,
         "/v1/forum/notifications",
         NOTIFICATIONS_BODY.to_vec(),
@@ -1299,11 +1306,11 @@ pub fn build_signed_notifications_request(
 ///
 /// [`ForumRequestError::Invalid`] if the OS RNG is unavailable.
 pub fn build_signed_notifications_seen_request(
-    signing_key: &SigningKey,
+    auth: &impl ForumSigner,
     timestamp: u64,
 ) -> Result<SignedForumRequest, ForumRequestError> {
     signed_post(
-        signing_key,
+        auth,
         warren_product_env::CONNECT_HOST,
         "/v1/forum/notifications/seen",
         NOTIFICATIONS_BODY.to_vec(),
@@ -1318,11 +1325,11 @@ pub fn build_signed_notifications_seen_request(
 /// [`seen_outcome_for_response`] (any 2xx, including a wallet that had no
 /// link).
 pub fn build_signed_unlink_request(
-    signing_key: &SigningKey,
+    auth: &impl ForumSigner,
     timestamp: u64,
 ) -> Result<SignedForumRequest, ForumRequestError> {
     signed_post(
-        signing_key,
+        auth,
         warren_product_env::CONNECT_HOST,
         "/v1/forum/unlink",
         NOTIFICATIONS_BODY.to_vec(),
@@ -1617,6 +1624,9 @@ mod forum_login_vector_tests;
 mod forum_login_v2_vector_tests;
 
 #[cfg(test)]
+mod forum_login_v3_vector_tests;
+
+#[cfg(test)]
 mod tests {
 
     #[test]
@@ -1641,6 +1651,7 @@ mod tests {
     }
     use super::*;
     use std::time::Duration;
+    use warren_identity::ed25519_dalek::SigningKey;
 
     const SID: &str = "0123456789abcdef0123456789abcdef";
 

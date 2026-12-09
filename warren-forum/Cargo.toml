@@ -39,12 +39,18 @@ warren-api = { path = "../../warren-sdk-rs/crates/warren-api" }
 # The completion code of a bound login approval, and the handoff URL that
 # carries it, are live credentials until the session ends.
 zeroize = { workspace = true }
+# Forum login v3: the login to warren-connect under authentication /v2 and the
+# session tag of every forum request, from the contract the broker verifies
+# them with (`vectors/forum_login_v3.json`).
+warren-contract = { path = "../../warren-contract" }
 
 [dev-dependencies]
 # Wire-parity test: reconstruct the SHA-256 body hash and verify the signature
 # against the canonical POST message warren-identity builds.
 sha2 = "0.10"
 hex = "0.4"
+# Drives the async forum sender against a scripted connect in the tests.
+tokio = { workspace = true, features = ["macros", "rt"] }
 
 [lints]
 workspace = true

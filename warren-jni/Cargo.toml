@@ -28,6 +28,8 @@ warren-list-reads = { path = "../warren-list-reads" }
 # When a session that left a withdrawn location pin goes back to it: the hold
 # and the re-read cadence the desktop daemon and the SDK run.
 warren-pin-return = { path = "../../warren-sdk-rs/crates/warren-pin-return" }
+# The build's version, which a forum login names (`warren-app/<version>`).
+mullvad-version = { path = "../mullvad-version" }
 # Explicit versions (rather than `{ workspace = true }`): warren-app's
 # workspace.dependencies does not pin ed25519-dalek. It is pinned with
 # `=` to the exact version that warren-core uses so the resolved graph
@@ -145,7 +147,6 @@ tempfile = "3"
 # The manifest types the version verdict (`version_check`) pairs; no `client`
 # feature here, so the host tests build no reqwest.
 mullvad-update = { path = "../mullvad-update" }
-mullvad-version = { path = "../mullvad-version" }
 
 # Android-only deps: the JNI surface + log + Tokio runtime for the (still
 # stubbed) tunnel lifecycle exports.
@@ -172,7 +173,6 @@ warren-api = { path = "../../warren-sdk-rs/crates/warren-api", features = ["reqw
 # desktop path so the mobile version check applies the exact same verified rule
 # (Android-only: it pulls reqwest; the host build only compiles the stub).
 mullvad-update = { path = "../mullvad-update", features = ["client"] }
-mullvad-version = { path = "../mullvad-version" }
 
 # Platform metadata still useful for ApiEndpoint user-agent strings; kept from upstream.
 talpid-platform-metadata = { path = "../talpid-platform-metadata" }
