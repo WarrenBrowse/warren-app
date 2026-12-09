@@ -270,7 +270,7 @@ val uiModule = module {
     viewModel { ReportProblemViewModel(get()) }
     viewModel { ForumActivityViewModel(get(), get()) }
     viewModel { SplashViewModel(get(), get(), inject(), inject()) }
-    viewModel { OutOfTimeGateViewModel(get(), get()) }
+    viewModel { OutOfTimeGateViewModel(get(), get(), get()) }
     viewModel { NotificationSettingsViewModel(get(), get(), get()) }
     viewModel { LanguageViewModel(get()) }
     viewModel { AutoConnectAndLockdownModeViewModel(isPlayBuild = IS_PLAY_BUILD) }

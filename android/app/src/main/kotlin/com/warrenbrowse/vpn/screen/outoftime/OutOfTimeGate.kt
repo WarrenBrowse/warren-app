@@ -19,11 +19,21 @@ package com.warrenbrowse.vpn.screen.outoftime
  *     instead of locking out a user who started offline. The verdict still
  *     lapses when the exit itself refused the account ([tunnelExpired]),
  *     which is the authoritative signal.
+ *   - While a wallet just created in a beta build waits for its beta grant
+ *     ([betaGrantPending]), a past expiry is the 404 the grant is about to
+ *     replace, not a lapse; only the exit's refusal still lapses it.
  */
-internal fun subscriptionLapsed(expiryUnixSecs: Long, nowSecs: Long, tunnelExpired: Boolean): Boolean {
-    if (expiryUnixSecs > nowSecs) return false
-    return expiryUnixSecs > 0L || tunnelExpired
-}
+internal fun subscriptionLapsed(
+    expiryUnixSecs: Long,
+    nowSecs: Long,
+    tunnelExpired: Boolean,
+    betaGrantPending: Boolean,
+): Boolean =
+    when {
+        expiryUnixSecs > nowSecs -> false
+        tunnelExpired -> true
+        else -> expiryUnixSecs > 0L && !betaGrantPending
+    }
 
 /**
  * Whether the full-screen out-of-time gate replaces the UI: the onboarding

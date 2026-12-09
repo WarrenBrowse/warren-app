@@ -2,6 +2,7 @@ package com.warrenbrowse.vpn.screen.outoftime
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.warrenbrowse.vpn.lib.repository.BetaAccessGrantState
 import com.warrenbrowse.vpn.lib.repository.WarrenConnectedInfo
 import com.warrenbrowse.vpn.lib.repository.WarrenLocalSettingsRepository
 import com.warrenbrowse.vpn.lib.repository.WarrenTunnelStateProvider
@@ -35,6 +36,7 @@ import kotlinx.coroutines.flow.stateIn
 class OutOfTimeGateViewModel(
     localSettings: WarrenLocalSettingsRepository,
     tunnelStateProvider: WarrenTunnelStateProvider,
+    betaGrant: BetaAccessGrantState,
     private val nowSecs: () -> Long = { System.currentTimeMillis() / MILLIS_PER_SEC },
 ) : ViewModel() {
 
@@ -42,14 +44,17 @@ class OutOfTimeGateViewModel(
         tunnelStateProvider.connectedInfo.map { it.refusedAccount() }.distinctUntilChanged()
 
     val lapsed: StateFlow<Boolean> =
-        combine(localSettings.cachedSubscriptionExpiry, tunnelExpired) { expiry, refused ->
-                expiry to refused
+        combine(localSettings.cachedSubscriptionExpiry, tunnelExpired, betaGrant.grantPending) {
+                expiry,
+                refused,
+                grantPending ->
+                Triple(expiry, refused, grantPending)
             }
-            .flatMapLatest { (expiry, refused) ->
+            .flatMapLatest { (expiry, refused, grantPending) ->
                 flow {
                     while (true) {
                         val now = nowSecs()
-                        emit(subscriptionLapsed(expiry, now, refused))
+                        emit(subscriptionLapsed(expiry, now, refused, grantPending))
                         delay(reevaluationDelaySecs(expiry, now) * MILLIS_PER_SEC)
                     }
                 }
@@ -62,6 +67,7 @@ class OutOfTimeGateViewModel(
                     localSettings.cachedSubscriptionExpiry.value,
                     nowSecs(),
                     tunnelStateProvider.connectedInfo.value.refusedAccount(),
+                    betaGrant.grantPending.value,
                 ),
             )
 

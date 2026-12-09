@@ -2,14 +2,30 @@ package com.warrenbrowse.vpn.screen.outoftime
 
 import app.cash.turbine.test
 import com.warrenbrowse.vpn.lib.common.test.TestCoroutineRule
+import com.warrenbrowse.vpn.lib.model.wallet.Mnemonic
+import com.warrenbrowse.vpn.lib.repository.AccountRequestFailure
+import com.warrenbrowse.vpn.lib.repository.BETA_GRANT_PENDING_TIMEOUT_MS
+import com.warrenbrowse.vpn.lib.repository.BetaAccessGrantState
+import com.warrenbrowse.vpn.lib.repository.BetaAccessOnCreateWalletRepository
+import com.warrenbrowse.vpn.lib.repository.NEVER_ACTIVATED_EXPIRY_UNIX_SECS
+import com.warrenbrowse.vpn.lib.repository.WalletRepository
 import com.warrenbrowse.vpn.lib.repository.WarrenConnectedInfo
 import com.warrenbrowse.vpn.lib.repository.WarrenLocalSettingsRepository
+import com.warrenbrowse.vpn.lib.repository.WarrenProductFlags
+import com.warrenbrowse.vpn.lib.repository.WarrenSubscriptionInvoker
+import com.warrenbrowse.vpn.lib.repository.WarrenSubscriptionOutcome
 import com.warrenbrowse.vpn.lib.repository.WarrenTunnelStateProvider
+import com.warrenbrowse.vpn.lib.repository.WarrenVoucherOutcome
+import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -29,12 +45,97 @@ class OutOfTimeGateViewModelTest {
     private val connectedInfo = MutableStateFlow<WarrenConnectedInfo>(WarrenConnectedInfo.Disconnected)
     private var now = 1_000_000L
 
-    private fun viewModel(): OutOfTimeGateViewModel {
+    private val noGrant =
+        object : BetaAccessGrantState {
+            override val grantPending = MutableStateFlow(false)
+        }
+
+    private fun viewModel(betaGrant: BetaAccessGrantState = noGrant): OutOfTimeGateViewModel {
         val settings = mockk<WarrenLocalSettingsRepository>()
         every { settings.cachedSubscriptionExpiry } returns expiry
         val tunnel = mockk<WarrenTunnelStateProvider>()
         every { tunnel.connectedInfo } returns connectedInfo
-        return OutOfTimeGateViewModel(settings, tunnel, nowSecs = { now })
+        return OutOfTimeGateViewModel(settings, tunnel, betaGrant, nowSecs = { now })
+    }
+
+    /** The real grant decorator over a created wallet, its redeem answering [redeem]. */
+    private fun betaWallet(
+        scope: CoroutineScope,
+        redeem: suspend () -> WarrenVoucherOutcome,
+    ): BetaAccessOnCreateWalletRepository {
+        val delegate = mockk<WalletRepository>()
+        coEvery { delegate.createWallet(any()) } returns Mnemonic(UNKNOWN_TO_BETA_PHRASE)
+        val subscriptions = mockk<WarrenSubscriptionInvoker>()
+        coEvery { subscriptions.redeemVoucher("") } coAnswers { redeem() }
+        coEvery { subscriptions.fetch() } coAnswers
+            {
+                expiry.value = now + 86_400
+                WarrenSubscriptionOutcome.Success(now + 86_400)
+            }
+        return BetaAccessOnCreateWalletRepository(
+            delegate = delegate,
+            productFlags = WarrenProductFlags(isBeta = true),
+            subscriptions = { subscriptions },
+            scope = scope,
+        )
+    }
+
+    @Test
+    fun `a 404 read while the beta grant is pending keeps the gate down until the grant is refused`() =
+        runTest {
+            val answer = CompletableDeferred<WarrenVoucherOutcome>()
+            val wallet = betaWallet(backgroundScope) { answer.await() }
+            val vm = viewModel(wallet)
+            vm.lapsed.test {
+                assertFalse(awaitItem())
+
+                wallet.createWallet()
+                // The first subscription read answers before the grant does.
+                expiry.value = NEVER_ACTIVATED_EXPIRY_UNIX_SECS
+                runCurrent()
+                expectNoEvents()
+
+                answer.complete(WarrenVoucherOutcome.Failure(AccountRequestFailure.Engine))
+
+                assertTrue(awaitItem())
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `a 404 read while the beta grant is pending raises the gate when the grant times out`() =
+        runTest {
+            val wallet = betaWallet(backgroundScope) { awaitCancellation() }
+            val vm = viewModel(wallet)
+            vm.lapsed.test {
+                assertFalse(awaitItem())
+
+                wallet.createWallet()
+                expiry.value = NEVER_ACTIVATED_EXPIRY_UNIX_SECS
+                advanceTimeBy(BETA_GRANT_PENDING_TIMEOUT_MS - 1)
+                expectNoEvents()
+
+                advanceTimeBy(2)
+
+                assertTrue(awaitItem())
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `a granted beta access never lets the gate rise over the 404 read`() = runTest {
+        val wallet = betaWallet(backgroundScope) { WarrenVoucherOutcome.Success(now + 86_400) }
+        val vm = viewModel(wallet)
+        vm.lapsed.test {
+            assertFalse(awaitItem())
+
+            wallet.createWallet()
+            expiry.value = NEVER_ACTIVATED_EXPIRY_UNIX_SECS
+            advanceTimeBy(BETA_GRANT_PENDING_TIMEOUT_MS * 2)
+
+            expectNoEvents()
+            cancelAndIgnoreRemainingEvents()
+        }
     }
 
     @Test
@@ -112,5 +213,9 @@ class OutOfTimeGateViewModelTest {
         assertEquals(OUT_OF_TIME_TICK_SECS, reevaluationDelaySecs(now + 3_600, now))
         assertEquals(OUT_OF_TIME_TICK_SECS, reevaluationDelaySecs(now - 5, now))
         assertEquals(OUT_OF_TIME_TICK_SECS, reevaluationDelaySecs(0L, now))
+    }
+
+    private companion object {
+        const val UNKNOWN_TO_BETA_PHRASE = "zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo wrong"
     }
 }

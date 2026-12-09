@@ -1,6 +1,7 @@
 package com.warrenbrowse.vpn.screen.outoftime
 
 import com.warrenbrowse.vpn.app.connect.parseSubscriptionJson
+import com.warrenbrowse.vpn.lib.repository.NEVER_ACTIVATED_EXPIRY_UNIX_SECS
 import com.warrenbrowse.vpn.lib.repository.WarrenSubscriptionOutcome
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -16,11 +17,34 @@ class OutOfTimeGateTest {
         nowSecs: Long,
         inMainFlow: Boolean,
         tunnelExpired: Boolean,
+        betaGrantPending: Boolean = false,
     ): Boolean =
         outOfTimeGateActive(
-            lapsed = subscriptionLapsed(expiryUnixSecs, nowSecs, tunnelExpired),
+            lapsed = subscriptionLapsed(expiryUnixSecs, nowSecs, tunnelExpired, betaGrantPending),
             inMainFlow = inMainFlow,
         )
+
+    @Test
+    fun `a pending beta grant holds the 404 back but never the exit refusing the account`() {
+        assertFalse(
+            gate(
+                expiryUnixSecs = NEVER_ACTIVATED_EXPIRY_UNIX_SECS,
+                nowSecs = now,
+                inMainFlow = true,
+                tunnelExpired = false,
+                betaGrantPending = true,
+            ),
+        )
+        assertTrue(
+            gate(
+                expiryUnixSecs = NEVER_ACTIVATED_EXPIRY_UNIX_SECS,
+                nowSecs = now,
+                inMainFlow = true,
+                tunnelExpired = true,
+                betaGrantPending = true,
+            ),
+        )
+    }
 
     @Test
     fun `gate raises when a previously funded subscription has lapsed`() {
