@@ -39,7 +39,9 @@ use warren_discovery_core::{
     VerifiedMultiHopDirectory, continent_of_country, node_rtt_from, pick_exit,
     prefer_client_continent, select_circuit_path_aware, valid_circuits,
 };
-use warren_product_env::followed::{AnchorFollower, DocumentRead, read_multihop_directory_under};
+use warren_product_env::followed::{
+    AnchorFollower, DocumentRead, Floor, read_multihop_directory_under,
+};
 
 use crate::warren_artifact_refresh::{
     FETCH_TIMEOUT, FetchResponse, TransportRetryBackoff, conditional_get, now_unix, split_pins,
@@ -952,7 +954,7 @@ pub async fn fetch_and_verify(
         root_pins,
         crate::warren_product_config::directory_followers(),
         now_unix,
-        0,
+        &Floor::new(Vec::new(), 0),
         None,
     )
     .await?
@@ -978,6 +980,11 @@ enum DirectoryFetch {
         body: String,
         etag: Option<String>,
         identities: NodeIdentities,
+        /// The server and root generations a `/v3` copy verified under, which
+        /// the high-water mark is judged and raised under; `None` for a
+        /// legacy copy, verified under the compiled pins that no chain
+        /// rotates, which the whole mark binds.
+        anchors: Option<Vec<u64>>,
     },
 }
 
@@ -988,9 +995,9 @@ enum DirectoryFetch {
 /// of the compiled environment as this daemon follows them
 /// ([`crate::warren_product_config::directory_followers`]): with them the
 /// `/v3` route is read first, and `/v2` only on a `404` from a route no
-/// verified `/v3` directory was taken from yet. `min_generation` is the
-/// caller's anti-rollback high-water mark: a `/v3` copy below it is refused
-/// inside its verification.
+/// verified `/v3` directory was taken from yet. `high_water` is the
+/// caller's anti-rollback high-water mark: a `/v3` copy below it, under the
+/// anchors it verified under, is refused inside its verification.
 #[expect(clippy::too_many_arguments)]
 async fn fetch_verify_with_body(
     http: &reqwest::Client,
@@ -999,11 +1006,11 @@ async fn fetch_verify_with_body(
     root_pins: &[String],
     followers: Option<(&AnchorFollower, &AnchorFollower)>,
     now_unix: u64,
-    min_generation: u64,
+    high_water: &Floor,
     etag: Option<String>,
 ) -> Result<DirectoryFetch, Error> {
     if let Some(followers) = followers
-        && let Some(fetched) = fetch_v3(http, api_url, followers, now_unix, min_generation).await?
+        && let Some(fetched) = fetch_v3(http, api_url, followers, now_unix, high_water).await?
     {
         return Ok(fetched);
     }
@@ -1044,7 +1051,19 @@ async fn fetch_verify_with_body(
         body,
         etag,
         identities,
+        anchors: None,
     })
+}
+
+/// The generations of the server and root anchors `followers` hold, `[0, 0]`
+/// without them: what the high-water mark is recorded under when a copy that
+/// verified under no followed anchor (a legacy copy, the cached seed) raises
+/// it.
+fn anchors_of(followers: Option<(&AnchorFollower, &AnchorFollower)>) -> Vec<u64> {
+    followers.map_or_else(
+        || vec![0, 0],
+        |(server, root)| vec![server.generation(), root.generation()],
+    )
 }
 
 /// The `/v3` directory under the followed server and root anchors, read as
@@ -1066,22 +1085,23 @@ async fn fetch_v3(
     api_url: &str,
     (server, root): (&AnchorFollower, &AnchorFollower),
     now_unix: u64,
-    min_generation: u64,
+    high_water: &Floor,
 ) -> Result<Option<DirectoryFetch>, Error> {
-    // The loop's anti-rollback gate runs inside the verification, so a copy
-    // below the generation it holds never marks its route.
+    // The loop's anti-rollback gate runs inside the verification, under the
+    // anchors the copy verified under, so a copy below the generation it
+    // holds never marks its route, and a rotation releases it.
     let read = read_multihop_directory_under(
         Some(server),
         Some(root),
         &|path| crate::warren_artifact_refresh::v3_get(http, api_url, path),
-        |_, verified| {
+        |_, verified, anchors| {
             verified.directory.is_expired(now_unix)
-                || verified.directory.generation < min_generation
+                || verified.directory.generation < high_water.under(anchors)
         },
     )
     .await;
     match read {
-        DocumentRead::Verified((body, verified)) => {
+        DocumentRead::Verified(((body, verified), anchors)) => {
             // The stack signs under its composite server anchor: from now on
             // its route KEM key must carry the envelope of that anchor too.
             warren_api::CompositeServer::process().learned(server.trust());
@@ -1098,6 +1118,7 @@ async fn fetch_v3(
                 body,
                 etag: None,
                 identities,
+                anchors: Some(anchors),
             }))
         }
         DocumentRead::Legacy => Ok(None),
@@ -2030,8 +2051,11 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
         // below the highest already trusted is rejected (a compromised
         // server replaying an older, validly-signed set). In-memory only
         // (resets on daemon restart, like the boot seed); the sliding
-        // server-stamped expiry covers anti-freeze.
-        let mut highest_generation: u64 = 0;
+        // server-stamped expiry covers anti-freeze. Kept with the server and
+        // root generations it was taken under, so the rotation of either
+        // anchor releases it ([`Floor::under`]).
+        let directory_followers = crate::warren_product_config::directory_followers();
+        let mut high_water = Floor::new(anchors_of(directory_followers), 0);
 
         // Cold-start seed, produced by [`boot_seed`] BEFORE the daemon could
         // dial: the boot connect is dispatched with no barrier on this task,
@@ -2056,7 +2080,7 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
                     seed.directory.generation
                 );
             }
-            highest_generation = seed.directory.generation;
+            high_water = Floor::new(anchors_of(directory_followers), seed.directory.generation);
             cfg.parameters_generator
                 .set_warren_node_identities(seed.identities)
                 .await;
@@ -2147,7 +2171,6 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
         // directory then costs a header round trip (304), not a body
         // re-download + full PKI re-verification every half hour.
         let mut dir_etag: Option<String> = None;
-        let directory_followers = crate::warren_product_config::directory_followers();
 
         loop {
             let settings = cfg.settings_rx.borrow().clone();
@@ -2263,7 +2286,7 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
                         &root_pins,
                         directory_followers,
                         now_unix(),
-                        highest_generation,
+                        &high_water,
                         dir_etag.clone(),
                     )
                     .await
@@ -2276,20 +2299,27 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
                             body,
                             etag,
                             identities,
+                            anchors,
                         }) => {
                             // Advance the validator even on a rollback
                             // reject, so the rejected body is not
                             // re-downloaded every cycle.
                             dir_etag = etag;
-                            if dir.generation < highest_generation {
+                            // A `/v3` copy is held to the mark under the
+                            // anchors it verified under; a legacy copy, signed
+                            // under pins no chain rotates, to the whole mark.
+                            let held = high_water.bound(anchors.as_deref());
+                            if dir.generation < held {
                                 log::warn!(
                                     "Warren multi-hop directory rejected by anti-rollback gate \
-                                     (generation {} < {}); keeping cached directory",
+                                     (generation {} < {held}); keeping cached directory",
                                     dir.generation,
-                                    highest_generation
                                 );
                             } else {
-                                highest_generation = dir.generation;
+                                high_water = Floor::new(
+                                    anchors.unwrap_or_else(|| anchors_of(directory_followers)),
+                                    dir.generation,
+                                );
                                 if dir.dropped > 0 {
                                     log::warn!(
                                         "Warren multi-hop directory: {} node(s) dropped - \
@@ -6747,12 +6777,25 @@ mod tests {
             self.read_above(with_trust, now, 0).await
         }
 
-        /// [`Self::read`] by a loop that holds `highest_generation`.
+        /// [`Self::read`] by a loop that holds `highest_generation`, taken
+        /// under the anchors the followers hold.
         async fn read_above(
             &self,
             with_trust: bool,
             now: u64,
             highest_generation: u64,
+        ) -> Result<u64, Error> {
+            let followers = with_trust.then_some(self.followers);
+            let high_water = Floor::new(anchors_of(followers), highest_generation);
+            self.read_under(with_trust, now, &high_water).await
+        }
+
+        /// [`Self::read`] by a loop that holds `high_water`.
+        async fn read_under(
+            &self,
+            with_trust: bool,
+            now: u64,
+            high_water: &Floor,
         ) -> Result<u64, Error> {
             let fetched = fetch_verify_with_body(
                 &reqwest::Client::new(),
@@ -6761,7 +6804,7 @@ mod tests {
                 &self.root_pins,
                 with_trust.then_some(self.followers),
                 now,
-                highest_generation,
+                high_water,
                 None,
             )
             .await?;
@@ -6912,6 +6955,28 @@ mod tests {
         );
     }
 
+    /// The recovery from a compromised root: the high-water mark a copy of
+    /// an inflated generation set under the retired root binds nothing once
+    /// the root moved on.
+    #[tokio::test]
+    async fn a_v3_directory_is_taken_past_a_mark_set_under_a_retired_root() {
+        let mut stack = DualStack::new().await;
+        let body = stack.v3_body(&stack.signers.2);
+        stack.serve_v3(200, body).await;
+        let (server, root) = (
+            stack.followers.0.generation(),
+            stack.followers.1.generation(),
+        );
+        let retired = Floor::new(vec![server, root - 1], u64::MAX - 1);
+        let held = Floor::new(vec![server, root], u64::MAX - 1);
+
+        assert!(matches!(
+            stack.read_under(true, 50_000, &held).await,
+            Err(Error::V3Refused(None))
+        ));
+        assert_eq!(stack.read_under(true, 50_000, &retired).await.unwrap(), 9);
+    }
+
     #[tokio::test]
     async fn a_404_after_a_verified_v3_directory_is_refused_and_never_reads_v2() {
         let mut stack = DualStack::new().await;
@@ -6970,6 +7035,7 @@ mod tests {
         let (server_pins, root_pins) = ([fleet.server_pin()], [fleet.root_pin()]);
         let trust = fleet.trust();
         let (http, url) = (reqwest::Client::new(), server.url());
+        let none_held = Floor::new(Vec::new(), 0);
         let fetch = |followers| {
             fetch_verify_with_body(
                 &http,
@@ -6978,7 +7044,7 @@ mod tests {
                 &root_pins,
                 followers,
                 50_000,
-                0,
+                &none_held,
                 None,
             )
         };

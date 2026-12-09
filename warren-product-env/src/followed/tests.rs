@@ -428,6 +428,37 @@ fn a_file_store_never_writes_through_a_link_planted_beside_it() {
     );
 }
 
+/// Two processes of one install (the iOS app and its tunnel extension)
+/// merging one store file at the same instant: the second merge waits for
+/// the first, and reads what it saved.
+#[test]
+fn two_merges_of_one_file_store_at_once_keep_both() {
+    let dir = tempfile::tempdir().expect("a temporary directory");
+    let path = dir.path().join("warren-v3-floors-beta.json");
+    let (first, second) = (FileStore::at(path.clone()), FileStore::at(path.clone()));
+    let (entered, merging) = std::sync::mpsc::channel();
+    let (finished, second_done) = std::sync::mpsc::channel::<()>();
+    let first_merge = std::thread::spawn(move || {
+        first.update(&mut |on_disk| {
+            entered.send(()).expect("entered");
+            // The second merge runs now, unless the lock holds it back.
+            let _ = second_done.recv_timeout(std::time::Duration::from_millis(100));
+            Some(format!("{}first,", on_disk.unwrap_or_default()))
+        });
+    });
+    merging.recv().expect("the first merge started");
+
+    second.update(&mut |on_disk| Some(format!("{}second,", on_disk.unwrap_or_default())));
+    let _ = finished.send(());
+    first_merge.join().expect("the first merge");
+
+    assert_eq!(
+        FileStore::at(path).load().as_deref(),
+        Some("first,second,"),
+        "neither merge drops what the other saved"
+    );
+}
+
 /// The sticky `/v3` fallback: once a verified document was taken from a
 /// route, a `404` there is a refusal.
 mod sticky {
@@ -762,6 +793,79 @@ mod floors {
         fn save(&self, persisted: &str) {
             *self.saved.lock().expect("store") = Some(persisted.to_owned());
         }
+    }
+
+    /// A store another process writes too, whose every write must be a
+    /// merge under the lock that process takes ([`AnchorStore::update`]).
+    struct MergedOnly(MemoryStore);
+
+    impl AnchorStore for MergedOnly {
+        fn load(&self) -> Option<String> {
+            self.0.load()
+        }
+
+        fn save(&self, _persisted: &str) {
+            panic!("a store another process writes too is written outside a merge");
+        }
+
+        fn update(&self, merge: &mut dyn FnMut(Option<String>) -> Option<String>) {
+            if let Some(text) = merge(self.0.load()) {
+                self.0.save(&text);
+            }
+        }
+    }
+
+    #[test]
+    fn the_marks_and_the_floors_are_written_in_a_merge() {
+        let key = composite(1);
+        let (seen, floors) = (MemoryStore::default(), MemoryStore::default());
+        let follower = follower_kept(
+            &key,
+            Box::new(MergedOnly(seen.clone())),
+            Box::new(MergedOnly(floors.clone())),
+        );
+        let api = Api::default();
+        api.serve(NOTICES_PATH_V3, ok(notices(9, &key)));
+
+        assert_eq!(generation(&document(follower, &api)), Some(9));
+
+        assert_eq!(seen.routes(), Some(vec![NOTICES_PATH_V3.to_owned()]));
+        assert_eq!(
+            floors.floors(),
+            Some([(NOTICES_PATH_V3.to_owned(), 9)].into())
+        );
+    }
+
+    #[test]
+    fn a_floor_kept_by_a_reader_reads_back_and_rises_with_its_anchors() {
+        let floor = super::super::Floor::new(vec![2, 1], 9);
+
+        assert_eq!(
+            super::super::Floor::parse(&floor.text()),
+            Some(floor.clone())
+        );
+        assert_eq!(super::super::Floor::parse("9"), None);
+        assert_eq!(floor.generation(), 9);
+        let newer = super::super::Floor::new(vec![2, 2], 3);
+        assert_eq!(floor.clone().raised(newer.clone()), newer);
+        assert_eq!(newer.clone().raised(floor), newer);
+    }
+
+    #[test]
+    fn a_reader_limit_binds_a_legacy_document_whatever_anchor_moved() {
+        let mark = super::super::Floor::new(vec![1], 9);
+
+        assert_eq!(mark.bound(Some(&[1])), 9, "a /v3 document under its anchor");
+        assert_eq!(
+            mark.bound(Some(&[2])),
+            0,
+            "a /v3 document past the rotation"
+        );
+        assert_eq!(
+            mark.bound(None),
+            9,
+            "a legacy document, under pins no chain rotates"
+        );
     }
 
     #[test]
@@ -1404,8 +1508,9 @@ mod directory {
             Some(server),
             Some(root),
             &get(api),
-            |_, directory| directory.directory.is_expired(NOW),
+            |_, directory, _| directory.directory.is_expired(NOW),
         ))
+        .map(|(taken, _)| taken)
     }
 
     #[test]
@@ -1502,7 +1607,7 @@ mod directory {
             Some(&followers.0),
             Some(&followers.1),
             &get(&api),
-            |_, directory| directory.directory.is_expired(NOW + 7_200),
+            |_, directory, _| directory.directory.is_expired(NOW + 7_200),
         ));
 
         assert!(
@@ -1542,7 +1647,7 @@ mod directory {
             Some(&followers.0),
             Some(&followers.1),
             &get(&api),
-            |raw, _| raw == body,
+            |raw, _, _| raw == body,
         ));
 
         assert!(
@@ -1602,6 +1707,117 @@ mod directory {
         assert_eq!((followers.0.generation(), followers.1.generation()), (1, 2));
     }
 
+    /// Two processes of one install that each followed a different chain:
+    /// this one moved the root on, the other the server anchor. This one
+    /// follows the server chain before it judges the floor the other
+    /// recorded, which that floor alone would not stop (the root it holds is
+    /// past the floor's): an older document of the retired server key no
+    /// longer verifies here.
+    #[test]
+    fn a_process_behind_on_an_anchor_follows_it_before_it_judges_a_floor_recorded_past_it() {
+        let (server, next_server) = (composite(1), composite(2));
+        let (root, next_root) = (composite(3), composite(4));
+        let floors = MemoryStore::default();
+        let followers = (
+            AnchorFollower::new(shipped(&server), Anchor::ServerKey, None)
+                .with_floor_store(Some(Box::new(floors.clone()))),
+            AnchorFollower::new(shipped(&root), Anchor::MultihopRoot, None),
+        );
+        let api = Api::default();
+        // At start the root has rotated and the server anchor has not.
+        api.serve(
+            &followers.1.succession_path(),
+            ok(chain(&[statement(2, &next_root, &root)])),
+        );
+        api.serve(
+            MULTIHOP_DIRECTORY_PATH_V3,
+            ok(directory(&server, &next_root, 3)),
+        );
+        assert!(matches!(read(&followers, &api), DocumentRead::Verified(_)));
+        assert_eq!((followers.0.generation(), followers.1.generation()), (1, 2));
+        // Then the server anchor rotates, and the other process, still on the
+        // old root, follows it and takes generation 9.
+        api.serve(
+            &followers.0.succession_path(),
+            ok(chain(&[statement(2, &next_server, &server)])),
+        );
+        floors.save(&super::super::test_helpers::floor_text(
+            MULTIHOP_DIRECTORY_PATH_V3,
+            &[2, 1],
+            9,
+        ));
+        // A copy of generation 4 signed with the retired server key, which
+        // this process has not seen retired yet.
+        api.serve(
+            MULTIHOP_DIRECTORY_PATH_V3,
+            ok(directory(&server, &next_root, 4)),
+        );
+
+        let read_behind = read(&followers, &api);
+
+        assert!(
+            matches!(read_behind, DocumentRead::Refused { status: None }),
+            "{read_behind:?}"
+        );
+        assert_eq!(
+            followers.0.generation(),
+            2,
+            "the server chain is followed before the floor is judged"
+        );
+        api.serve(
+            MULTIHOP_DIRECTORY_PATH_V3,
+            ok(directory(&next_server, &next_root, 5)),
+        );
+        assert!(matches!(read(&followers, &api), DocumentRead::Verified(_)));
+        api.serve(
+            MULTIHOP_DIRECTORY_PATH_V3,
+            ok(directory(&next_server, &next_root, 4)),
+        );
+        assert!(
+            matches!(
+                read(&followers, &api),
+                DocumentRead::Refused { status: None }
+            ),
+            "the floor taken under the anchors reached binds"
+        );
+    }
+
+    #[test]
+    fn a_limit_recorded_past_an_anchor_follows_that_anchor_alone() {
+        // A high-water mark another process recorded under the root it
+        // followed to generation 2, the server anchor unmoved.
+        let (server, root, next_root) = (composite(1), composite(3), composite(4));
+        let followers = (
+            AnchorFollower::new(shipped(&server), Anchor::ServerKey, None),
+            AnchorFollower::new(shipped(&root), Anchor::MultihopRoot, None),
+        );
+        let api = Api::default();
+        api.serve(
+            &followers.1.succession_path(),
+            ok(chain(&[statement(2, &next_root, &root)])),
+        );
+
+        block_on(super::super::follow_behind(
+            &[&followers.0, &followers.1],
+            &[1, 2],
+            &get(&api),
+        ));
+
+        assert_eq!((followers.0.generation(), followers.1.generation()), (1, 2));
+        assert_eq!(api.asked(), vec![followers.1.succession_path()]);
+
+        block_on(super::super::follow_behind(
+            &[&followers.0, &followers.1],
+            &[1, 2],
+            &get(&api),
+        ));
+        assert_eq!(
+            api.asked().len(),
+            1,
+            "nothing is asked once no follower is behind"
+        );
+    }
+
     #[test]
     fn without_a_root_follower_the_directory_is_read_from_the_legacy_route() {
         let server = composite(1);
@@ -1616,7 +1832,7 @@ mod directory {
             )),
             None,
             &get(&api),
-            |_, _| false,
+            |_, _, _| false,
         ));
 
         assert!(matches!(read, DocumentRead::Legacy), "{read:?}");

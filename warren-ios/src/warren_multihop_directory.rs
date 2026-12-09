@@ -212,9 +212,43 @@ pub fn selection_refused_by_floor(
 pub fn verify_generation(
     json: &str,
     now_unix: u64,
-    min_generation: u64,
+    min_generation: impl Into<RollbackGate>,
 ) -> Result<u64, SelectError> {
     Ok(verify_directory(json, now_unix, min_generation)?.generation)
+}
+
+/// The generation below which a verified directory is refused, by the trust
+/// it verified under: a `/v3` copy, verified under the anchors this process
+/// follows, is held to the high-water mark under those anchors
+/// ([`warren_product_env::followed::Floor::under`]), so a rotation releases a
+/// mark a retired key set; a legacy copy, verified under the pins the build
+/// compiles in, which no succession chain rotates, is held to the whole mark.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RollbackGate {
+    v3: u64,
+    legacy: u64,
+}
+
+impl RollbackGate {
+    /// The gate of the high-water mark `high_water` for a process holding
+    /// the server and root anchor generations `anchors`.
+    #[must_use]
+    pub fn of(high_water: &warren_product_env::followed::Floor, anchors: &[u64]) -> Self {
+        Self {
+            v3: high_water.under(anchors),
+            legacy: high_water.generation(),
+        }
+    }
+}
+
+/// One generation for both kinds of copy: `0` disables the gate.
+impl From<u64> for RollbackGate {
+    fn from(generation: u64) -> Self {
+        Self {
+            v3: generation,
+            legacy: generation,
+        }
+    }
 }
 
 /// Verifies the signed directory JSON: envelope signature + server pin +
@@ -235,7 +269,7 @@ pub fn verify_generation(
 pub fn verify_directory(
     json: &str,
     now_unix: u64,
-    min_generation: u64,
+    min_generation: impl Into<RollbackGate>,
 ) -> Result<VerifiedMultiHopDirectory, SelectError> {
     verify_directory_naming_nodes(json, now_unix, min_generation).map(|(dir, _)| dir)
 }
@@ -245,7 +279,7 @@ fn verify_directory_for(
     env: warren_product_env::ProductEnv,
     json: &str,
     now_unix: u64,
-    min_generation: u64,
+    min_generation: impl Into<RollbackGate>,
 ) -> Result<VerifiedMultiHopDirectory, SelectError> {
     verify_directory_naming_nodes_for(env, None, json, now_unix, min_generation).map(|(dir, _)| dir)
 }
@@ -260,7 +294,7 @@ fn verify_directory_for(
 pub fn verify_directory_naming_nodes(
     json: &str,
     now_unix: u64,
-    min_generation: u64,
+    min_generation: impl Into<RollbackGate>,
 ) -> Result<(VerifiedMultiHopDirectory, NodeIdentities), SelectError> {
     // A `/v3` copy is held to the anchors as this process follows them, the
     // anchors its live read verified it under.
@@ -299,18 +333,19 @@ pub enum DirectoryV3Read {
 
 /// The `/v3` directory read under `server` and `root`
 /// ([`warren_product_env::followed::read_multihop_directory_under`]): a copy
-/// expired at `now_unix`, below `min_generation`, or one `dial_accepts`
-/// refuses (the dial's own check, [`verify_generation`] at the same
-/// `now_unix` and `min_generation`) is refused like one that does not verify,
-/// and marks nothing. Swift never checks a copy the read took again; the
-/// engine verifies it once more at connect, on its own clock, as any dial
-/// does.
+/// expired at `now_unix`, below the high-water mark `high_water` under the
+/// anchors it verified under (released once either anchor moved past those it
+/// was taken under), or one `dial_accepts` refuses (the dial's own check,
+/// [`verify_generation`] at the same `now_unix`) is refused like one that does
+/// not verify, and marks nothing. Swift never checks a copy the read took
+/// again; the engine verifies it once more at connect, on its own clock, as
+/// any dial does.
 pub async fn read_v3<G, F>(
     server: Option<&warren_product_env::followed::AnchorFollower>,
     root: Option<&warren_product_env::followed::AnchorFollower>,
     get: &G,
     now_unix: u64,
-    min_generation: u64,
+    high_water: &warren_product_env::followed::Floor,
     dial_accepts: impl Fn(&str) -> bool,
 ) -> DirectoryV3Read
 where
@@ -318,16 +353,16 @@ where
     F: std::future::Future<Output = warren_product_env::followed::Answer>,
 {
     use warren_product_env::followed::{DocumentRead, read_multihop_directory_under};
-    let read = read_multihop_directory_under(server, root, get, |raw, verified| {
+    let read = read_multihop_directory_under(server, root, get, |raw, verified, anchors| {
         verified.directory.is_expired(now_unix)
-            || verified.directory.generation < min_generation
+            || verified.directory.generation < high_water.under(anchors)
             // Swift holds the generation as an `Int64`: one past it would be
             // taken here and refused there.
             || i64::try_from(verified.directory.generation).is_err()
             || !dial_accepts(raw)
     });
     match read.await {
-        DocumentRead::Verified((body, verified)) => DirectoryV3Read::Verified {
+        DocumentRead::Verified(((body, verified), _)) => DirectoryV3Read::Verified {
             body,
             generation: verified.directory.generation,
         },
@@ -344,8 +379,9 @@ fn verify_directory_naming_nodes_for(
     trust_v3: Option<DirectoryTrustV3>,
     json: &str,
     now_unix: u64,
-    min_generation: u64,
+    min_generation: impl Into<RollbackGate>,
 ) -> Result<(VerifiedMultiHopDirectory, NodeIdentities), SelectError> {
+    let gate = min_generation.into();
     let servers = env.server_keys()?;
     let roots = env.multihop_root_keys()?;
     // Root pin is the anchor (operational cert is verified against the
@@ -357,17 +393,18 @@ fn verify_directory_naming_nodes_for(
     let trust_v3 = trust_v3.or_else(|| DirectoryTrustV3::shipped(env.contract_environment()).ok());
     // A `/v3` envelope verifies here or nowhere: the body verifier below
     // holds it to the same anchors and gives the same verdict.
-    let (dir, identities) = match trust_v3
+    let (dir, identities, min_generation) = match trust_v3
         .as_ref()
         .and_then(|trust| verify_multihop_directory_v3(json, trust).ok())
     {
         Some(verified) => {
             let identities = node_identities_of(&verified.directory, &verified.descriptors);
-            (verified.directory, identities)
+            (verified.directory, identities, gate.v3)
         }
         None => (
             verify_multihop_directory_body(json, servers.keys(), roots.keys(), trust_v3.as_ref())?,
             NodeIdentities::new(),
+            gate.legacy,
         ),
     };
     if dir.is_expired(now_unix) {
@@ -1636,14 +1673,14 @@ mod tests {
             SigningKey as CompositeKey, TrustAnchor,
         };
         use warren_discovery_core::test_helpers::{DirectoryV3Signers, mint_directory_v3_json};
-        use warren_discovery_core::{EnvelopeTrust, MULTIHOP_DIRECTORY_PATH_V3};
+        use warren_discovery_core::{DirectoryTrustV3, EnvelopeTrust, MULTIHOP_DIRECTORY_PATH_V3};
         use warren_product_env::Anchor;
         use warren_product_env::followed::test_helpers::{
             MemoryStore, floor_at, follower_trusting, follower_trusting_kept,
         };
-        use warren_product_env::followed::{AnchorFollower, Answer};
+        use warren_product_env::followed::{AnchorFollower, Answer, Floor};
 
-        use super::super::{DirectoryV3Read, read_v3};
+        use super::super::{DirectoryV3Read, RollbackGate, SelectError, read_v3};
         use super::NOW;
 
         fn composite(class: &'static str, seed: u8) -> CompositeKey {
@@ -1723,15 +1760,30 @@ mod tests {
                     .insert(MULTIHOP_DIRECTORY_PATH_V3.to_owned(), (status, body));
             }
 
-            async fn read(&self, min_generation: u64) -> DirectoryV3Read {
-                self.read_checked(min_generation, |_| true).await
+            /// A read whose high-water mark is `generation`, taken under
+            /// the anchors the stack's followers hold.
+            async fn read(&self, generation: u64) -> DirectoryV3Read {
+                self.read_past(&Floor::new(vec![1, 1], generation)).await
+            }
+
+            async fn read_past(&self, high_water: &Floor) -> DirectoryV3Read {
+                self.read_checked_past(high_water, |_| true).await
             }
 
             /// [`Self::read`], the dial's check of the copy being
             /// `dial_accepts`.
             async fn read_checked(
                 &self,
-                min_generation: u64,
+                generation: u64,
+                dial_accepts: impl Fn(&str) -> bool,
+            ) -> DirectoryV3Read {
+                self.read_checked_past(&Floor::new(vec![1, 1], generation), dial_accepts)
+                    .await
+            }
+
+            async fn read_checked_past(
+                &self,
+                high_water: &Floor,
                 dial_accepts: impl Fn(&str) -> bool,
             ) -> DirectoryV3Read {
                 let get = |path: String| {
@@ -1749,7 +1801,7 @@ mod tests {
                     Some(self.followers.1),
                     &get,
                     NOW,
-                    min_generation,
+                    high_water,
                     dial_accepts,
                 )
                 .await
@@ -1858,6 +1910,55 @@ mod tests {
 
             assert_eq!(stack.read(10).await, DirectoryV3Read::Refused);
             assert!(!stack.followers.0.has_seen(MULTIHOP_DIRECTORY_PATH_V3));
+        }
+
+        #[tokio::test]
+        async fn a_high_water_mark_saved_under_a_retired_root_binds_no_more_after_the_rotation() {
+            // The mark of generation 10 was saved while the multihop root
+            // stood at generation 0; the followers now hold its successor.
+            let stack = Stack::new();
+            let body = stack.directory(&stack.server, 9);
+            stack.serve(200, body.clone());
+
+            assert_eq!(
+                stack.read_past(&Floor::new(vec![1, 0], 10)).await,
+                DirectoryV3Read::Verified {
+                    body,
+                    generation: 9
+                }
+            );
+        }
+
+        #[test]
+        fn a_v3_copy_the_tunnel_dials_is_held_to_the_mark_under_the_anchors_it_verified_under() {
+            let stack = Stack::new();
+            let json = stack.directory(&stack.server, 9);
+            let verify = |high_water: Floor| {
+                // An environment that pins keys: the verdict is the gate's,
+                // never the unprovisioned anchor's.
+                super::super::verify_directory_naming_nodes_for(
+                    warren_product_env::ProductEnv::Beta,
+                    Some(DirectoryTrustV3 {
+                        server: trust(&stack.server),
+                        root: trust(&stack.root),
+                    }),
+                    &json,
+                    NOW,
+                    RollbackGate::of(&high_water, &[1, 1]),
+                )
+                .map(|(dir, _)| dir.generation)
+            };
+
+            let bound = verify(Floor::new(vec![1, 1], 10));
+            assert!(
+                matches!(bound, Err(SelectError::Rollback { got: 9, min: 10 })),
+                "got {bound:?}"
+            );
+            assert_eq!(
+                verify(Floor::new(vec![1, 0], 10)).ok(),
+                Some(9),
+                "a mark set under the retired root binds no more"
+            );
         }
 
         #[test]

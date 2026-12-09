@@ -34,11 +34,11 @@ use warren_discovery_core::{
     FORUM_DIGEST_PATH_V3, ForumDigestError, VerifiedForumDigest, verify_forum_digest_any,
     verify_forum_digest_v3,
 };
-use warren_product_env::followed::{AnchorFollower, DocumentRead};
+use warren_product_env::followed::{AnchorFollower, DocumentRead, Floor};
 
 use crate::warren_artifact_refresh::{
     FETCH_TIMEOUT, FetchResponse, TransportRetryBackoff, conditional_get, now_unix,
-    read_v3_document, server_key_pins,
+    read_v3_document_under, server_key_pins,
 };
 
 /// How often the digest is re-fetched while the window is on screen: how
@@ -134,8 +134,10 @@ pub struct WarrenForumDigestUpdater {
     /// build.
     pinned_server_pubkey: Option<String>,
     etag: Option<String>,
-    /// Highest generation ever accepted (anti-rollback high-water mark).
-    highest_generation: u64,
+    /// Highest generation ever accepted (anti-rollback high-water mark),
+    /// under the server anchor generation it was accepted under, so the
+    /// rotation of that anchor releases it ([`Floor::bound`]).
+    high_water: Floor,
     /// Last verified document, in memory only.
     last: Option<VerifiedForumDigest>,
     http: reqwest::Client,
@@ -158,7 +160,7 @@ impl WarrenForumDigestUpdater {
             follower: crate::warren_product_config::server_follower(),
             pinned_server_pubkey,
             etag: None,
-            highest_generation: 0,
+            high_water: Floor::new(Vec::new(), 0),
             last: None,
             http,
             on_update: Box::new(on_update),
@@ -209,19 +211,23 @@ impl WarrenForumDigestUpdater {
     async fn refresh_once(&mut self) -> RefreshOutcome {
         // The rule of `accept` runs inside the `/v3` verification, so a
         // document it refuses never marks its route.
-        let (now, highest) = (now_unix(), self.highest_generation);
-        match read_v3_document(
+        let (now, high_water) = (now_unix(), self.high_water.clone());
+        match read_v3_document_under(
             self.follower,
             &self.http,
             &self.api_url,
             FORUM_DIGEST_PATH_V3,
             verify_forum_digest_v3,
-            |digest: &VerifiedForumDigest| digest.is_expired(now) || digest.generation < highest,
+            |digest: &VerifiedForumDigest, anchors| {
+                digest.is_expired(now) || digest.generation < high_water.under(anchors)
+            },
             |digest: &VerifiedForumDigest| digest.generation,
         )
         .await
         {
-            DocumentRead::Verified(verified) => return self.accept(verified),
+            DocumentRead::Verified((verified, anchors)) => {
+                return self.accept(verified, Some(anchors));
+            }
             DocumentRead::Refused { .. } => return RefreshOutcome::Rejected,
             DocumentRead::Unanswered => return RefreshOutcome::TransportFailure,
             DocumentRead::Legacy => {}
@@ -232,16 +238,24 @@ impl WarrenForumDigestUpdater {
     /// Hold a verified document, unless it would move the generation
     /// backwards: a replayed older document could put back a badge the
     /// reader has already cleared.
-    fn accept(&mut self, verified: VerifiedForumDigest) -> RefreshOutcome {
-        if verified.generation < self.highest_generation {
+    /// `anchors` are those a `/v3` document verified under, `None` for a
+    /// legacy one ([`Floor::bound`]).
+    fn accept(
+        &mut self,
+        verified: VerifiedForumDigest,
+        anchors: Option<Vec<u64>>,
+    ) -> RefreshOutcome {
+        let held = self.high_water.bound(anchors.as_deref());
+        if verified.generation < held {
             log::warn!(
-                "Warren forum digest generation went backwards ({} < {}); ignoring",
+                "Warren forum digest generation went backwards ({} < {held}); ignoring",
                 verified.generation,
-                self.highest_generation
             );
             return RefreshOutcome::Rejected;
         }
-        self.highest_generation = verified.generation;
+        let anchors =
+            anchors.unwrap_or_else(|| vec![self.follower.map_or(0, AnchorFollower::generation)]);
+        self.high_water = Floor::new(anchors, verified.generation);
         self.last = Some(verified);
         RefreshOutcome::Ok
     }
@@ -275,7 +289,7 @@ impl WarrenForumDigestUpdater {
                 };
                 match verify_forum_digest_any(&body, &pins) {
                     Ok(verified) => {
-                        let outcome = self.accept(verified);
+                        let outcome = self.accept(verified, None);
                         if matches!(outcome, RefreshOutcome::Ok) {
                             self.etag = etag;
                         }
@@ -401,7 +415,7 @@ mod tests {
             follower: None,
             pinned_server_pubkey: Some(pin()),
             etag: None,
-            highest_generation: 0,
+            high_water: Floor::new(Vec::new(), 0),
             last: None,
             http: reqwest::Client::new(),
             on_update: Box::new(move |counts| {
@@ -667,6 +681,33 @@ mod tests {
             assert!(matches!(outcome, RefreshOutcome::Ok));
             assert_eq!(held(&updater), Some(pack_unread_counts(&[5])));
             legacy.assert_async().await;
+        }
+
+        #[tokio::test]
+        async fn a_mark_binds_under_its_server_anchor_and_no_more_after_the_rotation() {
+            let key = composite(1);
+            let mut server = mockito::Server::new_async().await;
+            let _v3 = server
+                .mock("GET", FORUM_DIGEST_PATH_V3)
+                .with_body(digest_v3(&key, 5))
+                .create_async()
+                .await;
+            let mut updater = updater_over(&server, &key);
+            // A digest of generation 3 taken under the anchor followed now;
+            // the `/v3` copy is 2.
+            updater.high_water = Floor::new(vec![1], 3);
+            assert!(matches!(
+                updater.refresh_once().await,
+                RefreshOutcome::Rejected
+            ));
+            assert_eq!(held(&updater), None);
+
+            // The same mark, taken under an older server anchor generation.
+            updater.high_water = Floor::new(vec![0], 3);
+
+            assert!(matches!(updater.refresh_once().await, RefreshOutcome::Ok));
+            assert_eq!(held(&updater), Some(pack_unread_counts(&[5])));
+            assert_eq!(updater.high_water, Floor::new(vec![1], 2));
         }
 
         #[tokio::test]

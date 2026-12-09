@@ -40,7 +40,7 @@ mod warren_product_config;
 mod warren_exit_directory;
 // Persistent anti-rollback high-water mark for the multi-hop directory
 // generation. Backs the iOS tunnel path; also compiled under `test` so its
-// pure std::fs round-trip tests run on the host (`cargo test`).
+// file round-trip tests run on the host (`cargo test`).
 #[cfg(any(all(target_os = "ios", feature = "tunnel"), test))]
 mod warren_multihop_generation;
 // Trust-on-first-use store for exit Ed25519 pubkeys. Pure logic + JSON

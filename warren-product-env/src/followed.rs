@@ -76,6 +76,18 @@ pub trait AnchorStore: Send + Sync {
     /// Replace what is saved. Best effort: the follower keeps the anchor for
     /// the life of the process whether or not the write lands.
     fn save(&self, persisted: &str);
+    /// Replace what is saved with what `merge` makes of it: `merge` is given
+    /// the text saved now (`None` when there is none or it cannot be read)
+    /// and answers the text to save, `None` to leave it as it is. A store
+    /// another process writes too ([`FileStore`]) runs the three steps under
+    /// a lock that process takes as well, so neither drops what the other
+    /// saved in between; this default, for a store of one process, runs
+    /// them in turn.
+    fn update(&self, merge: &mut dyn FnMut(Option<String>) -> Option<String>) {
+        if let Some(text) = merge(self.load()) {
+            self.save(&text);
+        }
+    }
 }
 
 /// Largest store file read back: the size of the largest signed document the
@@ -99,12 +111,65 @@ impl FileStore {
         }
     }
 
+    /// The store in the file at `path`.
+    #[must_use]
+    pub const fn at(path: PathBuf) -> Self {
+        Self { path }
+    }
+
     /// The file.
     #[must_use]
     pub fn path(&self) -> &Path {
         &self.path
     }
+
+    /// The lock every process of the install takes around a merge of this
+    /// store ([`AnchorStore::update`]): a file of its own beside it, since
+    /// the store itself is replaced by a rename and a lock on it would be
+    /// left on the file replaced. `None` when it cannot be opened or taken
+    /// within [`STORE_LOCK_WAIT`]: the merge then runs without it, a load and
+    /// a save another process may interleave with, rather than stall a read
+    /// behind a process that holds it longer than a merge takes (one stopped
+    /// in a debugger). A merge holds it for a load and a save, milliseconds,
+    /// and the system releases it with the process that held it. On iOS the
+    /// file is in the App Group container, where a process suspended while
+    /// it holds a lock is terminated (`0xdead10cc`): the lock is dropped at
+    /// the end of each merge, never held across an await.
+    fn lock(&self) -> Option<std::fs::File> {
+        let mut name = self.path.file_name()?.to_owned();
+        name.push(".lock");
+        let mut options = std::fs::OpenOptions::new();
+        options.read(true).write(true).create(true).truncate(false);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt as _;
+            // A name planted in advance (a symlink) is never opened through.
+            options.custom_flags(libc::O_NOFOLLOW);
+        }
+        let file = options.open(self.path.with_file_name(name)).ok()?;
+        let deadline = std::time::Instant::now() + STORE_LOCK_WAIT;
+        loop {
+            match file.try_lock() {
+                Ok(()) => return Some(file),
+                Err(std::fs::TryLockError::WouldBlock) if std::time::Instant::now() < deadline => {
+                    std::thread::sleep(STORE_LOCK_RETRY);
+                }
+                Err(_) => {
+                    log::warn!("A followed /v3 state is merged without its lock");
+                    return None;
+                }
+            }
+        }
+    }
 }
+
+/// The longest a merge waits for another process to release the lock of a
+/// store file. The wait blocks the thread of the read (an async worker
+/// included), so it stays short: a merge holds the lock for milliseconds.
+const STORE_LOCK_WAIT: std::time::Duration = std::time::Duration::from_millis(500);
+
+/// The pause between two attempts at the lock of a store file.
+const STORE_LOCK_RETRY: std::time::Duration = std::time::Duration::from_millis(10);
 
 impl FileStore {
     /// The store of the `/v3` routes a process reading the API of `scope`
@@ -181,6 +246,14 @@ impl AnchorStore for FileStore {
             log::warn!("A followed /v3 state could not be saved: {}", error.kind());
         }
     }
+
+    fn update(&self, merge: &mut dyn FnMut(Option<String>) -> Option<String>) {
+        // Released when dropped, after the save.
+        let _lock = self.lock();
+        if let Some(text) = merge(self.load()) {
+            self.save(&text);
+        }
+    }
 }
 
 /// The version of the floors file this build writes and reads.
@@ -197,20 +270,47 @@ const FLOOR_ANCHORS_MAX: usize = 4;
 /// moved an anchor on, the floor set before it is left behind. That is the
 /// recovery from a compromised key, whose holder could otherwise sign one
 /// document of an inflated generation and refuse every honest one after it.
+///
+/// A reader keeps its own limits as floors too (the generation of the
+/// newest list it holds, seeded from its cache or raised on a connect), so
+/// the rotation that releases a route's floor releases them with it.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-struct Floor {
+pub struct Floor {
     anchors: Vec<u64>,
     generation: u64,
 }
 
 impl Floor {
+    /// The floor `generation`, taken under the anchor generations `anchors`
+    /// (the reading follower's first, then those it read with).
+    #[must_use]
+    pub const fn new(anchors: Vec<u64>, generation: u64) -> Self {
+        Self {
+            anchors,
+            generation,
+        }
+    }
+
+    /// The generation of the floor, whatever the anchors.
+    #[must_use]
+    pub const fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    /// The anchor generations the floor was taken under.
+    #[must_use]
+    pub fn anchors(&self) -> &[u64] {
+        &self.anchors
+    }
+
     /// The generation below which a document read under `anchors` is
     /// refused: this floor's own while no anchor moved past the generation it
     /// was set under, `0` once one did, or for a floor set under another set
     /// of anchors. A process behind on an anchor stays bound: it refuses the
     /// documents of the new key until it follows the chain, and is released
     /// then.
-    fn under(&self, anchors: &[u64]) -> u64 {
+    #[must_use]
+    pub fn under(&self, anchors: &[u64]) -> u64 {
         let bound = self.anchors.len() == anchors.len()
             && self
                 .anchors
@@ -219,6 +319,60 @@ impl Floor {
                 .all(|(taken, held)| held <= taken);
         if bound { self.generation } else { 0 }
     }
+
+    /// The generation below which a document is refused by a reader that
+    /// keeps this floor as its own limit: [`Self::under`] the anchors a
+    /// `/v3` document verified under, and the whole floor for a legacy one
+    /// (`None`), verified under the pins the build compiles in, which no
+    /// succession chain rotates.
+    #[must_use]
+    pub fn bound(&self, anchors: Option<&[u64]>) -> u64 {
+        anchors.map_or(self.generation, |anchors| self.under(anchors))
+    }
+
+    /// Of this floor and `other`, the one set under the newest anchors, and
+    /// of two set under the same anchors the higher, as the floors of a
+    /// route merge. Two floors neither of which is set under newer anchors
+    /// than the other (one ahead on the server anchor, the other on the
+    /// root) are ordered server anchor first.
+    #[must_use]
+    pub fn raised(self, other: Self) -> Self {
+        self.max(other)
+    }
+
+    /// The floor of a text [`Self::text`] wrote, `None` for any other.
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Self> {
+        parse_floor(&serde_json::from_str::<serde_json::Value>(text).ok()?)
+    }
+
+    /// The text of the floor for a store of its own:
+    /// `{"anchors":[...],"generation":n}`.
+    #[must_use]
+    pub fn text(&self) -> String {
+        floor_value(self).to_string()
+    }
+}
+
+/// One floor of a store, `None` when it does not parse or names more anchors
+/// than a document is verified under.
+fn parse_floor(floor: &serde_json::Value) -> Option<Floor> {
+    let anchors = floor
+        .get("anchors")?
+        .as_array()?
+        .iter()
+        .map(serde_json::Value::as_u64)
+        .collect::<Option<Vec<u64>>>()?;
+    (anchors.len() <= FLOOR_ANCHORS_MAX).then_some(())?;
+    let generation = floor.get("generation")?.as_u64()?;
+    Some(Floor {
+        anchors,
+        generation,
+    })
+}
+
+fn floor_value(floor: &Floor) -> serde_json::Value {
+    serde_json::json!({ "anchors": floor.anchors, "generation": floor.generation })
 }
 
 /// The floors of a store's text:
@@ -236,23 +390,7 @@ fn parse_floors(text: &str) -> Option<BTreeMap<String, Floor>> {
         .as_object()?
         .iter()
         .filter(|(route, _)| route.starts_with("/v3/") && !route.contains(['?', '#']))
-        .filter_map(|(route, floor)| {
-            let anchors = floor
-                .get("anchors")?
-                .as_array()?
-                .iter()
-                .map(serde_json::Value::as_u64)
-                .collect::<Option<Vec<u64>>>()?;
-            (anchors.len() <= FLOOR_ANCHORS_MAX).then_some(())?;
-            let generation = floor.get("generation")?.as_u64()?;
-            Some((
-                route.clone(),
-                Floor {
-                    anchors,
-                    generation,
-                },
-            ))
-        })
+        .filter_map(|(route, floor)| Some((route.clone(), parse_floor(floor)?)))
         .collect();
     Some(floors)
 }
@@ -261,14 +399,17 @@ fn parse_floors(text: &str) -> Option<BTreeMap<String, Floor>> {
 fn floors_text(floors: &BTreeMap<String, Floor>) -> String {
     let floors = floors
         .iter()
-        .map(|(route, floor)| {
-            (
-                route.clone(),
-                serde_json::json!({ "anchors": floor.anchors, "generation": floor.generation }),
-            )
-        })
+        .map(|(route, floor)| (route.clone(), floor_value(floor)))
         .collect::<serde_json::Map<_, _>>();
     serde_json::json!({ "version": FLOORS_VERSION, "floors": floors }).to_string()
+}
+
+/// The marks of a store's text, `None` when it does not parse.
+fn marks_of(text: &str) -> Option<V3Seen> {
+    let routes = serde_json::from_str::<Vec<String>>(text).ok()?;
+    let mut saved = V3Seen::new();
+    saved.restore(&routes);
+    Some(saved)
 }
 
 /// Keep in `into`, for each route, the floor set under the newest anchors,
@@ -440,34 +581,39 @@ impl AnchorFollower {
     /// `false` when, meanwhile, another read raised the floor past
     /// `generation` under the same anchors: the document is then older than
     /// one taken, and is not handed on. As with the marks ([`Self::keep`]),
-    /// the file may be shared with another process: its floors are taken in
-    /// first, and it is written whenever it lacks one held here. Saved under
-    /// the lock, so two reads of this process cannot leave the lower floor on
-    /// disk; two processes saving at the same instant can each drop the
-    /// other's newest floor from the file until that process's next raise.
+    /// the file may be shared with another process (the iOS app and its
+    /// tunnel extension): its floors are taken in and the file written back
+    /// in one merge under the lock both processes take
+    /// ([`AnchorStore::update`]), so neither drops the other's newest floor.
+    /// Merged under this process's lock too, so two reads of it cannot leave
+    /// the lower floor on disk.
     fn raise_floor(&self, path: &str, anchors: Vec<u64>, generation: u64) -> bool {
         let mut floors = self.floors_lock();
-        let on_disk = self.saved_floors().unwrap_or_default();
-        merge_floors(&mut floors, &on_disk);
-        let holds = floors
-            .get(path)
-            .is_none_or(|floor| generation >= floor.under(&anchors));
-        merge_floors(
-            &mut floors,
-            &BTreeMap::from([(
-                path.to_owned(),
-                Floor {
-                    anchors,
-                    generation,
-                },
-            )]),
-        );
-        if let Some(store) = &self.floor_store
-            && *floors != on_disk
-        {
-            store.save(&floors_text(&floors));
+        let taken = BTreeMap::from([(path.to_owned(), Floor::new(anchors.clone(), generation))]);
+        let mut merge = |on_disk: Option<String>| {
+            let on_disk = on_disk
+                .as_deref()
+                .and_then(parse_floors)
+                .unwrap_or_default();
+            merge_floors(&mut floors, &on_disk);
+            let holds = floors
+                .get(path)
+                .is_none_or(|floor| generation >= floor.under(&anchors));
+            merge_floors(&mut floors, &taken);
+            (holds, (*floors != on_disk).then(|| floors_text(&floors)))
+        };
+        match &self.floor_store {
+            Some(store) => {
+                let mut holds = true;
+                store.update(&mut |on_disk| {
+                    let (held, text) = merge(on_disk);
+                    holds = held;
+                    text
+                });
+                holds
+            }
+            None => merge(None).0,
         }
-        holds
     }
 
     fn seen_lock(&self) -> std::sync::MutexGuard<'_, V3Seen> {
@@ -508,34 +654,30 @@ impl AnchorFollower {
     /// Merge `read` into the marks held, and bring the store up to them.
     /// The file may be shared with another process (the iOS app and its
     /// tunnel extension keep theirs in one App Group container): its marks
-    /// are taken in first, and it is written whenever it lacks one held here,
-    /// so a mark the other process overwrote in a concurrent save is written
-    /// back by the next verified read. Saved under the lock, so two reads of
-    /// this process cannot leave the smaller set on disk.
+    /// are taken in and the file written back in one merge under the lock
+    /// both processes take ([`AnchorStore::update`]), so neither drops a mark
+    /// the other saved. Merged under this process's lock too, so two reads of
+    /// it cannot leave the smaller set on disk.
     fn keep(&self, read: &V3Seen) {
         let mut seen = self.seen_lock();
         seen.restore(&read.persisted());
         let Some(store) = &self.seen_store else {
             return;
         };
-        let on_disk = self.saved_marks().unwrap_or_default();
-        seen.restore(&on_disk.persisted());
-        if *seen == on_disk {
-            return;
-        }
-        if let Ok(text) = serde_json::to_string(&seen.persisted()) {
-            store.save(&text);
-        }
+        store.update(&mut |on_disk| {
+            let on_disk = on_disk.as_deref().and_then(marks_of).unwrap_or_default();
+            seen.restore(&on_disk.persisted());
+            if *seen == on_disk {
+                return None;
+            }
+            serde_json::to_string(&seen.persisted()).ok()
+        });
     }
 
     /// The marks the store holds now, `None` without a store or a readable
     /// one.
     fn saved_marks(&self) -> Option<V3Seen> {
-        let text = self.seen_store.as_ref()?.load()?;
-        let routes = serde_json::from_str::<Vec<String>>(&text).ok()?;
-        let mut saved = V3Seen::new();
-        saved.restore(&routes);
-        Some(saved)
+        marks_of(&self.seen_store.as_ref()?.load()?)
     }
 
     /// The follower of `anchor` that a build for `env` ships, restored from
@@ -820,6 +962,18 @@ pub enum DocumentRead<T> {
     Unanswered,
 }
 
+impl<T> DocumentRead<T> {
+    /// The same read, its verified document mapped by `f`.
+    pub fn map<U>(self, f: impl FnOnce(T) -> U) -> DocumentRead<U> {
+        match self {
+            Self::Verified(document) => DocumentRead::Verified(f(document)),
+            Self::Legacy => DocumentRead::Legacy,
+            Self::Refused { status } => DocumentRead::Refused { status },
+            Self::Unanswered => DocumentRead::Unanswered,
+        }
+    }
+}
+
 /// Why a `/v3` document that reached the reader's rules is not taken.
 #[derive(Debug)]
 enum Unaccepted<E> {
@@ -873,6 +1027,36 @@ where
     G: Fn(String) -> F,
     F: Future<Output = Answer>,
 {
+    read_document_under(
+        follower,
+        get,
+        path,
+        verify,
+        |document, _| refused(document),
+        generation,
+    )
+    .await
+    .map(|(document, _)| document)
+}
+
+/// [`read_document`] for a reader that keeps a limit of its own as a
+/// [`Floor`]: `refused` is given the anchor generations the document verified
+/// under, to judge that floor by ([`Floor::under`]), and a document taken
+/// comes with them, to raise it by. A limit kept so is released by the
+/// rotation that releases the floor of the route.
+pub async fn read_document_under<T, E, G, F>(
+    follower: Option<&AnchorFollower>,
+    get: &G,
+    path: &str,
+    verify: impl Fn(&str, &EnvelopeTrust) -> Result<T, E>,
+    refused: impl Fn(&T, &[u64]) -> bool,
+    generation: impl Fn(&T) -> u64,
+) -> DocumentRead<(T, Vec<u64>)>
+where
+    E: std::fmt::Display,
+    G: Fn(String) -> F,
+    F: Future<Output = Answer>,
+{
     read_document_with(
         follower,
         &[],
@@ -885,6 +1069,40 @@ where
     .await
 }
 
+/// The generations this process holds of `anchors`, in that order, `0` for
+/// an anchor it follows no follower of: what a reader raises a limit of its
+/// own under ([`Floor`]) after a read that verified nothing under them (a
+/// legacy route, a copy loaded from its cache).
+#[must_use]
+pub fn anchors_held(anchors: &[Anchor]) -> Vec<u64> {
+    anchors
+        .iter()
+        .map(|&anchor| follower(anchor).map_or(0, AnchorFollower::generation))
+        .collect()
+}
+
+/// Follow the chain of each of `followers` that holds an older generation of
+/// its anchor than `recorded` names for it (in the same order): a [`Floor`]
+/// another process of the install recorded under those generations, which
+/// that process reached by a chain this one has not followed. Once followed,
+/// this process no longer verifies a document under a key that chain
+/// retired. Judged before it, a process behind on one anchor and ahead on
+/// another finds the floor released ([`Floor::under`]) while it still
+/// verifies under the retired key, and would take an older document that key
+/// signed. Asks for nothing when no follower is behind.
+pub async fn follow_behind<G, F>(followers: &[&AnchorFollower], recorded: &[u64], get: &G)
+where
+    G: Fn(String) -> F,
+    F: Future<Output = Answer>,
+{
+    for (follower, &recorded) in followers.iter().zip(recorded) {
+        if recorded > follower.generation() {
+            // Logged by `follow`; the reader goes on under whatever is held.
+            let _ = follower.follow(get).await;
+        }
+    }
+}
+
 /// [`read_document`] of a document also signed under the anchors `also`
 /// follow, whose trust `verify` takes from [`Held::also`].
 async fn read_document_with<T, E, G, F>(
@@ -893,9 +1111,9 @@ async fn read_document_with<T, E, G, F>(
     get: &G,
     path: &str,
     verify: impl Fn(&str, &Held) -> Result<T, E>,
-    refused: impl Fn(&T) -> bool,
+    refused: impl Fn(&T, &[u64]) -> bool,
     generation: impl Fn(&T) -> u64,
-) -> DocumentRead<T>
+) -> DocumentRead<(T, Vec<u64>)>
 where
     E: std::fmt::Display,
     G: Fn(String) -> F,
@@ -904,15 +1122,32 @@ where
     let Some(follower) = follower else {
         return DocumentRead::Legacy;
     };
+    // A floor of the route another process of the install recorded under a
+    // newer generation of an anchor than this one holds: that process
+    // followed a chain this one has not. Follow it first, so a document of the
+    // key that chain retired no longer verifies here: a process behind on one
+    // anchor and ahead on another would otherwise find the floor released and
+    // take an older document of the retired key ([`follow_behind`]).
+    let recorded = follower
+        .held_floors()
+        .get(path)
+        .map(|floor| floor.anchors.clone());
+    if let Some(recorded) = recorded {
+        let followers = std::iter::once(follower)
+            .chain(also.iter().copied())
+            .collect::<Vec<&AnchorFollower>>();
+        follow_behind(&followers, &recorded, get).await;
+    }
     // The floor first: a reader's rule may act as it accepts (the Android
     // dial's check adopts the directory's signed client floor). The floor is
     // checked, and later raised, under the generations of the very trust the
-    // document verified under ([`Held`], [`Floor::under`]).
+    // document verified under ([`Held`], [`Floor::under`]); so are the limits
+    // the reader keeps itself (`refused`).
     let accepted = |raw: &str, held: &Held| match verify(raw, held) {
         Ok(document) if generation(&document) < follower.floor_under(path, &held.anchors) => {
             Err(Unaccepted::RolledBack)
         }
-        Ok(document) if refused(&document) => Err(Unaccepted::Refused),
+        Ok(document) if refused(&document, &held.anchors) => Err(Unaccepted::Refused),
         Ok(document) => Ok((document, held.anchors.clone())),
         Err(error) => Err(Unaccepted::Verify(error)),
     };
@@ -923,8 +1158,8 @@ where
         .await;
     match read {
         Ok(V3Read::Verified((document, anchors))) => {
-            if follower.raise_floor(path, anchors, generation(&document)) {
-                DocumentRead::Verified(document)
+            if follower.raise_floor(path, anchors.clone(), generation(&document)) {
+                DocumentRead::Verified((document, anchors))
             } else {
                 // Another read of this route took a newer document meanwhile.
                 log::warn!("{path}: a newer document was taken meanwhile, keeping what is held");
@@ -954,13 +1189,16 @@ where
 /// reader holds, the check of the dial it feeds): a directory it refuses is
 /// refused like one that does not verify, and marks nothing; so is one below
 /// the floor of the route ([`read_document`]). The raw body comes with the
-/// directory, for a reader that keeps it.
+/// directory, for a reader that keeps it, and so do the server and root
+/// generations it verified under, which `refused` is given too: a limit the
+/// reader keeps itself is a [`Floor`] judged and raised under them
+/// ([`read_document_under`]).
 pub async fn read_multihop_directory_under<G, F>(
     server: Option<&AnchorFollower>,
     root: Option<&AnchorFollower>,
     get: &G,
-    refused: impl Fn(&str, &VerifiedMultiHopDirectoryV3) -> bool,
-) -> DocumentRead<(String, VerifiedMultiHopDirectoryV3)>
+    refused: impl Fn(&str, &VerifiedMultiHopDirectoryV3, &[u64]) -> bool,
+) -> DocumentRead<((String, VerifiedMultiHopDirectoryV3), Vec<u64>)>
 where
     G: Fn(String) -> F,
     F: Future<Output = Answer>,
@@ -982,7 +1220,7 @@ where
         get,
         MULTIHOP_DIRECTORY_PATH_V3,
         verify,
-        |(raw, directory)| refused(raw, directory),
+        |(raw, directory), anchors| refused(raw, directory, anchors),
         |(_, directory)| directory.directory.generation,
     )
     .await

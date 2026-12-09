@@ -34,11 +34,11 @@ use warren_discovery_core::{
     VerifiedRoster, WarrenRelayList, verify_relay_list_v3, verify_roster_any,
     verify_signed_relay_list_any,
 };
-use warren_product_env::followed::{AnchorFollower, DocumentRead};
+use warren_product_env::followed::{AnchorFollower, DocumentRead, Floor};
 
 use crate::warren_artifact_refresh::{
-    FETCH_TIMEOUT, FetchResponse, conditional_get, now_unix, read_v3_document, server_key_pins,
-    split_pins,
+    FETCH_TIMEOUT, FetchResponse, conditional_get, now_unix, read_v3_document_under,
+    server_key_pins, split_pins,
 };
 use crate::warren_relay_selector::WARREN_RELAYS_FILENAME;
 
@@ -155,7 +155,26 @@ pub enum FetchOutcome {
         verified: VerifiedRelayList,
         /// The instant, in Unix seconds, the read judged its freshness at.
         checked_at: u64,
+        /// The generations of the anchors a `/v3` list verified under, which
+        /// the high-water mark is judged and raised under; `None` for a
+        /// legacy list, verified under the compiled pins that no chain
+        /// rotates, which the whole mark binds.
+        anchors: Option<Vec<u64>>,
     },
+}
+
+/// The generations of the anchors a relay list is read under: the server
+/// anchor alone, `0` when this daemon follows none.
+fn anchors_held() -> Vec<u64> {
+    vec![crate::warren_product_config::server_follower().map_or(0, AnchorFollower::generation)]
+}
+
+/// The high-water mark of a list of `generation` held now, loaded from the
+/// cache or baked into the build: taken under the anchors held, so the
+/// rotation of the server anchor releases it ([`Floor::under`]).
+#[must_use]
+pub fn high_water_held(generation: u64) -> Floor {
+    Floor::new(anchors_held(), generation)
 }
 
 /// Why a signature-valid fetched list was nonetheless rejected by the
@@ -298,6 +317,7 @@ pub fn decide_outcome(
                 etag,
                 verified,
                 checked_at: now_unix(),
+                anchors: None,
             })
         }
         other => Err(Error::Status(other)),
@@ -419,10 +439,10 @@ fn empty_relay_list() -> VerifiedRelayList {
 pub type RefreshAck = tokio::sync::oneshot::Sender<bool>;
 
 /// One attempt at fetching the signed list, given the `ETag` to send and the
-/// generation the updater holds. Retries are the updater loop's, so a
+/// high-water mark the updater holds. Retries are the updater loop's, so a
 /// request can tell an attempt in flight from one parked in its backoff.
 type Fetch = Arc<
-    dyn Fn(Option<String>, u64) -> BoxFuture<'static, Result<FetchOutcome, Error>> + Send + Sync,
+    dyn Fn(Option<String>, Floor) -> BoxFuture<'static, Result<FetchOutcome, Error>> + Send + Sync,
 >;
 
 /// Name of the file saved beside the cached list, saying when that list was
@@ -607,9 +627,11 @@ pub struct WarrenRelayListUpdater {
     api_url: String,
     cache_path: PathBuf,
     etag: Option<String>,
-    /// Highest `generation` ever accepted (anti-rollback high-water mark).
-    /// Seeded from the bootstrap; a fetched list below this is rejected.
-    highest_generation: u64,
+    /// Highest `generation` accepted (anti-rollback high-water mark), with
+    /// the anchor generations it was taken under. Seeded from the bootstrap;
+    /// a fetched list below this is rejected, until the server anchor moves
+    /// past the generation it was taken under ([`Floor::under`]).
+    high_water: Floor,
     /// When the list held was read from the API.
     held: HeldRead,
     /// Whether the optional offline-admin roster feature is enabled.
@@ -670,7 +692,7 @@ impl WarrenRelayListUpdater {
         cache_dir: &Path,
         pinned_server_pubkey: Option<String>,
         initial_etag: Option<String>,
-        initial_generation: u64,
+        initial_high_water: Floor,
         initial_read: HeldRead,
         roster_enabled: bool,
         roster_pin: Option<String>,
@@ -693,14 +715,14 @@ impl WarrenRelayListUpdater {
             let (http, api_url, pin) =
                 (http.clone(), api_url.clone(), pinned_server_pubkey.clone());
             let follower = crate::warren_product_config::server_follower();
-            Arc::new(move |etag, highest_generation| {
+            Arc::new(move |etag, high_water| {
                 Self::fetch_once(
                     http.get(),
                     api_url.clone(),
                     follower,
                     etag,
                     pin.clone(),
-                    highest_generation,
+                    high_water,
                 )
                 .boxed()
             })
@@ -709,7 +731,7 @@ impl WarrenRelayListUpdater {
             api_url,
             cache_path: cache_dir.join(WARREN_RELAYS_FILENAME),
             etag: initial_etag,
-            highest_generation: initial_generation,
+            high_water: initial_high_water,
             held: initial_read,
             roster_enabled,
             roster_pin,
@@ -755,7 +777,7 @@ impl WarrenRelayListUpdater {
         // runs waits on it, and one that arrives while it sleeps out a
         // failure's backoff fetches at once.
         let mut download =
-            Box::pin((self.fetch)(self.etag.clone(), self.highest_generation).fuse());
+            Box::pin((self.fetch)(self.etag.clone(), self.high_water.clone()).fuse());
         self.last_check = SystemTime::now();
         let mut delays = (self.backoff)();
         // When the next attempt runs after a failed one, while it sleeps.
@@ -793,13 +815,13 @@ impl WarrenRelayListUpdater {
                         if self.roster_enabled {
                             self.refresh_roster().await;
                         }
-                        download = Box::pin((self.fetch)(self.etag.clone(), self.highest_generation).fuse());
+                        download = Box::pin((self.fetch)(self.etag.clone(), self.high_water.clone()).fuse());
                         self.last_check = SystemTime::now();
                     }
                 }
                 _ = retry => {
                     retry_at = None;
-                    download = Box::pin((self.fetch)(self.etag.clone(), self.highest_generation).fuse());
+                    download = Box::pin((self.fetch)(self.etag.clone(), self.high_water.clone()).fuse());
                 }
                 moved = moved => {
                     routes_watched = moved;
@@ -812,7 +834,7 @@ impl WarrenRelayListUpdater {
                     // that read from ending.
                     if moved && !download.is_terminated() && !resent_for_routes {
                         resent_for_routes = true;
-                        download = Box::pin((self.fetch)(self.etag.clone(), self.highest_generation).fuse());
+                        download = Box::pin((self.fetch)(self.etag.clone(), self.high_water.clone()).fuse());
                         self.last_check = SystemTime::now();
                     }
                 }
@@ -849,7 +871,7 @@ impl WarrenRelayListUpdater {
                     // refused it, and the requesters bound their own rate.
                     if download.is_terminated() {
                         retry_at = None;
-                        download = Box::pin((self.fetch)(self.etag.clone(), self.highest_generation).fuse());
+                        download = Box::pin((self.fetch)(self.etag.clone(), self.high_water.clone()).fuse());
                         self.last_check = SystemTime::now();
                     }
                 }
@@ -932,18 +954,18 @@ impl WarrenRelayListUpdater {
     /// One read of the list: `/v3` under `follower`, and the legacy route,
     /// conditional on `etag`, only when `/v3` answered `404`. A `/v3` list
     /// carries no `ETag`. The freshness gate of an updater holding
-    /// `highest_generation` runs inside the `/v3` verification, so a list it
-    /// refuses never marks its route.
+    /// `high_water` runs inside the `/v3` verification, under the anchors the
+    /// list verified under, so a list it refuses never marks its route.
     async fn fetch_once(
         http: Arc<reqwest::Client>,
         api_url: String,
         follower: Option<&'static AnchorFollower>,
         etag: Option<String>,
         pin: Option<String>,
-        highest_generation: u64,
+        high_water: Floor,
     ) -> Result<FetchOutcome, Error> {
         let checked_at = now_unix();
-        let v3 = read_v3_document(
+        let v3 = read_v3_document_under(
             follower,
             &http,
             &api_url,
@@ -951,16 +973,19 @@ impl WarrenRelayListUpdater {
             |raw, trust| {
                 verify_relay_list_v3(raw, trust).map(|verified| (raw.to_owned(), verified))
             },
-            |(_, verified)| freshness_check(verified, highest_generation, checked_at).is_err(),
+            |(_, verified), anchors| {
+                freshness_check(verified, high_water.under(anchors), checked_at).is_err()
+            },
             |(_, verified)| verified.generation,
         );
         match v3.await {
-            DocumentRead::Verified((raw, verified)) => {
+            DocumentRead::Verified(((raw, verified), anchors)) => {
                 return Ok(FetchOutcome::Updated {
                     raw,
                     etag: None,
                     verified,
                     checked_at,
+                    anchors: Some(anchors),
                 });
             }
             DocumentRead::Refused { status } => return Err(Error::V3Refused(status)),
@@ -983,14 +1008,17 @@ impl WarrenRelayListUpdater {
                 etag,
                 verified,
                 checked_at,
+                anchors,
             }) => {
                 // Freshness gate (TUF rollback/freeze defense): a
                 // signature-valid but stale (expired) or rolled-back
                 // (lower generation) list is rejected here, keeping the
                 // last-good list + cache untouched. Judged at the instant
-                // the read took, as a `/v3` read already judged it.
-                if let Err(reason) = freshness_check(&verified, self.highest_generation, checked_at)
-                {
+                // and under the anchors the read took, as a `/v3` read
+                // already judged it; a legacy list, signed under pins no
+                // chain rotates, is held to the whole mark.
+                let held = self.high_water.bound(anchors.as_deref());
+                if let Err(reason) = freshness_check(&verified, held, checked_at) {
                     log::warn!(
                         "Warren relay list rejected by freshness gate ({reason:?}); keeping previous list"
                     );
@@ -1036,7 +1064,8 @@ impl WarrenRelayListUpdater {
                     }
                 }
                 self.etag = etag;
-                self.highest_generation = verified.generation;
+                self.high_water =
+                    Floor::new(anchors.unwrap_or_else(anchors_held), verified.generation);
                 // Drop any live-list exit the offline-admin roster does
                 // not authorize before publishing to the selector.
                 let expires_at = verified.expires_at;
@@ -1586,7 +1615,7 @@ mod tests {
             api_url,
             cache_path: isolated_tempdir().join(WARREN_RELAYS_FILENAME),
             etag: None,
-            highest_generation: 0,
+            high_water: Floor::new(vec![1], 0),
             held: HeldRead::new(None, None),
             roster_enabled: false,
             roster_pin: None,
@@ -1659,6 +1688,7 @@ mod tests {
                 etag: None,
                 verified,
                 checked_at: expires_at - 1,
+                anchors: Some(vec![1]),
             }))
             .await;
 
@@ -1667,6 +1697,76 @@ mod tests {
             1,
             "the list is judged at the instant the read judged it"
         );
+    }
+
+    /// The recovery from a compromised server key: a list of an inflated
+    /// generation it signed set the high-water mark, the operator rotated the
+    /// anchor, and the lists of the new key are taken again.
+    #[tokio::test]
+    async fn a_high_water_mark_set_under_a_retired_key_binds_no_more_after_the_rotation() {
+        let key = SigningKey::from_bytes(&[0x42; 32]);
+        let (mut updater, reads) = recording_updater();
+        updater.high_water = Floor::new(vec![1], u64::MAX - 1);
+        let list = |anchors: Vec<u64>| {
+            let raw = signed_body_full(&key, 5, 2, FAR_FUTURE);
+            let verified = verify_signed_relay_list_any(&raw, &[]).expect("must verify");
+            Ok(FetchOutcome::Updated {
+                raw,
+                etag: None,
+                verified,
+                checked_at: now_unix(),
+                anchors: Some(anchors),
+            })
+        };
+
+        updater.consume(list(vec![1])).await;
+        assert!(
+            reads.lock().unwrap().is_empty(),
+            "the mark binds under its anchor"
+        );
+
+        updater.consume(list(vec![2])).await;
+
+        assert_eq!(
+            reads.lock().unwrap().len(),
+            1,
+            "the rotation released the mark"
+        );
+        assert_eq!(updater.high_water, Floor::new(vec![2], 2));
+    }
+
+    /// A legacy list is signed under the compiled pins, which no succession
+    /// chain rotates: the rotation of the `/v3` server anchor releases no
+    /// mark a legacy list is judged by, so an older one replayed on the
+    /// legacy route stays refused.
+    #[tokio::test]
+    async fn a_legacy_list_below_the_mark_stays_refused_after_a_rotation() {
+        let key = SigningKey::from_bytes(&[0x42; 32]);
+        let (mut updater, reads) = recording_updater();
+        // A mark no anchor this daemon holds binds under (the shipped server
+        // anchor of the test build cannot be moved on, so a mark of another
+        // shape stands for one set before a rotation): judged under the
+        // anchors held, it would bind nothing.
+        updater.high_water = Floor::new(vec![u64::MAX, u64::MAX], 9);
+        assert_eq!(updater.high_water.under(&anchors_held()), 0);
+        let raw = signed_body_full(&key, 5, 2, FAR_FUTURE);
+        let verified = verify_signed_relay_list_any(&raw, &[]).expect("must verify");
+
+        updater
+            .consume(Ok(FetchOutcome::Updated {
+                raw,
+                etag: None,
+                verified,
+                checked_at: now_unix(),
+                anchors: None,
+            }))
+            .await;
+
+        assert!(
+            reads.lock().unwrap().is_empty(),
+            "a replayed legacy list is refused"
+        );
+        assert_eq!(updater.high_water, Floor::new(vec![u64::MAX, u64::MAX], 9));
     }
 
     #[tokio::test]
@@ -2024,7 +2124,7 @@ mod tests {
         use warren_discovery_core::suite_types::SigningKey as AnchorSigningKey;
         use warren_discovery_core::{NoticesV3, RelayListV3, sign_notices_v3, sign_relay_list_v3};
         use warren_product_env::followed::test_helpers::{
-            MemoryStore, composite, follower, follower_seen,
+            MemoryStore, chain, composite, follower, follower_seen, statement,
         };
 
         use super::*;
@@ -2059,7 +2159,7 @@ mod tests {
                 Some(follower(key, None)),
                 Some("\"legacy-etag\"".to_owned()),
                 Some(pubkey_hex(legacy)),
-                0,
+                Floor::new(vec![1], 0),
             )
             .await
         }
@@ -2118,14 +2218,14 @@ mod tests {
                 .create_async()
                 .await;
 
-            // The updater holds generation 13.
+            // The updater holds generation 13, under the anchor held.
             let outcome = WarrenRelayListUpdater::fetch_once(
                 Arc::new(reqwest::Client::new()),
                 server.url(),
                 Some(follower),
                 None,
                 Some(pubkey_hex(&legacy_key)),
-                13,
+                Floor::new(vec![1], 13),
             )
             .await;
 
@@ -2136,6 +2236,52 @@ mod tests {
             );
             assert_eq!(seen.routes(), None);
             legacy.assert_async().await;
+        }
+
+        /// The high-water mark a list signed under the retired server key set
+        /// binds nothing once the read follows the chain to the new key: the
+        /// list of the new key verifies, and is judged under the anchor
+        /// reached.
+        #[tokio::test]
+        async fn a_v3_list_of_the_new_key_is_taken_past_a_mark_set_under_the_retired_one() {
+            let (key, next) = (composite(1), composite(2));
+            let legacy_key = SigningKey::from_bytes(&[0x22; 32]);
+            let follower = follower(&key, None);
+            let mut server = mockito::Server::new_async().await;
+            let _chain = server
+                .mock("GET", follower.succession_path().as_str())
+                .with_body(chain(&[statement(2, &next, &key)]))
+                .create_async()
+                .await;
+            let _v3 = server
+                .mock("GET", RELAY_LIST_PATH_V3)
+                .with_body(list_v3(&next, 7, 12))
+                .create_async()
+                .await;
+
+            let outcome = WarrenRelayListUpdater::fetch_once(
+                Arc::new(reqwest::Client::new()),
+                server.url(),
+                Some(follower),
+                None,
+                Some(pubkey_hex(&legacy_key)),
+                Floor::new(vec![1], u64::MAX - 1),
+            )
+            .await;
+
+            match outcome {
+                Ok(FetchOutcome::Updated {
+                    verified, anchors, ..
+                }) => {
+                    assert_eq!(verified.generation, 12);
+                    assert_eq!(
+                        anchors.as_deref(),
+                        Some(&[2][..]),
+                        "judged under the anchor reached"
+                    );
+                }
+                other => panic!("the list of the new key must be taken, got {other:?}"),
+            }
         }
 
         #[tokio::test]
@@ -2162,7 +2308,7 @@ mod tests {
                     Some(follower),
                     None,
                     Some(pubkey_hex(&legacy_key)),
-                    0,
+                    Floor::new(vec![1], 0),
                 )
             };
             assert!(matches!(fetch().await, Ok(FetchOutcome::Updated { .. })));

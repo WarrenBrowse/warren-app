@@ -92,16 +92,11 @@ pub(crate) async fn read_multihop_directory<T: HttpTransport>(
     dial_accepts: impl Fn(&str) -> bool,
 ) -> DocumentRead<String> {
     let get = |path| get(transport, api_url, path);
-    let read = read_multihop_directory_under(Some(server), Some(root), &get, |raw, verified| {
+    let read = read_multihop_directory_under(Some(server), Some(root), &get, |raw, verified, _| {
         !crate::directory_cache::fresh_until(now_unix, verified.directory.expires_at)
             || !dial_accepts(raw)
     });
-    match read.await {
-        DocumentRead::Verified((raw, _)) => DocumentRead::Verified(raw),
-        DocumentRead::Legacy => DocumentRead::Legacy,
-        DocumentRead::Refused { status } => DocumentRead::Refused { status },
-        DocumentRead::Unanswered => DocumentRead::Unanswered,
-    }
+    read.await.map(|((raw, _), _)| raw)
 }
 
 /// The exit list: `/v3` under `follower` on the transport of `client`, and the

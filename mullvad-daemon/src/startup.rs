@@ -486,8 +486,10 @@ impl Daemon {
             warren_server_pubkey.as_deref(),
         );
         // Seed the updater's anti-rollback high-water mark from the
-        // bootstrap so a later fetch cannot roll back below the baked list.
-        let warren_bootstrap_generation = warren_bootstrap.generation;
+        // bootstrap so a later fetch cannot roll back below the baked list,
+        // until the server anchor moves on.
+        let warren_bootstrap_high_water =
+            warren_relay_list_updater::high_water_held(warren_bootstrap.generation);
         // When the bootstrap list was read from the API, from the time saved
         // beside the cache; unknown for a baked list or an older cache.
         let warren_bootstrap_read =
@@ -1018,7 +1020,7 @@ impl Daemon {
                 &config.cache_dir,
                 warren_server_pubkey.clone(),
                 None,
-                warren_bootstrap_generation,
+                warren_bootstrap_high_water,
                 warren_held_read,
                 // Optional roster feature, off by default (WARREN_ROSTER_ENABLED).
                 warren_roster_enabled,

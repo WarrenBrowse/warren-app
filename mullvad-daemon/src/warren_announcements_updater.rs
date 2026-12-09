@@ -44,11 +44,11 @@ use warren_discovery_core::{
     ANNOUNCEMENTS_PATH_V3, AnnouncementsError, VerifiedAnnouncements, verify_announcements_v3,
     verify_signed_announcements_any,
 };
-use warren_product_env::followed::{AnchorFollower, DocumentRead};
+use warren_product_env::followed::{AnchorFollower, DocumentRead, Floor};
 
 use crate::warren_artifact_refresh::{
     FETCH_TIMEOUT, FetchResponse, TransportRetryBackoff, conditional_get, now_unix,
-    read_v3_document, server_key_pins,
+    read_v3_document_under, server_key_pins,
 };
 use crate::warren_notices_updater::NoticeLevel;
 use crate::warren_wallet_activity::WalletActivity;
@@ -241,8 +241,10 @@ pub struct WarrenAnnouncementsUpdater {
     /// version range. `None` withholds every range-restricted card.
     client_version: Option<String>,
     etag: Option<String>,
-    /// Highest generation ever accepted (anti-rollback high-water mark).
-    highest_generation: u64,
+    /// Highest generation ever accepted (anti-rollback high-water mark),
+    /// under the server anchor generation it was accepted under, so the
+    /// rotation of that anchor releases it ([`Floor::bound`]).
+    high_water: Floor,
     /// Last verified envelope, kept in memory only. Re-published on a
     /// `304` so its own expiry rules keep being applied while the set is
     /// unchanged.
@@ -282,7 +284,7 @@ impl WarrenAnnouncementsUpdater {
             pinned_server_pubkey,
             client_version,
             etag: None,
-            highest_generation: 0,
+            high_water: Floor::new(Vec::new(), 0),
             last: None,
             voucher_source,
             sentinel_address: sentinel_address(),
@@ -314,21 +316,24 @@ impl WarrenAnnouncementsUpdater {
     async fn refresh_once(&mut self) -> RefreshOutcome {
         // The rules of `accept` run inside the `/v3` verification, so a
         // document they refuse never marks its route.
-        let (now, highest) = (now_unix(), self.highest_generation);
-        match read_v3_document(
+        let (now, high_water) = (now_unix(), self.high_water.clone());
+        match read_v3_document_under(
             self.follower,
             &self.http,
             &self.api_url,
             ANNOUNCEMENTS_PATH_V3,
             verify_announcements_v3,
-            |announcements: &VerifiedAnnouncements| {
-                announcements.is_expired(now) || is_rollback(announcements.generation, highest)
+            |announcements: &VerifiedAnnouncements, anchors| {
+                announcements.is_expired(now)
+                    || is_rollback(announcements.generation, high_water.under(anchors))
             },
             |announcements: &VerifiedAnnouncements| announcements.generation,
         )
         .await
         {
-            DocumentRead::Verified(verified) => return self.accept(verified).await,
+            DocumentRead::Verified((verified, anchors)) => {
+                return self.accept(verified, Some(anchors)).await;
+            }
             DocumentRead::Refused { .. } => return RefreshOutcome::Rejected,
             DocumentRead::Unanswered => return RefreshOutcome::TransportFailure,
             DocumentRead::Legacy => {}
@@ -338,17 +343,24 @@ impl WarrenAnnouncementsUpdater {
 
     /// Hold and publish a verified envelope, unless it would move the
     /// generation backwards: an older envelope, replayed, could put a
-    /// withdrawn announcement back.
-    async fn accept(&mut self, verified: VerifiedAnnouncements) -> RefreshOutcome {
-        if is_rollback(verified.generation, self.highest_generation) {
+    /// withdrawn announcement back. `anchors` are those a `/v3` envelope
+    /// verified under, `None` for a legacy one ([`Floor::bound`]).
+    async fn accept(
+        &mut self,
+        verified: VerifiedAnnouncements,
+        anchors: Option<Vec<u64>>,
+    ) -> RefreshOutcome {
+        let held = self.high_water.bound(anchors.as_deref());
+        if is_rollback(verified.generation, held) {
             log::warn!(
-                "Warren announcements generation went backwards ({} < {}); ignoring",
+                "Warren announcements generation went backwards ({} < {held}); ignoring",
                 verified.generation,
-                self.highest_generation
             );
             return RefreshOutcome::Rejected;
         }
-        self.highest_generation = verified.generation;
+        let anchors =
+            anchors.unwrap_or_else(|| vec![self.follower.map_or(0, AnchorFollower::generation)]);
+        self.high_water = Floor::new(anchors, verified.generation);
         self.publish(&verified).await;
         self.last = Some(verified);
         RefreshOutcome::Ok
@@ -390,7 +402,7 @@ impl WarrenAnnouncementsUpdater {
                 };
                 match verify_signed_announcements_any(&body, &pins) {
                     Ok(verified) => {
-                        let outcome = self.accept(verified).await;
+                        let outcome = self.accept(verified, None).await;
                         if matches!(outcome, RefreshOutcome::Ok) {
                             self.etag = etag;
                         }
@@ -644,7 +656,7 @@ mod tests {
             pinned_server_pubkey: None,
             client_version: client_version.map(str::to_owned),
             etag: None,
-            highest_generation: 0,
+            high_water: Floor::new(Vec::new(), 0),
             last: None,
             voucher_source,
             sentinel_address: sentinel_address(),
@@ -1153,8 +1165,9 @@ mod tests {
             let seen = MemoryStore::default();
             let follower = follower_seen(&key, Box::new(seen.clone()));
             updater.follower = Some(follower);
-            // A legacy set of generation 3 is held; the `/v3` copy is 2.
-            updater.highest_generation = 3;
+            // A legacy set of generation 3 is held, taken under the server
+            // anchor at its shipped generation; the `/v3` copy is 2.
+            updater.high_water = Floor::new(vec![1], 3);
 
             let outcome = updater.refresh_once().await;
 
@@ -1165,6 +1178,33 @@ mod tests {
                 "a rolled-back set is refused inside its verification, before any mark"
             );
             assert_eq!(seen.routes(), None);
+        }
+
+        #[tokio::test]
+        async fn a_mark_set_under_an_older_server_anchor_binds_no_v3_set_after_the_rotation() {
+            let key = composite(1);
+            let legacy_key = ed25519_dalek::SigningKey::from_bytes(&[0x22; 32]);
+            let mut server = mockito::Server::new_async().await;
+            let _v3 = server
+                .mock("GET", ANNOUNCEMENTS_PATH_V3)
+                .with_body(announcements_v3(&key))
+                .create_async()
+                .await;
+            let (mut updater, published) = updater_over(&server, &key, &legacy_key);
+            let follower = follower_seen(&key, Box::new(MemoryStore::default()));
+            updater.follower = Some(follower);
+            // A set of generation 3 taken under a server anchor generation
+            // older than the one followed now; the `/v3` copy is 2.
+            updater.high_water = Floor::new(vec![0], 3);
+
+            let outcome = updater.refresh_once().await;
+
+            assert!(matches!(outcome, RefreshOutcome::Ok));
+            assert!(
+                !shown(&published).is_empty(),
+                "the rotation released the mark"
+            );
+            assert_eq!(updater.high_water, Floor::new(vec![1], 2));
         }
 
         #[tokio::test]

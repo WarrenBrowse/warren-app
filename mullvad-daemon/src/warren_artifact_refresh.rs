@@ -9,7 +9,7 @@ use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use warren_discovery_core::EnvelopeTrust;
-use warren_product_env::followed::{AnchorFollower, Answer, DocumentRead, read_document};
+use warren_product_env::followed::{AnchorFollower, Answer, DocumentRead};
 
 /// Per-request network timeout, shared by both artifact fetchers.
 pub(crate) const FETCH_TIMEOUT: Duration = Duration::from_secs(15);
@@ -186,21 +186,25 @@ pub(crate) async fn v3_get(http: &reqwest::Client, api_url: &str, path: String) 
 
 /// Read the `/v3` document at `path` under `follower` with `http`: the
 /// shared read of every document the daemon fetches
-/// ([`warren_product_env::followed::read_document`]). A document the reader's
-/// own rules `refused` (it lapsed at the instant the reader took for this
-/// read, it is older than the one the reader holds), or below the floor of
-/// its route by its `generation`, is refused like one that does not verify,
-/// so a document taken here is never refused by a later check of the reader.
-pub(crate) async fn read_v3_document<T, E: std::fmt::Display>(
+/// ([`warren_product_env::followed::read_document_under`]). A document the
+/// reader's own rules `refused` (it lapsed at the instant the reader took for
+/// this read, it is older than the one the reader holds), or below the floor
+/// of its route by its `generation`, is refused like one that does not
+/// verify, so a document taken here is never refused by a later check of the
+/// reader. The reader keeps its limit as a
+/// [`warren_product_env::followed::Floor`]: `refused` is given the anchor
+/// generations the document verified under, and a document taken comes with
+/// them.
+pub(crate) async fn read_v3_document_under<T, E: std::fmt::Display>(
     follower: Option<&AnchorFollower>,
     http: &reqwest::Client,
     api_url: &str,
     path: &str,
     verify: impl Fn(&str, &EnvelopeTrust) -> Result<T, E>,
-    refused: impl Fn(&T) -> bool,
+    refused: impl Fn(&T, &[u64]) -> bool,
     generation: impl Fn(&T) -> u64,
-) -> DocumentRead<T> {
-    read_document(
+) -> DocumentRead<(T, Vec<u64>)> {
+    warren_product_env::followed::read_document_under(
         follower,
         &|path| v3_get(http, api_url, path),
         path,

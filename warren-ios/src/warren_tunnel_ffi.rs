@@ -1544,14 +1544,22 @@ fn spawn_multi_hop(
             WarrenTunnelEventTagC::EventReconnecting
         });
 
-        // Anti-rollback: read the persisted high-water generation (if a
-        // state path was supplied) so a replayed older-but-signed directory
-        // is rejected. `None`/missing file => 0 => gate open (first connect).
+        // Anti-rollback: read the persisted high-water mark (if a state path
+        // was supplied) so a replayed older-but-signed directory is rejected.
+        // A `/v3` copy is held to the mark under the server and root anchors
+        // it was taken under, so a rotation of either releases it; a legacy
+        // copy, signed under pins no chain rotates, to the whole mark
+        // (`RollbackGate`). `None`/missing file => 0 => gate open (first
+        // connect).
         let gen_path = generation_state_path.as_ref().map(std::path::PathBuf::from);
-        let min_generation = gen_path
-            .as_deref()
-            .map(crate::warren_multihop_generation::read_high_water)
-            .unwrap_or(0);
+        keep_anchors_beside(gen_path.as_deref());
+        let (anchors, high_water) = high_water_held(gen_path.as_deref());
+        // A mark another tunnel process (this extension's predecessor in a
+        // handover) took under an anchor this one has not followed yet:
+        // follow it first, so the mark is judged under the anchors reached.
+        let anchors = follow_behind_high_water(&high_water, anchors).await;
+        let min_generation =
+            crate::warren_multihop_directory::RollbackGate::of(&high_water, &anchors);
 
         // Snapshot the client entry-RTT store so the selection ranks by the
         // RTTs measured up to this connect; empty (neutral) until a
@@ -2119,7 +2127,10 @@ fn spawn_multi_hop(
                     if first && let Some(path) = gen_path.as_deref() {
                         crate::warren_multihop_generation::raise_high_water(
                             path,
-                            accepted_generation,
+                            warren_product_env::followed::Floor::new(
+                                anchors.clone(),
+                                accepted_generation,
+                            ),
                         );
                     }
                 }
@@ -3246,9 +3257,12 @@ pub unsafe extern "C" fn warren_multihop_check_generation(
             let state_path =
                 unsafe { cstr_to_str(generation_state_path) }.map(std::path::Path::new);
             keep_anchors_beside(state_path);
-            let min_generation = state_path
-                .map(crate::warren_multihop_generation::read_high_water)
-                .unwrap_or(0);
+            // A hint for the refresh loop alone, on the caller's thread: it
+            // follows no chain, and the connect judges the mark again after
+            // following any anchor it is behind on.
+            let (anchors, high_water) = high_water_held(state_path);
+            let min_generation =
+                crate::warren_multihop_directory::RollbackGate::of(&high_water, &anchors);
             match crate::warren_multihop_directory::verify_generation(
                 json,
                 now_secs(),
@@ -3275,6 +3289,65 @@ fn keep_anchors_beside(state_path: Option<&std::path::Path>) {
     if let Some(dir) = state_path.and_then(std::path::Path::parent) {
         warren_product_env::followed::install_followers(Some(dir), warren_product_env::API_URL);
     }
+}
+
+/// The generations of the server and multi-hop root anchors this process
+/// holds, and the high-water mark at `state_path` (none without a path): the
+/// mark binds a directory read under those anchors through
+/// [`warren_product_env::followed::Floor::under`].
+#[cfg(all(target_os = "ios", feature = "tunnel"))]
+fn high_water_held(
+    state_path: Option<&std::path::Path>,
+) -> (Vec<u64>, warren_product_env::followed::Floor) {
+    use warren_product_env::Anchor;
+    let anchors =
+        warren_product_env::followed::anchors_held(&[Anchor::ServerKey, Anchor::MultihopRoot]);
+    let high_water = state_path.map_or_else(
+        || warren_product_env::followed::Floor::new(Vec::new(), 0),
+        |path| crate::warren_multihop_generation::read_high_water(path, &anchors),
+    );
+    (anchors, high_water)
+}
+
+/// The longest a connect waits for the chains of the anchors it is behind on
+/// ([`follow_behind_high_water`]): an unreachable API delays a connect by
+/// that much at most.
+#[cfg(all(target_os = "ios", feature = "tunnel"))]
+const FOLLOW_BEHIND_DEADLINE: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// The anchors held once this process followed the chain of each anchor
+/// `high_water` was taken under a newer generation of than `held` names
+/// ([`warren_product_env::followed::follow_behind`]): `held` itself when none
+/// is behind, and whatever was reached when the API does not answer within
+/// [`FOLLOW_BEHIND_DEADLINE`].
+#[cfg(all(target_os = "ios", feature = "tunnel"))]
+async fn follow_behind_high_water(
+    high_water: &warren_product_env::followed::Floor,
+    held: Vec<u64>,
+) -> Vec<u64> {
+    use warren_product_env::Anchor;
+    use warren_product_env::followed::follower;
+    let behind = high_water.anchors().len() == held.len()
+        && high_water
+            .anchors()
+            .iter()
+            .zip(&held)
+            .any(|(taken, held)| taken > held);
+    let (true, Some(server), Some(root), Some(client)) = (
+        behind,
+        follower(Anchor::ServerKey),
+        follower(Anchor::MultihopRoot),
+        crate::warren_v3_reads::client(),
+    ) else {
+        return held;
+    };
+    let get = |path| crate::warren_v3_reads::get(&client, path);
+    let _ = tokio::time::timeout(
+        FOLLOW_BEHIND_DEADLINE,
+        warren_product_env::followed::follow_behind(&[server, root], high_water.anchors(), &get),
+    )
+    .await;
+    warren_product_env::followed::anchors_held(&[Anchor::ServerKey, Anchor::MultihopRoot])
 }
 
 /// The whole `/v3` directory read, its succession chains included. Past it
@@ -3317,9 +3390,7 @@ pub unsafe extern "C" fn warren_multihop_directory_v3_read(
             let state_path =
                 unsafe { cstr_to_str(generation_state_path) }.map(std::path::Path::new);
             keep_anchors_beside(state_path);
-            let min_generation = state_path
-                .map(crate::warren_multihop_generation::read_high_water)
-                .unwrap_or(0);
+            let (_, high_water) = high_water_held(state_path);
             let read = match (
                 crate::warren_ios_runtime(),
                 crate::warren_v3_reads::client(),
@@ -3334,18 +3405,33 @@ pub unsafe extern "C" fn warren_multihop_directory_v3_read(
                         follower(Anchor::MultihopRoot),
                         &get,
                         now,
-                        min_generation,
+                        &high_water,
+                        // The mark was judged in the read, under the anchors
+                        // the copy verified under: the dial's check is left
+                        // the rest of its verification.
                         |raw| {
-                            crate::warren_multihop_directory::verify_generation(
-                                raw,
-                                now,
-                                min_generation,
-                            )
-                            .is_ok()
+                            crate::warren_multihop_directory::verify_generation(raw, now, 0).is_ok()
                         },
                     );
+                    // A mark another tunnel process took under an anchor this
+                    // one has not followed yet: that anchor's chain is
+                    // followed first, inside the same deadline, so the read
+                    // judges the mark under the anchors reached.
+                    let followed_then_read = async {
+                        if let (Some(server), Some(root)) =
+                            (follower(Anchor::ServerKey), follower(Anchor::MultihopRoot))
+                        {
+                            warren_product_env::followed::follow_behind(
+                                &[server, root],
+                                high_water.anchors(),
+                                &get,
+                            )
+                            .await;
+                        }
+                        read.await
+                    };
                     runtime.block_on(async {
-                        tokio::time::timeout(DIRECTORY_V3_READ_DEADLINE, read)
+                        tokio::time::timeout(DIRECTORY_V3_READ_DEADLINE, followed_then_read)
                             .await
                             .unwrap_or(DirectoryV3Read::Unanswered)
                     })
