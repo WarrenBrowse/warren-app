@@ -21,6 +21,8 @@ warren-identity = { path = "../../warren-sdk-rs/crates/warren-identity" }
 # The holder seed type, whose size is the wallet seed length `api_auth` names
 # (plan rule R12: a length comes from the type that carries it).
 warrenguard-suite = { path = "../../warrenguard/crates/warrenguard-suite", features = ["signatures"] }
+# The product's one user agent, the name a login gives (`api_auth::CLIENT_NAME`).
+warren-contract = { path = "../../warren-contract" }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
@@ -43,7 +45,6 @@ tokio = { workspace = true, features = ["sync", "rt", "rt-multi-thread", "macros
 warrenguard-token = { path = "../../warrenguard/crates/warrenguard-token" }
 warrenguard-natpmp-client = { path = "../../warrenguard/crates/warrenguard-natpmp-client" }
 warrenguard-natpmp-protocol = { path = "../../warrenguard/crates/warrenguard-natpmp-protocol" }
-warren-contract = { path = "../../warren-contract" }
 # The issuer's clock refusal carries its own clock in a `Date` header.
 httpdate = "1"
 ed25519-dalek = { version = "=2.2.0", features = ["zeroize", "rand_core"] }

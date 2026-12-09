@@ -454,8 +454,9 @@ pub fn noted_for<T>(wallet: &WalletKey, result: Result<T, ClientError>) -> Resul
     noted(result)
 }
 
-/// The name a Warren app gives itself in a login and in `X-Warren-Client`.
-pub const CLIENT_NAME: &str = "warren-app";
+/// The name a Warren app gives itself in a login and in `X-Warren-Client`:
+/// the product's one user agent, single-homed in the contract.
+pub const CLIENT_NAME: &str = warren_contract::product::USER_AGENT;
 
 /// `warren-app/<version>`, what a login of this build says it runs. The API
 /// keeps only the numeric `major.minor.patch` of it, as a counter label.
