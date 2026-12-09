@@ -33,6 +33,22 @@ describe('the zh-Hant name of the recovery phrase', () => {
   });
 });
 
+// The Japanese catalogs of the three platforms name the phrase リカバリーフレーズ, the wallet
+// industry's term; 復元フレーズ crept into a few strings and read as a second secret.
+describe('the Japanese name of the recovery phrase', () => {
+  it('is リカバリーフレーズ wherever a string names the phrase, never 復元フレーズ', () => {
+    const offenders = entries('ja')
+      .filter(
+        (entry) =>
+          (NAMES_THE_PHRASE.test(entry.msgid) && !entry.msgstr.includes('リカバリーフレーズ')) ||
+          entry.msgstr.includes('復元フレーズ'),
+      )
+      .map((entry) => `${entry.context} | ${entry.msgid} | ${entry.msgstr}`);
+
+    expect(offenders).toEqual([]);
+  });
+});
+
 // The German catalog addresses the user formally almost everywhere, so the phrase screens do too.
 const INFORMAL_GERMAN = /\b(du|dich|dir|dein\w*|euch|euer\w*)\b/i;
 

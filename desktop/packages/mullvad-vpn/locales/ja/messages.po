@@ -2959,7 +2959,7 @@ msgstr "リカバリーフレーズ（12単語または24単語）をスペー�
 
 msgctxt "keys-view"
 msgid "Failed to retrieve mnemonic from daemon."
-msgstr "デーモンからニーモニックを取得できませんでした。"
+msgstr "デーモンからリカバリーフレーズを取得できませんでした。"
 
 msgctxt "keys-view"
 msgid "I have written it down in a safe place."
@@ -2979,11 +2979,11 @@ msgstr "キー"
 
 msgctxt "keys-view"
 msgid "No mnemonic available. Log in or restore an identity first."
-msgstr "利用可能なニーモニックがありません。まずログインするか、IDを復元してください。"
+msgstr "利用可能なリカバリーフレーズがありません。まずログインするか、IDを復元してください。"
 
 msgctxt "keys-view"
 msgid "Restore from mnemonic"
-msgstr "ニーモニックから復元"
+msgstr "リカバリーフレーズから復元"
 
 msgctxt "keys-view"
 msgid "Restore identity"
@@ -2995,7 +2995,7 @@ msgstr "復元中…"
 
 msgctxt "keys-view"
 msgid "Reveal mnemonic"
-msgstr "ニーモニックを表示"
+msgstr "リカバリーフレーズを表示"
 
 msgctxt "keys-view"
 msgid "WARNING: This will REPLACE your current identity. Any subscription tied to the current identity will be unrecoverable."
@@ -3055,11 +3055,11 @@ msgstr "サブスクリプションの状態を確認できませんでした。
 
 msgctxt "warren-onboarding"
 msgid "Daemon has no mnemonic yet - log in or restart the app."
-msgstr "デーモンにまだニーモニックがありません。ログインするか、アプリを再起動してください。"
+msgstr "デーモンにまだリカバリーフレーズがありません。ログインするか、アプリを再起動してください。"
 
 msgctxt "warren-onboarding"
 msgid "Failed to retrieve mnemonic from daemon."
-msgstr "デーモンからニーモニックを取得できませんでした。"
+msgstr "デーモンからリカバリーフレーズを取得できませんでした。"
 
 msgctxt "warren-onboarding"
 msgid "Get started"
@@ -3131,7 +3131,7 @@ msgstr "• マルチホップ（デフォルトでオフ）：2つのリレー�
 
 msgctxt "account-view"
 msgid "Back up my phrase"
-msgstr "フレーズをバックアップ"
+msgstr "リカバリーフレーズをバックアップ"
 
 msgctxt "account-view"
 msgid "I have backed up my recovery phrase and understand this account will be removed from this device."
@@ -3203,7 +3203,7 @@ msgstr "アカウントを復元する"
 
 msgctxt "login-view"
 msgid "The account that was just created will be abandoned and its recovery phrase will not be shown again."
-msgstr "作成したばかりのアカウントは破棄され、その復元フレーズは二度と表示されません。"
+msgstr "作成したばかりのアカウントは破棄され、そのリカバリーフレーズは二度と表示されません。"
 
 msgctxt "login-view"
 msgid "Warren uses a non-custodial wallet: your account is a recovery phrase that only you hold."

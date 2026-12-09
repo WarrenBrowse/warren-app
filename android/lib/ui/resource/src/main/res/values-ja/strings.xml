@@ -245,8 +245,8 @@
     <string name="wallet_import_placeholder">abandon abandon abandon ... about</string>
     <string name="wallet_import_word_count">%1$d / %2$d 語</string>
     <string name="wallet_import_error_invalid">無効なリカバリーフレーズです。単語とその順序を確認してから、もう一度お試しください。</string>
-    <string name="wallet_import_error_unknown_word">%1$d 番目の単語は復元フレーズの単語ではありません。つづりを確認してください。</string>
-    <string name="wallet_import_error_failed">復元フレーズは有効ですが、このデバイスに保存できませんでした。もう一度お試しください。</string>
+    <string name="wallet_import_error_unknown_word">%1$d 番目の単語はリカバリーフレーズの単語ではありません。つづりを確認してください。</string>
+    <string name="wallet_import_error_failed">リカバリーフレーズは有効ですが、このデバイスに保存できませんでした。もう一度お試しください。</string>
     <string name="wallet_backup_title">リカバリーフレーズをバックアップ</string>
     <string name="wallet_backup_warning">これらの単語を知っている人は誰でもあなたのアカウントにアクセスできます。決して共有したり、オンラインで保管したりしないでください。</string>
     <string name="wallet_backup_confirm_cta">リカバリーフレーズを安全な場所に書き留めました。</string>
@@ -254,21 +254,21 @@
     <string name="wallet_backup_check_body">保存できたことを確かめるため、リカバリーフレーズの次の単語を入力してください。</string>
     <string name="wallet_backup_check_word">%1$d 番目の単語</string>
     <string name="wallet_backup_check_mismatch">これらの単語はリカバリーフレーズと一致しません。書き留めた内容を確認してください。</string>
-    <string name="wallet_import_entry_cta">すでに復元フレーズを持っています</string>
+    <string name="wallet_import_entry_cta">すでにリカバリーフレーズを持っています</string>
     <string name="wallet_import_error_word_count">スペース区切りでちょうど 12 語（または 24 語）を入力してください。</string>
     <string name="wallet_create_error">この端末でウォレットを作成できませんでした。もう一度お試しください。</string>
-    <string name="wallet_create_overwrite_confirm">この端末にはすでにウォレットがあります。新しいアカウントを作成すると置き換えられ、復元フレーズでしか戻せません。</string>
+    <string name="wallet_create_overwrite_confirm">この端末にはすでにウォレットがあります。新しいアカウントを作成すると置き換えられ、リカバリーフレーズでしか戻せません。</string>
     <string name="wallet_create_overwrite_action">新規アカウントを作成</string>
     <string name="wallet_backup_body">これらの単語を書き留めて安全に保管してください。このデバイスを紛失した場合、アカウントを復元する唯一の方法です。</string>
-    <string name="wallet_backup_leave_confirm">作成したばかりのアカウントは破棄され、その復元フレーズは二度と表示されません。すでにお持ちのアカウントを復元するつもりだった場合のみ戻ってください。</string>
+    <string name="wallet_backup_leave_confirm">作成したばかりのアカウントは破棄され、そのリカバリーフレーズは二度と表示されません。すでにお持ちのアカウントを復元するつもりだった場合のみ戻ってください。</string>
     <string name="wallet_backup_leave_action">破棄</string>
     <string name="wallet_keys_restore_other">別のフレーズから復元</string>
-    <string name="wallet_restore_overwrite_confirm">復元するとこの端末のウォレットが置き換わります。復元フレーズでしか戻せません。</string>
+    <string name="wallet_restore_overwrite_confirm">復元するとこの端末のウォレットが置き換わります。リカバリーフレーズでしか戻せません。</string>
     <string name="wallet_mnemonic_reveal_hint">タップして表示</string>
     <string name="wallet_mnemonic_hide_hint">いずれかの単語をタップして非表示</string>
-    <string name="wallet_biometric_view_phrase_reason">確認して復元フレーズを表示</string>
+    <string name="wallet_biometric_view_phrase_reason">確認してリカバリーフレーズを表示</string>
     <string name="wallet_settings_section">ウォレット</string>
-    <string name="wallet_settings_view_phrase">復元フレーズを表示</string>
+    <string name="wallet_settings_view_phrase">リカバリーフレーズを表示</string>
     <string name="wallet_settings_erase">ログアウト</string>
     <string name="wallet_settings_erase_confirm_title">このアカウントからログアウトしますか？</string>
     <string name="wallet_settings_erase_backup_ack">リカバリーフレーズをバックアップしました。このアカウントがこのデバイスから削除されることを理解しています。</string>
@@ -386,9 +386,9 @@
     <string name="max_bandwidth_invalid">%1$d から %2$d の値を入力するか、空欄にすると制限なしになります。</string>
     <string name="wallet_settings_pubkey_copied">公開鍵をクリップボードにコピーしました</string>
     <string name="wallet_settings_absent_hint">このデバイスにウォレットはありません。</string>
-    <string name="wallet_settings_auth_required_view_phrase">復元フレーズを表示するには認証が必要です</string>
+    <string name="wallet_settings_auth_required_view_phrase">リカバリーフレーズを表示するには認証が必要です</string>
     <string name="wallet_settings_unable_to_read">この端末のウォレットを読み取れません。</string>
-    <string name="wallet_settings_recovery_phrase_title">あなたの復元フレーズ</string>
+    <string name="wallet_settings_recovery_phrase_title">あなたのリカバリーフレーズ</string>
     <string name="wallet_settings_done">完了</string>
     <string name="wallet_settings_erase_confirm_action">ログアウト</string>
     <string name="wallet_settings_erase_failed">この端末からウォレットを削除できませんでした。もう一度お試しください。</string>
@@ -429,7 +429,7 @@
     <string name="location_new_list_title">新しいリスト</string>
     <string name="location_in_list">このリストに含まれています</string>
     <string name="wallet_login_title">Warren へようこそ</string>
-    <string name="wallet_login_import_prompt">復元フレーズ（12 語または 24 語）をスペースで区切って入力してください。</string>
+    <string name="wallet_login_import_prompt">リカバリーフレーズ（12 語または 24 語）をスペースで区切って入力してください。</string>
     <string name="wallet_import_new_account_hint">Warren アカウントがまだないフレーズを入力すると、新しいアカウントが開設されます。</string>
     <string name="wallet_login_subtitle">Warren は非カストディアル型ウォレットを使用します。アカウントは、あなただけが保有するリカバリーフレーズです。</string>
     <string name="onboarding_welcome_title">Warren VPNへようこそ</string>
@@ -439,7 +439,7 @@
     <string name="onboarding_prop_no_logs_title">ログなし、追跡なし</string>
     <string name="onboarding_prop_no_logs_body">Warren はあなたの通信を記録せず、アカウントには名前もメールアドレスもありません。</string>
     <string name="onboarding_prop_keys_title">鍵はあなたが保持します</string>
-    <string name="onboarding_prop_keys_body">復元フレーズが唯一の認証情報です。安全にバックアップしてください。</string>
+    <string name="onboarding_prop_keys_body">リカバリーフレーズが唯一の認証情報です。安全にバックアップしてください。</string>
     <string name="onboarding_get_started">始める</string>
     <string name="onboarding_skip">今はスキップ</string>
     <string name="onboarding_subscription_title">あなたのサブスクリプション</string>
@@ -479,7 +479,7 @@
     </plurals>
     <string name="account_erase_body_device">ログアウトすると、このアカウントはこのデバイスから消去されます。再ログインするためのメールアドレスやパスワードはありません。リカバリーフレーズが復元する唯一の方法です。</string>
     <string name="account_erase_body_backup">リカバリーフレーズをバックアップしていない場合、サブスクリプションは完全に失われます。</string>
-    <string name="account_backup_my_phrase">フレーズをバックアップ</string>
+    <string name="account_backup_my_phrase">リカバリーフレーズをバックアップ</string>
     <string name="voucher_enter_code">バウチャーコードを入力</string>
     <string name="voucher_verifying">バウチャーを検証しています...</string>
     <string name="voucher_redeem">使用する</string>

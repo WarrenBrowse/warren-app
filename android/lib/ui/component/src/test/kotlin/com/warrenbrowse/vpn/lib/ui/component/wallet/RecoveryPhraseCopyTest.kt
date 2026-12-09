@@ -7,7 +7,8 @@ import org.junit.jupiter.api.Test
 
 /**
  * The screens that show or take a recovery phrase speak to the user in one voice: one register in
- * German and one name for the phrase in Traditional Chinese, the ones the three clients share.
+ * German and one name for the phrase in Traditional Chinese and in Japanese, the ones the three
+ * clients share.
  */
 class RecoveryPhraseCopyTest {
     @Test
@@ -25,6 +26,16 @@ class RecoveryPhraseCopyTest {
         val otherNames =
             strings("values-zh-rTW")
                 .filter { (_, text) -> OTHER_ZH_HANT_NAMES.containsMatchIn(text) }
+                .map { (name, _) -> name }
+
+        assertEquals(emptyList<String>(), otherNames)
+    }
+
+    @Test
+    fun `every Japanese string names the recovery phrase リカバリーフレーズ`() {
+        val otherNames =
+            strings("values-ja")
+                .filter { (_, text) -> OTHER_JA_NAMES.containsMatchIn(text) }
                 .map { (name, _) -> name }
 
         assertEquals(emptyList<String>(), otherNames)
@@ -65,5 +76,9 @@ class RecoveryPhraseCopyTest {
 
         // 片語 alone is the other name in use, 助記詞 the technical one, and 復原字詞 says "words".
         val OTHER_ZH_HANT_NAMES = Regex("片語|助記詞|復原字詞")
+
+        // 復元フレーズ is the name that crept in beside リカバリーフレーズ, the one the desktop and
+        // iOS catalogs use throughout; the others are its spellings and synonyms.
+        val OTHER_JA_NAMES = Regex("復元フレーズ|リカバリフレーズ|回復フレーズ|シードフレーズ")
     }
 }
