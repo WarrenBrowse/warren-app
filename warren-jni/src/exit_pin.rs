@@ -13,6 +13,7 @@
 
 use serde::Deserialize;
 use warren_discovery_core::{ExitCandidate, ListJudge, ListRead, NodeMarks, pick_exit};
+use warrenguard_wire::PUBKEY_LEN;
 
 /// What the user pinned in the location picker, as Kotlin's `ExitPin`
 /// crosses the boundary: `{"kind":"automatic"}`,
@@ -432,7 +433,7 @@ pub(crate) fn resolve_failover_exit_json(
 /// read, withdraws nothing: there is no evidence.
 #[must_use]
 pub(crate) fn withdrawn_nodes(
-    directory_keys: &[[u8; 32]],
+    directory_keys: &[[u8; PUBKEY_LEN]],
     relays_json: Option<&str>,
     now_unix: u64,
 ) -> Vec<bool> {
@@ -442,7 +443,7 @@ pub(crate) fn withdrawn_nodes(
     };
     let (age, expired) = list_age_and_expiry(&rows, now_unix);
     let listed = rows.iter().filter_map(|row| {
-        let key: [u8; 32] = hex::decode(&row.exit_pubkey_hex).ok()?.try_into().ok()?;
+        let key: [u8; PUBKEY_LEN] = hex::decode(&row.exit_pubkey_hex).ok()?.try_into().ok()?;
         Some((
             key,
             NodeMarks {
@@ -469,15 +470,15 @@ pub(crate) fn withdrawn_nodes(
 /// directory order. No list, or one Rust cannot read, withdraws nothing.
 #[must_use]
 pub(crate) fn entry_country_serves_a_return(
-    nodes: &[([u8; 32], String)],
+    nodes: &[([u8; PUBKEY_LEN], String)],
     relays_json: Option<&str>,
     country: &str,
-    exit: Option<&[u8; 32]>,
+    exit: Option<&[u8; PUBKEY_LEN]>,
     reachable: impl FnOnce(&[usize]) -> Vec<usize>,
     now_unix: u64,
 ) -> bool {
     let in_country = |c: &str| c.eq_ignore_ascii_case(country.trim());
-    let fronts = |key: &[u8; 32], c: &str| in_country(c) && Some(key) != exit;
+    let fronts = |key: &[u8; PUBKEY_LEN], c: &str| in_country(c) && Some(key) != exit;
     let candidates: Vec<usize> =
         match relays_json.and_then(|json| decode::<Vec<RelayRow>>("relay list", json)) {
             None => (0..nodes.len())
@@ -497,10 +498,14 @@ pub(crate) fn entry_country_serves_a_return(
 }
 
 /// The judge of `rows` over the directory's `nodes`, as of `now_unix`.
-fn entry_judge(nodes: &[([u8; 32], String)], rows: &[RelayRow], now_unix: u64) -> ListJudge {
+fn entry_judge(
+    nodes: &[([u8; PUBKEY_LEN], String)],
+    rows: &[RelayRow],
+    now_unix: u64,
+) -> ListJudge {
     let (age, expired) = list_age_and_expiry(rows, now_unix);
     let listed = rows.iter().filter_map(|row| {
-        let key: [u8; 32] = hex::decode(&row.exit_pubkey_hex).ok()?.try_into().ok()?;
+        let key: [u8; PUBKEY_LEN] = hex::decode(&row.exit_pubkey_hex).ok()?.try_into().ok()?;
         Some((
             key,
             NodeMarks {

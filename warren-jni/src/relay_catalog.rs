@@ -3,6 +3,7 @@
 //! because the JNI export that serves it only compiles for Android.
 
 use warren_discovery_core::{Candidacy, ListJudge, ListVersion, VerifiedRelayList, WarrenRelay};
+use warrenguard_wire::PUBKEY_LEN;
 
 /// Projects each verified exit to its Kotlin row: `exit_id`,
 /// `exit_pubkey_hex`, `endpoint` (the first entry address, the Kotlin schema
@@ -56,9 +57,9 @@ pub(crate) fn read_envelope(answered: bool, relays_json: &str) -> String {
 /// multihop directory when one is held, otherwise those of the last list
 /// served (its `exit_pubkey_hex` rows).
 pub(crate) fn reference_fleet(
-    directory_keys: Option<Vec<[u8; 32]>>,
+    directory_keys: Option<Vec<[u8; PUBKEY_LEN]>>,
     last_good: Option<&str>,
-) -> Vec<[u8; 32]> {
+) -> Vec<[u8; PUBKEY_LEN]> {
     if let Some(keys) = directory_keys.filter(|keys| !keys.is_empty()) {
         return keys;
     }
@@ -85,10 +86,10 @@ pub(crate) fn reference_fleet(
 /// case.
 pub(crate) fn keeps_held_list(
     fresh: &[WarrenRelay],
-    reference: &[[u8; 32]],
+    reference: &[[u8; PUBKEY_LEN]],
     expired: bool,
 ) -> bool {
-    let listed: std::collections::HashSet<[u8; 32]> = fresh
+    let listed: std::collections::HashSet<[u8; PUBKEY_LEN]> = fresh
         .iter()
         .map(|relay| *relay.endpoint_id().as_bytes())
         .collect();
@@ -136,7 +137,7 @@ pub(crate) enum Kept {
 pub(crate) fn admit(
     held: Option<&HeldList>,
     read: &VerifiedRelayList,
-    reference: &[[u8; 32]],
+    reference: &[[u8; PUBKEY_LEN]],
     now_unix: u64,
 ) -> Result<HeldList, Kept> {
     let version = read.version();

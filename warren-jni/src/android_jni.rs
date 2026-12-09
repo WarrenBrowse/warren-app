@@ -1313,12 +1313,12 @@ pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_entryCountryServa
     let Some(directory) = cached_directory() else {
         return jboolean::from(false);
     };
-    let nodes: Vec<([u8; 32], String)> = directory
+    let nodes: Vec<([u8; warrenguard_wire::PUBKEY_LEN], String)> = directory
         .nodes
         .iter()
         .map(|node| (node.exit.exit_ed25519_pubkey, node.country.clone()))
         .collect();
-    let exit: Option<[u8; 32]> = hex::decode(exit_hex.trim())
+    let exit: Option<[u8; warrenguard_wire::PUBKEY_LEN]> = hex::decode(exit_hex.trim())
         .ok()
         .and_then(|bytes| bytes.try_into().ok());
     let reachable = |candidates: &[usize]| {
@@ -1677,7 +1677,7 @@ fn exits_below_floor() -> Vec<[u8; 16]> {
 /// The exit keys of the verified multihop directory this process holds, if
 /// any: the fleet a newly read list is judged over.
 #[cfg(target_os = "android")]
-fn cached_directory_exit_keys() -> Option<Vec<[u8; 32]>> {
+fn cached_directory_exit_keys() -> Option<Vec<[u8; warrenguard_wire::PUBKEY_LEN]>> {
     cached_directory().map(|directory| {
         directory
             .nodes

@@ -6,5 +6,4 @@
 # lower it in the commit that lowers the count. An `open` line is an overrun
 # that existed when it was written, with its cause and its fix; it may only
 # shrink, and the workspace check stays red while one exists.
-ratchet warren-app algorithm-names 29 fixed-lengths 90
-open    warren-app fixed-lengths 13  fifteen [u8; 32] keys and ids in warren-jni/src/exit_pin.rs (7), relay_catalog.rs (5), android_jni.rs (3), from dba2c7d874 and 95d33ffe34, less the two lengths the deleted /v1 wallet signers carried; fix: take ExitId and the verifying key types from the contract and the engine
+ratchet warren-app algorithm-names 29 fixed-lengths 88

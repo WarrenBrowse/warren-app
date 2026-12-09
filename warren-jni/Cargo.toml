@@ -94,6 +94,10 @@ chrono = { workspace = true, features = ["clock"] }
 # digest). Host-side so the digest state (`forum_digest`) is tested against
 # real signatures rather than a stub.
 warren-discovery-core = { path = "../../warren-contract/warren-discovery" }
+# The engine's wire types and their lengths (an exit's public key is
+# `PUBKEY_LEN` bytes), so the host-tested list judges (`exit_pin`,
+# `relay_catalog`) name a key by its role rather than by a literal length.
+warrenguard-wire = { path = "../../warrenguard/crates/warrenguard-wire" }
 # Country per app: the route sessions, their controller and the router devices
 # the desktop tunnel runs (`warren-app-routes`), and the flow attribution and
 # address translation under them (`talpid-app-routing`). Host-side so the
@@ -195,7 +199,6 @@ warrenguard-daita = { path = "../../warrenguard/crates/warrenguard-daita", optio
 # Redial schedule of the session supervisor.
 warrenguard-backoff = { path = "../../warrenguard/crates/warrenguard-backoff", optional = true }
 warrenguard-pump = { path = "../../warrenguard/crates/warrenguard-pump", optional = true }
-warrenguard-wire = { path = "../../warrenguard/crates/warrenguard-wire", optional = true }
 warrenguard-multihop = { path = "../../warrenguard/crates/warrenguard-multihop", optional = true }
 warrenguard-natpmp-client = { path = "../../warrenguard/crates/warrenguard-natpmp-client", optional = true }
 # The post-quantum key-exchange list of the protected forum transport.
@@ -218,7 +221,6 @@ tunnel = [
   "dep:warrenguard-daita",
   "dep:warrenguard-backoff",
   "dep:warrenguard-pump",
-  "dep:warrenguard-wire",
   "dep:warrenguard-multihop",
   "dep:warrenguard-natpmp-client",
   "dep:warrenguard-tls",
