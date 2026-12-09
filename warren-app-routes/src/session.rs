@@ -879,7 +879,9 @@ mod tests {
     /// offering route admission at `offered`.
     fn anchored(offered: &[[u8; 16]]) -> RouteSessionConfig {
         let mut config = RouteSessionConfig::new(None);
-        config.anchor = Some(RouteAnchorHandle::new(RouteAnchorConfig { kem: kem() }));
+        config.anchor = Some(RouteAnchorHandle::new(RouteAnchorConfig {
+            kem: kem().into(),
+        }));
         config.route_admission = Some(Arc::new(Offering(offered.to_vec())));
         config.retry_unavailable_after = Duration::from_secs(60);
         config

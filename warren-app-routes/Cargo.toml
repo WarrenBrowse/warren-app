@@ -20,8 +20,8 @@ serde_json = { workspace = true }
 talpid-app-routing = { path = "../talpid-app-routing" }
 tokio = { workspace = true, features = ["rt", "sync", "time", "macros"] }
 # The token batch every session leads with, and the route admission block of
-# the token directory.
-warren-api = { path = "../../warren-sdk-rs/crates/warren-api" }
+# the token directory; `pq-hpke` seals route admission `v2` when it is served.
+warren-api = { path = "../../warren-sdk-rs/crates/warren-api", features = ["pq-hpke"] }
 warren-contract = { path = "../../warren-contract" }
 # The verified multi-hop directory the plan resolves every exit against.
 warren-discovery-core = { path = "../../warren-contract/warren-discovery" }

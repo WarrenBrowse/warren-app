@@ -131,8 +131,15 @@ pub struct Credentials {
 /// routes that way. Read when a tunnel starts (the key) and before each route
 /// dial (the exits), so a directory refresh reaches the next dial.
 pub trait RouteAdmissionSource: Send + Sync {
-    /// The route KEM key, while the directory offers route admission.
+    /// The `v1` route KEM key, while the directory offers route admission.
     fn kem(&self) -> Option<RouteKemPublicKey>;
+
+    /// The key a main session anchors with and each route locator is sealed
+    /// to: the route admission `v2` key when the directory serves one under
+    /// the composite server anchor, the `v1` key otherwise.
+    fn route_kem(&self) -> Option<warrenguard_multihop::RouteKem> {
+        self.kem().map(Into::into)
+    }
 
     /// Whether the exit with this multihop id admits routes by anchor.
     fn offers_routes(&self, exit_id: &[u8; 16]) -> bool;

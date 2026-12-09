@@ -168,6 +168,10 @@ impl<T: HttpTransport + Send + Sync> RouteAdmissionSource for DirectoryRouteAdmi
         self.current().map(|admission| admission.kem().clone())
     }
 
+    fn route_kem(&self) -> Option<warrenguard_multihop::RouteKem> {
+        self.current().map(|admission| admission.route_kem())
+    }
+
     fn offers_routes(&self, exit_id: &[u8; 16]) -> bool {
         self.current()
             .is_some_and(|admission| admission.offers_routes(exit_id))
@@ -260,6 +264,7 @@ mod tests {
             exit_ids_hex: vec![warren_contract::dto::ExitId::from_bytes([9; 16])],
             kem_signature: None,
             kem_key_envelope: None,
+            kem_keys: Vec::new(),
         };
         info.kem_signature = Some(warren_contract::route_kem::sign(
             &info,

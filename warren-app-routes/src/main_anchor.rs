@@ -48,7 +48,7 @@ pub const FIRST_REFRESH_WAIT: std::time::Duration = std::time::Duration::from_se
 /// none yet (a first run), which [`follow_credentials`] hands over later.
 #[must_use]
 pub fn anchor_for(admission: &dyn RouteAdmissionSource) -> RouteAnchorHandle {
-    match admission.kem() {
+    match admission.route_kem() {
         Some(kem) => RouteAnchorHandle::new(RouteAnchorConfig { kem }),
         None => RouteAnchorHandle::awaiting_key(),
     }
@@ -110,7 +110,7 @@ fn take_up(
     admission: &dyn RouteAdmissionSource,
 ) -> bool {
     if !anchor.has_key()
-        && let Some(kem) = admission.kem()
+        && let Some(kem) = admission.route_kem()
         && anchor.provide_key(kem)
     {
         log::info!("App routing: the route admission key arrived; the main session anchors");

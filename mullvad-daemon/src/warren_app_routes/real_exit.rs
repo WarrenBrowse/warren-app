@@ -740,7 +740,7 @@ impl Harness {
         // tunnel's does.
         let anchor = admission.as_ref().map(|admission| {
             RouteAnchorHandle::new(RouteAnchorConfig {
-                kem: admission.kem().clone(),
+                kem: admission.route_kem(),
             })
         });
         let ip_assign = IpAssignChannel::new();
