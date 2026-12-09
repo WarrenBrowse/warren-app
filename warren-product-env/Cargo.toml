@@ -17,6 +17,9 @@ warren-contract = { path = "../../warren-contract", optional = true }
 warrenguard-suite = { path = "../../warrenguard/crates/warrenguard-suite", features = ["signatures"], optional = true }
 # What the anchor followers say about a refused chain (`trust-anchors`).
 log = { workspace = true, optional = true }
+# The exclusive, unpredictable temporary file a followed anchor is saved
+# through (`trust-anchors`).
+tempfile = { version = "3", optional = true }
 # The statements of a test chain, in hex (`test-helpers`).
 hex = { version = "0.4", optional = true }
 
@@ -25,7 +28,7 @@ hex = { version = "0.4", optional = true }
 # contract's table, and the followers that move them along their succession
 # chains. Off by default so the crates that only need names and paths do not
 # compile the contract.
-trust-anchors = ["dep:warren-contract", "dep:warrenguard-suite", "dep:log"]
+trust-anchors = ["dep:warren-contract", "dep:warrenguard-suite", "dep:log", "dep:tempfile"]
 # The test anchor, keys and chains the `/v3` reader tests of every platform
 # share. Never enabled by a production build.
 test-helpers = ["trust-anchors", "dep:hex"]

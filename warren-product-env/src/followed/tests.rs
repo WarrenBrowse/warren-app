@@ -11,10 +11,8 @@ use warren_discovery_core::{
     sign_notices_v3, verify_notices_v3,
 };
 
-use super::test_helpers::{
-    MemoryStore, SUCCESSION_PATH, chain, composite, shipped, statement,
-};
-use super::{Answer, AnchorFollower, AnchorStore, FileStore, Unanswered};
+use super::test_helpers::{MemoryStore, SUCCESSION_PATH, chain, composite, shipped, statement};
+use super::{AnchorFollower, AnchorStore, Answer, FileStore, STORE_MAX_BYTES, Unanswered};
 
 const NOW: u64 = 1_800_000_000;
 
@@ -110,7 +108,10 @@ fn a_404_falls_back_to_the_legacy_route() {
     let api = Api::default();
     api.serve(NOTICES_PATH_V3, status(404));
 
-    assert!(matches!(read_notices(&follower, &api), Ok(V3Read::FallBack)));
+    assert!(matches!(
+        read_notices(&follower, &api),
+        Ok(V3Read::FallBack)
+    ));
 }
 
 #[test]
@@ -378,7 +379,31 @@ fn a_file_store_reads_back_what_it_saved_and_leaves_no_temporary_file() {
 fn a_file_store_ignores_a_file_larger_than_any_chain() {
     let dir = tempfile::tempdir().expect("a temporary directory");
     let store = FileStore::in_dir(dir.path(), Anchor::ServerKey);
-    std::fs::write(store.path(), vec![b'a'; 1024 * 1024 + 1]).expect("a large file");
+    let too_large = usize::try_from(STORE_MAX_BYTES).expect("a size") + 1;
+    std::fs::write(store.path(), vec![b'a'; too_large]).expect("a large file");
 
     assert_eq!(store.load(), None);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_file_store_never_writes_through_a_link_planted_beside_it() {
+    let dir = tempfile::tempdir().expect("a temporary directory");
+    let elsewhere = tempfile::tempdir().expect("another directory");
+    let target = elsewhere.path().join("target");
+    std::fs::write(&target, "untouched").expect("a target");
+    let store = FileStore::in_dir(dir.path(), Anchor::ServerKey);
+    // The temporary names an earlier build used, planted in advance.
+    for pid in [std::process::id(), 1] {
+        let planted = store.path().with_extension(format!("json.tmp.{pid}"));
+        std::os::unix::fs::symlink(&target, planted).expect("a planted link");
+    }
+
+    store.save("saved");
+
+    assert_eq!(store.load().as_deref(), Some("saved"));
+    assert_eq!(
+        std::fs::read_to_string(&target).expect("the target"),
+        "untouched"
+    );
 }

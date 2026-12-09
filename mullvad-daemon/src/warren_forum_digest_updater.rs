@@ -624,7 +624,10 @@ mod tests {
             serde_json::to_string(&signed).expect("an envelope")
         }
 
-        fn updater_over(server: &mockito::ServerGuard, key: &CompositeKey) -> WarrenForumDigestUpdater {
+        fn updater_over(
+            server: &mockito::ServerGuard,
+            key: &CompositeKey,
+        ) -> WarrenForumDigestUpdater {
             let mut updater = updater(Arc::new(Mutex::new(Vec::new())));
             updater.api_url = server.url();
             updater.follower = Some(follower(key, None));

@@ -48,6 +48,14 @@ pub enum Answer {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Unanswered;
 
+impl std::fmt::Display for Unanswered {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the /v3 read got no HTTP answer")
+    }
+}
+
+impl std::error::Error for Unanswered {}
+
 /// Where a follower keeps the statements that took it past its shipped
 /// generation, between runs. The statements are public: each one is verified
 /// again when it is read back, so a store needs no secrecy and a damaged one
@@ -60,9 +68,10 @@ pub trait AnchorStore: Send + Sync {
     fn save(&self, persisted: &str);
 }
 
-/// Largest store file read back. A chain is a handful of statements of a few
-/// kilobytes each; a larger file is not one this client wrote.
-const STORE_MAX_BYTES: u64 = 1024 * 1024;
+/// Largest store file read back: the size of the largest signed document the
+/// contract parses. A chain is a handful of statements; a larger file is not
+/// one this client wrote.
+const STORE_MAX_BYTES: u64 = warren_contract::envelope::MAX_ENVELOPE_LEN as u64;
 
 /// An [`AnchorStore`] in one file, replaced whole through a temporary file
 /// and a rename, so a reader never sees half a write.
@@ -101,14 +110,18 @@ impl AnchorStore for FileStore {
     }
 
     fn save(&self, persisted: &str) {
-        // The pid keeps two processes of one install (the iOS app and its
-        // extension, an old and a new daemon) off each other's temporary file.
-        let tmp = self
-            .path
-            .with_extension(format!("json.tmp.{}", std::process::id()));
-        let written = std::fs::write(&tmp, persisted).and_then(|()| std::fs::rename(&tmp, &self.path));
+        // A temporary file of an unpredictable name, created exclusively, so
+        // two processes of one install (the iOS app and its extension, an old
+        // and a new daemon) never share one, and a name planted in advance
+        // (a symlink) is never written through.
+        let dir = self.path.parent().unwrap_or_else(|| Path::new("."));
+        let written = tempfile::NamedTempFile::new_in(dir)
+            .and_then(|mut tmp| {
+                std::io::Write::write_all(&mut tmp, persisted.as_bytes())?;
+                Ok(tmp)
+            })
+            .and_then(|tmp| tmp.persist(&self.path).map_err(|error| error.error));
         if let Err(error) = written {
-            let _ = std::fs::remove_file(&tmp);
             log::warn!("The followed anchor could not be saved: {}", error.kind());
         }
     }
@@ -250,7 +263,10 @@ impl AnchorFollower {
             return unmoved;
         }
         let Ok(chain) = serde_json::from_str::<AnchorSuccessionChain>(&body) else {
-            log::warn!("The {} anchor succession chain does not parse", self.anchor.name());
+            log::warn!(
+                "The {} anchor succession chain does not parse",
+                self.anchor.name()
+            );
             return unmoved;
         };
         let mut held = self.lock();
@@ -269,8 +285,7 @@ impl AnchorFollower {
             );
             // Saved under the lock, so two follows that both advanced cannot
             // leave the older state on disk.
-            if let (Some(store), Ok(text)) =
-                (&self.store, serde_json::to_string(&held.persisted()))
+            if let (Some(store), Ok(text)) = (&self.store, serde_json::to_string(&held.persisted()))
             {
                 store.save(&text);
             }
@@ -297,7 +312,8 @@ impl AnchorFollower {
         F: Future<Output = Answer>,
     {
         if !self.started.load(Ordering::Acquire) {
-            self.follow(get).await;
+            // Logged by `follow`; the read goes on under whatever is held.
+            let _ = self.follow(get).await;
         }
         let Answer::Http { status, body } = get(path.to_owned()).await else {
             return Err(Unanswered);
@@ -368,9 +384,11 @@ where
 }
 
 /// The process-wide followers, one per anchor, installed once.
+/// The anchors this build follows: the server anchor, which every `/v3`
+/// document the app reads is signed under. The multi-hop root joins it when
+/// the app reads a `/v3` document signed under that one.
 struct Followers {
     server: Option<AnchorFollower>,
-    multihop_root: Option<AnchorFollower>,
 }
 
 static FOLLOWERS: OnceLock<Followers> = OnceLock::new();
@@ -391,18 +409,17 @@ fn followers_in(dir: Option<&Path>) -> Followers {
     };
     Followers {
         server: follower(Anchor::ServerKey),
-        multihop_root: follower(Anchor::MultihopRoot),
     }
 }
 
 /// This process's follower of `anchor`, `None` when the build ships no
-/// current key for it: the client then reads the legacy routes alone.
+/// current key for it, or follows no such anchor: the client then reads the
+/// legacy routes alone.
 #[must_use]
 pub fn follower(anchor: Anchor) -> Option<&'static AnchorFollower> {
     let followers = FOLLOWERS.get_or_init(|| followers_in(None));
     match anchor {
         Anchor::ServerKey => followers.server.as_ref(),
-        Anchor::MultihopRoot => followers.multihop_root.as_ref(),
         _ => None,
     }
 }

@@ -8,8 +8,8 @@ use std::sync::{Arc, Mutex};
 use warren_contract::product::{Anchor, AnchorSuccessionChain};
 use warren_contract::v3_read::FollowedAnchor;
 use warrenguard_suite::signature::{
-    AnchorKey, HolderSeed, KeyClass, KeyPurpose, SignedSuccession, SigningKey,
-    SuccessionStatement, TrustAnchor,
+    AnchorKey, HolderSeed, KeyClass, KeyPurpose, SignedSuccession, SigningKey, SuccessionStatement,
+    TrustAnchor,
 };
 use warrenguard_suite::{PolicyRow, SigAlg, SigPolicy};
 

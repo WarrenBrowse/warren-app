@@ -347,14 +347,15 @@ pub fn load_bootstrap(
     // Newest first.
     candidates.sort_by_key(|(_, mtime)| std::cmp::Reverse(*mtime));
 
-    let Some(pins) = server_key_pins(pin) else {
+    let pins = server_key_pins(pin);
+    let follower = crate::warren_product_config::server_follower();
+    if pins.is_none() && follower.is_none() {
         log::error!("Warren bootstrap: no server key is pinned for this build, starting empty");
         return empty_relay_list();
-    };
-    let follower = crate::warren_product_config::server_follower();
+    }
     for (path, _) in &candidates {
         match std::fs::read_to_string(path) {
-            Ok(raw) => match verify_cached(&raw, &pins, follower) {
+            Ok(raw) => match verify_cached(&raw, pins.as_deref(), follower) {
                 Ok(verified) => {
                     log::info!(
                         "Warren bootstrap: loaded {} relays from {} (signature verified, generation {})",
@@ -378,17 +379,22 @@ pub fn load_bootstrap(
 
 /// A list read back from disk: the `/v3` envelope the last fetch cached,
 /// verified under the anchor `follower` holds, or a legacy list (the baked
-/// one, or a cache an older build or a `404` on `/v3` wrote) under `pins`.
-/// The legacy error is the one reported, as the baked list is legacy.
+/// one, or a cache an older build or a `404` on `/v3` wrote) under `pins`,
+/// never under no pin at all. The legacy reason is the one reported, as the
+/// baked list is legacy.
 fn verify_cached(
     raw: &str,
-    pins: &[&str],
+    pins: Option<&[&str]>,
     follower: Option<&AnchorFollower>,
-) -> Result<VerifiedRelayList, SignedError> {
-    verify_signed_relay_list_any(raw, pins).or_else(|legacy| {
+) -> Result<VerifiedRelayList, &'static str> {
+    let legacy = match pins {
+        Some(pins) => verify_signed_relay_list_any(raw, pins).map_err(|e| e.reason_code()),
+        None => Err("no-pinned-server-key"),
+    };
+    legacy.or_else(|reason| {
         follower
             .and_then(|follower| verify_relay_list_v3(raw, &follower.trust()).ok())
-            .ok_or(legacy)
+            .ok_or(reason)
     })
 }
 
@@ -918,9 +924,15 @@ impl WarrenRelayListUpdater {
         etag: Option<String>,
         pin: Option<String>,
     ) -> Result<FetchOutcome, Error> {
-        let v3 = read_v3_document(follower, &http, &api_url, RELAY_LIST_PATH_V3, |raw, trust| {
-            verify_relay_list_v3(raw, trust).map(|verified| (raw.to_owned(), verified))
-        });
+        let v3 = read_v3_document(
+            follower,
+            &http,
+            &api_url,
+            RELAY_LIST_PATH_V3,
+            |raw, trust| {
+                verify_relay_list_v3(raw, trust).map(|verified| (raw.to_owned(), verified))
+            },
+        );
         match v3.await {
             DocumentRead::Verified((raw, verified)) => {
                 return Ok(FetchOutcome::Updated {
@@ -1184,41 +1196,41 @@ mod tests {
     fn json_node(seed: u8) -> JsonNode {
         let relay_pubkey_hex = hex::encode(WarrenPubkey::from_bytes([seed; 32]).as_bytes());
         JsonNode {
-                id: relay_pubkey_hex,
-                exit_id: ExitId::from_bytes([seed; 16]),
-                cover_domain: None,
-                tcp_fallback: None,
-                last_seen_unix: None,
-                stale: None,
-                name: None,
-                provider: None,
-                virt: None,
-                asn: None,
-                attestation_hex: None,
-                relay_descriptor: None,
-                exit_descriptor: None,
-                edge_cert_sha256: None,
-                location: JsonLocation {
-                    country: "se".to_owned(),
-                    city: "Stockholm".to_owned(),
-                },
-                weight: 100,
-                active: true,
-                egress: JsonEgress {
-                    ipv4: true,
-                    ipv6: false,
-                },
-                endpoints: vec![JsonEndpoint {
-                    addr: "198.51.100.1".to_owned(),
-                    family: "ipv4".to_owned(),
-                    listeners: vec![JsonListener {
-                        port: 51820,
-                        transport: "quic".to_owned(),
-                        alpn: "h3".to_owned(),
-                    }],
+            id: relay_pubkey_hex,
+            exit_id: ExitId::from_bytes([seed; 16]),
+            cover_domain: None,
+            tcp_fallback: None,
+            last_seen_unix: None,
+            stale: None,
+            name: None,
+            provider: None,
+            virt: None,
+            asn: None,
+            attestation_hex: None,
+            relay_descriptor: None,
+            exit_descriptor: None,
+            edge_cert_sha256: None,
+            location: JsonLocation {
+                country: "se".to_owned(),
+                city: "Stockholm".to_owned(),
+            },
+            weight: 100,
+            active: true,
+            egress: JsonEgress {
+                ipv4: true,
+                ipv6: false,
+            },
+            endpoints: vec![JsonEndpoint {
+                addr: "198.51.100.1".to_owned(),
+                family: "ipv4".to_owned(),
+                listeners: vec![JsonListener {
+                    port: 51820,
+                    transport: "quic".to_owned(),
+                    alpn: "h3".to_owned(),
                 }],
-                port_forward: None,
-            }
+            }],
+            port_forward: None,
+        }
     }
 
     fn verified_of(server_key: &SigningKey, generation: u64, expires_at: u64) -> VerifiedRelayList {
@@ -2083,7 +2095,12 @@ mod tests {
                     list_v3(&key, 7, 12).replace("Stockholm", "Gothenburg"),
                     false,
                 ),
-                ("a foreign signer", 200, list_v3(&composite(9), 7, 12), false),
+                (
+                    "a foreign signer",
+                    200,
+                    list_v3(&composite(9), 7, 12),
+                    false,
+                ),
                 ("another schema", 200, other_schema, false),
             ];
             for (case, status, body, transient) in cases {
@@ -2122,18 +2139,28 @@ mod tests {
             let pin = pubkey_hex(&legacy_key);
             let raw = list_v3(&key, 7, 12);
 
-            let loaded = verify_cached(&raw, &[pin.as_str()], Some(follower(&key, None)));
-            let foreign =
-                verify_cached(&raw, &[pin.as_str()], Some(follower(&composite(9), None)));
-            let legacy = verify_cached(
-                &signed_body_full(&legacy_key, 9, 4, FAR_FUTURE),
-                &[pin.as_str()],
-                Some(follower(&key, None)),
-            );
+            let pins = [pin.as_str()];
+            let loaded = verify_cached(&raw, Some(&pins), Some(follower(&key, None)));
+            let foreign = verify_cached(&raw, Some(&pins), Some(follower(&composite(9), None)));
+            let legacy_body = signed_body_full(&legacy_key, 9, 4, FAR_FUTURE);
+            let legacy = verify_cached(&legacy_body, Some(&pins), Some(follower(&key, None)));
+            let unpinned = verify_cached(&raw, None, Some(follower(&key, None)));
+            let legacy_unpinned = verify_cached(&legacy_body, None, Some(follower(&key, None)));
 
             assert_eq!(loaded.expect("the cached /v3 list").generation, 12);
-            assert!(foreign.is_err(), "a list another anchor signed stays refused");
+            assert!(
+                foreign.is_err(),
+                "a list another anchor signed stays refused"
+            );
             assert_eq!(legacy.expect("the baked legacy list").generation, 4);
+            assert_eq!(
+                unpinned.expect("a /v3 list needs no legacy pin").generation,
+                12
+            );
+            assert!(
+                legacy_unpinned.is_err(),
+                "a legacy list is never believed under no pin at all"
+            );
         }
     }
 }

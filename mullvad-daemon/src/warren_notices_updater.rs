@@ -529,10 +529,7 @@ mod tests {
         ) -> (WarrenNoticesUpdater, Arc<Mutex<Vec<Vec<DisplayNotice>>>>) {
             let (mut updater, published) = recording_updater(None);
             updater.api_url = server.url();
-            updater.follower = Some(follower(
-                key,
-                store.map(|store| Box::new(store) as Box<_>),
-            ));
+            updater.follower = Some(follower(key, store.map(|store| Box::new(store) as Box<_>)));
             updater.pinned_server_pubkey = Some(hex::encode(legacy.verifying_key().as_bytes()));
             (updater, published)
         }
