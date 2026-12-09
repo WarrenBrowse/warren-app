@@ -20,11 +20,14 @@ class AppVersionInfoRepositoryTest {
     private class CountingBridge(private val answer: () -> WarrenVersionVerdict) :
         WarrenJniBridge {
         var calls = 0
+        var updateRequired: () -> Boolean = { false }
 
         override fun fetchVersionInfo(currentVersion: String): WarrenVersionVerdict {
             calls++
             return answer()
         }
+
+        override fun accountUpdateRequired(): Boolean = updateRequired()
 
         override fun generateMnemonic(): String = error("unused")
 
@@ -98,7 +101,68 @@ class AppVersionInfoRepositoryTest {
             jniBridge = bridge,
             ioDispatcher = Dispatchers.Unconfined,
             refreshInterval = 365.days,
+            accountFlagInterval = 365.days,
         )
+
+    private fun supported(latest: String?) =
+        WarrenVersionVerdict(isSupported = true, latestAvailable = latest)
+
+    @Test
+    fun `ensure an account the API refuses for this build blocks it with its own reason`() =
+        runTest {
+            val bridge = CountingBridge { supported(latest = "1.2.0") }
+            bridge.updateRequired = { true }
+
+            val info = repository(bridge).versionInfo.value
+
+            assertFalse(info.isSupported, "a build the API no longer signs in must update")
+            assertTrue(info.accountUpdateRequired, "the gate says why: the account moved on")
+            assertEquals("1.2.0", info.availableUpgrade)
+        }
+
+    @Test
+    fun `ensure a refusal noticed after launch blocks without reading the manifest again`() =
+        runTest {
+            val bridge = CountingBridge { supported(latest = "1.2.0") }
+            val repository = repository(bridge)
+            assertTrue(repository.versionInfo.value.isSupported)
+            assertFalse(repository.versionInfo.value.accountUpdateRequired)
+
+            bridge.updateRequired = { true }
+            repository.checkAccountUpdateRequired()
+
+            val info = repository.versionInfo.value
+            assertFalse(info.isSupported)
+            assertTrue(info.accountUpdateRequired)
+            assertEquals("1.2.0", info.availableUpgrade, "the manifest answer is kept")
+            assertEquals(1, bridge.calls, "the flag is read in-process, not over the network")
+        }
+
+    @Test
+    fun `ensure a manifest refresh keeps an account refusal already noticed`() = runTest {
+        val bridge = CountingBridge { supported(latest = null) }
+        val repository = repository(bridge)
+        bridge.updateRequired = { true }
+        repository.checkAccountUpdateRequired()
+
+        bridge.updateRequired = { error("bridge down") }
+        repository.refresh()
+
+        assertFalse(repository.versionInfo.value.isSupported, "the refusal is for the process")
+        assertTrue(repository.versionInfo.value.accountUpdateRequired)
+    }
+
+    @Test
+    fun `ensure a failed flag read never blocks the app`() = runTest {
+        val bridge = CountingBridge { supported(latest = null) }
+        bridge.updateRequired = { error("bridge down") }
+
+        val repository = repository(bridge)
+        repository.checkAccountUpdateRequired()
+
+        assertTrue(repository.versionInfo.value.isSupported)
+        assertFalse(repository.versionInfo.value.accountUpdateRequired)
+    }
 
     @Test
     fun `ensure one manifest read answers both the gate and the prompt`() = runTest {

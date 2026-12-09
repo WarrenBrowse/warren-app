@@ -493,6 +493,10 @@ export interface IAppVersionInfo {
   supported: boolean;
   suggestedUpgrade?: AppVersionInfoSuggestedUpgrade;
   suggestedIsBeta?: boolean;
+  // warren-api refused this build because the account now signs in with its
+  // post-quantum key set (`update_required`): `supported` is false too, and
+  // the forced-update screen names the account as the reason.
+  accountUpdateRequired?: boolean;
 }
 
 export interface IWarrenIdentity {

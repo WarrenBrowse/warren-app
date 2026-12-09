@@ -78,6 +78,7 @@
     <string name="unsupported_version">เวอร์ชันที่ไม่รองรับ</string>
     <string name="unsupported_version_description">ความเป็นส่วนตัวของคุณอาจมีความเสี่ยง ในขณะที่ใช้งานเวอร์ชันแอปที่ไม่ได้รับการสนับสนุนนี้ โปรดอัปเดตตอนนี้เลย</string>
     <string name="update_required_title">จำเป็นต้องอัปเดต</string>
+    <string name="account_update_required">ต้องอัปเดต: บัญชีนี้ลงชื่อเข้าใช้ด้วยคีย์หลังควอนตัมแล้ว อัปเดต Warren เพื่อใช้งานต่อ</string>
     <string name="update_required_description">แอป Warren เวอร์ชันนี้ไม่ได้รับการรองรับอีกต่อไป หากต้องการให้การเชื่อมต่อของคุณได้รับการปกป้องต่อไป คุณต้องอัปเดตแอปเพื่อใช้งานต่อ</string>
     <string name="update_now">อัปเดตเดี๋ยวนี้</string>
     <string name="quit">ออก</string>

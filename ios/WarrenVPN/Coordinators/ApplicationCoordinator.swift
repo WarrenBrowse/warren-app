@@ -114,6 +114,7 @@ final class ApplicationCoordinator: Coordinator, Presenting, @preconcurrency Roo
     func start() {
         navigationContainer.notificationController = notificationController
         startVersionGateRefresh()
+        startAccountUpdateWatch()
         if !appPreferences.isNotificationPermissionAsked {
             Task {
                 let isAllowed = await UNUserNotificationCenter.isAllowed
@@ -613,6 +614,23 @@ final class ApplicationCoordinator: Coordinator, Presenting, @preconcurrency Roo
             guard blocked else { return }
             await MainActor.run {
                 self?.router.present(.blockedUpdate, animated: true)
+            }
+        }
+    }
+
+    /// The API's `update_required` refusal can arrive on any signed call while
+    /// the app runs; the Rust flag it raises is read every 15 seconds (an
+    /// in-memory read) and blocks the app once, unless the manifest gate is
+    /// already up.
+    private func startAccountUpdateWatch() {
+        Task { [weak self] in
+            while !WarrenAppVersionGate.shared.accountUpdateRequired {
+                try? await Task.sleep(nanoseconds: 15_000_000_000)
+                guard self != nil else { return }
+            }
+            await MainActor.run {
+                guard let self, !self.router.isPresenting(route: .blockedUpdate) else { return }
+                self.router.present(.blockedUpdate, animated: true)
             }
         }
     }

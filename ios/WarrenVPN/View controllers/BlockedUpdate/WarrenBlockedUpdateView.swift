@@ -5,7 +5,8 @@
 //  Copyright © 2026 Warren Browse. All rights reserved.
 //
 //  Forced-update screen shown when the verified update manifest reports
-//  the running version is no longer supported. It replaces the whole UI:
+//  the running version is no longer supported, or when the API refused this
+//  build's sign-in (`update_required`). It replaces the whole UI:
 //  there is no dismissal and no way back, only the App Store link.
 //  Mirrors the desktop `BlockedUpdateView`. The tunnel is intentionally
 //  left untouched: the user stays protected while they update.
@@ -16,6 +17,9 @@ import SwiftUI
 import UIKit
 
 struct WarrenBlockedUpdateView: View {
+    /// The API refused this build's sign-in, rather than the manifest
+    /// retiring the version: the screen then says so.
+    var accountUpdateRequired = false
     var onOpenAppStore: (() -> Void)?
 
     var body: some View {
@@ -33,9 +37,15 @@ struct WarrenBlockedUpdateView: View {
                         .foregroundStyle(Color.MullvadText.onBackgroundEmphasis100)
                         .padding(.top, 16)
 
-                    Text(
-                        "This version of Warren is no longer supported. To keep your connection protected, you must update the app to keep using it."
-                    )
+                    Group {
+                        if accountUpdateRequired {
+                            Text(warrenAccountUpdateRequiredMessage)
+                        } else {
+                            Text(
+                                "This version of Warren is no longer supported. To keep your connection protected, you must update the app to keep using it."
+                            )
+                        }
+                    }
                     .font(.warrenSmall)
                     .foregroundStyle(Color.MullvadText.onBackground)
                     .padding(.top, 8)
@@ -63,12 +73,15 @@ final class WarrenBlockedUpdateCoordinator: Coordinator {
     }
 
     func start(animated: Bool) {
-        let view = WarrenBlockedUpdateView(onOpenAppStore: {
-            let link = WarrenAppStoreListing.url
-            if UIApplication.shared.canOpenURL(link) {
-                UIApplication.shared.open(link, options: [:], completionHandler: nil)
+        let view = WarrenBlockedUpdateView(
+            accountUpdateRequired: WarrenAppVersionGate.shared.accountUpdateRequired,
+            onOpenAppStore: {
+                let link = WarrenAppStoreListing.url
+                if UIApplication.shared.canOpenURL(link) {
+                    UIApplication.shared.open(link, options: [:], completionHandler: nil)
+                }
             }
-        })
+        )
 
         let controller = UIHostingController(rootView: view)
         navigationController.pushViewController(controller, animated: animated)

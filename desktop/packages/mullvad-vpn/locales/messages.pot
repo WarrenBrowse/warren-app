@@ -447,6 +447,14 @@ msgctxt "accessibility"
 msgid "Select location. Current location is %(location)s"
 msgstr ""
 
+#. account_update_required. Shown on the forced-update screen
+#. when the server refused this build because the account now
+#. signs in with its post-quantum key, which only a newer build
+#. can do. The same key names this text on Android and iOS.
+msgctxt "account_update_required"
+msgid "Update required: this account now signs in with its post-quantum key. Update Warren to keep using it."
+msgstr ""
+
 msgctxt "account-view"
 msgid "A withdrawal with another refund address is already recorded: write to us from the help page at %(url)s"
 msgstr ""

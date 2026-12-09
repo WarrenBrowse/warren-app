@@ -78,6 +78,7 @@
     <string name="unsupported_version">VERSIÓN NO ADMITIDA</string>
     <string name="unsupported_version_description">Al usar esta versión obsoleta de la aplicación, es posible que su privacidad esté en riesgo. Actualice ahora.</string>
     <string name="update_required_title">Actualización necesaria</string>
+    <string name="account_update_required">Actualización necesaria: esta cuenta ahora inicia sesión con su clave poscuántica. Actualice Warren para seguir usándola.</string>
     <string name="update_required_description">Esta versión de Warren ya no es compatible. Para mantener su conexión protegida, debe actualizar la aplicación para seguir utilizándola.</string>
     <string name="update_now">Actualizar ahora</string>
     <string name="quit">Salir</string>

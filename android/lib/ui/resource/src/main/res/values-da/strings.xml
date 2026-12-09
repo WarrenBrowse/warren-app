@@ -78,6 +78,7 @@
     <string name="unsupported_version">IKKE-UNDERSTØTTET VERSION</string>
     <string name="unsupported_version_description">Dit privatliv kan være i fare med denne ikke-understøttede appversion. Opdater den straks.</string>
     <string name="update_required_title">Opdatering påkrævet</string>
+    <string name="account_update_required">Opdatering påkrævet: denne konto logger nu ind med sin post-kvantenøgle. Opdater Warren for at kunne blive ved med at bruge den.</string>
     <string name="update_required_description">Denne version af Warren understøttes ikke længere. For at holde din forbindelse beskyttet skal du opdatere appen for at fortsætte med at bruge den.</string>
     <string name="update_now">Opdater nu</string>
     <string name="quit">Afslut</string>

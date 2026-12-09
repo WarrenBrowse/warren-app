@@ -73,6 +73,8 @@ class WarrenJniBridgeImpl : WarrenJniBridge, WarrenStandingBridge, WarrenDeviceB
             WarrenVersionVerdict.UNKNOWN
         }
 
+    override fun accountUpdateRequired(): Boolean = ready { WarrenJni.accountUpdateRequired() }
+
     override fun fetchNetworkInfo(): String = ready { WarrenJni.fetchNetworkInfo() }
 
     override fun fetchNetworkStats(): String = ready { WarrenJni.fetchNetworkStats() }

@@ -52,6 +52,13 @@ interface WarrenJniBridge {
     fun fetchVersionInfo(currentVersion: String): WarrenVersionVerdict
 
     /**
+     * Whether the API has refused this build's sign-in with `update_required`
+     * during this process: the account now signs in with its post-quantum key
+     * and only a newer build can. An in-process flag read, no network.
+     */
+    fun accountUpdateRequired(): Boolean
+
+    /**
      * Fetch the public `GET /v1/network` environment descriptor as a
      * JSON string (`{"ok":true,...}` or `{"ok":false}` on any failure).
      * Unauthenticated display data. Blocks on a network fetch, so

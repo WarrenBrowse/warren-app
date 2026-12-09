@@ -107792,6 +107792,156 @@
         }
       }
     },
+    "account_update_required": {
+      "comment": "Forced-update screen, when the account server refused this app version's sign-in.",
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "التحديث مطلوب: يسجّل هذا الحساب الدخول الآن بمفتاحه ما بعد الكمومي. حدّث Warren لمواصلة استخدامه."
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opdatering påkrævet: denne konto logger nu ind med sin post-kvantenøgle. Opdater Warren for at kunne blive ved med at bruge den."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update erforderlich: Dieses Konto meldet sich jetzt mit seinem Post-Quanten-Schlüssel an. Aktualisieren Sie Warren, um es weiter zu nutzen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Update required: this account now signs in with its post-quantum key. Update Warren to keep using it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actualización necesaria: esta cuenta ahora inicia sesión con su clave poscuántica. Actualice Warren para seguir usándola."
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "به‌روزرسانی لازم است: این حساب اکنون با کلید پساکوانتومی خود وارد می‌شود. برای ادامهٔ استفاده از آن، Warren را به‌روزرسانی کنید."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Päivitys vaaditaan: tämä tili kirjautuu nyt sisään kvanttiturvallisella avaimellaan. Päivitä Warren, jotta voit jatkaa sen käyttöä."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mise à jour requise : ce compte se connecte désormais avec sa clé post-quantique. Mettez Warren à jour pour continuer à l'utiliser."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aggiornamento necessario: questo account ora accede con la sua chiave post-quantistica. Aggiorna Warren per continuare a usarlo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新が必要です。このアカウントは現在、耐量子鍵でサインインします。引き続き使用するには Warren を更新してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "업데이트 필요: 이 계정은 이제 양자 내성 키로 로그인합니다. 계속 사용하려면 Warren을 업데이트하세요."
+          }
+        },
+        "my": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "အပ်ဒိတ်လုပ်ရန် လိုအပ်သည်: ဤအကောင့်သည် ယခု ၎င်း၏ post-quantum ကီးဖြင့် ဝင်ရောက်ပါသည်။ ဆက်လက်အသုံးပြုရန် Warren ကို အပ်ဒိတ်လုပ်ပါ။"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oppdatering kreves: denne kontoen logger nå inn med sin postkvantenøkkel. Oppdater Warren for å kunne fortsette å bruke den."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update vereist: dit account meldt zich nu aan met zijn post-kwantumsleutel. Werk Warren bij om het te blijven gebruiken."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wymagana aktualizacja: to konto loguje się teraz swoim kluczem postkwantowym. Zaktualizuj Warren, by dalej z niego korzystać."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atualização necessária: esta conta inicia agora sessão com a sua chave pós-quântica. Atualize o Warren para continuar a utilizá-la."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actualizare necesară: acest cont se conectează acum cu cheia sa post-cuantică. Actualizați Warren pentru a-l folosi în continuare."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Требуется обновление: теперь этот аккаунт входит с постквантовым ключом. Обновите Warren, чтобы продолжить им пользоваться."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uppdatering krävs: det här kontot loggar nu in med sin postkvantnyckel. Uppdatera Warren för att kunna fortsätta använda det."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ต้องอัปเดต: บัญชีนี้ลงชื่อเข้าใช้ด้วยคีย์หลังควอนตัมแล้ว อัปเดต Warren เพื่อใช้งานต่อ"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Güncelleme gerekli: bu hesap artık kuantum sonrası anahtarıyla oturum açıyor. Kullanmaya devam etmek için Warren'ı güncelleyin."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Потрібне оновлення: тепер цей обліковий запис входить за допомогою постквантового ключа. Оновіть Warren, щоб і далі ним користуватися."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要更新：此账户现在使用其后量子密钥登录。请更新 Warren 以继续使用。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要更新：此帳戶現在使用其後量子金鑰登入。請更新 Warren 以繼續使用。"
+          }
+        }
+      }
+    },
     "active": {
       "comment": "Small chip after the obfuscation name while it runs.",
       "localizations": {

@@ -15,6 +15,10 @@
 //  fails signature verification is treated as absent too, but logged:
 //  its content is never trusted in either direction.
 //
+//  The API can also refuse this build's sign-in (`update_required`: the
+//  account now signs in with its post-quantum key). Rust raises a process
+//  flag on that refusal; it blocks too, with its own explanation.
+//
 
 import Foundation
 import WarrenLogging
@@ -62,6 +66,17 @@ func warrenUpdateGateShouldBlock(
     return !snapshot.supported
 }
 
+/// The forced-update screen's explanation when the API refused this build's
+/// sign-in (`update_required`): the account now signs in with its
+/// post-quantum key, and only a newer build can.
+var warrenAccountUpdateRequiredMessage: String {
+    NSLocalizedString(
+        "account_update_required",
+        value: "Update required: this account now signs in with its post-quantum key. Update Warren to keep using it.",
+        comment: "Forced-update screen, when the account server refused this app version's sign-in."
+    )
+}
+
 /// Latest manifest version strictly newer than the running one, for the
 /// soft "update available" notice. `nil` when up to date or unknown.
 func warrenUpdateAvailableVersion(
@@ -94,15 +109,30 @@ final class WarrenAppVersionGate: @unchecked Sendable {
     private let logger = Logger(label: "WarrenAppVersionGate")
     private let defaults: UserDefaults
     private let currentAppVersion: String
+    private let accountRefused: @Sendable () -> Bool
 
-    init(defaults: UserDefaults = .standard, currentAppVersion: String = Bundle.main.productVersion) {
+    init(
+        defaults: UserDefaults = .standard,
+        currentAppVersion: String = Bundle.main.productVersion,
+        accountRefused: @escaping @Sendable () -> Bool = { warren_account_update_required() }
+    ) {
         self.defaults = defaults
         self.currentAppVersion = currentAppVersion
+        self.accountRefused = accountRefused
     }
 
-    /// Synchronous gate decision from the cached verified verdict.
+    /// Whether the API refused this build's sign-in with `update_required`
+    /// in this process (the Rust flag, an in-memory read). It stays raised
+    /// until the app is updated.
+    var accountUpdateRequired: Bool {
+        accountRefused()
+    }
+
+    /// Synchronous gate decision: the cached verified verdict, or the API's
+    /// refusal of this build.
     var isBlocked: Bool {
-        warrenUpdateGateShouldBlock(snapshot: loadSnapshot(), currentAppVersion: currentAppVersion)
+        accountUpdateRequired
+            || warrenUpdateGateShouldBlock(snapshot: loadSnapshot(), currentAppVersion: currentAppVersion)
     }
 
     /// Newer manifest version for the soft "update available" notice.

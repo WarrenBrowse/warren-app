@@ -80,6 +80,7 @@
     <string name="unsupported_version">VERSIUNE NEACCEPTATĂ</string>
     <string name="unsupported_version_description">Confidențialitatea dvs. ar putea fi în pericol cu această versiune neacceptată a aplicației. Vă rugăm să actualizați acum.</string>
     <string name="update_required_title">Este necesară actualizarea</string>
+    <string name="account_update_required">Actualizare necesară: acest cont se conectează acum cu cheia sa post-cuantică. Actualizați Warren pentru a-l folosi în continuare.</string>
     <string name="update_required_description">Această versiune de Warren nu mai este acceptată. Pentru a vă menține conexiunea protejată, trebuie să actualizați aplicația pentru a continua să o utilizați.</string>
     <string name="update_now">Actualizați acum</string>
     <string name="quit">Ieșire</string>

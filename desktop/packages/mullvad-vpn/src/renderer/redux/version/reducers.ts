@@ -8,6 +8,7 @@ export interface IVersionReduxState {
   suggestedUpgrade?: AppVersionInfoSuggestedUpgrade;
   suggestedIsBeta?: boolean;
   consistent: boolean;
+  accountUpdateRequired: boolean;
 }
 
 const initialState: IVersionReduxState = {
@@ -17,6 +18,7 @@ const initialState: IVersionReduxState = {
   suggestedUpgrade: undefined,
   suggestedIsBeta: false,
   consistent: true,
+  accountUpdateRequired: false,
 };
 
 export default function (
@@ -30,6 +32,7 @@ export default function (
         supported: action.latestInfo.supported,
         suggestedUpgrade: action.latestInfo.suggestedUpgrade,
         suggestedIsBeta: action.latestInfo.suggestedIsBeta,
+        accountUpdateRequired: action.latestInfo.accountUpdateRequired ?? false,
       };
 
     case 'UPDATE_VERSION':

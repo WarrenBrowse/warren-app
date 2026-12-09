@@ -468,6 +468,10 @@ msgctxt "account-view"
 msgid "Turn off"
 msgstr "ပိတ်ရန်"
 
+msgctxt "account_update_required"
+msgid "Update required: this account now signs in with its post-quantum key. Update Warren to keep using it."
+msgstr "အပ်ဒိတ်လုပ်ရန် လိုအပ်သည်: ဤအကောင့်သည် ယခု ၎င်း၏ post-quantum ကီးဖြင့် ဝင်ရောက်ပါသည်။ ဆက်လက်အသုံးပြုရန် Warren ကို အပ်ဒိတ်လုပ်ပါ။"
+
 #. Page title for anti censorship settings view
 msgctxt "anti-censorship-view"
 msgid "Anti-censorship"

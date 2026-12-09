@@ -6,11 +6,13 @@ import { FlexColumn } from '../../../lib/components/flex-column';
 import { View } from '../../../lib/components/view';
 import { colors } from '../../../lib/foundations';
 import { IconBadge } from '../../../lib/icon-badge';
+import { useVersionAccountUpdateRequired } from '../../../redux/hooks';
 import { AppMainHeader } from '../../app-main-header';
 import { bigText, measurements, smallText } from '../../common-styles';
 import CustomScrollbars from '../../CustomScrollbars';
 import { Footer } from '../app-upgrade/components';
 import { QuitButton } from '../settings/components/quit-button';
+import { blockedUpdateMessage } from './blocked-update-message';
 
 const StyledCustomScrollbars = styled(CustomScrollbars)({
   flex: 1,
@@ -35,7 +37,12 @@ const StyledMessage = styled.span(smallText, {
 // footer opens the download page instead. The header carries no
 // settings or account button so there is no way out except updating or
 // quitting.
+//
+// The same screen answers warren-api refusing this build for the account
+// (`update_required`: the account now signs in with its post-quantum key set,
+// which this build cannot), with the account named as the reason.
 export function BlockedUpdateView() {
+  const { accountUpdateRequired } = useVersionAccountUpdateRequired();
   return (
     <View backgroundColor="darkBlue">
       <AppMainHeader logoVariant="both" />
@@ -57,11 +64,8 @@ export function BlockedUpdateView() {
                   messages.pgettext('app-upgrade-view', 'Update required')
                 }
               </StyledTitle>
-              <StyledMessage>
-                {messages.pgettext(
-                  'app-upgrade-view',
-                  'This version of Warren is no longer supported. To keep your connection protected, you must update the app to keep using it.',
-                )}
+              <StyledMessage data-testid="message">
+                {blockedUpdateMessage(accountUpdateRequired)}
               </StyledMessage>
             </FlexColumn>
             <FlexColumn gap="medium">

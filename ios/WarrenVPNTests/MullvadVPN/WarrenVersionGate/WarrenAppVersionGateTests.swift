@@ -79,6 +79,76 @@ final class WarrenAppVersionGateTests: XCTestCase {
         XCTAssertFalse(warrenUpdateGateShouldBlock(snapshot: snapshot, currentAppVersion: "2026.9"))
     }
 
+    // MARK: - Account refused for this build (`update_required`)
+
+    private func gate(accountRefused: @escaping @Sendable () -> Bool) throws -> WarrenAppVersionGate {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "WarrenAppVersionGateTests.\(UUID())"))
+        return WarrenAppVersionGate(
+            defaults: defaults,
+            currentAppVersion: "2026.3",
+            accountRefused: accountRefused
+        )
+    }
+
+    func testAnAccountRefusedForThisBuildBlocksWithoutAnyManifest() throws {
+        let gate = try gate(accountRefused: { true })
+        XCTAssertTrue(gate.accountUpdateRequired)
+        XCTAssertTrue(gate.isBlocked, "a build the API no longer signs in must update")
+    }
+
+    func testNoRefusalLeavesTheManifestDecision() throws {
+        let gate = try gate(accountRefused: { false })
+        XCTAssertFalse(gate.accountUpdateRequired)
+        XCTAssertFalse(gate.isBlocked, "no manifest and no refusal never blocks")
+    }
+
+    func testTheRustFlagIsDownInAProcessTheApiNeverRefused() {
+        XCTAssertFalse(warren_account_update_required())
+    }
+
+    func testTheRefusalIsExplainedInEveryShippedLanguageWithoutALongDash() throws {
+        let data = try Data(contentsOf: Self.iosDir.appendingPathComponent("Assets/Localizable.xcstrings"))
+        let root = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let strings = try XCTUnwrap(root["strings"] as? [String: Any])
+        let entry = try XCTUnwrap(strings["account_update_required"] as? [String: Any])
+        let localizations = try XCTUnwrap(entry["localizations"] as? [String: Any])
+        let values: [String: String] = localizations.reduce(into: [:]) { values, localization in
+            let unit = (localization.value as? [String: Any])?["stringUnit"] as? [String: Any]
+            values[localization.key] = unit?["value"] as? String
+        }
+
+        XCTAssertEqual(
+            values["en"],
+            "Update required: this account now signs in with its post-quantum key. Update Warren to keep using it."
+        )
+        // The generic message of the same screen, which ships in every language.
+        let generic =
+            "This version of Warren is no longer supported. "
+            + "To keep your connection protected, you must update the app to keep using it."
+        let reference = try XCTUnwrap(strings[generic] as? [String: Any])
+        let languages = try XCTUnwrap(reference["localizations"] as? [String: Any]).keys
+        for language in languages {
+            XCTAssertFalse((values[language] ?? "").isEmpty, "\(language): untranslated")
+        }
+        let longDashes = ["\u{2013}", "\u{2014}"]
+        for (language, value) in values where longDashes.contains(where: value.contains) {
+            XCTFail("\(language): a long dash in the refusal")
+        }
+
+        let source = try String(
+            contentsOf: Self.iosDir.appendingPathComponent("WarrenVPN/Classes/WarrenAppVersionGate.swift"),
+            encoding: .utf8
+        )
+        XCTAssertTrue(source.contains("\"account_update_required\""), "the screen reads another key")
+    }
+
+    /// `ios/WarrenVPNTests/MullvadVPN/WarrenVersionGate/WarrenAppVersionGateTests.swift`
+    private static let iosDir = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+
     // MARK: - Soft update-available path
 
     func testUpdateAvailableWhenManifestListsNewerVersion() {

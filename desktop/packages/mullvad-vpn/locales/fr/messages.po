@@ -512,6 +512,10 @@ msgctxt "account-view"
 msgid "Turn off"
 msgstr "Désactiver"
 
+msgctxt "account_update_required"
+msgid "Update required: this account now signs in with its post-quantum key. Update Warren to keep using it."
+msgstr "Mise à jour requise : ce compte se connecte désormais avec sa clé post-quantique. Mettez Warren à jour pour continuer à l'utiliser."
+
 #. Page title for anti censorship settings view
 msgctxt "anti-censorship-view"
 msgid "Anti-censorship"

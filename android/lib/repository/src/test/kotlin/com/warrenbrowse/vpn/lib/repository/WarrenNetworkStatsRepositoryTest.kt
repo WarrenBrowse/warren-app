@@ -255,6 +255,8 @@ private object NoBridge : WarrenJniBridge {
 
     override fun fetchVersionInfo(currentVersion: String): WarrenVersionVerdict = error("unused")
 
+    override fun accountUpdateRequired(): Boolean = error("unused")
+
     override fun fetchNetworkInfo(): String = error("unused")
 
     override fun fetchNetworkStats(): String = error("unused")

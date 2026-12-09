@@ -1,3 +1,4 @@
+export * from './useVersionAccountUpdateRequired';
 export * from './useVersionConsistent';
 export * from './useVersionCurrent';
 export * from './useVersionIsBeta';

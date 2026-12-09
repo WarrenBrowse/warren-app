@@ -498,6 +498,10 @@ msgctxt "account-view"
 msgid "Turn off"
 msgstr "إيقاف"
 
+msgctxt "account_update_required"
+msgid "Update required: this account now signs in with its post-quantum key. Update Warren to keep using it."
+msgstr "التحديث مطلوب: يسجّل هذا الحساب الدخول الآن بمفتاحه ما بعد الكمومي. حدّث Warren لمواصلة استخدامه."
+
 #. Page title for anti censorship settings view
 msgctxt "anti-censorship-view"
 msgid "Anti-censorship"

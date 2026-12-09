@@ -237,7 +237,8 @@ fun WarrenApp(serviceConnectionManager: ServiceConnectionManager) {
 
     val gate =
         when {
-            !appVersionInfo.isSupported -> AppGate.UnsupportedVersion
+            !appVersionInfo.isSupported ->
+                AppGate.UnsupportedVersion(appVersionInfo.accountUpdateRequired)
             else -> AppGate.None
         }
 
@@ -253,7 +254,8 @@ fun WarrenApp(serviceConnectionManager: ServiceConnectionManager) {
         label = "app_gate",
     ) { currentGate ->
         when (currentGate) {
-            AppGate.UnsupportedVersion -> UnsupportedVersionBlocked()
+            is AppGate.UnsupportedVersion ->
+                UnsupportedVersionBlocked(currentGate.accountUpdateRequired)
             // The SharedTransitionLayout stays inside the branch so the gate transition
             // does not tear its scope down under the screens that are using it.
             AppGate.None ->
@@ -298,7 +300,8 @@ fun WarrenApp(serviceConnectionManager: ServiceConnectionManager) {
 private sealed interface AppGate {
     data object None : AppGate
 
-    data object UnsupportedVersion : AppGate
+    /** [accountUpdateRequired]: the API refused this build's sign-in, not the manifest. */
+    data class UnsupportedVersion(val accountUpdateRequired: Boolean) : AppGate
 }
 
 private fun AnimatedContentTransitionScope<AppGate>.appGateTransitionSpec(): ContentTransform =

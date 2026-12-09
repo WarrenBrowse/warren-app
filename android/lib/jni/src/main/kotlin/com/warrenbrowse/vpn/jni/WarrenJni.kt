@@ -711,4 +711,11 @@ object WarrenJni {
      * @param currentVersion the running app version string (`BuildConfig.VERSION_NAME`).
      */
     external fun fetchVersionInfo(currentVersion: String): String
+
+    /**
+     * Whether the API refused this build's sign-in with `update_required` since the process
+     * started: the account now signs in with its post-quantum key and only a newer build can. A
+     * process flag read, no network.
+     */
+    external fun accountUpdateRequired(): Boolean
 }

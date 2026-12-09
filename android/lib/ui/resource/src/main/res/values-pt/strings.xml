@@ -78,6 +78,7 @@
     <string name="unsupported_version">VERSÃO NÃO SUPORTADA</string>
     <string name="unsupported_version_description">A sua privacidade pode estar comprometida com uma versão não suportada da aplicação. Por favor efetue a atualização agora.</string>
     <string name="update_required_title">Atualização necessária</string>
+    <string name="account_update_required">Atualização necessária: esta conta inicia agora sessão com a sua chave pós-quântica. Atualize o Warren para continuar a utilizá-la.</string>
     <string name="update_required_description">Esta versão do Warren já não é suportada. Para manter a sua ligação protegida, tem de atualizar a aplicação para continuar a utilizá-la.</string>
     <string name="update_now">Atualizar agora</string>
     <string name="quit">Sair</string>

@@ -2,6 +2,7 @@ package com.warrenbrowse.vpn.screen.unsupportedversion
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import androidx.annotation.StringRes
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -37,9 +38,12 @@ import org.koin.compose.koinInject
  * back into the app: the only actions are "Update now" (opens the store / the
  * download page, resolved the same way as the unsupported-version banner) and
  * "Quit". Mirrors the desktop `BlockingUpdateGate`.
+ *
+ * [accountUpdateRequired]: the API refused this build's sign-in because the
+ * account now signs in with its post-quantum key, and the gate says so.
  */
 @Composable
-fun UnsupportedVersionBlocked() {
+fun UnsupportedVersionBlocked(accountUpdateRequired: Boolean) {
     val context = LocalContext.current
     val resolveAppListing = koinInject<ResolveAppListingUseCase>()
 
@@ -49,6 +53,7 @@ fun UnsupportedVersionBlocked() {
     BackHandler { quit() }
 
     UnsupportedVersionContent(
+        description = blockedUpdateDescription(accountUpdateRequired),
         onUpdate = {
             val target = resolveAppListing()
             try {
@@ -61,8 +66,18 @@ fun UnsupportedVersionBlocked() {
     )
 }
 
+/** The gate's explanation: the account's refusal when that is the cause, else the generic one. */
+@StringRes
+internal fun blockedUpdateDescription(accountUpdateRequired: Boolean): Int =
+    if (accountUpdateRequired) R.string.account_update_required
+    else R.string.update_required_description
+
 @Composable
-private fun UnsupportedVersionContent(onUpdate: () -> Unit, onQuit: () -> Unit) {
+private fun UnsupportedVersionContent(
+    @StringRes description: Int,
+    onUpdate: () -> Unit,
+    onQuit: () -> Unit,
+) {
     val backgroundColor = MaterialTheme.colorScheme.primary
 
     Box(
@@ -86,7 +101,7 @@ private fun UnsupportedVersionContent(onUpdate: () -> Unit, onQuit: () -> Unit) 
                 modifier = Modifier.padding(top = Dimens.mediumPadding),
             )
             Text(
-                text = stringResource(id = R.string.update_required_description),
+                text = stringResource(id = description),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -109,5 +124,11 @@ private fun UnsupportedVersionContent(onUpdate: () -> Unit, onQuit: () -> Unit) 
 @Preview
 @Composable
 private fun PreviewUnsupportedVersion() {
-    AppTheme { UnsupportedVersionContent(onUpdate = {}, onQuit = {}) }
+    AppTheme {
+        UnsupportedVersionContent(
+            description = R.string.update_required_description,
+            onUpdate = {},
+            onQuit = {},
+        )
+    }
 }

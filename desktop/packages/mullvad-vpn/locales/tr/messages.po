@@ -474,6 +474,10 @@ msgctxt "account-view"
 msgid "Turn off"
 msgstr "Kapat"
 
+msgctxt "account_update_required"
+msgid "Update required: this account now signs in with its post-quantum key. Update Warren to keep using it."
+msgstr "Güncelleme gerekli: bu hesap artık kuantum sonrası anahtarıyla oturum açıyor. Kullanmaya devam etmek için Warren'ı güncelleyin."
+
 #. Page title for anti censorship settings view
 msgctxt "anti-censorship-view"
 msgid "Anti-censorship"

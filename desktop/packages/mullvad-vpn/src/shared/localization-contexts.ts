@@ -13,6 +13,8 @@ export type LocalizationContexts =
   | 'notifications'
   | 'in-app-notifications'
   | 'account-expiry'
+  // The key every platform names the account's update refusal by.
+  | 'account_update_required'
   | 'select-location-view'
   | 'select-location-nav'
   | 'filter-view'
