@@ -1708,7 +1708,9 @@ mod tests {
     #[ignore = "dials a warrenguard serve; needs WARREN_CUSTOM_EXIT_STRING and WARREN_CUSTOM_EXIT_ENDPOINT"]
     async fn a_pasted_exit_string_reaches_a_real_serve_sealed_post_quantum() {
         use std::sync::Arc;
-        use warrenguard_transport::supervisor::{MultiHopSupervisor, SupervisorConfig};
+        use warrenguard_transport::supervisor::{
+            MultiHopSupervisor, SessionAdmission, SupervisorConfig,
+        };
 
         let (Ok(pasted), Ok(endpoint)) = (
             std::env::var("WARREN_CUSTOM_EXIT_STRING"),
@@ -1765,6 +1767,10 @@ mod tests {
             min_tls_kx: warrenguard_transport::KxFloor::Classical,
             signed_floors: None,
         });
+        // No account here to draw anonymous tokens from: a plain serve admits
+        // every peer that completes the handshake, so the setup goes out as
+        // the wallet-signed request. Admission is not what this test proves.
+        let supervisor = supervisor.with_session_admission(SessionAdmission::TokensOrWallet);
         let dial = tokio::spawn(supervisor.run());
 
         let established = tokio::time::timeout(std::time::Duration::from_secs(30), async {
@@ -1778,12 +1784,20 @@ mod tests {
             }
         })
         .await;
-        dial.abort();
+        // A closed channel means the supervisor ended: its outcome is the
+        // reason the session never came up.
+        let outcome = match established {
+            Ok(false) => format!("{:?}", dial.await),
+            _ => {
+                dial.abort();
+                String::from("no session within 30 s")
+            }
+        };
 
         assert_eq!(
             established,
             Ok(true),
-            "the exit answered the session setup sealed at {suite:?}"
+            "the exit answered the session setup sealed at {suite:?}: {outcome}"
         );
         eprintln!("session established with the custom exit, sealed at {suite:?}");
     }
