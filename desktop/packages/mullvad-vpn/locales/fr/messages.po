@@ -443,11 +443,11 @@ msgctxt "account-view"
 msgid "Activating your beta access"
 msgstr "Activation de votre accès bêta"
 
-#. Button label that opens the Keys
-#. backup view (= reveal/copy BIP39 mnemonic).
+#. Button label that opens the view revealing the
+#. recovery phrase. Android and iOS name it the same.
 msgctxt "account-view"
-msgid "Backup keys"
-msgstr "Sauvegarder les clés"
+msgid "View recovery phrase"
+msgstr "Voir la phrase de récupération"
 
 msgctxt "account-view"
 msgid "Could not log out: the VPN did not disconnect in time. You are still logged in."
@@ -1446,9 +1446,11 @@ msgctxt "in-app-notifications"
 msgid "Your Warren time renews in the next days. You can turn it off anytime in Account settings."
 msgstr "Votre temps Warren se renouvelle dans les prochains jours. Vous pouvez le désactiver à tout moment dans les paramètres du compte."
 
+#. Title of the view revealing the recovery phrase, in the
+#. navigation bar and as its heading. Android and iOS name it the same.
 msgctxt "keys-view"
-msgid "Backup keys"
-msgstr "Sauvegarder les clés"
+msgid "Your recovery phrase"
+msgstr "Votre phrase de récupération"
 
 msgctxt "keys-view"
 msgid "Done"
@@ -1475,11 +1477,6 @@ msgstr "Je comprends que cela remplacera définitivement mon identité actuelle.
 msgctxt "keys-view"
 msgid "Identity restored. Your new Warren wallet is now active."
 msgstr "Identité restaurée. Votre nouveau portefeuille Warren est maintenant actif."
-
-#. Title label in navigation bar
-msgctxt "keys-view"
-msgid "Keys"
-msgstr "Clés"
 
 #. Shown when the daemon has no Warren BIP39 mnemonic
 #. stored (= identity never bootstrapped). User must

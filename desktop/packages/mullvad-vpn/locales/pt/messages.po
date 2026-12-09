@@ -3183,8 +3183,8 @@ msgid "Protocol"
 msgstr "Protocolo"
 
 msgctxt "keys-view"
-msgid "Backup keys"
-msgstr "Salvaguardar chaves"
+msgid "Your recovery phrase"
+msgstr "A sua frase de recuperação"
 
 msgctxt "keys-view"
 msgid "Done"
@@ -3209,10 +3209,6 @@ msgstr "Compreendo que isto irá substituir permanentemente a minha identidade a
 msgctxt "keys-view"
 msgid "Identity restored. Your new Warren wallet is now active."
 msgstr "Identidade restaurada. A sua nova carteira Warren está agora ativa."
-
-msgctxt "keys-view"
-msgid "Keys"
-msgstr "Chaves"
 
 msgctxt "keys-view"
 msgid "No mnemonic available. Log in or restore an identity first."
@@ -3364,8 +3360,8 @@ msgid "Copy the voucher code"
 msgstr "Copiar o código do voucher"
 
 msgctxt "account-view"
-msgid "Backup keys"
-msgstr "Cópia de segurança das chaves"
+msgid "View recovery phrase"
+msgstr "Ver frase de recuperação"
 
 msgctxt "account-view"
 msgid "Could not log out: the VPN did not disconnect in time. You are still logged in."

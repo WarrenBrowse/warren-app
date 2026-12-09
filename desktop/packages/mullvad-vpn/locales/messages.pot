@@ -493,12 +493,6 @@ msgctxt "account-view"
 msgid "Back up my phrase"
 msgstr ""
 
-#. Button label that opens the Keys
-#. backup view (= reveal/copy BIP39 mnemonic).
-msgctxt "account-view"
-msgid "Backup keys"
-msgstr ""
-
 #. Button that records the withdrawal.
 msgctxt "account-view"
 msgid "Confirm the withdrawal"
@@ -637,6 +631,12 @@ msgstr ""
 #. Button that turns automatic renewal off.
 msgctxt "account-view"
 msgid "Turn off"
+msgstr ""
+
+#. Button label that opens the view revealing the
+#. recovery phrase. Android and iOS name it the same.
+msgctxt "account-view"
+msgid "View recovery phrase"
 msgstr ""
 
 #. Button that starts the 14-day withdrawal of a purchase.
@@ -2247,10 +2247,6 @@ msgid "Your Warren time renews in the next days. You can turn it off anytime in 
 msgstr ""
 
 msgctxt "keys-view"
-msgid "Backup keys"
-msgstr ""
-
-msgctxt "keys-view"
 msgid "Done"
 msgstr ""
 
@@ -2272,10 +2268,6 @@ msgstr ""
 
 msgctxt "keys-view"
 msgid "Identity restored. Your new Warren wallet is now active."
-msgstr ""
-
-msgctxt "keys-view"
-msgid "Keys"
 msgstr ""
 
 msgctxt "keys-view"
@@ -2308,6 +2300,12 @@ msgstr ""
 
 msgctxt "keys-view"
 msgid "Write it down on paper. Never store it in a cloud, screenshot, or email."
+msgstr ""
+
+#. Title of the view revealing the recovery phrase, in the
+#. navigation bar and as its heading. Android and iOS name it the same.
+msgctxt "keys-view"
+msgid "Your recovery phrase"
 msgstr ""
 
 msgctxt "keys-view"

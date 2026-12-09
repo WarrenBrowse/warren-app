@@ -143,7 +143,7 @@ for (const locale of LOCALES) {
       await util.ipc.account.getWarrenMnemonic.handle(phrase);
       await page.getByRole('button', { name: t('', 'Account settings') }).click();
       await util.expectRoute(RoutePath.account);
-      await page.getByText(t('account-view', 'Backup keys')).click();
+      await page.getByText(t('account-view', 'View recovery phrase')).click();
       await util.expectRoute(RoutePath.keys);
     }
 

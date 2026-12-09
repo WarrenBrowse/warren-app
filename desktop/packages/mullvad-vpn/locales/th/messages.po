@@ -2958,8 +2958,8 @@ msgid "Protocol"
 msgstr "โปรโตคอล"
 
 msgctxt "keys-view"
-msgid "Backup keys"
-msgstr "สำรองคีย์"
+msgid "Your recovery phrase"
+msgstr "วลีกู้คืนของคุณ"
 
 msgctxt "keys-view"
 msgid "Done"
@@ -2984,10 +2984,6 @@ msgstr "ฉันเข้าใจว่าการกระทำนี้จ
 msgctxt "keys-view"
 msgid "Identity restored. Your new Warren wallet is now active."
 msgstr "กู้คืนตัวตนแล้ว กระเป๋าเงิน Warren ใหม่ของคุณเปิดใช้งานแล้ว"
-
-msgctxt "keys-view"
-msgid "Keys"
-msgstr "คีย์"
 
 msgctxt "keys-view"
 msgid "No mnemonic available. Log in or restore an identity first."
@@ -3255,8 +3251,8 @@ msgid "Copy the voucher code"
 msgstr "คัดลอกรหัสบัตรกำนัล"
 
 msgctxt "account-view"
-msgid "Backup keys"
-msgstr "สำรองกุญแจ"
+msgid "View recovery phrase"
+msgstr "ดูวลีกู้คืน"
 
 msgctxt "account-view"
 msgid "Could not log out: the VPN did not disconnect in time. You are still logged in."

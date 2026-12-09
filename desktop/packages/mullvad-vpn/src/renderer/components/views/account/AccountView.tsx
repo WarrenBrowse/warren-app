@@ -364,9 +364,9 @@ export function AccountView() {
               <BackupRow onClick={goToKeys}>
                 <Text variant="bodySmallSemibold">
                   {
-                    // TRANSLATORS: Button label that opens the Keys
-                    // TRANSLATORS: backup view (= reveal/copy BIP39 mnemonic).
-                    messages.pgettext('account-view', 'Backup keys')
+                    // TRANSLATORS: Button label that opens the view revealing the
+                    // TRANSLATORS: recovery phrase. Android and iOS name it the same.
+                    messages.pgettext('account-view', 'View recovery phrase')
                   }
                 </Text>
                 <Icon icon="chevron-right" color="whiteAlpha60" />

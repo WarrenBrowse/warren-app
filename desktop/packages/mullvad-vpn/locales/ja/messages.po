@@ -2958,8 +2958,8 @@ msgid "Protocol"
 msgstr "プロトコル"
 
 msgctxt "keys-view"
-msgid "Backup keys"
-msgstr "キーをバックアップ"
+msgid "Your recovery phrase"
+msgstr "あなたのリカバリーフレーズ"
 
 msgctxt "keys-view"
 msgid "Done"
@@ -2984,10 +2984,6 @@ msgstr "現在のIDが完全に置き換えられることを理解していま�
 msgctxt "keys-view"
 msgid "Identity restored. Your new Warren wallet is now active."
 msgstr "IDを復元しました。新しいWarrenウォレットが有効になりました。"
-
-msgctxt "keys-view"
-msgid "Keys"
-msgstr "キー"
 
 msgctxt "keys-view"
 msgid "No mnemonic available. Log in or restore an identity first."
@@ -3255,8 +3251,8 @@ msgid "Copy the voucher code"
 msgstr "バウチャーコードをコピー"
 
 msgctxt "account-view"
-msgid "Backup keys"
-msgstr "鍵をバックアップ"
+msgid "View recovery phrase"
+msgstr "リカバリーフレーズを表示"
 
 msgctxt "account-view"
 msgid "Could not log out: the VPN did not disconnect in time. You are still logged in."

@@ -73,18 +73,20 @@ export function KeysView() {
   const onDone = useCallback(() => history.pop(), [history]);
   const onRestore = useCallback(() => history.push(RoutePath.restoreKeys), [history]);
 
+  // TRANSLATORS: Title of the view revealing the recovery phrase, in the
+  // TRANSLATORS: navigation bar and as its heading. Android and iOS name it the same.
+  const title = messages.pgettext('keys-view', 'Your recovery phrase');
+
   return (
     <View backgroundColor="darkBlue">
       <BackAction action={history.pop}>
         <NavigationContainer>
-          <AppNavigationHeader title={messages.pgettext('keys-view', 'Keys')} />
+          <AppNavigationHeader title={title} />
 
           <PhraseNavigationScrollbars>
             <View.Content>
               <View.Container flexDirection="column" horizontalMargin="medium" gap="medium">
-                <HeaderTitle data-testid="keys-title">
-                  {messages.pgettext('keys-view', 'Backup keys')}
-                </HeaderTitle>
+                <HeaderTitle data-testid="keys-title">{title}</HeaderTitle>
 
                 <FlexColumn gap="medium">
                   <Text variant="bodySmall" color="whiteAlpha80">

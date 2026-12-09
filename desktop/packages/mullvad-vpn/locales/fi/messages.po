@@ -3183,8 +3183,8 @@ msgid "Protocol"
 msgstr "Protokolla"
 
 msgctxt "keys-view"
-msgid "Backup keys"
-msgstr "Varmuuskopioi avaimet"
+msgid "Your recovery phrase"
+msgstr "Palautuslauseesi"
 
 msgctxt "keys-view"
 msgid "Done"
@@ -3209,10 +3209,6 @@ msgstr "Ymmärrän, että tämä korvaa nykyisen identiteettini pysyvästi."
 msgctxt "keys-view"
 msgid "Identity restored. Your new Warren wallet is now active."
 msgstr "Identiteetti palautettu. Uusi Warren-lompakkosi on nyt käytössä."
-
-msgctxt "keys-view"
-msgid "Keys"
-msgstr "Avaimet"
 
 msgctxt "keys-view"
 msgid "No mnemonic available. Log in or restore an identity first."
@@ -3364,8 +3360,8 @@ msgid "Copy the voucher code"
 msgstr "Kopioi kuponkikoodi"
 
 msgctxt "account-view"
-msgid "Backup keys"
-msgstr "Varmuuskopioi avaimet"
+msgid "View recovery phrase"
+msgstr "Näytä palautuslause"
 
 msgctxt "account-view"
 msgid "Could not log out: the VPN did not disconnect in time. You are still logged in."
