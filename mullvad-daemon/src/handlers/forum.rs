@@ -3,25 +3,37 @@
 use crate::*;
 
 impl Daemon {
-    /// Signs the community-forum login approval for `sid`: the
-    /// canonical request `POST /v1/forum/login` with the bound body
-    /// `{"login_version":2,"sid":"<sid>"}`, using the Warren identity key held
-    /// in the daemon, and returns the header values + body. Replies `None`
-    /// when no signer is bootstrapped or the sid is malformed (the gRPC layer
-    /// refuses one first).
+    /// Approves the community-forum login `sid` as the mobile clients do
+    /// (forum login v3, [`crate::warren_forum_login`]): the daemon logs in to
+    /// warren-connect under the wallet's session, sends the approval itself,
+    /// and replies with the broker's answer. Replies `None` when no identity
+    /// is bootstrapped, the sid is malformed (the gRPC layer refuses one
+    /// first) or the broker went unanswered.
     ///
-    /// **No-log policy**: the `sid`, pubkey and signature are never logged.
+    /// **No-log policy**: the `sid`, the wallet and the session are never
+    /// logged.
     pub(crate) fn on_sign_forum_login(
         &self,
-        tx: oneshot::Sender<Option<(mullvad_api::warren_auth::WarrenAuthHeaders, String)>>,
+        tx: oneshot::Sender<Option<crate::warren_forum_login::ForumLoginAnswer>>,
         sid: String,
     ) {
-        let Some(body) = forum_login_body(&sid) else {
-            log::debug!("sign_forum_login: not signed (malformed sid)");
+        if !warren_forum::is_valid_sid(&sid) {
+            log::debug!("sign_forum_login: not approved (malformed sid)");
             Self::oneshot_send(tx, None, "sign_forum_login");
             return;
-        };
-        self.sign_forum_request(tx, warren_forum::FORUM_LOGIN_PATH, body, "sign_forum_login");
+        }
+        if !self.warren_identity.has_user_identity() {
+            log::debug!("sign_forum_login: not approved (no identity)");
+            Self::oneshot_send(tx, None, "sign_forum_login");
+            return;
+        }
+        let seed = self.warren_identity.seed_handle();
+        tokio::spawn(async move {
+            let answer = crate::warren_forum_login::approve_as(&seed, &sid).await;
+            if tx.send(answer).is_err() {
+                log::warn!("Unable to send sign_forum_login to the daemon command sender");
+            }
+        });
     }
 
     /// Signs the community-forum notification read. The body is

@@ -1125,11 +1125,12 @@ impl ManagementService for ManagementServiceImpl {
         Ok(Response::new(()))
     }
 
-    /// Signs a community-forum login challenge (DiscourseConnect
-    /// wallet SSO). Validates the deep-link `sid` shape, then asks the
-    /// daemon to sign `POST /v1/forum/login` with the Warren identity key
-    /// and returns the header values + body for the GUI to POST.
-    /// **No-log policy**: never log the sid, pubkey, or signature.
+    /// Approves a community-forum login (DiscourseConnect wallet SSO).
+    /// Validates the deep-link `sid` shape, then has the daemon log in to
+    /// warren-connect under forum login v3 and send the approval itself; the
+    /// broker's status and body come back in `answer_status` and
+    /// `answer_body`, for the GUI to map.
+    /// **No-log policy**: never log the sid, the wallet or the session.
     async fn sign_forum_login(
         &self,
         request: Request<types::ForumLoginRequest>,
@@ -1137,20 +1138,17 @@ impl ManagementService for ManagementServiceImpl {
         let call = Self::call_of(&request);
         let sid = request.into_inner().sid;
         validate_forum_sid(&sid)?;
-        log::debug!("sign_forum_login (sid/pubkey/sig NEVER logged)");
+        log::debug!("sign_forum_login (sid and wallet NEVER logged)");
         let (tx, rx) = oneshot::channel();
         self.send_command_to_daemon(&call, DaemonCommand::SignForumLogin(tx, sid))?;
-        let signed = self.wait_for_result(rx).await?;
-        match signed {
-            Some((headers, body)) => Ok(Response::new(types::ForumLoginSignature {
-                pubkey_ss58: headers.pubkey_ss58,
-                signature_hex: headers.signature_hex,
-                timestamp: headers.timestamp,
-                nonce_hex: headers.nonce_hex,
-                body,
+        match self.wait_for_result(rx).await? {
+            Some(answer) => Ok(Response::new(types::ForumLoginSignature {
+                answer_status: u32::from(answer.status),
+                answer_body: answer.body,
+                ..Default::default()
             })),
             None => Err(Status::failed_precondition(
-                "no Warren identity bootstrapped",
+                "no Warren identity bootstrapped, or warren-connect went unanswered",
             )),
         }
     }
@@ -1175,6 +1173,7 @@ impl ManagementService for ManagementServiceImpl {
                 timestamp: headers.timestamp,
                 nonce_hex: headers.nonce_hex,
                 body,
+                ..Default::default()
             })),
             None => Err(Status::failed_precondition(
                 "no Warren identity bootstrapped",
@@ -1200,6 +1199,7 @@ impl ManagementService for ManagementServiceImpl {
                 timestamp: headers.timestamp,
                 nonce_hex: headers.nonce_hex,
                 body,
+                ..Default::default()
             })),
             None => Err(Status::failed_precondition(
                 "no Warren identity bootstrapped",
@@ -1251,6 +1251,7 @@ impl ManagementService for ManagementServiceImpl {
                 timestamp: headers.timestamp,
                 nonce_hex: headers.nonce_hex,
                 body,
+                ..Default::default()
             })),
             None => Err(Status::failed_precondition(
                 "no Warren identity bootstrapped",
@@ -1286,6 +1287,7 @@ impl ManagementService for ManagementServiceImpl {
                 timestamp: headers.timestamp,
                 nonce_hex: headers.nonce_hex,
                 body,
+                ..Default::default()
             })),
             Err(crate::ForumReportSignError::NoIdentity) => Err(Status::failed_precondition(
                 "no Warren identity bootstrapped",
@@ -1325,6 +1327,7 @@ impl ManagementService for ManagementServiceImpl {
                 timestamp: headers.timestamp,
                 nonce_hex: headers.nonce_hex,
                 body,
+                ..Default::default()
             })),
             Err(crate::ForumReportSignError::NoIdentity) => Err(Status::failed_precondition(
                 "no Warren identity bootstrapped",

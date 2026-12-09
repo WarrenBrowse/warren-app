@@ -103,14 +103,15 @@ service ManagementService {
   // BIP39-validated before being written to disk (= atomic rejection).
   rpc SetWarrenMnemonic(google.protobuf.StringValue) returns (google.protobuf.Empty) {}
 
-  // Signs a community-forum login challenge (DiscourseConnect wallet SSO).
-  // The GUI passes the `sid` from a
-  // `warren://forum-login?sid=..` deep link; the daemon signs the fixed
-  // canonical request `POST /v1/forum/login` with body `{"sid":"<sid>"}`
-  // using the Warren identity key and returns the four X-Warren-* header
-  // values. The GUI then POSTs them to the forum connect host. The key
-  // never leaves the daemon. Errors if no identity is bootstrapped or the
-  // sid is malformed.
+  // Approves a community-forum login (DiscourseConnect wallet SSO). The GUI
+  // passes the `sid` from a `warren://forum-login?sid=..` deep link; the
+  // daemon logs in to the forum connect host under forum login v3 and sends
+  // the approval `POST /v1/forum/login` itself (under the session, or the
+  // wallet signature of forum login v2 on a broker without `/v2`), and
+  // answers the broker's status and body in `answer_status` and
+  // `answer_body`, the header fields left empty. Neither the key nor the
+  // session leaves the daemon. Errors if no identity is bootstrapped, the
+  // sid is malformed, or the broker could not be reached.
   rpc SignForumLogin(ForumLoginRequest) returns (ForumLoginSignature) {}
 
   // Signs a community-forum notification read. The
@@ -962,6 +963,11 @@ message ForumLoginSignature {
   uint64 timestamp = 3;
   string nonce_hex = 4;
   string body = 5;
+  // Set by SignForumLogin, which sends the request itself: the connect
+  // host's HTTP status and response body. Zero and empty for the requests
+  // the GUI sends.
+  uint32 answer_status = 6;
+  string answer_body = 7;
 }
 
 // Community-forum attach-logs. `sid` is the opaque session id from

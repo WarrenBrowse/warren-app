@@ -68,6 +68,8 @@ mod warren_devices;
 /// observes the foreign daemons over their own management sockets.
 pub mod warren_env_arbitration;
 mod warren_forum_digest_updater;
+/// The forum login approval, sent by the daemon under forum login v3.
+mod warren_forum_login;
 /// Which application holds a forwarded port, and whether it can answer on it.
 mod warren_forward_holder;
 /// App-side wrapper around the SDK's `warren_api::WarrenApiClient` that
@@ -550,10 +552,6 @@ pub enum DaemonCommand {
     /// network, and whether the host holds two interfaces on the default
     /// gateway's subnet.
     GetWarrenDiagnostics(oneshot::Sender<mullvad_types::warren_diagnostics::WarrenDiagnostics>),
-    /// Signs a community-forum login challenge. Carries the
-    /// deep-link `sid`; replies with the four X-Warren-* header values +
-    /// the request body, or `None` if no identity is bootstrapped. The
-    /// signing key never leaves the daemon.
     /// Sign the community-forum notification read. Carries no
     /// argument: the account is derived from the signature itself.
     SignForumNotifications(
@@ -565,8 +563,13 @@ pub enum DaemonCommand {
     SignForumNotificationsSeen(
         oneshot::Sender<Option<(mullvad_api::warren_auth::WarrenAuthHeaders, String)>>,
     ),
+    /// Approves a community-forum login. Carries the deep-link `sid`; the
+    /// daemon logs in to warren-connect under forum login v3, sends the
+    /// approval itself and replies with the broker's answer, or `None` if no
+    /// identity is bootstrapped or the broker went unanswered. Neither the
+    /// wallet key nor the session key leaves the daemon.
     SignForumLogin(
-        oneshot::Sender<Option<(mullvad_api::warren_auth::WarrenAuthHeaders, String)>>,
+        oneshot::Sender<Option<warren_forum_login::ForumLoginAnswer>>,
         String,
     ),
     /// Signs a community-forum attach-logs request. Carries the
@@ -4932,17 +4935,6 @@ const fn refreshes_roster_before_retry(cause: &ErrorStateCause) -> bool {
     )
 }
 
-/// Canonical `POST /v1/forum/login` JSON body: the bound approval
-/// of the crate the Android and iOS FFI share (`warren_forum::login_body`),
-/// so the desktop signs the bytes the mobile clients do and the GUI POSTs
-/// them verbatim. `None` for a sid that is not 32 lowercase hex, which the
-/// gRPC layer already refuses.
-fn forum_login_body(sid: &str) -> Option<String> {
-    let body = warren_forum::login_body(sid).ok()?;
-    // Validated ASCII: the version, the key names and hex.
-    String::from_utf8(body).ok()
-}
-
 /// Canonical `POST /v1/forum/notifications` JSON body. Empty by
 /// design and frozen as such: the account read is derived from the
 /// signature, so a field here could only ever be one a caller might point
@@ -5451,75 +5443,7 @@ mod forum_report_tests {
 
 #[cfg(test)]
 mod forum_attach_body_tests {
-    use super::{forum_attach_body, forum_login_body, forum_notifications_body};
-    use mullvad_api::warren_auth::WarrenAuthSigner;
-    use warren_identity::ed25519_dalek::SigningKey;
-
-    /// The bound forum login (the warren-vectors submodule), replayed by the
-    /// mobile clients through `warren-forum` and by warren-connect.
-    const VECTOR_PATH: &str = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../vectors/forum_login_v2.json"
-    );
-
-    fn str_of<'a>(value: &'a serde_json::Value, key: &str) -> &'a str {
-        value[key]
-            .as_str()
-            .unwrap_or_else(|| panic!("`{key}` is a string in {value}"))
-    }
-
-    #[test]
-    fn the_daemon_signs_the_vectors_bound_login_byte_for_byte() {
-        // A desktop approval the broker cannot tell from the mobile ones: the
-        // same bytes, signed by the daemon's own signer. The body of the form
-        // that predates the completion code is refused for staff wallets.
-        let raw = std::fs::read_to_string(VECTOR_PATH).unwrap_or_else(|err| {
-            panic!("read {VECTOR_PATH}: {err} (run `git submodule update --init vectors`)")
-        });
-        let vector: serde_json::Value = serde_json::from_str(&raw).expect("forum_login_v2.json");
-        assert_eq!(vector["version"], 2, "this test replays forum_login v2");
-        let secret: [u8; 32] = hex::decode(str_of(&vector["signer"], "signing_key_hex"))
-            .expect("hex")
-            .try_into()
-            .expect("32 bytes");
-        let signer = WarrenAuthSigner::new(SigningKey::from_bytes(&secret));
-        let timestamp = vector["signer"]["timestamp"].as_u64().expect("timestamp");
-
-        let request = vector["requests"]
-            .as_array()
-            .expect("requests")
-            .iter()
-            .find(|r| r["name"] == "login_bound")
-            .expect("the vector pins the bound login");
-        let body = forum_login_body(str_of(request, "sid")).expect("the vector's sid");
-        assert_eq!(body, str_of(request, "body_utf8"));
-
-        let nonce: [u8; 16] = hex::decode(str_of(request, "nonce_hex"))
-            .expect("hex")
-            .try_into()
-            .expect("16 bytes");
-        let headers = signer.sign_request_at(
-            "POST",
-            str_of(request, "path"),
-            body.as_bytes(),
-            timestamp,
-            nonce,
-        );
-        let pinned = &request["headers"];
-        assert_eq!(headers.pubkey_ss58, str_of(pinned, "X-Warren-PubKey"));
-        assert_eq!(headers.signature_hex, str_of(pinned, "X-Warren-Sig"));
-        assert_eq!(
-            headers.timestamp.to_string(),
-            str_of(pinned, "X-Warren-Timestamp")
-        );
-        assert_eq!(headers.nonce_hex, str_of(pinned, "X-Warren-Nonce"));
-    }
-
-    #[test]
-    fn a_malformed_sid_has_no_login_body() {
-        assert_eq!(forum_login_body("0123456789ABCDEF0123456789ABCDEF"), None);
-        assert_eq!(forum_login_body(r#"x","admin":true,"sid":"y"#), None);
-    }
+    use super::{forum_attach_body, forum_notifications_body};
 
     #[test]
     fn forum_notifications_body_carries_nothing_to_point_elsewhere() {

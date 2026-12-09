@@ -1881,6 +1881,10 @@ export class ForumLoginSignature extends jspb.Message {
     setNonceHex(value: string): ForumLoginSignature;
     getBody(): string;
     setBody(value: string): ForumLoginSignature;
+    getAnswerStatus(): number;
+    setAnswerStatus(value: number): ForumLoginSignature;
+    getAnswerBody(): string;
+    setAnswerBody(value: string): ForumLoginSignature;
 
     serializeBinary(): Uint8Array;
     toObject(includeInstance?: boolean): ForumLoginSignature.AsObject;
@@ -1899,6 +1903,8 @@ export namespace ForumLoginSignature {
         timestamp: number,
         nonceHex: string,
         body: string,
+        answerStatus: number,
+        answerBody: string,
     }
 }
 

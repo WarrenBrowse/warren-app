@@ -421,82 +421,67 @@ export interface ApprovedForumLogin {
 }
 
 /**
- * Signs and submits an APPROVED forum login: ask the daemon to sign, then POST
- * to the connect host. Called only after the user approves the consent prompt.
- * Never throws (logged instead) so a failure cannot crash the main process.
+ * Submits an APPROVED forum login: the daemon logs in to the connect host
+ * under forum login v3, sends the approval itself and relays the connect
+ * host's answer, mapped here. Called only after the user approves the consent
+ * prompt. Never throws (logged instead) so a failure cannot crash the main
+ * process.
  */
 export async function approveForumLogin(
   request: IForumLoginRequest,
   daemonRpc: DaemonRpc,
 ): Promise<ApprovedForumLogin> {
   // Re-validate host + sid main-side: the renderer is trusted, but this is the
-  // security boundary that signs with the wallet key.
+  // security boundary that has the wallet approve a login.
   if (!ALLOWED_CONNECT_HOSTS.includes(request.host) || !/^[0-9a-f]{32}$/.test(request.sid)) {
     log.warn('Refusing forum login: host not allowlisted or malformed sid');
     return { result: 'error' };
   }
 
-  let signature;
+  let answer;
   try {
-    signature = await daemonRpc.signForumLogin(request.sid);
+    answer = await daemonRpc.forumLogin(request.sid);
   } catch (error) {
-    log.error(`Forum login: daemon could not sign (identity bootstrapped?): ${String(error)}`);
+    // Never log the sid (no-log policy): the daemon's status names the class.
+    log.error(`Forum login: the daemon could not approve it: ${String(error)}`);
     return { result: 'error' };
   }
 
-  try {
-    const response = await getForumSession().fetch(`https://${request.host}/v1/forum/login`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Warren-PubKey': signature.pubkeySs58,
-        'X-Warren-Sig': signature.signatureHex,
-        'X-Warren-Timestamp': String(signature.timestamp),
-        'X-Warren-Nonce': signature.nonceHex,
-      },
-      body: signature.body,
-    });
-    const bodyText = await response.text().catch(() => '');
-    const result = resultForProviderResponse(response.status, bodyText);
-    if (result === 'subscription-required') {
-      log.info('Forum login: refused (wallet has never subscribed)');
-      return { result };
-    }
-    if (result === 'clock-skew') {
-      // A duration-class cause, no identity material: safe to name in the log.
-      log.info("Forum login: refused (this machine's clock is outside the accepted window)");
-      return { result };
-    }
-    if (result === 'expired') {
-      log.info('Forum login: the provider no longer knows this session (expired or cancelled)');
-      return { result };
-    }
-    if (result === 'error') {
-      log.error(`Forum login: provider returned HTTP ${response.status}`);
-      return { result };
-    }
-    // A malformed body must not fail a login the provider already accepted:
-    // the handle is a display convenience and the slot only drives a badge.
-    // Without a completion the browser completes on its own.
-    let body: unknown;
-    try {
-      body = JSON.parse(bodyText);
-    } catch {
-      body = undefined;
-    }
-    const completion = parseForumLoginCompletion(body, request.sid);
-    // The class only: the code and the handoff URL are live credentials.
-    log.info(
-      `Forum login: signed challenge accepted by the provider (${
-        completion === undefined ? 'no completion' : 'completion code received'
-      })`,
-    );
-    return { result: 'approved', identity: parseForumIdentityResponse(body), completion };
-  } catch (error) {
-    // Never log the sid/pubkey/signature (no-log policy).
-    log.error(`Forum login: POST to connect host failed: ${String(error)}`);
-    return { result: 'error' };
+  const result = resultForProviderResponse(answer.status, answer.body);
+  if (result === 'subscription-required') {
+    log.info('Forum login: refused (wallet has never subscribed)');
+    return { result };
   }
+  if (result === 'clock-skew') {
+    // A duration-class cause, no identity material: safe to name in the log.
+    log.info("Forum login: refused (this machine's clock is outside the accepted window)");
+    return { result };
+  }
+  if (result === 'expired') {
+    log.info('Forum login: the provider no longer knows this session (expired or cancelled)');
+    return { result };
+  }
+  if (result === 'error') {
+    log.error(`Forum login: provider returned HTTP ${answer.status}`);
+    return { result };
+  }
+  // A malformed body must not fail a login the provider already accepted:
+  // the handle is a display convenience and the slot only drives a badge.
+  // Without a completion the browser completes on its own.
+  let body: unknown;
+  try {
+    body = JSON.parse(answer.body);
+  } catch {
+    body = undefined;
+  }
+  const completion = parseForumLoginCompletion(body, request.sid);
+  // The class only: the code and the handoff URL are live credentials.
+  log.info(
+    `Forum login: approval accepted by the provider (${
+      completion === undefined ? 'no completion' : 'completion code received'
+    })`,
+  );
+  return { result: 'approved', identity: parseForumIdentityResponse(body), completion };
 }
 
 /**

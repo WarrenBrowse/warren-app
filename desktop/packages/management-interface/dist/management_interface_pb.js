@@ -16130,7 +16130,9 @@ proto.mullvad_daemon.management_interface.ForumLoginSignature.toObject = functio
     signatureHex: jspb.Message.getFieldWithDefault(msg, 2, ""),
     timestamp: jspb.Message.getFieldWithDefault(msg, 3, 0),
     nonceHex: jspb.Message.getFieldWithDefault(msg, 4, ""),
-    body: jspb.Message.getFieldWithDefault(msg, 5, "")
+    body: jspb.Message.getFieldWithDefault(msg, 5, ""),
+    answerStatus: jspb.Message.getFieldWithDefault(msg, 6, 0),
+    answerBody: jspb.Message.getFieldWithDefault(msg, 7, "")
   };
 
   if (includeInstance) {
@@ -16186,6 +16188,14 @@ proto.mullvad_daemon.management_interface.ForumLoginSignature.deserializeBinaryF
     case 5:
       var value = /** @type {string} */ (reader.readString());
       msg.setBody(value);
+      break;
+    case 6:
+      var value = /** @type {number} */ (reader.readUint32());
+      msg.setAnswerStatus(value);
+      break;
+    case 7:
+      var value = /** @type {string} */ (reader.readString());
+      msg.setAnswerBody(value);
       break;
     default:
       reader.skipField();
@@ -16248,6 +16258,20 @@ proto.mullvad_daemon.management_interface.ForumLoginSignature.serializeBinaryToW
   if (f.length > 0) {
     writer.writeString(
       5,
+      f
+    );
+  }
+  f = message.getAnswerStatus();
+  if (f !== 0) {
+    writer.writeUint32(
+      6,
+      f
+    );
+  }
+  f = message.getAnswerBody();
+  if (f.length > 0) {
+    writer.writeString(
+      7,
       f
     );
   }
@@ -16341,6 +16365,42 @@ proto.mullvad_daemon.management_interface.ForumLoginSignature.prototype.getBody 
  */
 proto.mullvad_daemon.management_interface.ForumLoginSignature.prototype.setBody = function(value) {
   return jspb.Message.setProto3StringField(this, 5, value);
+};
+
+
+/**
+ * optional uint32 answer_status = 6;
+ * @return {number}
+ */
+proto.mullvad_daemon.management_interface.ForumLoginSignature.prototype.getAnswerStatus = function() {
+  return /** @type {number} */ (jspb.Message.getFieldWithDefault(this, 6, 0));
+};
+
+
+/**
+ * @param {number} value
+ * @return {!proto.mullvad_daemon.management_interface.ForumLoginSignature} returns this
+ */
+proto.mullvad_daemon.management_interface.ForumLoginSignature.prototype.setAnswerStatus = function(value) {
+  return jspb.Message.setProto3IntField(this, 6, value);
+};
+
+
+/**
+ * optional string answer_body = 7;
+ * @return {string}
+ */
+proto.mullvad_daemon.management_interface.ForumLoginSignature.prototype.getAnswerBody = function() {
+  return /** @type {string} */ (jspb.Message.getFieldWithDefault(this, 7, ""));
+};
+
+
+/**
+ * @param {string} value
+ * @return {!proto.mullvad_daemon.management_interface.ForumLoginSignature} returns this
+ */
+proto.mullvad_daemon.management_interface.ForumLoginSignature.prototype.setAnswerBody = function(value) {
+  return jspb.Message.setProto3StringField(this, 7, value);
 };
 
 

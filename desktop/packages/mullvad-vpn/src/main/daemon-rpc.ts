@@ -91,15 +91,24 @@ const DAEMON_RPC_PATH = daemonRpcPath(
 );
 
 /**
- * The signed community-forum login material returned by the daemon: the
- * four X-Warren-* header values plus the JSON body to POST to the forum
- * connect host. None of these is a long-lived secret.
+ * A signed community-forum request returned by the daemon: the four
+ * X-Warren-* header values plus the JSON body to POST to the forum connect
+ * host. None of these is a long-lived secret.
  */
 export interface ForumLoginSignature {
   pubkeySs58: string;
   signatureHex: string;
   timestamp: number;
   nonceHex: string;
+  body: string;
+}
+
+/**
+ * The connect host's answer to a forum login approval the daemon sent
+ * itself: its HTTP status and its body, as text.
+ */
+export interface ForumLoginAnswer {
+  status: number;
   body: string;
 }
 
@@ -321,26 +330,20 @@ export class DaemonRpc extends GrpcClient {
   }
 
   /**
-   * Signs a community-forum login challenge (DiscourseConnect
-   * wallet SSO). `sid` comes from a `warren://forum-login?sid=..` deep
-   * link. The daemon signs the fixed `POST /v1/forum/login` request with
-   * the Warren identity key and returns the four X-Warren-* header values
-   * plus the JSON body to POST. The signing key never leaves the daemon.
+   * Approves a community-forum login (DiscourseConnect wallet SSO). `sid`
+   * comes from a `warren://forum-login?sid=..` deep link. The daemon logs
+   * in to the connect host under forum login v3, sends the approval itself
+   * and answers the connect host's status and body. Neither the wallet key
+   * nor the session key leaves the daemon.
    */
-  public async signForumLogin(sid: string): Promise<ForumLoginSignature> {
+  public async forumLogin(sid: string): Promise<ForumLoginAnswer> {
     const request = new grpcTypes.ForumLoginRequest();
     request.setSid(sid);
     const response = await this.call<grpcTypes.ForumLoginRequest, grpcTypes.ForumLoginSignature>(
       this.client.signForumLogin,
       request,
     );
-    return {
-      pubkeySs58: response.getPubkeySs58(),
-      signatureHex: response.getSignatureHex(),
-      timestamp: response.getTimestamp(),
-      nonceHex: response.getNonceHex(),
-      body: response.getBody(),
-    };
+    return { status: response.getAnswerStatus(), body: response.getAnswerBody() };
   }
 
   /**
