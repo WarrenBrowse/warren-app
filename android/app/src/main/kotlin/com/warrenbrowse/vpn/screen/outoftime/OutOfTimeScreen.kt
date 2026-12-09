@@ -196,26 +196,10 @@ fun OutOfTimeScreen(navigator: Navigator) {
                     )
                 }
                 if (productFlags.isBeta) {
-                    if (refreshFailed) {
-                        Text(
-                            text = stringResource(R.string.out_of_time_beta_refresh_failed),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    } else {
-                        Text(
-                            text = stringResource(R.string.out_of_time_beta_message),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    PrimaryButton(
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = {
+                    BetaRefreshAccess(
+                        refreshFailed = refreshFailed,
+                        checking = checking,
+                        onRefresh = {
                             checking = true
                             refreshFailed = false
                             scope.launch {
@@ -232,8 +216,6 @@ fun OutOfTimeScreen(navigator: Navigator) {
                                 checking = false
                             }
                         },
-                        text = stringResource(R.string.out_of_time_beta_refresh),
-                        isLoading = checking,
                     )
                 } else {
                     VariantButton(
@@ -306,6 +288,43 @@ fun OutOfTimeScreen(navigator: Navigator) {
                     Text(stringResource(R.string.cancel))
                 }
             },
+        )
+    }
+}
+
+/**
+ * The beta build's way back: the line that explains it, or its failure, and the refresh. The
+ * refresh is the screen's one action, so it takes the positive style desktop gives it (`success`)
+ * and iOS too, rather than the charcoal of a secondary action.
+ */
+@Composable
+internal fun BetaRefreshAccess(refreshFailed: Boolean, checking: Boolean, onRefresh: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(Dimens.smallPadding),
+    ) {
+        if (refreshFailed) {
+            Text(
+                text = stringResource(R.string.out_of_time_beta_refresh_failed),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        } else {
+            Text(
+                text = stringResource(R.string.out_of_time_beta_message),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        VariantButton(
+            modifier = Modifier.fillMaxWidth(),
+            onClick = onRefresh,
+            text = stringResource(R.string.out_of_time_beta_refresh),
+            isLoading = checking,
         )
     }
 }
