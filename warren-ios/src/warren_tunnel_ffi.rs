@@ -1509,7 +1509,7 @@ fn spawn_multi_hop(
     pin_store_path: Option<String>,
     nat_pmp: NatPmpConfig,
     signing_key: ed25519_dalek::SigningKey,
-    wallet_seed: zeroize::Zeroizing<[u8; 32]>,
+    wallet_seed: zeroize::Zeroizing<warren_standing::api_auth::WalletSeed>,
     session_blinding: warren_api::BlindingKey,
     entitlement_blinding: warren_api::BlindingKey,
     require_pq: bool,

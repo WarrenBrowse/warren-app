@@ -57,7 +57,7 @@ pub(crate) fn wallet_clients() -> &'static WalletClients<WarrenApiTransport> {
 
 /// The address of the wallet `seed` derives, without deriving the account
 /// keys a full identity carries.
-fn address_of(seed: &[u8; 32]) -> String {
+fn address_of(seed: &warren_standing::api_auth::WalletSeed) -> String {
     WarrenIdentity::from_signing_key(derive_node_key(seed)).address()
 }
 

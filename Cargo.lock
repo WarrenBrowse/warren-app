@@ -6658,6 +6658,7 @@ dependencies = [
  "warren-identity",
  "warrenguard-natpmp-client",
  "warrenguard-natpmp-protocol",
+ "warrenguard-suite",
  "warrenguard-token",
 ]
 

@@ -18,9 +18,19 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use tokio::sync::watch;
 use warren_api::{ClientError, DeviceId, HttpTransport, WarrenApiClient};
+use warren_identity::ed25519_dalek::VerifyingKey;
 use warren_identity::{WarrenIdentity, derive_node_key};
+use warrenguard_suite::signature::HolderSeed;
 
 use crate::device::InstallDevice;
+
+/// The length of a wallet seed, read from the type that carries it: the
+/// suite's holder seed, which the identity wraps the wallet seed in.
+pub const WALLET_SEED_LEN: usize = core::mem::size_of::<HolderSeed>();
+
+/// A wallet seed, the secret every key of the wallet derives from. Never
+/// logged; a holder keeps it in a `Zeroizing` so it is wiped on drop.
+pub type WalletSeed = [u8; WALLET_SEED_LEN];
 
 /// The API's word that it no longer accepts this build's authentication for
 /// the account (HTTP 401 `{"error":"update_required"}`), kept for the life of
@@ -135,7 +145,7 @@ pub const MAX_KEPT_CLIENTS: usize = 8;
 
 struct Held<T> {
     api_base: String,
-    wallet: [u8; 32],
+    wallet: VerifyingKey,
     client: Arc<WarrenApiClient<T>>,
 }
 
@@ -160,10 +170,10 @@ impl<T> WalletClients<T> {
     pub fn get(
         &self,
         api_base: &str,
-        seed: &[u8; 32],
+        seed: &WalletSeed,
         build: impl FnOnce(WarrenIdentity) -> WarrenApiClient<T>,
     ) -> Arc<WarrenApiClient<T>> {
-        let wallet = derive_node_key(seed).verifying_key().to_bytes();
+        let wallet = derive_node_key(seed).verifying_key();
         let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(kept) = held
             .iter()
@@ -186,7 +196,7 @@ impl<T> WalletClients<T> {
     /// Forgets the clients of the wallet whose public key is `wallet`, so the
     /// next [`Self::get`] for it builds anew: after a logout or a switch, a
     /// session and the account keys must not outlive the wallet's use.
-    pub fn forget(&self, wallet: &[u8; 32]) {
+    pub fn forget(&self, wallet: &VerifyingKey) {
         self.held
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -481,7 +491,7 @@ mod tests {
         let first = clients.get(BASE, &SEED, |identity| client(&api, identity));
         let other = clients.get(BASE, &[0x43; 32], |identity| client(&api, identity));
 
-        clients.forget(&derive_node_key(&SEED).verifying_key().to_bytes());
+        clients.forget(&derive_node_key(&SEED).verifying_key());
 
         let second = clients.get(BASE, &SEED, |identity| client(&api, identity));
         assert!(!Arc::ptr_eq(&first, &second));

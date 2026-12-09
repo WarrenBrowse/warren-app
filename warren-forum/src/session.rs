@@ -23,7 +23,7 @@ use warren_contract::account_keys::{HEDGE_LEN, Hedge, KeyHolder};
 use warren_contract::auth_v2::{self, LoginFields, SessionGrant};
 pub use warren_contract::auth_v2::{AUDIENCE_FORUM, SessionCredential};
 use warren_contract::dto::AuthRefusal;
-use warren_identity::ed25519_dalek::SigningKey;
+use warren_identity::ed25519_dalek::{SigningKey, VerifyingKey};
 use warren_identity::{AccountKeys, WarrenIdentity};
 
 use crate::{ForumRequestError, SignedForumRequest, is_allowed_connect_host, nonce_16};
@@ -205,7 +205,7 @@ enum Held {
 
 struct Entry {
     host: String,
-    wallet: [u8; 32],
+    wallet: VerifyingKey,
     held: Held,
 }
 
@@ -235,7 +235,7 @@ impl ForumSessions {
         &PROCESS
     }
 
-    fn held(&self, host: &str, wallet: &[u8; 32], now: u64) -> Option<Held> {
+    fn held(&self, host: &str, wallet: &VerifyingKey, now: u64) -> Option<Held> {
         let entries = self.entries.lock().unwrap_or_else(PoisonError::into_inner);
         let held = entries
             .iter()
@@ -247,7 +247,7 @@ impl ForumSessions {
         }
     }
 
-    fn keep(&self, host: &str, wallet: [u8; 32], held: Held) {
+    fn keep(&self, host: &str, wallet: VerifyingKey, held: Held) {
         let mut entries = self.entries.lock().unwrap_or_else(PoisonError::into_inner);
         entries.retain(|e| !(e.host == host && e.wallet == wallet));
         if entries.len() >= MAX_ENTRIES {
@@ -260,19 +260,11 @@ impl ForumSessions {
         });
     }
 
-    fn forget(&self, host: &str, wallet: &[u8; 32]) {
+    fn forget(&self, host: &str, wallet: &VerifyingKey) {
         self.entries
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .retain(|e| !(e.host == host && &e.wallet == wallet));
-    }
-
-    /// Forgets every session of `wallet`, at account deletion or logout.
-    pub fn forget_wallet(&self, wallet: &[u8; 32]) {
-        self.entries
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .retain(|e| &e.wallet != wallet);
     }
 }
 
@@ -322,7 +314,7 @@ where
     Fut: Future<Output = Result<HttpResponse, E>>,
 {
     let wallet_key = caller.identity.signing_key();
-    let wallet = wallet_key.verifying_key().to_bytes();
+    let wallet = wallet_key.verifying_key();
     let has_keys = caller.identity.account_keys().is_some();
     let mut asked_again = false;
     loop {

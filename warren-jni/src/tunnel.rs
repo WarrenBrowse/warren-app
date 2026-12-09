@@ -195,7 +195,7 @@ pub use crate::redial::SessionStatus;
 /// dropped once they are built.
 pub async fn run_session(
     tun: AndroidTun,
-    wallet_seed: zeroize::Zeroizing<[u8; 32]>,
+    wallet_seed: zeroize::Zeroizing<warren_standing::api_auth::WalletSeed>,
     session_blinding: warren_api::BlindingKey,
     entitlement_blinding: warren_api::BlindingKey,
     config: WarrenTunnelConfig,

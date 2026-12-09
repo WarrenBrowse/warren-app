@@ -83,9 +83,7 @@ impl WarrenIdentityManager {
         let pubkey = signing_key.verifying_key().to_bytes();
         let previous = {
             let previous = self.seed.read().expect("warren seed RwLock poisoned");
-            warren_identity::derive_node_key(&previous)
-                .verifying_key()
-                .to_bytes()
+            warren_identity::derive_node_key(&previous).verifying_key()
         };
         *self.seed.write().expect("warren seed RwLock poisoned") = seed;
         self.signer.replace_signing_key(signing_key);

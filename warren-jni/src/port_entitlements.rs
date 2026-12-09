@@ -46,7 +46,10 @@ mod android {
     /// identity is built from the SAME seed the tunnel handshake key derives
     /// from, so the minting wallet is bit-for-bit the subscribed wallet and
     /// logs in under authentication `/v2` ([`crate::api_auth`]).
-    pub(crate) fn provider_for(wallet_seed: &[u8; 32], blinding: BlindingKey) -> RuleCredential {
+    pub(crate) fn provider_for(
+        wallet_seed: &warren_standing::api_auth::WalletSeed,
+        blinding: BlindingKey,
+    ) -> RuleCredential {
         let mint = MINT.get_or_init(|| {
             let mint = EntitlementMint::new(Arc::new(now_unix_secs))
                 .with_ban_sink(Arc::new(|wallet, error| {

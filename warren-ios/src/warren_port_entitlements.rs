@@ -73,7 +73,10 @@ mod ios {
     /// the process runtime: a tunnel's own runtime is shut down by
     /// `warren_tunnel_stop`, and the manager outlives it. A ban the issuer
     /// answers goes to the extension's standing, which blocks the tunnel.
-    pub(crate) fn provider_for(wallet_seed: &[u8; 32], blinding: BlindingKey) -> SlotSource {
+    pub(crate) fn provider_for(
+        wallet_seed: &warren_standing::api_auth::WalletSeed,
+        blinding: BlindingKey,
+    ) -> SlotSource {
         let mint = MINT.get_or_init(|| {
             let mint = EntitlementMint::new(Arc::new(now_unix_secs))
                 .with_ban_sink(Arc::new(|wallet, error| {

@@ -42,7 +42,7 @@ pub(crate) fn wallet_client<T: HttpTransport>(
 pub(crate) fn seed_client<T: HttpTransport>(
     clients: &WalletClients<T>,
     api_base: &str,
-    seed: &[u8; 32],
+    seed: &warren_standing::api_auth::WalletSeed,
     transport: impl FnOnce() -> T,
 ) -> Arc<WarrenApiClient<T>> {
     clients.get(api_base, seed, |identity| {

@@ -121,7 +121,7 @@ fn spawn_refresh(
 /// it a new process leads with another serial and the exit takes it for a
 /// stranger, which costs it its inner address and its forwarded ports.
 pub(crate) fn provider_for(
-    wallet_seed: &[u8; 32],
+    wallet_seed: &warren_standing::api_auth::WalletSeed,
     blinding: BlindingKey,
     rotation_dir: Option<&std::path::Path>,
 ) -> SessionTokenProvider {

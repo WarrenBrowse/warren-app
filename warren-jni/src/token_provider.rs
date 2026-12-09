@@ -504,7 +504,10 @@ mod android {
     /// 107), its key trusted only under a pinned server key's signature, and
     /// the block kept across a process death so a tunnel dialed before the
     /// first directory read still anchors.
-    pub(crate) fn tokens_for(wallet_seed: &[u8; 32], blinding: BlindingKey) -> SessionTokens {
+    pub(crate) fn tokens_for(
+        wallet_seed: &warren_standing::api_auth::WalletSeed,
+        blinding: BlindingKey,
+    ) -> SessionTokens {
         let mint = MINT.get_or_init(|| {
             let mint = TokenMint::new(Arc::new(now_unix_secs), persist_file())
                 .with_ban_sink(Arc::new(|wallet, error| {

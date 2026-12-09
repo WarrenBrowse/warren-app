@@ -22,7 +22,9 @@ pub(crate) fn authenticated<T: HttpTransport>(client: WarrenApiClient<T>) -> War
 }
 
 /// The kept client of `seed`'s wallet against warren-api.
-pub(crate) fn wallet_client(seed: &[u8; 32]) -> Arc<WarrenApiClient<ReqwestTransport>> {
+pub(crate) fn wallet_client(
+    seed: &warren_standing::api_auth::WalletSeed,
+) -> Arc<WarrenApiClient<ReqwestTransport>> {
     static CLIENTS: WalletClients<ReqwestTransport> = WalletClients::new();
     CLIENTS.get(warren_product_env::API_URL, seed, |identity| {
         authenticated(WarrenApiClient::new(
