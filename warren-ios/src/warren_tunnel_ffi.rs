@@ -3937,18 +3937,24 @@ mod tests {
         );
     }
 
-    /// An exit below the seal floor that no other exit of the location
-    /// replaces ends on a state and an event of their own, on which the app
-    /// says the exit must be updated; a plain disconnect said nothing.
+    /// The supervisor's stop on an exit below the seal floor that no other
+    /// exit of the location replaced is the floor verdict.
     #[cfg(feature = "tunnel")]
     #[test]
-    fn a_floor_refusal_no_other_exit_answered_ends_on_its_own_state() {
+    fn a_supervisor_stopped_on_the_seal_floor_names_the_floor() {
         use warrenguard_transport::multihop::MultiHopError;
 
         assert_eq!(
             super::supervisor_stop_verdict(&MultiHopError::PostQuantumUnavailable),
             Some(super::TerminalVerdict::ExitBelowFloor)
         );
+    }
+
+    /// An exit below the seal floor that no other exit of the location
+    /// replaces ends on a state and an event of their own, on which the app
+    /// says the exit must be updated; a plain disconnect said nothing.
+    #[test]
+    fn a_floor_refusal_no_other_exit_answered_ends_on_its_own_state() {
         let (state, event) = super::terminal_for(super::TerminalVerdict::ExitBelowFloor);
         assert_eq!(state, super::WarrenTunnelStateC::ExitBelowFloor);
         assert_eq!(event, super::WarrenTunnelEventTagC::EventExitBelowFloor);
