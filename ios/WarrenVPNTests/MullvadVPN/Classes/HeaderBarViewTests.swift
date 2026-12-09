@@ -34,6 +34,23 @@ final class HeaderBarViewTests: XCTestCase {
         XCTAssertTrue(header.productChipLabel.isHidden)
     }
 
+    /// The chip says what the home footer's beta mark says, in the user's
+    /// language, as the Android and desktop beta marks do: "BÊTA" in French.
+    func testTheChipIsTranslatedLikeTheFooterMark() throws {
+        let french = try XCTUnwrap(
+            Bundle.main.path(forResource: "fr", ofType: "lproj").flatMap(Bundle.init(path:)))
+        let header = HeaderBarView(frame: .zero)
+
+        header.localizationBundle = french
+        header.productBadge = "BETA"
+
+        XCTAssertEqual(header.productChipLabel.text, "BÊTA")
+        XCTAssertEqual(
+            header.productChipLabel.text,
+            french.localizedString(forKey: "BETA", value: nil, table: nil)
+        )
+    }
+
     /// `applyTone()` re-tints the whole header when it moves from the charcoal
     /// bar to the bright scenery sky. A chip left out of it keeps one tone's
     /// edge colour and dissolves into the other backdrop, which is exactly the

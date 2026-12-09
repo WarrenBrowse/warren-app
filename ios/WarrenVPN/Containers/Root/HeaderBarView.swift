@@ -109,6 +109,12 @@ class HeaderBarView: UIView {
         didSet { applyProductBadge() }
     }
 
+    /// Where the chip's text is translated from; the tests hand it a language
+    /// other than the one they run in.
+    var localizationBundle: Bundle = .main {
+        didSet { applyProductBadge() }
+    }
+
     /// Set while the screen below carries the marker itself (the connect
     /// screen's banner), so the build is not named twice.
     var isProductChipSuppressed = false {
@@ -409,7 +415,12 @@ class HeaderBarView: UIView {
     }
 
     private func applyProductBadge() {
-        productChipLabel.text = productBadge
+        // Translated like the home footer's beta mark and the Android and
+        // desktop ones ("BÊTA" in French); the raw marker stays the key.
+        let localizedBadge = productBadge.map {
+            localizationBundle.localizedString(forKey: $0, value: nil, table: nil)
+        }
+        productChipLabel.text = localizedBadge
         let showsChip = productBadge != nil && !isProductChipSuppressed
         productChipLabel.isHidden = !showsChip
         // The chip is the only place in the app that names this build's
@@ -419,7 +430,7 @@ class HeaderBarView: UIView {
         productChipLabel.isUserInteractionEnabled = showsChip
         productChipLabel.isAccessibilityElement = showsChip
         productChipLabel.accessibilityTraits = .button
-        productChipLabel.accessibilityLabel = productBadge.map { badge in
+        productChipLabel.accessibilityLabel = localizedBadge.map { badge in
             String(
                 format: NSLocalizedString(
                     "%@ build, about this network",
