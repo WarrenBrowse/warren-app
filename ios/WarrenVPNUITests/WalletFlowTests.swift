@@ -372,18 +372,19 @@ final class AccountPublicKeyCardTests: WalletFlowUITestCase {
 
         let card = app.descendants(matching: .any)[AccessibilityIdentifier.accountPagePublicKeyRow.asString]
         XCTAssertTrue(card.existsAfterWait(), "the public key card is missing")
-        // Dragged by the distance the card lies below the screen, held at the
-        // end so no momentum carries it past the top.
+        // Dragged by the distance between the card's centre and the screen's,
+        // held at the end so no momentum carries it past.
         let window = app.windows.firstMatch
         let screen = window.frame
-        for _ in 0..<6 where !screen.contains(card.frame) {
-            let below = card.frame.maxY - screen.maxY + 120
-            let start = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
-            let end = start.withOffset(CGVector(dx: 0, dy: -min(below, screen.height * 0.6)))
+        for _ in 0..<8 where !screen.contains(card.frame) {
+            let offset = card.frame.midY - screen.midY
+            let step = max(-screen.height * 0.4, min(screen.height * 0.4, offset))
+            let start = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            let end = start.withOffset(CGVector(dx: 0, dy: -step))
             start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.5)
         }
-        XCTAssertTrue(screen.contains(card.frame), "the public key card does not fit the screen")
         keepScreen()
+        XCTAssertTrue(screen.contains(card.frame), "the public key card does not fit the screen")
     }
 
     private func keepScreen() {
