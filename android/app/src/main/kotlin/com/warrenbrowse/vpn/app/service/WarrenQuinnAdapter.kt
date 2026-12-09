@@ -612,6 +612,11 @@ class WarrenQuinnAdapter(
         statusWatchJob = scope.launch(Dispatchers.IO) {
             var lastSeen = STATUS_CONNECTING
             var seenGeneration = 0L
+            // A refusal this wake carried, whose list read is asked only once
+            // the wake's edge is published: the read's answer decides the move
+            // from the published state, and one that landed first found the
+            // session still Connected and left it on the drained exit.
+            var refusalUnread = false
             while (isActive) {
                 // Parks the thread in the engine for up to the fallback period,
                 // which is why this loop runs on IO and not on [dispatcher]: a
@@ -644,7 +649,7 @@ class WarrenQuinnAdapter(
                 val refusals = platform.dialRefusals()
                 if (refusals > refusalsSeen) {
                     refusalsSeen = refusals
-                    if (code != STATUS_CONNECTED) listReads?.onRefusal()
+                    refusalUnread = code != STATUS_CONNECTED
                 }
                 if (code != lastSeen) {
                     lastSeen = code
@@ -860,6 +865,10 @@ class WarrenQuinnAdapter(
                         }
                     }
                 }
+                if (refusalUnread) {
+                    refusalUnread = false
+                    listReads?.onRefusal()
+                }
                 // Mirror the live NAT-PMP status; its transitions ride the
                 // same wake.
                 val np = platform.natPmpStatus()
@@ -875,6 +884,8 @@ class WarrenQuinnAdapter(
                     _lastAutoRecoveryAtMs.value = elapsedRealtimeMs()
                 }
             }
+            // An edge that ended the watch has published its state too.
+            if (refusalUnread) listReads?.onRefusal()
         }
 
         // Register a NetworkCallback for handover-triggered reconnect

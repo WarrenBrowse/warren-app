@@ -2039,6 +2039,54 @@ class WarrenQuinnAdapterTest {
             adapter.disconnect()
         }
 
+    /**
+     * The engine's refusal and its Reconnecting edge reach the watch in one wake, and the read the
+     * refusal asks for answers before the watch has published that edge: an unconfined dispatcher
+     * runs the read and its answer inline, as a loaded machine can on another thread. The answer
+     * must still move the session off the withdrawn exit; deciding from a state that still says
+     * Connected kept it on the drained exit until a later read, which the refusal floor holds off.
+     */
+    @Test
+    fun `ensure a refusal read answered before its reconnecting edge still moves the session`() =
+        runTest {
+            val platform = RecordingPlatform()
+            val elsewhere =
+                config().copy(exitPubkeyHex = "ef".repeat(32), exitEndpoint = "exit2.example:443")
+            val list = ListReader()
+            val withdrawn = { c: WarrenTunnelConfig ->
+                list.answeredWithdrawal && c.exitPubkeyHex != elsewhere.exitPubkeyHex
+            }
+            val adapter =
+                adapterWith(
+                    platform,
+                    dispatcher = Dispatchers.Unconfined,
+                    failoverConfig = { if (withdrawn(it)) elsewhere else null },
+                    hasFailoverExit = withdrawn,
+                    dropRetryGraceMs = 600_000L,
+                    listReadSchedule = fastReads,
+                    readListOutsideTunnel = list::read,
+                    exitWithdrawn = withdrawn,
+                )
+            adapter.connect(config(), Mnemonic(PHRASE))
+            awaitReal("the session must reach Connected") {
+                adapter.state.value is WarrenTunnelState.Connected
+            }
+            platform.statusOnConnect = STATUS_CONNECTED
+
+            // One wake carries both: the refusal is counted before the edge publishes.
+            list.withdraws = true
+            platform.refusals += 1
+            platform.status = STATUS_RECONNECTING
+
+            awaitReal(
+                "the session must move off the withdrawn exit",
+                { platform.configs.toString() },
+            ) {
+                platform.configs.lastOrNull()?.contains(elsewhere.exitPubkeyHex) == true
+            }
+            adapter.disconnect()
+        }
+
     /** A tunnel that went down reads the list on the outage schedule, and stops once one is up. */
     @Test
     fun `ensure an outage reads the list until a tunnel is up`() = runTest {
