@@ -228,10 +228,7 @@ async fn the_relay_list_is_fetched_without_the_wallet_signature() {
     let api = FakeApi::start().await;
     let relays = RelayListProxy::new(api.daemon_handle());
 
-    relays
-        .relay_list_response(None)
-        .await
-        .expect("relay list");
+    relays.relay_list_response(None).await.expect("relay list");
 
     assert_eq!(api.signed().len(), 0, "{:?}", api.signed());
 }

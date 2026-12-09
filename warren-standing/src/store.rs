@@ -83,7 +83,10 @@ impl StandingStore {
     /// This store, raising `flag` instead of the process flag, so a test
     /// sees its own refusal and none another test raised.
     #[cfg(test)]
-    fn raising_update_required_on(mut self, flag: &'static crate::api_auth::UpdateRequired) -> Self {
+    fn raising_update_required_on(
+        mut self,
+        flag: &'static crate::api_auth::UpdateRequired,
+    ) -> Self {
         self.update_flag = flag;
         self
     }

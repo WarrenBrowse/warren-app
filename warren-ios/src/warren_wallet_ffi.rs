@@ -211,7 +211,6 @@ pub unsafe extern "C" fn warren_wallet_pubkey_ss58(seed: *const u8) -> *mut c_ch
     })
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;

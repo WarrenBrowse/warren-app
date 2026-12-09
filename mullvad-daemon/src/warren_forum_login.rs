@@ -163,7 +163,7 @@ mod tests {
     use std::sync::Mutex;
 
     use warren_api::DeviceId;
-    use warren_contract::account_keys::{KeySet, KeyHolder, verify_registration};
+    use warren_contract::account_keys::{KeyHolder, KeySet, verify_registration};
     use warren_contract::auth_v2::{AUDIENCE_FORUM, HEADER_SESSION, LoginRequest};
     use warren_contract::ss58::AccountAddress;
     use warren_identity::WarrenIdentity;
@@ -219,7 +219,10 @@ mod tests {
     }
 
     impl Connect {
-        fn send(&self, request: SignedForumRequest) -> std::future::Ready<Result<HttpResponse, ()>> {
+        fn send(
+            &self,
+            request: SignedForumRequest,
+        ) -> std::future::Ready<Result<HttpResponse, ()>> {
             let (status, body) = if request
                 .url
                 .ends_with(warren_forum::session::SESSION_LOGIN_PATH)
@@ -296,7 +299,10 @@ mod tests {
         let approval = &seen[1];
         let bound = &vector["requests"][0];
         assert_eq!(str_of(bound, "name"), "login_bound");
-        assert_eq!(approval.url, format!("https://{HOST}{}", str_of(bound, "path")));
+        assert_eq!(
+            approval.url,
+            format!("https://{HOST}{}", str_of(bound, "path"))
+        );
         assert_eq!(approval.body, str_of(bound, "body_utf8").as_bytes());
         assert_eq!(
             header(approval, HEADER_SESSION),
@@ -337,7 +343,10 @@ mod tests {
             approval.body,
             warren_forum::login_body(SID).expect("the v2 body")
         );
-        assert_eq!(header(approval, HEADER_PUBKEY), Some(wallet.address().as_str()));
+        assert_eq!(
+            header(approval, HEADER_PUBKEY),
+            Some(wallet.address().as_str())
+        );
         assert_eq!(header(approval, HEADER_SESSION), None);
     }
 }

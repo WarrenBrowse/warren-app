@@ -156,7 +156,8 @@ impl KeptRefusal {
             return;
         };
         let staged = self.path.with_extension("json.tmp");
-        let kept = std::fs::write(&staged, bytes).and_then(|()| std::fs::rename(&staged, &self.path));
+        let kept =
+            std::fs::write(&staged, bytes).and_then(|()| std::fs::rename(&staged, &self.path));
         if let Err(error) = kept {
             log::warn!(
                 "The refusal of this build could not be kept for the next launch: {}",

@@ -341,10 +341,7 @@ mod tests {
         let expected = WarrenIdentity::from_mnemonic(mnemonic)
             .expect("valid phrase")
             .address();
-        assert_eq!(
-            warren_identity::ss58::encode(&new_pubkey),
-            expected
-        );
+        assert_eq!(warren_identity::ss58::encode(&new_pubkey), expected);
         assert_eq!(manager.pubkey_ss58(), expected);
         assert_eq!(
             sdk_address(&manager),
@@ -359,9 +356,8 @@ mod tests {
     fn clear_swaps_both_views_to_the_sentinel() {
         let dir = isolated_tempdir();
         let manager = WarrenIdentityManager::load(&dir);
-        let user_address = warren_identity::ss58::encode(
-            &manager.mint_new_identity(&dir).expect("mint identity"),
-        );
+        let user_address =
+            warren_identity::ss58::encode(&manager.mint_new_identity(&dir).expect("mint identity"));
 
         manager.clear();
 

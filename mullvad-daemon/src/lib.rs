@@ -553,9 +553,7 @@ pub enum DaemonCommand {
     GetWarrenDiagnostics(oneshot::Sender<mullvad_types::warren_diagnostics::WarrenDiagnostics>),
     /// Sign the community-forum notification read. Carries no
     /// argument: the account is derived from the signature itself.
-    SignForumNotifications(
-        oneshot::Sender<Option<(warren_identity::RequestSignature, String)>>,
-    ),
+    SignForumNotifications(oneshot::Sender<Option<(warren_identity::RequestSignature, String)>>),
     /// Sign marking the caller's own forum notification list seen.
     /// Its own signature: one is bound to one method and one path, so the
     /// read above can never be replayed as this write.
@@ -588,18 +586,14 @@ pub enum DaemonCommand {
     /// values + the exact signed body, or why it could not be signed. The
     /// signing key never leaves the daemon.
     SignForumReport(
-        oneshot::Sender<
-            Result<(warren_identity::RequestSignature, String), ForumReportSignError>,
-        >,
+        oneshot::Sender<Result<(warren_identity::RequestSignature, String), ForumReportSignError>>,
         String,
         Option<Vec<u8>>,
     ),
     /// Signs new logs for one of the reporter's own forum topics: the topic
     /// id and the gzipped problem report; replies like [`Self::SignForumReport`].
     SignForumReportLogs(
-        oneshot::Sender<
-            Result<(warren_identity::RequestSignature, String), ForumReportSignError>,
-        >,
+        oneshot::Sender<Result<(warren_identity::RequestSignature, String), ForumReportSignError>>,
         u64,
         Vec<u8>,
     ),
