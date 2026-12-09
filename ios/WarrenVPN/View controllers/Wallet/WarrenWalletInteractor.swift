@@ -55,6 +55,24 @@ public enum WarrenWalletInteractorError: Error, Equatable {
     }
 }
 
+/// What a caller hears of the beta grant of a wallet the interactor created.
+public struct WarrenBetaGrantObserver: Sendable {
+    /// Runs on the main actor before the creation's completion, so whatever
+    /// the completion triggers (the first subscription read) already knows a
+    /// grant is on its way.
+    let requested: @Sendable @MainActor () -> Void
+    /// Runs on the main actor once the server answered: `true` when granted.
+    let answered: @Sendable @MainActor (_ granted: Bool) -> Void
+
+    public init(
+        requested: @escaping @Sendable @MainActor () -> Void,
+        answered: @escaping @Sendable @MainActor (_ granted: Bool) -> Void
+    ) {
+        self.requested = requested
+        self.answered = answered
+    }
+}
+
 /// Business-logic facade for the Warren wallet lifecycle. All async
 /// methods are `Sendable`-safe and execute on a non-main queue to avoid
 /// blocking the UI ; results are surfaced via `@MainActor`-isolated
@@ -68,27 +86,25 @@ public final class WarrenWalletInteractor: @unchecked Sendable {
     private let queue = DispatchQueue(label: "WarrenWalletInteractor", qos: .userInitiated)
     private let isBetaBuild: Bool
     private let voucherRedemption: VoucherRedemption
-    private let onBetaAccessGranted: (@Sendable () -> Void)?
+    private let betaGrant: WarrenBetaGrantObserver?
 
-    /// `onBetaAccessGranted` runs, off the main thread, once a wallet this
-    /// interactor created has been granted its beta access, so the caller can
-    /// refresh the expiry it shows.
-    public convenience init(onBetaAccessGranted: (@Sendable () -> Void)? = nil) {
+    /// `betaGrant` hears the beta grant of a wallet this interactor creates.
+    public convenience init(betaGrant: WarrenBetaGrantObserver? = nil) {
         self.init(
             isBetaBuild: WarrenProductAnchors.current.name == "beta",
             voucherRedemption: WarrenAccountClient.redeemVoucher,
-            onBetaAccessGranted: onBetaAccessGranted
+            betaGrant: betaGrant
         )
     }
 
     init(
         isBetaBuild: Bool,
         voucherRedemption: @escaping VoucherRedemption,
-        onBetaAccessGranted: (@Sendable () -> Void)? = nil
+        betaGrant: WarrenBetaGrantObserver? = nil
     ) {
         self.isBetaBuild = isBetaBuild
         self.voucherRedemption = voucherRedemption
-        self.onBetaAccessGranted = onBetaAccessGranted
+        self.betaGrant = betaGrant
     }
 
     /// Synchronously loads the wallet's canonical **Warren SS58
@@ -213,7 +229,9 @@ public final class WarrenWalletInteractor: @unchecked Sendable {
         queue.async { [weak self] in
             do {
                 try WarrenWalletKeychain.save(mnemonic: mnemonic)
+                let grantObserver = self?.isBetaBuild == true ? self?.betaGrant : nil
                 Task { @MainActor in
+                    grantObserver?.requested()
                     completion(.success(()))
                 }
                 self?.grantBetaAccessToCreatedWallet()
@@ -404,14 +422,15 @@ public final class WarrenWalletInteractor: @unchecked Sendable {
     private func grantBetaAccessToCreatedWallet() {
         guard isBetaBuild else { return }
         let logger = logger
-        let onBetaAccessGranted = onBetaAccessGranted
+        let betaGrant = betaGrant
         redeemVoucher(code: "") { result in
             switch result {
             case .success:
-                onBetaAccessGranted?()
+                Task { @MainActor in betaGrant?.answered(true) }
             case let .failure(error):
                 let reason = Self.grantFailureClass(error)
                 logger.info("beta access not granted at creation (\(reason)), left to the out-of-time screen")
+                Task { @MainActor in betaGrant?.answered(false) }
             }
         }
     }

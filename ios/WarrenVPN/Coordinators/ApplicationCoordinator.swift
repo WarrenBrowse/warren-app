@@ -55,6 +55,8 @@ final class ApplicationCoordinator: Coordinator, Presenting, @preconcurrency Roo
 
     private var outOfTimeTimer: Timer?
 
+    private lazy var outOfTimeGate: WarrenOutOfTimeGate = makeOutOfTimeGate()
+
     /// The forum activity badge, computed once so the header slot, the local
     /// notification and the panel cannot drift apart.
     private let forumActivityMonitor = WarrenForumActivityMonitor()
@@ -375,7 +377,7 @@ final class ApplicationCoordinator: Coordinator, Presenting, @preconcurrency Roo
             onboardingComplete: appPreferences.hasCompletedWarrenOnboarding,
             isRevoked: tunnelManager.deviceState == .revoked,
             walletExists: walletExists,
-            isExpired: isAccountExpired
+            isExpired: outOfTimeGate.mayRaise(isExpired: isAccountExpired)
         )
 
         // Self-heal: a wallet exists but the device state is not logged in
@@ -679,13 +681,14 @@ final class ApplicationCoordinator: Coordinator, Presenting, @preconcurrency Roo
 
     private func presentLogin(animated: Bool, completion: @escaping (Coordinator) -> Void) {
         // A wallet created here is granted its beta access in the background,
-        // after the first expiry read may already have found none: read again
-        // once the grant lands, so the account does not show out of time.
-        let tunnelManager = tunnelManager
+        // and the first expiry read may find none before the grant answers:
+        // the gate holds the out-of-time screen until then.
+        let gate = outOfTimeGate
         let coordinator = WarrenWalletLoginCoordinator(
-            interactor: WarrenWalletInteractor(onBetaAccessGranted: {
-                tunnelManager.updateAccountData()
-            })
+            interactor: WarrenWalletInteractor(betaGrant: WarrenBetaGrantObserver(
+                requested: { gate.betaGrantRequested() },
+                answered: { granted in gate.betaGrantAnswered(granted: granted) }
+            ))
         )
 
         coordinator.didFinish = { [weak self] _ in
@@ -1081,7 +1084,7 @@ final class ApplicationCoordinator: Coordinator, Presenting, @preconcurrency Roo
                 router.dismiss(.outOfTime, animated: true)
             // account was expired
             case (false, true):
-                router.present(.outOfTime, animated: true)
+                outOfTimeGate.accountBecameExpired()
 
             default:
                 break
@@ -1206,6 +1209,30 @@ final class ApplicationCoordinator: Coordinator, Presenting, @preconcurrency Roo
     }
 
     // MARK: - Out of time
+
+    private func makeOutOfTimeGate() -> WarrenOutOfTimeGate {
+        WarrenOutOfTimeGate(
+            isOutOfTime: { [weak self] in
+                guard let self else { return false }
+                return isAccountExpired && !isPresentingAccountProvisioningFlow
+            },
+            present: { [weak self] in
+                self?.router.present(.outOfTime, animated: true)
+            },
+            refreshAccount: { [weak self] done in
+                guard let self else { return }
+                tunnelManager.updateAccountData { _ in
+                    Task { @MainActor in done() }
+                }
+            },
+            schedule: { delay, action in
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                    action()
+                }
+            }
+        )
+    }
 
     private func updateOutOfTimeTimer(accountData: StoredAccountData) {
         cancelOutOfTimeTimer()

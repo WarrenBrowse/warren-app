@@ -99,42 +99,48 @@ final class WarrenWalletInteractorTests: XCTestCase {
 
     func test_aWalletCreatedInABetaBuildIsGrantedItsBetaAccessAndTheCallerIsTold() async throws {
         let recorder = VoucherRedemptionRecorder(answer: .success(Date(timeIntervalSinceNow: 86_400)))
-        let granted = expectation(description: "beta access granted")
+        let events = GrantEvents(answer: expectation(description: "grant answered"))
         let interactor = WarrenWalletInteractor(
             isBetaBuild: true,
             voucherRedemption: { seed, code in recorder.redeem(seed: seed, code: code) },
-            onBetaAccessGranted: { granted.fulfill() }
+            betaGrant: events.observer
         )
         let (mnemonic, seed) = try generatedWallet()
 
-        let saved = await save(mnemonic, with: interactor)
+        let saved = await save(mnemonic, with: interactor, events: events)
 
         XCTAssertNil(saved.failure)
-        await fulfillment(of: [granted], timeout: 5)
+        await fulfillment(of: [try XCTUnwrap(events.answer)], timeout: 5)
+        XCTAssertEqual(events.log, ["requested", "saved", "granted"])
         XCTAssertEqual(recorder.codes, [""], "the grant is the empty voucher, redeemed once")
         XCTAssertEqual(recorder.seeds, [seed], "the grant goes to the wallet just created")
     }
 
     func test_aWalletCreatedInAProdBuildIsNotGranted() async throws {
         let recorder = VoucherRedemptionRecorder(answer: .success(Date(timeIntervalSinceNow: 86_400)))
+        let events = GrantEvents(answer: nil)
         let interactor = WarrenWalletInteractor(
             isBetaBuild: false,
-            voucherRedemption: { seed, code in recorder.redeem(seed: seed, code: code) }
+            voucherRedemption: { seed, code in recorder.redeem(seed: seed, code: code) },
+            betaGrant: events.observer
         )
         let (mnemonic, _) = try generatedWallet()
 
-        let saved = await save(mnemonic, with: interactor)
+        let saved = await save(mnemonic, with: interactor, events: events)
         await drain(interactor)
 
         XCTAssertNil(saved.failure)
         XCTAssertEqual(recorder.codes, [])
+        XCTAssertEqual(events.log, ["saved"], "no grant, so nothing is pending")
     }
 
     func test_aRestoredWalletIsNotGrantedItsBetaAccess() async throws {
         let recorder = VoucherRedemptionRecorder(answer: .success(Date(timeIntervalSinceNow: 86_400)))
+        let events = GrantEvents(answer: nil)
         let interactor = WarrenWalletInteractor(
             isBetaBuild: true,
-            voucherRedemption: { seed, code in recorder.redeem(seed: seed, code: code) }
+            voucherRedemption: { seed, code in recorder.redeem(seed: seed, code: code) },
+            betaGrant: events.observer
         )
         let (mnemonic, _) = try generatedWallet()
 
@@ -145,28 +151,28 @@ final class WarrenWalletInteractorTests: XCTestCase {
 
         XCTAssertNil(imported.failure)
         XCTAssertEqual(recorder.codes, [])
+        XCTAssertEqual(events.log, [], "no grant, so nothing is pending")
     }
 
-    func test_aRefusedGrantLeavesTheCreatedWalletSavedAndReportsNoGrant() async throws {
+    func test_aRefusedGrantLeavesTheCreatedWalletSavedAndTellsTheCaller() async throws {
         let recorder = VoucherRedemptionRecorder(
             answer: .failure(.server(status: 400, message: "server returned status 400"))
         )
-        let granted = expectation(description: "beta access granted")
-        granted.isInverted = true
+        let events = GrantEvents(answer: expectation(description: "grant answered"))
         let interactor = WarrenWalletInteractor(
             isBetaBuild: true,
             voucherRedemption: { seed, code in recorder.redeem(seed: seed, code: code) },
-            onBetaAccessGranted: { granted.fulfill() }
+            betaGrant: events.observer
         )
         let (mnemonic, _) = try generatedWallet()
 
-        let saved = await save(mnemonic, with: interactor)
-        await drain(interactor)
+        let saved = await save(mnemonic, with: interactor, events: events)
 
         XCTAssertNil(saved.failure)
+        await fulfillment(of: [try XCTUnwrap(events.answer)], timeout: 5)
         XCTAssertTrue(WarrenWalletKeychain.exists())
         XCTAssertEqual(recorder.codes, [""], "the grant was attempted")
-        await fulfillment(of: [granted], timeout: 0.5)
+        XCTAssertEqual(events.log, ["requested", "saved", "refused"])
     }
 
     private func generatedWallet() throws -> (mnemonic: String, seed: Data) {
@@ -177,10 +183,14 @@ final class WarrenWalletInteractorTests: XCTestCase {
 
     private func save(
         _ mnemonic: String,
-        with interactor: WarrenWalletInteractor
+        with interactor: WarrenWalletInteractor,
+        events: GrantEvents
     ) async -> Result<Void, WarrenWalletInteractorError> {
         await withCheckedContinuation { continuation in
-            interactor.saveMnemonic(mnemonic) { continuation.resume(returning: $0) }
+            interactor.saveMnemonic(mnemonic) { result in
+                events.log.append("saved")
+                continuation.resume(returning: result)
+            }
         }
     }
 
@@ -223,6 +233,28 @@ final class WarrenWalletInteractorTests: XCTestCase {
         }
         let french = try XCTUnwrap(Bundle.main.path(forResource: "fr", ofType: "lproj").flatMap(Bundle.init(path:)))
         XCTAssertTrue(french.localizedString(forKey: key, value: nil, table: "InfoPlist").contains("proxy"))
+    }
+}
+
+/// Records, in order, what the caller of a creation hears: the grant
+/// requested, the creation's own completion, and the grant's answer.
+@MainActor
+private final class GrantEvents {
+    var log: [String] = []
+    let answer: XCTestExpectation?
+
+    init(answer: XCTestExpectation?) {
+        self.answer = answer
+    }
+
+    var observer: WarrenBetaGrantObserver {
+        WarrenBetaGrantObserver(
+            requested: { [self] in log.append("requested") },
+            answered: { [self] granted in
+                log.append(granted ? "granted" : "refused")
+                answer?.fulfill()
+            }
+        )
     }
 }
 

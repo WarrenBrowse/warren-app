@@ -37,6 +37,97 @@ func nextWarrenRoutes(
     return [.main]
 }
 
+/// When the out-of-time screen may rise around the beta grant of a wallet
+/// created outside the wizard. The first subscription read of that wallet can
+/// answer before its grant does, and the 404 it finds (mapped to the epoch) is
+/// the state the grant is about to replace: while the grant is pending, the
+/// screen stays down. It rises once the grant is refused, or has gone
+/// unanswered for `betaGrantTimeout`, if the account is still out of time.
+///
+/// The pending state lives in memory only: a relaunch starts with none, so a
+/// real lapse is never hidden. Android holds the same rule
+/// (`BetaAccessOnCreateWalletRepository.grantPending`).
+@MainActor
+final class WarrenOutOfTimeGate {
+    /// A granted access is known after three requests in a row (the register,
+    /// the subscription read that settles it, the account refresh), each
+    /// bounded by the warren-api transport's 15 s total timeout. A grant still
+    /// running past that is retrying a failing network, and the out-of-time
+    /// screen is where that retry lives.
+    static let betaGrantTimeout: TimeInterval = 45
+
+    typealias Action = @Sendable @MainActor () -> Void
+    typealias Schedule = @MainActor (_ delay: TimeInterval, _ action: @escaping Action) -> Void
+    typealias RefreshAccount = @MainActor (_ done: @escaping Action) -> Void
+
+    private let isOutOfTime: @MainActor () -> Bool
+    private let present: @MainActor () -> Void
+    private let refreshAccount: RefreshAccount
+    private let schedule: Schedule
+
+    init(
+        isOutOfTime: @escaping @MainActor () -> Bool,
+        present: @escaping @MainActor () -> Void,
+        refreshAccount: @escaping RefreshAccount,
+        schedule: @escaping Schedule
+    ) {
+        self.isOutOfTime = isOutOfTime
+        self.present = present
+        self.refreshAccount = refreshAccount
+        self.schedule = schedule
+    }
+
+    private(set) var betaGrantPending = false
+    /// Advanced by every grant requested or ended, so the timeout of an
+    /// earlier grant never ends a later one.
+    private var grantGeneration = 0
+
+    /// Whether an out-of-time verdict may put the screen up now.
+    func mayRaise(isExpired: Bool) -> Bool {
+        isExpired && !betaGrantPending
+    }
+
+    /// A subscription read just found the account out of time.
+    func accountBecameExpired() {
+        if mayRaise(isExpired: true) {
+            present()
+        }
+    }
+
+    func betaGrantRequested() {
+        grantGeneration += 1
+        let generation = grantGeneration
+        betaGrantPending = true
+        schedule(Self.betaGrantTimeout) { [weak self] in
+            guard let self, betaGrantPending, grantGeneration == generation else { return }
+            endBetaGrant()
+        }
+    }
+
+    /// A granted access is read back before the gate opens, so the screen
+    /// never rises over the expiry the grant has just replaced.
+    func betaGrantAnswered(granted: Bool) {
+        guard betaGrantPending else { return }
+        let generation = grantGeneration
+        guard granted else {
+            endBetaGrant()
+            return
+        }
+        refreshAccount { [weak self] in
+            guard let self, betaGrantPending, grantGeneration == generation else { return }
+            endBetaGrant()
+        }
+    }
+
+    private func endBetaGrant() {
+        grantGeneration += 1
+        betaGrantPending = false
+        if isOutOfTime() {
+            present()
+        }
+    }
+}
+
 /**
  Enum type describing groups of routes.
  */

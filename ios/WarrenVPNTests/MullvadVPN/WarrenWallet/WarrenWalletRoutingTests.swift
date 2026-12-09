@@ -86,3 +86,101 @@ final class WarrenWalletRoutingTests: XCTestCase {
         )
     }
 }
+
+/// The out-of-time screen around the beta grant of a wallet created outside
+/// the wizard: the first subscription read (404, mapped to the epoch) can
+/// answer before the grant does.
+@MainActor
+final class WarrenOutOfTimeGateTests: XCTestCase {
+    private var expired = false
+    private var presented = 0
+    private var scheduled: [(delay: TimeInterval, action: WarrenOutOfTimeGate.Action)] = []
+    private var refreshedExpiry: Bool?
+
+    private func makeGate() -> WarrenOutOfTimeGate {
+        WarrenOutOfTimeGate(
+            isOutOfTime: { [unowned self] in expired },
+            present: { [unowned self] in presented += 1 },
+            refreshAccount: { [unowned self] done in
+                if let refreshedExpiry { expired = refreshedExpiry }
+                done()
+            },
+            schedule: { [unowned self] delay, action in scheduled.append((delay, action)) }
+        )
+    }
+
+    private func routes(_ gate: WarrenOutOfTimeGate) -> [AppRoute] {
+        nextWarrenRoutes(
+            updateBlocked: false, agreedToTOS: true, onboardingComplete: true,
+            isRevoked: false, walletExists: true, isExpired: gate.mayRaise(isExpired: expired)
+        )
+    }
+
+    func test_aNotFoundReadWhileTheGrantIsPendingRaisesNothingUntilTheGrantIsRefused() {
+        let gate = makeGate()
+
+        gate.betaGrantRequested()
+        expired = true
+        gate.accountBecameExpired()
+
+        XCTAssertEqual(presented, 0, "the 404 read answered first, the grant is still on its way")
+        XCTAssertEqual(routes(gate), [.main])
+
+        gate.betaGrantAnswered(granted: false)
+
+        XCTAssertEqual(presented, 1)
+        XCTAssertEqual(routes(gate), [.main, .outOfTime])
+    }
+
+    func test_aNotFoundReadWhileTheGrantIsPendingRaisesTheScreenWhenTheGrantTimesOut() {
+        let gate = makeGate()
+
+        gate.betaGrantRequested()
+        expired = true
+        gate.accountBecameExpired()
+        XCTAssertEqual(presented, 0)
+
+        XCTAssertEqual(scheduled.map(\.delay), [WarrenOutOfTimeGate.betaGrantTimeout])
+        scheduled.first?.action()
+
+        XCTAssertEqual(presented, 1)
+        XCTAssertFalse(gate.betaGrantPending)
+    }
+
+    func test_aGrantedAccessRereadsTheExpiryAndNeverRaisesTheScreen() {
+        let gate = makeGate()
+        refreshedExpiry = false
+
+        gate.betaGrantRequested()
+        expired = true
+        gate.accountBecameExpired()
+        gate.betaGrantAnswered(granted: true)
+        scheduled.first?.action()
+
+        XCTAssertEqual(presented, 0)
+        XCTAssertFalse(gate.betaGrantPending)
+    }
+
+    func test_withoutAPendingGrantAnExpiredAccountRaisesTheScreenAtOnce() {
+        let gate = makeGate()
+
+        expired = true
+        gate.accountBecameExpired()
+
+        XCTAssertEqual(presented, 1)
+        XCTAssertEqual(routes(gate), [.main, .outOfTime])
+    }
+
+    func test_theTimeoutOfAnEarlierGrantDoesNotEndALaterOne() {
+        let gate = makeGate()
+
+        gate.betaGrantRequested()
+        gate.betaGrantAnswered(granted: false)
+        gate.betaGrantRequested()
+        expired = true
+        scheduled.first?.action()
+
+        XCTAssertTrue(gate.betaGrantPending)
+        XCTAssertEqual(presented, 0)
+    }
+}
