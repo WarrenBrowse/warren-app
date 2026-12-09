@@ -18,6 +18,7 @@
 //! one path of the API, so the daemon keeps its resolver, Android its
 //! protected socket and iOS its REST stack.
 
+use std::collections::BTreeMap;
 use std::future::Future;
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
@@ -106,15 +107,49 @@ impl FileStore {
 }
 
 impl FileStore {
-    /// The store of the `/v3` routes a build for `env` has taken a verified
-    /// document from, in the directory `dir`: one per API environment, so a
-    /// prod and a beta build sharing a directory never share their marks.
+    /// The store of the `/v3` routes a process reading the API of `scope`
+    /// ([`state_scope`]) has taken a verified document from, in the directory
+    /// `dir`: one per API, so a prod and a beta build sharing a directory, or
+    /// a development build pointed at another API, never share their marks.
     #[must_use]
-    pub fn seen_in_dir(dir: &Path, env: ProductEnv) -> Self {
+    pub fn seen_in_dir(dir: &Path, scope: &str) -> Self {
         Self {
-            path: dir.join(format!("warren-v3-seen-{}.json", env.name())),
+            path: dir.join(format!("warren-v3-seen-{scope}.json")),
         }
     }
+
+    /// The store of the generation floor of each `/v3` route, for the API of
+    /// `scope`, in the directory `dir`, beside the marks.
+    #[must_use]
+    pub fn floors_in_dir(dir: &Path, scope: &str) -> Self {
+        Self {
+            path: dir.join(format!("warren-v3-floors-{scope}.json")),
+        }
+    }
+}
+
+/// The name the `/v3` state of a build for `env` reading the API at
+/// `api_url` is kept under: the environment's name for its compiled API, and
+/// that name with a digest of the base for any other (a development
+/// override). The marks and floors of one API never answer for another: a
+/// mark of one would refuse the `404` of the other, a floor of one would
+/// refuse the other's lower generations.
+#[must_use]
+pub fn state_scope(env: ProductEnv, api_url: &str) -> String {
+    let base = api_url.trim_end_matches('/');
+    if base == env.api_url().trim_end_matches('/') {
+        return env.name().to_owned();
+    }
+    format!("{}-api-{:016x}", env.name(), fnv1a_64(base.as_bytes()))
+}
+
+/// FNV-1a over 64 bits: the same digest in every build and on every
+/// platform, so the file of an API keeps its name across upgrades. It names
+/// a file and guards nothing; the host itself never reaches the file name.
+fn fnv1a_64(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |hash, &byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
+    })
 }
 
 impl AnchorStore for FileStore {
@@ -148,6 +183,106 @@ impl AnchorStore for FileStore {
     }
 }
 
+/// The version of the floors file this build writes and reads.
+const FLOORS_VERSION: u64 = 1;
+
+/// The most anchors one floor names: a document is verified under the server
+/// anchor and, for the directory, the multi-hop root too.
+const FLOOR_ANCHORS_MAX: usize = 4;
+
+/// The floor of one `/v3` route: the generation of the newest document taken
+/// from it, and the generations of the anchors that document verified under
+/// (the reading follower's first, then those it read with). The floor binds a
+/// read under the same anchors or older ones alone: once a succession chain
+/// moved an anchor on, the floor set before it is left behind. That is the
+/// recovery from a compromised key, whose holder could otherwise sign one
+/// document of an inflated generation and refuse every honest one after it.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+struct Floor {
+    anchors: Vec<u64>,
+    generation: u64,
+}
+
+impl Floor {
+    /// The generation below which a document read under `anchors` is
+    /// refused: this floor's own while no anchor moved past the generation it
+    /// was set under, `0` once one did, or for a floor set under another set
+    /// of anchors. A process behind on an anchor stays bound: it refuses the
+    /// documents of the new key until it follows the chain, and is released
+    /// then.
+    fn under(&self, anchors: &[u64]) -> u64 {
+        let bound = self.anchors.len() == anchors.len()
+            && self
+                .anchors
+                .iter()
+                .zip(anchors)
+                .all(|(taken, held)| held <= taken);
+        if bound { self.generation } else { 0 }
+    }
+}
+
+/// The floors of a store's text:
+/// `{"version":1,"floors":{"/v3/...":{"anchors":[...],"generation":n}}}`.
+/// `None` for another version or a text that does not parse; an entry that
+/// names no `/v3` route, or does not parse, is left out, as the contract
+/// leaves out a mark no read could have set ([`V3Seen::restore`]).
+fn parse_floors(text: &str) -> Option<BTreeMap<String, Floor>> {
+    let value = serde_json::from_str::<serde_json::Value>(text).ok()?;
+    if value.get("version")?.as_u64()? != FLOORS_VERSION {
+        return None;
+    }
+    let floors = value
+        .get("floors")?
+        .as_object()?
+        .iter()
+        .filter(|(route, _)| route.starts_with("/v3/") && !route.contains(['?', '#']))
+        .filter_map(|(route, floor)| {
+            let anchors = floor
+                .get("anchors")?
+                .as_array()?
+                .iter()
+                .map(serde_json::Value::as_u64)
+                .collect::<Option<Vec<u64>>>()?;
+            (anchors.len() <= FLOOR_ANCHORS_MAX).then_some(())?;
+            let generation = floor.get("generation")?.as_u64()?;
+            Some((
+                route.clone(),
+                Floor {
+                    anchors,
+                    generation,
+                },
+            ))
+        })
+        .collect();
+    Some(floors)
+}
+
+/// The text of `floors` for their store.
+fn floors_text(floors: &BTreeMap<String, Floor>) -> String {
+    let floors = floors
+        .iter()
+        .map(|(route, floor)| {
+            (
+                route.clone(),
+                serde_json::json!({ "anchors": floor.anchors, "generation": floor.generation }),
+            )
+        })
+        .collect::<serde_json::Map<_, _>>();
+    serde_json::json!({ "version": FLOORS_VERSION, "floors": floors }).to_string()
+}
+
+/// Keep in `into`, for each route, the floor set under the newest anchors,
+/// and of two set under the same anchors the higher: a floor never goes down
+/// while its anchors hold.
+fn merge_floors(into: &mut BTreeMap<String, Floor>, from: &BTreeMap<String, Floor>) {
+    for (route, floor) in from {
+        let held = into.entry(route.clone()).or_insert_with(|| floor.clone());
+        if floor > held {
+            *held = floor.clone();
+        }
+    }
+}
+
 /// One anchor as this process follows it: the [`FollowedAnchor`] of the
 /// contract, the store it is kept in, and whether its chain was asked for
 /// since the process started.
@@ -163,6 +298,12 @@ pub struct AnchorFollower {
     seen: Mutex<V3Seen>,
     /// Where `seen` is kept between runs.
     seen_store: Option<Box<dyn AnchorStore>>,
+    /// The generation of the newest document taken from each `/v3` route,
+    /// with the anchors it verified under: an older one, validly signed and
+    /// served again under those anchors, is refused.
+    floors: Mutex<BTreeMap<String, Floor>>,
+    /// Where `floors` is kept between runs.
+    floor_store: Option<Box<dyn AnchorStore>>,
 }
 
 impl std::fmt::Debug for AnchorFollower {
@@ -205,6 +346,8 @@ impl AnchorFollower {
             started: AtomicBool::new(false),
             seen: Mutex::new(V3Seen::new()),
             seen_store: None,
+            floors: Mutex::new(BTreeMap::new()),
+            floor_store: None,
         }
     }
 
@@ -231,6 +374,102 @@ impl AnchorFollower {
         self.seen_lock().is_seen(path)
     }
 
+    /// This follower with the generation floor of each `/v3` route kept in
+    /// `store`, and restored from it now. A store that cannot be read, or
+    /// does not parse, counts as no floor; a floor that cannot be saved holds
+    /// for the life of the process.
+    #[must_use]
+    pub fn with_floor_store(mut self, store: Option<Box<dyn AnchorStore>>) -> Self {
+        if let Some(text) = store.as_ref().and_then(|store| store.load()) {
+            match parse_floors(&text) {
+                Some(floors) => merge_floors(&mut self.floors_lock(), &floors),
+                None => log::warn!("The saved /v3 floors do not parse"),
+            }
+        }
+        self.floor_store = store;
+        self
+    }
+
+    /// The generation of the newest document taken from the `/v3` route
+    /// `path`, `0` before any, whatever anchors it was taken under. The floors
+    /// another process of the install saved (the iOS app and its tunnel
+    /// extension share their file) are taken in first. Test-only: a reader
+    /// rule over it would bind past an anchor rotation, which the floor
+    /// check of [`read_document`] never does.
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn floor(&self, path: &str) -> u64 {
+        self.held_floors()
+            .get(path)
+            .map_or(0, |floor| floor.generation)
+    }
+
+    /// The generation below which a document of `path` read under the
+    /// anchor generations `anchors` is refused ([`Floor::under`]).
+    fn floor_under(&self, path: &str, anchors: &[u64]) -> u64 {
+        self.held_floors()
+            .get(path)
+            .map_or(0, |floor| floor.under(anchors))
+    }
+
+    /// The floors held, the store's taken in first.
+    fn held_floors(&self) -> std::sync::MutexGuard<'_, BTreeMap<String, Floor>> {
+        let mut floors = self.floors_lock();
+        if let Some(saved) = self.saved_floors() {
+            merge_floors(&mut floors, &saved);
+        }
+        floors
+    }
+
+    /// The floors the store holds now, `None` without a store or a readable
+    /// one.
+    fn saved_floors(&self) -> Option<BTreeMap<String, Floor>> {
+        parse_floors(&self.floor_store.as_ref()?.load()?)
+    }
+
+    fn floors_lock(&self) -> std::sync::MutexGuard<'_, BTreeMap<String, Floor>> {
+        // Every floor only ever moves forward, one at a time, so a panic
+        // while the map was held leaves floors that are still true.
+        self.floors
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Raise the floor of `path` to `generation`, taken under the anchor
+    /// generations `anchors`, and bring the store up to the floors held.
+    /// `false` when, meanwhile, another read raised the floor past
+    /// `generation` under the same anchors: the document is then older than
+    /// one taken, and is not handed on. As with the marks ([`Self::keep`]),
+    /// the file may be shared with another process: its floors are taken in
+    /// first, and it is written whenever it lacks one held here. Saved under
+    /// the lock, so two reads of this process cannot leave the lower floor on
+    /// disk; two processes saving at the same instant can each drop the
+    /// other's newest floor from the file until that process's next raise.
+    fn raise_floor(&self, path: &str, anchors: Vec<u64>, generation: u64) -> bool {
+        let mut floors = self.floors_lock();
+        let on_disk = self.saved_floors().unwrap_or_default();
+        merge_floors(&mut floors, &on_disk);
+        let holds = floors
+            .get(path)
+            .is_none_or(|floor| generation >= floor.under(&anchors));
+        merge_floors(
+            &mut floors,
+            &BTreeMap::from([(
+                path.to_owned(),
+                Floor {
+                    anchors,
+                    generation,
+                },
+            )]),
+        );
+        if let Some(store) = &self.floor_store
+            && *floors != on_disk
+        {
+            store.save(&floors_text(&floors));
+        }
+        holds
+    }
+
     fn seen_lock(&self) -> std::sync::MutexGuard<'_, V3Seen> {
         // The set only ever grows, one route at a time, so a panic while it
         // was held leaves a set that is still true.
@@ -240,9 +479,11 @@ impl AnchorFollower {
     }
 
     /// One `/v3` answer of `path`, read under the sticky rule, with the marks
-    /// kept once a document verified. The document is verified on a copy of
-    /// the marks, outside their lock, so one read never waits behind the
-    /// verification of another; marks only grow, so the copy is merged back.
+    /// kept once a document verified. The marks another process of the
+    /// install saved are taken in first, so its mark refuses a `404` here
+    /// too. The document is verified on a copy of the marks, outside their
+    /// lock, so one read never waits behind the verification of another;
+    /// marks only grow, so the copy is merged back.
     fn read_sticky<T, E>(
         &self,
         path: &str,
@@ -250,7 +491,13 @@ impl AnchorFollower {
         body: &str,
         verify: impl FnOnce(&str) -> Result<T, E>,
     ) -> V3Read<T, E> {
-        let mut seen = self.seen_lock().clone();
+        let mut seen = {
+            let mut held = self.seen_lock();
+            if let Some(saved) = self.saved_marks() {
+                held.restore(&saved.persisted());
+            }
+            held.clone()
+        };
         let sticky = read_v3_sticky(&mut seen, path, status, body, verify);
         if matches!(sticky.read, V3Read::Verified(_)) {
             self.keep(&seen);
@@ -271,13 +518,7 @@ impl AnchorFollower {
         let Some(store) = &self.seen_store else {
             return;
         };
-        let mut on_disk = V3Seen::new();
-        if let Some(routes) = store
-            .load()
-            .and_then(|text| serde_json::from_str::<Vec<String>>(&text).ok())
-        {
-            on_disk.restore(&routes);
-        }
+        let on_disk = self.saved_marks().unwrap_or_default();
         seen.restore(&on_disk.persisted());
         if *seen == on_disk {
             return;
@@ -285,6 +526,16 @@ impl AnchorFollower {
         if let Ok(text) = serde_json::to_string(&seen.persisted()) {
             store.save(&text);
         }
+    }
+
+    /// The marks the store holds now, `None` without a store or a readable
+    /// one.
+    fn saved_marks(&self) -> Option<V3Seen> {
+        let text = self.seen_store.as_ref()?.load()?;
+        let routes = serde_json::from_str::<Vec<String>>(&text).ok()?;
+        let mut saved = V3Seen::new();
+        saved.restore(&routes);
+        Some(saved)
     }
 
     /// The follower of `anchor` that a build for `env` ships, restored from
@@ -326,6 +577,12 @@ impl AnchorFollower {
     #[must_use]
     pub fn trust(&self) -> EnvelopeTrust {
         self.lock().trust()
+    }
+
+    /// The trust held and its generation, taken under one lock.
+    fn trust_and_generation(&self) -> (EnvelopeTrust, u64) {
+        let held = self.lock();
+        (held.trust(), held.generation())
     }
 
     /// The path of this anchor's succession chain.
@@ -412,7 +669,11 @@ impl AnchorFollower {
     /// # Errors
     ///
     /// [`Unanswered`] when the document route gave no HTTP answer.
-    pub async fn read<T, E, G, F>(
+    ///
+    /// Test-only: it neither checks nor raises the floor of the route, so
+    /// every reader goes through [`read_document`].
+    #[cfg(test)]
+    pub(crate) async fn read<T, E, G, F>(
         &self,
         get: &G,
         path: &str,
@@ -425,7 +686,7 @@ impl AnchorFollower {
         self.read_with(&[], get, path, verify).await
     }
 
-    /// [`Self::read`] of a document also signed under the anchors `also`
+    /// `read` of a document also signed under the anchors `also`
     /// follow (the multi-hop directory, under the server anchor and the
     /// multi-hop root): their chains are asked for at start and after a
     /// refused document too, and `verify` reads their trust itself. The
@@ -434,12 +695,62 @@ impl AnchorFollower {
     /// # Errors
     ///
     /// [`Unanswered`] when the document route gave no HTTP answer.
-    pub async fn read_with<T, E, G, F>(
+    #[cfg(test)]
+    pub(crate) async fn read_with<T, E, G, F>(
         &self,
         also: &[&AnchorFollower],
         get: &G,
         path: &str,
         verify: impl Fn(&str, &EnvelopeTrust) -> Result<T, E>,
+    ) -> Result<V3Read<T, E>, Unanswered>
+    where
+        G: Fn(String) -> F,
+        F: Future<Output = Answer>,
+    {
+        self.read_refollowing(
+            also,
+            get,
+            path,
+            |raw, held: &Held| verify(raw, &held.trust),
+            |_| true,
+        )
+        .await
+    }
+
+    /// The trust of this follower and of those `also` follow, with their
+    /// generations, each follower's taken under its one lock.
+    fn held_with(&self, also: &[&Self]) -> Held {
+        let (trust, generation) = self.trust_and_generation();
+        let (also, generations): (Vec<EnvelopeTrust>, Vec<u64>) = also
+            .iter()
+            .map(|follower| follower.trust_and_generation())
+            .unzip();
+        Held {
+            trust,
+            also,
+            anchors: std::iter::once(generation).chain(generations).collect(),
+        }
+    }
+
+    /// Read the `/v3` document at `path` and verify it with `verify` under
+    /// the anchor held, and under those `also` follow (the multi-hop
+    /// directory, under the server anchor and the multi-hop root). The
+    /// chains are asked for first when this process has not had them
+    /// answered yet. A `404` on a route a verified document was taken from is
+    /// refused ([`V3Refusal::Withdrawn`]); a verified document marks its
+    /// route. `untrusted` tells which refusals of `verify` may come from an
+    /// anchor that moved: only those ask for the
+    /// chains again. A document the reader's own rules refuse (it lapsed, it
+    /// is older than one taken) verified under the anchors held, and a chain
+    /// would change nothing about it. Each verification takes the trust of
+    /// every anchor once ([`Held`]), and reads nothing of the followers after.
+    async fn read_refollowing<T, E, G, F>(
+        &self,
+        also: &[&AnchorFollower],
+        get: &G,
+        path: &str,
+        verify: impl Fn(&str, &Held) -> Result<T, E>,
+        untrusted: impl Fn(&E) -> bool,
     ) -> Result<V3Read<T, E>, Unanswered>
     where
         G: Fn(String) -> F,
@@ -454,22 +765,36 @@ impl AnchorFollower {
         let Answer::Http { status, body } = get(path.to_owned()).await else {
             return Err(Unanswered);
         };
-        let trust = self.trust();
-        match self.read_sticky(path, status, &body, |raw| verify(raw, &trust)) {
-            refused @ V3Read::Refused(V3Refusal::Document(_)) => {
-                let mut advanced = false;
-                for follower in std::iter::once(self).chain(also.iter().copied()) {
-                    advanced |= follower.follow(get).await.advanced;
-                }
-                if !advanced {
-                    return Ok(refused);
-                }
-                let trust = self.trust();
-                Ok(self.read_sticky(path, status, &body, |raw| verify(raw, &trust)))
-            }
-            read => Ok(read),
+        let held = self.held_with(also);
+        let read = self.read_sticky(path, status, &body, |raw| verify(raw, &held));
+        let V3Read::Refused(V3Refusal::Document(error)) = &read else {
+            return Ok(read);
+        };
+        if !untrusted(error) {
+            return Ok(read);
         }
+        let mut advanced = false;
+        for follower in std::iter::once(self).chain(also.iter().copied()) {
+            advanced |= follower.follow(get).await.advanced;
+        }
+        if !advanced {
+            return Ok(read);
+        }
+        let held = self.held_with(also);
+        Ok(self.read_sticky(path, status, &body, |raw| verify(raw, &held)))
     }
+}
+
+/// The trust a `/v3` document is verified under, taken once per
+/// verification: the reading follower's, those of the anchors it reads with,
+/// and their generations, the reading follower's first. The floor of a
+/// document is checked and raised under these generations alone, so a chain
+/// another read follows meanwhile cannot file a document verified under the
+/// retired key under the new anchor.
+struct Held {
+    trust: EnvelopeTrust,
+    also: Vec<EnvelopeTrust>,
+    anchors: Vec<u64>,
 }
 
 /// What a reader of one document does after its `/v3` read.
@@ -501,8 +826,11 @@ enum Unaccepted<E> {
     /// It does not verify.
     Verify(E),
     /// It verifies, and the reader's rules refuse it (it lapsed, or it is
-    /// older than the one held).
+    /// older than the one the reader holds).
     Refused,
+    /// It verifies, and its generation is below the floor of its route: an
+    /// older document than one already taken from it, served again.
+    RolledBack,
 }
 
 impl<E: std::fmt::Display> std::fmt::Display for Unaccepted<E> {
@@ -510,40 +838,63 @@ impl<E: std::fmt::Display> std::fmt::Display for Unaccepted<E> {
         match self {
             Self::Verify(error) => error.fmt(f),
             Self::Refused => f.write_str("the document is not accepted"),
+            Self::RolledBack => f.write_str("the document is older than one already taken"),
         }
     }
 }
 
 /// Read the `/v3` document at `path` under `follower`, as every reader of
 /// the app does: [`DocumentRead::Legacy`] without a follower, or on a `404`
-/// from a route no verified document was taken from yet. A document that
-/// verifies with `verify` and is `lapsed` is refused like one that does not
-/// verify, so it never marks its route. The refusal is logged by its class
-/// only.
+/// from a route no verified document was taken from yet.
+///
+/// Every rule that takes or refuses a document runs here, inside the
+/// verification, before the route is marked: a document that verifies with
+/// `verify` and that the reader's own rules `refused` (it lapsed, it is older
+/// than the one the reader holds), or whose `generation` is below the floor
+/// of its route (an older document than one already taken under the same
+/// anchors, served again), is refused like one that does not verify. It marks
+/// nothing, raises no floor, and asks for no succession chain, since it
+/// verified under the anchors held. A floor set before a succession chain
+/// moved an anchor on binds no more ([`Floor::under`]), so a document of an
+/// inflated generation signed with a compromised key locks no route past the
+/// rotation that retires that key. A reader then takes a
+/// [`DocumentRead::Verified`] document as it is, with no second check of its
+/// own. The refusal is logged by its class only.
 pub async fn read_document<T, E, G, F>(
     follower: Option<&AnchorFollower>,
     get: &G,
     path: &str,
     verify: impl Fn(&str, &EnvelopeTrust) -> Result<T, E>,
-    lapsed: impl Fn(&T) -> bool,
+    refused: impl Fn(&T) -> bool,
+    generation: impl Fn(&T) -> u64,
 ) -> DocumentRead<T>
 where
     E: std::fmt::Display,
     G: Fn(String) -> F,
     F: Future<Output = Answer>,
 {
-    read_document_with(follower, &[], get, path, verify, lapsed).await
+    read_document_with(
+        follower,
+        &[],
+        get,
+        path,
+        |raw, held: &Held| verify(raw, &held.trust),
+        refused,
+        generation,
+    )
+    .await
 }
 
 /// [`read_document`] of a document also signed under the anchors `also`
-/// follow, which `verify` reads the trust of itself.
+/// follow, whose trust `verify` takes from [`Held::also`].
 async fn read_document_with<T, E, G, F>(
     follower: Option<&AnchorFollower>,
     also: &[&AnchorFollower],
     get: &G,
     path: &str,
-    verify: impl Fn(&str, &EnvelopeTrust) -> Result<T, E>,
-    lapsed: impl Fn(&T) -> bool,
+    verify: impl Fn(&str, &Held) -> Result<T, E>,
+    refused: impl Fn(&T) -> bool,
+    generation: impl Fn(&T) -> u64,
 ) -> DocumentRead<T>
 where
     E: std::fmt::Display,
@@ -553,13 +904,33 @@ where
     let Some(follower) = follower else {
         return DocumentRead::Legacy;
     };
-    let accepted = |raw: &str, trust: &EnvelopeTrust| match verify(raw, trust) {
-        Ok(document) if lapsed(&document) => Err(Unaccepted::Refused),
-        Ok(document) => Ok(document),
+    // The floor first: a reader's rule may act as it accepts (the Android
+    // dial's check adopts the directory's signed client floor). The floor is
+    // checked, and later raised, under the generations of the very trust the
+    // document verified under ([`Held`], [`Floor::under`]).
+    let accepted = |raw: &str, held: &Held| match verify(raw, held) {
+        Ok(document) if generation(&document) < follower.floor_under(path, &held.anchors) => {
+            Err(Unaccepted::RolledBack)
+        }
+        Ok(document) if refused(&document) => Err(Unaccepted::Refused),
+        Ok(document) => Ok((document, held.anchors.clone())),
         Err(error) => Err(Unaccepted::Verify(error)),
     };
-    match follower.read_with(also, get, path, accepted).await {
-        Ok(V3Read::Verified(document)) => DocumentRead::Verified(document),
+    let read = follower
+        .read_refollowing(also, get, path, accepted, |unaccepted| {
+            matches!(unaccepted, Unaccepted::Verify(_))
+        })
+        .await;
+    match read {
+        Ok(V3Read::Verified((document, anchors))) => {
+            if follower.raise_floor(path, anchors, generation(&document)) {
+                DocumentRead::Verified(document)
+            } else {
+                // Another read of this route took a newer document meanwhile.
+                log::warn!("{path}: a newer document was taken meanwhile, keeping what is held");
+                DocumentRead::Refused { status: None }
+            }
+        }
         Ok(V3Read::FallBack) => DocumentRead::Legacy,
         Ok(V3Read::Refused(refusal)) => {
             log::warn!("{path}: {refusal}, keeping what is held");
@@ -579,14 +950,16 @@ where
 /// its own succession chain, as every reader of the app reads it. The routes
 /// seen are the server follower's. [`DocumentRead::Legacy`] when either
 /// anchor is not followed. `refused` holds the reader's acceptance rules over
-/// a directory that verifies (expiry, rollback): a directory it refuses is
-/// refused like one that does not verify, and marks nothing. The raw body
-/// comes with the directory, for a reader that keeps it.
+/// a directory that verifies, its raw body beside it (expiry, the floor the
+/// reader holds, the check of the dial it feeds): a directory it refuses is
+/// refused like one that does not verify, and marks nothing; so is one below
+/// the floor of the route ([`read_document`]). The raw body comes with the
+/// directory, for a reader that keeps it.
 pub async fn read_multihop_directory_under<G, F>(
     server: Option<&AnchorFollower>,
     root: Option<&AnchorFollower>,
     get: &G,
-    refused: impl Fn(&VerifiedMultiHopDirectoryV3) -> bool,
+    refused: impl Fn(&str, &VerifiedMultiHopDirectoryV3) -> bool,
 ) -> DocumentRead<(String, VerifiedMultiHopDirectoryV3)>
 where
     G: Fn(String) -> F,
@@ -595,10 +968,11 @@ where
     let Some(root) = root else {
         return DocumentRead::Legacy;
     };
-    let verify = |raw: &str, server: &EnvelopeTrust| {
+    let verify = |raw: &str, held: &Held| {
         let trust = DirectoryTrustV3 {
-            server: server.clone(),
-            root: root.trust(),
+            server: held.trust.clone(),
+            // `held.also` is the root's trust, read with the server's.
+            root: held.also.first().cloned().unwrap_or_else(|| root.trust()),
         };
         verify_multihop_directory_v3(raw, &trust).map(|directory| (raw.to_owned(), directory))
     };
@@ -608,7 +982,8 @@ where
         get,
         MULTIHOP_DIRECTORY_PATH_V3,
         verify,
-        |(_, directory)| refused(directory),
+        |(raw, directory)| refused(raw, directory),
+        |(_, directory)| directory.directory.generation,
     )
     .await
 }
@@ -638,24 +1013,31 @@ static FOLLOWERS: OnceLock<Followers> = OnceLock::new();
 
 /// Install the followers of this build's anchors, kept in `dir` (the daemon's
 /// cache directory, the Android app's files directory, the iOS App Group
-/// container), with the `/v3` routes they have taken a document from kept
-/// beside them, one file per API environment. The first call wins, and so
-/// does a read that came before any call: it installs followers kept for the
-/// life of the process only. Call it before the first `/v3` read.
-pub fn install_followers(dir: Option<&Path>) {
-    FOLLOWERS.get_or_init(|| followers_in(dir, crate::CURRENT));
+/// container), with the `/v3` routes they have taken a document from and the
+/// generation floor of each kept beside them, under the scope of the API at
+/// `api_url` ([`state_scope`]). The first call wins, and so does a read that
+/// came before any call: it installs followers kept for the life of the
+/// process only, for the compiled API. Call it before the first `/v3` read,
+/// with the API base every read of the process goes to.
+pub fn install_followers(dir: Option<&Path>, api_url: &str) {
+    FOLLOWERS.get_or_init(|| followers_in(dir, crate::CURRENT, api_url));
 }
 
-fn followers_in(dir: Option<&Path>, env: ProductEnv) -> Followers {
+fn followers_in(dir: Option<&Path>, env: ProductEnv, api_url: &str) -> Followers {
     let follower = |anchor| {
         let store = dir.map(|dir| Box::new(FileStore::in_dir(dir, anchor)) as Box<dyn AnchorStore>);
         AnchorFollower::shipped(env, anchor, store)
     };
-    let seen = dir.map(|dir| Box::new(FileStore::seen_in_dir(dir, env)) as Box<dyn AnchorStore>);
+    let scope = state_scope(env, api_url);
+    let seen = dir.map(|dir| Box::new(FileStore::seen_in_dir(dir, &scope)) as Box<dyn AnchorStore>);
+    let floors =
+        dir.map(|dir| Box::new(FileStore::floors_in_dir(dir, &scope)) as Box<dyn AnchorStore>);
     Followers {
-        // The routes seen are kept by the server follower alone: every `/v3`
-        // document is read under it, the root follower only lends its trust.
-        server: follower(Anchor::ServerKey).map(|follower| follower.with_seen_store(seen)),
+        // The routes seen and their floors are kept by the server follower
+        // alone: every `/v3` document is read under it, the root follower
+        // only lends its trust.
+        server: follower(Anchor::ServerKey)
+            .map(|follower| follower.with_seen_store(seen).with_floor_store(floors)),
         root: follower(Anchor::MultihopRoot),
     }
 }
@@ -665,7 +1047,7 @@ fn followers_in(dir: Option<&Path>, env: ProductEnv) -> Followers {
 /// legacy routes alone.
 #[must_use]
 pub fn follower(anchor: Anchor) -> Option<&'static AnchorFollower> {
-    let followers = FOLLOWERS.get_or_init(|| followers_in(None, crate::CURRENT));
+    let followers = FOLLOWERS.get_or_init(|| followers_in(None, crate::CURRENT, crate::API_URL));
     match anchor {
         Anchor::ServerKey => followers.server.as_ref(),
         Anchor::MultihopRoot => followers.root.as_ref(),

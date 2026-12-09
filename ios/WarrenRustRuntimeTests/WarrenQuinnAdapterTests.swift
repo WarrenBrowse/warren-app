@@ -119,8 +119,8 @@ final class WarrenQuinnAdapterTests: XCTestCase {
     /// only `legacy` lets the tunnel read `/v2`.
     func testEachDirectoryReadOutcomeCrossesTheBoundaryAsItself() {
         XCTAssertEqual(
-            WarrenQuinnAdapter.decodeMultihopDirectoryV3Read(#"{"outcome":"verified","body":"{}"}"#),
-            .verified("{}")
+            WarrenQuinnAdapter.decodeMultihopDirectoryV3Read(#"{"outcome":"verified","body":"{}","generation":9}"#),
+            .verified(body: "{}", generation: 9)
         )
         XCTAssertEqual(WarrenQuinnAdapter.decodeMultihopDirectoryV3Read(#"{"outcome":"legacy"}"#), .legacy)
         XCTAssertEqual(WarrenQuinnAdapter.decodeMultihopDirectoryV3Read(#"{"outcome":"refused"}"#), .refused)
@@ -133,7 +133,15 @@ final class WarrenQuinnAdapterTests: XCTestCase {
     /// An answer the decoder cannot read is a refusal: reading `/v2` on it
     /// would let a damaged answer steer the tunnel to the legacy copy.
     func testAnUnreadableDirectoryReadIsARefusalAndNeverALegacyRead() {
-        for json in ["", "not json", #"{"outcome":"verified"}"#, #"{"outcome":"later"}"#, "{}"] {
+        for json in [
+            "",
+            "not json",
+            #"{"outcome":"verified"}"#,
+            #"{"outcome":"verified","body":"{}"}"#,
+            #"{"outcome":"verified","body":"{}","generation":-1}"#,
+            #"{"outcome":"later"}"#,
+            "{}",
+        ] {
             XCTAssertEqual(WarrenQuinnAdapter.decodeMultihopDirectoryV3Read(json), .refused, json)
         }
     }

@@ -709,11 +709,16 @@ final class MultihopDirectoryLoaderTests: XCTestCase {
     /// Answers each fetch from a script, `nil` meaning a failed fetch.
     private final class Script: @unchecked Sendable {
         private let lock = NSLock()
-        private var answers: [String?]
+        private var answers: [FetchedDirectory?]
         private var cachedValue: String?
         private var fetchCount = 0
 
-        init(_ answers: [String?], cached: String? = nil) {
+        /// Each answer a legacy copy, still to verify.
+        convenience init(_ answers: [String?], cached: String? = nil) {
+            self.init(fetched: answers.map { $0.map(FetchedDirectory.legacy) }, cached: cached)
+        }
+
+        init(fetched answers: [FetchedDirectory?], cached: String? = nil) {
             self.answers = answers
             self.cachedValue = cached
         }
@@ -721,7 +726,7 @@ final class MultihopDirectoryLoaderTests: XCTestCase {
         var cached: String? { lock.withLock { cachedValue } }
         var fetches: Int { lock.withLock { fetchCount } }
 
-        func next() -> String? {
+        func next() -> FetchedDirectory? {
             lock.withLock {
                 fetchCount += 1
                 return answers.isEmpty ? nil : answers.removeFirst()
@@ -752,8 +757,23 @@ final class MultihopDirectoryLoaderTests: XCTestCase {
 
         let directory = await script.loader(retries: 3).load()
 
-        XCTAssertEqual(directory, "fresh")
+        XCTAssertEqual(directory, .legacy("fresh"))
         XCTAssertEqual(script.fetches, 2)
+    }
+
+    /// A `/v3` copy the Rust read took passed the dial's check inside that
+    /// read, before its route was marked: a second check on a later clock
+    /// could refuse a copy whose route is already marked.
+    func test_load_usesAV3CopyTheReadTookWithNoSecondCheck() async {
+        let script = Script(fetched: [.taken(body: "v3", generation: 9)], cached: "stale")
+
+        let directory = await script.loader(retries: 0, verify: { _ in
+            XCTFail("a /v3 copy the read took is checked a second time")
+            return false
+        }).load()
+
+        XCTAssertEqual(directory, .taken(body: "v3", generation: 9))
+        XCTAssertEqual(script.cached, "v3")
     }
 
     func test_load_keepsTheVerifiedDirectoryForNextTime() async {
@@ -769,7 +789,7 @@ final class MultihopDirectoryLoaderTests: XCTestCase {
 
         let directory = await script.loader(retries: 2).load()
 
-        XCTAssertEqual(directory, "cached")
+        XCTAssertEqual(directory, .legacy("cached"))
         XCTAssertEqual(script.fetches, 3)
     }
 

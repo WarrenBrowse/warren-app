@@ -323,9 +323,12 @@ public enum WarrenQuinnAdapterError: Error {
 
 /// What one `/v3` read of the multi-hop directory brought back.
 public enum MultihopDirectoryV3Read: Equatable, Sendable {
-    /// A directory that verified under the followed anchors, unexpired and
-    /// at or above the generation high-water mark: its signed body.
-    case verified(String)
+    /// A directory that verified under the followed anchors, unexpired, at
+    /// or above the generation high-water mark and accepted by the dial's
+    /// check, all inside the read and at one instant: its signed body and
+    /// its generation. It needs no second check, which on a later clock could
+    /// refuse a copy whose route the read already marked.
+    case verified(body: String, generation: Int64)
     /// Read `/v2`, then `/v1`: `/v3` answered `404` on a route no verified
     /// directory was taken from yet, or the build follows no anchor a `/v3`
     /// copy verifies under.
@@ -855,7 +858,13 @@ public final class WarrenQuinnAdapter: @unchecked Sendable, WarrenQuinnAdapting 
         }
         switch outcome {
         case "verified":
-            return (object["body"] as? String).map(MultihopDirectoryV3Read.verified) ?? .refused
+            guard let body = object["body"] as? String,
+                  let generation = (object["generation"] as? NSNumber)?.int64Value,
+                  generation >= 0
+            else {
+                return .refused
+            }
+            return .verified(body: body, generation: generation)
         case "legacy":
             return .legacy
         case "unanswered":

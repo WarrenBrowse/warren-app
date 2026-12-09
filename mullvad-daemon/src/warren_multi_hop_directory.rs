@@ -952,6 +952,7 @@ pub async fn fetch_and_verify(
         root_pins,
         crate::warren_product_config::directory_followers(),
         now_unix,
+        0,
         None,
     )
     .await?
@@ -987,7 +988,10 @@ enum DirectoryFetch {
 /// of the compiled environment as this daemon follows them
 /// ([`crate::warren_product_config::directory_followers`]): with them the
 /// `/v3` route is read first, and `/v2` only on a `404` from a route no
-/// verified `/v3` directory was taken from yet.
+/// verified `/v3` directory was taken from yet. `min_generation` is the
+/// caller's anti-rollback high-water mark: a `/v3` copy below it is refused
+/// inside its verification.
+#[expect(clippy::too_many_arguments)]
 async fn fetch_verify_with_body(
     http: &reqwest::Client,
     api_url: &str,
@@ -995,10 +999,11 @@ async fn fetch_verify_with_body(
     root_pins: &[String],
     followers: Option<(&AnchorFollower, &AnchorFollower)>,
     now_unix: u64,
+    min_generation: u64,
     etag: Option<String>,
 ) -> Result<DirectoryFetch, Error> {
     if let Some(followers) = followers
-        && let Some(fetched) = fetch_v3(http, api_url, followers, now_unix).await?
+        && let Some(fetched) = fetch_v3(http, api_url, followers, now_unix, min_generation).await?
     {
         return Ok(fetched);
     }
@@ -1061,12 +1066,18 @@ async fn fetch_v3(
     api_url: &str,
     (server, root): (&AnchorFollower, &AnchorFollower),
     now_unix: u64,
+    min_generation: u64,
 ) -> Result<Option<DirectoryFetch>, Error> {
+    // The loop's anti-rollback gate runs inside the verification, so a copy
+    // below the generation it holds never marks its route.
     let read = read_multihop_directory_under(
         Some(server),
         Some(root),
         &|path| crate::warren_artifact_refresh::v3_get(http, api_url, path),
-        |verified| verified.directory.is_expired(now_unix),
+        |_, verified| {
+            verified.directory.is_expired(now_unix)
+                || verified.directory.generation < min_generation
+        },
     )
     .await;
     match read {
@@ -2252,6 +2263,7 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
                         &root_pins,
                         directory_followers,
                         now_unix(),
+                        highest_generation,
                         dir_etag.clone(),
                     )
                     .await
@@ -6732,6 +6744,16 @@ mod tests {
         /// The generation the daemon's fetch reads at `now`, with or
         /// without the composite anchors.
         async fn read(&self, with_trust: bool, now: u64) -> Result<u64, Error> {
+            self.read_above(with_trust, now, 0).await
+        }
+
+        /// [`Self::read`] by a loop that holds `highest_generation`.
+        async fn read_above(
+            &self,
+            with_trust: bool,
+            now: u64,
+            highest_generation: u64,
+        ) -> Result<u64, Error> {
             let fetched = fetch_verify_with_body(
                 &reqwest::Client::new(),
                 &self.server.url(),
@@ -6739,6 +6761,7 @@ mod tests {
                 &self.root_pins,
                 with_trust.then_some(self.followers),
                 now,
+                highest_generation,
                 None,
             )
             .await?;
@@ -6872,6 +6895,24 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_v3_directory_older_than_the_one_held_is_refused_and_sets_no_mark() {
+        let mut stack = DualStack::new().await;
+        let body = stack.v3_body(&stack.signers.2);
+        stack.serve_v3(200, body).await;
+
+        // The copy is generation 9; the loop holds 10.
+        assert!(matches!(
+            stack.read_above(true, 50_000, 10).await,
+            Err(Error::V3Refused(None))
+        ));
+        assert!(!stack.read_v2().await, "/v2 is read on a 404 alone");
+        assert!(
+            !stack.followers.0.has_seen(MULTIHOP_DIRECTORY_PATH_V3),
+            "a rolled-back copy is refused inside its verification, before any mark"
+        );
+    }
+
+    #[tokio::test]
     async fn a_404_after_a_verified_v3_directory_is_refused_and_never_reads_v2() {
         let mut stack = DualStack::new().await;
         let body = stack.v3_body(&stack.signers.2);
@@ -6937,6 +6978,7 @@ mod tests {
                 &root_pins,
                 followers,
                 50_000,
+                0,
                 None,
             )
         };

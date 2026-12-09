@@ -902,7 +902,10 @@ fn forum_digest_fetch() -> String {
     };
     let api_url = crate::product::PRODUCT_API_URL;
     let url = format!("{}/v1/forum/digest", api_url.trim_end_matches('/'));
-    let etag = DIGEST.lock().etag();
+    let (etag, highest_generation) = {
+        let state = DIGEST.lock();
+        (state.etag(), state.highest_generation())
+    };
     let transport = forum_transport();
     let legacy = || async {
         match get_conditional(&transport, url, etag.as_deref()).await {
@@ -930,6 +933,7 @@ fn forum_digest_fetch() -> String {
         &|path| crate::v3_reads::get(&api, api_url, path),
         legacy,
         now,
+        highest_generation,
     ));
     let mut state = DIGEST.lock();
     let refresh = state.accept_pinned(fetched, crate::product::server_pins());

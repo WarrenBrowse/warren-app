@@ -61,9 +61,12 @@ pub(crate) fn server_follower() -> Option<&'static warren_product_env::followed:
 }
 
 /// Keep the anchors this daemon follows in `cache_dir`, so the generation
-/// reached survives a restart. Called at start, before the first `/v3` read.
-pub(crate) fn keep_anchors_in(cache_dir: &std::path::Path) {
-    warren_product_env::followed::install_followers(Some(cache_dir));
+/// reached survives a restart, with the `/v3` marks and floors of the API at
+/// `api_url` beside them, apart from those of any other API. Called at start,
+/// before the first `/v3` read; the API of a daemon changes with a restart
+/// alone.
+pub(crate) fn keep_anchors_in(cache_dir: &std::path::Path, api_url: &str) {
+    warren_product_env::followed::install_followers(Some(cache_dir), api_url);
 }
 
 /// The development override of the multi-hop root set.

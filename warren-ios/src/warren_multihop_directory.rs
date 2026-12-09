@@ -202,7 +202,10 @@ pub fn selection_refused_by_floor(
 /// Like [`verify_directory`], this does NOT raise the persisted high-water
 /// mark: that happens only on a successful connect, so a verified-but-unused
 /// directory (e.g. an inflated-generation forgery under a server-key
-/// compromise) cannot poison the mark via a periodic check.
+/// compromise) cannot poison the mark via a periodic check. The floor of the
+/// `/v3` route ([`read_v3`]) is another one: any copy the read takes raises
+/// it, and it binds only under the anchors it was taken under, so the
+/// rotation that retires a compromised key leaves it behind.
 ///
 /// # Errors
 /// Same as [`verify_directory`] (verification, expiry, rollback).
@@ -276,10 +279,14 @@ pub fn verify_directory_naming_nodes(
 #[serde(tag = "outcome", rename_all = "snake_case")]
 pub enum DirectoryV3Read {
     /// A `/v3` directory that verified under the followed anchors, is
-    /// unexpired and holds the generation high-water mark: its raw body.
+    /// unexpired, holds the generation high-water mark and passed the dial's
+    /// check, all inside the read and before its route was marked: Swift
+    /// uses it with no second check.
     Verified {
         /// The signed body, for the tunnel and the App Group cache.
         body: String,
+        /// Its signed generation, which the refresh loop compares.
+        generation: u64,
     },
     /// `/v3` answered `404` on a route no verified directory was taken from
     /// yet, or the build follows no anchor a `/v3` copy verifies under.
@@ -292,25 +299,38 @@ pub enum DirectoryV3Read {
 
 /// The `/v3` directory read under `server` and `root`
 /// ([`warren_product_env::followed::read_multihop_directory_under`]): a copy
-/// expired at `now_unix` or below `min_generation` is refused like one that
-/// does not verify, and marks nothing.
+/// expired at `now_unix`, below `min_generation`, or one `dial_accepts`
+/// refuses (the dial's own check, [`verify_generation`] at the same
+/// `now_unix` and `min_generation`) is refused like one that does not verify,
+/// and marks nothing. Swift never checks a copy the read took again; the
+/// engine verifies it once more at connect, on its own clock, as any dial
+/// does.
 pub async fn read_v3<G, F>(
     server: Option<&warren_product_env::followed::AnchorFollower>,
     root: Option<&warren_product_env::followed::AnchorFollower>,
     get: &G,
     now_unix: u64,
     min_generation: u64,
+    dial_accepts: impl Fn(&str) -> bool,
 ) -> DirectoryV3Read
 where
     G: Fn(String) -> F,
     F: std::future::Future<Output = warren_product_env::followed::Answer>,
 {
     use warren_product_env::followed::{DocumentRead, read_multihop_directory_under};
-    let read = read_multihop_directory_under(server, root, get, |verified| {
-        verified.directory.is_expired(now_unix) || verified.directory.generation < min_generation
+    let read = read_multihop_directory_under(server, root, get, |raw, verified| {
+        verified.directory.is_expired(now_unix)
+            || verified.directory.generation < min_generation
+            // Swift holds the generation as an `Int64`: one past it would be
+            // taken here and refused there.
+            || i64::try_from(verified.directory.generation).is_err()
+            || !dial_accepts(raw)
     });
     match read.await {
-        DocumentRead::Verified((body, _)) => DirectoryV3Read::Verified { body },
+        DocumentRead::Verified((body, verified)) => DirectoryV3Read::Verified {
+            body,
+            generation: verified.directory.generation,
+        },
         DocumentRead::Legacy => DirectoryV3Read::Legacy,
         DocumentRead::Refused { .. } => DirectoryV3Read::Refused,
         DocumentRead::Unanswered => DirectoryV3Read::Unanswered,
@@ -1618,7 +1638,9 @@ mod tests {
         use warren_discovery_core::test_helpers::{DirectoryV3Signers, mint_directory_v3_json};
         use warren_discovery_core::{EnvelopeTrust, MULTIHOP_DIRECTORY_PATH_V3};
         use warren_product_env::Anchor;
-        use warren_product_env::followed::test_helpers::follower_trusting;
+        use warren_product_env::followed::test_helpers::{
+            MemoryStore, floor_at, follower_trusting, follower_trusting_kept,
+        };
         use warren_product_env::followed::{AnchorFollower, Answer};
 
         use super::super::{DirectoryV3Read, read_v3};
@@ -1702,6 +1724,16 @@ mod tests {
             }
 
             async fn read(&self, min_generation: u64) -> DirectoryV3Read {
+                self.read_checked(min_generation, |_| true).await
+            }
+
+            /// [`Self::read`], the dial's check of the copy being
+            /// `dial_accepts`.
+            async fn read_checked(
+                &self,
+                min_generation: u64,
+                dial_accepts: impl Fn(&str) -> bool,
+            ) -> DirectoryV3Read {
                 let get = |path: String| {
                     let (status, body) = self
                         .answer
@@ -1718,6 +1750,7 @@ mod tests {
                     &get,
                     NOW,
                     min_generation,
+                    dial_accepts,
                 )
                 .await
             }
@@ -1729,7 +1762,56 @@ mod tests {
             let body = stack.directory(&stack.server, 9);
             stack.serve(200, body.clone());
 
-            assert_eq!(stack.read(0).await, DirectoryV3Read::Verified { body });
+            assert_eq!(
+                stack.read(0).await,
+                DirectoryV3Read::Verified {
+                    body,
+                    generation: 9
+                }
+            );
+        }
+
+        #[tokio::test]
+        async fn a_v3_directory_past_the_generations_swift_holds_is_refused_and_marks_nothing() {
+            let stack = Stack::new();
+            stack.serve(200, stack.directory(&stack.server, u64::MAX));
+
+            assert_eq!(stack.read(0).await, DirectoryV3Read::Refused);
+            assert!(!stack.followers.0.has_seen(MULTIHOP_DIRECTORY_PATH_V3));
+        }
+
+        #[tokio::test]
+        async fn a_v3_copy_the_dial_check_refuses_is_refused_and_marks_nothing() {
+            let stack = Stack::new();
+            stack.serve(200, stack.directory(&stack.server, 9));
+
+            assert_eq!(
+                stack.read_checked(0, |_| false).await,
+                DirectoryV3Read::Refused
+            );
+            assert!(
+                !stack.followers.0.has_seen(MULTIHOP_DIRECTORY_PATH_V3),
+                "the dial's check runs inside the read, before the route is marked"
+            );
+        }
+
+        #[tokio::test]
+        async fn a_v3_directory_below_the_floor_of_its_route_is_refused_and_marks_nothing() {
+            // A run of this process took generation 10 from the route.
+            let mut stack = Stack::new();
+            let seen = MemoryStore::default();
+            stack.followers.0 = follower_trusting_kept(
+                Anchor::ServerKey,
+                &trust(&stack.server),
+                Some(Box::new(seen.clone())),
+                // Under the server and root anchors of the stack, both at
+                // generation 1.
+                Some(Box::new(floor_at(MULTIHOP_DIRECTORY_PATH_V3, &[1, 1], 10))),
+            );
+            stack.serve(200, stack.directory(&stack.server, 9));
+
+            assert_eq!(stack.read(0).await, DirectoryV3Read::Refused);
+            assert_eq!(seen.routes(), None, "a rolled-back copy marks nothing");
         }
 
         #[tokio::test]
@@ -1782,10 +1864,11 @@ mod tests {
         fn the_outcome_crosses_the_ffi_in_the_shape_swift_decodes() {
             let verified = DirectoryV3Read::Verified {
                 body: "{}".to_owned(),
+                generation: 9,
             };
             assert_eq!(
                 serde_json::to_string(&verified).expect("rendered"),
-                r#"{"outcome":"verified","body":"{}"}"#
+                r#"{"outcome":"verified","body":"{}","generation":9}"#
             );
             for (read, outcome) in [
                 (DirectoryV3Read::Legacy, "legacy"),

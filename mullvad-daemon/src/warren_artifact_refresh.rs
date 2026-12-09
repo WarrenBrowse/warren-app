@@ -186,22 +186,27 @@ pub(crate) async fn v3_get(http: &reqwest::Client, api_url: &str, path: String) 
 
 /// Read the `/v3` document at `path` under `follower` with `http`: the
 /// shared read of every document the daemon fetches
-/// ([`warren_product_env::followed::read_document`]), a document `lapsed`
-/// at this instant refused like one that does not verify.
+/// ([`warren_product_env::followed::read_document`]). A document the reader's
+/// own rules `refused` (it lapsed at the instant the reader took for this
+/// read, it is older than the one the reader holds), or below the floor of
+/// its route by its `generation`, is refused like one that does not verify,
+/// so a document taken here is never refused by a later check of the reader.
 pub(crate) async fn read_v3_document<T, E: std::fmt::Display>(
     follower: Option<&AnchorFollower>,
     http: &reqwest::Client,
     api_url: &str,
     path: &str,
     verify: impl Fn(&str, &EnvelopeTrust) -> Result<T, E>,
-    lapsed: impl Fn(&T, u64) -> bool,
+    refused: impl Fn(&T) -> bool,
+    generation: impl Fn(&T) -> u64,
 ) -> DocumentRead<T> {
     read_document(
         follower,
         &|path| v3_get(http, api_url, path),
         path,
         verify,
-        |document| lapsed(document, now_unix()),
+        refused,
+        generation,
     )
     .await
 }

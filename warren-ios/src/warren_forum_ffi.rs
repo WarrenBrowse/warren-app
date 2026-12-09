@@ -690,8 +690,8 @@ fn forum_digest_fetch() -> String {
     );
     // The lock is taken to read the validator and released before the GET, so
     // a slow network never holds the badge read of another thread.
-    let etag = match DIGEST.lock() {
-        Ok(state) => state.etag(),
+    let (etag, highest_generation) = match DIGEST.lock() {
+        Ok(state) => (state.etag(), state.highest_generation()),
         Err(_) => return warren_forum::digest::envelope(None, Refresh::Transport),
     };
     // `/v3` under the server anchor followed, the conditional legacy read on
@@ -706,6 +706,7 @@ fn forum_digest_fetch() -> String {
         &get,
         || get_conditional(&client, url, etag.as_deref()),
         device_now(),
+        highest_generation,
     ));
     let Ok(mut state) = DIGEST.lock() else {
         return warren_forum::digest::envelope(None, Refresh::Transport);

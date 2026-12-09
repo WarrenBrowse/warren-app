@@ -154,8 +154,10 @@ impl DirectoryCache {
     /// other `/v3` outcome (a refused copy, a server error, a `404` on a route
     /// a copy was taken from, no answer) keeps the unexpired copy and never
     /// reads `/v2`. `read_v3` is awaited only when the fresh copy does not
-    /// serve. `on_v3_read` runs when a `/v3` copy is taken: the stack signs
-    /// under its composite server anchor.
+    /// serve. A `/v3` copy it took already passed the dial's check inside its
+    /// verification, before its route was marked, and is stored as it is;
+    /// `verify` is the check of a `/v2` copy. `on_v3_read` runs when a `/v3`
+    /// copy is taken: the stack signs under its composite server anchor.
     pub(crate) async fn fetch_or_cached_preferring_v3<T: HttpTransport>(
         &self,
         client: &WarrenApiClient<T>,
@@ -169,14 +171,6 @@ impl DirectoryCache {
         }
         match read_v3.await {
             DocumentRead::Verified(raw) => {
-                // The engine's dial-time check, on the same anchors: a copy
-                // it would reject is never remembered.
-                if !verify(&raw) {
-                    log::warn!(
-                        "fetchMultihopDirectory: v3 directory rejected; keeping the last good copy"
-                    );
-                    return self.unexpired(now_unix);
-                }
                 self.store(&raw, now_unix);
                 on_v3_read();
                 Some(raw)
@@ -223,8 +217,10 @@ mod tests {
     use warren_discovery_core::DirectoryTrustV3;
     use warren_identity::WarrenIdentity;
     use warren_product_env::Anchor;
-    use warren_product_env::followed::AnchorFollower;
-    use warren_product_env::followed::test_helpers::follower_trusting;
+    use warren_product_env::followed::test_helpers::{
+        MemoryStore, floor_text, follower_trusting, follower_trusting_kept,
+    };
+    use warren_product_env::followed::{AnchorFollower, AnchorStore};
 
     use super::DirectoryCache;
 
@@ -518,15 +514,108 @@ mod tests {
         now: u64,
         on_v3_read: impl FnOnce(),
     ) -> Option<String> {
+        dial_checked(cache, transport, followers, now, accept, accept, on_v3_read).await
+    }
+
+    /// [`dial`], with `dial_accepts` the dial's check of a `/v3` copy and
+    /// `verify` the check of a `/v2` one.
+    async fn dial_checked(
+        cache: &DirectoryCache,
+        transport: &CountingTransport,
+        followers: (&'static AnchorFollower, &'static AnchorFollower),
+        now: u64,
+        dial_accepts: impl Fn(&str) -> bool,
+        verify: impl Fn(&str) -> bool,
+        on_v3_read: impl FnOnce(),
+    ) -> Option<String> {
         let read_v3 = crate::v3_reads::read_multihop_directory(
             followers,
             transport,
             "https://api.example.test",
             now,
+            dial_accepts,
         );
         cache
-            .fetch_or_cached_preferring_v3(&client(transport), now, accept, read_v3, on_v3_read)
+            .fetch_or_cached_preferring_v3(&client(transport), now, verify, read_v3, on_v3_read)
             .await
+    }
+
+    #[tokio::test]
+    async fn a_v3_copy_the_dial_check_refuses_is_refused_and_sets_no_mark() {
+        let transport = CountingTransport::answering(directory(NOW + 6 * 3600));
+        transport.set_v3(Answer::Body(envelope(NOW + 6 * 3600)));
+        let cache = DirectoryCache::new();
+        let followers = followers(false);
+
+        let read = dial_checked(&cache, &transport, followers, NOW, |_| false, accept, no_v3).await;
+
+        assert_eq!(read, None, "a copy the dial would refuse is not handed out");
+        assert_eq!(transport.calls(), 0, "/v2 is read on a 404 alone");
+        assert!(
+            !followers.0.has_seen("/v3/multihop/directory"),
+            "the dial's check runs inside the read, before the route is marked"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_v3_copy_the_read_took_is_stored_with_no_second_check() {
+        let transport = CountingTransport::answering(directory(NOW + 6 * 3600));
+        let served = envelope(NOW + 6 * 3600);
+        transport.set_v3(Answer::Body(served.clone()));
+        let cache = DirectoryCache::new();
+
+        let read = dial_checked(
+            &cache,
+            &transport,
+            followers(false),
+            NOW,
+            accept,
+            |_| panic!("a /v3 copy the read took is checked a second time"),
+            || {},
+        )
+        .await;
+
+        assert_eq!(read, Some(served));
+    }
+
+    #[tokio::test]
+    async fn a_rolled_back_v3_directory_is_refused_and_sets_no_mark() {
+        // The fixture fleet signs generation 9; this process already took
+        // generation 10 from the route.
+        let transport = CountingTransport::answering(directory(NOW + 6 * 3600));
+        transport.set_v3(Answer::Body(envelope(NOW + 6 * 3600)));
+        let cache = DirectoryCache::new();
+        let DirectoryTrustV3 { server, root } =
+            warren_app_routes::node_identity::fixture::Fleet::new().trust();
+        let (seen, floors) = (MemoryStore::default(), MemoryStore::default());
+        let followers = (
+            follower_trusting_kept(
+                Anchor::ServerKey,
+                &server,
+                Some(Box::new(seen.clone())),
+                Some(Box::new(floors.clone())),
+            ),
+            follower_trusting(Anchor::MultihopRoot, &root, None),
+        );
+        // Taken under the anchors the followers hold now.
+        floors.save(&floor_text(
+            "/v3/multihop/directory",
+            &[followers.0.generation(), followers.1.generation()],
+            10,
+        ));
+
+        let read = dial(&cache, &transport, followers, NOW, no_v3).await;
+
+        assert_eq!(read, None, "an older directory than one taken is refused");
+        assert_eq!(transport.calls(), 0, "/v2 is read on a 404 alone");
+        assert_eq!(seen.routes(), None, "a rolled-back copy marks nothing");
+        assert_eq!(
+            floors
+                .floors()
+                .and_then(|f| f.get("/v3/multihop/directory").copied()),
+            Some(10),
+            "the floor stays where it was"
+        );
     }
 
     #[tokio::test]

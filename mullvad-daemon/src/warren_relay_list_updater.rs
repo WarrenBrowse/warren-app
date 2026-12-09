@@ -141,8 +141,10 @@ pub enum FetchOutcome {
     NotModified,
     /// A new, signature-verified list was fetched. Signature is checked
     /// here; the freshness gate (monotonic generation + expiry) is applied
-    /// later by [`freshness_check`] in `consume` (it needs `now` + the
-    /// updater's high-water mark).
+    /// by [`freshness_check`] in `consume`, at `checked_at` and against the
+    /// updater's high-water mark. A `/v3` list already passed that same gate
+    /// inside its verification, at the same instant, before its route was
+    /// marked, so `consume` cannot refuse a list the read took.
     Updated {
         /// Raw signed JSON body (to persist verbatim in the cache).
         raw: String,
@@ -151,6 +153,8 @@ pub enum FetchOutcome {
         /// Parsed + verified list plus its freshness metadata
         /// (`generation`, `expires_at`).
         verified: VerifiedRelayList,
+        /// The instant, in Unix seconds, the read judged its freshness at.
+        checked_at: u64,
     },
 }
 
@@ -293,6 +297,7 @@ pub fn decide_outcome(
                 raw: body.to_owned(),
                 etag,
                 verified,
+                checked_at: now_unix(),
             })
         }
         other => Err(Error::Status(other)),
@@ -413,11 +418,12 @@ fn empty_relay_list() -> VerifiedRelayList {
 /// `false` when the fetch failed.
 pub type RefreshAck = tokio::sync::oneshot::Sender<bool>;
 
-/// One attempt at fetching the signed list, given the `ETag` to send.
-/// Retries are the updater loop's, so a request can tell an attempt in flight
-/// from one parked in its backoff.
-type Fetch =
-    Arc<dyn Fn(Option<String>) -> BoxFuture<'static, Result<FetchOutcome, Error>> + Send + Sync>;
+/// One attempt at fetching the signed list, given the `ETag` to send and the
+/// generation the updater holds. Retries are the updater loop's, so a
+/// request can tell an attempt in flight from one parked in its backoff.
+type Fetch = Arc<
+    dyn Fn(Option<String>, u64) -> BoxFuture<'static, Result<FetchOutcome, Error>> + Send + Sync,
+>;
 
 /// Name of the file saved beside the cached list, saying when that list was
 /// read from the API: the contract believes a list's stale marks only for a
@@ -687,8 +693,16 @@ impl WarrenRelayListUpdater {
             let (http, api_url, pin) =
                 (http.clone(), api_url.clone(), pinned_server_pubkey.clone());
             let follower = crate::warren_product_config::server_follower();
-            Arc::new(move |etag| {
-                Self::fetch_once(http.get(), api_url.clone(), follower, etag, pin.clone()).boxed()
+            Arc::new(move |etag, highest_generation| {
+                Self::fetch_once(
+                    http.get(),
+                    api_url.clone(),
+                    follower,
+                    etag,
+                    pin.clone(),
+                    highest_generation,
+                )
+                .boxed()
             })
         };
         let updater = Self {
@@ -740,7 +754,8 @@ impl WarrenRelayListUpdater {
         // On-startup fetch, inside the loop: a request that arrives while it
         // runs waits on it, and one that arrives while it sleeps out a
         // failure's backoff fetches at once.
-        let mut download = Box::pin((self.fetch)(self.etag.clone()).fuse());
+        let mut download =
+            Box::pin((self.fetch)(self.etag.clone(), self.highest_generation).fuse());
         self.last_check = SystemTime::now();
         let mut delays = (self.backoff)();
         // When the next attempt runs after a failed one, while it sleeps.
@@ -778,13 +793,13 @@ impl WarrenRelayListUpdater {
                         if self.roster_enabled {
                             self.refresh_roster().await;
                         }
-                        download = Box::pin((self.fetch)(self.etag.clone()).fuse());
+                        download = Box::pin((self.fetch)(self.etag.clone(), self.highest_generation).fuse());
                         self.last_check = SystemTime::now();
                     }
                 }
                 _ = retry => {
                     retry_at = None;
-                    download = Box::pin((self.fetch)(self.etag.clone()).fuse());
+                    download = Box::pin((self.fetch)(self.etag.clone(), self.highest_generation).fuse());
                 }
                 moved = moved => {
                     routes_watched = moved;
@@ -797,7 +812,7 @@ impl WarrenRelayListUpdater {
                     // that read from ending.
                     if moved && !download.is_terminated() && !resent_for_routes {
                         resent_for_routes = true;
-                        download = Box::pin((self.fetch)(self.etag.clone()).fuse());
+                        download = Box::pin((self.fetch)(self.etag.clone(), self.highest_generation).fuse());
                         self.last_check = SystemTime::now();
                     }
                 }
@@ -834,7 +849,7 @@ impl WarrenRelayListUpdater {
                     // refused it, and the requesters bound their own rate.
                     if download.is_terminated() {
                         retry_at = None;
-                        download = Box::pin((self.fetch)(self.etag.clone()).fuse());
+                        download = Box::pin((self.fetch)(self.etag.clone(), self.highest_generation).fuse());
                         self.last_check = SystemTime::now();
                     }
                 }
@@ -916,14 +931,18 @@ impl WarrenRelayListUpdater {
 
     /// One read of the list: `/v3` under `follower`, and the legacy route,
     /// conditional on `etag`, only when `/v3` answered `404`. A `/v3` list
-    /// carries no `ETag`.
+    /// carries no `ETag`. The freshness gate of an updater holding
+    /// `highest_generation` runs inside the `/v3` verification, so a list it
+    /// refuses never marks its route.
     async fn fetch_once(
         http: Arc<reqwest::Client>,
         api_url: String,
         follower: Option<&'static AnchorFollower>,
         etag: Option<String>,
         pin: Option<String>,
+        highest_generation: u64,
     ) -> Result<FetchOutcome, Error> {
+        let checked_at = now_unix();
         let v3 = read_v3_document(
             follower,
             &http,
@@ -932,7 +951,8 @@ impl WarrenRelayListUpdater {
             |raw, trust| {
                 verify_relay_list_v3(raw, trust).map(|verified| (raw.to_owned(), verified))
             },
-            |(_, verified), now| verified.is_expired(now),
+            |(_, verified)| freshness_check(verified, highest_generation, checked_at).is_err(),
+            |(_, verified)| verified.generation,
         );
         match v3.await {
             DocumentRead::Verified((raw, verified)) => {
@@ -940,6 +960,7 @@ impl WarrenRelayListUpdater {
                     raw,
                     etag: None,
                     verified,
+                    checked_at,
                 });
             }
             DocumentRead::Refused { status } => return Err(Error::V3Refused(status)),
@@ -961,12 +982,14 @@ impl WarrenRelayListUpdater {
                 raw,
                 etag,
                 verified,
+                checked_at,
             }) => {
                 // Freshness gate (TUF rollback/freeze defense): a
                 // signature-valid but stale (expired) or rolled-back
                 // (lower generation) list is rejected here, keeping the
-                // last-good list + cache untouched.
-                if let Err(reason) = freshness_check(&verified, self.highest_generation, now_unix())
+                // last-good list + cache untouched. Judged at the instant
+                // the read took, as a `/v3` read already judged it.
+                if let Err(reason) = freshness_check(&verified, self.highest_generation, checked_at)
                 {
                     log::warn!(
                         "Warren relay list rejected by freshness gate ({reason:?}); keeping previous list"
@@ -1263,6 +1286,7 @@ mod tests {
                 verified,
                 etag,
                 raw,
+                ..
             } => {
                 assert_eq!(verified.relays.len(), 1, "one relay parsed");
                 assert_eq!(
@@ -1587,7 +1611,7 @@ mod tests {
     ) {
         let reads = Arc::new(std::sync::Mutex::new(Vec::new()));
         let recorded = Arc::clone(&reads);
-        let never: Fetch = Arc::new(|_| futures::future::pending().boxed());
+        let never: Fetch = Arc::new(|_, _| futures::future::pending().boxed());
         let (updater, _) = bare_updater(
             never,
             mpsc::channel(1).0,
@@ -1615,6 +1639,34 @@ mod tests {
         let verified = verify_signed_relay_list_any(&body, &[]).unwrap();
         let saved = saved_read(cache_dir, &verified).expect("the read is saved beside the cache");
         assert!(saved.age_secs() < 5);
+    }
+
+    #[tokio::test]
+    async fn a_list_the_read_judged_fresh_is_not_refused_by_a_later_clock() {
+        // The read judged the list unexpired at `checked_at`; by the time the
+        // updater consumes it, the clock passed its expiry. One check, one
+        // clock: a `/v3` list the read took has already marked its route, so
+        // refusing it here would hold a route marked for a list never used.
+        let key = SigningKey::from_bytes(&[0x42; 32]);
+        let (mut updater, reads) = recording_updater();
+        let expires_at = now_unix() - 5;
+        let raw = signed_body_full(&key, 5, 2, expires_at);
+        let verified = verify_signed_relay_list_any(&raw, &[]).expect("must verify");
+
+        updater
+            .consume(Ok(FetchOutcome::Updated {
+                raw,
+                etag: None,
+                verified,
+                checked_at: expires_at - 1,
+            }))
+            .await;
+
+        assert_eq!(
+            reads.lock().unwrap().len(),
+            1,
+            "the list is judged at the instant the read judged it"
+        );
     }
 
     #[tokio::test]
@@ -1787,7 +1839,7 @@ mod tests {
         // knows is current, rather than at its 60 s timer.
         let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let counted = Arc::clone(&calls);
-        let fetch: Fetch = Arc::new(move |_etag| {
+        let fetch: Fetch = Arc::new(move |_etag, _highest| {
             if counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
                 futures::future::ready(Err(Error::Status(503))).boxed()
             } else {
@@ -1810,7 +1862,7 @@ mod tests {
         // restarting the read each time, it would never end.
         let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let counted = Arc::clone(&calls);
-        let fetch: Fetch = Arc::new(move |_etag| {
+        let fetch: Fetch = Arc::new(move |_etag, _highest| {
             counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             futures::future::pending().boxed()
         });
@@ -1835,7 +1887,7 @@ mod tests {
         // rode on it: 30 s without egress where a fresh connect takes 1.7 s.
         let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let counted = Arc::clone(&calls);
-        let fetch: Fetch = Arc::new(move |_etag| {
+        let fetch: Fetch = Arc::new(move |_etag, _highest| {
             if counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
                 // Sent into the tunnel that carries nothing.
                 futures::future::pending().boxed()
@@ -1865,7 +1917,7 @@ mod tests {
         // Boot with the API unreachable: the startup fetch never ends. Every
         // refresh a caller waits on must still come back within its limit,
         // or the directory updater awaiting it stops applying anything.
-        let fetch: Fetch = Arc::new(|_etag| futures::future::pending().boxed());
+        let fetch: Fetch = Arc::new(|_etag, _highest| futures::future::pending().boxed());
         let mut handle = updater_with(fetch);
 
         let both = tokio::time::timeout(Duration::from_secs(10), async {
@@ -1886,7 +1938,7 @@ mod tests {
         // whether the circuit may leave a withdrawn pin.
         let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let counted = Arc::clone(&calls);
-        let fetch: Fetch = Arc::new(move |_etag| {
+        let fetch: Fetch = Arc::new(move |_etag, _highest| {
             let n = counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             if n == 0 {
                 // The startup fetch fails, and the next attempt is an hour off.
@@ -1917,7 +1969,7 @@ mod tests {
         let counted = Arc::clone(&calls);
         let (release, released) = tokio::sync::oneshot::channel::<()>();
         let released = std::sync::Mutex::new(Some(released));
-        let fetch: Fetch = Arc::new(move |_etag| {
+        let fetch: Fetch = Arc::new(move |_etag, _highest| {
             counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             let gate = released.lock().unwrap().take();
             async move {
@@ -1948,7 +2000,7 @@ mod tests {
     #[tokio::test]
     async fn a_refresh_the_server_did_not_answer_is_reported_as_failed() {
         let fetch: Fetch =
-            Arc::new(|_etag| futures::future::ready(Err(Error::Status(404))).boxed());
+            Arc::new(|_etag, _highest| futures::future::ready(Err(Error::Status(404))).boxed());
         let mut handle = updater_with(fetch);
 
         assert!(!handle.refresh_and_wait(Duration::from_secs(5)).await);
@@ -1971,7 +2023,9 @@ mod tests {
     mod v3 {
         use warren_discovery_core::suite_types::SigningKey as AnchorSigningKey;
         use warren_discovery_core::{NoticesV3, RelayListV3, sign_notices_v3, sign_relay_list_v3};
-        use warren_product_env::followed::test_helpers::{composite, follower};
+        use warren_product_env::followed::test_helpers::{
+            MemoryStore, composite, follower, follower_seen,
+        };
 
         use super::*;
 
@@ -2005,6 +2059,7 @@ mod tests {
                 Some(follower(key, None)),
                 Some("\"legacy-etag\"".to_owned()),
                 Some(pubkey_hex(legacy)),
+                0,
             )
             .await
         }
@@ -2033,6 +2088,7 @@ mod tests {
                     raw,
                     etag,
                     verified,
+                    ..
                 }) => {
                     assert_eq!(raw, body, "the envelope is what the cache keeps");
                     assert_eq!(etag, None, "a /v3 list carries no ETag");
@@ -2041,6 +2097,44 @@ mod tests {
                 }
                 other => panic!("the /v3 list must be read, got {other:?}"),
             }
+            legacy.assert_async().await;
+        }
+
+        #[tokio::test]
+        async fn a_v3_list_older_than_the_one_held_is_refused_and_sets_no_mark() {
+            let key = composite(1);
+            let legacy_key = SigningKey::from_bytes(&[0x22; 32]);
+            let seen = MemoryStore::default();
+            let follower = follower_seen(&key, Box::new(seen.clone()));
+            let mut server = mockito::Server::new_async().await;
+            let _v3 = server
+                .mock("GET", RELAY_LIST_PATH_V3)
+                .with_body(list_v3(&key, 7, 12))
+                .create_async()
+                .await;
+            let legacy = server
+                .mock("GET", LEGACY_PATH)
+                .expect(0)
+                .create_async()
+                .await;
+
+            // The updater holds generation 13.
+            let outcome = WarrenRelayListUpdater::fetch_once(
+                Arc::new(reqwest::Client::new()),
+                server.url(),
+                Some(follower),
+                None,
+                Some(pubkey_hex(&legacy_key)),
+                13,
+            )
+            .await;
+
+            assert!(matches!(outcome, Err(Error::V3Refused(_))), "{outcome:?}");
+            assert!(
+                !follower.has_seen(RELAY_LIST_PATH_V3),
+                "a rolled-back list is refused inside its verification, before any mark"
+            );
+            assert_eq!(seen.routes(), None);
             legacy.assert_async().await;
         }
 
@@ -2068,6 +2162,7 @@ mod tests {
                     Some(follower),
                     None,
                     Some(pubkey_hex(&legacy_key)),
+                    0,
                 )
             };
             assert!(matches!(fetch().await, Ok(FetchOutcome::Updated { .. })));

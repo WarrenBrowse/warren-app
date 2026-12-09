@@ -14,6 +14,25 @@ use warren_discovery_core::{
 use super::test_helpers::{MemoryStore, SUCCESSION_PATH, chain, composite, shipped, statement};
 use super::{AnchorFollower, AnchorStore, Answer, FileStore, STORE_MAX_BYTES, Unanswered};
 
+/// The text of a floors store holding the generation of each route of
+/// `floors`, every one taken under the shipped test anchor (generation 1).
+fn floors_under_shipped(floors: &[(&str, u64)]) -> String {
+    super::floors_text(
+        &floors
+            .iter()
+            .map(|&(route, generation)| {
+                (
+                    route.to_owned(),
+                    super::Floor {
+                        anchors: vec![1],
+                        generation,
+                    },
+                )
+            })
+            .collect(),
+    )
+}
+
 const NOW: u64 = 1_800_000_000;
 
 fn notices(generation: u64, signer: &SigningKey) -> String {
@@ -415,7 +434,7 @@ mod sticky {
     use warren_discovery_core::ANNOUNCEMENTS_PATH_V3;
 
     use super::super::test_helpers::follower_seen;
-    use super::super::{DocumentRead, read_document};
+    use super::super::{DocumentRead, read_document, state_scope};
     use super::*;
     use crate::ProductEnv;
 
@@ -442,6 +461,7 @@ mod sticky {
             path,
             verify_notices_v3,
             |notices: &VerifiedNotices| notices.is_expired(NOW),
+            |notices: &VerifiedNotices| notices.generation,
         ))
     }
 
@@ -567,8 +587,14 @@ mod sticky {
     #[test]
     fn each_api_environment_keeps_its_marks_in_a_file_of_its_own() {
         let dir = tempfile::tempdir().expect("a temporary directory");
-        let prod = FileStore::seen_in_dir(dir.path(), ProductEnv::Prod);
-        let beta = FileStore::seen_in_dir(dir.path(), ProductEnv::Beta);
+        let prod = FileStore::seen_in_dir(
+            dir.path(),
+            &state_scope(ProductEnv::Prod, ProductEnv::Prod.api_url()),
+        );
+        let beta = FileStore::seen_in_dir(
+            dir.path(),
+            &state_scope(ProductEnv::Beta, ProductEnv::Beta.api_url()),
+        );
         let key = composite(1);
         let api = Api::default();
         api.serve(NOTICES_PATH_V3, ok(notices(4, &key)));
@@ -591,10 +617,14 @@ mod sticky {
     #[test]
     fn the_installed_server_follower_restores_the_marks_kept_beside_its_anchor() {
         let dir = tempfile::tempdir().expect("a temporary directory");
-        FileStore::seen_in_dir(dir.path(), ProductEnv::Beta)
+        FileStore::seen_in_dir(dir.path(), ProductEnv::Beta.name())
             .save(&format!(r#"["{NOTICES_PATH_V3}"]"#));
 
-        let followers = super::super::followers_in(Some(dir.path()), ProductEnv::Beta);
+        let followers = super::super::followers_in(
+            Some(dir.path()),
+            ProductEnv::Beta,
+            ProductEnv::Beta.api_url(),
+        );
 
         let server = followers
             .server
@@ -632,6 +662,23 @@ mod sticky {
     }
 
     #[test]
+    fn a_mark_another_process_saved_meanwhile_refuses_the_next_404() {
+        let key = composite(1);
+        let store = MemoryStore::default();
+        let follower = follower_seen(&key, Box::new(store.clone()));
+        store.save(&format!(r#"["{NOTICES_PATH_V3}"]"#));
+        let api = Api::default();
+        api.serve(NOTICES_PATH_V3, status(404));
+
+        let read = document(follower, &api, NOTICES_PATH_V3);
+
+        assert!(
+            matches!(read, DocumentRead::Refused { status: None }),
+            "{read:?}"
+        );
+    }
+
+    #[test]
     fn a_save_keeps_the_marks_another_process_saved_meanwhile() {
         let key = composite(1);
         let store = MemoryStore::default();
@@ -648,6 +695,671 @@ mod sticky {
             saved,
             vec![ANNOUNCEMENTS_PATH_V3.to_owned(), NOTICES_PATH_V3.to_owned()]
         );
+    }
+}
+
+/// The generation floor of each `/v3` route: a document older than one
+/// already taken from its route is refused inside the verification, and the
+/// floor is kept beside the marks.
+mod floors {
+    use warren_discovery_core::ANNOUNCEMENTS_PATH_V3;
+
+    use super::super::test_helpers::follower_kept;
+    use super::super::{DocumentRead, read_document};
+    use super::*;
+    use crate::ProductEnv;
+
+    fn document(follower: &AnchorFollower, api: &Api) -> DocumentRead<VerifiedNotices> {
+        block_on(read_document(
+            Some(follower),
+            &get(api),
+            NOTICES_PATH_V3,
+            verify_notices_v3,
+            |notices: &VerifiedNotices| notices.is_expired(NOW),
+            |notices: &VerifiedNotices| notices.generation,
+        ))
+    }
+
+    fn generation(read: &DocumentRead<VerifiedNotices>) -> Option<u64> {
+        match read {
+            DocumentRead::Verified(notices) => Some(notices.generation),
+            _ => None,
+        }
+    }
+
+    /// A store that answers its first load alone, as an iOS App Group file
+    /// does once data protection locks it.
+    #[derive(Debug, Default)]
+    struct ReadOnce(Mutex<Option<String>>);
+
+    impl AnchorStore for ReadOnce {
+        fn load(&self) -> Option<String> {
+            self.0.lock().expect("store").take()
+        }
+
+        fn save(&self, _persisted: &str) {}
+    }
+
+    /// A store whose loads answer `loads` in turn, the last one ever after,
+    /// and which keeps what is saved apart: another process saving between
+    /// two loads of this one.
+    #[derive(Debug, Default)]
+    struct Interleaved {
+        loads: Mutex<Vec<String>>,
+        saved: std::sync::Arc<Mutex<Option<String>>>,
+    }
+
+    impl AnchorStore for Interleaved {
+        fn load(&self) -> Option<String> {
+            let mut loads = self.loads.lock().expect("store");
+            if loads.len() > 1 {
+                Some(loads.remove(0))
+            } else {
+                loads.first().cloned()
+            }
+        }
+
+        fn save(&self, persisted: &str) {
+            *self.saved.lock().expect("store") = Some(persisted.to_owned());
+        }
+    }
+
+    #[test]
+    fn a_floor_another_process_saved_between_the_check_and_the_raise_is_kept() {
+        let key = composite(1);
+        let held = floors_under_shipped(&[(NOTICES_PATH_V3, 9)]);
+        let meanwhile = floors_under_shipped(&[(ANNOUNCEMENTS_PATH_V3, 40), (NOTICES_PATH_V3, 9)]);
+        // Loaded at start, by the floor check of the read, then by the raise.
+        let floors = Interleaved {
+            loads: Mutex::new(vec![held.clone(), held, meanwhile]),
+            saved: std::sync::Arc::default(),
+        };
+        let saved_text = std::sync::Arc::clone(&floors.saved);
+        let follower = follower_kept(&key, Box::new(MemoryStore::default()), Box::new(floors));
+        let api = Api::default();
+        api.serve(NOTICES_PATH_V3, ok(notices(10, &key)));
+
+        assert_eq!(generation(&document(follower, &api)), Some(10));
+
+        let saved = MemoryStore::default();
+        saved.save(
+            saved_text
+                .lock()
+                .expect("store")
+                .as_deref()
+                .expect("a save"),
+        );
+        assert_eq!(
+            saved.floors().expect("saved floors"),
+            std::collections::BTreeMap::from([
+                (ANNOUNCEMENTS_PATH_V3.to_owned(), 40),
+                (NOTICES_PATH_V3.to_owned(), 10),
+            ]),
+            "the floor the other process saved is written back with the raise"
+        );
+    }
+
+    #[test]
+    fn a_document_older_than_one_taken_between_the_check_and_the_raise_is_refused() {
+        let key = composite(1);
+        let before = floors_under_shipped(&[(NOTICES_PATH_V3, 9)]);
+        let meanwhile = floors_under_shipped(&[(NOTICES_PATH_V3, 11)]);
+        // Loaded at start, by the floor check of the read, then by the raise.
+        let floors = Interleaved {
+            loads: Mutex::new(vec![before.clone(), before, meanwhile]),
+            saved: std::sync::Arc::default(),
+        };
+        let follower = follower_kept(&key, Box::new(MemoryStore::default()), Box::new(floors));
+        let api = Api::default();
+        api.serve(NOTICES_PATH_V3, ok(notices(10, &key)));
+
+        let read = document(follower, &api);
+
+        assert!(
+            matches!(read, DocumentRead::Refused { status: None }),
+            "generation 11 was taken meanwhile: {read:?}"
+        );
+        assert_eq!(follower.floor(NOTICES_PATH_V3), 11);
+    }
+
+    /// The recovery within one process: the floor the compromised key's
+    /// document set is released by the chain a later document makes it
+    /// follow.
+    #[test]
+    fn a_floor_taken_in_this_process_binds_no_more_once_the_anchor_moved_on() {
+        let (first, second) = (composite(1), composite(2));
+        let follower = follower_kept(
+            &first,
+            Box::new(MemoryStore::default()),
+            Box::new(MemoryStore::default()),
+        );
+        let api = Api::default();
+        api.serve(NOTICES_PATH_V3, ok(notices(u64::MAX - 1, &first)));
+        assert_eq!(generation(&document(follower, &api)), Some(u64::MAX - 1));
+        // The operator rotates the anchor; the next document is the new key's.
+        api.serve(SUCCESSION_PATH, ok(chain(&[statement(2, &second, &first)])));
+        api.serve(NOTICES_PATH_V3, ok(notices(5, &second)));
+
+        assert_eq!(generation(&document(follower, &api)), Some(5));
+        assert_eq!(follower.generation(), 2);
+    }
+
+    /// A marks store that has the follower given follow its chain while the
+    /// first route is marked: another read of the process moving the anchor
+    /// on between the verification of a document and the raise of its floor.
+    struct FollowsWhileMarking {
+        marks: MemoryStore,
+        follower: std::sync::Arc<std::sync::OnceLock<&'static AnchorFollower>>,
+        api: &'static Api,
+        chain: String,
+        followed: std::sync::atomic::AtomicBool,
+    }
+
+    impl AnchorStore for FollowsWhileMarking {
+        fn load(&self) -> Option<String> {
+            self.marks.load()
+        }
+
+        fn save(&self, persisted: &str) {
+            self.marks.save(persisted);
+            if let Some(follower) = self.follower.get()
+                && !self
+                    .followed
+                    .swap(true, std::sync::atomic::Ordering::Relaxed)
+            {
+                self.api.serve(SUCCESSION_PATH, ok(self.chain.clone()));
+                let followed = futures::FutureExt::now_or_never(follower.follow(&get(self.api)));
+                assert!(followed.is_some_and(|followed| followed.advanced));
+            }
+        }
+    }
+
+    /// The floor of a document is taken under the anchors it verified under:
+    /// one verified under the retired key while another read followed the
+    /// chain binds nothing under the new anchor.
+    #[test]
+    fn a_floor_is_taken_under_the_anchors_its_document_verified_under() {
+        let (first, second) = (composite(1), composite(2));
+        let api: &'static Api = Box::leak(Box::default());
+        let floors = MemoryStore::default();
+        let slot = std::sync::Arc::new(std::sync::OnceLock::new());
+        let marks = FollowsWhileMarking {
+            marks: MemoryStore::default(),
+            follower: std::sync::Arc::clone(&slot),
+            api,
+            chain: chain(&[statement(2, &second, &first)]),
+            followed: std::sync::atomic::AtomicBool::new(false),
+        };
+        let follower = follower_kept(&first, Box::new(marks), Box::new(floors));
+        slot.set(follower).expect("one follower");
+        // Asked for at start: the anchor has not rotated yet.
+        api.serve(SUCCESSION_PATH, status(404));
+        api.serve(NOTICES_PATH_V3, ok(notices(u64::MAX - 1, &first)));
+        assert_eq!(generation(&document(follower, api)), Some(u64::MAX - 1));
+        assert_eq!(follower.generation(), 2, "the chain was followed meanwhile");
+
+        api.serve(NOTICES_PATH_V3, ok(notices(5, &second)));
+
+        assert_eq!(
+            generation(&document(follower, api)),
+            Some(5),
+            "the floor of the retired key binds nothing under the new anchor"
+        );
+    }
+
+    /// The recovery from a compromised key: its holder signed a document of
+    /// an inflated generation, the client took it, and the operator rotated
+    /// the anchor. The floor that document set binds no more once the client
+    /// followed the chain, and a process still on the old anchor cannot write
+    /// it back over the new one.
+    #[test]
+    fn a_floor_set_before_the_anchor_moved_on_binds_no_more() {
+        let (first, second) = (composite(1), composite(2));
+        let floors = MemoryStore::default();
+        floors.save(&floors_under_shipped(&[(NOTICES_PATH_V3, u64::MAX)]));
+        let follower = follower_kept(
+            &first,
+            Box::new(MemoryStore::default()),
+            Box::new(floors.clone()),
+        );
+        let api = Api::default();
+        api.serve(SUCCESSION_PATH, ok(chain(&[statement(2, &second, &first)])));
+        api.serve(NOTICES_PATH_V3, ok(notices(5, &second)));
+
+        assert_eq!(
+            generation(&document(follower, &api)),
+            Some(5),
+            "the floor set under the retired anchor is left behind"
+        );
+        assert_eq!(
+            floors.floors(),
+            Some([(NOTICES_PATH_V3.to_owned(), 5)].into())
+        );
+
+        // A process still on the old anchor saves its floor again.
+        floors.save(&floors_under_shipped(&[(NOTICES_PATH_V3, u64::MAX)]));
+        api.serve(NOTICES_PATH_V3, ok(notices(6, &second)));
+        assert_eq!(generation(&document(follower, &api)), Some(6));
+        api.serve(NOTICES_PATH_V3, ok(notices(4, &second)));
+        assert!(
+            matches!(
+                document(follower, &api),
+                DocumentRead::Refused { status: None }
+            ),
+            "the floor taken under the new anchor holds"
+        );
+    }
+
+    #[test]
+    fn a_floor_restored_at_start_holds_once_its_store_cannot_be_read() {
+        let key = composite(1);
+        let floors = ReadOnce(Mutex::new(Some(floors_under_shipped(&[(
+            NOTICES_PATH_V3,
+            9,
+        )]))));
+        let follower = follower_kept(&key, Box::new(MemoryStore::default()), Box::new(floors));
+        let api = Api::default();
+        api.serve(NOTICES_PATH_V3, ok(notices(8, &key)));
+
+        let read = document(follower, &api);
+
+        assert!(
+            matches!(read, DocumentRead::Refused { status: None }),
+            "{read:?}"
+        );
+    }
+
+    #[test]
+    fn a_document_older_than_one_taken_from_its_route_is_refused() {
+        let key = composite(1);
+        let (seen, floors) = (MemoryStore::default(), MemoryStore::default());
+        let follower = follower_kept(&key, Box::new(seen), Box::new(floors.clone()));
+        let api = Api::default();
+        api.serve(NOTICES_PATH_V3, ok(notices(9, &key)));
+        assert_eq!(generation(&document(follower, &api)), Some(9));
+        api.serve(NOTICES_PATH_V3, ok(notices(8, &key)));
+
+        let read = document(follower, &api);
+
+        assert!(
+            matches!(read, DocumentRead::Refused { status: None }),
+            "{read:?}"
+        );
+        assert_eq!(follower.floor(NOTICES_PATH_V3), 9);
+        assert_eq!(
+            floors.floors(),
+            Some([(NOTICES_PATH_V3.to_owned(), 9)].into())
+        );
+    }
+
+    #[test]
+    fn a_rolled_back_document_sets_no_mark() {
+        let key = composite(1);
+        let floors = MemoryStore::default();
+        floors.save(&floors_under_shipped(&[(NOTICES_PATH_V3, 9)]));
+        let follower = follower_kept(&key, Box::new(MemoryStore::default()), Box::new(floors));
+        let api = Api::default();
+        api.serve(NOTICES_PATH_V3, ok(notices(8, &key)));
+
+        let read = document(follower, &api);
+
+        assert!(
+            matches!(read, DocumentRead::Refused { status: None }),
+            "{read:?}"
+        );
+        assert!(!follower.has_seen(NOTICES_PATH_V3));
+        api.serve(NOTICES_PATH_V3, status(404));
+        assert!(matches!(document(follower, &api), DocumentRead::Legacy));
+    }
+
+    #[test]
+    fn the_same_generation_served_again_is_taken() {
+        let key = composite(1);
+        let follower = follower_kept(
+            &key,
+            Box::new(MemoryStore::default()),
+            Box::new(MemoryStore::default()),
+        );
+        let api = Api::default();
+        api.serve(NOTICES_PATH_V3, ok(notices(9, &key)));
+        let _ = document(follower, &api);
+
+        assert_eq!(generation(&document(follower, &api)), Some(9));
+    }
+
+    #[test]
+    fn the_floor_survives_a_restart_through_its_store() {
+        let key = composite(1);
+        let (seen, floors) = (MemoryStore::default(), MemoryStore::default());
+        let api = Api::default();
+        api.serve(NOTICES_PATH_V3, ok(notices(9, &key)));
+        let _ = document(
+            follower_kept(&key, Box::new(seen.clone()), Box::new(floors.clone())),
+            &api,
+        );
+
+        let restarted = follower_kept(&key, Box::new(seen), Box::new(floors));
+        api.serve(NOTICES_PATH_V3, ok(notices(8, &key)));
+
+        assert!(matches!(
+            document(restarted, &api),
+            DocumentRead::Refused { status: None }
+        ));
+    }
+
+    #[test]
+    fn a_refused_document_raises_no_floor() {
+        let key = composite(1);
+        let floors = MemoryStore::default();
+        let follower = follower_kept(
+            &key,
+            Box::new(MemoryStore::default()),
+            Box::new(floors.clone()),
+        );
+        let api = Api::default();
+        for refused in [notices(12, &composite(9)), {
+            let expired = NoticesV3 {
+                notices: Vec::new(),
+                generation: 12,
+                signed_at: NOW - 120,
+                expires_at: NOW - 60,
+            };
+            serde_json::to_string(&sign_notices_v3(&expired, &[&key]).expect("signed"))
+                .expect("an envelope")
+        }] {
+            api.serve(NOTICES_PATH_V3, ok(refused));
+            let _ = document(follower, &api);
+        }
+
+        assert_eq!(follower.floor(NOTICES_PATH_V3), 0);
+        assert_eq!(floors.load(), None);
+        api.serve(NOTICES_PATH_V3, ok(notices(5, &key)));
+        assert_eq!(generation(&document(follower, &api)), Some(5));
+    }
+
+    #[test]
+    fn the_floor_of_one_route_leaves_another_free() {
+        let key = composite(1);
+        let floors = MemoryStore::default();
+        floors.save(&floors_under_shipped(&[(ANNOUNCEMENTS_PATH_V3, 40)]));
+        let follower = follower_kept(&key, Box::new(MemoryStore::default()), Box::new(floors));
+        let api = Api::default();
+        api.serve(NOTICES_PATH_V3, ok(notices(5, &key)));
+
+        assert_eq!(generation(&document(follower, &api)), Some(5));
+        assert_eq!(follower.floor(ANNOUNCEMENTS_PATH_V3), 40);
+    }
+
+    #[test]
+    fn a_save_keeps_the_floors_another_process_saved_meanwhile() {
+        let key = composite(1);
+        let floors = MemoryStore::default();
+        let follower = follower_kept(
+            &key,
+            Box::new(MemoryStore::default()),
+            Box::new(floors.clone()),
+        );
+        floors.save(&floors_under_shipped(&[
+            (ANNOUNCEMENTS_PATH_V3, 40),
+            (NOTICES_PATH_V3, 11),
+        ]));
+        let api = Api::default();
+        api.serve(NOTICES_PATH_V3, ok(notices(9, &key)));
+
+        let read = document(follower, &api);
+
+        assert!(
+            matches!(read, DocumentRead::Refused { status: None }),
+            "a floor another process raised meanwhile holds: {read:?}"
+        );
+        api.serve(NOTICES_PATH_V3, ok(notices(12, &key)));
+        assert_eq!(generation(&document(follower, &api)), Some(12));
+        assert_eq!(
+            floors.floors(),
+            Some(
+                [
+                    (ANNOUNCEMENTS_PATH_V3.to_owned(), 40),
+                    (NOTICES_PATH_V3.to_owned(), 12)
+                ]
+                .into()
+            )
+        );
+    }
+
+    #[test]
+    fn a_damaged_floor_store_counts_as_no_floor() {
+        let key = composite(1);
+        let floors = MemoryStore::default();
+        floors.save("not a map");
+        let follower = follower_kept(&key, Box::new(MemoryStore::default()), Box::new(floors));
+        let api = Api::default();
+        api.serve(NOTICES_PATH_V3, ok(notices(3, &key)));
+
+        assert_eq!(generation(&document(follower, &api)), Some(3));
+    }
+
+    #[test]
+    fn floors_of_another_version_count_as_no_floor() {
+        let kept = super::super::parse_floors(&floors_under_shipped(&[(NOTICES_PATH_V3, 9)]))
+            .expect("this build's floors");
+        assert_eq!(kept.len(), 1);
+        for version in [
+            serde_json::json!(0),
+            serde_json::json!(2),
+            serde_json::json!("1"),
+        ] {
+            let text = serde_json::json!({
+                "version": version,
+                "floors": { NOTICES_PATH_V3: { "anchors": [1], "generation": 9 } },
+            });
+
+            assert_eq!(
+                super::super::parse_floors(&text.to_string()),
+                None,
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_floor_entry_no_read_could_have_set_is_left_out() {
+        let text = serde_json::json!({
+            "version": 1,
+            "floors": {
+                NOTICES_PATH_V3: { "anchors": [1], "generation": 9 },
+                "/v1/notices": { "anchors": [1], "generation": 9 },
+                "/v3/notices?x=1": { "anchors": [1], "generation": 9 },
+                "/v3/notices#x": { "anchors": [1], "generation": 9 },
+                "/v3/a": { "anchors": [1, 1, 1, 1, 1], "generation": 9 },
+                "/v3/b": { "anchors": [1], "generation": -1 },
+                "/v3/c": { "anchors": [1], "generation": 9.5 },
+                "/v3/d": { "anchors": [-1], "generation": 9 },
+                "/v3/e": { "generation": 9 },
+                "/v3/f": { "anchors": [1, 1, 1, 1], "generation": 9 },
+            },
+        });
+
+        let floors = super::super::parse_floors(&text.to_string()).expect("the floors");
+
+        assert_eq!(
+            floors.keys().map(String::as_str).collect::<Vec<_>>(),
+            ["/v3/f", NOTICES_PATH_V3]
+        );
+    }
+
+    #[test]
+    fn a_floor_binds_while_no_anchor_moved_past_it() {
+        let floor = super::super::Floor {
+            anchors: vec![2, 1],
+            generation: 9,
+        };
+
+        assert_eq!(floor.under(&[2, 1]), 9);
+        assert_eq!(
+            floor.under(&[1, 1]),
+            9,
+            "a process behind on the server anchor"
+        );
+        assert_eq!(floor.under(&[1, 2]), 0, "the root moved past it");
+        assert_eq!(floor.under(&[3, 1]), 0, "the server anchor moved past it");
+        assert_eq!(floor.under(&[2]), 0, "taken under other anchors");
+        assert_eq!(floor.under(&[2, 1, 1]), 0, "taken under other anchors");
+    }
+
+    #[test]
+    fn the_installed_server_follower_restores_the_floors_kept_beside_its_anchor() {
+        let dir = tempfile::tempdir().expect("a temporary directory");
+        FileStore::floors_in_dir(dir.path(), ProductEnv::Beta.name())
+            .save(&floors_under_shipped(&[(NOTICES_PATH_V3, 9)]));
+
+        let followers = super::super::followers_in(
+            Some(dir.path()),
+            ProductEnv::Beta,
+            ProductEnv::Beta.api_url(),
+        );
+
+        let server = followers
+            .server
+            .as_ref()
+            .expect("beta ships a composite server anchor");
+        assert_eq!(server.floor(NOTICES_PATH_V3), 9);
+    }
+}
+
+/// The marks and floors of one API never answer for another.
+mod scope {
+    use super::super::state_scope;
+    use super::*;
+    use crate::ProductEnv;
+
+    #[test]
+    fn the_compiled_api_is_kept_under_the_environment_name_and_any_other_apart() {
+        let beta = ProductEnv::Beta;
+
+        let compiled = state_scope(beta, beta.api_url());
+        let slashed = state_scope(beta, &format!("{}/", beta.api_url()));
+        let overridden = state_scope(beta, "https://api.dev.example");
+        let other = state_scope(beta, "https://api.other.example");
+
+        assert_eq!(compiled, "beta");
+        assert_eq!(slashed, "beta", "a trailing slash names the same API");
+        assert!(overridden.starts_with("beta-api-"), "{overridden}");
+        assert_ne!(overridden, other);
+        assert_eq!(
+            overridden,
+            state_scope(beta, "https://api.dev.example/"),
+            "the same base keeps the same name"
+        );
+        assert!(
+            !overridden.contains("dev.example"),
+            "the file name does not spell the host"
+        );
+    }
+
+    #[test]
+    fn followers_installed_for_another_api_restore_none_of_the_compiled_apis_state() {
+        let dir = tempfile::tempdir().expect("a temporary directory");
+        let beta = ProductEnv::Beta;
+        FileStore::seen_in_dir(dir.path(), beta.name()).save(&format!(r#"["{NOTICES_PATH_V3}"]"#));
+        FileStore::floors_in_dir(dir.path(), beta.name())
+            .save(&floors_under_shipped(&[(NOTICES_PATH_V3, 9)]));
+
+        let overridden =
+            super::super::followers_in(Some(dir.path()), beta, "https://api.dev.example");
+        let compiled = super::super::followers_in(Some(dir.path()), beta, beta.api_url());
+
+        let overridden = overridden.server.as_ref().expect("a server follower");
+        assert!(!overridden.has_seen(NOTICES_PATH_V3));
+        assert_eq!(overridden.floor(NOTICES_PATH_V3), 0);
+        let compiled = compiled.server.as_ref().expect("a server follower");
+        assert!(compiled.has_seen(NOTICES_PATH_V3));
+        assert_eq!(compiled.floor(NOTICES_PATH_V3), 9);
+    }
+}
+
+/// A document the reader's own rules refuse verified under the anchors held:
+/// it asks for no succession chain.
+mod succession {
+    use super::super::test_helpers::follower_kept;
+    use super::super::{DocumentRead, read_document};
+    use super::*;
+
+    fn chain_asks(api: &Api) -> usize {
+        api.asked()
+            .iter()
+            .filter(|path| *path == SUCCESSION_PATH)
+            .count()
+    }
+
+    #[test]
+    fn an_expired_document_asks_for_no_succession_chain() {
+        let key = composite(1);
+        let follower = unstored(&key);
+        let api = Api::default();
+        api.serve(NOTICES_PATH_V3, ok(notices(4, &key)));
+
+        let read = block_on(read_document(
+            Some(&follower),
+            &get(&api),
+            NOTICES_PATH_V3,
+            verify_notices_v3,
+            |notices: &VerifiedNotices| notices.is_expired(NOW + 3_600),
+            |notices: &VerifiedNotices| notices.generation,
+        ));
+
+        assert!(
+            matches!(read, DocumentRead::Refused { status: None }),
+            "{read:?}"
+        );
+        assert_eq!(chain_asks(&api), 1, "the chain is asked at start alone");
+    }
+
+    #[test]
+    fn a_rolled_back_document_asks_for_no_succession_chain() {
+        let key = composite(1);
+        let floors = MemoryStore::default();
+        floors.save(&floors_under_shipped(&[(NOTICES_PATH_V3, 9)]));
+        let follower = follower_kept(&key, Box::new(MemoryStore::default()), Box::new(floors));
+        let api = Api::default();
+        api.serve(NOTICES_PATH_V3, ok(notices(8, &key)));
+
+        let read = block_on(read_document(
+            Some(follower),
+            &get(&api),
+            NOTICES_PATH_V3,
+            verify_notices_v3,
+            |notices: &VerifiedNotices| notices.is_expired(NOW),
+            |notices: &VerifiedNotices| notices.generation,
+        ));
+
+        assert!(
+            matches!(read, DocumentRead::Refused { status: None }),
+            "{read:?}"
+        );
+        assert_eq!(chain_asks(&api), 1, "the chain is asked at start alone");
+    }
+
+    #[test]
+    fn a_document_that_does_not_verify_asks_for_the_chain_again() {
+        let key = composite(1);
+        let follower = unstored(&key);
+        let api = Api::default();
+        api.serve(NOTICES_PATH_V3, ok(notices(4, &composite(9))));
+
+        let read = block_on(read_document(
+            Some(&follower),
+            &get(&api),
+            NOTICES_PATH_V3,
+            verify_notices_v3,
+            |notices: &VerifiedNotices| notices.is_expired(NOW),
+            |notices: &VerifiedNotices| notices.generation,
+        ));
+
+        assert!(
+            matches!(read, DocumentRead::Refused { status: None }),
+            "{read:?}"
+        );
+        assert_eq!(chain_asks(&api), 2, "at start, and after the refusal");
     }
 }
 
@@ -692,7 +1404,7 @@ mod directory {
             Some(server),
             Some(root),
             &get(api),
-            |directory| directory.directory.is_expired(NOW),
+            |_, directory| directory.directory.is_expired(NOW),
         ))
     }
 
@@ -790,7 +1502,7 @@ mod directory {
             Some(&followers.0),
             Some(&followers.1),
             &get(&api),
-            |directory| directory.directory.is_expired(NOW + 7_200),
+            |_, directory| directory.directory.is_expired(NOW + 7_200),
         ));
 
         assert!(
@@ -798,6 +1510,47 @@ mod directory {
             "{read:?}"
         );
         assert!(!followers.0.has_seen(MULTIHOP_DIRECTORY_PATH_V3));
+    }
+
+    #[test]
+    fn a_directory_older_than_one_taken_is_refused() {
+        let (server, root) = (composite(1), composite(3));
+        let followers = followers(&server, &root);
+        let api = Api::default();
+        api.serve(MULTIHOP_DIRECTORY_PATH_V3, ok(directory(&server, &root, 9)));
+        assert!(matches!(read(&followers, &api), DocumentRead::Verified(_)));
+        api.serve(MULTIHOP_DIRECTORY_PATH_V3, ok(directory(&server, &root, 8)));
+
+        let read = read(&followers, &api);
+
+        assert!(
+            matches!(read, DocumentRead::Refused { status: None }),
+            "{read:?}"
+        );
+        assert_eq!(followers.0.floor(MULTIHOP_DIRECTORY_PATH_V3), 9);
+    }
+
+    #[test]
+    fn the_readers_check_of_the_raw_body_refuses_before_any_mark() {
+        let (server, root) = (composite(1), composite(3));
+        let followers = followers(&server, &root);
+        let api = Api::default();
+        let body = directory(&server, &root, 9);
+        api.serve(MULTIHOP_DIRECTORY_PATH_V3, ok(body.clone()));
+
+        let read = block_on(read_multihop_directory_under(
+            Some(&followers.0),
+            Some(&followers.1),
+            &get(&api),
+            |raw, _| raw == body,
+        ));
+
+        assert!(
+            matches!(read, DocumentRead::Refused { status: None }),
+            "{read:?}"
+        );
+        assert!(!followers.0.has_seen(MULTIHOP_DIRECTORY_PATH_V3));
+        assert_eq!(followers.0.floor(MULTIHOP_DIRECTORY_PATH_V3), 0);
     }
 
     #[test]
@@ -822,6 +1575,33 @@ mod directory {
         assert_eq!(followers.1.generation(), 2);
     }
 
+    /// The recovery from a compromised root: a directory of an inflated
+    /// generation it certified binds nothing once the root alone moved on.
+    #[test]
+    fn a_directory_floor_binds_no_more_once_the_root_alone_moved_on() {
+        let (server, root, next) = (composite(1), composite(3), composite(4));
+        let followers = followers(&server, &root);
+        let api = Api::default();
+        api.serve(
+            MULTIHOP_DIRECTORY_PATH_V3,
+            ok(directory(&server, &root, u64::MAX - 1)),
+        );
+        assert!(matches!(read(&followers, &api), DocumentRead::Verified(_)));
+        api.serve(
+            &followers.1.succession_path(),
+            ok(chain(&[statement(2, &next, &root)])),
+        );
+        api.serve(MULTIHOP_DIRECTORY_PATH_V3, ok(directory(&server, &next, 5)));
+
+        let read = read(&followers, &api);
+
+        let DocumentRead::Verified((_, verified)) = read else {
+            panic!("the floor of the retired root still binds: {read:?}");
+        };
+        assert_eq!(verified.directory.generation, 5);
+        assert_eq!((followers.0.generation(), followers.1.generation()), (1, 2));
+    }
+
     #[test]
     fn without_a_root_follower_the_directory_is_read_from_the_legacy_route() {
         let server = composite(1);
@@ -836,7 +1616,7 @@ mod directory {
             )),
             None,
             &get(&api),
-            |_| false,
+            |_, _| false,
         ));
 
         assert!(matches!(read, DocumentRead::Legacy), "{read:?}");

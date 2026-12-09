@@ -44,9 +44,11 @@ pub unsafe extern "C" fn warren_anchors_keep_in(state_dir: *const c_char) {
         // SAFETY: non-null, and a valid C string by the precondition.
         let dir = unsafe { std::ffi::CStr::from_ptr(state_dir) }.to_string_lossy();
         if !dir.is_empty() {
-            warren_product_env::followed::install_followers(Some(std::path::Path::new(
-                dir.as_ref(),
-            )));
+            // iOS reads every `/v3` document from the compiled API base.
+            warren_product_env::followed::install_followers(
+                Some(std::path::Path::new(dir.as_ref())),
+                warren_product_env::API_URL,
+            );
         }
     });
 }

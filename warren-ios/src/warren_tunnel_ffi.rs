@@ -3220,7 +3220,10 @@ pub unsafe extern "C" fn warren_tunnel_inject_inbound_packet(
 /// Does NOT raise the persisted anti-rollback high-water mark (it only reads
 /// it for the rollback gate); the mark is raised only on a successful
 /// connect, so a periodic check of an inflated-generation forgery cannot
-/// poison it. `generation_state_path` may be null (gate then reads as 0).
+/// poison it. The floor of the `/v3` route is another one, raised by every
+/// copy `warren_multihop_directory_v3_read` takes and bound to the anchors
+/// it was taken under. `generation_state_path` may be null (gate then reads
+/// as 0).
 ///
 /// # Safety
 /// `directory_json` must be a valid null-terminated UTF-8 C string.
@@ -3270,7 +3273,7 @@ pub unsafe extern "C" fn warren_multihop_check_generation(
 #[cfg(all(target_os = "ios", feature = "tunnel"))]
 fn keep_anchors_beside(state_path: Option<&std::path::Path>) {
     if let Some(dir) = state_path.and_then(std::path::Path::parent) {
-        warren_product_env::followed::install_followers(Some(dir));
+        warren_product_env::followed::install_followers(Some(dir), warren_product_env::API_URL);
     }
 }
 
@@ -3283,10 +3286,13 @@ const DIRECTORY_V3_READ_DEADLINE: std::time::Duration = std::time::Duration::fro
 
 /// One read of the `/v3` multi-hop directory under the server and root
 /// anchors this process follows, the request included: a heap JSON C string
-/// `{"outcome": "verified", "body": ...}`, `{"outcome": "legacy"}` (read
-/// `/v2`, then `/v1`), `{"outcome": "refused"}` or `{"outcome": "unanswered"}`
-/// (keep the directory held, never read `/v2` on it). A copy expired, or below
-/// the high-water mark at `generation_state_path`, is refused. Blocks on the
+/// `{"outcome": "verified", "body": ..., "generation": ...}`,
+/// `{"outcome": "legacy"}` (read `/v2`, then `/v1`), `{"outcome": "refused"}`
+/// or `{"outcome": "unanswered"}` (keep the directory held, never read `/v2`
+/// on it). A copy expired, below the high-water mark at
+/// `generation_state_path`, or refused by the dial's check
+/// (`warren_multihop_check_generation`) is refused inside the read, before
+/// its route is marked, so a verified copy needs no second check. Blocks on the
 /// network: call it off the main thread. Null only when the tunnel feature is
 /// off or the answer cannot be rendered.
 ///
@@ -3320,12 +3326,23 @@ pub unsafe extern "C" fn warren_multihop_directory_v3_read(
             ) {
                 (Ok(runtime), Some(client)) => {
                     let get = |path| crate::warren_v3_reads::get(&client, path);
+                    // One instant for the read and the dial's check inside
+                    // it: Swift never checks a copy the read took again.
+                    let now = now_secs();
                     let read = crate::warren_multihop_directory::read_v3(
                         follower(Anchor::ServerKey),
                         follower(Anchor::MultihopRoot),
                         &get,
-                        now_secs(),
+                        now,
                         min_generation,
+                        |raw| {
+                            crate::warren_multihop_directory::verify_generation(
+                                raw,
+                                now,
+                                min_generation,
+                            )
+                            .is_ok()
+                        },
                     );
                     runtime.block_on(async {
                         tokio::time::timeout(DIRECTORY_V3_READ_DEADLINE, read)

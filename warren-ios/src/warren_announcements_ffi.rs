@@ -243,12 +243,18 @@ where
     G: Fn(String) -> F,
     F: Future<Output = Answer>,
 {
+    // The verifier's rollback rule runs inside the `/v3` verification, so a
+    // set older than the one held never marks its route.
+    let Ok(highest) = verifier.lock().map(|verifier| verifier.highest_generation) else {
+        return Read::refused();
+    };
     let v3 = read_document(
         follower,
         get,
         ANNOUNCEMENTS_PATH_V3,
         verify_announcements_v3,
-        |set: &VerifiedAnnouncements| set.is_expired(now_unix),
+        |set: &VerifiedAnnouncements| set.is_expired(now_unix) || set.generation < highest,
+        |set: &VerifiedAnnouncements| set.generation,
     );
     /// What came back before the verifier is taken: a `/v3` set already
     /// verified, or a legacy body still to verify against the pins.
@@ -686,7 +692,9 @@ mod tests {
         use warren_discovery_core::{
             AnnouncementsV3, NoticesV3, sign_announcements_v3, sign_notices_v3,
         };
-        use warren_product_env::followed::test_helpers::{composite, follower};
+        use warren_product_env::followed::test_helpers::{
+            MemoryStore, composite, follower, follower_seen,
+        };
 
         use super::*;
 
@@ -771,6 +779,60 @@ mod tests {
                     && json.ends_with(r#""active_until":1800003600}"#),
                 "the table Swift decodes: {json}"
             );
+        }
+
+        #[tokio::test]
+        async fn a_v3_set_older_than_the_one_held_is_refused_and_sets_no_mark() {
+            let key = composite(1);
+            let seen = MemoryStore::default();
+            let follower = follower_seen(&key, Box::new(seen.clone()));
+            let pin = pin();
+            // A legacy set of generation 5 is held; the `/v3` copy is 3.
+            let verifier = Mutex::new(AnnouncementsVerifier::new());
+            assert!(
+                verifier
+                    .lock()
+                    .expect("verifier")
+                    .accept(
+                        &signed(vec![announcement("held", "held")], 5, NOW + 3600),
+                        &[pin.as_str()],
+                        NOW,
+                        None,
+                    )
+                    .is_some()
+            );
+            let v3 = announcements_v3(&key, "older");
+            let get = |path: String| {
+                let answer = if path == ANNOUNCEMENTS_PATH_V3 {
+                    Answer::Http {
+                        status: 200,
+                        body: v3.clone(),
+                    }
+                } else {
+                    Answer::Http {
+                        status: 404,
+                        body: String::new(),
+                    }
+                };
+                async move { answer }
+            };
+
+            let read = read(
+                &verifier,
+                Some(follower),
+                &get,
+                Ok(&[pin.as_str()]),
+                NOW,
+                None,
+            )
+            .await;
+
+            assert_eq!(read.fetch, "rejected");
+            assert!(
+                !follower.has_seen(ANNOUNCEMENTS_PATH_V3),
+                "a rolled-back set is refused inside its verification, before any mark"
+            );
+            assert_eq!(seen.routes(), None);
         }
 
         #[tokio::test]

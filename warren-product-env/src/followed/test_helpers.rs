@@ -92,6 +92,22 @@ pub fn follower_seen(key: &SigningKey, seen: Box<dyn AnchorStore>) -> &'static A
     ))
 }
 
+/// [`follower`], with the `/v3` routes it took a document from kept in
+/// `seen` and the floor of each route in `floors`: two calls over the same
+/// stores are a restart.
+#[must_use]
+pub fn follower_kept(
+    key: &SigningKey,
+    seen: Box<dyn AnchorStore>,
+    floors: Box<dyn AnchorStore>,
+) -> &'static AnchorFollower {
+    Box::leak(Box::new(
+        AnchorFollower::new(shipped(key), Anchor::ServerKey, None)
+            .with_seen_store(Some(seen))
+            .with_floor_store(Some(floors)),
+    ))
+}
+
 /// The follower of `anchor` a test build ships at `trust` (a directory test's
 /// server or root anchor), with the `/v3` routes it took a document from
 /// kept in `seen` when one is given, for the life of the test binary.
@@ -101,10 +117,48 @@ pub fn follower_trusting(
     trust: &EnvelopeTrust,
     seen: Option<Box<dyn AnchorStore>>,
 ) -> &'static AnchorFollower {
+    follower_trusting_kept(anchor, trust, seen, None)
+}
+
+/// [`follower_trusting`], with the floor of each `/v3` route kept in
+/// `floors` when one is given.
+#[must_use]
+pub fn follower_trusting_kept(
+    anchor: Anchor,
+    trust: &EnvelopeTrust,
+    seen: Option<Box<dyn AnchorStore>>,
+    floors: Option<Box<dyn AnchorStore>>,
+) -> &'static AnchorFollower {
     let shipped = FollowedAnchor::new(trust.anchor.clone(), trust.row.clone(), trust.row.clone());
     Box::leak(Box::new(
-        AnchorFollower::new(shipped, anchor, None).with_seen_store(seen),
+        AnchorFollower::new(shipped, anchor, None)
+            .with_seen_store(seen)
+            .with_floor_store(floors),
     ))
+}
+
+/// The text of a floors store holding the floor `generation` for the `/v3`
+/// route `path`, taken under the anchor generations `anchors` (the reading
+/// follower's first, then those it read with).
+#[must_use]
+pub fn floor_text(path: &str, anchors: &[u64], generation: u64) -> String {
+    super::floors_text(&std::collections::BTreeMap::from([(
+        path.to_owned(),
+        super::Floor {
+            anchors: anchors.to_vec(),
+            generation,
+        },
+    )]))
+}
+
+/// A store holding the floor `generation` for the `/v3` route `path`, taken
+/// under the anchor generations `anchors`, as a process that took a document
+/// of that generation from it left it.
+#[must_use]
+pub fn floor_at(path: &str, anchors: &[u64], generation: u64) -> MemoryStore {
+    let store = MemoryStore::default();
+    store.save(&floor_text(path, anchors, generation));
+    store
 }
 
 /// The statement, in hex, that hands generation `generation` to `next`,
@@ -179,5 +233,22 @@ impl MemoryStore {
     pub fn routes(&self) -> Option<Vec<String>> {
         self.load()
             .map(|text| serde_json::from_str(&text).expect("saved routes"))
+    }
+
+    /// The floor of each `/v3` route saved, its generation alone, when this
+    /// store keeps a follower's floors.
+    ///
+    /// # Panics
+    ///
+    /// When what is saved is not a floors file.
+    #[must_use]
+    pub fn floors(&self) -> Option<std::collections::BTreeMap<String, u64>> {
+        self.load().map(|text| {
+            super::parse_floors(&text)
+                .expect("saved floors")
+                .into_iter()
+                .map(|(route, floor)| (route, floor.generation))
+                .collect()
+        })
     }
 }

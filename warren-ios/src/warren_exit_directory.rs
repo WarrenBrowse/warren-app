@@ -73,12 +73,14 @@ where
     F: Future<Output = Answer>,
 {
     let lapsed = |list: &VerifiedRelayList| list.is_expired(now_unix);
+    // A list below the floor of its route is refused by the read itself.
     match read_document(
         follower,
         get,
         RELAY_LIST_PATH_V3,
         verify_relay_list_v3,
         lapsed,
+        |list: &VerifiedRelayList| list.generation,
     )
     .await
     {
@@ -659,7 +661,9 @@ mod tests {
 
         use warren_discovery_core::suite_types::SigningKey as AnchorKey;
         use warren_discovery_core::{NoticesV3, RelayListV3, sign_notices_v3, sign_relay_list_v3};
-        use warren_product_env::followed::test_helpers::{composite, follower};
+        use warren_product_env::followed::test_helpers::{
+            MemoryStore, composite, floor_at, follower, follower_kept,
+        };
 
         use super::*;
 
@@ -703,6 +707,31 @@ mod tests {
                 async move { answer }
             };
             read_v3(Some(follower), &get, NOW).await
+        }
+
+        #[tokio::test]
+        async fn a_v3_list_below_the_floor_of_its_route_is_refused_and_sets_no_mark() {
+            // A run of this process took generation 13 from the route; the
+            // list served is 12.
+            let key = composite(1);
+            let seen = MemoryStore::default();
+            // Under the shipped test anchor, generation 1.
+            let floors = floor_at(RELAY_LIST_PATH_V3, &[1], 13);
+            let follower = follower_kept(&key, Box::new(seen.clone()), Box::new(floors.clone()));
+
+            let read = read_under(follower, 200, list_v3(&key, FAR_FUTURE)).await;
+
+            assert!(
+                matches!(read, Some(Err(ExitDirectoryError::V3Refused))),
+                "a rolled-back list is refused, never a fallback: {read:?}"
+            );
+            assert_eq!(seen.routes(), None, "a rolled-back list marks nothing");
+            assert_eq!(
+                floors
+                    .floors()
+                    .and_then(|floors| floors.get(RELAY_LIST_PATH_V3).copied()),
+                Some(13)
+            );
         }
 
         #[tokio::test]

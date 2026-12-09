@@ -312,13 +312,19 @@ impl WarrenAnnouncementsUpdater {
     /// under the followed server anchor, and the legacy route only when
     /// `/v3` answered `404`.
     async fn refresh_once(&mut self) -> RefreshOutcome {
+        // The rules of `accept` run inside the `/v3` verification, so a
+        // document they refuse never marks its route.
+        let (now, highest) = (now_unix(), self.highest_generation);
         match read_v3_document(
             self.follower,
             &self.http,
             &self.api_url,
             ANNOUNCEMENTS_PATH_V3,
             verify_announcements_v3,
-            VerifiedAnnouncements::is_expired,
+            |announcements: &VerifiedAnnouncements| {
+                announcements.is_expired(now) || is_rollback(announcements.generation, highest)
+            },
+            |announcements: &VerifiedAnnouncements| announcements.generation,
         )
         .await
         {
@@ -991,7 +997,9 @@ mod tests {
     mod v3 {
         use warren_discovery_core::suite_types::SigningKey;
         use warren_discovery_core::{AnnouncementsV3, NoticesV3};
-        use warren_product_env::followed::test_helpers::{composite, follower};
+        use warren_product_env::followed::test_helpers::{
+            MemoryStore, composite, follower, follower_seen,
+        };
 
         use super::*;
 
@@ -1129,6 +1137,34 @@ mod tests {
             assert!(matches!(outcome, RefreshOutcome::Ok));
             assert_eq!(shown(&published), ["a1"]);
             legacy.assert_async().await;
+        }
+
+        #[tokio::test]
+        async fn v3_announcements_older_than_the_ones_held_are_refused_and_set_no_mark() {
+            let key = composite(1);
+            let legacy_key = ed25519_dalek::SigningKey::from_bytes(&[0x22; 32]);
+            let mut server = mockito::Server::new_async().await;
+            let _v3 = server
+                .mock("GET", ANNOUNCEMENTS_PATH_V3)
+                .with_body(announcements_v3(&key))
+                .create_async()
+                .await;
+            let (mut updater, published) = updater_over(&server, &key, &legacy_key);
+            let seen = MemoryStore::default();
+            let follower = follower_seen(&key, Box::new(seen.clone()));
+            updater.follower = Some(follower);
+            // A legacy set of generation 3 is held; the `/v3` copy is 2.
+            updater.highest_generation = 3;
+
+            let outcome = updater.refresh_once().await;
+
+            assert!(matches!(outcome, RefreshOutcome::Rejected));
+            assert!(shown(&published).is_empty(), "nothing older is shown");
+            assert!(
+                !follower.has_seen(ANNOUNCEMENTS_PATH_V3),
+                "a rolled-back set is refused inside its verification, before any mark"
+            );
+            assert_eq!(seen.routes(), None);
         }
 
         #[tokio::test]

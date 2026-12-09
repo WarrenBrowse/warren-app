@@ -281,7 +281,7 @@ pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_initLogger(
     // starts from the anchor reached. Before the runtime is published: a read
     // made once it is would otherwise install the followers with no store.
     if !files_dir.as_os_str().is_empty() {
-        warren_product_env::followed::install_followers(Some(&files_dir));
+        warren_product_env::followed::install_followers(Some(&files_dir), PRODUCT_API_URL);
     }
 
     if RUNTIME.get().is_none() {
@@ -1548,6 +1548,7 @@ fn fetch_multihop_directory_raw() -> String {
                 client.transport(),
                 PRODUCT_API_URL,
                 now,
+                verify_directory,
             );
             // The stack signs under its composite server anchor once its
             // `/v3` copy is taken: its route KEM key is then held to the
@@ -2144,10 +2145,12 @@ fn notices_fetch(current_version: &str) -> String {
         return envelope(&[], Refresh::Transport);
     };
     let transport = api_transport();
+    let highest_generation = NOTICES.lock().highest_generation();
     let fetched = runtime.block_on(crate::notices::read(
         &transport,
         PRODUCT_API_URL,
         follower(Anchor::ServerKey),
+        highest_generation,
     ));
     let mut state = NOTICES.lock();
     let refresh = state.accept_pinned(fetched, crate::product::server_pins());
@@ -2214,10 +2217,12 @@ fn announcements_fetch(current_version: &str) -> String {
         return envelope(&[], Refresh::Transport);
     };
     let transport = api_transport();
+    let highest_generation = ANNOUNCEMENTS.lock().highest_generation();
     let fetched = runtime.block_on(crate::announcements::read(
         &transport,
         PRODUCT_API_URL,
         follower(Anchor::ServerKey),
+        highest_generation,
     ));
     let mut state = ANNOUNCEMENTS.lock();
     let refresh = state.accept_pinned(fetched, crate::product::server_pins());

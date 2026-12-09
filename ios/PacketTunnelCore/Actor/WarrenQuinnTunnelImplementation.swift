@@ -271,7 +271,8 @@ public final class WarrenQuinnTunnelImplementation: TunnelImplementation, @unche
         // Group container so it survives across connects (iOS has no
         // long-lived daemon to hold it in memory).
         let statePath = multihopGenerationStatePath()
-        let directory = await directoryLoader(statePath: statePath).load()
+        let loaded = await directoryLoader(statePath: statePath).load()
+        let directory = loaded?.body
         _actor.multihopDirectoryJSON = directory
         _actor.multihopGenerationStatePath = statePath
         // Activate exit-pubkey TOFU pinning: the FFI enforces the pin from
@@ -284,10 +285,7 @@ public final class WarrenQuinnTunnelImplementation: TunnelImplementation, @unche
         // refresh so a long-lived session picks up a fleet change (a higher
         // generation) instead of riding a stale circuit until the next manual
         // reconnect. Steady state (unchanged generation) is a no-op fetch.
-        lastDirectoryGeneration =
-            directory.flatMap {
-                WarrenQuinnAdapter.checkMultihopGeneration(directoryJSON: $0, generationStatePath: statePath)
-            } ?? -1
+        lastDirectoryGeneration = loaded.flatMap { Self.generation(of: $0, statePath: statePath) } ?? -1
         startDirectoryRefreshTask(statePath: statePath)
         bindWalletSeed()
 
@@ -357,15 +355,21 @@ public final class WarrenQuinnTunnelImplementation: TunnelImplementation, @unche
         ) != nil
     }
 
+    /// The generation of `directory`: the one the `/v3` read took it at, or
+    /// the FFI's check of a legacy or cached copy (nil when it refuses it).
+    private static func generation(of directory: FetchedDirectory, statePath: String?) -> Int64? {
+        switch directory {
+        case let .taken(_, generation):
+            generation
+        case let .legacy(body):
+            WarrenQuinnAdapter.checkMultihopGeneration(directoryJSON: body, generationStatePath: statePath)
+        }
+    }
+
     private func directoryLoader(statePath: String?) -> MultihopDirectoryLoader {
         let cachePath = directoryCachePath()
         return MultihopDirectoryLoader(
-            fetch: {
-                await Self.fetchMultihopDirectory(
-                    statePath: statePath,
-                    accepts: { Self.directoryAccepted($0, statePath: statePath) }
-                )
-            },
+            fetch: { await Self.fetchMultihopDirectory(statePath: statePath) },
             verify: { directory in Self.directoryAccepted(directory, statePath: statePath) },
             readCache: {
                 cachePath.flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }
@@ -400,17 +404,12 @@ public final class WarrenQuinnTunnelImplementation: TunnelImplementation, @unche
     }
 
     private func refreshDirectoryOnce(statePath: String?) async {
-        guard let fresh = await Self.fetchMultihopDirectory(
-                  statePath: statePath,
-                  accepts: { Self.directoryAccepted($0, statePath: statePath) }
-              ),
-              let freshGeneration = WarrenQuinnAdapter.checkMultihopGeneration(
-                  directoryJSON: fresh,
-                  generationStatePath: statePath
-              )
+        guard let fetched = await Self.fetchMultihopDirectory(statePath: statePath),
+              let freshGeneration = Self.generation(of: fetched, statePath: statePath)
         else {
             return
         }
+        let fresh = fetched.body
         // Steady state: the fleet did not change, so keep the live circuit.
         guard freshGeneration > lastDirectoryGeneration else { return }
         logger.info(
@@ -453,23 +452,23 @@ public final class WarrenQuinnTunnelImplementation: TunnelImplementation, @unche
     /// server error, a `404` once a copy was taken, no answer) keeps the
     /// directory held, so a stack that withdraws `/v3` cannot steer the tunnel
     /// back to the legacy copy.
-    private static func fetchMultihopDirectory(
-        statePath: String?,
-        accepts: (String) -> Bool
-    ) async -> String? {
+    ///
+    /// A `/v3` copy comes back `.taken`: the dial's check ran inside the read,
+    /// so it is never checked again here.
+    private static func fetchMultihopDirectory(statePath: String?) async -> FetchedDirectory? {
         switch await readMultihopDirectoryV3(statePath: statePath) {
-        case let .verified(body):
-            return accepts(body) ? body : nil
+        case let .verified(body, generation):
+            return .taken(body: body, generation: generation)
         case .refused, .unanswered:
             return nil
         case .legacy:
             break
         }
         if case let .body(body) = await fetchDirectory(atPath: "/v2/multihop/directory") {
-            return body
+            return .legacy(body)
         }
         if case let .body(body) = await fetchDirectory(atPath: "/v1/multihop/directory") {
-            return body
+            return .legacy(body)
         }
         return nil
     }
@@ -676,12 +675,32 @@ private final class ExtensionRelaySelector: @unchecked Sendable {
     }
 }
 
+/// One directory fetch, or the directory a tunnel start settled on.
+enum FetchedDirectory: Equatable, Sendable {
+    /// A `/v3` copy the Rust read took. The dial's check (trust chain,
+    /// expiry, rollback floor) ran inside that read, at one instant and
+    /// before its route was marked, so Swift does not check it again: a check
+    /// on a later clock could refuse a copy whose route is already marked.
+    /// The engine still verifies it at connect, as any dial.
+    case taken(body: String, generation: Int64)
+    /// A `/v2` or `/v1` copy, or the cached one: checked here.
+    case legacy(String)
+
+    /// The signed body the engine dials from.
+    var body: String {
+        switch self {
+        case let .taken(body, _): body
+        case let .legacy(body): body
+        }
+    }
+}
+
 /// Gets the signed multi-hop directory a tunnel start needs: the engine
 /// refuses to start without one.
 struct MultihopDirectoryLoader: Sendable {
-    var fetch: @Sendable () async -> String?
-    /// Whether a directory verifies against the root pin and the rollback
-    /// floor.
+    var fetch: @Sendable () async -> FetchedDirectory?
+    /// Whether a legacy or cached directory verifies against the root pin
+    /// and the rollback floor.
     var verify: @Sendable (String) -> Bool
     var readCache: @Sendable () -> String?
     var writeCache: @Sendable (String) -> Void
@@ -691,17 +710,24 @@ struct MultihopDirectoryLoader: Sendable {
 
     /// A fresh directory, retried over `retryDelays`; then the last one that
     /// verified, which the engine checks again (signature, expiry, rollback
-    /// floor) before it uses it.
-    func load() async -> String? {
+    /// floor) before it uses it. A `/v3` copy the read took is not verified
+    /// again.
+    func load() async -> FetchedDirectory? {
         var pauses = retryDelays.makeIterator()
         while true {
-            if let fresh = await fetch(), verify(fresh) {
-                writeCache(fresh)
-                return fresh
+            switch await fetch() {
+            case let .some(.taken(body, generation)):
+                writeCache(body)
+                return .taken(body: body, generation: generation)
+            case let .some(.legacy(body)) where verify(body):
+                writeCache(body)
+                return .legacy(body)
+            default:
+                break
             }
             guard !Task.isCancelled, let pause = pauses.next() else { break }
             await sleep(pause)
         }
-        return readCache().flatMap { verify($0) ? $0 : nil }
+        return readCache().flatMap { verify($0) ? .legacy($0) : nil }
     }
 }

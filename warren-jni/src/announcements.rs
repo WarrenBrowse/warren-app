@@ -59,11 +59,15 @@ pub(crate) enum Fetched {
 }
 
 /// One read of the announcements: `/v3` under `follower`, and the legacy
-/// route only when `/v3` answered `404`.
+/// route only when `/v3` answered `404`. A `/v3` envelope older than the
+/// `highest_generation` the caller's state holds
+/// ([`AnnouncementsState::highest_generation`]) is refused inside its
+/// verification, so it never marks its route.
 pub(crate) async fn read<T: HttpTransport>(
     transport: &T,
     api_url: &str,
     follower: Option<&AnchorFollower>,
+    highest_generation: u64,
 ) -> Fetched {
     let v3 = crate::v3_reads::read_v3(
         follower,
@@ -71,7 +75,10 @@ pub(crate) async fn read<T: HttpTransport>(
         api_url,
         ANNOUNCEMENTS_PATH_V3,
         verify_announcements_v3,
-        VerifiedAnnouncements::is_expired,
+        |announcements: &VerifiedAnnouncements, now| {
+            announcements.is_expired(now) || announcements.generation < highest_generation
+        },
+        |announcements: &VerifiedAnnouncements| announcements.generation,
     );
     match v3.await {
         DocumentRead::Verified(verified) => Fetched::Verified(verified),
@@ -158,6 +165,11 @@ impl AnnouncementsState {
             highest_generation: 0,
             last: None,
         }
+    }
+
+    /// The highest generation held, for the `/v3` read ([`read`]).
+    pub(crate) const fn highest_generation(&self) -> u64 {
+        self.highest_generation
     }
 
     /// Applies one fetch: a body is verified against `pins` and refused when it
@@ -719,16 +731,27 @@ mod tests {
         use warren_discovery_core::{
             AnnouncementsV3, NoticesV3, sign_announcements_v3, sign_notices_v3,
         };
-        use warren_product_env::followed::test_helpers::{composite, follower};
+        use warren_product_env::followed::test_helpers::{
+            MemoryStore, composite, follower, follower_seen,
+        };
 
         use super::*;
         use crate::v3_reads::fake::{Api, BASE};
 
         fn announcements_v3(key: &AnchorKey, id: &str, headline: &str) -> String {
+            announcements_v3_at(key, id, headline, 3)
+        }
+
+        fn announcements_v3_at(
+            key: &AnchorKey,
+            id: &str,
+            headline: &str,
+            generation: u64,
+        ) -> String {
             let signed = sign_announcements_v3(
                 &AnnouncementsV3 {
                     announcements: vec![announcement(id, headline)],
-                    generation: 3,
+                    generation,
                     signed_at: NOW,
                     expires_at: NOW + 3600,
                 },
@@ -750,8 +773,42 @@ mod tests {
         }
 
         async fn refresh(api: &Api, key: &AnchorKey, state: &mut AnnouncementsState) -> Refresh {
-            let fetched = read(api, BASE, Some(follower(key, None))).await;
+            let fetched = read(
+                api,
+                BASE,
+                Some(follower(key, None)),
+                state.highest_generation(),
+            )
+            .await;
             state.accept(fetched, &[&pin()])
+        }
+
+        #[tokio::test]
+        async fn a_v3_set_older_than_the_one_held_is_refused_and_sets_no_mark() {
+            let key = composite(1);
+            let seen = MemoryStore::default();
+            let follower = follower_seen(&key, Box::new(seen.clone()));
+            let mut state = AnnouncementsState::new();
+            state.accept(
+                signed(vec![announcement("held", "held")], 5, NOW + 3600),
+                &[&pin()],
+            );
+            let api = Api::new().answer(
+                ANNOUNCEMENTS_PATH_V3,
+                200,
+                announcements_v3_at(&key, "old", "old", 4),
+            );
+
+            let fetched = read(&api, BASE, Some(follower), state.highest_generation()).await;
+            let refresh = state.accept(fetched, &[&pin()]);
+
+            assert_eq!(refresh, Refresh::Rejected);
+            assert_eq!(ids(&state), ["held"], "what is held stays");
+            assert!(
+                !follower.has_seen(ANNOUNCEMENTS_PATH_V3),
+                "a rolled-back set is refused inside its verification, before any mark"
+            );
+            assert_eq!(seen.routes(), None);
         }
 
         fn ids(state: &AnnouncementsState) -> Vec<String> {
@@ -861,9 +918,9 @@ mod tests {
                 legacy_body(),
             );
             let mut state = AnnouncementsState::new();
-            state.accept(read(&served, BASE, follower).await, &[&pin()]);
+            state.accept(read(&served, BASE, follower, 0).await, &[&pin()]);
 
-            let refresh = state.accept(read(&withdrawn, BASE, follower).await, &[&pin()]);
+            let refresh = state.accept(read(&withdrawn, BASE, follower, 3).await, &[&pin()]);
 
             assert_eq!(refresh, Refresh::Rejected);
             assert_eq!(ids(&state), ["v3"], "what is held stays");
@@ -892,9 +949,9 @@ mod tests {
             let mut state = AnnouncementsState::new();
             let mut fresh = AnnouncementsState::new();
 
-            let fetched = read(&v3, BASE, Some(follower(&key, None))).await;
+            let fetched = read(&v3, BASE, Some(follower(&key, None)), 0).await;
             let shown = state.accept_pinned(fetched, unpinned());
-            let fetched = read(&legacy, BASE, Some(follower(&key, None))).await;
+            let fetched = read(&legacy, BASE, Some(follower(&key, None)), 0).await;
             let refused = fresh.accept_pinned(fetched, unpinned());
 
             assert_eq!(shown, Refresh::Ok);

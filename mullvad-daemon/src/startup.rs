@@ -81,7 +81,13 @@ impl Daemon {
         warren_token_provider::keep_device_in(&config.cache_dir);
         // Before the relay list bootstrap, which may verify a cached `/v3`
         // list under the anchor reached by an earlier run.
-        crate::warren_product_config::keep_anchors_in(&config.cache_dir);
+        crate::warren_product_config::keep_anchors_in(
+            &config.cache_dir,
+            &warren_remote_config::api_url(
+                settings.warren_api_url.clone(),
+                std::env::var("WARREN_API_URL").ok(),
+            ),
+        );
         // Before any tunnel: a port the last run forwarded may still be.
         #[cfg(target_os = "macos")]
         talpid_core::split_tunnel::keep_forwarded_ports_in(&config.cache_dir);

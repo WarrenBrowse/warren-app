@@ -44,12 +44,17 @@ pub enum Fetched {
 /// One read of the digest: `/v3` under `follower` through the platform's
 /// `get`, and the platform's conditional GET of the legacy route, `legacy`,
 /// only when `/v3` answered `404` and no verified digest was ever taken from
-/// it. A `/v3` digest lapsed at `now_unix` is refused.
+/// it. A `/v3` digest lapsed at `now_unix`, or older than the
+/// `highest_generation` the caller's state holds
+/// ([`DigestState::highest_generation`]), is refused inside its verification,
+/// so it never marks its route and the state never refuses a `/v3` digest
+/// this read took.
 pub async fn read<G, F, L, LF>(
     follower: Option<&AnchorFollower>,
     get: &G,
     legacy: L,
     now_unix: u64,
+    highest_generation: u64,
 ) -> Fetched
 where
     G: Fn(String) -> F,
@@ -57,13 +62,16 @@ where
     L: FnOnce() -> LF,
     LF: Future<Output = Fetched>,
 {
-    let lapsed = |digest: &VerifiedForumDigest| digest.is_expired(now_unix);
+    let refused = |digest: &VerifiedForumDigest| {
+        digest.is_expired(now_unix) || digest.generation < highest_generation
+    };
     match read_document(
         follower,
         get,
         FORUM_DIGEST_PATH_V3,
         verify_forum_digest_v3,
-        lapsed,
+        refused,
+        |digest: &VerifiedForumDigest| digest.generation,
     )
     .await
     {
@@ -127,6 +135,13 @@ impl DigestState {
     /// The validator of the held document, for the next conditional GET.
     pub fn etag(&self) -> Option<String> {
         self.etag.clone()
+    }
+
+    /// The highest generation held, for the `/v3` read to refuse an older
+    /// digest inside its verification ([`read`]).
+    #[must_use]
+    pub const fn highest_generation(&self) -> u64 {
+        self.highest_generation
     }
 
     /// Applies one fetch: a body is verified against `pins` and refused when
@@ -423,6 +438,15 @@ mod tests {
 
         /// [`read_with`] under `follower`, which a test reuses across reads.
         async fn read_under(follower: &AnchorFollower, v3: (u16, String)) -> (Fetched, bool) {
+            read_holding(follower, v3, 0).await
+        }
+
+        /// [`read_under`] by a state that holds `highest_generation`.
+        async fn read_holding(
+            follower: &AnchorFollower,
+            v3: (u16, String),
+            highest_generation: u64,
+        ) -> (Fetched, bool) {
             let answers = HashMap::from([(
                 FORUM_DIGEST_PATH_V3.to_owned(),
                 Answer::Http {
@@ -446,6 +470,7 @@ mod tests {
                     body(signed_json(&[1], 1, NOW + 3600))
                 },
                 NOW,
+                highest_generation,
             )
             .await;
             (fetched, legacy_read.get())
@@ -492,6 +517,24 @@ mod tests {
             assert!(legacy_read);
             assert_eq!(state.accept(fetched, &[&pin()]), Refresh::Ok);
             assert_eq!(state.counts(NOW).as_deref(), Some("1"));
+        }
+
+        #[tokio::test]
+        async fn a_v3_digest_older_than_the_one_held_is_refused_and_sets_no_mark() {
+            let key = composite(1);
+            let follower = follower(&key, None);
+
+            let (fetched, legacy_read) =
+                read_holding(follower, (200, digest_v3(&key, "5")), 4).await;
+
+            assert!(
+                matches!(fetched, Fetched::Refused),
+                "the older digest is refused"
+            );
+            assert!(!legacy_read);
+            assert!(!follower.has_seen(FORUM_DIGEST_PATH_V3));
+            let (_, legacy_read) = read_under(follower, (404, String::new())).await;
+            assert!(legacy_read, "no mark: a 404 still reads the legacy route");
         }
 
         #[tokio::test]

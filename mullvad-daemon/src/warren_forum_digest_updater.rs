@@ -207,13 +207,17 @@ impl WarrenForumDigestUpdater {
     /// One fetch plus verification: the `/v3` digest under the followed
     /// server anchor, and the legacy route only when `/v3` answered `404`.
     async fn refresh_once(&mut self) -> RefreshOutcome {
+        // The rule of `accept` runs inside the `/v3` verification, so a
+        // document it refuses never marks its route.
+        let (now, highest) = (now_unix(), self.highest_generation);
         match read_v3_document(
             self.follower,
             &self.http,
             &self.api_url,
             FORUM_DIGEST_PATH_V3,
             verify_forum_digest_v3,
-            VerifiedForumDigest::is_expired,
+            |digest: &VerifiedForumDigest| digest.is_expired(now) || digest.generation < highest,
+            |digest: &VerifiedForumDigest| digest.generation,
         )
         .await
         {

@@ -47,14 +47,17 @@ pub(crate) async fn get<T: HttpTransport>(transport: &T, api_url: &str, path: St
 }
 
 /// The `/v3` document at `path`, verified under the anchor `follower`
-/// holds, and refused when `lapsed` at this instant; see [`read_document`].
+/// holds, and refused when the reader's rules `refused` it at this instant
+/// (it lapsed, it is older than the one the reader holds) or when its
+/// `generation` is below the floor of its route; see [`read_document`].
 pub(crate) async fn read_v3<D, E, T>(
     follower: Option<&AnchorFollower>,
     transport: &T,
     api_url: &str,
     path: &str,
     verify: impl Fn(&str, &EnvelopeTrust) -> Result<D, E>,
-    lapsed: impl Fn(&D, u64) -> bool,
+    refused: impl Fn(&D, u64) -> bool,
+    generation: impl Fn(&D) -> u64,
 ) -> DocumentRead<D>
 where
     E: Display,
@@ -68,7 +71,8 @@ where
         &|path| get(transport, api_url, path),
         path,
         verify,
-        |document| lapsed(document, now),
+        |document| refused(document, now),
+        generation,
     )
     .await
 }
@@ -76,17 +80,21 @@ where
 /// The `/v3` multi-hop directory on `transport`, under the server and root
 /// anchors `followers` hold, as its raw signed body for the directory cache;
 /// see [`read_multihop_directory_under`]. A copy that would no longer be
-/// valid by the dial it feeds at `now_unix` is refused like one that does not
-/// verify.
+/// valid by the dial it feeds at `now_unix`, or that the dial's own check
+/// `dial_accepts` refuses, is refused like one that does not verify: the
+/// check runs before the route is marked, and the cache takes the copy with
+/// no second one.
 pub(crate) async fn read_multihop_directory<T: HttpTransport>(
     (server, root): (&AnchorFollower, &AnchorFollower),
     transport: &T,
     api_url: &str,
     now_unix: u64,
+    dial_accepts: impl Fn(&str) -> bool,
 ) -> DocumentRead<String> {
     let get = |path| get(transport, api_url, path);
-    let read = read_multihop_directory_under(Some(server), Some(root), &get, |verified| {
+    let read = read_multihop_directory_under(Some(server), Some(root), &get, |raw, verified| {
         !crate::directory_cache::fresh_until(now_unix, verified.directory.expires_at)
+            || !dial_accepts(raw)
     });
     match read.await {
         DocumentRead::Verified((raw, _)) => DocumentRead::Verified(raw),
@@ -113,6 +121,7 @@ pub(crate) async fn read_relay_list<T: HttpTransport>(
         RELAY_LIST_PATH_V3,
         verify_relay_list_v3,
         VerifiedRelayList::is_expired,
+        |list: &VerifiedRelayList| list.generation,
     );
     match v3.await {
         DocumentRead::Verified(list) => Ok(list),
