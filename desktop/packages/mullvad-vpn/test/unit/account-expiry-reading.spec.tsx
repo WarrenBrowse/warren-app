@@ -10,6 +10,7 @@ vi.hoisted(() => {
 });
 
 import { FormattedAccountExpiry } from '../../src/renderer/components/views/account/components/formatted-account-expiry/FormattedAccountExpiry';
+import { PaidUntilField } from '../../src/renderer/components/views/account/components/paid-until-field/PaidUntilField';
 
 const neverActivated = new Date(0).toISOString();
 
@@ -48,5 +49,23 @@ describe('the paid-until reading of the account view', () => {
     );
 
     expect(html).toContain('OUT OF TIME');
+  });
+});
+
+// Nothing is paid for while the beta grant of a new wallet is on its way, so
+// a "Paid until" label over the activation line read as a paid date.
+describe('the paid-until field of the account view', () => {
+  it('drops its label while the grant of a new wallet is pending, and takes it back when it ends', () => {
+    const pending = render(<PaidUntilField expiry={neverActivated} locale="en" betaGrantPending />);
+
+    expect(pending).toContain('Activating your beta access');
+    expect(pending).not.toContain('Paid until');
+
+    const ended = render(
+      <PaidUntilField expiry={neverActivated} locale="en" betaGrantPending={false} />,
+    );
+
+    expect(ended).toContain('Paid until');
+    expect(ended).toContain('OUT OF TIME');
   });
 });

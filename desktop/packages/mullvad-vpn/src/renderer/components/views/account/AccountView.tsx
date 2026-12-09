@@ -82,12 +82,7 @@ function SubscriptionCard() {
             {remaining}
           </Text>
         ) : null}
-        <FlexColumn gap="tiny">
-          <Text variant="labelTiny" color="whiteAlpha60">
-            {messages.pgettext('account-view', 'Paid until')}
-          </Text>
-          <AccountExpiryRow />
-        </FlexColumn>
+        <AccountExpiryRow />
       </FlexColumn>
     </Card>
   );
