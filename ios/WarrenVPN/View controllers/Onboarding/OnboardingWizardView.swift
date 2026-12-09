@@ -7,7 +7,8 @@
 //
 //  SwiftUI step views for the first-launch onboarding wizard, mirroring
 //  the desktop app (`views/onboarding/*`): Welcome -> Wallet backup
-//  reminder -> Subscription -> Privacy preferences -> Done. The steps
+//  reminder -> Subscription (Beta access in a beta build) -> Privacy
+//  preferences -> Done. The steps
 //  are pushed on the wizard's UINavigationController by
 //  `OnboardingWizardCoordinator`, so back navigation is the native
 //  chevron + swipe, exactly like the desktop nav-bar back action.
@@ -27,6 +28,13 @@ public final class OnboardingWizardModel: ObservableObject {
     /// Subscription step transient state.
     @Published public var subscriptionChecking = false
     @Published public var subscriptionError: String?
+
+    /// Beta access step: the time the wallet holds, whether the grant is
+    /// being asked for, whether the last ask failed, and the network's cap.
+    @Published public var betaAccessExpiry: Date?
+    @Published public var betaAccessActivating = true
+    @Published public var betaAccessFailed = false
+    @Published public var betaCapMbps: Int?
 
     /// Privacy preferences. Seeded from the current tunnel settings.
     @Published public var multiHopAlways = false
@@ -190,6 +198,93 @@ struct OnboardingSubscriptionStepView: View {
                 action: onVerify
             )
         }
+    }
+}
+
+// MARK: - Step 3, beta build : Beta access
+
+/// The beta build sells nothing, so its third step grants instead of
+/// selling: the wallet is given the server's beta access (the empty voucher)
+/// and the step says until when. Desktop `OnboardingBetaAccessView` and
+/// Android `OnboardingBetaAccessScreen`, in their order and words. Continue
+/// waits for the first answer only: a failed grant is retried in the
+/// background, and the user can go on regardless.
+struct OnboardingBetaAccessStepView: View {
+    @ObservedObject var model: OnboardingWizardModel
+    var onContinue: () -> Void
+    var onRetry: () -> Void
+    var onSkip: () -> Void
+
+    var body: some View {
+        OnboardingStepLayout(
+            title: String(localized: "Your beta access", table: "Onboarding"),
+            description: String(
+                localized: "A prepaid beta access voucher is linked to your account automatically. No payment, nothing to do.",
+                table: "Onboarding"
+            ),
+            onSkip: onSkip
+        ) {
+            VStack(alignment: .leading, spacing: 16) {
+                Text(hyphenating: capLine)
+                    .font(.warrenSmall)
+                    .foregroundColor(.white.opacity(0.6))
+                    .fixedSize(horizontal: false, vertical: true)
+                if let expiry = model.betaAccessExpiry, expiry > Date() {
+                    Text(
+                        hyphenating: String(
+                            format: String(localized: "Beta access active until %@.", table: "Onboarding"),
+                            expiry.formatted(date: .long, time: .omitted)
+                        )
+                    )
+                    .font(.warrenSmall)
+                    .foregroundColor(.white)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier(AccessibilityIdentifier.onboardingBetaAccessExpiry.asString)
+                }
+                if model.betaAccessFailed {
+                    Text(
+                        hyphenating: String(
+                            localized: "Could not activate the beta access yet (are you online?). Retrying automatically, and again at next launch. You can continue anyway.",
+                            table: "Onboarding"
+                        )
+                    )
+                    .font(.warrenSmall)
+                    .foregroundColor(.Warren.error)
+                    .fixedSize(horizontal: false, vertical: true)
+                    OnboardingSecondaryButton(
+                        title: String(localized: "Retry now", table: "Onboarding"),
+                        identifier: .onboardingBetaAccessRetryButton,
+                        disabled: model.betaAccessActivating,
+                        action: onRetry
+                    )
+                    OnboardingHelpLink()
+                }
+            }
+        } actions: {
+            OnboardingPrimaryButton(
+                title: String(localized: "Continue", table: "Onboarding"),
+                identifier: .onboardingBetaAccessContinueButton,
+                disabled: model.betaAccessActivating,
+                busy: model.betaAccessActivating,
+                action: onContinue
+            )
+        }
+    }
+
+    private var capLine: String {
+        guard let mbps = model.betaCapMbps else {
+            return String(
+                localized: "The beta runs on a free, separate network with limited bandwidth. These are not the final service conditions.",
+                table: "Onboarding"
+            )
+        }
+        return String(
+            format: String(
+                localized: "The beta runs on a free, separate network with bandwidth capped at %d Mbps. These are not the final service conditions.",
+                table: "Onboarding"
+            ),
+            mbps
+        )
     }
 }
 
@@ -370,19 +465,26 @@ struct OnboardingPrimaryButton: View {
     var title: String
     var identifier: AccessibilityIdentifier?
     var disabled: Bool = false
+    var busy: Bool = false
     var action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Text(hyphenating: title)
-                .font(.warrenSmallSemiBold)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 16)
-                .background(Color.Warren.success.opacity(disabled ? 0.4 : 1))
-                .foregroundColor(.white.opacity(disabled ? 0.6 : 1))
-                .cornerRadius(12)
+            Group {
+                if busy {
+                    ProgressView().tint(.white)
+                } else {
+                    Text(hyphenating: title)
+                        .font(.warrenSmallSemiBold)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 16)
+            .background(Color.Warren.success.opacity(disabled ? 0.4 : 1))
+            .foregroundColor(.white.opacity(disabled ? 0.6 : 1))
+            .cornerRadius(12)
         }
         .disabled(disabled)
         .accessibilityAddTraits(.isButton)

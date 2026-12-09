@@ -73,6 +73,9 @@ public enum AccessibilityIdentifier: Equatable {
     case onboardingWalletAcknowledgeToggle
     case onboardingSubscriptionLaterCheck
     case onboardingSubscriptionRedeemVoucher
+    case onboardingBetaAccessContinueButton
+    case onboardingBetaAccessExpiry
+    case onboardingBetaAccessRetryButton
     case onboardingPreferencesContinueButton
     case onboardingDoneFinishButton
     case onboardingSkipButton

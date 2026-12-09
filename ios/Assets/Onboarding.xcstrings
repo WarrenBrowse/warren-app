@@ -4884,6 +4884,1042 @@
           }
         }
       }
+    },
+    "Your beta access" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "وصولك التجريبي"
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Din betaadgang"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ihr Beta-Zugang"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your beta access"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu acceso beta"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "دسترسی بتای شما"
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beetakäyttöoikeutesi"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre accès bêta"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il tuo accesso beta"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ベータアクセス"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "베타 액세스"
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "သင့်အစမ်းသုံး ဝင်ရောက်ခွင့်"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Betatilgangen din"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Je bètatoegang"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Twój dostęp do wersji beta"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O teu acesso beta"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accesul dvs. beta"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваш бета-доступ"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Din betaåtkomst"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "สิทธิ์เข้าใช้งานเบต้าของคุณ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beta erişiminiz"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваш бета-доступ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "您的 Beta 访问权限"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "您的 Beta 存取權"
+          }
+        }
+      }
+    },
+    "A prepaid beta access voucher is linked to your account automatically. No payment, nothing to do." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تُربط بحسابك تلقائيًا قسيمة وصول تجريبي مدفوعة مسبقًا. لا دفع، ولا شيء عليك فعله."
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En forudbetalt kupon til betaadgang knyttes automatisk til din konto. Ingen betaling, intet at gøre."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein vorausbezahlter Beta-Zugangsgutschein wird automatisch mit Ihrem Konto verknüpft. Keine Zahlung, nichts zu tun."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A prepaid beta access voucher is linked to your account automatically. No payment, nothing to do."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un cupón de acceso beta prepagado se vincula automáticamente a tu cuenta. Sin pagos, no tienes que hacer nada."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "یک ووچر دسترسی بتای پیش‌پرداخت‌شده به‌طور خودکار به حساب شما پیوند می‌خورد. بدون پرداخت، بدون هیچ کار اضافه‌ای."
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tiliisi liitetään automaattisesti ennakkoon maksettu beetakäyttöoikeuden kuponki. Ei maksua, ei mitään tehtävää."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un bon d'accès bêta prépayé est associé automatiquement à votre compte. Aucun paiement, rien à faire."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un voucher di accesso beta prepagato viene collegato automaticamente al tuo account. Nessun pagamento, niente da fare."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前払い済みのベータアクセス用バウチャーがアカウントに自動的に紐づけられます。支払いも操作も不要です。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "선불 베타 액세스 바우처가 계정에 자동으로 연결됩니다. 결제도, 별도의 조치도 필요하지 않습니다."
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ကြိုတင်ပေးချေထားသော အစမ်းသုံး ဝင်ရောက်ခွင့် ဘောက်ချာကို သင့်အကောင့်နှင့် အလိုအလျောက် ချိတ်ဆက်ပေးပါသည်။ ငွေပေးချေရန် မလိုပါ၊ ဘာမျှ လုပ်စရာ မလိုပါ။"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En forhåndsbetalt kupong for betatilgang knyttes automatisk til kontoen din. Ingen betaling, ingenting å gjøre."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Er wordt automatisch een vooruitbetaalde bètatoegangsvoucher aan je account gekoppeld. Geen betaling, niets te doen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Przedpłacony kupon dostępu do wersji beta jest automatycznie przypisywany do Twojego konta. Bez płatności, nic nie musisz robić."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Um voucher pré-pago de acesso beta é associado automaticamente à tua conta. Sem pagamentos, nada a fazer."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un voucher preplătit de acces beta este asociat automat contului dvs. Nicio plată, nimic de făcut."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Предоплаченный ваучер бета-доступа привязывается к вашей учетной записи автоматически. Оплата не нужна, делать ничего не требуется."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En förbetald kupong för betaåtkomst kopplas automatiskt till ditt konto. Ingen betalning, inget du behöver göra."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ระบบจะเชื่อมโยงบัตรกำนัลสิทธิ์เข้าใช้งานเบต้าแบบชำระล่วงหน้าเข้ากับบัญชีของคุณโดยอัตโนมัติ ไม่ต้องชำระเงิน ไม่ต้องทำอะไรเพิ่ม"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ön ödemeli bir beta erişim kuponu hesabınıza otomatik olarak bağlanır. Ödeme yok, yapmanız gereken bir şey yok."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Передплачений ваучер бета-доступу прив’язується до вашого облікового запису автоматично. Оплата не потрібна, робити нічого не треба."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "系统会自动为您的帐户关联一张预付的 Beta 访问权限优惠券。无需付款，也无需任何操作。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "系統會自動為您的帳戶連結一張預付的 Beta 存取權優惠券。無需付款，也無需任何操作。"
+          }
+        }
+      }
+    },
+    "The beta runs on a free, separate network with bandwidth capped at %d Mbps. These are not the final service conditions." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يعمل الإصدار التجريبي على شبكة منفصلة مجانية بعرض نطاق محدود عند %d Mbps. هذه ليست شروط الخدمة النهائية."
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Betaen kører på et gratis, separat netværk med båndbredden begrænset til %d Mbps. Dette er ikke tjenestens endelige vilkår."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Beta läuft in einem kostenlosen, separaten Netzwerk mit einer auf %d Mbit/s begrenzten Bandbreite. Das sind nicht die endgültigen Servicebedingungen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The beta runs on a free, separate network with bandwidth capped at %d Mbps. These are not the final service conditions."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La beta funciona en una red separada y gratuita, con el ancho de banda limitado a %d Mbps. Estas no son las condiciones definitivas del servicio."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "بتا روی یک شبکهٔ جداگانهٔ رایگان با پهنای باند محدود به %d Mbps اجرا می‌شود. این‌ها شرایط نهایی سرویس نیستند."
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beeta toimii maksuttomassa, erillisessä verkossa, jonka kaistanleveys on rajattu arvoon %d Mbps. Nämä eivät ole palvelun lopulliset ehdot."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La bêta fonctionne sur un réseau séparé et gratuit, avec une bande passante plafonnée à %d Mbps. Ce ne sont pas les conditions définitives du service."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La beta funziona su una rete separata e gratuita, con banda limitata a %d Mbps. Queste non sono le condizioni definitive del servizio."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ベータは帯域が %d Mbps に制限された無料の別ネットワークで動作します。これは最終的なサービス条件ではありません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "베타는 대역폭이 %d Mbps로 제한된 무료 별도 네트워크에서 운영됩니다. 이는 최종 서비스 조건이 아닙니다."
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "အစမ်းသုံးသည် bandwidth ကို %d Mbps အထိ ကန့်သတ်ထားသော အခမဲ့ သီးခြားကွန်ရက်တွင် အလုပ်လုပ်ပါသည်။ ဤအရာများသည် နောက်ဆုံး ဝန်ဆောင်မှု အခြေအနေများ မဟုတ်ပါ။"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Betaen kjører på et gratis, separat nettverk med båndbredden begrenset til %d Mbps. Dette er ikke tjenestens endelige vilkår."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De bèta draait op een gratis, apart netwerk met een bandbreedte van maximaal %d Mbps. Dit zijn niet de definitieve servicevoorwaarden."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wersja beta działa w osobnej, bezpłatnej sieci z przepustowością ograniczoną do %d Mb/s. Nie są to docelowe warunki usługi."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A beta funciona numa rede separada e gratuita, com a largura de banda limitada a %d Mbps. Estas não são as condições finais do serviço."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Versiunea beta funcționează pe o rețea separată, gratuită, cu lățimea de bandă limitată la %d Mbps. Acestea nu sunt condițiile finale ale serviciului."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Бета-версия работает в отдельной бесплатной сети со скоростью, ограниченной до %d Мбит/с. Это не окончательные условия обслуживания."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Betan körs på ett kostnadsfritt, separat nätverk med bandbredden begränsad till %d Mbps. Det här är inte tjänstens slutliga villkor."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "เบต้าทำงานบนเครือข่ายแยกต่างหากแบบฟรี โดยจำกัดแบนด์วิดท์ไว้ที่ %d Mbps นี่ไม่ใช่เงื่อนไขบริการขั้นสุดท้าย"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beta sürümü, bant genişliği %d Mbps ile sınırlı, ayrı ve ücretsiz bir ağda çalışır. Bunlar hizmetin nihai koşulları değildir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Бета-версія працює в окремій безкоштовній мережі зі швидкістю, обмеженою до %d Мбіт/с. Це не остаточні умови обслуговування."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beta 版运行在一个免费的独立网络上，带宽上限为 %d Mbps。这些并非最终的服务条件。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beta 版運作於一個免費的獨立網路，頻寬上限為 %d Mbps。這些並非最終的服務條件。"
+          }
+        }
+      }
+    },
+    "The beta runs on a free, separate network with limited bandwidth. These are not the final service conditions." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يعمل الإصدار التجريبي على شبكة منفصلة مجانية بعرض نطاق محدود. هذه ليست شروط الخدمة النهائية."
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Betaen kører på et gratis, separat netværk med begrænset båndbredde. Dette er ikke tjenestens endelige vilkår."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Beta läuft in einem kostenlosen, separaten Netzwerk mit begrenzter Bandbreite. Das sind nicht die endgültigen Servicebedingungen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The beta runs on a free, separate network with limited bandwidth. These are not the final service conditions."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La beta funciona en una red separada y gratuita, con ancho de banda limitado. Estas no son las condiciones definitivas del servicio."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "بتا روی یک شبکهٔ جداگانهٔ رایگان با پهنای باند محدود اجرا می‌شود. این‌ها شرایط نهایی سرویس نیستند."
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beeta toimii maksuttomassa, erillisessä verkossa, jonka kaistanleveys on rajallinen. Nämä eivät ole palvelun lopulliset ehdot."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La bêta fonctionne sur un réseau séparé et gratuit, à bande passante limitée. Ce ne sont pas les conditions définitives du service."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La beta funziona su una rete separata e gratuita, con banda limitata. Queste non sono le condizioni definitive del servizio."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ベータは帯域が制限された無料の別ネットワークで動作します。これは最終的なサービス条件ではありません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "베타는 대역폭이 제한된 무료 별도 네트워크에서 운영됩니다. 이는 최종 서비스 조건이 아닙니다."
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "အစမ်းသုံးသည် bandwidth ကန့်သတ်ထားသော အခမဲ့ သီးခြားကွန်ရက်တွင် အလုပ်လုပ်ပါသည်။ ဤအရာများသည် နောက်ဆုံး ဝန်ဆောင်မှု အခြေအနေများ မဟုတ်ပါ။"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Betaen kjører på et gratis, separat nettverk med begrenset båndbredde. Dette er ikke tjenestens endelige vilkår."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De bèta draait op een gratis, apart netwerk met beperkte bandbreedte. Dit zijn niet de definitieve servicevoorwaarden."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wersja beta działa w osobnej, bezpłatnej sieci o ograniczonej przepustowości. Nie są to docelowe warunki usługi."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A beta funciona numa rede separada e gratuita, com largura de banda limitada. Estas não são as condições finais do serviço."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Versiunea beta funcționează pe o rețea separată, gratuită, cu lățime de bandă limitată. Acestea nu sunt condițiile finale ale serviciului."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Бета-версия работает в отдельной бесплатной сети с ограниченной пропускной способностью. Это не окончательные условия обслуживания."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Betan körs på ett kostnadsfritt, separat nätverk med begränsad bandbredd. Det här är inte tjänstens slutliga villkor."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "เบต้าทำงานบนเครือข่ายแยกต่างหากแบบฟรีที่มีแบนด์วิดท์จำกัด นี่ไม่ใช่เงื่อนไขบริการขั้นสุดท้าย"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beta sürümü, bant genişliği sınırlı, ayrı ve ücretsiz bir ağda çalışır. Bunlar hizmetin nihai koşulları değildir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Бета-версія працює в окремій безкоштовній мережі з обмеженою пропускною здатністю. Це не остаточні умови обслуговування."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beta 版运行在一个免费的独立网络上，带宽有限。这些并非最终的服务条件。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beta 版運作於一個免費的獨立網路，頻寬有限。這些並非最終的服務條件。"
+          }
+        }
+      }
+    },
+    "Beta access active until %@." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الوصول التجريبي نشط حتى %@."
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Betaadgang aktiv indtil %@."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beta-Zugang aktiv bis %@."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beta access active until %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acceso beta activo hasta el %@."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "دسترسی بتا تا %@ فعال است."
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beetakäyttöoikeus voimassa %@ asti."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accès bêta actif jusqu'au %@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accesso beta attivo fino al %@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ベータアクセスは %@ まで有効です。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "베타 액세스가 %@까지 활성화되어 있습니다."
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "အစမ်းသုံး ဝင်ရောက်ခွင့်သည် %@ အထိ အသက်ဝင်ပါသည်။"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Betatilgangen er aktiv til %@."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bètatoegang actief tot %@."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dostęp do wersji beta aktywny do %@."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acesso beta ativo até %@."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acces beta activ până la %@."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Бета-доступ активен до %@."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Betaåtkomsten är aktiv till %@."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "สิทธิ์เข้าใช้งานเบต้าใช้งานได้จนถึง %@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beta erişimi %@ tarihine kadar etkin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Бета-доступ активний до %@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beta 访问权限有效期至 %@。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beta 存取權有效至 %@。"
+          }
+        }
+      }
+    },
+    "Could not activate the beta access yet (are you online?). Retrying automatically, and again at next launch. You can continue anyway." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تعذَّر تفعيل الوصول التجريبي حتى الآن (هل أنت متصل بالإنترنت؟). ستتم إعادة المحاولة تلقائيًا، ومرة أخرى عند التشغيل التالي. يمكنك المتابعة على أي حال."
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Betaadgangen kunne ikke aktiveres endnu (er du online?). Der forsøges automatisk igen, og igen ved næste start. Du kan fortsætte alligevel."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Beta-Zugang konnte noch nicht aktiviert werden (sind Sie online?). Der Versuch wird automatisch wiederholt, auch beim nächsten Start. Sie können trotzdem fortfahren."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not activate the beta access yet (are you online?). Retrying automatically, and again at next launch. You can continue anyway."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todavía no se ha podido activar el acceso beta (¿tienes conexión?). Se reintentará automáticamente y también en el próximo inicio. Puedes continuar de todos modos."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "هنوز نمی‌توان دسترسی بتا را فعال کرد (آیا آنلاین هستید؟). تلاش به‌طور خودکار تکرار می‌شود و در اجرای بعدی نیز دوباره انجام خواهد شد. در هر صورت می‌توانید ادامه دهید."
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beetakäyttöoikeutta ei voitu vielä aktivoida (oletko verkossa?). Yritämme automaattisesti uudelleen ja myös seuraavalla käynnistyksellä. Voit silti jatkaa."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible d'activer l'accès bêta pour l'instant (êtes-vous en ligne ?). Nouvelle tentative automatique, puis à nouveau au prochain démarrage. Vous pouvez continuer malgré tout."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non è ancora stato possibile attivare l'accesso beta (sei online?). Il tentativo verrà ripetuto automaticamente, e di nuovo al prossimo avvio. Puoi comunque continuare."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ベータアクセスをまだ有効化できていません（オンラインですか？）。自動的に再試行し、次回の起動時にも再試行します。このまま続行できます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "아직 베타 액세스를 활성화하지 못했습니다(온라인 상태인가요?). 자동으로 다시 시도하며, 다음 실행 시에도 다시 시도합니다. 그대로 계속 진행할 수 있습니다."
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "အစမ်းသုံး ဝင်ရောက်ခွင့်ကို ယခုအချိန်ထိ ဖွင့်၍ မရသေးပါ (အွန်လိုင်း ရှိပါသလား။)။ အလိုအလျောက် ပြန်ကြိုးစားနေပြီး နောက်တစ်ကြိမ် ဖွင့်ချိန်တွင်လည်း ထပ်ကြိုးစားပါမည်။ မည်သို့ဖြစ်စေ ဆက်လက် လုပ်ဆောင်နိုင်ပါသည်။"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Betatilgangen kunne ikke aktiveres ennå (er du tilkoblet?). Vi prøver automatisk igjen, og på nytt ved neste oppstart. Du kan fortsette likevel."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De bètatoegang kon nog niet worden geactiveerd (ben je online?). Er wordt automatisch opnieuw geprobeerd, en nogmaals bij de volgende start. Je kunt toch doorgaan."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nie udało się jeszcze aktywować dostępu do wersji beta (czy masz połączenie z Internetem?). Próby są ponawiane automatycznie, a także przy następnym uruchomieniu. Mimo to możesz kontynuować."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ainda não foi possível ativar o acesso beta (estás online?). A tentativa será repetida automaticamente, e de novo no próximo arranque. Podes continuar mesmo assim."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accesul beta nu a putut fi activat încă (sunteți online?). Se reîncearcă automat, precum și la următoarea pornire. Puteți continua oricum."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пока не удалось активировать бета-доступ (вы в сети?). Попытки повторяются автоматически, а также при следующем запуске. Вы можете продолжить в любом случае."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Betaåtkomsten kunde inte aktiveras ännu (är du online?). Nya försök görs automatiskt, och igen vid nästa start. Du kan fortsätta ändå."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ยังเปิดใช้งานสิทธิ์เข้าใช้งานเบต้าไม่ได้ (คุณออนไลน์อยู่หรือไม่) ระบบจะลองใหม่โดยอัตโนมัติ และจะลองอีกครั้งเมื่อเปิดแอปครั้งถัดไป คุณดำเนินการต่อได้เลย"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beta erişimi henüz etkinleştirilemedi (çevrimiçi misiniz?). Otomatik olarak ve bir sonraki açılışta yeniden denenecek. Yine de devam edebilirsiniz."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поки що не вдалося активувати бета-доступ (ви в мережі?). Спроби повторюються автоматично, а також під час наступного запуску. Ви все одно можете продовжити."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂时无法激活 Beta 访问权限（您是否已联网？）。系统会自动重试，并在下次启动时再次尝试。您仍可继续。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "目前尚無法啟用 Beta 存取權（您是否已連上網路？）。系統會自動重試，並在下次啟動時再試一次。您仍可繼續。"
+          }
+        }
+      }
+    },
+    "Retry now" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إعادة المحاولة الآن"
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prøv igen nu"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jetzt erneut versuchen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retry now"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reintentar ahora"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تلاش دوباره هم‌اکنون"
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yritä uudelleen nyt"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réessayer maintenant"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Riprova ora"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今すぐ再試行"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "지금 다시 시도"
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ယခု ထပ်ကြိုးစားရန်"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prøv på nytt nå"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nu opnieuw proberen"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spróbuj teraz"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tentar novamente agora"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reîncercați acum"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Повторить сейчас"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Försök igen nu"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ลองใหม่ทันที"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Şimdi tekrar dene"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Повторити зараз"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "立即重试"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "立即重試"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

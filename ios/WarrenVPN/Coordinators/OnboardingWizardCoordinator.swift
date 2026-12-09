@@ -22,6 +22,122 @@ import WarrenLogging
 import WarrenRustRuntime
 import WarrenSettings
 
+/// The step that gives the wallet VPN time. A build that sells time asks for
+/// a purchase, a voucher or a subscription already held; the beta build sells
+/// nothing and grants its access instead, as desktop and Android do.
+enum OnboardingAccessStep: Equatable {
+    case subscription
+    case betaAccess
+
+    init(productEnvironment: String) {
+        self = productEnvironment == "beta" ? .betaAccess : .subscription
+    }
+}
+
+/// The beta access step's work: show the time the wallet holds, and when it
+/// holds none, ask the server for the beta grant (the empty voucher, which the
+/// server answers idempotently) until it answers, backing off as desktop does.
+@MainActor
+final class OnboardingBetaAccessActivator {
+    struct Account: Sendable {
+        /// The wallet's expiry, nil when it could not be read.
+        var readExpiry: @Sendable () async -> Date?
+        /// Redeems the empty voucher: the expiry granted, nil on failure.
+        var redeemBetaVoucher: @Sendable () async -> Date?
+        /// The network's bandwidth cap, nil when it names none.
+        var readBandwidthCap: @Sendable () async -> Int?
+    }
+
+    /// Desktop's cadence: a user offline at first launch is retried quietly,
+    /// at most once a minute, for as long as the step is up.
+    static let retryDelays: [Duration] = [.seconds(5), .seconds(15), .seconds(30), .seconds(60)]
+
+    private let model: OnboardingWizardModel
+    private let account: Account
+    private let accountDidChange: @MainActor () -> Void
+    private let sleep: @Sendable (Duration) async throws -> Void
+    private let now: () -> Date
+
+    init(
+        model: OnboardingWizardModel,
+        account: Account,
+        accountDidChange: @escaping @MainActor () -> Void,
+        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+        now: @escaping () -> Date = Date.init
+    ) {
+        self.model = model
+        self.account = account
+        self.accountDidChange = accountDidChange
+        self.sleep = sleep
+        self.now = now
+    }
+
+    private var task: Task<Void, Never>?
+    private var attempt = 0
+
+    /// Reads the cap and the time the wallet holds, and asks for the grant
+    /// when it holds none. Once per wizard: a second call returns the first
+    /// run.
+    @discardableResult func start() -> Task<Void, Never> {
+        if let task {
+            return task
+        }
+        let capRead = Task {
+            model.betaCapMbps = await account.readBandwidthCap()
+        }
+        let task = Task {
+            await showTimeOrGrant()
+            await capRead.value
+        }
+        self.task = task
+        return task
+    }
+
+    /// "Retry now": asks at once, without waiting out the backoff.
+    @discardableResult func retryNow() -> Task<Void, Never> {
+        task?.cancel()
+        let task = Task { await self.grantUntilAnswered() }
+        self.task = task
+        return task
+    }
+
+    func stop() {
+        task?.cancel()
+    }
+
+    private func showTimeOrGrant() async {
+        model.betaAccessActivating = true
+        if let expiry = await account.readExpiry(), expiry > now() {
+            model.betaAccessExpiry = expiry
+            model.betaAccessActivating = false
+            return
+        }
+        await grantUntilAnswered()
+    }
+
+    private func grantUntilAnswered() async {
+        while !Task.isCancelled {
+            model.betaAccessActivating = true
+            model.betaAccessFailed = false
+            let granted = await account.redeemBetaVoucher()
+            model.betaAccessActivating = false
+            if let granted {
+                model.betaAccessExpiry = granted
+                accountDidChange()
+                return
+            }
+            model.betaAccessFailed = true
+            let delay = Self.retryDelays[min(attempt, Self.retryDelays.count - 1)]
+            attempt += 1
+            do {
+                try await sleep(delay)
+            } catch {
+                return
+            }
+        }
+    }
+}
+
 protocol OnboardingWizardCoordinatorDelegate: AnyObject {
     @MainActor func onboardingWizardDidFinish(_ coordinator: OnboardingWizardCoordinator)
 }
@@ -32,7 +148,11 @@ final class OnboardingWizardCoordinator: Coordinator, Presentable, Presenting {
     private let tunnelManager: TunnelManager
     private let interactor: WarrenWalletInteractor
     private let storePaymentManager: StorePaymentManager
+    private let accessStep: OnboardingAccessStep
     private let model = OnboardingWizardModel()
+    /// One per wizard, so going back and forth over the step does not ask
+    /// for the grant again.
+    private var betaAccessActivator: OnboardingBetaAccessActivator?
 
     weak var delegate: OnboardingWizardCoordinatorDelegate?
 
@@ -44,12 +164,14 @@ final class OnboardingWizardCoordinator: Coordinator, Presentable, Presenting {
         tunnelManager: TunnelManager,
         storePaymentManager: StorePaymentManager,
         navigationController: UINavigationController = UINavigationController(),
-        interactor: WarrenWalletInteractor = WarrenWalletInteractor()
+        interactor: WarrenWalletInteractor = WarrenWalletInteractor(),
+        productEnvironment: String = WarrenProductAnchors.current.name
     ) {
         self.tunnelManager = tunnelManager
         self.storePaymentManager = storePaymentManager
         self.navigationController = navigationController
         self.interactor = interactor
+        self.accessStep = OnboardingAccessStep(productEnvironment: productEnvironment)
     }
 
     func start(animated: Bool) {
@@ -85,7 +207,29 @@ final class OnboardingWizardCoordinator: Coordinator, Presentable, Presenting {
 
         let step = OnboardingWalletStepView(
             model: model,
-            onContinue: { [weak self] in self?.pushSubscription() },
+            onContinue: { [weak self] in self?.pushAccessStep() },
+            onSkip: { [weak self] in self?.finish() }
+        )
+        navigationController.pushViewController(host(step), animated: true)
+    }
+
+    private func pushAccessStep() {
+        switch accessStep {
+        case .subscription:
+            pushSubscription()
+        case .betaAccess:
+            pushBetaAccess()
+        }
+    }
+
+    private func pushBetaAccess() {
+        let activator = betaAccessActivator ?? makeBetaAccessActivator()
+        betaAccessActivator = activator
+        activator.start()
+        let step = OnboardingBetaAccessStepView(
+            model: model,
+            onContinue: { [weak self] in self?.pushPreferences() },
+            onRetry: { activator.retryNow() },
             onSkip: { [weak self] in self?.finish() }
         )
         navigationController.pushViewController(host(step), animated: true)
@@ -219,6 +363,44 @@ final class OnboardingWizardCoordinator: Coordinator, Presentable, Presenting {
         }
     }
 
+    // MARK: - Beta access
+
+    /// The grant is the redemption of the empty voucher, the same call the
+    /// wallet's creation makes; it is idempotent, so asking again for a wallet
+    /// already granted costs nothing and answers its expiry.
+    private func makeBetaAccessActivator() -> OnboardingBetaAccessActivator {
+        let interactor = interactor
+        let logger = logger
+        let tunnelManager = tunnelManager
+        let account = OnboardingBetaAccessActivator.Account(
+            readExpiry: {
+                await withCheckedContinuation { continuation in
+                    interactor.fetchSubscriptionExpiry { continuation.resume(returning: try? $0.get()) }
+                }
+            },
+            redeemBetaVoucher: {
+                await withCheckedContinuation { continuation in
+                    interactor.redeemVoucher(code: "") { result in
+                        if case .failure = result {
+                            logger.info("Beta access not granted yet, retrying")
+                        }
+                        continuation.resume(returning: try? result.get())
+                    }
+                }
+            },
+            readBandwidthCap: {
+                await Task.detached(priority: .userInitiated) {
+                    WarrenNetworkInfoClient.fetch()?.capMbps
+                }.value
+            }
+        )
+        return OnboardingBetaAccessActivator(
+            model: model,
+            account: account,
+            accountDidChange: { tunnelManager.updateAccountData() }
+        )
+    }
+
     // MARK: - Preferences
 
     private func seedPreferences() {
@@ -273,6 +455,7 @@ final class OnboardingWizardCoordinator: Coordinator, Presentable, Presenting {
     }
 
     private func finish() {
+        betaAccessActivator?.stop()
         delegate?.onboardingWizardDidFinish(self)
     }
 }

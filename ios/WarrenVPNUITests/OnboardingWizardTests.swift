@@ -73,13 +73,20 @@ final class OnboardingWizardTests: WalletFlowUITestCase {
         XCTAssertTrue(continueButton.isEnabled, "Continue should unlock after acknowledging")
         continueButton.tap()
 
-        // Subscription step reached; go back twice with the nav chevron.
-        let verifyButton = app.buttons[AccessibilityIdentifier.onboardingSubscriptionLaterCheck]
-        XCTAssertTrue(verifyButton.existsAfterWait(timeout: .long), "Subscription step missing")
-        snap("onboarding-03-subscription")
+        // The access step reached (the beta build grants, any other sells);
+        // go back twice with the nav chevron.
+        let accessStep =
+            isBetaBuild
+            ? app.buttons[AccessibilityIdentifier.onboardingBetaAccessContinueButton]
+            : app.buttons[AccessibilityIdentifier.onboardingSubscriptionLaterCheck]
+        XCTAssertTrue(accessStep.existsAfterWait(timeout: .long), "Access step missing")
+        XCTAssertNotEqual(
+            app.buttons[AccessibilityIdentifier.onboardingSubscriptionLaterCheck].exists, isBetaBuild,
+            "The beta build must replace the subscription step, and no other build may")
+        snap("onboarding-03-access")
 
         let backButton = app.navigationBars.buttons.element(boundBy: 0)
-        XCTAssertTrue(backButton.existsAfterWait(timeout: .short), "Back chevron missing on subscription step")
+        XCTAssertTrue(backButton.existsAfterWait(timeout: .short), "Back chevron missing on the access step")
         backButton.tap()
         XCTAssertTrue(
             app.buttons[AccessibilityIdentifier.onboardingWalletContinueButton].existsAfterWait(timeout: .long),
@@ -230,10 +237,7 @@ final class OutOfTimeGateTests: WalletFlowUITestCase {
     override class var assumeSubscribed: Bool { false }
 
     func testUnfundedWalletLandsOnOutOfTimeAfterWizardSkip() throws {
-        try XCTSkipIf(
-            Bundle(for: BaseUITestCase.self).infoDictionary?["WarrenProductEnv"] as? String == "beta",
-            "A beta build grants every wallet it creates its beta access, so none is unfunded"
-        )
+        try XCTSkipIf(isBetaBuild, "A beta build grants every wallet it creates its beta access, so none is unfunded")
         XCTAssertTrue(
             landsOnWalletLoginChooser(),
             "Expected the wallet login chooser on a fresh install (TOS agreed by the base setUp)"
@@ -254,5 +258,81 @@ final class OutOfTimeGateTests: WalletFlowUITestCase {
                 .existsAfterWait(timeout: .extremelyLong),
             "An unfunded wallet must be gated on the out-of-time screen, not the connect UI"
         )
+    }
+}
+
+/// The beta build's access step, against the backend it talks to: a wallet
+/// created on a fresh install reaches the step, is shown the time it was
+/// granted, and goes on to the preferences. The QA subscription override is
+/// off, so the time shown is the server's. The language and the text size
+/// come from `TEST_RUNNER_WARREN_QA_LANGUAGE`, `_LOCALE` and `_TEXT_SIZE`
+/// (a `UICTContentSizeCategory` name), and the step is kept as
+/// `TEST_RUNNER_WARREN_QA_SHOT_NAME` in `TEST_RUNNER_WARREN_QA_SHOT_DIR`.
+final class OnboardingBetaAccessStepTests: WalletFlowUITestCase {
+    override class var appPreferencesSeed: Set<UITestAppPreferencesKey> { [] }
+    override class var assumeSubscribed: Bool { false }
+
+    override class var extraLaunchArguments: [String] {
+        let environment = ProcessInfo.processInfo.environment
+        var arguments: [String] = []
+        if let language = environment["WARREN_QA_LANGUAGE"] {
+            arguments += ["-AppleLanguages", "(\(language))"]
+        }
+        if let locale = environment["WARREN_QA_LOCALE"] {
+            arguments += ["-AppleLocale", locale]
+        }
+        if let size = environment["WARREN_QA_TEXT_SIZE"] {
+            arguments += ["-UIPreferredContentSizeCategoryName", size]
+        }
+        return arguments
+    }
+
+    func testACreatedWalletIsShownItsBetaAccessAndContinues() throws {
+        try XCTSkipUnless(isBetaBuild, "Only a beta build has the beta access step")
+        XCTAssertTrue(landsOnWalletLoginChooser(), "Expected the wallet login chooser on a fresh install")
+        WalletLoginPage(app).tapCreateWalletButton()
+        WalletMnemonicDisplayPage(app).tapConfirmWrittenDownButton()
+
+        let welcome = app.buttons[AccessibilityIdentifier.onboardingWelcomeNextButton]
+        XCTAssertTrue(welcome.existsAfterWait(timeout: .extremelyLong), "The wizard does not follow the creation")
+        welcome.tap()
+        let acknowledge = app.buttons[AccessibilityIdentifier.onboardingWalletAcknowledgeToggle]
+        XCTAssertTrue(acknowledge.existsAfterWait(timeout: .long), "Backup reminder step missing")
+        acknowledge.tap()
+        app.buttons[AccessibilityIdentifier.onboardingWalletContinueButton].tap()
+
+        let expiry = app.staticTexts[AccessibilityIdentifier.onboardingBetaAccessExpiry]
+        XCTAssertTrue(expiry.existsAfterWait(timeout: .extremelyLong), "The step shows no granted time")
+        XCTAssertFalse(
+            app.buttons[AccessibilityIdentifier.onboardingSubscriptionLaterCheck].exists,
+            "The beta build still offers the subscription step")
+        let next = app.buttons[AccessibilityIdentifier.onboardingBetaAccessContinueButton]
+        XCTAssertTrue(next.isEnabled, "Continue is held once the time is shown")
+        keepStep()
+        XCTAssertTrue(next.isHittable, "Continue is out of reach")
+
+        next.tap()
+        XCTAssertTrue(
+            app.buttons[AccessibilityIdentifier.onboardingPreferencesContinueButton]
+                .existsAfterWait(timeout: .long),
+            "Continue does not lead to the preferences step")
+    }
+
+    private func keepStep() {
+        keepScreenshot("beta access step")
+        let environment = ProcessInfo.processInfo.environment
+        guard let dir = environment["WARREN_QA_SHOT_DIR"], let name = environment["WARREN_QA_SHOT_NAME"] else {
+            return
+        }
+        let png = XCUIScreen.main.screenshot().pngRepresentation
+        try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
+    }
+}
+
+extension BaseUITestCase {
+    /// Whether the app under test is a beta build, which grants VPN time
+    /// instead of selling it.
+    var isBetaBuild: Bool {
+        Bundle(for: BaseUITestCase.self).infoDictionary?["WarrenProductEnv"] as? String == "beta"
     }
 }

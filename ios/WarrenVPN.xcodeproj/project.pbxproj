@@ -169,6 +169,7 @@
 		5558254146E6517793CE3310 /* NotificationBannerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A016154A670BFC75F77FB5B /* NotificationBannerTests.swift */; };
 		5576F0FD8298011D97399D67 /* WarrenAnnouncementView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C88949D865A845B8B207784 /* WarrenAnnouncementView.swift */; };
 		560D3C4F6B13B880F1DC82F3 /* WarrenWalletInteractorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26A72BCA8C08FEA431AF4457 /* WarrenWalletInteractorTests.swift */; };
+		B37A0E1D5C2F4A6B8D9E0F11 /* OnboardingBetaAccessTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B37A0E1D5C2F4A6B8D9E0F12 /* OnboardingBetaAccessTests.swift */; };
 		561E7BE937F5479EB69CCC73 /* WarrenWalletKeychain.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0EBA06E7B2FEC1E4E3AD8756 /* WarrenWalletKeychain.swift */; };
 		5803B4B02940A47300C23744 /* TunnelConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5803B4AF2940A47300C23744 /* TunnelConfiguration.swift */; };
 		5803B4B22940A48700C23744 /* TunnelStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5803B4B12940A48700C23744 /* TunnelStore.swift */; };
@@ -1750,6 +1751,7 @@
 		24F65F5890E5679E93AF8F65 /* ios-manifest.json */ = {isa = PBXFileReference; includeInIndex = 1; path = "ios-manifest.json"; sourceTree = "<group>"; };
 		2677BDD38A85F97380655D4F /* ConnectSurface.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ConnectSurface.swift; sourceTree = "<group>"; };
 		26A72BCA8C08FEA431AF4457 /* WarrenWalletInteractorTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WarrenWalletInteractorTests.swift; sourceTree = "<group>"; };
+		B37A0E1D5C2F4A6B8D9E0F12 /* OnboardingBetaAccessTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OnboardingBetaAccessTests.swift; sourceTree = "<group>"; };
 		26AF969EC5F8DB7B39216445 /* Settings.xcstrings */ = {isa = PBXFileReference; includeInIndex = 1; path = Settings.xcstrings; sourceTree = "<group>"; };
 		26C6C88FF811F04678F88CC2 /* WarrenAnnouncementNotificationProviderTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WarrenAnnouncementNotificationProviderTests.swift; sourceTree = "<group>"; };
 		27F9599C11527BF21CC1D385 /* ConnectSurfaceTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ConnectSurfaceTests.swift; sourceTree = "<group>"; };
@@ -4954,6 +4956,7 @@
 				30109DEB88F1488580E32A63 /* WarrenWalletKeychainTests.swift */,
 				52A878961076F78F42C4BD70 /* WarrenWalletTests.swift */,
 				26A72BCA8C08FEA431AF4457 /* WarrenWalletInteractorTests.swift */,
+				B37A0E1D5C2F4A6B8D9E0F12 /* OnboardingBetaAccessTests.swift */,
 			);
 			name = Wallet;
 			path = Wallet;
@@ -6305,6 +6308,7 @@
 				B7AB2068E5128119501B59F3 /* WarrenDiagnosticInfoViewTests.swift in Sources */,
 				EB23CD6DF1096707C4CE4778 /* WarrenAboutViewTests.swift in Sources */,
 				560D3C4F6B13B880F1DC82F3 /* WarrenWalletInteractorTests.swift in Sources */,
+				B37A0E1D5C2F4A6B8D9E0F11 /* OnboardingBetaAccessTests.swift in Sources */,
 				D75A8DA0D11591A4617D3D56 /* WarrenWalletDeviceStateTests.swift in Sources */,
 				EEB2ADE15D2589FB333B3D13 /* WarrenWalletRoutingTests.swift in Sources */,
 				1250A78DE015AFFFCB8A5388 /* StoreSubscriptionTests.swift in Sources */,

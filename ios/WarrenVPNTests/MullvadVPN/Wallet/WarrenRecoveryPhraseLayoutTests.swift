@@ -239,7 +239,8 @@ final class WarrenRecoveryPhraseLayoutTests: XCTestCase {
     }
 
     private static let onboardingStepTitles = [
-        "Welcome to Warren VPN", "Your Warren wallet", "Your subscription", "Privacy preferences", "All set",
+        "Welcome to Warren VPN", "Your Warren wallet", "Your subscription", "Your beta access", "Privacy preferences",
+        "All set",
     ]
 
     private static func boldFont(scaledAs style: UIFont.TextStyle, size: CGFloat) -> UIFont {
