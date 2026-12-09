@@ -171,6 +171,33 @@ final class WarrenOutOfTimeGateTests: XCTestCase {
         XCTAssertEqual(routes(gate), [.main, .outOfTime])
     }
 
+    /// The account screen reads the pending state when it opens and hears it
+    /// change, so it never shows a 404 read as out of time while the grant
+    /// is on its way.
+    func test_thePendingStateIsAnnouncedWhenItRisesAndWhenItEnds() {
+        let gate = makeGate()
+        let heard = PendingAnnouncements()
+        let observer = NotificationCenter.default.addObserver(
+            forName: WarrenOutOfTimeGate.betaGrantPendingDidChange,
+            object: gate,
+            queue: nil
+        ) { _ in heard.count += 1 }
+        defer { NotificationCenter.default.removeObserver(observer) }
+
+        gate.betaGrantRequested()
+        XCTAssertEqual(heard.count, 1)
+        XCTAssertTrue(gate.betaGrantPending)
+
+        // A second creation while the first grant is pending changes nothing
+        // the screen shows, so it is not announced.
+        gate.betaGrantRequested()
+        XCTAssertEqual(heard.count, 1)
+
+        gate.betaGrantAnswered(granted: false)
+        XCTAssertEqual(heard.count, 2)
+        XCTAssertFalse(gate.betaGrantPending)
+    }
+
     func test_theTimeoutOfAnEarlierGrantDoesNotEndALaterOne() {
         let gate = makeGate()
 
@@ -183,4 +210,9 @@ final class WarrenOutOfTimeGateTests: XCTestCase {
         XCTAssertTrue(gate.betaGrantPending)
         XCTAssertEqual(presented, 0)
     }
+}
+
+/// Counts the pending state announcements an observer heard.
+private final class PendingAnnouncements: @unchecked Sendable {
+    var count = 0
 }

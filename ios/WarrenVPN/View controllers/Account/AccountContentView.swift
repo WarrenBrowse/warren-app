@@ -136,7 +136,10 @@ class AccountContentView: UIView {
 
     /// Updates both the prominent remaining-time headline and the
     /// paid-until row from the same expiry so they can never disagree.
-    func setExpiry(_ expiry: Date?) {
+    /// While the beta grant of a wallet just created is pending, an expired
+    /// read says the access is being activated rather than out of time.
+    func setExpiry(_ expiry: Date?, betaGrantPending: Bool = false) {
+        accountExpiryRowView.betaGrantPending = betaGrantPending
         accountExpiryRowView.value = expiry
 
         if let expiry, expiry > Date() {

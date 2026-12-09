@@ -89,6 +89,15 @@ class AccountViewController: UIViewController, @unchecked Sendable {
             object: nil
         )
 
+        // The beta grant of a wallet just created answers, or runs out of
+        // time, while this screen is open: the paid-until row reads again.
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(betaGrantPendingDidChange),
+            name: WarrenOutOfTimeGate.betaGrantPendingDidChange,
+            object: nil
+        )
+
         configUI()
         addActions()
         updateView(from: interactor.deviceState)
@@ -135,7 +144,7 @@ class AccountViewController: UIViewController, @unchecked Sendable {
         // Show the Warren wallet SS58 identity in place of the Mullvad
         // account number; fall back to the stored number if unavailable.
         contentView.accountTokenRowView.accountNumber = interactor.walletAddress ?? accountData.number
-        contentView.setExpiry(accountData.expiry)
+        contentView.setExpiry(accountData.expiry, betaGrantPending: interactor.betaGrantPending())
         contentView.setForumIdentity(WarrenForumIdentityStore.load())
     }
 
@@ -175,6 +184,10 @@ class AccountViewController: UIViewController, @unchecked Sendable {
 
     @objc private func forumIdentityDidChange() {
         contentView.setForumIdentity(WarrenForumIdentityStore.load())
+    }
+
+    @objc private func betaGrantPendingDidChange() {
+        updateView(from: interactor.deviceState)
     }
 
     @objc private func handleDismiss() {

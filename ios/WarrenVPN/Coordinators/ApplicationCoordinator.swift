@@ -834,7 +834,10 @@ final class ApplicationCoordinator: Coordinator, Presenting, @preconcurrency Roo
         showingDevices: Bool = false,
         completion: @escaping (Coordinator) -> Void
     ) {
-        let accountInteractor = AccountInteractor(tunnelManager: tunnelManager)
+        let accountInteractor = AccountInteractor(
+            tunnelManager: tunnelManager,
+            betaGrantPending: { [weak self] in self?.outOfTimeGate.betaGrantPending ?? false }
+        )
 
         let coordinator = AccountCoordinator(
             navigationController: CustomNavigationController(),

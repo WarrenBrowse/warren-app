@@ -77,7 +77,18 @@ final class WarrenOutOfTimeGate {
         self.schedule = schedule
     }
 
-    private(set) var betaGrantPending = false
+    /// Posted on the main thread, with the gate as its object, each time
+    /// `betaGrantPending` changes, so the account screen can stop or start
+    /// holding back its out-of-time reading while it is open.
+    static let betaGrantPendingDidChange = Notification.Name("WarrenOutOfTimeGate.betaGrantPendingDidChange")
+
+    private(set) var betaGrantPending = false {
+        didSet {
+            guard betaGrantPending != oldValue else { return }
+            NotificationCenter.default.post(name: Self.betaGrantPendingDidChange, object: self)
+        }
+    }
+
     /// Advanced by every grant requested or ended, so the timeout of an
     /// earlier grant never ends a later one.
     private var grantGeneration = 0

@@ -17,15 +17,23 @@ final class AccountInteractor: Sendable {
     /// The account's devices, for the Devices row and
     /// the list it opens.
     let deviceManaging: any DeviceManaging
+    /// Whether the beta grant of a wallet just created is still pending, read
+    /// from the out-of-time gate that holds the same state for the routes.
+    let betaGrantPending: @Sendable @MainActor () -> Bool
 
     nonisolated(unsafe) var didReceiveTunnelState: (() -> Void)?
     nonisolated(unsafe) var didReceiveDeviceState: (@Sendable (DeviceState) -> Void)?
 
     nonisolated(unsafe) private var tunnelObserver: TunnelObserver?
 
-    init(tunnelManager: TunnelManager, deviceManaging: any DeviceManaging = DeviceManagementInteractor()) {
+    init(
+        tunnelManager: TunnelManager,
+        deviceManaging: any DeviceManaging = DeviceManagementInteractor(),
+        betaGrantPending: @escaping @Sendable @MainActor () -> Bool = { false }
+    ) {
         self.tunnelManager = tunnelManager
         self.deviceManaging = deviceManaging
+        self.betaGrantPending = betaGrantPending
 
         let tunnelObserver =
             TunnelBlockObserver(

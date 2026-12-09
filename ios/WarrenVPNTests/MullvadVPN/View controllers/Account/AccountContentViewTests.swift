@@ -34,6 +34,39 @@ final class AccountContentViewTests: XCTestCase {
         )
     }
 
+    /// The out-of-time screen holds a 404 read back while the beta grant of a
+    /// wallet just created is on its way, and so does the account screen.
+    func testAnExpiredReadWhileTheBetaGrantIsPendingReadsAsBeingActivated() {
+        let contentView = AccountContentView()
+
+        contentView.setExpiry(Date(timeIntervalSince1970: 0), betaGrantPending: true)
+
+        XCTAssertTrue(contentView.remainingTimeLabel.isHidden)
+        XCTAssertEqual(
+            contentView.accountExpiryRowView.accessibilityValue,
+            NSLocalizedString("Activating your beta access", comment: "")
+        )
+
+        contentView.setExpiry(Date(timeIntervalSince1970: 0), betaGrantPending: false)
+
+        XCTAssertEqual(
+            contentView.accountExpiryRowView.accessibilityValue,
+            NSLocalizedString("OUT OF TIME", comment: "")
+        )
+    }
+
+    func testAPendingBetaGrantNeverHidesALiveDate() {
+        let contentView = AccountContentView()
+
+        contentView.setExpiry(Date().addingTimeInterval(86400 * 30), betaGrantPending: true)
+
+        XCTAssertFalse(contentView.remainingTimeLabel.isHidden)
+        XCTAssertNotEqual(
+            contentView.accountExpiryRowView.accessibilityValue,
+            NSLocalizedString("Activating your beta access", comment: "")
+        )
+    }
+
     func testUnknownExpiryShowsUnavailablePlaceholder() {
         let contentView = AccountContentView()
 

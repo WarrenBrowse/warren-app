@@ -10,11 +10,23 @@ import Foundation
 import UIKit
 
 class AccountExpiryRow: UIView {
+    /// The beta grant of a wallet just created is on its way: the out-of-time
+    /// gate holds an expired read back, and so does this row. Set before
+    /// `value`, which renders.
+    var betaGrantPending = false
+
     var value: Date? {
         didSet {
             let expiry = value
 
-            if let expiry, expiry <= Date() {
+            if let expiry, expiry <= Date(), betaGrantPending {
+                let localizedString = NSLocalizedString("Activating your beta access", comment: "")
+
+                valueLabel.text = localizedString
+                accessibilityValue = localizedString
+
+                valueLabel.textColor = .white
+            } else if let expiry, expiry <= Date() {
                 let localizedString = NSLocalizedString("OUT OF TIME", comment: "")
 
                 valueLabel.text = localizedString
