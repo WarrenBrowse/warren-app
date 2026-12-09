@@ -148,7 +148,11 @@ impl WarrenIdentityManager {
     #[must_use]
     pub fn reload_from_disk(&self, settings_dir: &Path) -> Option<[u8; 32]> {
         let seed = warren_signer::load_seed(settings_dir)?;
-        Some(self.swap_to(seed))
+        let pubkey = self.swap_to(seed);
+        // Signed in with a phrase: a record of closed accounts that does not
+        // name this wallet is erased, and one that does stays.
+        warren_standing::api_auth::closed_accounts().signed_in(&pubkey);
+        Some(pubkey)
     }
 
     /// Mints a brand-new identity (create-account flow): generates and
@@ -161,7 +165,9 @@ impl WarrenIdentityManager {
         let phrase = warren_signer::generate_and_store_mnemonic(settings_dir)?;
         let seed = warren_identity::seed_from_mnemonic(&phrase)
             .map_err(|e| io::Error::other(format!("freshly generated mnemonic invalid: {e}")))?;
-        Ok(self.swap_to(seed))
+        let pubkey = self.swap_to(seed);
+        warren_standing::api_auth::closed_accounts().signed_in(&pubkey);
+        Ok(pubkey)
     }
 
     /// Neutralizes the identity after a true sign-out: both views swap

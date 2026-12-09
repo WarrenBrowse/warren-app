@@ -66,6 +66,9 @@ struct IssuerState {
     /// The name the registry holds for the device, answered to every
     /// registration whatever it carries: a rename made from another device.
     registry_name: Mutex<Option<String>>,
+    /// Answers every request with the API's word that the account moved to
+    /// another phrase (401 `{"error":"account_closed"}`).
+    close_account: AtomicBool,
 }
 
 #[derive(Clone)]
@@ -91,6 +94,7 @@ impl FakeIssuer {
             issued_as: Mutex::new(Vec::new()),
             revoke_device: AtomicBool::new(false),
             registry_name: Mutex::new(None),
+            close_account: AtomicBool::new(false),
         }))
     }
 
@@ -158,6 +162,12 @@ impl HttpTransport for FakeIssuer {
         self.0.requests.fetch_add(1, Ordering::SeqCst);
         if self.0.fail_transport.load(Ordering::SeqCst) {
             return Err(TransportError::Connect("fake transport down".to_owned()));
+        }
+        if self.0.close_account.load(Ordering::SeqCst) {
+            return Ok(HttpResponse::new(
+                401,
+                br#"{"error":"account_closed"}"#.to_vec(),
+            ));
         }
         let ok = |body: Vec<u8>| Ok(HttpResponse::new(200, body));
         if request.url.ends_with("/v1/port-entitlements/keys") {
@@ -497,6 +507,60 @@ async fn a_banned_wallet_is_not_asked_again_before_the_interval() {
     tokio::time::advance(super::REFRESH_INTERVAL - Duration::from_secs(1)).await;
     tokio::task::yield_now().await;
     assert_eq!(issuer.requests(), rounds, "a ban is not retried early");
+}
+
+/// A record of closed accounts of its own, so no other test sees it.
+fn closed_accounts() -> &'static crate::api_auth::ClosedAccounts {
+    Box::leak(Box::new(crate::api_auth::ClosedAccounts::new()))
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_fresh_client_for_a_closed_wallet_sends_nothing() {
+    let issuer = FakeIssuer::new(&[100]);
+    let (_t, now) = clock(NOW);
+    let closed = closed_accounts();
+    closed.note(&[1; 32], &warren_api::ClientError::AccountClosed);
+    let mint = EntitlementMint::new(now).with_closed_accounts(closed);
+    let built = Arc::new(AtomicBool::new(false));
+
+    let source = mint.slot_source([1; 32], key(), {
+        let built = Arc::clone(&built);
+        let issuer = issuer.clone();
+        move || {
+            built.store(true, Ordering::SeqCst);
+            client(&issuer)
+        }
+    });
+    tokio::time::advance(Duration::from_secs(3 * 600)).await;
+    tokio::task::yield_now().await;
+
+    assert!(!built.load(Ordering::SeqCst), "no client is built");
+    assert_eq!(issuer.requests(), 0, "nothing is sent");
+    assert!(source.credential(0).is_none());
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_account_closed_answer_records_the_wallet_and_ends_its_refresh() {
+    let issuer = FakeIssuer::new(&[100]);
+    issuer.0.close_account.store(true, Ordering::SeqCst);
+    let (_t, now) = clock(NOW);
+    let closed = closed_accounts();
+    let mint = EntitlementMint::new(now).with_closed_accounts(closed);
+    let _source = mint.slot_source([1; 32], key(), || client(&issuer));
+    wait_for(|| issuer.requests() >= 1).await;
+    for _ in 0..50 {
+        tokio::task::yield_now().await;
+    }
+    let rounds = issuer.requests();
+
+    assert!(closed.is_closed(&[1; 32]), "the wallet is recorded closed");
+    tokio::time::advance(super::REFRESH_INTERVAL * 3).await;
+    tokio::task::yield_now().await;
+    assert_eq!(
+        issuer.requests(),
+        rounds,
+        "a closed account is never asked again"
+    );
 }
 
 #[tokio::test(start_paused = true)]

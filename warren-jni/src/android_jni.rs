@@ -304,6 +304,9 @@ pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_initLogger(
     // 115), in the same directory.
     #[cfg(feature = "tunnel")]
     crate::devices::install_in(&files_dir);
+    // The accounts the API answered closed, so a relaunch builds no client
+    // for them either.
+    warren_standing::api_auth::persist_closed_accounts_in(&files_dir);
     // The strike ledger lives beside the token bundle, in the same private,
     // never-backed-up directory.
     #[cfg(feature = "tunnel")]

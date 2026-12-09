@@ -39,6 +39,7 @@ use warren_api::{
 };
 
 use crate::PortRefusal;
+use crate::api_auth::ClosedAccounts;
 use crate::device::InstallDevice;
 
 /// Unix-seconds clock seam. The clock is a system boundary: tests drive epochs
@@ -215,6 +216,7 @@ pub struct EntitlementMint<T> {
     runtime: Option<tokio::runtime::Handle>,
     activity: Option<tokio::sync::watch::Receiver<bool>>,
     online_edge: Option<tokio::sync::watch::Receiver<u64>>,
+    closed: &'static ClosedAccounts,
 }
 
 impl<T: HttpTransport + 'static> EntitlementMint<T> {
@@ -228,7 +230,17 @@ impl<T: HttpTransport + 'static> EntitlementMint<T> {
             runtime: None,
             activity: None,
             online_edge: None,
+            closed: crate::api_auth::closed_accounts(),
         }
+    }
+
+    /// Reads and keeps the closed accounts in `closed` rather than the
+    /// process's record: a wallet recorded there builds no client and sends
+    /// nothing, and one the API answers `account_closed` is recorded there.
+    #[must_use]
+    pub fn with_closed_accounts(mut self, closed: &'static ClosedAccounts) -> Self {
+        self.closed = closed;
+        self
     }
 
     /// Runs a lost round again as soon as `edge` moves, the client's
@@ -297,12 +309,19 @@ impl<T: HttpTransport + 'static> EntitlementMint<T> {
     /// `blinding` is the wallet's [`BlindingKey::port_entitlement`] key, from
     /// the same seed as the client's identity: the issuer serves an account
     /// only the batch it first signed for it.
+    ///
+    /// A wallet whose account is recorded closed builds no client and sends
+    /// nothing: its source never vends, and every rule's request goes bare.
     pub fn slot_source(
         &self,
         wallet_pubkey: [u8; 32],
         blinding: BlindingKey,
         make_client: impl FnOnce() -> WarrenApiClient<T>,
     ) -> SlotSource {
+        if self.closed.is_closed(&wallet_pubkey) {
+            log::info!("Warren port entitlements: the account moved to another phrase, none asked");
+            return Arc::new(|_slot: usize| None);
+        }
         self.slots(wallet_pubkey, blinding, make_client)
     }
 
@@ -345,6 +364,7 @@ impl<T: HttpTransport + 'static> EntitlementMint<T> {
                         revocation: self.revocation_sink.clone(),
                         device: self.device.clone(),
                         device_id,
+                        closed: self.closed,
                     },
                     self.activity.clone(),
                     self.online_edge.clone(),
@@ -377,6 +397,8 @@ struct Sinks {
     device: Option<InstallDevice>,
     /// The device the manager asks as.
     device_id: Option<DeviceId>,
+    /// Where an `account_closed` answer records the wallet.
+    closed: &'static ClosedAccounts,
 }
 
 /// The first round runs immediately (stock as soon as a wallet is seen), then
@@ -422,6 +444,15 @@ async fn refresh_forever<T: HttpTransport + 'static>(
         }
         if let (Some(device), Some(name)) = (&sinks.device, manager.device_name()) {
             device.keep_name(&name);
+        }
+        if let Err(TokenClientError::Api(error @ ClientError::AccountClosed)) = &outcome {
+            // Terminal: no call made as this wallet is accepted again, and
+            // the record stops every later client of it before it is built.
+            sinks.closed.note(&wallet_pubkey, error);
+            log::info!(
+                "Warren port-entitlement refresh stopped: the account moved to another phrase"
+            );
+            return;
         }
         shortage.on_refresh(&outcome);
         let lost = match outcome {

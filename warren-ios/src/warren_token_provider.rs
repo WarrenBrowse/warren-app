@@ -79,6 +79,17 @@ fn spawn_refresh(
                 }
                 return;
             }
+            if let Err(warren_api::TokenClientError::Api(
+                error @ warren_api::ClientError::AccountClosed,
+            )) = &refreshed
+            {
+                // Terminal: the record stops every later client of the wallet.
+                warren_standing::api_auth::closed_accounts().note(&wallet_pubkey, error);
+                tracing::info!(
+                    "Warren v7 token refresh stopped: the account moved to another phrase"
+                );
+                return;
+            }
             if let Err(e) = refreshed {
                 // The issuer refuses a banned wallet:
                 // that goes to the standing, which blocks the tunnel before an
@@ -125,9 +136,17 @@ pub(crate) fn provider_for(
     blinding: BlindingKey,
     rotation_dir: Option<&std::path::Path>,
 ) -> SessionTokenProvider {
-    let pubkey = warren_identity::derive_node_key(wallet_seed)
-        .verifying_key()
-        .to_bytes();
+    let pubkey = warren_standing::api_auth::wallet_of(wallet_seed);
+    // A record that names another wallet is erased: the user signed in with
+    // another phrase.
+    let closed = warren_standing::api_auth::closed_accounts();
+    closed.signed_in(&pubkey);
+    if closed.is_closed(&pubkey) {
+        // The account moved to another phrase: no client logs in again, and
+        // the tokens-only session does not come up.
+        tracing::info!("Warren v7 tokens: the account moved to another phrase, none asked");
+        return Arc::new(Vec::new);
+    }
     let device = crate::warren_devices_ffi::registry().device();
     let device_id = device.map(|device| device.identity().device_id);
 

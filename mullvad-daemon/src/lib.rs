@@ -3336,6 +3336,9 @@ impl Daemon {
         if logout_result.is_ok() {
             self.warren_session.logged_out_now();
             self.warren_wallet_activity.set(false);
+            // A logout erases the record of closed accounts: the next sign-in
+            // starts from what the API answers it.
+            warren_standing::api_auth::closed_accounts().forget();
         }
 
         let result = match logout_result {

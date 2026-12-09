@@ -218,6 +218,216 @@ pub fn noted<T>(result: Result<T, ClientError>) -> Result<T, ClientError> {
     result
 }
 
+/// The wallets whose account the API answered `account_closed` (HTTP 401
+/// `{"error":"account_closed"}`): the account moved to another recovery
+/// phrase, and no call made as the old wallet will ever be accepted again.
+///
+/// A kept client of the SDK fails every call at once after that answer, but a
+/// client built fresh per use would log in again first. Every builder of such
+/// a client asks [`Self::refuse`] before it builds one, so a recorded wallet
+/// sends nothing. Kept in the same state directory as the update-required
+/// refusal ([`persist_closed_accounts_in`]), so a relaunch and the other
+/// process of the install keep refusing. The record names a wallet by the
+/// SHA-256 of its public key, never by its address. Erased when the user signs
+/// in with another phrase ([`Self::signed_in`]) or logs out ([`Self::forget`]).
+pub struct ClosedAccounts {
+    held: Mutex<Vec<WalletDigest>>,
+    kept: OnceLock<PathBuf>,
+}
+
+/// SHA-256 of a wallet public key: what the record holds of a wallet.
+type WalletDigest = [u8; 32];
+
+/// The file in the state directory that keeps the closed accounts: one JSON
+/// object, `{"closed":["<hex SHA-256 of the wallet public key>", ...]}`.
+pub const CLOSED_ACCOUNTS_FILE: &str = "warren-closed-accounts.json";
+
+#[derive(serde::Serialize, serde::Deserialize, Default)]
+struct ClosedRecord {
+    closed: Vec<String>,
+}
+
+impl Default for ClosedAccounts {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl ClosedAccounts {
+    /// No closed account, kept nowhere but in memory.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            held: Mutex::new(Vec::new()),
+            kept: OnceLock::new(),
+        }
+    }
+
+    /// Keeps the record in `dir` from now on. The first call wins.
+    pub fn keep_in(&self, dir: &Path) {
+        let _ = self.kept.set(dir.join(CLOSED_ACCOUNTS_FILE));
+    }
+
+    /// Whether the account of `wallet` (its Ed25519 public key) is recorded
+    /// closed: in this process, or kept by another process of the install.
+    #[must_use]
+    pub fn is_closed(&self, wallet: &[u8; 32]) -> bool {
+        let digest = digest_of(wallet);
+        self.held().contains(&digest) || self.read_kept().contains(&digest)
+    }
+
+    /// `Err(ClientError::AccountClosed)` when the account of `wallet` is
+    /// recorded closed: the builder of a client for it stops there and sends
+    /// nothing.
+    ///
+    /// # Errors
+    ///
+    /// [`ClientError::AccountClosed`] for a recorded wallet.
+    pub fn refuse(&self, wallet: &[u8; 32]) -> Result<(), ClientError> {
+        if self.is_closed(wallet) {
+            return Err(ClientError::AccountClosed);
+        }
+        Ok(())
+    }
+
+    /// Records `wallet` when `error` is the API's `account_closed`.
+    pub fn note(&self, wallet: &[u8; 32], error: &ClientError) {
+        if !matches!(error, ClientError::AccountClosed) {
+            return;
+        }
+        let digest = digest_of(wallet);
+        let mut held = self.held();
+        if !held.contains(&digest) {
+            log::warn!("The API answers that this account moved to another recovery phrase");
+            held.push(digest);
+        }
+        let mut kept = self.read_kept();
+        if !kept.contains(&digest) {
+            kept.push(digest);
+            self.write_kept(&kept);
+        }
+    }
+
+    /// The user signed in as `wallet`: a record that does not name it is
+    /// erased, and one that does is kept.
+    pub fn signed_in(&self, wallet: &[u8; 32]) {
+        if !self.is_closed(wallet) {
+            self.forget();
+        }
+    }
+
+    /// The user logged out: the record is erased.
+    pub fn forget(&self) {
+        self.held().clear();
+        let Some(path) = self.kept.get() else {
+            return;
+        };
+        match std::fs::remove_file(path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => log::warn!("The closed accounts could not be erased: {}", error.kind()),
+        }
+    }
+
+    fn held(&self) -> std::sync::MutexGuard<'_, Vec<WalletDigest>> {
+        self.held.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Read on every ask: the other process of the install may have kept or
+    /// erased it since. An unreadable file holds nothing, so a damaged one
+    /// never locks anybody out.
+    fn read_kept(&self) -> Vec<WalletDigest> {
+        let Some(path) = self.kept.get() else {
+            return Vec::new();
+        };
+        std::fs::read(path)
+            .ok()
+            .and_then(|raw| serde_json::from_slice::<ClosedRecord>(&raw).ok())
+            .map(|record| {
+                record
+                    .closed
+                    .iter()
+                    .filter_map(|hex| hex::decode(hex).ok()?.try_into().ok())
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// Written whole beside its place and renamed over it, so the other
+    /// process never reads half a file.
+    fn write_kept(&self, digests: &[WalletDigest]) {
+        let Some(path) = self.kept.get() else {
+            return;
+        };
+        let record = ClosedRecord {
+            closed: digests.iter().map(hex::encode).collect(),
+        };
+        let Ok(bytes) = serde_json::to_vec(&record) else {
+            return;
+        };
+        let staged = path.with_extension("json.tmp");
+        let kept = std::fs::write(&staged, bytes).and_then(|()| std::fs::rename(&staged, path));
+        if let Err(error) = kept {
+            log::warn!(
+                "The closed account could not be kept for the next launch: {}",
+                error.kind()
+            );
+        }
+    }
+}
+
+/// What the record holds of `wallet`.
+fn digest_of(wallet: &[u8; 32]) -> WalletDigest {
+    use sha2::Digest as _;
+    sha2::Sha256::digest(wallet).into()
+}
+
+/// The process's record of closed accounts.
+#[must_use]
+pub fn closed_accounts() -> &'static ClosedAccounts {
+    static PROCESS: ClosedAccounts = ClosedAccounts::new();
+    &PROCESS
+}
+
+/// Keeps the process's record of closed accounts in `dir`, the directory
+/// every process of the install shares. The first call wins.
+pub fn persist_closed_accounts_in(dir: &Path) {
+    closed_accounts().keep_in(dir);
+}
+
+/// A client of `seed`'s wallet, built fresh by `build` from the wallet's
+/// identity, for a caller that does not keep it. Every such builder goes
+/// through here, so a wallet whose account is recorded closed gets no client
+/// and sends nothing.
+///
+/// # Errors
+///
+/// [`ClientError::AccountClosed`] for a wallet recorded closed, before
+/// `build` runs.
+pub fn fresh_client<T: HttpTransport>(
+    seed: &WalletSeed,
+    build: impl FnOnce(WarrenIdentity) -> WarrenApiClient<T>,
+) -> Result<WarrenApiClient<T>, ClientError> {
+    closed_accounts().refuse(&wallet_of(seed))?;
+    Ok(build(WarrenIdentity::from_seed(seed)))
+}
+
+/// The Ed25519 public key of `seed`'s wallet, which the record of closed
+/// accounts is asked about.
+#[must_use]
+pub fn wallet_of(seed: &WalletSeed) -> [u8; 32] {
+    derive_node_key(seed).verifying_key().to_bytes()
+}
+
+/// `result` of a call made as `wallet`, noted like [`noted`], and the wallet
+/// recorded closed when the API answered `account_closed`.
+pub fn noted_for<T>(wallet: &[u8; 32], result: Result<T, ClientError>) -> Result<T, ClientError> {
+    if let Err(error) = &result {
+        closed_accounts().note(wallet, error);
+    }
+    noted(result)
+}
+
 /// The name a Warren app gives itself in a login and in `X-Warren-Client`.
 pub const CLIENT_NAME: &str = "warren-app";
 
@@ -466,6 +676,79 @@ mod tests {
         assert!(!changes.has_changed().unwrap(), "told once");
     }
 
+    const CLOSED: [u8; 32] = [0xC1; 32];
+    const OTHER: [u8; 32] = [0xC2; 32];
+
+    /// A process keeping its closed accounts in `dir`.
+    fn closed_in(dir: &Path) -> ClosedAccounts {
+        let process = ClosedAccounts::new();
+        process.keep_in(dir);
+        process
+    }
+
+    #[test]
+    fn only_account_closed_records_the_wallet_and_a_recorded_one_is_refused() {
+        let closed = ClosedAccounts::new();
+        closed.note(&CLOSED, &ClientError::UpdateRequired);
+        assert!(!closed.is_closed(&CLOSED));
+        assert!(closed.refuse(&CLOSED).is_ok());
+
+        closed.note(&CLOSED, &ClientError::AccountClosed);
+
+        assert!(closed.is_closed(&CLOSED));
+        assert!(matches!(
+            closed.refuse(&CLOSED),
+            Err(ClientError::AccountClosed)
+        ));
+        assert!(!closed.is_closed(&OTHER), "another wallet is not refused");
+    }
+
+    #[test]
+    fn a_relaunch_and_the_other_process_still_refuse_a_closed_wallet() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let app = closed_in(dir.path());
+        closed_in(dir.path()).note(&CLOSED, &ClientError::AccountClosed);
+
+        assert!(closed_in(dir.path()).is_closed(&CLOSED), "a relaunch");
+        assert!(app.is_closed(&CLOSED), "the other process");
+    }
+
+    #[test]
+    fn the_kept_record_names_a_wallet_by_a_digest_never_by_its_key() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        closed_in(dir.path()).note(&CLOSED, &ClientError::AccountClosed);
+        let kept = std::fs::read_to_string(dir.path().join(CLOSED_ACCOUNTS_FILE)).expect("kept");
+        assert!(!kept.contains(&hex::encode(CLOSED)), "{kept}");
+        let record: serde_json::Value = serde_json::from_str(&kept).expect("json");
+        assert_eq!(record["closed"].as_array().map(Vec::len), Some(1));
+    }
+
+    #[test]
+    fn another_phrase_or_a_logout_erases_the_record_and_the_same_phrase_keeps_it() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let closed = closed_in(dir.path());
+        closed.note(&CLOSED, &ClientError::AccountClosed);
+
+        closed.signed_in(&CLOSED);
+        assert!(closed_in(dir.path()).is_closed(&CLOSED), "the same phrase");
+
+        closed.signed_in(&OTHER);
+        assert!(!closed.is_closed(&CLOSED), "another phrase");
+        assert!(!closed_in(dir.path()).is_closed(&CLOSED));
+
+        closed.note(&CLOSED, &ClientError::AccountClosed);
+        closed.forget();
+        assert!(!closed.is_closed(&CLOSED), "a logout");
+        assert!(!closed_in(dir.path()).is_closed(&CLOSED));
+    }
+
+    #[test]
+    fn a_damaged_record_refuses_nobody() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::write(dir.path().join(CLOSED_ACCOUNTS_FILE), b"{not json").expect("write");
+        assert!(!closed_in(dir.path()).is_closed(&CLOSED));
+    }
+
     /// A process of `version` keeping its refusal in `dir`, as the iOS app and
     /// its extension each configure theirs over the App Group container.
     fn process_in(dir: &Path, version: &str) -> UpdateRequired {
@@ -639,6 +922,30 @@ mod tests {
         let seen = api.seen.lock().unwrap().clone();
         assert!(seen[1..].iter().all(|s| s.session.is_none()));
         assert_eq!(seen[1].client_header.as_deref(), Some("warren-app/1.4.0"));
+    }
+
+    #[tokio::test]
+    async fn a_fresh_client_for_a_recorded_wallet_is_never_built_and_sends_nothing() {
+        // A seed no other test uses: this one writes the process's record.
+        const CLOSED_SEED: WalletSeed = [0xC3; 32];
+        let api = Arc::new(FakeApi::default());
+        closed_accounts().note(&wallet_of(&CLOSED_SEED), &ClientError::AccountClosed);
+        let mut built = false;
+
+        let refused = fresh_client(&CLOSED_SEED, |identity| {
+            built = true;
+            client(&api, identity)
+        });
+
+        assert!(matches!(refused, Err(ClientError::AccountClosed)));
+        assert!(!built, "no client is built");
+        assert!(api.paths().is_empty(), "nothing is sent");
+
+        let other = fresh_client(&SEED, |identity| client(&api, identity)).expect("built");
+        other
+            .subscription()
+            .await
+            .expect("another wallet is served");
     }
 
     #[tokio::test]

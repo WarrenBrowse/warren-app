@@ -120,9 +120,11 @@ pub(crate) fn install_device_in(dir: &Path) -> InstallDevice {
 }
 
 /// Keeps the install's device identity in `dir`, so every start registers as
-/// the same device of the account.
+/// the same device of the account, and the accounts the API answered closed
+/// beside it, so a restart still refuses to build a client for them.
 pub(crate) fn keep_device_in(dir: &Path) {
     let _ = DEVICE.set(install_device_in(dir));
+    warren_standing::api_auth::persist_closed_accounts_in(dir);
 }
 
 /// The install's device, once [`keep_device_in`] ran.

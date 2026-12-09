@@ -27,7 +27,6 @@ use std::os::raw::c_char;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use warren_api::ReqwestTransport;
-use warren_identity::WarrenIdentity;
 use warren_incidents::NotSent;
 use zeroize::Zeroizing;
 
@@ -95,14 +94,21 @@ fn send(
     request: &warren_api::IncidentPubkeyMismatchRequest,
 ) -> Result<(), NotSent> {
     let handle = crate::warren_ios_runtime().map_err(|_| NotSent::Runtime)?;
-    let identity = WarrenIdentity::from_seed(seed);
-    let client = crate::warren_api_auth::authenticated(warren_api::WarrenApiClient::new(
-        warren_product_env::API_URL.to_owned(),
-        identity,
-        ReqwestTransport::new(),
-    ));
-    warren_standing::api_auth::noted(handle.block_on(client.report_pubkey_mismatch(request)))
-        .map_err(client_error_class)
+    // A wallet whose account moved to another phrase gets no client: it
+    // would log in again only to be refused.
+    let client = warren_standing::api_auth::fresh_client(seed, |identity| {
+        crate::warren_api_auth::authenticated(warren_api::WarrenApiClient::new(
+            warren_product_env::API_URL.to_owned(),
+            identity,
+            ReqwestTransport::new(),
+        ))
+    })
+    .map_err(client_error_class)?;
+    warren_standing::api_auth::noted_for(
+        &warren_standing::api_auth::wallet_of(seed),
+        handle.block_on(client.report_pubkey_mismatch(request)),
+    )
+    .map_err(client_error_class)
 }
 
 /// A client failure as one of the shared report classes. The error itself is

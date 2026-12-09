@@ -402,6 +402,18 @@ fn spawn_refresh<T: HttpTransport + 'static>(
                         }
                         true
                     }
+                    // Terminal: the account moved to another phrase, and the
+                    // record stops every later client of the wallet.
+                    Err(warren_api::TokenClientError::Api(
+                        ref error @ warren_api::ClientError::AccountClosed,
+                    )) => {
+                        warren_standing::api_auth::closed_accounts().note(&wallet_pubkey, error);
+                        log::info!(
+                            "Warren v7 token refresh stopped: the account moved to another phrase"
+                        );
+                        announce_refresh(&credentials, &manager, now());
+                        return Round::Over;
+                    }
                     // A ban refusal is not transient: it goes to the standing,
                     // which blocks the tunnel. Anything else is, and the store
                     // keeps vending what it already holds until the next round

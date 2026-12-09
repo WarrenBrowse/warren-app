@@ -209,6 +209,18 @@ pub async fn run_session(
     crate::android_jni::reset_egress_dead();
     let signing_key = warren_identity::derive_node_key(&wallet_seed);
 
+    // The account moved to another recovery phrase: no client of this wallet
+    // logs in again, so neither mint is built and nothing is dialed. A
+    // record that names another wallet is erased: the user signed in with
+    // another phrase.
+    let closed = warren_standing::api_auth::closed_accounts();
+    closed.signed_in(&signing_key.verifying_key().to_bytes());
+    if closed.is_closed(&signing_key.verifying_key().to_bytes()) {
+        log::warn!("Warren account moved to another recovery phrase; not dialing");
+        status.store(SessionStatus::Disconnected as i32);
+        return;
+    }
+
     // v7 anonymous admission: background-minted Privacy
     // Pass tokens are presented at setup so the exit admits the session
     // without learning the wallet. The main session is tokens-only
