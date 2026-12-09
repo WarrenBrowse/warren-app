@@ -168,6 +168,9 @@ impl From<mullvad_types::states::TunnelState> for proto::TunnelState {
                                 talpid_tunnel::ParameterGenerationError::WarrenPubkeyMismatch { .. } => {
                                     i32::from(GenerationError::WarrenPubkeyMismatch)
                                 }
+                                talpid_tunnel::ParameterGenerationError::CustomExitBelowSealFloor => {
+                                    i32::from(GenerationError::CustomExitBelowSealFloor)
+                                }
                             }
                             } else if let talpid_tunnel::ErrorStateCause::WarrenPubkeyMismatch {
                                 ..
@@ -416,6 +419,7 @@ impl TryFrom<proto::TunnelState> for mullvad_types::states::TunnelState {
                             Ok(proto::error_state::GenerationError::NetworkIpv4Unavailable) => talpid_tunnel::ParameterGenerationError::IpVersionUnavailable { family: IpVersion::V4 },
                             Ok(proto::error_state::GenerationError::NetworkIpv6Unavailable) => talpid_tunnel::ParameterGenerationError::IpVersionUnavailable { family: IpVersion::V6 },
                             Ok(proto::error_state::GenerationError::NoMatchingRelay) => talpid_tunnel::ParameterGenerationError::NoMatchingRelay,
+                            Ok(proto::error_state::GenerationError::CustomExitBelowSealFloor) => talpid_tunnel::ParameterGenerationError::CustomExitBelowSealFloor,
                             // M-8: reconstruct the mismatch details from the
                             // dedicated `warren_pubkey_mismatch_detail` field.
                             Ok(proto::error_state::GenerationError::WarrenPubkeyMismatch) => {
@@ -537,6 +541,32 @@ mod tests {
         assert!(matches!(
             AuthFailed::from(sent),
             AuthFailed::ExitBelowSealFloor
+        ));
+    }
+
+    #[test]
+    fn a_custom_exit_below_the_seal_floor_crosses_the_interface_as_itself() {
+        use mullvad_types::states::TunnelState;
+        use talpid_types::tunnel::{ErrorState, ErrorStateCause, ParameterGenerationError};
+
+        let state = TunnelState::Error(ErrorState::new(
+            ErrorStateCause::TunnelParameterError(
+                ParameterGenerationError::CustomExitBelowSealFloor,
+            ),
+            None,
+        ));
+
+        let back = TunnelState::try_from(crate::types::proto::TunnelState::from(state))
+            .expect("converts back");
+
+        let TunnelState::Error(error) = back else {
+            panic!("not an error state: {back:?}");
+        };
+        assert!(matches!(
+            error.cause(),
+            ErrorStateCause::TunnelParameterError(
+                ParameterGenerationError::CustomExitBelowSealFloor
+            )
         ));
     }
 }

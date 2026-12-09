@@ -12,12 +12,14 @@
 use std::net::SocketAddr;
 
 use ed25519_dalek::{Signer, SigningKey, VerifyingKey};
-use mullvad_types::settings::WarrenCustomExitSettings;
+use mullvad_types::settings::{CustomExitFormat, WarrenCustomExitSettings};
 use talpid_warren_tunnel::{MultiHopConfig, NatPmpConfig, WarrenTunnelParameters};
 use warren_discovery_core::warren_types::{ExitId, WarrenExitAddr, WarrenPubkey};
 use warren_discovery_core::{SelectorError, WarrenRelayQuery};
+use warrenguard_multihop::exit_string::{ExitString, ExitStringError};
 use warrenguard_multihop::{
-    ExitDescriptorSigned, RelayDescriptorSigned, relay_descriptor_signing_payload,
+    ExitDescriptorSigned, KemSuite, RelayDescriptorSigned, SigAlg,
+    exit_descriptor_signing_payload_pq, negotiate_seal_suite, relay_descriptor_signing_payload,
 };
 
 use crate::warren_relay_selector::DaemonWarrenRelaySelector;
@@ -35,6 +37,26 @@ pub enum AssembleError {
     /// connecting somewhere they did not intend.
     #[error("invalid custom exit: {0}")]
     CustomExit(String),
+
+    /// The stored exit string does not read: the engine's reader names
+    /// the check that refused it.
+    #[error("the custom exit string is refused")]
+    CustomExitString(#[source] ExitStringError),
+
+    /// The exit string reads, but names no identity key or no seal key of
+    /// a suite this build dials with: the app needs an update.
+    #[error("this custom exit names no key this version of the app can use: update the app")]
+    CustomExitUnsupportedKeys,
+
+    /// The custom exit offers no seal at or above the floor this tunnel
+    /// dials under. Its server predates the exit string, or runs with a
+    /// separate classical key: the owner updates it and pastes the exit
+    /// string it prints.
+    #[error(
+        "this custom exit offers no quantum-resistant seal, which the quantum-resistant \
+         setting requires: update its server and paste the exit string it prints"
+    )]
+    CustomExitBelowSealFloor,
 }
 
 /// An exit whose datapath this client PROVED alive, with the unix second
@@ -561,25 +583,30 @@ pub fn assemble_failover_for_attempt(
 /// Assembles [`WarrenTunnelParameters`] for the advanced "custom exit"
 /// override, bypassing the relay selector entirely.
 ///
-/// The user supplied an `(endpoint, Ed25519 pubkey, X25519 multihop
-/// pubkey, exit_id, cover_domain?)` out of band (e.g. a self-hosted
-/// `warrenguard serve --multihop` node). We dial it as a **1-hop
-/// multi-hop circuit** whose entry relay and exit are the same node
-/// (`single_node = true`, `relay_id == exit_id`), because the fleet
-/// speaks only the multi-hop wire protocol now. No roster lookup, no
-/// location query, no failover pool. The TOFU pin is skipped by the
-/// caller because typing the keys *is* the pin.
+/// The owner hands the exit over out of band (a self-hosted `warrenguard
+/// serve --multihop` node): its endpoint, an optional cover domain, and its
+/// keys in one of two stored formats ([`CustomExitFormat`]), each read
+/// through an entry point of its own. We dial it as a **1-hop multi-hop
+/// circuit** whose entry relay and exit are the same node (`single_node =
+/// true`, `relay_id == exit_id`), because the fleet speaks only the
+/// multi-hop wire protocol now. No roster lookup, no location query, no
+/// failover pool. The TOFU pin is skipped by the caller because pasting the
+/// keys *is* the pin.
 ///
 /// The client transport re-verifies the RELAY descriptor's operational
 /// signature at dial time (`multihop::dial_relay` ->
-/// `verify_relay_descriptor`) but never the EXIT descriptor's. A
-/// hand-entered node has no operational signer, so we self-sign the relay
-/// descriptor with an EPHEMERAL Ed25519 key generated here and carry that
-/// key as [`MultiHopConfig::operational_pubkey`]: the client's structural
-/// PKI check then passes. This changes no trust. The real anchors remain
-/// the hand-entered Ed25519 pin (relay TLS RPK / relay-auth proof) and the
-/// X25519 HPKE key (payload seal); the exit signature is left `[0u8; 64]`
-/// because the client never verifies it.
+/// `verify_relay_descriptor`), and reads the exit's post-quantum seal key
+/// only from under that same signature ([`MultiHopConfig::signed_mlkem768_pubkey`]).
+/// A hand-entered node has no operational signer, so we sign both
+/// descriptors with an EPHEMERAL key generated here and carry it as
+/// [`MultiHopConfig::operational_pubkey`]. This changes no trust: the
+/// anchors remain the pasted identity key (relay TLS RPK / relay-auth
+/// proof) and the pasted seal keys. An exit with no post-quantum key keeps
+/// its exit signature at zero, which no client verifies.
+///
+/// The seal suite is picked here, by the engine's negotiation function at
+/// `floor`, so an exit below the floor is refused before any dial, with a
+/// reason naming the owner's remedy.
 ///
 /// `country_code` is empty and `city` carries the user's cosmetic label.
 /// The root `exit_addr`/`exit_id` are populated for firewall/routing
@@ -588,52 +615,73 @@ pub fn assemble_failover_for_attempt(
 ///
 /// # Errors
 ///
-/// Returns [`AssembleError::CustomExit`] if the endpoint is not a valid
-/// `host:port`, the Ed25519 pubkey is not 64 hex chars or not a valid
-/// curve point, the X25519 multihop pubkey is not 64 hex chars, or the
-/// exit id is not 32 hex chars.
+/// - [`AssembleError::CustomExit`] if the endpoint is not a valid
+///   `host:port`, if neither format is filled in, or if a field of the
+///   frozen format does not parse.
+/// - [`AssembleError::CustomExitString`] if the exit string does not read.
+/// - [`AssembleError::CustomExitUnsupportedKeys`] if the exit string names
+///   no identity key or no seal key this build dials with.
+/// - [`AssembleError::CustomExitBelowSealFloor`] if the exit offers no seal
+///   at or above `floor`.
 pub fn assemble_custom(
     custom: &WarrenCustomExitSettings,
     signing_key: SigningKey,
     nat_pmp: Option<NatPmpConfig>,
+    floor: KemSuite,
 ) -> Result<WarrenTunnelParameters, AssembleError> {
     let endpoint: SocketAddr = custom.endpoint.trim().parse().map_err(|_| {
-        AssembleError::CustomExit(format!(
-            "endpoint {:?} is not a valid host:port (bracket IPv6, e.g. [2001:db8::1]:443)",
-            custom.endpoint
-        ))
+        AssembleError::CustomExit(
+            "the endpoint is not a valid host:port (bracket IPv6, e.g. [2001:db8::1]:443)"
+                .to_owned(),
+        )
     })?;
-    let pubkey = WarrenPubkey::from_hex(custom.pubkey_hex.trim())
-        .map_err(|e| AssembleError::CustomExit(format!("pubkey: {e}")))?;
-    let pubkey_bytes = *pubkey.as_bytes();
-    // The Ed25519 key is pinned in-band (RPK / relay-auth proof) but never
-    // re-signed client-side, so reject a non-curve-point now: a typo must
-    // fail at assembly, not deep in the QUIC handshake.
-    VerifyingKey::from_bytes(&pubkey_bytes).map_err(|e| {
-        AssembleError::CustomExit(format!("pubkey is not a valid Ed25519 point: {e}"))
-    })?;
-
-    let exit_id = ExitId::from_hex(custom.exit_id_hex.trim())
-        .map_err(|e| AssembleError::CustomExit(format!("exit_id: {e}")))?;
-    let exit_id_bytes = *exit_id.as_bytes();
-
-    let x25519_bytes: [u8; 32] = {
-        let raw = hex::decode(custom.x25519_multihop_pubkey_hex.trim())
-            .map_err(|e| AssembleError::CustomExit(format!("x25519 multihop pubkey: {e}")))?;
-        raw.try_into().map_err(|v: Vec<u8>| {
-            AssembleError::CustomExit(format!(
-                "x25519 multihop pubkey: expected 32 bytes, got {}",
-                v.len()
-            ))
-        })?
-    };
-
     let cover_domain = custom
         .cover_domain
         .as_deref()
         .map(str::trim)
         .filter(|d| !d.is_empty())
         .map(str::to_owned);
+
+    let mut exit = match custom.format() {
+        Some(CustomExitFormat::ExitString) => {
+            exit_from_exit_string(&custom.exit_string, endpoint, cover_domain.clone())?
+        }
+        Some(CustomExitFormat::FrozenSeparateKeys) => {
+            exit_from_frozen_separate_keys(custom, endpoint, cover_domain.clone())?
+        }
+        None => {
+            return Err(AssembleError::CustomExit(
+                "neither an exit string nor the separate keys are set".to_owned(),
+            ));
+        }
+    };
+    let pubkey = WarrenPubkey::from_bytes(exit.exit_ed25519_pubkey);
+    let exit_id = exit.exit_id;
+
+    // Ephemeral self-sign of both descriptors (see fn doc). Seed from
+    // `rand::random()` rather than `SigningKey::generate` to avoid coupling
+    // to a specific rand_core version; the key is trust-free and discarded
+    // after signing.
+    let ephemeral = SigningKey::from_bytes(&rand::random());
+    let relay_signature = ephemeral
+        .sign(&relay_descriptor_signing_payload(
+            exit_id.as_bytes(),
+            &exit.exit_ed25519_pubkey,
+        ))
+        .to_bytes();
+    if let Some(key) = exit.exit_mlkem768_pubkey.as_deref() {
+        exit.signature = ephemeral
+            .sign(&exit_descriptor_signing_payload_pq(
+                exit.exit_id,
+                &exit.exit_x25519_multihop_pubkey,
+                exit.dns_disabled,
+                key,
+            ))
+            .to_bytes();
+    }
+    let operational_pubkey = ephemeral.verifying_key();
+    negotiate_seal_suite(&operational_pubkey, &exit, floor)
+        .map_err(|_| AssembleError::CustomExitBelowSealFloor)?;
 
     let mut exit_addr = WarrenExitAddr::from_ip_addrs(pubkey, [endpoint]);
     if let Some(domain) = &cover_domain {
@@ -652,23 +700,10 @@ pub fn assemble_custom(
             .with_tcp_fallback();
     }
 
-    // Ephemeral self-sign of the relay descriptor (see fn doc). Seed from
-    // `rand::random()` rather than `SigningKey::generate` to avoid coupling
-    // to a specific rand_core version; the key is trust-free and discarded
-    // after signing.
-    let ephemeral = SigningKey::from_bytes(&rand::random());
-    let relay_signature = ephemeral
-        .sign(&relay_descriptor_signing_payload(
-            &exit_id_bytes,
-            &pubkey_bytes,
-        ))
-        .to_bytes();
-    let operational_pubkey = ephemeral.verifying_key();
-
     let multi_hop = MultiHopConfig {
         relay: RelayDescriptorSigned {
-            relay_id: exit_id_bytes,
-            relay_ed25519_pubkey: pubkey_bytes,
+            relay_id: *exit_id.as_bytes(),
+            relay_ed25519_pubkey: exit.exit_ed25519_pubkey,
             endpoint,
             // A hand-entered node is one address: nothing published a second
             // family for it.
@@ -677,18 +712,7 @@ pub fn assemble_custom(
             tcp_fallback: cover_domain.is_some(),
             signature: relay_signature,
         },
-        exit: ExitDescriptorSigned {
-            exit_id,
-            exit_ed25519_pubkey: pubkey_bytes,
-            exit_x25519_multihop_pubkey: x25519_bytes,
-            endpoint: Some(endpoint),
-            cover_domain,
-            // Left unsigned: the client never verifies the exit descriptor
-            // signature (only the relay one, self-signed above).
-            signature: [0u8; 64],
-            dns_disabled: false,
-            exit_mlkem768_pubkey: None,
-        },
+        exit,
         operational_pubkey,
         // Empty geo: a hand-entered node is not in the signed directory, so
         // the caller falls back to the single-hop relay-list lookup for the
@@ -749,6 +773,84 @@ pub fn assemble_custom(
         credentials: None,
         // Set by the generator from the daemon's configuration.
         cache_dir: None,
+    })
+}
+
+/// The exit descriptor of a custom exit stored as an exit string, read
+/// through the engine's reader, which refuses an unknown registry number
+/// and runs every key through the decoder of its suite.
+fn exit_from_exit_string(
+    text: &str,
+    endpoint: SocketAddr,
+    cover_domain: Option<String>,
+) -> Result<ExitDescriptorSigned, AssembleError> {
+    let read = ExitString::read(text).map_err(AssembleError::CustomExitString)?;
+    // The dial pins the exit's identity in its TLS handshake, which takes the
+    // key of the frozen signature suite; the seal needs the classical key,
+    // which a hybrid key carries in it.
+    let exit_ed25519_pubkey = read
+        .identity_key(SigAlg::FROZEN_FORMATS)
+        .and_then(|key| key.try_into().ok())
+        .ok_or(AssembleError::CustomExitUnsupportedKeys)?;
+    let exit_x25519_multihop_pubkey = read
+        .classical_seal_key()
+        .ok_or(AssembleError::CustomExitUnsupportedKeys)?;
+    Ok(ExitDescriptorSigned {
+        exit_id: read.exit_id(),
+        exit_ed25519_pubkey,
+        exit_x25519_multihop_pubkey,
+        endpoint: Some(endpoint),
+        cover_domain,
+        // Signed by the caller when a post-quantum key rides it.
+        signature: [0u8; 64],
+        dns_disabled: false,
+        exit_mlkem768_pubkey: read.hybrid_encapsulation_key().map(<[u8]>::to_vec),
+    })
+}
+
+/// The exit descriptor of a custom exit stored in the frozen format of
+/// separate fields. The format names no suite, so it reads as the classical
+/// exit it always described, and only through this entry point.
+fn exit_from_frozen_separate_keys(
+    custom: &WarrenCustomExitSettings,
+    endpoint: SocketAddr,
+    cover_domain: Option<String>,
+) -> Result<ExitDescriptorSigned, AssembleError> {
+    let pubkey = WarrenPubkey::from_hex(custom.pubkey_hex.trim())
+        .map_err(|e| AssembleError::CustomExit(format!("pubkey: {e}")))?;
+    let pubkey_bytes = *pubkey.as_bytes();
+    // The Ed25519 key is pinned in-band (RPK / relay-auth proof) but never
+    // re-signed client-side, so reject a non-curve-point now: a typo must
+    // fail at assembly, not deep in the QUIC handshake.
+    VerifyingKey::from_bytes(&pubkey_bytes).map_err(|e| {
+        AssembleError::CustomExit(format!("pubkey is not a valid Ed25519 point: {e}"))
+    })?;
+
+    let exit_id = ExitId::from_hex(custom.exit_id_hex.trim())
+        .map_err(|e| AssembleError::CustomExit(format!("exit_id: {e}")))?;
+
+    let x25519_bytes: [u8; 32] = {
+        let raw = hex::decode(custom.x25519_multihop_pubkey_hex.trim())
+            .map_err(|e| AssembleError::CustomExit(format!("x25519 multihop pubkey: {e}")))?;
+        raw.try_into().map_err(|v: Vec<u8>| {
+            AssembleError::CustomExit(format!(
+                "x25519 multihop pubkey: expected 32 bytes, got {}",
+                v.len()
+            ))
+        })?
+    };
+
+    Ok(ExitDescriptorSigned {
+        exit_id,
+        exit_ed25519_pubkey: pubkey_bytes,
+        exit_x25519_multihop_pubkey: x25519_bytes,
+        endpoint: Some(endpoint),
+        cover_domain,
+        // Left unsigned: with no post-quantum key the client never verifies
+        // the exit descriptor signature (only the relay one).
+        signature: [0u8; 64],
+        dns_disabled: false,
+        exit_mlkem768_pubkey: None,
     })
 }
 
@@ -1409,7 +1511,281 @@ mod tests {
             exit_id_hex: "dd".repeat(16),
             cover_domain: None,
             label: String::new(),
+            exit_string: String::new(),
         }
+    }
+
+    /// The floor a tunnel dials under with the quantum-resistant setting off.
+    fn classical_floor() -> KemSuite {
+        talpid_warren_tunnel::app_routes::seal_floor(false)
+    }
+
+    /// The floor a tunnel dials under with the quantum-resistant setting as
+    /// a fresh install has it.
+    fn default_floor() -> KemSuite {
+        talpid_warren_tunnel::app_routes::seal_floor(
+            mullvad_types::wireguard::QuantumResistantState::default().enabled(),
+        )
+    }
+
+    fn exit_string_vector() -> serde_json::Value {
+        let path = format!(
+            "{}/../vectors/custom_exit_string_v1.json",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let text = std::fs::read_to_string(&path)
+            .unwrap_or_else(|e| panic!("{path}: {e} (git submodule update --init vectors)"));
+        serde_json::from_str(&text).expect("the vector is JSON")
+    }
+
+    /// The exit string of the vector's accepted case `name`.
+    fn accepted_exit_string(name: &str) -> String {
+        exit_string_vector()["valid"]
+            .as_array()
+            .expect("valid cases")
+            .iter()
+            .find(|case| case["name"] == name)
+            .and_then(|case| case["exit_string"].as_str())
+            .unwrap_or_else(|| panic!("no accepted case {name}"))
+            .to_owned()
+    }
+
+    fn pasted_custom(endpoint: &str, exit_string: &str) -> WarrenCustomExitSettings {
+        WarrenCustomExitSettings {
+            enabled: true,
+            endpoint: endpoint.to_owned(),
+            exit_string: exit_string.to_owned(),
+            ..WarrenCustomExitSettings::default()
+        }
+    }
+
+    #[test]
+    fn an_exit_string_yields_a_custom_exit_sealed_post_quantum() {
+        let pasted = accepted_exit_string("hybrid_then_classical");
+        let custom = pasted_custom("198.51.100.7:443", &pasted);
+        let floor = default_floor();
+
+        let params =
+            assemble_custom(&custom, fixture_signing_key(), None, floor).expect("assembles");
+
+        let read = warrenguard_multihop::exit_string::ExitString::read(&pasted).expect("reads");
+        let mh = params
+            .multi_hop
+            .as_ref()
+            .expect("a 1-hop multi-hop circuit");
+        assert_eq!(mh.exit.exit_id, read.exit_id());
+        assert_eq!(mh.relay.relay_id, *read.exit_id().as_bytes());
+        assert_eq!(
+            Some(&mh.exit.exit_ed25519_pubkey[..]),
+            read.identity_key(warrenguard_multihop::SigAlg::FROZEN_FORMATS)
+        );
+        assert_eq!(
+            mh.relay.relay_ed25519_pubkey, mh.exit.exit_ed25519_pubkey,
+            "one node: the relay is the exit"
+        );
+        assert_eq!(
+            Some(mh.exit.exit_x25519_multihop_pubkey),
+            read.classical_seal_key()
+        );
+        assert_eq!(
+            mh.signed_mlkem768_pubkey().as_deref(),
+            read.hybrid_encapsulation_key(),
+            "the post-quantum key is signed, so the dial seals to it"
+        );
+        assert!(matches!(
+            warrenguard_multihop::negotiate_seal_suite(&mh.operational_pubkey, &mh.exit, floor),
+            Ok(suite) if suite == KemSuite::FROZEN_HYBRID
+        ));
+        warrenguard_multihop::verify_relay_descriptor(&mh.operational_pubkey, &mh.relay)
+            .expect("the dial re-verifies the relay descriptor");
+    }
+
+    #[test]
+    fn the_four_legacy_fields_still_assemble_a_classical_custom_exit() {
+        let custom = fixture_custom("198.51.100.7:443", &fixture_pubkey_hex());
+        let floor = classical_floor();
+
+        let params =
+            assemble_custom(&custom, fixture_signing_key(), None, floor).expect("assembles");
+
+        let mh = params
+            .multi_hop
+            .as_ref()
+            .expect("a 1-hop multi-hop circuit");
+        assert_eq!(mh.exit.exit_x25519_multihop_pubkey, [0xcc; 32]);
+        assert_eq!(*mh.exit.exit_id.as_bytes(), [0xdd; 16]);
+        assert!(mh.signed_mlkem768_pubkey().is_none());
+        assert!(matches!(
+            warrenguard_multihop::negotiate_seal_suite(&mh.operational_pubkey, &mh.exit, floor),
+            Ok(suite) if suite == KemSuite::FROZEN_CLASSICAL
+        ));
+    }
+
+    #[test]
+    fn a_classical_custom_exit_is_refused_under_the_default_setting_with_a_reason_naming_the_remedy()
+     {
+        let legacy = fixture_custom("198.51.100.7:443", &fixture_pubkey_hex());
+        let classical_string =
+            pasted_custom("198.51.100.7:443", &accepted_exit_string("classical_only"));
+
+        for custom in [legacy, classical_string] {
+            let err = assemble_custom(&custom, fixture_signing_key(), None, default_floor())
+                .expect_err("a classical exit under the post-quantum floor");
+
+            assert!(
+                matches!(err, AssembleError::CustomExitBelowSealFloor),
+                "got {err:?}"
+            );
+            let reason = err.to_string();
+            assert!(
+                reason.contains("update its server") && reason.contains("exit string"),
+                "the reason names the remedy: {reason}"
+            );
+        }
+    }
+
+    /// Every string the engine's reader refuses is refused here with the
+    /// reason the shared vector names, an unknown registry number included.
+    #[test]
+    fn every_exit_string_the_engine_refuses_is_refused_with_its_named_reason() {
+        let vector = exit_string_vector();
+        let refused = vector["invalid"].as_array().expect("refused cases");
+        assert!(!refused.is_empty());
+        for case in refused {
+            let custom = pasted_custom(
+                "198.51.100.7:443",
+                case["exit_string"].as_str().expect("exit_string"),
+            );
+
+            let err = assemble_custom(&custom, fixture_signing_key(), None, classical_floor())
+                .expect_err("refused");
+
+            match err {
+                AssembleError::CustomExitString(reason) => assert_eq!(
+                    reason.reason(),
+                    case["reason"].as_str().expect("reason"),
+                    "case {}",
+                    case["name"]
+                ),
+                other => panic!("case {}: got {other:?}", case["name"]),
+            }
+        }
+    }
+
+    /// The format is the field that holds the keys: a stored exit string
+    /// that does not read is never read again as the separate fields.
+    #[test]
+    fn an_exit_string_that_does_not_read_never_falls_back_to_the_separate_keys() {
+        let custom = WarrenCustomExitSettings {
+            exit_string: "wgexit1:00".to_owned(),
+            ..fixture_custom("198.51.100.7:443", &fixture_pubkey_hex())
+        };
+
+        let err = assemble_custom(&custom, fixture_signing_key(), None, classical_floor())
+            .expect_err("the string decides");
+
+        assert!(
+            matches!(err, AssembleError::CustomExitString(_)),
+            "got {err:?}"
+        );
+    }
+
+    /// The custom exit path against a real `warrenguard serve --multihop`,
+    /// with no TUN and nothing on the host's routes or firewall: the pasted
+    /// exit string goes through `assemble_custom` under the default
+    /// setting's floor, and the tunnel's supervisor dials the circuit it
+    /// returns, with that floor, until the exit answers the session setup.
+    /// Under the post-quantum floor the dial seals to the signed ML-KEM key
+    /// and refuses a classical reply, so an established session is a
+    /// session sealed post-quantum.
+    ///
+    /// ```text
+    /// WARREN_CUSTOM_EXIT_STRING="$(the line serve printed)" \
+    /// WARREN_CUSTOM_EXIT_ENDPOINT=<ip>:<port> \
+    ///   cargo test -p mullvad-daemon --lib a_pasted_exit_string_reaches_a_real_serve -- --ignored --nocapture
+    /// ```
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    #[ignore = "dials a warrenguard serve; needs WARREN_CUSTOM_EXIT_STRING and WARREN_CUSTOM_EXIT_ENDPOINT"]
+    async fn a_pasted_exit_string_reaches_a_real_serve_sealed_post_quantum() {
+        use std::sync::Arc;
+        use warrenguard_transport::supervisor::{MultiHopSupervisor, SupervisorConfig};
+
+        let (Ok(pasted), Ok(endpoint)) = (
+            std::env::var("WARREN_CUSTOM_EXIT_STRING"),
+            std::env::var("WARREN_CUSTOM_EXIT_ENDPOINT"),
+        ) else {
+            eprintln!("WARREN_CUSTOM_EXIT_STRING or WARREN_CUSTOM_EXIT_ENDPOINT unset: skipped");
+            return;
+        };
+        let floor = default_floor();
+        let params = assemble_custom(
+            &pasted_custom(&endpoint, &pasted),
+            fixture_signing_key(),
+            None,
+            floor,
+        )
+        .expect("the pasted exit string assembles under the default floor");
+        let circuit = params.multi_hop.expect("a 1-hop multi-hop circuit");
+        let suite = warrenguard_multihop::negotiate_seal_suite(
+            &circuit.operational_pubkey,
+            &circuit.exit,
+            floor,
+        )
+        .expect("a suite at the floor");
+        eprintln!("floor {floor:?}, negotiated seal suite {suite:?}");
+        assert!(circuit.signed_mlkem768_pubkey().is_some());
+
+        let (supervisor, mut sessions) = MultiHopSupervisor::new(SupervisorConfig {
+            relay: Arc::new(circuit.relay.clone()),
+            exit_id: circuit.exit.exit_id,
+            exit_x25519_multihop_pubkey: circuit.exit.exit_x25519_multihop_pubkey,
+            exit_mlkem768_pubkey: circuit.signed_mlkem768_pubkey(),
+            operational_pubkey: circuit.operational_pubkey,
+            client_signing: SigningKey::from_bytes(&rand::random()),
+            bind_addr: talpid_warren_tunnel::app_routes::multi_hop_bind_addr(
+                circuit.relay.endpoint,
+            ),
+            enable_gso: false,
+            use_warren_obfuscation: circuit.use_warren_obfuscation,
+            socket_bypass: None,
+            enable_daita: false,
+            idle_cover: false,
+            backoff: warrenguard_backoff::Backoff::CLIENT_REDIAL,
+            on_reconnect: None,
+            ip_assign_channel: None,
+            wants_ipv6: false,
+            n_connections: 1,
+            pre_swap_check: None,
+            on_overlap_swapped: None,
+            on_dial_refused: None,
+            on_path_rtt: None,
+            session_token_provider: None,
+            setup_clock: None,
+            min_suite: floor,
+            min_tls_kx: warrenguard_transport::KxFloor::Classical,
+            signed_floors: None,
+        });
+        let dial = tokio::spawn(supervisor.run());
+
+        let established = tokio::time::timeout(std::time::Duration::from_secs(30), async {
+            loop {
+                if sessions.borrow_and_update().is_some() {
+                    return true;
+                }
+                if sessions.changed().await.is_err() {
+                    return false;
+                }
+            }
+        })
+        .await;
+        dial.abort();
+
+        assert_eq!(
+            established,
+            Ok(true),
+            "the exit answered the session setup sealed at {suite:?}"
+        );
+        eprintln!("session established with the custom exit, sealed at {suite:?}");
     }
 
     #[test]
@@ -1420,7 +1796,8 @@ mod tests {
         // ALPN_H3 default a plain `warrenguard serve` exit understands).
         let pubkey_hex = fixture_pubkey_hex();
         let custom = fixture_custom("198.51.100.7:443", &pubkey_hex);
-        let params = assemble_custom(&custom, fixture_signing_key(), None).expect("valid");
+        let params = assemble_custom(&custom, fixture_signing_key(), None, classical_floor())
+            .expect("valid");
 
         assert_eq!(
             params.exit_addr.id,
@@ -1481,7 +1858,8 @@ mod tests {
             cover_domain: Some("cdn.example.com".to_owned()),
             ..fixture_custom("198.51.100.7:443", &fixture_pubkey_hex())
         };
-        let params = assemble_custom(&custom, fixture_signing_key(), None).expect("valid");
+        let params = assemble_custom(&custom, fixture_signing_key(), None, classical_floor())
+            .expect("valid");
         assert_eq!(
             params.exit_addr.cover_domain.as_deref(),
             Some("cdn.example.com")
@@ -1504,7 +1882,8 @@ mod tests {
             cover_domain: Some("cdn.example.com".to_owned()),
             ..fixture_custom("198.51.100.7:443", &fixture_pubkey_hex())
         };
-        let params = assemble_custom(&custom, fixture_signing_key(), None).expect("valid");
+        let params = assemble_custom(&custom, fixture_signing_key(), None, classical_floor())
+            .expect("valid");
         assert!(
             params.exit_addr.tcp_fallback,
             "a cover-domain custom exit must arm the TLS-over-TCP carrier"
@@ -1526,7 +1905,8 @@ mod tests {
         // the roster (which would connect the user somewhere they did not
         // choose).
         let custom = fixture_custom("not-a-socket-addr", &"ab".repeat(32));
-        let err = assemble_custom(&custom, fixture_signing_key(), None).unwrap_err();
+        let err =
+            assemble_custom(&custom, fixture_signing_key(), None, classical_floor()).unwrap_err();
         assert!(matches!(err, AssembleError::CustomExit(_)), "got {err:?}");
     }
 
@@ -1534,7 +1914,8 @@ mod tests {
     fn assemble_custom_rejects_malformed_pubkey() {
         // Wrong-length / non-hex pubkey is a hard error.
         let custom = fixture_custom("198.51.100.7:443", "deadbeef");
-        let err = assemble_custom(&custom, fixture_signing_key(), None).unwrap_err();
+        let err =
+            assemble_custom(&custom, fixture_signing_key(), None, classical_floor()).unwrap_err();
         assert!(matches!(err, AssembleError::CustomExit(_)), "got {err:?}");
     }
 
@@ -1547,7 +1928,8 @@ mod tests {
             x25519_multihop_pubkey_hex: "beef".to_owned(),
             ..fixture_custom("198.51.100.7:443", &fixture_pubkey_hex())
         };
-        let err = assemble_custom(&custom, fixture_signing_key(), None).unwrap_err();
+        let err =
+            assemble_custom(&custom, fixture_signing_key(), None, classical_floor()).unwrap_err();
         assert!(matches!(err, AssembleError::CustomExit(_)), "got {err:?}");
     }
 
@@ -1559,7 +1941,8 @@ mod tests {
             exit_id_hex: "abcd".to_owned(),
             ..fixture_custom("198.51.100.7:443", &fixture_pubkey_hex())
         };
-        let err = assemble_custom(&custom, fixture_signing_key(), None).unwrap_err();
+        let err =
+            assemble_custom(&custom, fixture_signing_key(), None, classical_floor()).unwrap_err();
         assert!(matches!(err, AssembleError::CustomExit(_)), "got {err:?}");
     }
 

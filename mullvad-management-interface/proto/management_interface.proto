@@ -528,6 +528,9 @@ message ErrorState {
     // than the one previously pinned. The UI should surface a warning modal
     // rather than the generic "No matching server" message.
     WARREN_PUBKEY_MISMATCH = 7;
+    // The custom exit offers no seal at the quantum-resistant floor; the app
+    // tells its owner to update the server and paste its exit string.
+    CUSTOM_EXIT_BELOW_SEAL_FLOOR = 8;
   }
 
   // Detail message sent alongside WARREN_PUBKEY_MISMATCH.
@@ -910,6 +913,10 @@ message WarrenCustomExitSettings {
   // Hex-encoded 16-byte exit routing id (32 hex chars) carried in the
   // cleartext multi-hop header (relay id == exit id for a 1-hop circuit).
   string exit_id_hex = 7;
+  // The exit string the exit's `warrenguard serve` prints, as pasted. When
+  // set, the daemon reads the exit's keys from it alone and ignores the three
+  // key fields above, which are the frozen format of a classical exit.
+  string exit_string = 8;
 }
 
 // Warren multi-hop settings persisted in Settings.warren_multi_hop and

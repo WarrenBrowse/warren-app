@@ -296,23 +296,57 @@ pub struct WarrenCustomExitSettings {
     /// Optional human label shown in the UI ("My home exit"). Cosmetic.
     #[serde(default)]
     pub label: String,
+    /// The exit string the exit's `warrenguard serve` prints: its id, its
+    /// identity keys and its seal keys, each under its registry number. Held
+    /// as the pasted text, so a seal suite added later changes neither this
+    /// field nor the form that fills it. When set, the three key fields
+    /// above are ignored.
+    #[serde(default)]
+    pub exit_string: String,
+}
+
+/// The format a custom exit's keys are stored in.
+///
+/// It is chosen by the field that holds the keys, never by a reading that
+/// failed: a stored exit string that does not read is refused, and is never
+/// read again as the separate fields, so an exit string stripped of what
+/// names its suites cannot pass for a classical exit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CustomExitFormat {
+    /// [`WarrenCustomExitSettings::exit_string`], which names every key by
+    /// its registry number.
+    ExitString,
+    /// The frozen format of the separate identity key, classical seal key
+    /// and exit id fields, which names no suite: a classical exit.
+    FrozenSeparateKeys,
 }
 
 impl WarrenCustomExitSettings {
-    /// Whether this config should override roster selection: enabled and
-    /// every required field non-empty. The 1-hop multi-hop datapath needs
-    /// all four (endpoint + Ed25519 pin + X25519 HPKE key + exit id), so a
-    /// config missing any of them stays inactive rather than dialing a node
-    /// the multi-hop assembler cannot complete. Field *content* validity
-    /// (parseable endpoint, well-formed keys) is checked downstream; this is
-    /// the cheap gate read on the hot connect path.
+    /// The format the keys are stored in, `None` while neither format is
+    /// filled in.
     #[must_use]
-    pub fn is_active(&self) -> bool {
-        self.enabled
-            && !self.endpoint.trim().is_empty()
-            && !self.pubkey_hex.trim().is_empty()
+    pub fn format(&self) -> Option<CustomExitFormat> {
+        if !self.exit_string.trim().is_empty() {
+            Some(CustomExitFormat::ExitString)
+        } else if !self.pubkey_hex.trim().is_empty()
             && !self.x25519_multihop_pubkey_hex.trim().is_empty()
             && !self.exit_id_hex.trim().is_empty()
+        {
+            Some(CustomExitFormat::FrozenSeparateKeys)
+        } else {
+            None
+        }
+    }
+
+    /// Whether this config should override roster selection: enabled, an
+    /// endpoint, and the keys in one of the two formats. A config missing
+    /// any of them stays inactive rather than dialing a node the multi-hop
+    /// assembler cannot complete. Field *content* validity (parseable
+    /// endpoint, well-formed keys) is checked downstream; this is the cheap
+    /// gate read on the hot connect path.
+    #[must_use]
+    pub fn is_active(&self) -> bool {
+        self.enabled && !self.endpoint.trim().is_empty() && self.format().is_some()
     }
 }
 
@@ -704,6 +738,7 @@ mod warren_custom_exit_tests {
             exit_id_hex: "cc".repeat(16),
             cover_domain: None,
             label: String::new(),
+            exit_string: String::new(),
         };
         assert!(base.is_active());
 
@@ -744,6 +779,37 @@ mod warren_custom_exit_tests {
         );
     }
 
+    /// An exit string and an endpoint are a whole custom exit: the separate
+    /// key fields stay empty, and when they are filled the string still
+    /// decides the format.
+    #[test]
+    fn an_exit_string_and_an_endpoint_make_a_custom_exit_active() {
+        let pasted = WarrenCustomExitSettings {
+            enabled: true,
+            endpoint: "203.0.113.5:443".to_owned(),
+            exit_string: "wgexit1:00".to_owned(),
+            ..WarrenCustomExitSettings::default()
+        };
+        assert!(pasted.is_active());
+        assert_eq!(pasted.format(), Some(CustomExitFormat::ExitString));
+
+        let both = WarrenCustomExitSettings {
+            pubkey_hex: "aa".repeat(32),
+            x25519_multihop_pubkey_hex: "bb".repeat(32),
+            exit_id_hex: "cc".repeat(16),
+            ..pasted.clone()
+        };
+        assert_eq!(both.format(), Some(CustomExitFormat::ExitString));
+
+        assert!(
+            !WarrenCustomExitSettings {
+                endpoint: String::new(),
+                ..pasted
+            }
+            .is_active()
+        );
+    }
+
     /// Forward-compat: a `settings.json` written by an older build (no
     /// `warren_custom_exit` key) must deserialise to the disabled
     /// default, never fail the whole Settings parse.
@@ -767,6 +833,7 @@ mod warren_custom_exit_tests {
             exit_id_hex: "dd".repeat(16),
             cover_domain: Some("cdn.example.com".to_owned()),
             label: "Home".to_owned(),
+            exit_string: "wgexit1:00".to_owned(),
         };
         let json = serde_json::to_string(&custom).unwrap();
         let back: WarrenCustomExitSettings = serde_json::from_str(&json).unwrap();

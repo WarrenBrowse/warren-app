@@ -603,6 +603,7 @@ export namespace ErrorState {
     NETWORK_IPV4_UNAVAILABLE = 5,
     NETWORK_IPV6_UNAVAILABLE = 6,
     WARREN_PUBKEY_MISMATCH = 7,
+    CUSTOM_EXIT_BELOW_SEAL_FLOOR = 8,
     }
 
 }
@@ -1731,6 +1732,8 @@ export class WarrenCustomExitSettings extends jspb.Message {
     setX25519MultihopPubkeyHex(value: string): WarrenCustomExitSettings;
     getExitIdHex(): string;
     setExitIdHex(value: string): WarrenCustomExitSettings;
+    getExitString(): string;
+    setExitString(value: string): WarrenCustomExitSettings;
 
     serializeBinary(): Uint8Array;
     toObject(includeInstance?: boolean): WarrenCustomExitSettings.AsObject;
@@ -1751,6 +1754,7 @@ export namespace WarrenCustomExitSettings {
         label: string,
         x25519MultihopPubkeyHex: string,
         exitIdHex: string,
+        exitString: string,
     }
 }
 

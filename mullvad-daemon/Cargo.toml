@@ -155,8 +155,10 @@ warren-discovery-core = { path = "../../warren-contract/warren-discovery" }
 # `verify_exit_descriptor`) consumed by the daemon-side multi-hop
 # config loader. Direct dep is preferred over a re-export through
 # `talpid-warren-tunnel`: the loader is a daemon concern that should
-# not pull verifier logic into the tunnel adapter crate.
-warrenguard-multihop = { path = "../../warrenguard/crates/warrenguard-multihop" }
+# not pull verifier logic into the tunnel adapter crate. `pq-hpke` brings
+# the exit string reader, which checks a post-quantum seal key with its
+# decoder.
+warrenguard-multihop = { path = "../../warrenguard/crates/warrenguard-multihop", features = ["pq-hpke"] }
 # The post-quantum key-exchange list of the daemon's HTTPS clients (`warren_tls`).
 warrenguard-tls = { path = "../../warrenguard/crates/warrenguard-tls" }
 # Signed HTTP client for warren-api (consumed by

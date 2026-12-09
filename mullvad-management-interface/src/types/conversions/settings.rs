@@ -144,6 +144,7 @@ impl From<&mullvad_types::settings::WarrenCustomExitSettings> for proto::WarrenC
             exit_id_hex: value.exit_id_hex.clone(),
             cover_domain: value.cover_domain.clone(),
             label: value.label.clone(),
+            exit_string: value.exit_string.clone(),
         }
     }
 }
@@ -162,6 +163,7 @@ impl From<proto::WarrenCustomExitSettings> for mullvad_types::settings::WarrenCu
             exit_id_hex: value.exit_id_hex,
             cover_domain: value.cover_domain,
             label: value.label,
+            exit_string: value.exit_string,
         }
     }
 }
@@ -788,6 +790,27 @@ mod app_routing_settings_tests {
         let settings = Settings::try_from(wire).unwrap();
 
         assert_eq!(settings.app_routing, AppRoutingSettings::default());
+    }
+}
+
+#[cfg(test)]
+mod warren_custom_exit_conversion_tests {
+    use super::*;
+    use mullvad_types::settings::WarrenCustomExitSettings;
+
+    /// The pasted exit string crosses the management interface as it was
+    /// pasted, next to the fields of the frozen format.
+    #[test]
+    fn an_exit_string_survives_the_management_interface() {
+        let original = WarrenCustomExitSettings {
+            enabled: true,
+            endpoint: "203.0.113.5:443".to_owned(),
+            exit_string: "wgexit1:00".to_owned(),
+            label: "Home".to_owned(),
+            ..WarrenCustomExitSettings::default()
+        };
+        let back = WarrenCustomExitSettings::from(proto::WarrenCustomExitSettings::from(&original));
+        assert_eq!(back, original);
     }
 }
 

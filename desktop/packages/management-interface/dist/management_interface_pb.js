@@ -5681,7 +5681,8 @@ proto.mullvad_daemon.management_interface.ErrorState.GenerationError = {
   CUSTOM_TUNNEL_HOST_RESOLUTION_ERROR: 4,
   NETWORK_IPV4_UNAVAILABLE: 5,
   NETWORK_IPV6_UNAVAILABLE: 6,
-  WARREN_PUBKEY_MISMATCH: 7
+  WARREN_PUBKEY_MISMATCH: 7,
+  CUSTOM_EXIT_BELOW_SEAL_FLOOR: 8
 };
 
 
@@ -14981,7 +14982,8 @@ proto.mullvad_daemon.management_interface.WarrenCustomExitSettings.toObject = fu
     coverDomain: jspb.Message.getFieldWithDefault(msg, 4, ""),
     label: jspb.Message.getFieldWithDefault(msg, 5, ""),
     x25519MultihopPubkeyHex: jspb.Message.getFieldWithDefault(msg, 6, ""),
-    exitIdHex: jspb.Message.getFieldWithDefault(msg, 7, "")
+    exitIdHex: jspb.Message.getFieldWithDefault(msg, 7, ""),
+    exitString: jspb.Message.getFieldWithDefault(msg, 8, "")
   };
 
   if (includeInstance) {
@@ -15045,6 +15047,10 @@ proto.mullvad_daemon.management_interface.WarrenCustomExitSettings.deserializeBi
     case 7:
       var value = /** @type {string} */ (reader.readString());
       msg.setExitIdHex(value);
+      break;
+    case 8:
+      var value = /** @type {string} */ (reader.readString());
+      msg.setExitString(value);
       break;
     default:
       reader.skipField();
@@ -15121,6 +15127,13 @@ proto.mullvad_daemon.management_interface.WarrenCustomExitSettings.serializeBina
   if (f.length > 0) {
     writer.writeString(
       7,
+      f
+    );
+  }
+  f = message.getExitString();
+  if (f.length > 0) {
+    writer.writeString(
+      8,
       f
     );
   }
@@ -15268,6 +15281,24 @@ proto.mullvad_daemon.management_interface.WarrenCustomExitSettings.prototype.get
  */
 proto.mullvad_daemon.management_interface.WarrenCustomExitSettings.prototype.setExitIdHex = function(value) {
   return jspb.Message.setProto3StringField(this, 7, value);
+};
+
+
+/**
+ * optional string exit_string = 8;
+ * @return {string}
+ */
+proto.mullvad_daemon.management_interface.WarrenCustomExitSettings.prototype.getExitString = function() {
+  return /** @type {string} */ (jspb.Message.getFieldWithDefault(this, 8, ""));
+};
+
+
+/**
+ * @param {string} value
+ * @return {!proto.mullvad_daemon.management_interface.WarrenCustomExitSettings} returns this
+ */
+proto.mullvad_daemon.management_interface.WarrenCustomExitSettings.prototype.setExitString = function(value) {
+  return jspb.Message.setProto3StringField(this, 8, value);
 };
 
 

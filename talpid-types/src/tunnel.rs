@@ -171,6 +171,12 @@ pub enum ParameterGenerationError {
         pinned: String,
         observed: String,
     },
+    /// The custom exit offers no seal at the quantum-resistant floor. Its
+    /// owner updates the server and pastes the exit string it prints.
+    #[error(
+        "The custom exit offers no quantum-resistant seal: update its server and paste its exit string"
+    )]
+    CustomExitBelowSealFloor,
 }
 
 /// Application that prevents setting the firewall policy.

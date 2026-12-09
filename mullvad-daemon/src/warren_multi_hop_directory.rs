@@ -4836,6 +4836,7 @@ mod tests {
                         exit_id_hex: "cc".repeat(16),
                         cover_domain: None,
                         label: String::new(),
+                        exit_string: String::new(),
                     })
                     .await;
             }
@@ -5946,6 +5947,7 @@ mod tests {
                         exit_id_hex: "cc".repeat(16),
                         cover_domain: None,
                         label: String::new(),
+                        exit_string: String::new(),
                     })
                     .await;
             }

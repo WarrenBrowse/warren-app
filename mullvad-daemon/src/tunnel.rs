@@ -1381,11 +1381,14 @@ impl ParametersGenerator {
         // one hand-entered node, so retrying it is correct, not a failover.
         let is_failover = !custom_exit.is_active() && retry_attempt > 0 && last_pubkey.is_some();
         let assemble_result = if custom_exit.is_active() {
-            log::info!(
-                "Warren: custom-exit override active ({}); bypassing roster selection",
-                custom_exit.endpoint
-            );
-            warren_tunnel_params::assemble_custom(&custom_exit, signing_key, nat_pmp)
+            // No address in the log: it is readable by every account.
+            log::info!("Warren: custom-exit override active; bypassing roster selection");
+            warren_tunnel_params::assemble_custom(
+                &custom_exit,
+                signing_key,
+                nat_pmp,
+                talpid_warren_tunnel::app_routes::seal_floor(require_pq),
+            )
         } else if let Some(excluded) = last_pubkey.filter(|_| is_failover) {
             warren_tunnel_params::assemble_failover_for_attempt(
                 &selector,
@@ -2217,6 +2220,11 @@ impl From<Error> for ParameterGenerationError {
                 ParameterGenerationError::CustomTunnelHostResolutionError
             }
             Error::NoAuthDetails | Error::Device(_) => ParameterGenerationError::NoMatchingRelay,
+            // Its own cause, so the app tells the owner what to do with the
+            // server rather than that no server matched.
+            Error::WarrenAssemble(AssembleError::CustomExitBelowSealFloor) => {
+                ParameterGenerationError::CustomExitBelowSealFloor
+            }
             // Warren-generic errors map to `NoMatchingRelay`: they are
             // configuration or transient failures that should cause the
             // state machine to stop trying with the current constraints.
@@ -3125,6 +3133,20 @@ mod m8_pubkey_mismatch_tests {
         assert!(
             matches!(gen_err, ParameterGenerationError::NoMatchingRelay),
             "WarrenSelectorMissing must still produce NoMatchingRelay, got {gen_err:?}"
+        );
+    }
+
+    /// A custom exit below the floor reaches the app as its own cause, which
+    /// names the owner's remedy, and not as "no server matched".
+    #[test]
+    fn a_custom_exit_below_the_seal_floor_maps_to_its_own_cause() {
+        let err = Error::WarrenAssemble(
+            crate::warren_tunnel_params::AssembleError::CustomExitBelowSealFloor,
+        );
+        let gen_err = ParameterGenerationError::from(err);
+        assert!(
+            matches!(gen_err, ParameterGenerationError::CustomExitBelowSealFloor),
+            "got {gen_err:?}"
         );
     }
 }
