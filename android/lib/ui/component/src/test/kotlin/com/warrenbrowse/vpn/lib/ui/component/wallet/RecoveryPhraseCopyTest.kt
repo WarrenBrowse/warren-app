@@ -1,8 +1,8 @@
 package com.warrenbrowse.vpn.lib.ui.component.wallet
 
-import java.io.File
+import com.warrenbrowse.vpn.lib.ui.component.INFORMAL_GERMAN
+import com.warrenbrowse.vpn.lib.ui.component.catalogStrings
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
@@ -24,7 +24,7 @@ class RecoveryPhraseCopyTest {
     @Test
     fun `every Traditional Chinese string names the recovery phrase 復原短語`() {
         val otherNames =
-            strings("values-zh-rTW")
+            catalogStrings("values-zh-rTW")
                 .filter { (_, text) -> OTHER_ZH_HANT_NAMES.containsMatchIn(text) }
                 .map { (name, _) -> name }
 
@@ -34,7 +34,7 @@ class RecoveryPhraseCopyTest {
     @Test
     fun `every Japanese string names the recovery phrase リカバリーフレーズ`() {
         val otherNames =
-            strings("values-ja")
+            catalogStrings("values-ja")
                 .filter { (_, text) -> OTHER_JA_NAMES.containsMatchIn(text) }
                 .map { (name, _) -> name }
 
@@ -42,21 +42,11 @@ class RecoveryPhraseCopyTest {
     }
 
     private fun phraseStrings(values: String): List<Pair<String, String>> =
-        strings(values).filter { (name, _) -> name.startsWith("wallet_") || name in PHRASE_STRINGS }
-
-    private fun strings(values: String): List<Pair<String, String>> {
-        val catalog = File(RESOURCES, "$values/strings.xml")
-        assertTrue(catalog.exists(), "the catalog is read from ${catalog.path}")
-        return STRING.findAll(catalog.readText())
-            .map { it.groupValues[1] to it.groupValues[2] }
-            .toList()
-    }
+        catalogStrings(values).filter { (name, _) ->
+            name.startsWith("wallet_") || name in PHRASE_STRINGS
+        }
 
     private companion object {
-        // Gradle runs a module's unit tests from the module directory.
-        const val RESOURCES = "../resource/src/main/res"
-        val STRING = Regex("""<string name="([a-z0-9_]+)"[^>]*>([^<]*)</string>""")
-
         // The strings outside the wallet_ prefix that a phrase screen or its dialogs show.
         val PHRASE_STRINGS =
             setOf(
@@ -64,14 +54,6 @@ class RecoveryPhraseCopyTest {
                 "account_erase_body_backup",
                 "account_erase_body_device",
                 "onboarding_prop_keys_body",
-            )
-
-        // The informal pronouns, and the informal imperatives these screens would use.
-        val INFORMAL_GERMAN =
-            Regex(
-                """\b(du|dich|dir|dein|deine|deinen|deinem|deiner|deines|gib|tippe|teile|""" +
-                    """speichere|bestätige|versuche|sichere|prüfe|überprüfe|schreibe|bewahre)\b""",
-                RegexOption.IGNORE_CASE,
             )
 
         // 片語 alone is the other name in use, 助記詞 the technical one, and 復原字詞 says "words".
