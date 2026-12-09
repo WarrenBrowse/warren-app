@@ -279,7 +279,10 @@ mod tests {
         let addr: SocketAddr = server.host_with_port().parse().expect("mockito addr");
 
         let resolver = ApiHostResolver::new(API_HOST.to_owned(), fixed_source(Some(addr)));
+        // A direct dial: a proxy taken from the environment (HTTP_PROXY)
+        // would resolve the host itself and answer in the resolver's place.
         let client = reqwest::Client::builder()
+            .no_proxy()
             .dns_resolver2(Arc::new(resolver) as Arc<dyn reqwest::dns::Resolve>)
             .build()
             .unwrap();
@@ -309,7 +312,10 @@ mod tests {
         let addr: SocketAddr = server.host_with_port().parse().expect("mockito addr");
 
         let resolver = ApiHostResolver::new(API_HOST.to_owned(), fixed_source(None));
+        // A direct dial: a proxy taken from the environment (HTTP_PROXY)
+        // would resolve the host itself and answer in the resolver's place.
         let client = reqwest::Client::builder()
+            .no_proxy()
             .dns_resolver2(Arc::new(resolver) as Arc<dyn reqwest::dns::Resolve>)
             .build()
             .unwrap();
@@ -339,7 +345,10 @@ mod tests {
         let addr: SocketAddr = server.host_with_port().parse().expect("mockito addr");
 
         let resolver = ApiHostResolver::new(API_HOST.to_owned(), fixed_source(Some(addr)));
+        // A direct dial: a proxy taken from the environment (HTTP_PROXY)
+        // would resolve the host itself and answer in the resolver's place.
         let client = reqwest::Client::builder()
+            .no_proxy()
             .dns_resolver2(Arc::new(resolver) as Arc<dyn reqwest::dns::Resolve>)
             .build()
             .unwrap();
