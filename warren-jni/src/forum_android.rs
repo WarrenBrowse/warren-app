@@ -868,9 +868,10 @@ fn connect_clock_offset(
 /// In memory only, like the daemon's: a badge is never read off a disk cache.
 static DIGEST: parking_lot::Mutex<DigestState> = parking_lot::Mutex::new(DigestState::new());
 
-/// One conditional fetch of the broadcast forum activity digest
-/// (`GET /v1/forum/digest` on the API host), verified against the pinned
-/// server key with the anti-rollback and freshness rules of
+/// One fetch of the broadcast forum activity digest (`GET /v3/forum/digest`
+/// on the API host under the server anchor followed, and the conditional
+/// `GET /v1/forum/digest` against the pinned server key when `/v3` answers
+/// 404), with the anti-rollback and freshness rules of
 /// [`warren_forum::digest`]. Returns `{"counts":"<hex>"|null,"fetch":"<class>"}`:
 /// `counts` is the whole anonymous document while a fresh one is held (Kotlin
 /// indexes its own slot into it), `fetch` is `ok`, `not-modified`, `rejected`
@@ -899,33 +900,46 @@ fn forum_digest_fetch() -> String {
         log::warn!("forumDigest: initLogger must run first");
         return warren_forum::digest::envelope(None, Refresh::Transport);
     };
-    let url = format!(
-        "{}/v1/forum/digest",
-        crate::product::PRODUCT_API_URL.trim_end_matches('/')
-    );
+    let api_url = crate::product::PRODUCT_API_URL;
+    let url = format!("{}/v1/forum/digest", api_url.trim_end_matches('/'));
     let etag = DIGEST.lock().etag();
     let transport = forum_transport();
-    let fetched = match runtime.block_on(get_conditional(&transport, url, etag.as_deref())) {
-        Ok((response, new_etag)) => match response.status {
-            304 => Fetched::NotModified,
-            200 => Fetched::Body {
-                body: String::from_utf8(response.body).unwrap_or_default(),
-                etag: new_etag,
+    let legacy = || async {
+        match get_conditional(&transport, url, etag.as_deref()).await {
+            Ok((response, new_etag)) => match response.status {
+                304 => Fetched::NotModified,
+                200 => Fetched::Body {
+                    body: String::from_utf8(response.body).unwrap_or_default(),
+                    etag: new_etag,
+                },
+                other => Fetched::Status(other),
             },
-            other => Fetched::Status(other),
-        },
-        Err(err) => {
-            log::debug!("forumDigest: fetch failed ({})", transport_class(&err));
-            Fetched::Transport
+            Err(err) => {
+                log::debug!("forumDigest: fetch failed ({})", transport_class(&err));
+                Fetched::Transport
+            }
         }
     };
+    // `/v3` under the server anchor followed, the conditional legacy read on
+    // a 404 only. The `/v3` reads ride the shared API stack, like the notices
+    // and the exit list: the succession chain a read may ask for first never
+    // leaves outside the tunnel on the forum's protected socket.
+    let api = crate::android_jni::api_transport();
+    let fetched = runtime.block_on(warren_forum::digest::read(
+        warren_product_env::followed::follower(warren_product_env::Anchor::ServerKey),
+        &|path| crate::v3_reads::get(&api, api_url, path),
+        legacy,
+    ));
     let mut state = DIGEST.lock();
-    let refresh = match crate::product::server_pins() {
-        Ok(pins) => state.accept(fetched, pins),
-        Err(unprovisioned) => {
+    let refresh = match (crate::product::server_pins(), fetched) {
+        (Ok(pins), fetched) => state.accept(fetched, pins),
+        (Err(unprovisioned), Fetched::Body { .. }) => {
             log::error!("forumDigest: refused, {unprovisioned}");
             Refresh::Rejected
         }
+        // Not a legacy body, so no pin is read: a `/v3` document verified
+        // under the anchor followed needs none.
+        (Err(_), fetched) => state.accept(fetched, &[]),
     };
     let counts = state.counts(now);
     warren_forum::digest::envelope(counts.as_deref(), refresh)

@@ -156,7 +156,7 @@ pub(crate) fn admit(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use warren_discovery_core::warren_types::{ExitId, SigningKey, WarrenPubkey};
     use warren_discovery_core::{
@@ -164,7 +164,8 @@ mod tests {
         verify_signed_relay_list,
     };
 
-    fn node(seed: u8, name: Option<&str>) -> JsonNode {
+    /// One exit in Helsinki, named by `seed`.
+    pub(crate) fn node(seed: u8, name: Option<&str>) -> JsonNode {
         JsonNode {
             id: hex::encode(WarrenPubkey::from_bytes([seed; 32]).as_bytes()),
             exit_id: ExitId::from_bytes([seed; 16]),

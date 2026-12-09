@@ -21,7 +21,9 @@ warren-discovery-core = { path = "../../warren-contract/warren-discovery" }
 log = { workspace = true }
 # The connect host every signed request goes to and the forum origin a topic
 # link may name are rows of the product table, not constants of this crate.
-warren-product-env = { path = "../warren-product-env" }
+# The `/v3` digest is read through the shared follower of the server anchor
+# (`warren_product_env::followed`).
+warren-product-env = { path = "../warren-product-env", features = ["trust-anchors"] }
 # 16 bytes of OS entropy for the request nonce (the one call site that mints its
 # own nonce; the warren-api client nonces internally for every other call).
 getrandom = "0.2"
@@ -51,6 +53,8 @@ sha2 = "0.10"
 hex = "0.4"
 # Drives the async forum sender against a scripted connect in the tests.
 tokio = { workspace = true, features = ["macros", "rt"] }
+# The test anchor the `/v3` digest read is tested under.
+warren-product-env = { path = "../warren-product-env", features = ["test-helpers"] }
 
 [lints]
 workspace = true

@@ -161,6 +161,12 @@ mod directory_cache;
 #[cfg(any(test, target_os = "android"))]
 mod api_transport;
 
+// The `/v3` documents read on that stack under the server anchor followed
+// (`warren_product_env::followed`), the legacy route on a 404 only;
+// host-tested through each reader.
+#[cfg(any(test, target_os = "android"))]
+mod v3_reads;
+
 // Both verdicts of the signed update manifest from one read; the pairing is
 // host-tested, the fetch is Android-gated in `android_jni`.
 #[cfg(any(test, target_os = "android"))]

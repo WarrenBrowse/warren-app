@@ -276,6 +276,14 @@ pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_initLogger(
     let env = JnixEnv::from(env);
     let files_dir = pathbuf_from_java(&env, files_directory.into());
 
+    // The anchors the `/v3` documents are verified under, kept past their
+    // shipped generation once a succession chain moved them, so a relaunch
+    // starts from the anchor reached. Before the runtime is published: a read
+    // made once it is would otherwise install the followers with no store.
+    if !files_dir.as_os_str().is_empty() {
+        warren_product_env::followed::install_followers(Some(&files_dir));
+    }
+
     if RUNTIME.get().is_none() {
         let rt = match tokio::runtime::Builder::new_multi_thread()
             .enable_all()
@@ -1432,13 +1440,13 @@ static API_TRANSPORT: crate::api_transport::TransportSlot<
 > = crate::api_transport::TransportSlot::new(warren_api::reqwest_transport::ReqwestTransport::new);
 
 #[cfg(target_os = "android")]
-type ApiTransport =
+pub(crate) type ApiTransport =
     crate::api_transport::SharedTransport<warren_api::reqwest_transport::ReqwestTransport>;
 
 /// A handle on the shared stack; a client built around it keeps working
 /// across retirements.
 #[cfg(target_os = "android")]
-const fn api_transport() -> ApiTransport {
+pub(crate) const fn api_transport() -> ApiTransport {
     crate::api_transport::SharedTransport::new(&API_TRANSPORT)
 }
 
@@ -1709,26 +1717,24 @@ fn fetch_relays_or_fallback<T: warren_api::transport::HttpTransport>(
         }
     };
 
-    // `/v2/exits` is unsigned (response is server-signed): the caller's
-    // client carries a placeholder identity, so the code path never relies
-    // on a real mnemonic being available here.
-    let raw = match runtime.block_on(client.list_exits()) {
+    // `/v3/exits` under the server anchor followed, `/v2/exits` against the
+    // pinned key on a 404 only. Both are unsigned requests (the response is
+    // server-signed): the caller's client carries a placeholder identity, so
+    // the code path never relies on a real mnemonic being available here.
+    let read = runtime.block_on(crate::v3_reads::read_relay_list(
+        client,
+        PRODUCT_API_URL,
+        warren_product_env::followed::follower(warren_product_env::Anchor::ServerKey),
+        crate::product::verify_relay_list,
+    ));
+    let signed = match read {
         Ok(s) => s,
-        Err(_) => {
-            log::warn!("listRelays: GET /v2/exits failed; returning cached/empty");
-            return (false, cached_relays_or_empty());
-        }
-    };
-
-    let signed = match crate::product::verify_relay_list(&raw) {
-        Ok(s) => s,
-        Err(e) => {
-            // reason_code() is a stable secret-free category (Display is a
-            // human sentence that can drift across contract versions), so
-            // the label is greppable and aggregatable across releases.
+        Err(reason) => {
+            // A stable secret-free category (a Display is a human sentence
+            // that can drift across contract versions), so the label is
+            // greppable and aggregatable across releases.
             log::warn!(
-                "listRelays: exit directory verify failed: reason={}; returning cached/empty",
-                e.reason_code()
+                "listRelays: exit list read failed: reason={reason}; returning cached/empty"
             );
             return (false, cached_relays_or_empty());
         }
@@ -2083,9 +2089,10 @@ fn fetch_network_stats_json() -> String {
 static NOTICES: parking_lot::Mutex<crate::notices::NoticesState> =
     parking_lot::Mutex::new(crate::notices::NoticesState::new());
 
-/// One fetch of the operator broadcast notices (`GET /v1/notices` on the API
-/// host), verified against the pinned server key with the anti-rollback and
-/// freshness rules of [`crate::notices`]. Returns
+/// One fetch of the operator broadcast notices (`GET /v3/notices` on the API
+/// host under the server anchor followed, `GET /v1/notices` against the pinned
+/// server key when `/v3` answers 404), with the anti-rollback and freshness
+/// rules of [`crate::notices`]. Returns
 /// `{"notices":[{"id":..,"message":..,"level":"info"|"warning"|"error"}],
 /// "fetch":"ok"|"rejected"|"transport"}`: the list is what the banner must
 /// show right now, already filtered for the envelope expiry, each notice's own
@@ -2112,8 +2119,8 @@ pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_noticesFetch<'loc
 }
 
 fn notices_fetch(current_version: &str) -> String {
-    use crate::notices::{Fetched, Refresh, envelope};
-    use warren_api::transport::{HttpRequest, HttpTransport, Method};
+    use crate::notices::{Refresh, envelope};
+    use warren_product_env::{Anchor, followed::follower};
 
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -2128,30 +2135,21 @@ fn notices_fetch(current_version: &str) -> String {
         return envelope(&[], Refresh::Transport);
     };
     let transport = api_transport();
-    let request = HttpRequest {
-        method: Method::Get,
-        url: format!("{}/v1/notices", PRODUCT_API_URL.trim_end_matches('/')),
-        headers: Vec::new(),
-        body: Vec::new(),
-        use_sni: true,
-    };
-    let fetched = match runtime.block_on(transport.execute(request)) {
-        Ok(response) if response.status == 200 => {
-            Fetched::Body(String::from_utf8(response.body).unwrap_or_default())
-        }
-        Ok(response) => Fetched::Status(response.status),
-        Err(_) => {
-            log::debug!("notices: fetch failed");
-            Fetched::Transport
-        }
-    };
+    let fetched = runtime.block_on(crate::notices::read(
+        &transport,
+        PRODUCT_API_URL,
+        follower(Anchor::ServerKey),
+    ));
     let mut state = NOTICES.lock();
-    let refresh = match crate::product::server_pins() {
-        Ok(pins) => state.accept(fetched, pins),
-        Err(unprovisioned) => {
+    let refresh = match (crate::product::server_pins(), fetched) {
+        (Ok(pins), fetched) => state.accept(fetched, pins),
+        (Err(unprovisioned), crate::notices::Fetched::Body(_)) => {
             log::error!("notices: refused, {unprovisioned}");
             Refresh::Rejected
         }
+        // Not a legacy body, so no pin is read: a `/v3` document verified
+        // under the anchor followed needs none.
+        (Err(_), fetched) => state.accept(fetched, &[]),
     };
     envelope(&state.display(now, client_version), refresh)
 }
@@ -2167,8 +2165,9 @@ static ANNOUNCEMENTS: parking_lot::Mutex<crate::announcements::AnnouncementsStat
 static CAMPAIGN_CODES: parking_lot::Mutex<crate::announcements::SessionCodes> =
     parking_lot::Mutex::new(crate::announcements::SessionCodes::new());
 
-/// One fetch of the launch announcements (`GET /v1/announcements` on the API
-/// host), verified against the pinned server key with the anti-rollback and
+/// One fetch of the launch announcements (`GET /v3/announcements` on the API
+/// host under the server anchor followed, `GET /v1/announcements` against the
+/// pinned server key when `/v3` answers 404), with the anti-rollback and
 /// freshness rules of [`crate::announcements`]. Returns
 /// `{"announcements":[{"id":..,"headline":..,"body":..,"level":..,"cta":..,
 /// "voucher_campaign_id":..}],"fetch":"ok"|"rejected"|"transport"}`: the list
@@ -2199,8 +2198,8 @@ pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_announcementsFetc
 }
 
 fn announcements_fetch(current_version: &str) -> String {
-    use crate::announcements::{Fetched, Refresh, envelope};
-    use warren_api::transport::{HttpRequest, HttpTransport, Method};
+    use crate::announcements::{Refresh, envelope};
+    use warren_product_env::{Anchor, followed::follower};
 
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -2215,30 +2214,21 @@ fn announcements_fetch(current_version: &str) -> String {
         return envelope(&[], Refresh::Transport);
     };
     let transport = api_transport();
-    let request = HttpRequest {
-        method: Method::Get,
-        url: format!("{}/v1/announcements", PRODUCT_API_URL.trim_end_matches('/')),
-        headers: Vec::new(),
-        body: Vec::new(),
-        use_sni: true,
-    };
-    let fetched = match runtime.block_on(transport.execute(request)) {
-        Ok(response) if response.status == 200 => {
-            Fetched::Body(String::from_utf8(response.body).unwrap_or_default())
-        }
-        Ok(response) => Fetched::Status(response.status),
-        Err(_) => {
-            log::debug!("announcements: fetch failed");
-            Fetched::Transport
-        }
-    };
+    let fetched = runtime.block_on(crate::announcements::read(
+        &transport,
+        PRODUCT_API_URL,
+        follower(Anchor::ServerKey),
+    ));
     let mut state = ANNOUNCEMENTS.lock();
-    let refresh = match crate::product::server_pins() {
-        Ok(pins) => state.accept(fetched, pins),
-        Err(unprovisioned) => {
+    let refresh = match (crate::product::server_pins(), fetched) {
+        (Ok(pins), fetched) => state.accept(fetched, pins),
+        (Err(unprovisioned), crate::announcements::Fetched::Body(_)) => {
             log::error!("announcements: refused, {unprovisioned}");
             Refresh::Rejected
         }
+        // Not a legacy body, so no pin is read: a `/v3` document verified
+        // under the anchor followed needs none.
+        (Err(_), fetched) => state.accept(fetched, &[]),
     };
     envelope(&state.display(now, client_version), refresh)
 }

@@ -1,5 +1,6 @@
-//! The broadcast forum activity digest (`GET /v1/forum/digest`): the
-//! daemon's `warren_forum_digest_updater` with the loop left to the platform.
+//! The broadcast forum activity digest (`GET /v3/forum/digest`, and
+//! `GET /v1/forum/digest` when `/v3` answers 404): the daemon's
+//! `warren_forum_digest_updater` with the loop left to the platform.
 //!
 //! The document is one anonymous array of unread counts, identical for every
 //! client, so fetching it says nothing about the user: it carries no account,
@@ -14,10 +15,20 @@
 //! nothing changes drops the badge by itself. No on-disk cache, and nothing
 //! surfaced unless it verified.
 
-use warren_discovery_core::{ForumDigestError, VerifiedForumDigest, verify_forum_digest_any};
+use std::future::Future;
 
-/// What one conditional GET brought back, as the transport saw it.
+use warren_discovery_core::{
+    FORUM_DIGEST_PATH_V3, ForumDigestError, VerifiedForumDigest, verify_forum_digest_any,
+    verify_forum_digest_v3,
+};
+use warren_product_env::followed::{AnchorFollower, Answer, DocumentRead, read_document};
+
+/// What one read brought back.
 pub enum Fetched {
+    /// The `/v3` digest, verified under the server anchor followed.
+    Verified(VerifiedForumDigest),
+    /// A `/v3` answer that is refused: the legacy route is not read.
+    Refused,
     /// `304`: the held document is current.
     NotModified,
     /// `200`: a fresh body; `etag` is the response validator when the server
@@ -27,6 +38,24 @@ pub enum Fetched {
     Status(u16),
     /// The request never got an HTTP answer.
     Transport,
+}
+
+/// One read of the digest: `/v3` under `follower` through the platform's
+/// `get`, and the platform's conditional GET of the legacy route, `legacy`,
+/// only when `/v3` answered `404`.
+pub async fn read<G, F, L, LF>(follower: Option<&AnchorFollower>, get: &G, legacy: L) -> Fetched
+where
+    G: Fn(String) -> F,
+    F: Future<Output = Answer>,
+    L: FnOnce() -> LF,
+    LF: Future<Output = Fetched>,
+{
+    match read_document(follower, get, FORUM_DIGEST_PATH_V3, verify_forum_digest_v3).await {
+        DocumentRead::Verified(verified) => Fetched::Verified(verified),
+        DocumentRead::Refused { .. } => Fetched::Refused,
+        DocumentRead::Unanswered => Fetched::Transport,
+        DocumentRead::Legacy => legacy().await,
+    }
 }
 
 /// Outcome of one refresh; what the platform cadence reads. The tokens are the
@@ -93,29 +122,14 @@ impl DigestState {
         match fetched {
             Fetched::NotModified => Refresh::NotModified,
             Fetched::Transport => Refresh::Transport,
+            Fetched::Refused => Refresh::Rejected,
             Fetched::Status(status) => {
                 log::debug!("forumDigest: endpoint returned {status}");
                 Refresh::Rejected
             }
+            Fetched::Verified(verified) => self.hold(verified, None),
             Fetched::Body { body, etag } => match verify_forum_digest_any(&body, pins) {
-                Ok(verified) => {
-                    if verified.generation < self.highest_generation {
-                        log::warn!(
-                            "forumDigest: generation went backwards ({} < {}); ignoring",
-                            verified.generation,
-                            self.highest_generation
-                        );
-                        return Refresh::Rejected;
-                    }
-                    self.highest_generation = verified.generation;
-                    // A server that stops sending a validator must not erase
-                    // the last known one.
-                    if etag.is_some() {
-                        self.etag = etag;
-                    }
-                    self.last = Some(verified);
-                    Refresh::Ok
-                }
+                Ok(verified) => self.hold(verified, etag),
                 Err(e) => {
                     // Never fall back to the body: a badge is an invitation to
                     // click, which is exactly what the signature exists to stop
@@ -125,6 +139,27 @@ impl DigestState {
                 }
             },
         }
+    }
+
+    /// Holds `verified`, with the validator it came with, unless it would move
+    /// the generation backwards.
+    fn hold(&mut self, verified: VerifiedForumDigest, etag: Option<String>) -> Refresh {
+        if verified.generation < self.highest_generation {
+            log::warn!(
+                "forumDigest: generation went backwards ({} < {}); ignoring",
+                verified.generation,
+                self.highest_generation
+            );
+            return Refresh::Rejected;
+        }
+        self.highest_generation = verified.generation;
+        // A server that stops sending a validator must not erase the last
+        // known one.
+        if etag.is_some() {
+            self.etag = etag;
+        }
+        self.last = Some(verified);
+        Refresh::Ok
     }
 
     /// The counts while the held document is fresh at `now`, `None`
@@ -316,6 +351,140 @@ mod tests {
             envelope(None, Refresh::Rejected),
             r#"{"counts":null,"fetch":"rejected"}"#
         );
+    }
+
+    mod v3 {
+        use std::cell::Cell;
+        use std::collections::HashMap;
+
+        use warren_discovery_core::suite_types::SigningKey as AnchorKey;
+        use warren_discovery_core::{
+            ForumDigestV3, NoticesV3, sign_forum_digest_v3, sign_notices_v3,
+        };
+        use warren_product_env::followed::test_helpers::{composite, follower};
+
+        use super::*;
+
+        fn digest_v3(key: &AnchorKey, counts_hex: &str) -> String {
+            let signed = sign_forum_digest_v3(
+                &ForumDigestV3 {
+                    counts_hex: counts_hex.to_owned(),
+                    generation: 3,
+                    signed_at: NOW,
+                    expires_at: NOW + 3600,
+                },
+                &[key],
+            )
+            .expect("signed digest");
+            serde_json::to_string(&signed).expect("an envelope")
+        }
+
+        /// One read over an API answering `v3` on the `/v3` route, `404` on
+        /// any other path, and the legacy digest when the legacy route is read;
+        /// with whether it was.
+        async fn read_with(key: &AnchorKey, v3: (u16, String)) -> (Fetched, bool) {
+            let answers = HashMap::from([(
+                FORUM_DIGEST_PATH_V3.to_owned(),
+                Answer::Http {
+                    status: v3.0,
+                    body: v3.1,
+                },
+            )]);
+            let get = |path: String| {
+                let answer = answers.get(&path).cloned().unwrap_or(Answer::Http {
+                    status: 404,
+                    body: String::new(),
+                });
+                async move { answer }
+            };
+            let legacy_read = Cell::new(false);
+            let fetched = read(Some(follower(key, None)), &get, || async {
+                legacy_read.set(true);
+                body(signed_json(&[1], 1, NOW + 3600))
+            })
+            .await;
+            (fetched, legacy_read.get())
+        }
+
+        #[tokio::test]
+        async fn the_v3_digest_is_held_and_the_legacy_route_is_never_read() {
+            let key = composite(1);
+            let mut state = DigestState::new();
+
+            let (fetched, legacy_read) = read_with(&key, (200, digest_v3(&key, "5"))).await;
+
+            assert_eq!(state.accept(fetched, &[&pin()]), Refresh::Ok);
+            assert_eq!(state.counts(NOW).as_deref(), Some("5"));
+            assert!(!legacy_read);
+        }
+
+        #[tokio::test]
+        async fn a_404_on_v3_reads_the_legacy_route() {
+            let key = composite(1);
+            let mut state = DigestState::new();
+
+            let (fetched, legacy_read) = read_with(&key, (404, String::new())).await;
+
+            assert!(legacy_read);
+            assert_eq!(state.accept(fetched, &[&pin()]), Refresh::Ok);
+            assert_eq!(state.counts(NOW).as_deref(), Some("1"));
+        }
+
+        #[tokio::test]
+        async fn a_refused_v3_answer_keeps_the_held_counts_and_never_reads_the_legacy_route() {
+            let key = composite(1);
+            let other_schema = serde_json::to_string(
+                &sign_notices_v3(
+                    &NoticesV3 {
+                        notices: Vec::new(),
+                        generation: 3,
+                        signed_at: NOW,
+                        expires_at: NOW + 3600,
+                    },
+                    &[&key],
+                )
+                .expect("signed notices"),
+            )
+            .expect("an envelope");
+            let cases = [
+                ("a 500", 500, String::new()),
+                ("a 503", 503, String::new()),
+                (
+                    "a changed body",
+                    200,
+                    digest_v3(&key, "5").replace(
+                        "\\\"counts_hex\\\":\\\"5\\\"",
+                        "\\\"counts_hex\\\":\\\"9\\\"",
+                    ),
+                ),
+                ("a foreign signer", 200, digest_v3(&composite(9), "5")),
+                ("another schema", 200, other_schema),
+            ];
+            for (case, status, body) in cases {
+                assert_ne!(
+                    body,
+                    digest_v3(&key, "5"),
+                    "{case}: the forgery changed nothing"
+                );
+                let mut state = DigestState::new();
+                let (held, _) = read_with(&key, (200, digest_v3(&key, "7"))).await;
+                state.accept(held, &[&pin()]);
+
+                let (fetched, legacy_read) = read_with(&key, (status, body)).await;
+
+                assert_eq!(
+                    state.accept(fetched, &[&pin()]),
+                    Refresh::Rejected,
+                    "{case}"
+                );
+                assert_eq!(
+                    state.counts(NOW).as_deref(),
+                    Some("7"),
+                    "{case}: what is held stays"
+                );
+                assert!(!legacy_read, "{case}: the legacy route is not read");
+            }
+        }
     }
 
     #[test]

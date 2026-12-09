@@ -1,6 +1,6 @@
-//! The server-signed launch announcements (`GET /v1/announcements`) on
-//! Android: the daemon's `warren_announcements_updater` with the loop left to
-//! Kotlin.
+//! The server-signed launch announcements (`GET /v3/announcements`,
+//! `GET /v1/announcements` when `/v3` answers 404) on Android: the daemon's
+//! `warren_announcements_updater` with the loop left to Kotlin.
 //!
 //! An announcement is operator-authored text rendered verbatim on the home
 //! screen next to a clickable link, which is a ready-made phishing surface. So
@@ -28,23 +28,64 @@
 use std::collections::BTreeMap;
 
 use serde::Serialize;
+use warren_api::transport::HttpTransport;
 use warren_discovery_core::{
-    AnnouncementsError, VerifiedAnnouncements, verify_signed_announcements_any,
+    ANNOUNCEMENTS_PATH_V3, AnnouncementsError, VerifiedAnnouncements, verify_announcements_v3,
+    verify_signed_announcements_any,
 };
+use warren_product_env::followed::{AnchorFollower, Answer, DocumentRead};
 
-/// What one GET brought back, as the transport saw it.
+/// The legacy route, read only when `/v3` answers `404`.
+const LEGACY_PATH: &str = "/v1/announcements";
+
+/// What one read brought back.
 ///
 /// There is no `NotModified`: the shared API transport reads no response
 /// header, so Android cannot carry an ETag across a poll the way the daemon
 /// does. The anti-freeze property comes from the signed expiry rather than
 /// from the validator, so the conditional GET would buy no safety here.
 pub(crate) enum Fetched {
-    /// `200`: a fresh body.
+    /// The `/v3` announcements, verified under the server anchor followed.
+    Verified(VerifiedAnnouncements),
+    /// A `/v3` answer that is refused: the legacy route is not read.
+    Refused,
+    /// `200` on the legacy route: a fresh body.
     Body(String),
-    /// Any other status.
+    /// Any other status on the legacy route.
     Status(u16),
     /// The request never got an HTTP answer.
     Transport,
+}
+
+/// One read of the announcements: `/v3` under `follower`, and the legacy
+/// route only when `/v3` answered `404`.
+pub(crate) async fn read<T: HttpTransport>(
+    transport: &T,
+    api_url: &str,
+    follower: Option<&AnchorFollower>,
+) -> Fetched {
+    let v3 = crate::v3_reads::read_v3(
+        follower,
+        transport,
+        api_url,
+        ANNOUNCEMENTS_PATH_V3,
+        verify_announcements_v3,
+    );
+    match v3.await {
+        DocumentRead::Verified(verified) => Fetched::Verified(verified),
+        DocumentRead::Refused { .. } => Fetched::Refused,
+        DocumentRead::Unanswered => Fetched::Transport,
+        DocumentRead::Legacy => {
+            match crate::v3_reads::get(transport, api_url, LEGACY_PATH.to_owned()).await {
+                Answer::Http { status: 200, body } => Fetched::Body(body),
+                Answer::Http { status, .. } => Fetched::Status(status),
+                Answer::Unanswered => {
+                    log::debug!("announcements: fetch failed");
+                    Fetched::Transport
+                }
+            }
+        }
+    }
 }
 
 /// Outcome of one refresh; what Kotlin's cadence reads. The tokens are the
@@ -124,24 +165,14 @@ impl AnnouncementsState {
     pub(crate) fn accept(&mut self, fetched: Fetched, pins: &[&str]) -> Refresh {
         match fetched {
             Fetched::Transport => Refresh::Transport,
+            Fetched::Refused => Refresh::Rejected,
             Fetched::Status(status) => {
                 log::debug!("announcements: endpoint returned {status}");
                 Refresh::Rejected
             }
+            Fetched::Verified(verified) => self.hold(verified),
             Fetched::Body(body) => match verify_signed_announcements_any(&body, pins) {
-                Ok(verified) => {
-                    if verified.generation < self.highest_generation {
-                        log::warn!(
-                            "announcements: generation went backwards ({} < {}); ignoring",
-                            verified.generation,
-                            self.highest_generation
-                        );
-                        return Refresh::Rejected;
-                    }
-                    self.highest_generation = verified.generation;
-                    self.last = Some(verified);
-                    Refresh::Ok
-                }
+                Ok(verified) => self.hold(verified),
                 Err(e) => {
                     // Never fall back to the body: an unverified envelope is
                     // exactly the phishing case the signature exists to stop.
@@ -150,6 +181,21 @@ impl AnnouncementsState {
                 }
             },
         }
+    }
+
+    /// Holds `verified` unless it would move the generation backwards.
+    fn hold(&mut self, verified: VerifiedAnnouncements) -> Refresh {
+        if verified.generation < self.highest_generation {
+            log::warn!(
+                "announcements: generation went backwards ({} < {}); ignoring",
+                verified.generation,
+                self.highest_generation
+            );
+            return Refresh::Rejected;
+        }
+        self.highest_generation = verified.generation;
+        self.last = Some(verified);
+        Refresh::Ok
     }
 
     /// The announcements to display at `now`, empty once the envelope has
@@ -645,6 +691,139 @@ mod tests {
         // not kept for a later switch back.
         codes.record("wbAAAA", "prod-launch", Some("CODE".to_owned()));
         assert_eq!(codes.held("wbBBBB", "prod-launch"), Held::Unknown);
+    }
+
+    mod v3 {
+        use warren_discovery_core::suite_types::SigningKey as AnchorKey;
+        use warren_discovery_core::{
+            AnnouncementsV3, NoticesV3, sign_announcements_v3, sign_notices_v3,
+        };
+        use warren_product_env::followed::test_helpers::{composite, follower};
+
+        use super::*;
+        use crate::v3_reads::fake::{Api, BASE};
+
+        fn announcements_v3(key: &AnchorKey, id: &str, headline: &str) -> String {
+            let signed = sign_announcements_v3(
+                &AnnouncementsV3 {
+                    announcements: vec![announcement(id, headline)],
+                    generation: 3,
+                    signed_at: NOW,
+                    expires_at: NOW + 3600,
+                },
+                &[key],
+            )
+            .expect("signed announcements");
+            serde_json::to_string(&signed).expect("an envelope")
+        }
+
+        fn legacy_body() -> String {
+            let signed = sign_announcements(
+                vec![announcement("v1", "from v1")],
+                &server_key(),
+                1,
+                NOW,
+                NOW + 3600,
+            );
+            serde_json::to_string(&signed).expect("an envelope")
+        }
+
+        async fn refresh(api: &Api, key: &AnchorKey, state: &mut AnnouncementsState) -> Refresh {
+            let fetched = read(api, BASE, Some(follower(key, None))).await;
+            state.accept(fetched, &[&pin()])
+        }
+
+        fn ids(state: &AnnouncementsState) -> Vec<String> {
+            state.display(NOW, None).into_iter().map(|a| a.id).collect()
+        }
+
+        #[tokio::test]
+        async fn the_v3_announcements_are_shown_and_the_legacy_route_is_never_asked() {
+            let key = composite(1);
+            let api = Api::new()
+                .answer(
+                    ANNOUNCEMENTS_PATH_V3,
+                    200,
+                    announcements_v3(&key, "v3", "from v3"),
+                )
+                .answer(LEGACY_PATH, 200, legacy_body());
+            let mut state = AnnouncementsState::new();
+
+            let refresh = refresh(&api, &key, &mut state).await;
+
+            assert_eq!(refresh, Refresh::Ok);
+            assert_eq!(ids(&state), ["v3"]);
+            assert!(!api.asked(LEGACY_PATH));
+        }
+
+        #[tokio::test]
+        async fn a_404_on_v3_reads_the_legacy_route() {
+            let key = composite(1);
+            let api = Api::new().answer(ANNOUNCEMENTS_PATH_V3, 404, "").answer(
+                LEGACY_PATH,
+                200,
+                legacy_body(),
+            );
+            let mut state = AnnouncementsState::new();
+
+            let refresh = refresh(&api, &key, &mut state).await;
+
+            assert_eq!(refresh, Refresh::Ok);
+            assert_eq!(ids(&state), ["v1"]);
+        }
+
+        #[tokio::test]
+        async fn a_refused_v3_answer_keeps_what_is_held_and_never_reads_the_legacy_route() {
+            let key = composite(1);
+            let other_schema = serde_json::to_string(
+                &sign_notices_v3(
+                    &NoticesV3 {
+                        notices: Vec::new(),
+                        generation: 3,
+                        signed_at: NOW,
+                        expires_at: NOW + 3600,
+                    },
+                    &[&key],
+                )
+                .expect("signed notices"),
+            )
+            .expect("an envelope");
+            let cases = [
+                ("a 500", 500, String::new()),
+                (
+                    "a changed body",
+                    200,
+                    announcements_v3(&key, "v3", "from v3").replace("from v3", "phish v3"),
+                ),
+                (
+                    "a foreign signer",
+                    200,
+                    announcements_v3(&composite(9), "v3", "from v3"),
+                ),
+                ("another schema", 200, other_schema),
+            ];
+            for (case, status, body) in cases {
+                let held = Api::new().answer(
+                    ANNOUNCEMENTS_PATH_V3,
+                    200,
+                    announcements_v3(&key, "held", "held"),
+                );
+                let mut state = AnnouncementsState::new();
+                refresh(&held, &key, &mut state).await;
+                let api = Api::new()
+                    .answer(ANNOUNCEMENTS_PATH_V3, status, body)
+                    .answer(LEGACY_PATH, 200, legacy_body());
+
+                let refresh = refresh(&api, &key, &mut state).await;
+
+                assert_eq!(refresh, Refresh::Rejected, "{case}");
+                assert_eq!(ids(&state), ["held"], "{case}: what is held stays");
+                assert!(
+                    !api.asked(LEGACY_PATH),
+                    "{case}: the legacy route is not read"
+                );
+            }
+        }
     }
 
     #[test]
