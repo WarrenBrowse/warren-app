@@ -14,8 +14,10 @@ import WarrenRustRuntime
 /// date), an identity card (wallet public key with copy), the forum name
 /// card once a forum sign-in has handed one back, then the actions in the
 /// desktop order and styles: buy more credit (green CTA), redeem voucher,
-/// the account's devices and backup keys (outline navigation rows), log out
-/// (red ghost link). Delete
+/// the account's devices and the recovery phrase (outline navigation rows),
+/// log out (red ghost link). A beta build drops the purchase and the voucher
+/// and carries the beta row under the subscription card, as Android and
+/// desktop do. Delete
 /// account has no desktop equivalent but is required on iOS by App Store
 /// review guideline 5.1.1(v).
 class AccountContentView: UIView {
@@ -33,8 +35,9 @@ class AccountContentView: UIView {
         return button
     }()
 
+    /// Named after the phrase it opens, as on Android and desktop.
     let backupKeysButton: NavigationRowButton = {
-        let button = NavigationRowButton(title: NSLocalizedString("Backup keys", comment: ""))
+        let button = NavigationRowButton(title: NSLocalizedString("View recovery phrase", comment: ""))
         button.setAccessibilityIdentifier(.backupKeysButton)
         return button
     }()
@@ -102,20 +105,19 @@ class AccountContentView: UIView {
 
     lazy var contentStackView: UIStackView = {
         let stackView =
-            UIStackView(arrangedSubviews: [
-                subscriptionCardView,
-                identityCardView,
-                forumCardView,
-            ])
+            UIStackView(
+                arrangedSubviews: [subscriptionCardView]
+                    + (isBeta ? [betaNoticeRow] : [])
+                    + [identityCardView, forumCardView]
+            )
         stackView.axis = .vertical
         stackView.spacing = UIMetrics.padding16
         return stackView
     }()
 
     lazy var buttonStackView: UIStackView = {
-        let arrangedSubviews: [UIView] = [
-            purchaseButton,
-            redeemVoucherButton,
+        let payment: [UIView] = isBeta ? [] : [purchaseButton, redeemVoucherButton]
+        let arrangedSubviews: [UIView] = payment + [
             devicesRow,
             backupKeysButton,
             logoutButton,
@@ -128,10 +130,31 @@ class AccountContentView: UIView {
         return stackView
     }()
 
-    override init(frame: CGRect) {
-        super.init(frame: frame)
+    /// Whether this is a beta build. Payments are closed there: the purchase
+    /// and the voucher are left out of the actions, and the free capped
+    /// network is named under the BETA chip instead.
+    let isBeta: Bool
+
+    let betaNoticeRow: BetaNoticeRow = {
+        let row = BetaNoticeRow()
+        row.setAccessibilityIdentifier(.accountBetaNotice)
+        return row
+    }()
+
+    init(isBeta: Bool) {
+        self.isBeta = isBeta
+        super.init(frame: .zero)
         setAccessibilityIdentifier(.accountView)
         addScrollView()
+    }
+
+    convenience init() {
+        self.init(isBeta: WarrenProductAnchors.current.name == "beta")
+    }
+
+    /// Names the cap under the BETA chip once the server has said what it is.
+    func setBetaNetworkInfo(_ info: WarrenNetworkInfo?) {
+        betaNoticeRow.setLine(WarrenBetaExplanation.summary(networkInfo: info))
     }
 
     /// Updates both the prominent remaining-time headline and the
@@ -215,7 +238,7 @@ class AccountContentView: UIView {
     }
 }
 
-/// Outline navigation row matching the desktop "Backup keys" row: a
+/// Outline navigation row matching the desktop recovery phrase row: a
 /// transparent bordered row with a leading title and a trailing chevron.
 /// Deliberately quieter than the colored action buttons: it navigates, it
 /// does not act.
@@ -240,7 +263,13 @@ final class NavigationRowButton: UIControl {
     init(title: String) {
         super.init(frame: .zero)
 
-        titleLabel.text = title
+        // Wrapped and hyphenated: the recovery phrase entry is one long word in
+        // German ("Wiederherstellungsphrase"), which the largest text sizes
+        // truncated on one line.
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.hyphenationFactor = 1
+        titleLabel.numberOfLines = 0
+        titleLabel.attributedText = NSAttributedString(string: title, attributes: [.paragraphStyle: paragraph])
         layer.cornerRadius = UIMetrics.controlCornerRadius
         layer.borderWidth = 1
         layer.borderColor = UIColor(white: 1.0, alpha: 0.2).cgColor
@@ -277,6 +306,91 @@ final class NavigationRowButton: UIControl {
     override var isEnabled: Bool {
         didSet {
             alpha = isEnabled ? 1 : 0.5
+        }
+    }
+}
+
+/// The beta row of the account screen (Android and desktop `BetaBadge` row):
+/// the BETA chip and the one line naming the free capped network, opening the
+/// beta explanation. The line is held until the server has answered, so a
+/// screen never shows one wording and swaps it for the other.
+final class BetaNoticeRow: UIControl {
+    private let chipLabel: UILabel = {
+        let label = UILabel()
+        label.font = .warrenMiniSemiBold
+        label.adjustsFontForContentSizeCategory = true
+        label.textColor = UIColor.Warren.navy
+        label.text = NSLocalizedString("BETA", comment: "")
+        return label
+    }()
+
+    private lazy var chipView: UIView = {
+        let chip = UIView()
+        chip.backgroundColor = UIColor.Warren.yellow
+        chip.layer.cornerRadius = 8
+        chip.setContentHuggingPriority(.required, for: .horizontal)
+        chip.setContentCompressionResistancePriority(.required, for: .horizontal)
+        chip.addConstrainedSubviews([chipLabel]) {
+            chipLabel.pinEdgesToSuperview(.init([.top(2), .bottom(2), .leading(8), .trailing(8)]))
+        }
+        return chip
+    }()
+
+    let lineLabel: UILabel = {
+        let label = UILabel()
+        label.font = .warrenMicroSemiBold
+        label.adjustsFontForContentSizeCategory = true
+        label.textColor = UIColor(white: 1.0, alpha: 0.6)
+        label.numberOfLines = 0
+        label.isHidden = true
+        return label
+    }()
+
+    init() {
+        super.init(frame: .zero)
+
+        backgroundColor = .primaryColor
+        layer.cornerRadius = 12
+
+        stackView.spacing = 10
+        stackView.isUserInteractionEnabled = false
+        addConstrainedSubviews([stackView]) {
+            stackView.pinEdgesToSuperview(
+                .all(NSDirectionalEdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16)))
+        }
+        layOutForTextSize()
+        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
+            self.layOutForTextSize()
+        }
+
+        isAccessibilityElement = true
+        accessibilityLabel = chipLabel.text
+        accessibilityTraits = .button
+    }
+
+    private lazy var stackView = UIStackView(arrangedSubviews: [chipView, lineLabel])
+
+    /// At the accessibility text sizes the line goes under the chip: beside it,
+    /// the German line broke inside its words.
+    private func layOutForTextSize() {
+        let large = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+        stackView.axis = large ? .vertical : .horizontal
+        stackView.alignment = large ? .leading : .center
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func setLine(_ line: String) {
+        lineLabel.text = line
+        lineLabel.isHidden = false
+        accessibilityValue = line
+    }
+
+    override var isHighlighted: Bool {
+        didSet {
+            alpha = isHighlighted ? 0.7 : 1
         }
     }
 }

@@ -5,6 +5,7 @@
 //  Copyright © 2026 Warren Browse. All rights reserved.
 //
 
+import WarrenRustRuntime
 import XCTest
 
 @testable import WarrenVPN
@@ -94,6 +95,59 @@ final class AccountContentViewTests: XCTestCase {
             contentView.accountExpiryRowView.accessibilityValue,
             NSLocalizedString("Currently unavailable", comment: "")
         )
+    }
+
+    /// The account screen is the same on the three clients. Payments are
+    /// closed on beta, so a beta build offers neither purchase nor voucher and
+    /// names the free capped network under its chip instead.
+    func testABetaBuildOffersNoPaymentAndNamesTheFreeCappedNetwork() {
+        let contentView = AccountContentView(isBeta: true)
+        let actions = contentView.buttonStackView.arrangedSubviews
+
+        XCTAssertFalse(actions.contains(contentView.purchaseButton))
+        XCTAssertFalse(actions.contains(contentView.redeemVoucherButton))
+        XCTAssertTrue(contentView.contentStackView.arrangedSubviews.contains(contentView.betaNoticeRow))
+
+        contentView.setBetaNetworkInfo(
+            WarrenNetworkInfo(
+                environment: "beta",
+                degraded: true,
+                defaultRateBps: 20_000_000,
+                paymentsEnabled: false
+            ))
+
+        XCTAssertEqual(
+            contentView.betaNoticeRow.lineLabel.text,
+            String(
+                format: NSLocalizedString(
+                    "Free beta network, speed capped at %d Mbps",
+                    tableName: "Settings",
+                    comment: ""
+                ),
+                20
+            )
+        )
+    }
+
+    func testAProdBuildOffersPaymentAndNamesNoBeta() {
+        let contentView = AccountContentView(isBeta: false)
+        let actions = contentView.buttonStackView.arrangedSubviews
+
+        XCTAssertTrue(actions.contains(contentView.purchaseButton))
+        XCTAssertTrue(actions.contains(contentView.redeemVoucherButton))
+        XCTAssertFalse(contentView.contentStackView.arrangedSubviews.contains(contentView.betaNoticeRow))
+    }
+
+    /// Android and desktop name the entry after the phrase it opens, never
+    /// after keys.
+    func testTheRecoveryPhraseEntryCarriesTheNameTheOtherClientsUse() {
+        let contentView = AccountContentView(isBeta: false)
+
+        XCTAssertEqual(
+            contentView.backupKeysButton.accessibilityLabel,
+            NSLocalizedString("View recovery phrase", comment: "")
+        )
+        XCTAssertNotEqual(contentView.backupKeysButton.accessibilityLabel, "Backup keys")
     }
 
     func testAccountNumberRowExposesFullAddressAndShortDisplayForm() {

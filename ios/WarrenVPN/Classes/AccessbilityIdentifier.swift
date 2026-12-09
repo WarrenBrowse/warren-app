@@ -48,6 +48,7 @@ public enum AccessibilityIdentifier: Equatable {
     case purchaseButton
     case webCheckoutButton
     case backupKeysButton
+    case accountBetaNotice
     case debugOptionsCell
     case redeemVoucherButton
     case betaRefreshAccessButton

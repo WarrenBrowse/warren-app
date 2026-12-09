@@ -13807,19 +13807,19 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "شبكة بيتا مجانية، نطاق محدود"
+            "value": "شبكة تجريبية مجانية، نطاق ترددي محدود"
           }
         },
         "da": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gratis beta-netværk, begrænset båndbredde"
+            "value": "Gratis betanetværk, begrænset båndbredde"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kostenloses Beta-Netz, begrenzte Bandbreite"
+            "value": "Kostenloses Beta-Netzwerk, begrenzte Bandbreite"
           }
         },
         "en": {
@@ -13837,7 +13837,7 @@
         "fa": {
           "stringUnit": {
             "state": "translated",
-            "value": "شبکه بتای رایگان، پهنای باند محدود"
+            "value": "شبکه آزمایشی رایگان، پهنای باند محدود"
           }
         },
         "fi": {
@@ -13849,7 +13849,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Réseau beta gratuit, bande passante limitée"
+            "value": "Réseau bêta gratuit, débit limité"
           }
         },
         "it": {
@@ -13861,7 +13861,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "無料ベータ回線、帯域は制限つき"
+            "value": "無料のベータネットワーク、帯域制限あり"
           }
         },
         "ko": {
@@ -13873,25 +13873,25 @@
         "my": {
           "stringUnit": {
             "state": "translated",
-            "value": "အခမဲ့ ဘီတာ ကွန်ရက်၊ လိုင်းအကျယ် ကန့်သတ်"
+            "value": "အခမဲ့ ဘီတာ ကွန်ရက်၊ လိုင်းအကျယ် ကန့်သတ်ထား"
           }
         },
         "nb": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gratis beta-nettverk, begrenset båndbredde"
+            "value": "Gratis betanettverk, begrenset båndbredde"
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gratis betanetwerk, beperkte bandbreedte"
+            "value": "Gratis bètanetwerk, beperkte bandbreedte"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Darmowa sieć beta, ograniczone pasmo"
+            "value": "Darmowa sieć beta, ograniczona przepustowość"
           }
         },
         "pt": {
@@ -13909,7 +13909,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Бесплатная бета-сеть, ограниченная полоса"
+            "value": "Бесплатная бета-сеть, ограниченная пропускная способность"
           }
         },
         "sv": {
@@ -13933,19 +13933,19 @@
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Безкоштовна бета-мережа, обмежена смуга"
+            "value": "Безкоштовна бета-мережа, обмежена пропускна здатність"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "免费 Beta 网络，带宽受限"
+            "value": "免费 Beta 网络，带宽有限"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "免費 Beta 網路，頻寬受限"
+            "value": "免費 Beta 網路，頻寬有限"
           }
         }
       }
@@ -13956,19 +13956,19 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "شبكة بيتا مجانية، السرعة محدودة بـ %d ميغابت/ث"
+            "value": "شبكة تجريبية مجانية، السرعة محدودة بـ %d ميغابت/ث"
           }
         },
         "da": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gratis beta-netværk, hastighed begrænset til %d Mbit/s"
+            "value": "Gratis betanetværk, hastigheden begrænset til %d Mbit/s"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kostenloses Beta-Netz, Geschwindigkeit auf %d Mbit/s begrenzt"
+            "value": "Kostenloses Beta-Netzwerk, Geschwindigkeit auf %d Mbit/s begrenzt"
           }
         },
         "en": {
@@ -13986,19 +13986,19 @@
         "fa": {
           "stringUnit": {
             "state": "translated",
-            "value": "شبکه بتای رایگان، سرعت محدود به %d مگابیت بر ثانیه"
+            "value": "شبکه آزمایشی رایگان، سرعت محدود به %d مگابیت بر ثانیه"
           }
         },
         "fi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ilmainen beetaverkko, nopeus rajattu %d Mbit/s"
+            "value": "Ilmainen beetaverkko, nopeus rajoitettu %d Mbit/s"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Réseau beta gratuit, débit plafonné à %d Mb/s"
+            "value": "Réseau bêta gratuit, débit plafonné à %d Mbps"
           }
         },
         "it": {
@@ -14010,31 +14010,31 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "無料ベータ回線、速度は %d Mbps 上限"
+            "value": "無料のベータネットワーク、速度は %d Mbps に制限"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "무료 베타 네트워크, 속도 %d Mbps 제한"
+            "value": "무료 베타 네트워크, 속도 %d Mbps로 제한"
           }
         },
         "my": {
           "stringUnit": {
             "state": "translated",
-            "value": "အခမဲ့ ဘီတာ ကွန်ရက်၊ အမြန်နှုန်း %d Mbps ကန့်သတ်"
+            "value": "အခမဲ့ ဘီတာ ကွန်ရက်၊ အမြန်နှုန်း %d Mbps ကန့်သတ်ထား"
           }
         },
         "nb": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gratis beta-nettverk, hastighet begrenset til %d Mbit/s"
+            "value": "Gratis betanettverk, hastigheten begrenset til %d Mbit/s"
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gratis betanetwerk, snelheid begrensd op %d Mbps"
+            "value": "Gratis bètanetwerk, snelheid begrensd op %d Mbps"
           }
         },
         "pl": {
@@ -14058,19 +14058,19 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Бесплатная бета-сеть, скорость ограничена %d Мбит/с"
+            "value": "Бесплатная бета-сеть, скорость ограничена до %d Мбит/с"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gratis betanätverk, hastighet begränsad till %d Mbit/s"
+            "value": "Gratis betanätverk, hastigheten begränsad till %d Mbit/s"
           }
         },
         "th": {
           "stringUnit": {
             "state": "translated",
-            "value": "เครือข่ายเบต้าฟรี จำกัดความเร็วที่ %d Mbps"
+            "value": "เครือข่ายเบต้าฟรี ความเร็วจำกัดที่ %d Mbps"
           }
         },
         "tr": {
@@ -14082,19 +14082,19 @@
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Безкоштовна бета-мережа, швидкість обмежена %d Мбіт/с"
+            "value": "Безкоштовна бета-мережа, швидкість обмежена до %d Мбіт/с"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "免费 Beta 网络，速度上限 %d Mbps"
+            "value": "免费 Beta 网络，速度上限为 %d Mbps"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "免費 Beta 網路，速度上限 %d Mbps"
+            "value": "免費 Beta 網路，速度上限為 %d Mbps"
           }
         }
       }

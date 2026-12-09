@@ -33,6 +33,10 @@ class AccountViewController: UIViewController, @unchecked Sendable {
 
     private var paymentState: PaymentState = .none
 
+    /// What the server said about its network, once it has answered; the beta
+    /// row and its explanation name the cap from it.
+    private var betaNetworkInfo: WarrenNetworkInfo?
+
     var actionHandler: ActionHandler?
 
     init(interactor: AccountInteractor) {
@@ -102,6 +106,7 @@ class AccountViewController: UIViewController, @unchecked Sendable {
         addActions()
         updateView(from: interactor.deviceState)
         applyViewState(animated: false)
+        loadBetaNetworkInfo()
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -121,6 +126,19 @@ class AccountViewController: UIViewController, @unchecked Sendable {
         }
     }
 
+    /// Fetched once per visit, off the main thread: the cap is an operator
+    /// decision that can change between launches.
+    private func loadBetaNetworkInfo() {
+        guard contentView.isBeta else { return }
+        Task { [weak self] in
+            let info = await Task.detached(priority: .utility) {
+                WarrenNetworkInfoClient.fetch()
+            }.value
+            self?.betaNetworkInfo = info
+            self?.contentView.setBetaNetworkInfo(info)
+        }
+    }
+
     private func configUI() {
         view.addConstrainedSubviews([contentView]) {
             contentView.pinEdgesToSuperview()
@@ -134,6 +152,7 @@ class AccountViewController: UIViewController, @unchecked Sendable {
         contentView.backupKeysButton.addTarget(self, action: #selector(backupKeys), for: .touchUpInside)
         contentView.logoutButton.addTarget(self, action: #selector(logOut), for: .touchUpInside)
         contentView.deleteButton.addTarget(self, action: #selector(deleteAccount), for: .touchUpInside)
+        contentView.betaNoticeRow.addTarget(self, action: #selector(explainBeta), for: .touchUpInside)
     }
 
     private func updateView(from deviceState: DeviceState) {
@@ -208,6 +227,17 @@ class AccountViewController: UIViewController, @unchecked Sendable {
 
     @objc private func deleteAccount() {
         actionHandler?(.navigateToDeleteAccount)
+    }
+
+    /// The beta row opens the same explanation as the header chip.
+    @objc private func explainBeta() {
+        let alert = UIAlertController(
+            title: WarrenBetaExplanation.title(),
+            message: WarrenBetaExplanation.paragraphs(networkInfo: betaNetworkInfo).joined(separator: "\n\n"),
+            preferredStyle: .alert
+        )
+        alert.addAction(UIAlertAction(title: NSLocalizedString("Got it!", comment: ""), style: .default))
+        present(alert, animated: true)
     }
 
     @objc private func requestStoreProducts() {

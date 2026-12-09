@@ -12321,150 +12321,150 @@
         }
       }
     },
-    "Backup keys": {
+    "View recovery phrase": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "النسخ الاحتياطي للمفاتيح"
+            "value": "عرض عبارة الاسترداد"
           }
         },
         "da": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sikkerhedskopiér nøgler"
+            "value": "Vis gendannelsessætning"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Schlüssel sichern"
+            "value": "Wiederherstellungsphrase anzeigen"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Backup keys"
+            "value": "View recovery phrase"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copia de seguridad de las claves"
+            "value": "Ver frase de recuperación"
           }
         },
         "fa": {
           "stringUnit": {
             "state": "translated",
-            "value": "پشتیبان‌گیری از کلیدها"
+            "value": "مشاهده عبارت بازیابی"
           }
         },
         "fi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Varmuuskopioi avaimet"
+            "value": "Näytä palautuslause"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sauvegarder les clés"
+            "value": "Voir la phrase de récupération"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Backup delle chiavi"
+            "value": "Visualizza frase di recupero"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "鍵をバックアップ"
+            "value": "リカバリーフレーズを表示"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "키 백업"
+            "value": "복구 문구 보기"
           }
         },
         "my": {
           "stringUnit": {
             "state": "translated",
-            "value": "သော့များကို အရန်သိမ်းရန်"
+            "value": "ပြန်လည်ရယူရေး စကားစုကို ကြည့်ရန်"
           }
         },
         "nb": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sikkerhetskopier nøkler"
+            "value": "Vis gjenopprettingsfrase"
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sleutels back-uppen"
+            "value": "Herstelzin bekijken"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Utwórz kopię zapasową kluczy"
+            "value": "Wyświetl frazę odzyskiwania"
           }
         },
         "pt": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cópia de segurança das chaves"
+            "value": "Ver frase de recuperação"
           }
         },
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chei de rezervă"
+            "value": "Vizualizați fraza de recuperare"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Резервная копия ключей"
+            "value": "Просмотреть фразу восстановления"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Säkerhetskopiera nycklar"
+            "value": "Visa återställningsfras"
           }
         },
         "th": {
           "stringUnit": {
             "state": "translated",
-            "value": "สำรองกุญแจ"
+            "value": "ดูวลีกู้คืน"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Anahtarları yedekle"
+            "value": "Kurtarma ifadesini görüntüle"
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Резервне копіювання ключів"
+            "value": "Переглянути фразу відновлення"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "备份密钥"
+            "value": "查看恢复短语"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "備份金鑰"
+            "value": "檢視復原短語"
           }
         }
       }

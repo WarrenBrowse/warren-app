@@ -474,6 +474,79 @@ final class WalletBetaCreateGrantTests: WalletFlowUITestCase {
     }
 }
 
+/// The account screen is the same on the three clients: a beta build names the
+/// free capped network under its BETA chip and offers no payment (payments are
+/// closed on beta), a prod build offers both and names no beta. The wallet is
+/// the public all-"abandon" test vector. The language and the text size come
+/// from `TEST_RUNNER_WARREN_QA_LANGUAGE`, `_LOCALE` and `_TEXT_SIZE`, and the
+/// screen is kept as `TEST_RUNNER_WARREN_QA_SHOT_NAME` in
+/// `TEST_RUNNER_WARREN_QA_SHOT_DIR`.
+final class AccountScreenTests: WalletFlowUITestCase {
+    override class var extraLaunchArguments: [String] {
+        let environment = ProcessInfo.processInfo.environment
+        var arguments: [String] = []
+        if let language = environment["WARREN_QA_LANGUAGE"] {
+            arguments += ["-AppleLanguages", "(\(language))"]
+        }
+        if let locale = environment["WARREN_QA_LOCALE"] {
+            arguments += ["-AppleLocale", locale]
+        }
+        if let size = environment["WARREN_QA_TEXT_SIZE"] {
+            arguments += ["-UIPreferredContentSizeCategoryName", size]
+        }
+        return arguments
+    }
+
+    func testTheAccountScreenOffersPaymentOnProdOnlyAndNamesTheBetaOnBetaOnly() throws {
+        XCTAssertTrue(landsOnWalletLoginChooser(), "the login chooser is not the first screen")
+        WalletLoginPage(app).tapRestoreWalletButton()
+        WalletMnemonicInputPage(app)
+            .enterFullPhrase(Self.knownTestMnemonic)
+            .tapRestoreWalletButton()
+        TunnelControlPage(app)
+        if app.otherElements[.notificationPromptView].existsAfterWait(timeout: .short) {
+            NotificationPromptPage(app).tapSkipButton()
+        }
+        keepScreen(suffix: "-main")
+        HeaderBar(app).accountButton.tapWhenHittable(
+            timeout: .long, description: "the account button cannot be reached on the main screen")
+        AccountPage(app)
+
+        let notice = app.descendants(matching: .any)[AccessibilityIdentifier.accountBetaNotice.asString]
+        let purchase = app.buttons[AccessibilityIdentifier.purchaseButton.asString]
+        let redeem = app.buttons[AccessibilityIdentifier.redeemVoucherButton.asString]
+        XCTAssertTrue(
+            app.buttons[AccessibilityIdentifier.backupKeysButton.asString].existsAfterWait(),
+            "the recovery phrase entry is missing")
+
+        if isBetaBuild {
+            XCTAssertTrue(notice.existsAfterWait(), "a beta build does not name the beta")
+            // The line under the chip lands with the server's answer.
+            let answered = NSPredicate(format: "value != nil AND value != ''")
+            _ = XCTWaiter.wait(for: [expectation(for: answered, evaluatedWith: notice)], timeout: 15)
+            XCTAssertFalse(purchase.exists, "a beta build offers a purchase")
+            XCTAssertFalse(redeem.exists, "a beta build offers a voucher")
+        } else {
+            XCTAssertTrue(purchase.existsAfterWait(), "a prod build offers no purchase")
+            XCTAssertTrue(redeem.exists, "a prod build offers no voucher")
+            XCTAssertFalse(notice.exists, "a prod build names the beta")
+        }
+        keepScreen()
+        app.otherElements[.accountView].swipeUp()
+        keepScreen(suffix: "-scrolled")
+    }
+
+    private func keepScreen(suffix: String = "") {
+        keepScreenshot("account screen\(suffix)")
+        let environment = ProcessInfo.processInfo.environment
+        guard let dir = environment["WARREN_QA_SHOT_DIR"], let name = environment["WARREN_QA_SHOT_NAME"] else {
+            return
+        }
+        let png = XCUIScreen.main.screenshot().pngRepresentation
+        try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name)\(suffix).png"))
+    }
+}
+
 /// A phrase no account has used, drawn by the engine inside the test process
 /// for one run. It is never printed, logged or written anywhere: it reaches
 /// the app through the pasteboard, which typing would put in the activity log.
