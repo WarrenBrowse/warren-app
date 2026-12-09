@@ -2727,14 +2727,6 @@ msgctxt "vpn-settings-view"
 msgid "With Lockdown Mode enabled, you must be connected to a Warren VPN server to be able to reach the internet. Manually disconnecting or quitting the app will block your connection."
 msgstr "启用锁定模式后，您必须连接到 Warren VPN 服务器才能访问网络。手动断开或退出应用将阻止您的连接。"
 
-msgctxt "vpn-settings-view"
-msgid "Exit ID"
-msgstr "出口 ID"
-
-msgctxt "vpn-settings-view"
-msgid "Public key"
-msgstr "公钥"
-
 #. Value shown for the bandwidth limit in beta builds.
 #. Available placeholders:
 #. %(mbps)d - the bandwidth cap in Mbps
@@ -2819,16 +2811,24 @@ msgid "Set only when the exit runs a public TLS certificate (X.509 mode). Leave 
 msgstr "仅当出口服务器使用公共 TLS 证书（X.509 模式）时才需设置。默认的原始密钥模式请留空。"
 
 msgctxt "vpn-settings-view"
-msgid "The exit’s Ed25519 public key, 64 hexadecimal characters."
-msgstr "出口服务器的 Ed25519 公钥，共 64 个十六进制字符。"
+msgid "A name for this exit, shown while you are connected to it."
+msgstr "此出口服务器的名称，连接时显示。"
 
 msgctxt "vpn-settings-view"
-msgid "The exit’s X25519 multi-hop key, 64 hexadecimal characters."
-msgstr "出口服务器的 X25519 多跳密钥，共 64 个十六进制字符。"
+msgid "Exit string"
+msgstr "出口字符串"
 
 msgctxt "vpn-settings-view"
-msgid "The exit’s routing id, 32 hexadecimal characters."
-msgstr "出口服务器的路由 ID，共 32 个十六进制字符。"
+msgid "Name (optional)"
+msgstr "名称（可选）"
+
+msgctxt "vpn-settings-view"
+msgid "Paste the exit string your server prints when it starts. It carries the exit’s keys."
+msgstr "粘贴服务器启动时输出的出口字符串（“exit string”）。其中包含出口服务器的密钥。"
+
+msgctxt "notifications"
+msgid "Your custom exit does not offer quantum-resistant encryption. Update its server, then paste the exit string it prints."
+msgstr "您的自定义出口服务器不提供抗量子加密。请更新该服务器，然后粘贴它输出的出口字符串。"
 
 msgctxt "vpn-settings-view"
 msgid "The queries still travel through the VPN tunnel, but the resolver you choose will see them. Leave this off unless you are testing remote DNS resolution."
@@ -2838,10 +2838,6 @@ msgstr "查询仍会通过 VPN 隧道传输，但您选择的解析器将能看�
 msgctxt "vpn-settings-view"
 msgid "Unlimited"
 msgstr "不限制"
-
-msgctxt "vpn-settings-view"
-msgid "X25519 multi-hop key"
-msgstr "X25519 多跳密钥"
 
 #. Description of the beta onboarding access step.
 msgctxt "warren-onboarding"

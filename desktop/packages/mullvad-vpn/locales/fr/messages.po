@@ -2648,25 +2648,29 @@ msgid "Max bandwidth"
 msgstr "Bande passante maximale"
 
 msgctxt "vpn-settings-view"
-msgid "The exit’s routing id, 32 hexadecimal characters."
-msgstr "L'identifiant de routage du serveur de sortie, 32 caractères hexadécimaux."
+msgid "A name for this exit, shown while you are connected to it."
+msgstr "Un nom pour ce serveur de sortie, affiché pendant que vous y êtes connecté."
 
 msgctxt "vpn-settings-view"
-msgid "The exit’s X25519 multi-hop key, 64 hexadecimal characters."
-msgstr "La clé multi-hop X25519 du serveur de sortie, 64 caractères hexadécimaux."
+msgid "Exit string"
+msgstr "Chaîne de sortie"
+
+msgctxt "vpn-settings-view"
+msgid "Name (optional)"
+msgstr "Nom (facultatif)"
+
+msgctxt "vpn-settings-view"
+msgid "Paste the exit string your server prints when it starts. It carries the exit’s keys."
+msgstr "Collez la chaîne de sortie (« exit string ») que votre serveur affiche au démarrage. Elle contient les clés du serveur de sortie."
+
+msgctxt "notifications"
+msgid "Your custom exit does not offer quantum-resistant encryption. Update its server, then paste the exit string it prints."
+msgstr "Votre serveur de sortie personnalisé ne propose pas de chiffrement résistant aux attaques quantiques. Mettez-le à jour, puis collez la chaîne de sortie qu'il affiche."
 
 #. Placeholder shown when no bandwidth limit is set.
 msgctxt "vpn-settings-view"
 msgid "Unlimited"
 msgstr "Illimitée"
-
-msgctxt "vpn-settings-view"
-msgid "X25519 multi-hop key"
-msgstr "Clé multi-hop X25519"
-
-msgctxt "vpn-settings-view"
-msgid "Exit ID"
-msgstr "Identifiant du serveur"
 
 msgctxt "warren-multi-hop-view"
 msgid "Entry country"
@@ -3355,10 +3359,6 @@ msgid "If these steps do not work, please report the problem on our community fo
 msgstr "Si ces étapes ne fonctionnent pas, veuillez signaler le problème sur notre forum communautaire."
 
 msgctxt "vpn-settings-view"
-msgid "The exit’s Ed25519 public key, 64 hexadecimal characters."
-msgstr "La clé publique Ed25519 du serveur de sortie, 64 caractères hexadécimaux."
-
-msgctxt "vpn-settings-view"
 msgid "Connect to a single self-hosted exit you enter manually, bypassing the verified server list. Only use an exit you operate or fully trust: it sees your unencrypted traffic."
 msgstr "Se connecter à un unique serveur de sortie auto-hébergé saisi manuellement, en contournant la liste des serveurs vérifiés. N'utilisez qu'un serveur de sortie que vous opérez ou en qui vous avez pleinement confiance : il voit votre trafic non chiffré."
 
@@ -3387,10 +3387,6 @@ msgstr "Saisir un réseau, p. ex. 192.168.1.0/24"
 msgctxt "vpn-settings-view"
 msgid "Exit address as host:port. Bracket IPv6, for example [2001:db8::1]:443."
 msgstr "Adresse du serveur de sortie au format hôte:port. Mettez l'IPv6 entre crochets, par exemple [2001:db8::1]:443."
-
-msgctxt "vpn-settings-view"
-msgid "Public key"
-msgstr "Clé publique"
 
 msgctxt "vpn-settings-view"
 msgid "Set only when the exit runs a public TLS certificate (X.509 mode). Leave empty for the default raw-key mode."

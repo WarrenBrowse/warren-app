@@ -3030,16 +3030,24 @@ msgid "Set only when the exit runs a public TLS certificate (X.509 mode). Leave 
 msgstr "Completați doar dacă serverul de ieșire folosește un certificat TLS public (modul X.509). Lăsați gol pentru modul implicit cu cheie brută."
 
 msgctxt "vpn-settings-view"
-msgid "The exit’s Ed25519 public key, 64 hexadecimal characters."
-msgstr "Cheia publică Ed25519 a serverului de ieșire, 64 de caractere hexazecimale."
+msgid "A name for this exit, shown while you are connected to it."
+msgstr "Un nume pentru acest server de ieșire, afișat cât timp sunteți conectat la el."
 
 msgctxt "vpn-settings-view"
-msgid "The exit’s routing id, 32 hexadecimal characters."
-msgstr "Identificatorul de rutare al serverului de ieșire, 32 de caractere hexazecimale."
+msgid "Exit string"
+msgstr "Șir de ieșire"
 
 msgctxt "vpn-settings-view"
-msgid "The exit’s X25519 multi-hop key, 64 hexadecimal characters."
-msgstr "Cheia X25519 multi-hop a serverului de ieșire, 64 de caractere hexazecimale."
+msgid "Name (optional)"
+msgstr "Nume (opțional)"
+
+msgctxt "vpn-settings-view"
+msgid "Paste the exit string your server prints when it starts. It carries the exit’s keys."
+msgstr "Lipiți șirul de ieșire („exit string”) pe care serverul îl afișează la pornire. Conține cheile serverului de ieșire."
+
+msgctxt "notifications"
+msgid "Your custom exit does not offer quantum-resistant encryption. Update its server, then paste the exit string it prints."
+msgstr "Serverul de ieșire personalizat nu oferă criptare rezistentă la atacuri cuantice. Actualizați serverul, apoi lipiți șirul de ieșire pe care îl afișează."
 
 msgctxt "vpn-settings-view"
 msgid "The queries still travel through the VPN tunnel, but the resolver you choose will see them. Leave this off unless you are testing remote DNS resolution."
@@ -3049,18 +3057,6 @@ msgstr "Interogările trec în continuare prin tunelul VPN, dar serverul DNS ale
 msgctxt "vpn-settings-view"
 msgid "Unlimited"
 msgstr "Nelimitat"
-
-msgctxt "vpn-settings-view"
-msgid "X25519 multi-hop key"
-msgstr "Cheie X25519 multi-hop"
-
-msgctxt "vpn-settings-view"
-msgid "Exit ID"
-msgstr "ID ieșire"
-
-msgctxt "vpn-settings-view"
-msgid "Public key"
-msgstr "Cheie publică"
 
 msgctxt "warren-multi-hop-view"
 msgid "Entry country"

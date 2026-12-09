@@ -139,6 +139,7 @@ export enum TunnelParameterError {
   ipv4Unavailable,
   ipv6Unavailable,
   warrenPubkeyMismatch,
+  customExitBelowSealFloor,
 }
 
 export type ErrorStateDetails =
@@ -771,6 +772,10 @@ export interface WarrenCustomExitSettings {
   // Hex-encoded 16-byte exit routing id (32 hex chars) carried in the
   // cleartext multi-hop header (relay id == exit id for a 1-hop circuit).
   exitIdHex: string;
+  // The exit string the exit's server prints, as pasted. When set the daemon
+  // reads the exit's keys from it alone; the three key fields above are the
+  // frozen format of a classical exit, kept for a settings file that has them.
+  exitString: string;
 }
 
 // Warren multi-hop settings persisted in Settings.warren_multi_hop and

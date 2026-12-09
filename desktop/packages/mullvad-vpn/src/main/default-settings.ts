@@ -87,6 +87,7 @@ export function getDefaultSettings(): ISettings {
       label: '',
       x25519MultihopPubkeyHex: '',
       exitIdHex: '',
+      exitString: '',
     },
     // NAT-PMP port-forwarding OFF by default. UDP / 1 h lifetime
     // baseline; the user toggles ON from the port-forwarding view.

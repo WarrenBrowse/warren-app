@@ -376,6 +376,8 @@ function convertFromParameterError(
       return TunnelParameterError.ipv6Unavailable;
     case grpcTypes.ErrorState.GenerationError.WARREN_PUBKEY_MISMATCH:
       return TunnelParameterError.warrenPubkeyMismatch;
+    case grpcTypes.ErrorState.GenerationError.CUSTOM_EXIT_BELOW_SEAL_FLOOR:
+      return TunnelParameterError.customExitBelowSealFloor;
   }
 }
 
@@ -527,6 +529,7 @@ function convertFromWarrenCustomExitSettings(
       label: '',
       x25519MultihopPubkeyHex: '',
       exitIdHex: '',
+      exitString: '',
     };
   }
   return {
@@ -538,6 +541,7 @@ function convertFromWarrenCustomExitSettings(
     label: settings.getLabel(),
     x25519MultihopPubkeyHex: settings.getX25519MultihopPubkeyHex(),
     exitIdHex: settings.getExitIdHex(),
+    exitString: settings.getExitString(),
   };
 }
 
@@ -556,6 +560,7 @@ export function convertToWarrenCustomExitSettings(
   proto.setLabel(settings.label);
   proto.setX25519MultihopPubkeyHex(settings.x25519MultihopPubkeyHex);
   proto.setExitIdHex(settings.exitIdHex);
+  proto.setExitString(settings.exitString);
   return proto;
 }
 

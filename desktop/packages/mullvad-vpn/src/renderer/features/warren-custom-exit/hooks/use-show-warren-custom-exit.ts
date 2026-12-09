@@ -1,9 +1,11 @@
-// Gate for the advanced custom-exit setting. Dev builds only for now, so
-// the escape hatch stays out of the shipped UI (mirrors `useShowDebug`).
-// The daemon honours `Settings::warren_custom_exit` regardless, so a
-// power user on a release build can still set it via the gRPC interface
-// or `settings.json`. Flip to `true`, or wire a persisted toggle, to
-// surface it on release.
+import { useSelector } from '../../../redux/store';
+
+// Gate for the advanced custom-exit setting. Dev builds show it always, so
+// the escape hatch stays out of the shipped UI for everyone who never set
+// one. A custom exit that is on (set through the gRPC interface or
+// `settings.json` on a release build) shows it too: the tunnel then runs
+// through it, and the form is where it can be read and turned off.
 export function useShowWarrenCustomExit() {
-  return window.env.development;
+  const enabled = useSelector((state) => state.settings.warrenCustomExit.enabled);
+  return window.env.development || enabled;
 }

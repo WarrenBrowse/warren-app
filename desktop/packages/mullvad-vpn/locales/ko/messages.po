@@ -2727,14 +2727,6 @@ msgctxt "vpn-settings-view"
 msgid "With Lockdown Mode enabled, you must be connected to a Warren VPN server to be able to reach the internet. Manually disconnecting or quitting the app will block your connection."
 msgstr "잠금 모드가 활성화된 상태에서 인터넷에 연결하려면 Warren VPN 서버에 연결해야 합니다. 앱을 수동으로 연결 해제하거나 종료하면 연결이 차단됩니다."
 
-msgctxt "vpn-settings-view"
-msgid "Exit ID"
-msgstr "출구 ID"
-
-msgctxt "vpn-settings-view"
-msgid "Public key"
-msgstr "공개 키"
-
 #. Value shown for the bandwidth limit in beta builds.
 #. Available placeholders:
 #. %(mbps)d - the bandwidth cap in Mbps
@@ -2819,16 +2811,24 @@ msgid "Set only when the exit runs a public TLS certificate (X.509 mode). Leave 
 msgstr "출구 서버가 공개 TLS 인증서를 사용하는 경우(X.509 모드)에만 설정하세요. 기본 원시 키 모드에서는 비워 두세요."
 
 msgctxt "vpn-settings-view"
-msgid "The exit’s Ed25519 public key, 64 hexadecimal characters."
-msgstr "출구 서버의 Ed25519 공개 키, 16진수 64자."
+msgid "A name for this exit, shown while you are connected to it."
+msgstr "이 출구 서버의 이름으로, 연결되어 있는 동안 표시됩니다."
 
 msgctxt "vpn-settings-view"
-msgid "The exit’s routing id, 32 hexadecimal characters."
-msgstr "출구 서버의 라우팅 ID, 16진수 32자."
+msgid "Exit string"
+msgstr "출구 문자열"
 
 msgctxt "vpn-settings-view"
-msgid "The exit’s X25519 multi-hop key, 64 hexadecimal characters."
-msgstr "출구 서버의 X25519 멀티홉 키, 16진수 64자."
+msgid "Name (optional)"
+msgstr "이름(선택 사항)"
+
+msgctxt "vpn-settings-view"
+msgid "Paste the exit string your server prints when it starts. It carries the exit’s keys."
+msgstr "서버가 시작할 때 출력하는 출구 문자열(“exit string”)을 붙여넣으세요. 출구 서버의 키가 들어 있습니다."
+
+msgctxt "notifications"
+msgid "Your custom exit does not offer quantum-resistant encryption. Update its server, then paste the exit string it prints."
+msgstr "사용자 지정 출구 서버가 양자 저항 암호화를 제공하지 않습니다. 서버를 업데이트한 다음 출력되는 출구 문자열을 붙여넣으세요."
 
 msgctxt "vpn-settings-view"
 msgid "The queries still travel through the VPN tunnel, but the resolver you choose will see them. Leave this off unless you are testing remote DNS resolution."
@@ -2838,10 +2838,6 @@ msgstr "쿼리는 여전히 VPN 터널을 통과하지만, 선택한 리졸버�
 msgctxt "vpn-settings-view"
 msgid "Unlimited"
 msgstr "무제한"
-
-msgctxt "vpn-settings-view"
-msgid "X25519 multi-hop key"
-msgstr "X25519 멀티홉 키"
 
 #. Description of the beta onboarding access step.
 msgctxt "warren-onboarding"

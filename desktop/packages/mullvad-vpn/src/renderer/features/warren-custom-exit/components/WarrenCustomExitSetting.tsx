@@ -6,6 +6,7 @@ import { ListItemProps } from '../../../lib/components/list-item';
 import { Switch } from '../../../lib/components/switch';
 import { useTextField } from '../../../lib/components/text-field';
 import { useWarrenCustomExit } from '../hooks/use-warren-custom-exit';
+import { exitStringIsValid } from '../utils';
 
 // Advanced "custom exit" override for the VPN settings page. Deliberately
 // collapsed: only the enable switch shows until the user turns it on, so
@@ -25,18 +26,8 @@ function endpointIsValid(value: string): boolean {
   return /^\[?[^\s\]]+\]?:\d{1,5}$/.test(value.trim());
 }
 
-function pubkeyIsValid(value: string): boolean {
-  if (value === '') {
-    return true;
-  }
-  return /^[0-9a-fA-F]{64}$/.test(value.trim());
-}
-
-function exitIdIsValid(value: string): boolean {
-  if (value === '') {
-    return true;
-  }
-  return /^[0-9a-fA-F]{32}$/.test(value.trim());
+function labelIsValid(): boolean {
+  return true;
 }
 
 function coverDomainIsValid(value: string): boolean {
@@ -126,15 +117,8 @@ function CustomExitField({
 }
 
 export function WarrenCustomExitSetting(props: WarrenCustomExitSettingProps) {
-  const {
-    warrenCustomExit,
-    setEnabled,
-    setEndpoint,
-    setPubkeyHex,
-    setX25519MultihopPubkeyHex,
-    setExitIdHex,
-    setCoverDomain,
-  } = useWarrenCustomExit();
+  const { warrenCustomExit, setEnabled, setEndpoint, setExitString, setCoverDomain, setLabel } =
+    useWarrenCustomExit();
   const switchLabelId = React.useId();
 
   return (
@@ -166,6 +150,17 @@ export function WarrenCustomExitSetting(props: WarrenCustomExitSettingProps) {
       {warrenCustomExit.enabled ? (
         <>
           <CustomExitField
+            label={messages.pgettext('vpn-settings-view', 'Exit string')}
+            placeholder="wgexit1:"
+            initialValue={warrenCustomExit.exitString}
+            validate={exitStringIsValid}
+            onCommit={setExitString}
+            description={messages.pgettext(
+              'vpn-settings-view',
+              'Paste the exit string your server prints when it starts. It carries the exit’s keys.',
+            )}
+          />
+          <CustomExitField
             label={messages.pgettext('vpn-settings-view', 'Endpoint')}
             placeholder="203.0.113.5:443"
             initialValue={warrenCustomExit.endpoint}
@@ -177,39 +172,6 @@ export function WarrenCustomExitSetting(props: WarrenCustomExitSettingProps) {
             )}
           />
           <CustomExitField
-            label={messages.pgettext('vpn-settings-view', 'Public key')}
-            placeholder="64 hex characters"
-            initialValue={warrenCustomExit.pubkeyHex}
-            validate={pubkeyIsValid}
-            onCommit={setPubkeyHex}
-            description={messages.pgettext(
-              'vpn-settings-view',
-              'The exit’s Ed25519 public key, 64 hexadecimal characters.',
-            )}
-          />
-          <CustomExitField
-            label={messages.pgettext('vpn-settings-view', 'X25519 multi-hop key')}
-            placeholder="64 hex characters"
-            initialValue={warrenCustomExit.x25519MultihopPubkeyHex}
-            validate={pubkeyIsValid}
-            onCommit={setX25519MultihopPubkeyHex}
-            description={messages.pgettext(
-              'vpn-settings-view',
-              'The exit’s X25519 multi-hop key, 64 hexadecimal characters.',
-            )}
-          />
-          <CustomExitField
-            label={messages.pgettext('vpn-settings-view', 'Exit ID')}
-            placeholder="32 hex characters"
-            initialValue={warrenCustomExit.exitIdHex}
-            validate={exitIdIsValid}
-            onCommit={setExitIdHex}
-            description={messages.pgettext(
-              'vpn-settings-view',
-              'The exit’s routing id, 32 hexadecimal characters.',
-            )}
-          />
-          <CustomExitField
             label={messages.pgettext('vpn-settings-view', 'Cover domain (optional)')}
             placeholder="cdn.example.com"
             initialValue={warrenCustomExit.coverDomain ?? ''}
@@ -218,6 +180,17 @@ export function WarrenCustomExitSetting(props: WarrenCustomExitSettingProps) {
             description={messages.pgettext(
               'vpn-settings-view',
               'Set only when the exit runs a public TLS certificate (X.509 mode). Leave empty for the default raw-key mode.',
+            )}
+          />
+          <CustomExitField
+            label={messages.pgettext('vpn-settings-view', 'Name (optional)')}
+            placeholder=""
+            initialValue={warrenCustomExit.label}
+            validate={labelIsValid}
+            onCommit={setLabel}
+            description={messages.pgettext(
+              'vpn-settings-view',
+              'A name for this exit, shown while you are connected to it.',
             )}
           />
         </>

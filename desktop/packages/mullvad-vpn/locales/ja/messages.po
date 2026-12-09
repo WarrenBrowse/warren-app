@@ -2727,14 +2727,6 @@ msgctxt "vpn-settings-view"
 msgid "With Lockdown Mode enabled, you must be connected to a Warren VPN server to be able to reach the internet. Manually disconnecting or quitting the app will block your connection."
 msgstr "ロックダウンモードが有効な場合はWarren VPNサーバーに接続しなければインターネットにアクセスできません。手動で接続を解除するか、アプリを終了すると接続がブロックされます。"
 
-msgctxt "vpn-settings-view"
-msgid "Exit ID"
-msgstr "出口 ID"
-
-msgctxt "vpn-settings-view"
-msgid "Public key"
-msgstr "公開鍵"
-
 #. Value shown for the bandwidth limit in beta builds.
 #. Available placeholders:
 #. %(mbps)d - the bandwidth cap in Mbps
@@ -2819,16 +2811,24 @@ msgid "Set only when the exit runs a public TLS certificate (X.509 mode). Leave 
 msgstr "出口サーバーが公開 TLS 証明書を使用している場合（X.509 モード）にのみ設定します。既定の生鍵モードでは空のままにしてください。"
 
 msgctxt "vpn-settings-view"
-msgid "The exit’s Ed25519 public key, 64 hexadecimal characters."
-msgstr "出口サーバーの Ed25519 公開鍵（16 進数 64 文字）。"
+msgid "A name for this exit, shown while you are connected to it."
+msgstr "この出口サーバーの名前。接続中に表示されます。"
 
 msgctxt "vpn-settings-view"
-msgid "The exit’s routing id, 32 hexadecimal characters."
-msgstr "出口サーバーのルーティング ID（16 進数 32 文字）。"
+msgid "Exit string"
+msgstr "出口文字列"
 
 msgctxt "vpn-settings-view"
-msgid "The exit’s X25519 multi-hop key, 64 hexadecimal characters."
-msgstr "出口サーバーの X25519 マルチホップ鍵（16 進数 64 文字）。"
+msgid "Name (optional)"
+msgstr "名前（任意）"
+
+msgctxt "vpn-settings-view"
+msgid "Paste the exit string your server prints when it starts. It carries the exit’s keys."
+msgstr "サーバーの起動時に表示される出口文字列（「exit string」）を貼り付けてください。出口サーバーの鍵が含まれています。"
+
+msgctxt "notifications"
+msgid "Your custom exit does not offer quantum-resistant encryption. Update its server, then paste the exit string it prints."
+msgstr "カスタム出口サーバーは耐量子暗号化に対応していません。サーバーを更新してから、表示される出口文字列を貼り付けてください。"
 
 msgctxt "vpn-settings-view"
 msgid "The queries still travel through the VPN tunnel, but the resolver you choose will see them. Leave this off unless you are testing remote DNS resolution."
@@ -2838,10 +2838,6 @@ msgstr "クエリは引き続き VPN トンネルを通りますが、選択し�
 msgctxt "vpn-settings-view"
 msgid "Unlimited"
 msgstr "無制限"
-
-msgctxt "vpn-settings-view"
-msgid "X25519 multi-hop key"
-msgstr "X25519 マルチホップ鍵"
 
 #. Description of the beta onboarding access step.
 msgctxt "warren-onboarding"

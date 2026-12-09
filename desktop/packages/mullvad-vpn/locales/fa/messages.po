@@ -2736,14 +2736,6 @@ msgctxt "vpn-settings-view"
 msgid "With Lockdown Mode enabled, you must be connected to a Warren VPN server to be able to reach the internet. Manually disconnecting or quitting the app will block your connection."
 msgstr "وقتی «حالت قفل» فعال باشد، برای دسترسی به اینترنت حتماً باید به یک سرور Warren VPN متصل باشید. قطع کردن دستی اتصال یا بستن اپلیکیشن باعث مسدود شدن اتصال اینترنت شما خواهد شد."
 
-msgctxt "vpn-settings-view"
-msgid "Exit ID"
-msgstr "شناسه خروجی"
-
-msgctxt "vpn-settings-view"
-msgid "Public key"
-msgstr "کلید عمومی"
-
 #. Value shown for the bandwidth limit in beta builds.
 #. Available placeholders:
 #. %(mbps)d - the bandwidth cap in Mbps
@@ -2828,16 +2820,24 @@ msgid "Set only when the exit runs a public TLS certificate (X.509 mode). Leave 
 msgstr "فقط زمانی تنظیم کنید که سرور خروجی از گواهی TLS عمومی (حالت X.509) استفاده می‌کند. برای حالت پیش‌فرض کلید خام، خالی بگذارید."
 
 msgctxt "vpn-settings-view"
-msgid "The exit’s Ed25519 public key, 64 hexadecimal characters."
-msgstr "کلید عمومی Ed25519 سرور خروجی، 64 نویسهٔ هگزادسیمال."
+msgid "A name for this exit, shown while you are connected to it."
+msgstr "نامی برای این سرور خروجی که هنگام اتصال به آن نمایش داده می‌شود."
 
 msgctxt "vpn-settings-view"
-msgid "The exit’s routing id, 32 hexadecimal characters."
-msgstr "شناسهٔ مسیریابی سرور خروجی، 32 نویسهٔ هگزادسیمال."
+msgid "Exit string"
+msgstr "رشتهٔ خروجی"
 
 msgctxt "vpn-settings-view"
-msgid "The exit’s X25519 multi-hop key, 64 hexadecimal characters."
-msgstr "کلید مولتی‌هاپ X25519 سرور خروجی، 64 نویسهٔ هگزادسیمال."
+msgid "Name (optional)"
+msgstr "نام (اختیاری)"
+
+msgctxt "vpn-settings-view"
+msgid "Paste the exit string your server prints when it starts. It carries the exit’s keys."
+msgstr "رشتهٔ خروجی («exit string») را که سرور شما هنگام راه‌اندازی نمایش می‌دهد بچسبانید. این رشته کلیدهای سرور خروجی را در خود دارد."
+
+msgctxt "notifications"
+msgid "Your custom exit does not offer quantum-resistant encryption. Update its server, then paste the exit string it prints."
+msgstr "سرور خروجی سفارشی شما رمزگذاری مقاوم در برابر کوانتوم ارائه نمی‌دهد. سرور را به‌روزرسانی کنید، سپس رشتهٔ خروجی‌ای را که نمایش می‌دهد بچسبانید."
 
 msgctxt "vpn-settings-view"
 msgid "The queries still travel through the VPN tunnel, but the resolver you choose will see them. Leave this off unless you are testing remote DNS resolution."
@@ -2847,10 +2847,6 @@ msgstr "پرس‌وجوها همچنان از تونل VPN عبور می‌کن�
 msgctxt "vpn-settings-view"
 msgid "Unlimited"
 msgstr "نامحدود"
-
-msgctxt "vpn-settings-view"
-msgid "X25519 multi-hop key"
-msgstr "کلید مولتی‌هاپ X25519"
 
 #. Description of the beta onboarding access step.
 msgctxt "warren-onboarding"

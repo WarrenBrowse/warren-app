@@ -4,6 +4,7 @@ import { WarrenCustomExitSettings } from '../../../../shared/daemon-rpc-types';
 import log from '../../../../shared/logging';
 import { useAppContext } from '../../../context';
 import { useSelector } from '../../../redux/store';
+import { withoutSeparateKeys } from '../utils';
 
 // Hook for the advanced Warren "custom exit" override. Exposes the
 // current value plus per-field setters that patch one field and push the
@@ -36,18 +37,13 @@ export function useWarrenCustomExit() {
     [update, warrenCustomExit],
   );
 
-  const setPubkeyHex = React.useCallback(
-    (pubkeyHex: string) => update({ ...warrenCustomExit, pubkeyHex }),
-    [update, warrenCustomExit],
-  );
-
-  const setX25519MultihopPubkeyHex = React.useCallback(
-    (x25519MultihopPubkeyHex: string) => update({ ...warrenCustomExit, x25519MultihopPubkeyHex }),
-    [update, warrenCustomExit],
-  );
-
-  const setExitIdHex = React.useCallback(
-    (exitIdHex: string) => update({ ...warrenCustomExit, exitIdHex }),
+  const setExitString = React.useCallback(
+    (exitString: string) =>
+      update(
+        exitString === ''
+          ? { ...warrenCustomExit, exitString }
+          : withoutSeparateKeys({ ...warrenCustomExit, exitString }),
+      ),
     [update, warrenCustomExit],
   );
 
@@ -57,13 +53,17 @@ export function useWarrenCustomExit() {
     [update, warrenCustomExit],
   );
 
+  const setLabel = React.useCallback(
+    (label: string) => update({ ...warrenCustomExit, label }),
+    [update, warrenCustomExit],
+  );
+
   return {
     warrenCustomExit,
     setEnabled,
     setEndpoint,
-    setPubkeyHex,
-    setX25519MultihopPubkeyHex,
-    setExitIdHex,
+    setExitString,
     setCoverDomain,
+    setLabel,
   };
 }

@@ -2772,14 +2772,6 @@ msgctxt "vpn-settings-view"
 msgid "With Lockdown Mode enabled, you must be connected to a Warren VPN server to be able to reach the internet. Manually disconnecting or quitting the app will block your connection."
 msgstr "عند تفعيل وضع التأمين، يجب أن تكون متصلًا بخادم Warren VPN لتتمكن من الوصول إلى الإنترنت. سيؤدي قطع اتصال التطبيق أو إغلاقه يدويًا إلى حظر اتصالك."
 
-msgctxt "vpn-settings-view"
-msgid "Exit ID"
-msgstr "معرّف الخروج"
-
-msgctxt "vpn-settings-view"
-msgid "Public key"
-msgstr "المفتاح العام"
-
 #. Value shown for the bandwidth limit in beta builds.
 #. Available placeholders:
 #. %(mbps)d - the bandwidth cap in Mbps
@@ -2864,16 +2856,24 @@ msgid "Set only when the exit runs a public TLS certificate (X.509 mode). Leave 
 msgstr "اضبطه فقط عندما يستخدم خادم الخروج شهادة TLS عامة (وضع X.509). اتركه فارغًا لوضع المفتاح الخام الافتراضي."
 
 msgctxt "vpn-settings-view"
-msgid "The exit’s Ed25519 public key, 64 hexadecimal characters."
-msgstr "مفتاح Ed25519 العام لخادم الخروج، 64 حرفًا ست عشريًا."
+msgid "A name for this exit, shown while you are connected to it."
+msgstr "اسم لخادم الخروج هذا، يظهر أثناء اتصالك به."
 
 msgctxt "vpn-settings-view"
-msgid "The exit’s routing id, 32 hexadecimal characters."
-msgstr "معرّف التوجيه لخادم الخروج، 32 حرفًا ست عشريًا."
+msgid "Exit string"
+msgstr "سلسلة الخروج"
 
 msgctxt "vpn-settings-view"
-msgid "The exit’s X25519 multi-hop key, 64 hexadecimal characters."
-msgstr "مفتاح X25519 للقفز المتعدد لخادم الخروج، 64 حرفًا ست عشريًا."
+msgid "Name (optional)"
+msgstr "الاسم (اختياري)"
+
+msgctxt "vpn-settings-view"
+msgid "Paste the exit string your server prints when it starts. It carries the exit’s keys."
+msgstr "الصق سلسلة الخروج («exit string») التي يعرضها خادمك عند تشغيله. وهي تحمل مفاتيح خادم الخروج."
+
+msgctxt "notifications"
+msgid "Your custom exit does not offer quantum-resistant encryption. Update its server, then paste the exit string it prints."
+msgstr "خادم الخروج المخصَّص لديك لا يوفر تشفيرًا مقاومًا لهجمات الحواسيب الكمّية. حدِّث الخادم، ثم الصق سلسلة الخروج التي يعرضها."
 
 msgctxt "vpn-settings-view"
 msgid "The queries still travel through the VPN tunnel, but the resolver you choose will see them. Leave this off unless you are testing remote DNS resolution."
@@ -2883,10 +2883,6 @@ msgstr "تظل الاستعلامات تمر عبر نفق VPN، لكن المح
 msgctxt "vpn-settings-view"
 msgid "Unlimited"
 msgstr "بلا حدود"
-
-msgctxt "vpn-settings-view"
-msgid "X25519 multi-hop key"
-msgstr "مفتاح X25519 للقفز المتعدد"
 
 #. Description of the beta onboarding access step.
 msgctxt "warren-onboarding"

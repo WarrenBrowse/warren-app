@@ -182,6 +182,7 @@ const initialState: ISettingsReduxState = {
     label: '',
     x25519MultihopPubkeyHex: '',
     exitIdHex: '',
+    exitString: '',
   },
   warrenStatus: undefined,
   warrenNatPmp: {

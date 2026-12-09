@@ -2838,16 +2838,24 @@ msgid "Set only when the exit runs a public TLS certificate (X.509 mode). Leave 
 msgstr "Вказуйте, лише якщо на вихідному сервері використовується публічний TLS-сертифікат (режим X.509). Залиште поле порожнім для стандартного режиму необробленого ключа."
 
 msgctxt "vpn-settings-view"
-msgid "The exit’s Ed25519 public key, 64 hexadecimal characters."
-msgstr "Відкритий ключ Ed25519 вихідного сервера, 64 шістнадцяткові символи."
+msgid "A name for this exit, shown while you are connected to it."
+msgstr "Назва цього вихідного сервера, що відображається під час підключення до нього."
 
 msgctxt "vpn-settings-view"
-msgid "The exit’s routing id, 32 hexadecimal characters."
-msgstr "Ідентифікатор маршрутизації вихідного сервера, 32 шістнадцяткові символи."
+msgid "Exit string"
+msgstr "Рядок виходу"
 
 msgctxt "vpn-settings-view"
-msgid "The exit’s X25519 multi-hop key, 64 hexadecimal characters."
-msgstr "Багатоперехідний ключ X25519 вихідного сервера, 64 шістнадцяткові символи."
+msgid "Name (optional)"
+msgstr "Назва (необов’язково)"
+
+msgctxt "vpn-settings-view"
+msgid "Paste the exit string your server prints when it starts. It carries the exit’s keys."
+msgstr "Вставте рядок виходу («exit string»), який сервер виводить під час запуску. Він містить ключі вихідного сервера."
+
+msgctxt "notifications"
+msgid "Your custom exit does not offer quantum-resistant encryption. Update its server, then paste the exit string it prints."
+msgstr "Ваш користувацький вихідний сервер не підтримує квантово-стійке шифрування. Оновіть сервер, а потім вставте рядок виходу, який він виводить."
 
 msgctxt "vpn-settings-view"
 msgid "The queries still travel through the VPN tunnel, but the resolver you choose will see them. Leave this off unless you are testing remote DNS resolution."
@@ -2857,18 +2865,6 @@ msgstr "Запити й далі проходять через VPN-тунель,
 msgctxt "vpn-settings-view"
 msgid "Unlimited"
 msgstr "Без обмежень"
-
-msgctxt "vpn-settings-view"
-msgid "X25519 multi-hop key"
-msgstr "Багатоперехідний ключ X25519"
-
-msgctxt "vpn-settings-view"
-msgid "Exit ID"
-msgstr "ID виходу"
-
-msgctxt "vpn-settings-view"
-msgid "Public key"
-msgstr "Відкритий ключ"
 
 #. Description of the beta onboarding access step.
 msgctxt "warren-onboarding"

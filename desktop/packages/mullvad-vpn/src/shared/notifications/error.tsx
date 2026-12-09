@@ -429,6 +429,11 @@ export class ErrorNotificationProvider
           'notifications',
           'Server identity mismatch detected. The exit node’s public key has changed.',
         );
+      case TunnelParameterError.customExitBelowSealFloor:
+        return messages.pgettext(
+          'notifications',
+          'Your custom exit does not offer quantum-resistant encryption. Update its server, then paste the exit string it prints.',
+        );
     }
   }
 

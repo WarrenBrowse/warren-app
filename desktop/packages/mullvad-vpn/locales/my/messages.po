@@ -2727,14 +2727,6 @@ msgctxt "vpn-settings-view"
 msgid "With Lockdown Mode enabled, you must be connected to a Warren VPN server to be able to reach the internet. Manually disconnecting or quitting the app will block your connection."
 msgstr "လော့ခ်ဒေါင်းစနစ်ကို ဖွင့်ထားပါက အင်တာနက် ရရှိနိုင်ရန် Warren VPN ဆာဗာနှင့် ချိတ်ဆက်ရပါမည်။ ချိတ်ဆက်မှုဖြုတ်ခြင်း သို့မဟုတ် ဤအက်ပ်မှ ထွက်လိုက်ခြင်းဖြင့် သင့်ချိတ်ဆက်မှုကို ပိတ်ဆို့သွားပါမည်။"
 
-msgctxt "vpn-settings-view"
-msgid "Exit ID"
-msgstr "ထွက်ပေါက်ဆာဗာ ID"
-
-msgctxt "vpn-settings-view"
-msgid "Public key"
-msgstr "အများသုံးသော့"
-
 #. Value shown for the bandwidth limit in beta builds.
 #. Available placeholders:
 #. %(mbps)d - the bandwidth cap in Mbps
@@ -2819,16 +2811,24 @@ msgid "Set only when the exit runs a public TLS certificate (X.509 mode). Leave 
 msgstr "ထွက်ပေါက်ဆာဗာတွင် အများသုံး TLS လက်မှတ် (X.509 မုဒ်) အသုံးပြုမှသာ သတ်မှတ်ပါ။ မူရင်း raw-key မုဒ်အတွက် အလွတ်ထားပါ။"
 
 msgctxt "vpn-settings-view"
-msgid "The exit’s Ed25519 public key, 64 hexadecimal characters."
-msgstr "ထွက်ပေါက်ဆာဗာ၏ Ed25519 အများသုံးသော့၊ hexadecimal စာလုံး 64 လုံး။"
+msgid "A name for this exit, shown while you are connected to it."
+msgstr "ဤထွက်ပေါက်ဆာဗာအတွက် အမည်၊ ချိတ်ဆက်ထားစဉ် ပြသမည်။"
 
 msgctxt "vpn-settings-view"
-msgid "The exit’s routing id, 32 hexadecimal characters."
-msgstr "ထွက်ပေါက်ဆာဗာ၏ လမ်းကြောင်း ID၊ hexadecimal စာလုံး 32 လုံး။"
+msgid "Exit string"
+msgstr "ထွက်ပေါက် စာကြောင်း"
 
 msgctxt "vpn-settings-view"
-msgid "The exit’s X25519 multi-hop key, 64 hexadecimal characters."
-msgstr "ထွက်ပေါက်ဆာဗာ၏ X25519 မာလ်တီဟော့ပ် သော့၊ hexadecimal စာလုံး 64 လုံး။"
+msgid "Name (optional)"
+msgstr "အမည် (ရွေးချယ်နိုင်သည်)"
+
+msgctxt "vpn-settings-view"
+msgid "Paste the exit string your server prints when it starts. It carries the exit’s keys."
+msgstr "သင့်ဆာဗာ စတင်ချိန်တွင် ပြသသော ထွက်ပေါက် စာကြောင်း (“exit string”) ကို ကူးထည့်ပါ။ ၎င်းတွင် ထွက်ပေါက်ဆာဗာ၏ သော့များ ပါဝင်သည်။"
+
+msgctxt "notifications"
+msgid "Your custom exit does not offer quantum-resistant encryption. Update its server, then paste the exit string it prints."
+msgstr "သင့်စိတ်ကြိုက် ထွက်ပေါက်ဆာဗာသည် Quantum ခုခံနိုင်သော ကုဒ်ဝှက်ခြင်းကို မပေးပါ။ ဆာဗာကို အပ်ဒိတ်လုပ်ပြီးနောက် ၎င်းပြသသော ထွက်ပေါက် စာကြောင်းကို ကူးထည့်ပါ။"
 
 msgctxt "vpn-settings-view"
 msgid "The queries still travel through the VPN tunnel, but the resolver you choose will see them. Leave this off unless you are testing remote DNS resolution."
@@ -2838,10 +2838,6 @@ msgstr "မေးမြန်းချက်များသည် VPN Tunnel အ
 msgctxt "vpn-settings-view"
 msgid "Unlimited"
 msgstr "အကန့်အသတ်မရှိ"
-
-msgctxt "vpn-settings-view"
-msgid "X25519 multi-hop key"
-msgstr "X25519 မာလ်တီဟော့ပ် သော့"
 
 #. Description of the beta onboarding access step.
 msgctxt "warren-onboarding"

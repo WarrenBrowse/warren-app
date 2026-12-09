@@ -2727,14 +2727,6 @@ msgctxt "vpn-settings-view"
 msgid "With Lockdown Mode enabled, you must be connected to a Warren VPN server to be able to reach the internet. Manually disconnecting or quitting the app will block your connection."
 msgstr "เมื่อเปิดใช้งานโหมดล็อกดาวน์ คุณจำเป็นต้องเชื่อมต่อเซิร์ฟเวอร์ Warren VPN เพื่อเข้าถึงอินเทอร์เน็ต ทั้งนี้การตัดการเชื่อมต่อด้วยตนเอง หรือออกจากแอป จะเป็นบล็อกการเชื่อมต่อของคุณ"
 
-msgctxt "vpn-settings-view"
-msgid "Exit ID"
-msgstr "รหัสทางออก"
-
-msgctxt "vpn-settings-view"
-msgid "Public key"
-msgstr "กุญแจสาธารณะ"
-
 #. Value shown for the bandwidth limit in beta builds.
 #. Available placeholders:
 #. %(mbps)d - the bandwidth cap in Mbps
@@ -2819,16 +2811,24 @@ msgid "Set only when the exit runs a public TLS certificate (X.509 mode). Leave 
 msgstr "ตั้งค่าเฉพาะเมื่อเซิร์ฟเวอร์ทางออกใช้ใบรับรอง TLS สาธารณะ (โหมด X.509) เว้นว่างไว้สำหรับโหมดกุญแจดิบซึ่งเป็นค่าเริ่มต้น"
 
 msgctxt "vpn-settings-view"
-msgid "The exit’s Ed25519 public key, 64 hexadecimal characters."
-msgstr "กุญแจสาธารณะ Ed25519 ของเซิร์ฟเวอร์ทางออก จำนวน 64 ตัวอักษรฐานสิบหก"
+msgid "A name for this exit, shown while you are connected to it."
+msgstr "ชื่อของเซิร์ฟเวอร์ทางออกนี้ ซึ่งจะแสดงขณะที่คุณเชื่อมต่ออยู่"
 
 msgctxt "vpn-settings-view"
-msgid "The exit’s routing id, 32 hexadecimal characters."
-msgstr "รหัสเส้นทางของเซิร์ฟเวอร์ทางออก จำนวน 32 ตัวอักษรฐานสิบหก"
+msgid "Exit string"
+msgstr "สตริงทางออก"
 
 msgctxt "vpn-settings-view"
-msgid "The exit’s X25519 multi-hop key, 64 hexadecimal characters."
-msgstr "กุญแจมัลติฮอป X25519 ของเซิร์ฟเวอร์ทางออก จำนวน 64 ตัวอักษรฐานสิบหก"
+msgid "Name (optional)"
+msgstr "ชื่อ (ไม่บังคับ)"
+
+msgctxt "vpn-settings-view"
+msgid "Paste the exit string your server prints when it starts. It carries the exit’s keys."
+msgstr "วางสตริงทางออก (“exit string”) ที่เซิร์ฟเวอร์ของคุณแสดงเมื่อเริ่มทำงาน สตริงนี้มีกุญแจของเซิร์ฟเวอร์ทางออก"
+
+msgctxt "notifications"
+msgid "Your custom exit does not offer quantum-resistant encryption. Update its server, then paste the exit string it prints."
+msgstr "เซิร์ฟเวอร์ทางออกที่กำหนดเองของคุณไม่รองรับการเข้ารหัสที่ต่อต้านควอนตัม โปรดอัปเดตเซิร์ฟเวอร์ แล้ววางสตริงทางออกที่เซิร์ฟเวอร์แสดง"
 
 msgctxt "vpn-settings-view"
 msgid "The queries still travel through the VPN tunnel, but the resolver you choose will see them. Leave this off unless you are testing remote DNS resolution."
@@ -2838,10 +2838,6 @@ msgstr "การค้นหายังคงผ่านอุโมงค์
 msgctxt "vpn-settings-view"
 msgid "Unlimited"
 msgstr "ไม่จำกัด"
-
-msgctxt "vpn-settings-view"
-msgid "X25519 multi-hop key"
-msgstr "กุญแจมัลติฮอป X25519"
 
 #. Description of the beta onboarding access step.
 msgctxt "warren-onboarding"

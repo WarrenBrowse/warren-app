@@ -2838,16 +2838,24 @@ msgid "Set only when the exit runs a public TLS certificate (X.509 mode). Leave 
 msgstr "Ustaw tylko wtedy, gdy węzeł wyjściowy używa publicznego certyfikatu TLS (tryb X.509). Pozostaw puste, aby użyć domyślnego trybu surowego klucza."
 
 msgctxt "vpn-settings-view"
-msgid "The exit’s Ed25519 public key, 64 hexadecimal characters."
-msgstr "Klucz publiczny Ed25519 węzła wyjściowego, 64 znaki szesnastkowe."
+msgid "A name for this exit, shown while you are connected to it."
+msgstr "Nazwa tego węzła wyjściowego, wyświetlana podczas połączenia z nim."
 
 msgctxt "vpn-settings-view"
-msgid "The exit’s routing id, 32 hexadecimal characters."
-msgstr "Identyfikator routingu węzła wyjściowego, 32 znaki szesnastkowe."
+msgid "Exit string"
+msgstr "Ciąg wyjścia"
 
 msgctxt "vpn-settings-view"
-msgid "The exit’s X25519 multi-hop key, 64 hexadecimal characters."
-msgstr "Klucz X25519 wielokrotnego przeskoku węzła wyjściowego, 64 znaki szesnastkowe."
+msgid "Name (optional)"
+msgstr "Nazwa (opcjonalnie)"
+
+msgctxt "vpn-settings-view"
+msgid "Paste the exit string your server prints when it starts. It carries the exit’s keys."
+msgstr "Wklej ciąg wyjścia („exit string”), który serwer wyświetla przy uruchomieniu. Zawiera klucze węzła wyjściowego."
+
+msgctxt "notifications"
+msgid "Your custom exit does not offer quantum-resistant encryption. Update its server, then paste the exit string it prints."
+msgstr "Twój niestandardowy węzeł wyjściowy nie oferuje szyfrowania odpornego na ataki z użyciem komputerów kwantowych. Zaktualizuj jego serwer, a następnie wklej wyświetlony przez niego ciąg wyjścia."
 
 msgctxt "vpn-settings-view"
 msgid "The queries still travel through the VPN tunnel, but the resolver you choose will see them. Leave this off unless you are testing remote DNS resolution."
@@ -2857,18 +2865,6 @@ msgstr "Zapytania nadal przechodzą przez tunel VPN, ale zobaczy je wybrany prze
 msgctxt "vpn-settings-view"
 msgid "Unlimited"
 msgstr "Bez limitu"
-
-msgctxt "vpn-settings-view"
-msgid "X25519 multi-hop key"
-msgstr "Klucz X25519 wielokrotnego przeskoku"
-
-msgctxt "vpn-settings-view"
-msgid "Exit ID"
-msgstr "ID wyjścia"
-
-msgctxt "vpn-settings-view"
-msgid "Public key"
-msgstr "Klucz publiczny"
 
 #. Description of the beta onboarding access step.
 msgctxt "warren-onboarding"

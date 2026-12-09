@@ -2820,16 +2820,24 @@ msgid "Set only when the exit runs a public TLS certificate (X.509 mode). Leave 
 msgstr "Stel dit alleen in als de exitserver een openbaar TLS-certificaat gebruikt (X.509-modus). Laat leeg voor de standaardmodus met onbewerkte sleutel."
 
 msgctxt "vpn-settings-view"
-msgid "The exit’s Ed25519 public key, 64 hexadecimal characters."
-msgstr "De openbare Ed25519-sleutel van de exitserver, 64 hexadecimale tekens."
+msgid "A name for this exit, shown while you are connected to it."
+msgstr "Een naam voor deze exitserver, die wordt getoond terwijl je ermee verbonden bent."
 
 msgctxt "vpn-settings-view"
-msgid "The exit’s routing id, 32 hexadecimal characters."
-msgstr "De routerings-id van de exitserver, 32 hexadecimale tekens."
+msgid "Exit string"
+msgstr "Exitstring"
 
 msgctxt "vpn-settings-view"
-msgid "The exit’s X25519 multi-hop key, 64 hexadecimal characters."
-msgstr "De X25519-multihopsleutel van de exitserver, 64 hexadecimale tekens."
+msgid "Name (optional)"
+msgstr "Naam (optioneel)"
+
+msgctxt "vpn-settings-view"
+msgid "Paste the exit string your server prints when it starts. It carries the exit’s keys."
+msgstr "Plak de exitstring (‘exit string’) die je server bij het opstarten toont. Deze bevat de sleutels van de exitserver."
+
+msgctxt "notifications"
+msgid "Your custom exit does not offer quantum-resistant encryption. Update its server, then paste the exit string it prints."
+msgstr "Je aangepaste exitserver biedt geen kwantumbestendige versleuteling. Werk de server bij en plak daarna de exitstring die hij toont."
 
 msgctxt "vpn-settings-view"
 msgid "The queries still travel through the VPN tunnel, but the resolver you choose will see them. Leave this off unless you are testing remote DNS resolution."
@@ -2839,18 +2847,6 @@ msgstr "De query's gaan nog steeds door de VPN-tunnel, maar de resolver die u ki
 msgctxt "vpn-settings-view"
 msgid "Unlimited"
 msgstr "Onbeperkt"
-
-msgctxt "vpn-settings-view"
-msgid "X25519 multi-hop key"
-msgstr "X25519-multihopsleutel"
-
-msgctxt "vpn-settings-view"
-msgid "Exit ID"
-msgstr "Uitgangs-ID"
-
-msgctxt "vpn-settings-view"
-msgid "Public key"
-msgstr "Publieke sleutel"
 
 #. Description of the beta onboarding access step.
 msgctxt "warren-onboarding"

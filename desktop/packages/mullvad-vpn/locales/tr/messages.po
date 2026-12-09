@@ -2820,16 +2820,24 @@ msgid "Set only when the exit runs a public TLS certificate (X.509 mode). Leave 
 msgstr "Yalnızca çıkış sunucusu genel bir TLS sertifikası kullanıyorsa doldurun (X.509 modu). Varsayılan ham anahtar modu için boş bırakın."
 
 msgctxt "vpn-settings-view"
-msgid "The exit’s Ed25519 public key, 64 hexadecimal characters."
-msgstr "Çıkış sunucusunun Ed25519 genel anahtarı, 64 onaltılık karakter."
+msgid "A name for this exit, shown while you are connected to it."
+msgstr "Bu çıkış sunucusu için bir ad; bağlıyken gösterilir."
 
 msgctxt "vpn-settings-view"
-msgid "The exit’s routing id, 32 hexadecimal characters."
-msgstr "Çıkış sunucusunun yönlendirme kimliği, 32 onaltılık karakter."
+msgid "Exit string"
+msgstr "Çıkış dizesi"
 
 msgctxt "vpn-settings-view"
-msgid "The exit’s X25519 multi-hop key, 64 hexadecimal characters."
-msgstr "Çıkış sunucusunun X25519 çoklu geçiş anahtarı, 64 onaltılık karakter."
+msgid "Name (optional)"
+msgstr "Ad (isteğe bağlı)"
+
+msgctxt "vpn-settings-view"
+msgid "Paste the exit string your server prints when it starts. It carries the exit’s keys."
+msgstr "Sunucunuzun başlarken yazdırdığı çıkış dizesini (“exit string”) yapıştırın. Çıkış sunucusunun anahtarlarını içerir."
+
+msgctxt "notifications"
+msgid "Your custom exit does not offer quantum-resistant encryption. Update its server, then paste the exit string it prints."
+msgstr "Özel çıkış sunucunuz kuantuma dayanıklı şifreleme sunmuyor. Sunucuyu güncelleyin, ardından yazdırdığı çıkış dizesini yapıştırın."
 
 msgctxt "vpn-settings-view"
 msgid "The queries still travel through the VPN tunnel, but the resolver you choose will see them. Leave this off unless you are testing remote DNS resolution."
@@ -2839,18 +2847,6 @@ msgstr "Sorgular yine VPN tüneli üzerinden gider, ancak seçtiğiniz çözüml
 msgctxt "vpn-settings-view"
 msgid "Unlimited"
 msgstr "Sınırsız"
-
-msgctxt "vpn-settings-view"
-msgid "X25519 multi-hop key"
-msgstr "X25519 çoklu geçiş anahtarı"
-
-msgctxt "vpn-settings-view"
-msgid "Exit ID"
-msgstr "Çıkış kimliği"
-
-msgctxt "vpn-settings-view"
-msgid "Public key"
-msgstr "Genel anahtar"
 
 #. Description of the beta onboarding access step.
 msgctxt "warren-onboarding"
