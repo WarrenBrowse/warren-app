@@ -7,7 +7,6 @@
 //
 //   - logging init (`initLogger`)
 //   - BIP39 mnemonic generation / import via warren-identity
-//   - canonical-request Ed25519 signing for `X-Warren-*` API auth
 //   - Quinn tunnel start / stop driven by Kotlin once a TUN fd is granted
 //   - relay-selector queries via warren-relay-selector
 //   - optional NAT-PMP port-forwarding via warrenguard-natpmp-client
@@ -17,7 +16,7 @@
 // dictated by the Kotlin `WarrenJni` companion object (`android/lib/...`).
 //
 // NOTE: wallet primitives (`generateMnemonic`,
-// `importMnemonic`, `signRequest`) call into real warren-identity code via
+// `importMnemonic`) call into real warren-identity code via
 // the pure-rust [`crate::wallet`] module - those work today and are
 // covered by host tests. The tunnel lifecycle JNI exports remain stubs.
 
@@ -426,84 +425,6 @@ pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_isPhraseWord<'loc
     let env = JnixEnv::from(env);
     let word = Zeroizing::new(String::from_java(&env, word));
     jboolean::from(crate::wallet::is_phrase_word(&word))
-}
-
-/// Sign `canonicalMessage` bytes with the Ed25519 signing key derived from
-/// `mnemonic`. Returns a 64-byte signature suitable for the
-/// `X-Warren-Signature` header (cf. `warren-identity::auth`).
-///
-/// The mnemonic is passed per-call rather than cached in a static so the
-/// secret never lives in Rust memory beyond the signing call.
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_signRequest<'local>(
-    env: JNIEnv<'local>,
-    _class: JClass<'local>,
-    mnemonic: JString<'local>,
-    canonical_message: jbyteArray,
-) -> jbyteArray {
-    let env = JnixEnv::from(env);
-    let phrase = Zeroizing::new(String::from_java(&env, mnemonic));
-    let msg = match env.convert_byte_array(canonical_message) {
-        Ok(v) => v,
-        Err(e) => {
-            let _ = env.throw(format!("convert_byte_array failed: {e}"));
-            return std::ptr::null_mut();
-        }
-    };
-    let sig = match crate::wallet::sign_message(&phrase, &msg) {
-        Ok(s) => s,
-        Err(e) => {
-            let _ = env.throw(e.to_string());
-            return std::ptr::null_mut();
-        }
-    };
-    new_byte_array_from(&env, &sig)
-}
-
-/// Build the canonical `X-Warren-*` request message from its 5 fields and
-/// sign it with the key derived from `mnemonic`. Returns the 64-byte
-/// signature.
-///
-/// This is the recommended entry point for API request authentication:
-/// it keeps the canonical byte-format ownership in Rust
-/// (`warren_identity::auth::canonical_message`), so a future schema bump
-/// only needs a single touch site, not one per client platform.
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_signCanonicalRequest<'local>(
-    env: JNIEnv<'local>,
-    _class: JClass<'local>,
-    mnemonic: JString<'local>,
-    method: JString<'local>,
-    path: JString<'local>,
-    timestamp: jlong,
-    nonce_hex: JString<'local>,
-    body_hash_hex: JString<'local>,
-) -> jbyteArray {
-    let env = JnixEnv::from(env);
-    let phrase = Zeroizing::new(String::from_java(&env, mnemonic));
-    let method = String::from_java(&env, method);
-    let path = String::from_java(&env, path);
-    let nonce_hex = String::from_java(&env, nonce_hex);
-    let body_hash_hex = String::from_java(&env, body_hash_hex);
-    if timestamp < 0 {
-        let _ = env.throw(format!("timestamp must be >= 0, got {timestamp}"));
-        return std::ptr::null_mut();
-    }
-    let sig = match crate::wallet::sign_canonical_request(
-        &phrase,
-        &method,
-        &path,
-        timestamp as u64,
-        &nonce_hex,
-        &body_hash_hex,
-    ) {
-        Ok(s) => s,
-        Err(e) => {
-            let _ = env.throw(e.to_string());
-            return std::ptr::null_mut();
-        }
-    };
-    new_byte_array_from(&env, &sig)
 }
 
 /// Allocate a Java `byte[]` and copy `bytes` into it. Returns a null pointer

@@ -30,8 +30,8 @@ public enum WarrenWalletError: Error, Equatable {
 ///
 /// Memory model : the 32-byte seed is held in a `Data` instance and
 /// explicitly zeroed in `deinit`. Callers MUST NOT copy `seed` to
-/// another long-lived `Data` ; instead, pass `seed` directly to
-/// `signCanonicalMessage(_:)` which keeps the secret inside Rust.
+/// another long-lived `Data` ; instead, pass `seed` straight to the Rust
+/// call that needs it, which keeps the secret inside Rust.
 public final class WarrenWallet {
     /// The BIP39 mnemonic in cleartext, for the generate-and-show-once flow
     /// that is the only place a wallet is created from a phrase nobody has
@@ -195,29 +195,5 @@ public final class WarrenWallet {
         seed.withUnsafeMutableBytes { buffer in
             memset_s(buffer.baseAddress, count, 0, count)
         }
-    }
-
-    /// Signs `payload` with the Ed25519 derived signing key.
-    /// The signature is a 64-byte Ed25519 signature suitable for the
-    /// `X-Warren-Signature` HTTP header (canonical message convention
-    /// from `warren-api-client`).
-    public func signCanonicalMessage(_ payload: Data) throws -> Data {
-        var signatureBuffer = [UInt8](repeating: 0, count: 64)
-        let status: Int32 = seed.withUnsafeBytes { seedRaw in
-            payload.withUnsafeBytes { payloadRaw in
-                signatureBuffer.withUnsafeMutableBufferPointer { sigPtr in
-                    warren_wallet_sign(
-                        seedRaw.bindMemory(to: UInt8.self).baseAddress,
-                        payloadRaw.bindMemory(to: UInt8.self).baseAddress,
-                        UInt(payload.count),
-                        sigPtr.baseAddress
-                    )
-                }
-            }
-        }
-        guard status == 0 else {
-            throw WarrenWalletError.ffi(status)
-        }
-        return Data(signatureBuffer)
     }
 }

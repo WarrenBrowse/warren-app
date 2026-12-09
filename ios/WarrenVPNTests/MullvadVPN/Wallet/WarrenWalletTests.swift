@@ -87,25 +87,6 @@ final class WarrenWalletTests: XCTestCase {
         }
     }
 
-    /// Sign + verify roundtrip via Ed25519 algebra.
-    func test_signCanonicalMessage_producesEd25519Signature() throws {
-        let wallet = try WarrenWallet.generate()
-        let payload = "warren-canonical-message-v1".data(using: .utf8)!
-        let signature = try wallet.signCanonicalMessage(payload)
-        XCTAssertEqual(signature.count, 64, "Ed25519 signatures are always 64 bytes")
-        // Determinism: same seed + payload -> same signature.
-        let second = try wallet.signCanonicalMessage(payload)
-        XCTAssertEqual(signature, second)
-    }
-
-    /// Different payloads sign to different signatures.
-    func test_signCanonicalMessage_differentPayloads_yieldDifferentSignatures() throws {
-        let wallet = try WarrenWallet.generate()
-        let s1 = try wallet.signCanonicalMessage("payload-a".data(using: .utf8)!)
-        let s2 = try wallet.signCanonicalMessage("payload-b".data(using: .utf8)!)
-        XCTAssertNotEqual(s1, s2)
-    }
-
     /// Whitespace + casing tolerance during mnemonic loading.
     func test_fromMnemonic_trimsWhitespace() throws {
         let canonical = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"

@@ -914,27 +914,6 @@ int warren_wallet_derive_pubkey(const uint8_t *seed, uint8_t *out_pubkey);
 char *warren_wallet_pubkey_ss58(const uint8_t *seed);
 
 /**
- * Signs an arbitrary payload with the Ed25519 signing key derived
- * from `seed`.
- *
- * `seed` : 32-byte seed buffer.
- * `payload` : pointer to `payload_len` bytes.
- * `out_signature` : caller-provided buffer of at least 64 bytes ;
- * written on success.
- *
- * Returns `0` on success, `-1` on invalid input, `-2` on internal
- * signing error.
- *
- * # Safety
- * All pointers must be non-null and point to buffers of the documented
- * sizes.
- */
-int warren_wallet_sign(const uint8_t *seed,
-                       const uint8_t *payload,
-                       uintptr_t payload_len,
-                       uint8_t *out_signature);
-
-/**
  * Verify a signed update manifest and evaluate it against the running app
  * version.
  *

@@ -1,4 +1,4 @@
-//! Warren wallet FFI for iOS (BIP39 mnemonic + Ed25519 signing).
+//! Warren wallet FFI for iOS (BIP39 mnemonic, seed and public key).
 //!
 //! Real implementations over `warren-identity`. The Swift side
 //! (`ios/WarrenRustRuntime/WarrenWallet.swift`) wraps these exports behind
@@ -7,24 +7,22 @@
 //! Memory ownership : strings returned by `warren_wallet_generate_mnemonic`
 //! are heap-allocated `CString`s ; the caller must free them via
 //! `warren_wallet_free_mnemonic`. Buffers passed by the caller for
-//! `out_seed` / `out_pubkey` / `out_signature` must be at least the
+//! `out_seed` / `out_pubkey` must be at least the
 //! documented size ; the FFI writes to them on success.
 //!
 //! Return codes (`i32`) :
 //! - `0` : success
 //! - `-1` : invalid input (null pointer, malformed UTF-8, bad mnemonic, …)
-//! - `-2` : internal error (signing, HKDF, …)
+//! - `-2` : internal error (HKDF, a panic)
 
 use std::ffi::{CStr, CString};
 use std::os::raw::{c_char, c_int};
 
-use ed25519_dalek::{Signer, SigningKey};
 use warren_identity::{derive_node_key, seed_from_mnemonic};
 use zeroize::Zeroizing;
 
 const SEED_LEN: usize = 32;
 const PUBKEY_LEN: usize = 32;
-const SIGNATURE_LEN: usize = 64;
 
 const RC_OK: c_int = 0;
 const RC_INVALID_INPUT: c_int = -1;
@@ -213,55 +211,6 @@ pub unsafe extern "C" fn warren_wallet_pubkey_ss58(seed: *const u8) -> *mut c_ch
     })
 }
 
-/// Signs an arbitrary payload with the Ed25519 signing key derived
-/// from `seed`.
-///
-/// `seed` : 32-byte seed buffer.
-/// `payload` : pointer to `payload_len` bytes.
-/// `out_signature` : caller-provided buffer of at least 64 bytes ;
-/// written on success.
-///
-/// Returns `0` on success, `-1` on invalid input, `-2` on internal
-/// signing error.
-///
-/// # Safety
-/// All pointers must be non-null and point to buffers of the documented
-/// sizes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn warren_wallet_sign(
-    seed: *const u8,
-    payload: *const u8,
-    payload_len: usize,
-    out_signature: *mut u8,
-) -> c_int {
-    crate::ffi_guard(RC_INTERNAL_ERROR, || {
-        if seed.is_null() || (payload.is_null() && payload_len != 0) || out_signature.is_null() {
-            return RC_INVALID_INPUT;
-        }
-        // Safety: seed is SEED_LEN bytes (precondition).
-        // `Zeroizing` ensures the stack copy is wiped on drop so the secret
-        // seed material does not linger in memory after this function returns.
-        let mut seed_arr = Zeroizing::new([0u8; SEED_LEN]);
-        // SAFETY: `seed` points to at least SEED_LEN readable bytes (fn precondition).
-        unsafe {
-            std::ptr::copy_nonoverlapping(seed, seed_arr.as_mut_ptr(), SEED_LEN);
-        }
-        let signing_key: SigningKey = derive_node_key(&seed_arr);
-        let payload_slice: &[u8] = if payload_len == 0 {
-            &[]
-        } else {
-            // Safety: payload has at least payload_len bytes (precondition).
-            unsafe { std::slice::from_raw_parts(payload, payload_len) }
-        };
-        let signature = signing_key.sign(payload_slice);
-        let sig_bytes = signature.to_bytes();
-        // Safety: out_signature is at least SIGNATURE_LEN bytes (precondition).
-        unsafe {
-            std::ptr::copy_nonoverlapping(sig_bytes.as_ptr(), out_signature, SIGNATURE_LEN);
-        }
-        RC_OK
-    })
-}
 
 #[cfg(test)]
 mod tests {
@@ -321,10 +270,6 @@ mod tests {
             );
             let (address, caught) = panicking(|| warren_wallet_pubkey_ss58(null()));
             assert!(address.is_null() && caught);
-            assert_eq!(
-                panicking(|| warren_wallet_sign(null(), null(), 0, null_mut())),
-                (RC_INTERNAL_ERROR, true)
-            );
         }
     }
 
@@ -342,26 +287,6 @@ mod tests {
         assert_ne!(pubkey, [0u8; 32], "pubkey must not be all-zero");
     }
 
-    /// `warren_wallet_sign` must produce a non-zero signature.
-    /// Verifies that `Zeroizing` does not corrupt the seed before use.
-    #[test]
-    fn sign_produces_nonzero_signature() {
-        let seed = test_seed();
-        let payload = b"warren-test-payload";
-        let mut sig = [0u8; 64];
-        // SAFETY: all pointers are valid stack buffers of the documented sizes.
-        let rc = unsafe {
-            warren_wallet_sign(
-                seed.as_ptr(),
-                payload.as_ptr(),
-                payload.len(),
-                sig.as_mut_ptr(),
-            )
-        };
-        assert_eq!(rc, RC_OK);
-        assert_ne!(sig, [0u8; 64], "signature must not be all-zero");
-    }
-
     /// `derive_pubkey` must be deterministic: two calls with the same
     /// seed produce the same pubkey.  If `Zeroizing` accidentally zeroed the
     /// seed before it was used, the second call would diverge.
@@ -376,32 +301,6 @@ mod tests {
             warren_wallet_derive_pubkey(seed.as_ptr(), pk2.as_mut_ptr());
         }
         assert_eq!(pk1, pk2);
-    }
-
-    /// `sign` must be deterministic: two calls with the same seed and
-    /// payload produce the same signature.
-    #[test]
-    fn sign_is_deterministic() {
-        let seed = test_seed();
-        let payload = b"determinism-check";
-        let mut sig1 = [0u8; 64];
-        let mut sig2 = [0u8; 64];
-        // SAFETY: `seed` is a valid 32-byte stack buffer; out buffer is 32 bytes.
-        unsafe {
-            warren_wallet_sign(
-                seed.as_ptr(),
-                payload.as_ptr(),
-                payload.len(),
-                sig1.as_mut_ptr(),
-            );
-            warren_wallet_sign(
-                seed.as_ptr(),
-                payload.as_ptr(),
-                payload.len(),
-                sig2.as_mut_ptr(),
-            );
-        }
-        assert_eq!(sig1, sig2);
     }
 
     /// `derive_pubkey` must return `RC_INVALID_INPUT` on a null seed.
@@ -466,23 +365,6 @@ mod tests {
         // SAFETY: null seed pointer is the tested precondition; the FFI rejects it.
         let ptr = unsafe { warren_wallet_pubkey_ss58(std::ptr::null()) };
         assert!(ptr.is_null());
-    }
-
-    /// `sign` must return `RC_INVALID_INPUT` on a null seed.
-    #[test]
-    fn sign_null_seed_returns_error() {
-        let payload = b"x";
-        let mut sig = [0u8; 64];
-        // SAFETY: null seed pointer is the tested precondition; the FFI rejects it.
-        let rc = unsafe {
-            warren_wallet_sign(
-                std::ptr::null(),
-                payload.as_ptr(),
-                payload.len(),
-                sig.as_mut_ptr(),
-            )
-        };
-        assert_eq!(rc, RC_INVALID_INPUT);
     }
 
     fn is_phrase_word(word: &str) -> bool {

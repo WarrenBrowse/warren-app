@@ -4,16 +4,16 @@
 // logic can be unit-tested on the host. The JNI surface that calls into it
 // lives in `lib.rs` and is the only Android-gated piece.
 //
-// Three primitives, mapped 1:1 to the JNI exports declared in `lib.rs`:
+// The primitives behind the wallet JNI exports:
 //
 //   - `generate_mnemonic()` -> the English BIP39 phrase of a new wallet
 //   - `pubkey_from_mnemonic(...)` -> derives the Ed25519 verifying key
-//   - `sign_message(...)` -> Ed25519 signs an arbitrary byte blob with the
-//     key derived from the supplied mnemonic
+//   - `signing_key_from_mnemonic(...)` -> the key the Rust-side flows sign
+//     with, never handed to Kotlin
 //
-// All three are stateless. The Kotlin caller is responsible for caching the
+// All are stateless. The Kotlin caller is responsible for caching the
 // mnemonic in Android Keystore + EncryptedSharedPreferences and
-// passing it back per signing call. Holding the SigningKey long-living
+// passing it back per call. Holding the SigningKey long-living
 // inside the JNI library would put a wallet secret in app memory for the
 // entire session lifetime - we avoid that.
 
@@ -101,48 +101,6 @@ pub fn entitlement_blinding_from_mnemonic(
 ) -> Result<warren_api::BlindingKey, WalletError> {
     let seed = seed_from_mnemonic(mnemonic)?;
     Ok(warren_api::BlindingKey::port_entitlement(&seed))
-}
-
-/// Sign `message` with the Ed25519 signing key derived from `mnemonic`.
-///
-/// Returns the raw 64-byte signature. The signing key never escapes this
-/// function: it is dropped (and zeroized, since `SigningKey` carries
-/// `ZeroizeOnDrop` via `ed25519-dalek` 2.x `zeroize` feature) the moment
-/// the sign call returns.
-pub fn sign_message(mnemonic: &str, message: &[u8]) -> Result<[u8; 64], WalletError> {
-    use ed25519_dalek::Signer;
-
-    let seed = seed_from_mnemonic(mnemonic)?;
-    let key = derive_node_key(&seed);
-    Ok(key.sign(message).to_bytes())
-}
-
-/// Build the canonical message that Warren signs for the
-/// `X-Warren-Signature` header, then sign it with `mnemonic`.
-///
-/// The canonical bytes are produced by
-/// `warren_identity::canonical_message` so this helper is the
-/// single source of truth on the client side: Kotlin (or Swift, on iOS)
-/// callers do not duplicate the byte-stable string concatenation, which
-/// keeps wire-format drift impossible from the app layer.
-///
-/// Field semantics mirror the `X-Warren-*` headers:
-///   - `method`: HTTP verb, uppercase (`GET`, `POST`, ...)
-///   - `path`: URL path with leading `/` (no host)
-///   - `timestamp`: Unix epoch seconds
-///   - `nonce_hex`: 16-byte random nonce, hex-encoded (no `0x`)
-///   - `body_hash_hex`: SHA-256 of the request body, hex-encoded
-///     (empty-string SHA-256 for GET / empty body)
-pub fn sign_canonical_request(
-    mnemonic: &str,
-    method: &str,
-    path: &str,
-    timestamp: u64,
-    nonce_hex: &str,
-    body_hash_hex: &str,
-) -> Result<[u8; 64], WalletError> {
-    let msg = warren_identity::canonical_message(method, path, timestamp, nonce_hex, body_hash_hex);
-    sign_message(mnemonic, msg.as_bytes())
 }
 
 #[cfg(test)]
@@ -355,57 +313,6 @@ mod tests {
     fn invalid_mnemonic_is_rejected() {
         let err = pubkey_from_mnemonic("not a real mnemonic at all just garbage").unwrap_err();
         assert!(matches!(err, WalletError::InvalidMnemonic(_)));
-    }
-
-    #[test]
-    fn sign_verify_roundtrip() {
-        use ed25519_dalek::{Signature, Verifier, VerifyingKey};
-
-        let phrase = generate_mnemonic();
-        let pubkey_bytes = pubkey_from_mnemonic(&phrase).unwrap();
-        let pubkey = VerifyingKey::from_bytes(&pubkey_bytes).unwrap();
-        let msg = b"GET\n/v1/exits\n42\nabcd1234\nff00";
-
-        let sig_bytes = sign_message(&phrase, msg).unwrap();
-        let sig = Signature::from_bytes(&sig_bytes);
-
-        pubkey.verify(msg, &sig).expect("signature must verify");
-    }
-
-    #[test]
-    fn sign_tampered_message_fails_verification() {
-        use ed25519_dalek::{Signature, Verifier, VerifyingKey};
-
-        let phrase = generate_mnemonic();
-        let pubkey_bytes = pubkey_from_mnemonic(&phrase).unwrap();
-        let pubkey = VerifyingKey::from_bytes(&pubkey_bytes).unwrap();
-
-        let sig_bytes = sign_message(&phrase, b"original").unwrap();
-        let sig = Signature::from_bytes(&sig_bytes);
-
-        let tampered = b"original-tampered";
-        assert!(pubkey.verify(tampered, &sig).is_err());
-    }
-
-    #[test]
-    fn sign_canonical_request_verifies() {
-        use ed25519_dalek::{Signature, Verifier, VerifyingKey};
-
-        let phrase = generate_mnemonic();
-        let pubkey_bytes = pubkey_from_mnemonic(&phrase).unwrap();
-        let pubkey = VerifyingKey::from_bytes(&pubkey_bytes).unwrap();
-
-        let sig_bytes =
-            sign_canonical_request(&phrase, "GET", "/v1/exits", 42, "abcd1234", "ff00").unwrap();
-        let sig = Signature::from_bytes(&sig_bytes);
-
-        // Reconstruct the canonical message exactly as warren-identity
-        // builds it, then verify against the pubkey.
-        let expected =
-            warren_identity::canonical_message("GET", "/v1/exits", 42, "abcd1234", "ff00");
-        pubkey.verify(expected.as_bytes(), &sig).expect(
-            "canonical-request signature must verify against the warren-identity-built message",
-        );
     }
 
     /// Wire vector: a fixed mnemonic must always derive the same pubkey.
