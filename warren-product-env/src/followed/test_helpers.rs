@@ -14,7 +14,7 @@ use warrenguard_suite::signature::{
 };
 use warrenguard_suite::{PolicyRow, SigAlg, SigPolicy};
 
-use super::{AnchorFollower, AnchorStore};
+use super::{AnchorFollower, AnchorStore, FileStore};
 
 /// The subject of the test anchor.
 pub const SUBJECT: &str = "warren/test/server";
@@ -193,6 +193,144 @@ pub fn chain(statements: &[String]) -> String {
         statements_hex: statements.to_vec(),
     })
     .expect("a chain")
+}
+
+/// The text of a marks store healed to every `/v3` route marked.
+pub const ALL_ROUTES_MARKED: &str = r#"{"all_routes_marked":true}"#;
+
+/// The text of the warning a marks store that heals logs, which a test
+/// tells apart from the other warnings of a read.
+pub const HEAL_WARNING: &str =
+    "The saved /v3 routes could not be read: every /v3 route now counts as marked";
+
+/// A route path no build reads, written into a damaged marks store so a test
+/// can check that no warning quotes the stored bytes.
+pub const DAMAGE_MARKER: &str = "/v3/damage-marker-7f3a";
+
+/// The scope the damaged marks stores of [`damaged_seen_store`] are kept
+/// under, so a test can check that no warning names the file.
+pub const DAMAGED_SCOPE: &str = "beta";
+
+/// The ways a marks store is found that cannot be read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Damage {
+    /// A write torn half way.
+    Torn,
+    /// Well-formed JSON of neither healthy form.
+    Unparsable,
+    /// A file the process cannot read (bytes that are not text when the
+    /// tests run as root, which reads any file).
+    Unreadable,
+    /// An empty file, as a crash between the create and the write leaves.
+    ZeroLength,
+}
+
+impl Damage {
+    /// Every way.
+    pub const ALL: [Self; 4] = [
+        Self::Torn,
+        Self::Unparsable,
+        Self::Unreadable,
+        Self::ZeroLength,
+    ];
+}
+
+/// A marks store in a new temporary directory, damaged as `damage` says.
+/// The directory goes with the guard.
+///
+/// # Panics
+///
+/// When the temporary directory or the file cannot be made.
+#[must_use]
+pub fn damaged_seen_store(damage: Damage) -> (tempfile::TempDir, FileStore) {
+    let dir = tempfile::tempdir().expect("a temporary directory");
+    let store = FileStore::seen_in_dir(dir.path(), DAMAGED_SCOPE);
+    let bytes = match damage {
+        Damage::Torn => format!(r#"["/v3/notices","{DAMAGE_MARKER}"#).into_bytes(),
+        Damage::Unparsable => format!(r#"{{"routes":["{DAMAGE_MARKER}"]}}"#).into_bytes(),
+        Damage::Unreadable if can_be_refused_a_read() => {
+            format!(r#"["{DAMAGE_MARKER}"]"#).into_bytes()
+        }
+        Damage::Unreadable => {
+            [b"[\"".as_slice(), DAMAGE_MARKER.as_bytes(), b"\xff\xfe\"]"].concat()
+        }
+        Damage::ZeroLength => Vec::new(),
+    };
+    std::fs::write(store.path(), bytes).expect("a marks file");
+    if damage == Damage::Unreadable && can_be_refused_a_read() {
+        refuse_reads(store.path());
+    }
+    (dir, store)
+}
+
+/// Whether this process can be refused the read of a file it owns: not as
+/// root, which reads any file, and only where permissions say so.
+fn can_be_refused_a_read() -> bool {
+    #[cfg(unix)]
+    {
+        // SAFETY: `geteuid` reads the effective user id and cannot fail.
+        unsafe { libc::geteuid() != 0 }
+    }
+    #[cfg(not(unix))]
+    {
+        false
+    }
+}
+
+fn refuse_reads(path: &std::path::Path) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o000))
+            .expect("a file made unreadable");
+    }
+    #[cfg(not(unix))]
+    let _ = path;
+}
+
+/// Run `f`, answering with it the warnings and errors this thread logged
+/// meanwhile. Installs a logger for the test binary on first use.
+///
+/// # Panics
+///
+/// When the test binary already has another logger.
+pub fn capture_warnings<R>(f: impl FnOnce() -> R) -> (R, Vec<String>) {
+    static INSTALLED: std::sync::OnceLock<()> = std::sync::OnceLock::new();
+    INSTALLED.get_or_init(|| {
+        log::set_logger(&Capture).expect("no other logger in this test binary");
+        log::set_max_level(log::LevelFilter::Warn);
+    });
+    CAPTURED.with(|captured| *captured.borrow_mut() = Some(Vec::new()));
+    let result = f();
+    let warnings = CAPTURED.with(|captured| captured.borrow_mut().take().unwrap_or_default());
+    (result, warnings)
+}
+
+thread_local! {
+    static CAPTURED: std::cell::RefCell<Option<Vec<String>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// The logger of [`capture_warnings`]: it keeps the warnings of the threads
+/// that capture, and drops everything else.
+struct Capture;
+
+impl log::Log for Capture {
+    fn enabled(&self, metadata: &log::Metadata<'_>) -> bool {
+        metadata.level() <= log::Level::Warn
+    }
+
+    fn log(&self, record: &log::Record<'_>) {
+        if self.enabled(record.metadata()) {
+            CAPTURED.with(|captured| {
+                if let Some(warnings) = captured.borrow_mut().as_mut() {
+                    warnings.push(record.args().to_string());
+                }
+            });
+        }
+    }
+
+    fn flush(&self) {}
 }
 
 /// A store kept in memory and shared with the test.

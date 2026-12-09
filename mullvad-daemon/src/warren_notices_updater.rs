@@ -615,6 +615,50 @@ mod tests {
             legacy.assert_async().await;
         }
 
+        /// The marks file in the daemon's cache directory, found damaged at
+        /// start, heals to every route marked: the daemon starts, a `404` on
+        /// the `/v3` notices is refused, and the legacy route is never asked.
+        #[tokio::test]
+        async fn a_damaged_marks_file_heals_and_a_404_on_v3_never_reads_the_legacy_route() {
+            use warren_product_env::followed::AnchorStore as _;
+            use warren_product_env::followed::test_helpers::{
+                ALL_ROUTES_MARKED, Damage, capture_warnings, damaged_seen_store,
+            };
+            let key = composite(1);
+            let legacy_key = ed25519_dalek::SigningKey::from_bytes(&[0x22; 32]);
+            for damage in Damage::ALL {
+                let (_dir, store) = damaged_seen_store(damage);
+                let mut server = mockito::Server::new_async().await;
+                let _withdrawn = server
+                    .mock("GET", NOTICES_PATH_V3)
+                    .with_status(404)
+                    .create_async()
+                    .await;
+                let legacy = server
+                    .mock("GET", "/v1/notices")
+                    .with_body(notices_v1(&legacy_key))
+                    .expect(0)
+                    .create_async()
+                    .await;
+                let (mut updater, published) = updater_over(&server, &key, None, &legacy_key);
+                let (follower, warnings) =
+                    capture_warnings(|| follower_seen(&key, Box::new(store.clone())));
+                updater.follower = Some(follower);
+
+                let outcome = updater.refresh_once().await;
+
+                assert!(matches!(outcome, RefreshOutcome::Rejected), "{damage:?}");
+                assert!(shown(&published).is_empty(), "{damage:?}");
+                legacy.assert_async().await;
+                assert_eq!(warnings.len(), 1, "{damage:?}: {warnings:?}");
+                assert_eq!(
+                    store.load().as_deref(),
+                    Some(ALL_ROUTES_MARKED),
+                    "{damage:?}"
+                );
+            }
+        }
+
         #[tokio::test]
         async fn a_404_on_v3_reads_the_legacy_route() {
             let key = composite(1);

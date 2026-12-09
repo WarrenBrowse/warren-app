@@ -82,10 +82,48 @@ pub trait AnchorStore: Send + Sync {
     /// another process writes too ([`FileStore`]) runs the three steps under
     /// a lock that process takes as well, so neither drops what the other
     /// saved in between; this default, for a store of one process, runs
-    /// them in turn.
+    /// them in turn. Every merge goes through [`Self::update_stored`], the
+    /// one a store overrides; a store never overrides this one, which the
+    /// marks bypass.
     fn update(&self, merge: &mut dyn FnMut(Option<String>) -> Option<String>) {
-        if let Some(text) = merge(self.load()) {
+        self.update_stored(&mut |stored| merge(stored.into_text()));
+    }
+    /// What is saved, with nothing saved told apart from a store that
+    /// cannot be read. This default, for a store that cannot fail a read,
+    /// answers [`Stored::Absent`] when [`Self::load`] answers nothing.
+    fn stored(&self) -> Stored {
+        self.load().map_or(Stored::Absent, Stored::Text)
+    }
+    /// [`Self::update`], with `merge` given [`Self::stored`]: a merge that
+    /// tells a store never written from one that cannot be read.
+    fn update_stored(&self, merge: &mut dyn FnMut(Stored) -> Option<String>) {
+        if let Some(text) = merge(self.stored()) {
             self.save(&text);
+        }
+    }
+}
+
+/// What a store holds, as one read of it found it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Stored {
+    /// Nothing was ever saved.
+    Absent,
+    /// The text saved.
+    Text(String),
+    /// Something is there and cannot be read: a read that fails, bytes that
+    /// are not text, a file larger than any this client writes, or something
+    /// other than a file.
+    Unreadable,
+}
+
+impl Stored {
+    /// The text, `None` when nothing could be read.
+    #[must_use]
+    pub fn into_text(self) -> Option<String> {
+        match self {
+            Self::Text(text) => Some(text),
+            Self::Absent | Self::Unreadable => None,
         }
     }
 }
@@ -130,8 +168,9 @@ impl FileStore {
     /// within [`STORE_LOCK_WAIT`]: the merge then runs without it, a load and
     /// a save another process may interleave with, rather than stall a read
     /// behind a process that holds it longer than a merge takes (one stopped
-    /// in a debugger). A merge holds it for a load and a save, milliseconds,
-    /// and the system releases it with the process that held it. On iOS the
+    /// in a debugger). A merge holds it for a load and a save, the two syncs
+    /// of the save being the longest part, and the system releases it with
+    /// the process that held it. On iOS the
     /// file is in the App Group container, where a process suspended while
     /// it holds a lock is terminated (`0xdead10cc`): the lock is dropped at
     /// the end of each merge, never held across an await.
@@ -219,41 +258,65 @@ fn fnv1a_64(bytes: &[u8]) -> u64 {
 
 impl AnchorStore for FileStore {
     fn load(&self) -> Option<String> {
-        let file = std::fs::File::open(&self.path).ok()?;
-        if !file.metadata().ok()?.is_file() {
-            return None;
+        self.stored().into_text()
+    }
+
+    fn stored(&self) -> Stored {
+        let file = match std::fs::File::open(&self.path) {
+            Ok(file) => file,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Stored::Absent,
+            Err(_) => return Stored::Unreadable,
+        };
+        if !file.metadata().is_ok_and(|metadata| metadata.is_file()) {
+            return Stored::Unreadable;
         }
         let mut text = String::new();
-        file.take(STORE_MAX_BYTES + 1)
-            .read_to_string(&mut text)
-            .ok()?;
-        (text.len() as u64 <= STORE_MAX_BYTES).then_some(text)
+        match file.take(STORE_MAX_BYTES + 1).read_to_string(&mut text) {
+            Ok(_) if text.len() as u64 <= STORE_MAX_BYTES => Stored::Text(text),
+            Ok(_) | Err(_) => Stored::Unreadable,
+        }
     }
 
     fn save(&self, persisted: &str) {
         // A temporary file of an unpredictable name, created exclusively, so
         // two processes of one install (the iOS app and its extension, an old
         // and a new daemon) never share one, and a name planted in advance
-        // (a symlink) is never written through.
+        // (a symlink) is never written through. Its bytes reach the disk
+        // before the rename makes them the file, and the rename reaches it
+        // after: a crash leaves the old file or the new one, never a torn or
+        // an empty one.
         let dir = self.path.parent().unwrap_or_else(|| Path::new("."));
         let written = tempfile::NamedTempFile::new_in(dir)
             .and_then(|mut tmp| {
                 std::io::Write::write_all(&mut tmp, persisted.as_bytes())?;
+                tmp.as_file().sync_all()?;
                 Ok(tmp)
             })
             .and_then(|tmp| tmp.persist(&self.path).map_err(|error| error.error));
-        if let Err(error) = written {
-            log::warn!("A followed /v3 state could not be saved: {}", error.kind());
+        match written {
+            Ok(_) => sync_dir(dir),
+            Err(error) => log::warn!("A followed /v3 state could not be saved: {}", error.kind()),
         }
     }
 
-    fn update(&self, merge: &mut dyn FnMut(Option<String>) -> Option<String>) {
+    fn update_stored(&self, merge: &mut dyn FnMut(Stored) -> Option<String>) {
         // Released when dropped, after the save.
         let _lock = self.lock();
-        if let Some(text) = merge(self.load()) {
+        if let Some(text) = merge(self.stored()) {
             self.save(&text);
         }
     }
+}
+
+/// Bring a rename in `dir` to the disk, where a directory can be synced. A
+/// sync that fails leaves a whole file, old or new.
+fn sync_dir(dir: &Path) {
+    #[cfg(unix)]
+    if let Ok(dir) = std::fs::File::open(dir) {
+        let _ = dir.sync_all();
+    }
+    #[cfg(not(unix))]
+    let _ = dir;
 }
 
 /// The version of the floors file this build writes and reads.
@@ -404,12 +467,163 @@ fn floors_text(floors: &BTreeMap<String, Floor>) -> String {
     serde_json::json!({ "version": FLOORS_VERSION, "floors": floors }).to_string()
 }
 
-/// The marks of a store's text, `None` when it does not parse.
-fn marks_of(text: &str) -> Option<V3Seen> {
-    let routes = serde_json::from_str::<Vec<String>>(text).ok()?;
-    let mut saved = V3Seen::new();
-    saved.restore(&routes);
-    Some(saved)
+/// The one key of the form a marks store heals to,
+/// `{"all_routes_marked":true}`: every `/v3` document route marked.
+///
+/// A healthy store holds a JSON array of route paths. One that cannot be read
+/// (damaged, unparsable, unreadable, empty) cannot say which marks it lost,
+/// so it reads as every route marked, the strictest state: no mark is lost,
+/// and a later `404` on any `/v3` document route is refused. The client
+/// recovers by itself, since no build reads `/v3` before its channel's API
+/// serves it. The form is an object, never an entry of the array (`*`):
+/// every list-only reader of the earlier builds (warren-sdk-rs db07d63,
+/// sdk-ts 669a3f8, the extension 33ec201) refuses an object, and none can
+/// take it for a harmless route of its own. This app's builds before it,
+/// none of them released, read it as no mark and write their own list over
+/// it once they mark a route, as they did with any damaged file. The form
+/// is the one fixed for every Warren client's marks store (2026-12-10), so
+/// the others heal to these same bytes.
+const ALL_ROUTES_MARKED_KEY: &str = "all_routes_marked";
+
+/// The prefix of the anchor succession routes, which serve no document and
+/// are never marked, not even by the "all" form: their `404` keeps meaning
+/// that the anchor never rotated.
+const SUCCESSION_ROUTE_PREFIX: &str = "/v3/anchors/";
+
+/// Whether `route` is a `/v3` document route, one a mark can bind: the rule
+/// of [`V3Seen::restore`].
+fn is_document_route(route: &str) -> bool {
+    route.starts_with("/v3/")
+        && !route.starts_with(SUCCESSION_ROUTE_PREFIX)
+        && !route.contains(['?', '#'])
+}
+
+/// What a healthy marks store holds.
+enum SavedMarks {
+    /// The routes marked.
+    Routes(V3Seen),
+    /// Every `/v3` document route, the form a damaged store healed to.
+    All,
+}
+
+/// The marks of a store's text: an array of route paths, or the object
+/// `{"all_routes_marked":true}` alone. `None` for anything else, which is
+/// damage.
+fn marks_of(text: &str) -> Option<SavedMarks> {
+    match serde_json::from_str::<serde_json::Value>(text).ok()? {
+        serde_json::Value::Array(entries) => {
+            let routes = entries
+                .iter()
+                .map(|entry| entry.as_str())
+                .collect::<Option<Vec<_>>>()?;
+            let mut saved = V3Seen::new();
+            saved.restore(&routes);
+            Some(SavedMarks::Routes(saved))
+        }
+        serde_json::Value::Object(form)
+            if form.len() == 1
+                && form.get(ALL_ROUTES_MARKED_KEY) == Some(&serde_json::Value::Bool(true)) =>
+        {
+            Some(SavedMarks::All)
+        }
+        _ => None,
+    }
+}
+
+/// The marks a follower holds: the routes it took a verified document from,
+/// and whether its store healed to every route marked.
+#[derive(Debug, Clone, Default)]
+struct HeldMarks {
+    routes: V3Seen,
+    all: bool,
+    /// The rewrite of a store found damaged was attempted in this process.
+    /// It is attempted once: a store that stays damaged (a rewrite that
+    /// fails) keeps every route marked for the process, without a write and
+    /// a warning at every read.
+    heal_written: bool,
+}
+
+impl HeldMarks {
+    /// Whether a `404` on `route` is refused.
+    fn is_seen(&self, route: &str) -> bool {
+        (self.all && is_document_route(route)) || self.routes.is_seen(route)
+    }
+
+    /// The marks one read of `route` runs under: the routes held, with
+    /// `route` among them when every route is marked.
+    fn reading(&self, route: &str) -> V3Seen {
+        let mut seen = self.routes.clone();
+        if self.all && is_document_route(route) {
+            seen.restore(&[route]);
+        }
+        seen
+    }
+
+    /// Take in what a store holds. `false` when it is damaged: it cannot be
+    /// read, or holds neither healthy form.
+    fn take_in(&mut self, stored: &Stored) -> bool {
+        match stored {
+            Stored::Absent => true,
+            Stored::Text(text) => match marks_of(text) {
+                Some(SavedMarks::Routes(routes)) => {
+                    self.routes.restore(&routes.persisted());
+                    true
+                }
+                Some(SavedMarks::All) => {
+                    self.all = true;
+                    true
+                }
+                None => false,
+            },
+            Stored::Unreadable => false,
+        }
+    }
+
+    /// Count every route marked, after a store was found damaged, with one
+    /// warning the first time. It names no path and quotes no stored byte.
+    fn heal(&mut self) {
+        if !self.all {
+            self.all = true;
+            log::warn!(
+                "The saved /v3 routes could not be read: every /v3 route now counts as marked"
+            );
+        }
+    }
+
+    /// The text of the store for these marks.
+    fn text(&self) -> String {
+        if self.all {
+            format!(r#"{{"{ALL_ROUTES_MARKED_KEY}":true}}"#)
+        } else {
+            serde_json::to_string(&self.routes.persisted()).expect("route paths serialize")
+        }
+    }
+
+    /// One merge of a store with these marks ([`AnchorStore::update_stored`]):
+    /// what it holds is taken in, a damaged store heals, and the text to
+    /// write back is answered, `None` when it already holds these marks. A
+    /// store healed to every route marked stays so: a route marked since
+    /// changes nothing on disk. A damaged store is rewritten once per
+    /// process ([`Self::heal_written`]).
+    fn merge(&mut self, on_disk: &Stored) -> Option<String> {
+        if !self.take_in(on_disk) {
+            self.heal();
+            if self.heal_written {
+                return None;
+            }
+            self.heal_written = true;
+        }
+        let text = self.text();
+        let unchanged = match on_disk {
+            Stored::Text(saved) if self.all => matches!(marks_of(saved), Some(SavedMarks::All)),
+            Stored::Text(saved) => {
+                matches!(marks_of(saved), Some(SavedMarks::Routes(routes)) if routes == self.routes)
+            }
+            Stored::Absent => !self.all && self.routes == V3Seen::new(),
+            Stored::Unreadable => false,
+        };
+        (!unchanged).then_some(text)
+    }
 }
 
 /// Keep in `into`, for each route, the floor set under the newest anchors,
@@ -435,8 +649,9 @@ pub struct AnchorFollower {
     /// first read asks for the chain before it reads its document.
     started: AtomicBool,
     /// The `/v3` routes a verified document was taken from, which a `404`
-    /// no longer sends to the legacy route.
-    seen: Mutex<V3Seen>,
+    /// no longer sends to the legacy route, and whether their store healed
+    /// to every route marked.
+    seen: Mutex<HeldMarks>,
     /// Where `seen` is kept between runs.
     seen_store: Option<Box<dyn AnchorStore>>,
     /// The generation of the newest document taken from each `/v3` route,
@@ -485,7 +700,7 @@ impl AnchorFollower {
             held: Mutex::new(followed),
             store,
             started: AtomicBool::new(false),
-            seen: Mutex::new(V3Seen::new()),
+            seen: Mutex::new(HeldMarks::default()),
             seen_store: None,
             floors: Mutex::new(BTreeMap::new()),
             floor_store: None,
@@ -494,25 +709,38 @@ impl AnchorFollower {
 
     /// This follower with the `/v3` routes it has taken a verified document
     /// from kept in `store`, and restored from it now. A store that cannot be
-    /// read, or does not parse, counts as no route seen; a mark that cannot be
-    /// saved holds for the life of the process.
+    /// read (damaged, unparsable, unreadable, empty) heals: it counts as every
+    /// `/v3` document route marked ([`ALL_ROUTES_MARKED_KEY`]) and is
+    /// rewritten so, with one warning, and the follower starts. A rewrite
+    /// that fails is not tried again in the process and says once that it
+    /// could not be saved; every route stays marked for the process, as does
+    /// any mark that cannot be saved.
     #[must_use]
     pub fn with_seen_store(mut self, store: Option<Box<dyn AnchorStore>>) -> Self {
-        if let Some(text) = store.as_ref().and_then(|store| store.load()) {
-            match serde_json::from_str::<Vec<String>>(&text) {
-                Ok(routes) => self.seen_lock().restore(&routes),
-                Err(_) => log::warn!("The saved /v3 routes do not parse"),
-            }
-        }
         self.seen_store = store;
+        self.take_in_saved_marks(&mut self.seen_lock());
         self
     }
 
-    /// Whether a verified document was taken from the `/v3` route `path`, so
-    /// that a `404` there is a refusal.
+    /// Whether a verified document was taken from the `/v3` route `path`, or
+    /// the store healed to every route marked, so that a `404` there is a
+    /// refusal.
     #[must_use]
     pub fn has_seen(&self, path: &str) -> bool {
         self.seen_lock().is_seen(path)
+    }
+
+    /// Take into `held` the marks the store holds now, healing it when it is
+    /// damaged. Nothing to read once every route is marked.
+    fn take_in_saved_marks(&self, held: &mut HeldMarks) {
+        let Some(store) = &self.seen_store else {
+            return;
+        };
+        if held.all || held.take_in(&store.stored()) {
+            return;
+        }
+        held.heal();
+        store.update_stored(&mut |on_disk| held.merge(&on_disk));
     }
 
     /// This follower with the generation floor of each `/v3` route kept in
@@ -616,7 +844,7 @@ impl AnchorFollower {
         }
     }
 
-    fn seen_lock(&self) -> std::sync::MutexGuard<'_, V3Seen> {
+    fn seen_lock(&self) -> std::sync::MutexGuard<'_, HeldMarks> {
         // The set only ever grows, one route at a time, so a panic while it
         // was held leaves a set that is still true.
         self.seen
@@ -627,9 +855,10 @@ impl AnchorFollower {
     /// One `/v3` answer of `path`, read under the sticky rule, with the marks
     /// kept once a document verified. The marks another process of the
     /// install saved are taken in first, so its mark refuses a `404` here
-    /// too. The document is verified on a copy of the marks, outside their
-    /// lock, so one read never waits behind the verification of another;
-    /// marks only grow, so the copy is merged back.
+    /// too, and a store found damaged heals first. The document is verified
+    /// on a copy of the marks, outside their lock, so one read never waits
+    /// behind the verification of another; marks only grow, so the copy is
+    /// merged back.
     fn read_sticky<T, E>(
         &self,
         path: &str,
@@ -639,10 +868,8 @@ impl AnchorFollower {
     ) -> V3Read<T, E> {
         let mut seen = {
             let mut held = self.seen_lock();
-            if let Some(saved) = self.saved_marks() {
-                held.restore(&saved.persisted());
-            }
-            held.clone()
+            self.take_in_saved_marks(&mut held);
+            held.reading(path)
         };
         let sticky = read_v3_sticky(&mut seen, path, status, body, verify);
         if matches!(sticky.read, V3Read::Verified(_)) {
@@ -657,27 +884,15 @@ impl AnchorFollower {
     /// are taken in and the file written back in one merge under the lock
     /// both processes take ([`AnchorStore::update`]), so neither drops a mark
     /// the other saved. Merged under this process's lock too, so two reads of
-    /// it cannot leave the smaller set on disk.
+    /// it cannot leave the smaller set on disk. A store found damaged here
+    /// heals ([`HeldMarks::merge`]).
     fn keep(&self, read: &V3Seen) {
-        let mut seen = self.seen_lock();
-        seen.restore(&read.persisted());
+        let mut held = self.seen_lock();
+        held.routes.restore(&read.persisted());
         let Some(store) = &self.seen_store else {
             return;
         };
-        store.update(&mut |on_disk| {
-            let on_disk = on_disk.as_deref().and_then(marks_of).unwrap_or_default();
-            seen.restore(&on_disk.persisted());
-            if *seen == on_disk {
-                return None;
-            }
-            serde_json::to_string(&seen.persisted()).ok()
-        });
-    }
-
-    /// The marks the store holds now, `None` without a store or a readable
-    /// one.
-    fn saved_marks(&self) -> Option<V3Seen> {
-        marks_of(&self.seen_store.as_ref()?.load()?)
+        store.update_stored(&mut |on_disk| held.merge(&on_disk));
     }
 
     /// The follower of `anchor` that a build for `env` ships, restored from

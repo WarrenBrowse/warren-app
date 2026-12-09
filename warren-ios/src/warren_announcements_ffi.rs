@@ -845,6 +845,38 @@ mod tests {
             assert_eq!(ids(&read), ["v1"]);
         }
 
+        /// The marks file in the App Group container, found damaged at start,
+        /// heals to every route marked: the library starts, a `404` on the
+        /// `/v3` announcements is refused, and the legacy route is never
+        /// asked.
+        #[tokio::test]
+        async fn a_damaged_marks_file_heals_and_a_404_on_v3_never_reads_the_legacy_route() {
+            use warren_product_env::followed::AnchorStore as _;
+            use warren_product_env::followed::test_helpers::{
+                ALL_ROUTES_MARKED, Damage, capture_warnings, damaged_seen_store,
+            };
+            let key = composite(1);
+            let pin = pin();
+            for damage in Damage::ALL {
+                let (_dir, store) = damaged_seen_store(damage);
+                let (follower, warnings) =
+                    capture_warnings(|| follower_seen(&key, Box::new(store.clone())));
+
+                let (read, asked) =
+                    read_under(follower, (404, String::new()), Ok(&[pin.as_str()])).await;
+
+                assert_eq!(read.fetch, "rejected", "{damage:?}");
+                assert!(ids(&read).is_empty(), "{damage:?}");
+                assert!(!asked.iter().any(|path| path == LEGACY_PATH), "{damage:?}");
+                assert_eq!(warnings.len(), 1, "{damage:?}: {warnings:?}");
+                assert_eq!(
+                    store.load().as_deref(),
+                    Some(ALL_ROUTES_MARKED),
+                    "{damage:?}"
+                );
+            }
+        }
+
         #[tokio::test]
         async fn a_build_with_no_pinned_key_hands_swift_a_v3_set_and_refuses_a_legacy_body() {
             let key = composite(1);

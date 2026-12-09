@@ -601,21 +601,6 @@ mod sticky {
     }
 
     #[test]
-    fn a_damaged_mark_store_counts_as_no_mark() {
-        let key = composite(1);
-        let store = MemoryStore::default();
-        store.save("not a list");
-        let follower = follower_seen(&key, Box::new(store));
-        let api = Api::default();
-        api.serve(NOTICES_PATH_V3, status(404));
-
-        assert!(matches!(
-            document(follower, &api, NOTICES_PATH_V3),
-            DocumentRead::Legacy
-        ));
-    }
-
-    #[test]
     fn each_api_environment_keeps_its_marks_in_a_file_of_its_own() {
         let dir = tempfile::tempdir().expect("a temporary directory");
         let prod = FileStore::seen_in_dir(
@@ -729,6 +714,409 @@ mod sticky {
     }
 }
 
+/// A marks store that cannot be read heals to every `/v3` route marked: the
+/// strictest state, rewritten whole, with one warning, and never a refusal of
+/// the client.
+mod heal {
+    use warren_discovery_core::ANNOUNCEMENTS_PATH_V3;
+
+    use super::super::test_helpers::{
+        ALL_ROUTES_MARKED, DAMAGE_MARKER, DAMAGED_SCOPE, Damage, HEAL_WARNING, capture_warnings,
+        damaged_seen_store, follower_seen,
+    };
+    use super::super::{DocumentRead, Stored, read_document};
+    use super::*;
+
+    fn document(follower: &AnchorFollower, api: &Api, path: &str) -> DocumentRead<VerifiedNotices> {
+        block_on(read_document(
+            Some(follower),
+            &get(api),
+            path,
+            verify_notices_v3,
+            |notices: &VerifiedNotices| notices.is_expired(NOW),
+            |notices: &VerifiedNotices| notices.generation,
+        ))
+    }
+
+    fn refused(read: &DocumentRead<VerifiedNotices>) -> bool {
+        matches!(read, DocumentRead::Refused { status: None })
+    }
+
+    /// The warning of a heal names no file and quotes no stored byte.
+    fn assert_redacted(warning: &str, dir: &std::path::Path) {
+        for leak in [
+            dir.to_string_lossy().as_ref(),
+            "warren-v3-seen",
+            DAMAGED_SCOPE,
+            DAMAGE_MARKER,
+            "damage-marker",
+        ] {
+            assert!(
+                !warning.contains(leak),
+                "the warning carries {leak:?}: {warning}"
+            );
+        }
+    }
+
+    /// The warnings of `warnings` that are heals.
+    fn heals(warnings: &[String]) -> Vec<&String> {
+        warnings
+            .iter()
+            .filter(|warning| *warning == HEAL_WARNING)
+            .collect()
+    }
+
+    #[test]
+    fn each_damaged_marks_store_heals_to_every_route_marked_and_the_client_starts() {
+        let key = composite(1);
+        for damage in Damage::ALL {
+            let (dir, store) = damaged_seen_store(damage);
+
+            let (follower, warnings) =
+                capture_warnings(|| follower_seen(&key, Box::new(store.clone())));
+
+            assert_eq!(warnings.len(), 1, "{damage:?}: {warnings:?}");
+            assert_redacted(&warnings[0], dir.path());
+            assert_eq!(
+                store.load().as_deref(),
+                Some(ALL_ROUTES_MARKED),
+                "{damage:?}: rewritten whole"
+            );
+            let api = Api::default();
+            for route in [NOTICES_PATH_V3, ANNOUNCEMENTS_PATH_V3, "/v3/exits"] {
+                assert!(follower.has_seen(route), "{damage:?}: {route}");
+                api.serve(route, status(404));
+                let read = document(follower, &api, route);
+                assert!(refused(&read), "{damage:?}: a 404 on {route}: {read:?}");
+            }
+            assert!(
+                !follower.has_seen(SUCCESSION_PATH),
+                "{damage:?}: a succession route is never marked"
+            );
+            api.serve(NOTICES_PATH_V3, ok(notices(4, &key)));
+            assert!(
+                matches!(
+                    document(follower, &api, NOTICES_PATH_V3),
+                    DocumentRead::Verified(_)
+                ),
+                "{damage:?}: the client reads on"
+            );
+            assert_eq!(store.load().as_deref(), Some(ALL_ROUTES_MARKED));
+
+            let (restarted, warnings) =
+                capture_warnings(|| follower_seen(&key, Box::new(store.clone())));
+            assert!(warnings.is_empty(), "{damage:?}: a healed store is healthy");
+            assert!(restarted.has_seen(ANNOUNCEMENTS_PATH_V3), "{damage:?}");
+        }
+    }
+
+    #[test]
+    fn a_file_larger_than_any_marks_store_heals_too() {
+        let key = composite(1);
+        let dir = tempfile::tempdir().expect("a temporary directory");
+        let store = FileStore::seen_in_dir(dir.path(), DAMAGED_SCOPE);
+        let routes = vec![NOTICES_PATH_V3; STORE_MAX_BYTES as usize / NOTICES_PATH_V3.len() + 1];
+        std::fs::write(
+            store.path(),
+            serde_json::to_string(&routes).expect("a list"),
+        )
+        .expect("an oversized file");
+
+        let (follower, warnings) =
+            capture_warnings(|| follower_seen(&key, Box::new(store.clone())));
+
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert!(follower.has_seen(ANNOUNCEMENTS_PATH_V3));
+        assert_eq!(store.load().as_deref(), Some(ALL_ROUTES_MARKED));
+    }
+
+    #[test]
+    fn only_the_exact_all_form_reads_as_every_route_marked() {
+        let key = composite(1);
+        for text in [
+            r#"{"all_routes_marked":false}"#,
+            r#"{"all_routes_marked":true,"routes":[]}"#,
+            r#"{"all_routes_marked":1}"#,
+            r#"["/v3/notices",3]"#,
+            r#""/v3/notices""#,
+        ] {
+            let store = MemoryStore::default();
+            store.save(text);
+
+            let (follower, warnings) =
+                capture_warnings(|| follower_seen(&key, Box::new(store.clone())));
+
+            assert_eq!(warnings.len(), 1, "{text} is damage");
+            assert!(follower.has_seen(ANNOUNCEMENTS_PATH_V3), "{text}");
+            assert_eq!(store.load().as_deref(), Some(ALL_ROUTES_MARKED), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_healthy_store_is_left_as_it_is_and_warns_nothing() {
+        let key = composite(1);
+        for text in [
+            format!(r#"["{NOTICES_PATH_V3}"]"#),
+            ALL_ROUTES_MARKED.to_owned(),
+        ] {
+            let store = MemoryStore::default();
+            store.save(&text);
+
+            let (follower, warnings) =
+                capture_warnings(|| follower_seen(&key, Box::new(store.clone())));
+            let api = Api::default();
+            api.serve(NOTICES_PATH_V3, ok(notices(4, &key)));
+            let read = document(follower, &api, NOTICES_PATH_V3);
+
+            assert!(warnings.is_empty(), "{text}: {warnings:?}");
+            assert!(matches!(read, DocumentRead::Verified(_)), "{text}");
+            assert_eq!(store.load(), Some(text.clone()), "{text}: unchanged");
+            assert_eq!(
+                follower.has_seen(ANNOUNCEMENTS_PATH_V3),
+                text == ALL_ROUTES_MARKED,
+                "{text}"
+            );
+        }
+        let dir = tempfile::tempdir().expect("a temporary directory");
+        let absent = FileStore::seen_in_dir(dir.path(), DAMAGED_SCOPE);
+        let (follower, warnings) =
+            capture_warnings(|| follower_seen(&key, Box::new(absent.clone())));
+        assert!(warnings.is_empty(), "no file yet is no damage");
+        assert!(!follower.has_seen(NOTICES_PATH_V3));
+        assert!(!absent.path().exists(), "and nothing is written");
+    }
+
+    #[test]
+    fn a_store_damaged_while_the_client_runs_heals_at_its_next_read() {
+        let key = composite(1);
+        let dir = tempfile::tempdir().expect("a temporary directory");
+        let store = FileStore::seen_in_dir(dir.path(), DAMAGED_SCOPE);
+        let follower = follower_seen(&key, Box::new(store.clone()));
+        std::fs::write(store.path(), b"").expect("an emptied file");
+        let api = Api::default();
+        api.serve(NOTICES_PATH_V3, status(404));
+
+        let (read, warnings) = capture_warnings(|| document(follower, &api, NOTICES_PATH_V3));
+
+        assert!(refused(&read), "{read:?}");
+        // Beside the refusal of the `404`, which the read logs on its own.
+        let heals = heals(&warnings);
+        assert_eq!(heals.len(), 1, "{warnings:?}");
+        assert_redacted(heals[0], dir.path());
+        assert_eq!(store.load().as_deref(), Some(ALL_ROUTES_MARKED));
+    }
+
+    #[test]
+    fn a_heal_never_drops_a_mark_this_process_holds() {
+        let key = composite(1);
+        let (dir, store) = damaged_seen_store(Damage::ZeroLength);
+        std::fs::write(store.path(), format!(r#"["{ANNOUNCEMENTS_PATH_V3}"]"#))
+            .expect("a healthy file");
+        let follower = follower_seen(&key, Box::new(store.clone()));
+        let api = Api::default();
+        api.serve(NOTICES_PATH_V3, ok(notices(4, &key)));
+        assert!(matches!(
+            document(follower, &api, NOTICES_PATH_V3),
+            DocumentRead::Verified(_)
+        ));
+        // Torn by a writer this build never was, after both marks were held.
+        std::fs::write(store.path(), b"[\"/v3/noti").expect("a torn file");
+
+        let (read, warnings) = capture_warnings(|| document(follower, &api, NOTICES_PATH_V3));
+
+        assert!(matches!(read, DocumentRead::Verified(_)));
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert_redacted(&warnings[0], dir.path());
+        assert_eq!(store.load().as_deref(), Some(ALL_ROUTES_MARKED));
+        for route in [NOTICES_PATH_V3, ANNOUNCEMENTS_PATH_V3] {
+            assert!(follower.has_seen(route), "{route}");
+            assert!(
+                follower_seen(&key, Box::new(store.clone())).has_seen(route),
+                "{route}"
+            );
+        }
+    }
+
+    /// A store that reads healthy until the merge of a mark, where it cannot
+    /// be read: damage met under the lock, by the write of a mark.
+    struct DamagedAtTheMerge(MemoryStore);
+
+    impl AnchorStore for DamagedAtTheMerge {
+        fn load(&self) -> Option<String> {
+            self.0.load()
+        }
+
+        fn save(&self, persisted: &str) {
+            self.0.save(persisted);
+        }
+
+        fn update_stored(&self, merge: &mut dyn FnMut(Stored) -> Option<String>) {
+            if let Some(text) = merge(Stored::Unreadable) {
+                self.0.save(&text);
+            }
+        }
+    }
+
+    #[test]
+    fn a_store_found_damaged_by_the_write_of_a_mark_heals() {
+        let key = composite(1);
+        let store = MemoryStore::default();
+        store.save(&format!(r#"["{ANNOUNCEMENTS_PATH_V3}"]"#));
+        let follower = follower_seen(&key, Box::new(DamagedAtTheMerge(store.clone())));
+        let api = Api::default();
+        api.serve(NOTICES_PATH_V3, ok(notices(4, &key)));
+
+        let (read, warnings) = capture_warnings(|| document(follower, &api, NOTICES_PATH_V3));
+
+        assert!(matches!(read, DocumentRead::Verified(_)));
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert_eq!(store.load().as_deref(), Some(ALL_ROUTES_MARKED));
+        assert!(follower.has_seen("/v3/exits"));
+    }
+
+    /// A store that can never be read nor written.
+    struct Lost;
+
+    impl AnchorStore for Lost {
+        fn load(&self) -> Option<String> {
+            None
+        }
+
+        fn stored(&self) -> Stored {
+            Stored::Unreadable
+        }
+
+        fn save(&self, _persisted: &str) {}
+    }
+
+    #[test]
+    fn a_store_that_cannot_be_rewritten_warns_once_and_holds_every_mark_for_the_process() {
+        let key = composite(1);
+        let api = Api::default();
+        api.serve(NOTICES_PATH_V3, ok(notices(4, &key)));
+
+        let ((follower, reads), warnings) = capture_warnings(|| {
+            let follower = follower_seen(&key, Box::new(Lost));
+            let reads = [
+                document(follower, &api, NOTICES_PATH_V3),
+                document(follower, &api, NOTICES_PATH_V3),
+            ];
+            (follower, reads)
+        });
+
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert!(
+            reads
+                .iter()
+                .all(|read| matches!(read, DocumentRead::Verified(_)))
+        );
+        api.serve(ANNOUNCEMENTS_PATH_V3, status(404));
+        assert!(refused(&document(follower, &api, ANNOUNCEMENTS_PATH_V3)));
+    }
+
+    /// A real file whose rewrite fails: a directory stands where the marks
+    /// file goes, so no rename can replace it, root or not.
+    #[test]
+    fn a_file_store_whose_rewrite_fails_is_tried_once_and_warns_once_of_each() {
+        let key = composite(1);
+        let dir = tempfile::tempdir().expect("a temporary directory");
+        let store = FileStore::seen_in_dir(dir.path(), DAMAGED_SCOPE);
+        std::fs::create_dir(store.path()).expect("a directory in the file's place");
+        let api = Api::default();
+        api.serve(NOTICES_PATH_V3, ok(notices(4, &key)));
+
+        let ((follower, reads), warnings) = capture_warnings(|| {
+            let follower = follower_seen(&key, Box::new(store.clone()));
+            let reads = [
+                document(follower, &api, NOTICES_PATH_V3),
+                document(follower, &api, NOTICES_PATH_V3),
+                document(follower, &api, NOTICES_PATH_V3),
+            ];
+            (follower, reads)
+        });
+
+        assert!(
+            reads
+                .iter()
+                .all(|read| matches!(read, DocumentRead::Verified(_)))
+        );
+        assert_eq!(heals(&warnings).len(), 1, "{warnings:?}");
+        assert_eq!(
+            warnings.len(),
+            2,
+            "the heal, and one failed save: {warnings:?}"
+        );
+        for warning in &warnings {
+            assert_redacted(warning, dir.path());
+        }
+        assert!(store.path().is_dir());
+        assert!(follower.has_seen(ANNOUNCEMENTS_PATH_V3));
+    }
+
+    /// A store that counts its writes.
+    #[derive(Clone, Default)]
+    struct Counted(MemoryStore, std::sync::Arc<std::sync::atomic::AtomicUsize>);
+
+    impl AnchorStore for Counted {
+        fn load(&self) -> Option<String> {
+            self.0.load()
+        }
+
+        fn save(&self, persisted: &str) {
+            self.1.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            self.0.save(persisted);
+        }
+    }
+
+    #[test]
+    fn a_route_marked_on_a_healed_store_writes_nothing() {
+        let key = composite(1);
+        let store = Counted::default();
+        store.0.save(ALL_ROUTES_MARKED);
+        let follower = follower_seen(&key, Box::new(store.clone()));
+        let api = Api::default();
+        api.serve(NOTICES_PATH_V3, ok(notices(4, &key)));
+
+        let read = document(follower, &api, NOTICES_PATH_V3);
+
+        assert!(matches!(read, DocumentRead::Verified(_)));
+        assert_eq!(store.1.load(std::sync::atomic::Ordering::Relaxed), 0);
+        assert_eq!(store.0.load().as_deref(), Some(ALL_ROUTES_MARKED));
+    }
+
+    /// A marks store another process writes too, which may only be written
+    /// in a merge under the lock that process takes.
+    struct MergedOnly(MemoryStore);
+
+    impl AnchorStore for MergedOnly {
+        fn load(&self) -> Option<String> {
+            self.0.load()
+        }
+
+        fn save(&self, _persisted: &str) {
+            panic!("a store another process writes too is written outside a merge");
+        }
+
+        fn update_stored(&self, merge: &mut dyn FnMut(Stored) -> Option<String>) {
+            if let Some(text) = merge(self.0.stored()) {
+                self.0.save(&text);
+            }
+        }
+    }
+
+    #[test]
+    fn a_heal_is_written_in_a_merge() {
+        let key = composite(1);
+        let store = MemoryStore::default();
+        store.save("[\"/v3/noti");
+
+        let follower = follower_seen(&key, Box::new(MergedOnly(store.clone())));
+
+        assert!(follower.has_seen(NOTICES_PATH_V3));
+        assert_eq!(store.load().as_deref(), Some(ALL_ROUTES_MARKED));
+    }
+}
+
 /// The generation floor of each `/v3` route: a document older than one
 /// already taken from its route is refused inside the verification, and the
 /// floor is kept beside the marks.
@@ -796,7 +1184,8 @@ mod floors {
     }
 
     /// A store another process writes too, whose every write must be a
-    /// merge under the lock that process takes ([`AnchorStore::update`]).
+    /// merge under the lock that process takes
+    /// ([`AnchorStore::update_stored`]).
     struct MergedOnly(MemoryStore);
 
     impl AnchorStore for MergedOnly {
@@ -808,8 +1197,8 @@ mod floors {
             panic!("a store another process writes too is written outside a merge");
         }
 
-        fn update(&self, merge: &mut dyn FnMut(Option<String>) -> Option<String>) {
-            if let Some(text) = merge(self.0.load()) {
+        fn update_stored(&self, merge: &mut dyn FnMut(super::super::Stored) -> Option<String>) {
+            if let Some(text) = merge(self.0.stored()) {
                 self.0.save(&text);
             }
         }

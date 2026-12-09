@@ -709,6 +709,42 @@ mod tests {
             assert!(!withdrawn.asked(LEGACY_PATH));
         }
 
+        /// The marks file in the app's files directory, found damaged at
+        /// start, heals to every route marked: the library starts, a `404` on
+        /// the `/v3` notices is refused, and the legacy route is never asked.
+        #[tokio::test]
+        async fn a_damaged_marks_file_heals_and_a_404_on_v3_never_reads_the_legacy_route() {
+            use warren_product_env::followed::AnchorStore as _;
+            use warren_product_env::followed::test_helpers::{
+                ALL_ROUTES_MARKED, Damage, capture_warnings, damaged_seen_store,
+            };
+            let key = composite(1);
+            for damage in Damage::ALL {
+                let (_dir, store) = damaged_seen_store(damage);
+                let (follower, warnings) =
+                    capture_warnings(|| follower_seen(&key, Box::new(store.clone())));
+                let withdrawn = Api::new().answer(NOTICES_PATH_V3, 404, "").answer(
+                    LEGACY_PATH,
+                    200,
+                    legacy_body(),
+                );
+                let mut state = NoticesState::new();
+
+                let refresh =
+                    state.accept(read(&withdrawn, BASE, Some(follower), 0).await, &[&pin()]);
+
+                assert_eq!(refresh, Refresh::Rejected, "{damage:?}");
+                assert!(ids(&state).is_empty(), "{damage:?}");
+                assert!(!withdrawn.asked(LEGACY_PATH), "{damage:?}");
+                assert_eq!(warnings.len(), 1, "{damage:?}: {warnings:?}");
+                assert_eq!(
+                    store.load().as_deref(),
+                    Some(ALL_ROUTES_MARKED),
+                    "{damage:?}"
+                );
+            }
+        }
+
         #[tokio::test]
         async fn a_build_with_no_pinned_key_shows_a_v3_document_and_refuses_a_legacy_body() {
             let key = composite(1);
