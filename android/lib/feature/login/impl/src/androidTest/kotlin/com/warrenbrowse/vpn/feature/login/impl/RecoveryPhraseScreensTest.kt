@@ -1,8 +1,5 @@
 package com.warrenbrowse.vpn.feature.login.impl
 
-import android.content.res.Configuration
-import android.content.res.Resources
-import android.graphics.Bitmap
 import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
@@ -11,25 +8,18 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.FontScale
-import androidx.compose.ui.test.ForcedSize
 import androidx.compose.ui.test.Locales
-import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertTextEquals
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
@@ -41,22 +31,13 @@ import androidx.compose.ui.test.then
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.style.Hyphens
-import androidx.compose.ui.unit.DpSize
-import androidx.compose.ui.unit.dp
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.test.platform.app.InstrumentationRegistry
 import com.warrenbrowse.vpn.lib.ui.component.wallet.MNEMONIC_GRID_TEST_TAG
 import com.warrenbrowse.vpn.lib.ui.component.wallet.MNEMONIC_WORD_COUNT_TEST_TAG
 import com.warrenbrowse.vpn.lib.ui.component.wallet.MNEMONIC_WORD_TEST_TAG
-import com.warrenbrowse.vpn.lib.ui.component.wallet.firstInvalidPhraseWord
 import com.warrenbrowse.vpn.lib.ui.resource.R
 import com.warrenbrowse.vpn.screen.test.createEdgeToEdgeComposeExtension
 import com.warrenbrowse.vpn.screen.test.setContentWithTheme
 import de.mannodermaus.junit5.compose.ComposeContext
-import java.io.File
-import java.util.Locale
-import kotlin.math.roundToInt
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -78,19 +59,9 @@ import org.junit.jupiter.api.extension.RegisterExtension
 class RecoveryPhraseScreensTest {
     @JvmField @RegisterExtension val composeExtension = createEdgeToEdgeComposeExtension()
 
-    private val locales: List<String> =
-        when (val requested = InstrumentationRegistry.getArguments().getString("phraseLocales")) {
-            null -> DEFAULT_LOCALES
-            "all" -> ALL_LOCALES
-            else -> requested.split(',')
-        }
+    private val locales: List<String> = phraseLocales()
 
-    private data class Case(val locale: String, val phrase: String) {
-        val length: Int = phrase.split(' ').size
-        val name: String = "$locale-$length"
-    }
-
-    private val cases = locales.flatMap { locale -> PHRASES.map { Case(locale, it) } }
+    private val cases = casesOf(locales)
 
     @Test
     fun aNewPhraseOfEitherLengthIsShownWholeWithTheWayOnWithinReach() =
@@ -391,57 +362,6 @@ class RecoveryPhraseScreensTest {
             assertEquals(emptyList<String>(), hidden, "the way on is under the keyboard")
         }
 
-    @Test
-    fun aMisspelledWordAtLoginIsNamedByItsPositionAndHoldsTheWayOn() =
-        assertMisspelledWordHoldsTheWayOn("login-import")
-
-    @Test
-    fun aMisspelledWordAtRestoreIsNamedByItsPositionAndHoldsTheWayOn() =
-        assertMisspelledWordHoldsTheWayOn("restore")
-
-    /**
-     * The field turns to its error style, the message names the word by its position and never
-     * repeats it, it reads whole on the smallest phone, and the way on stays shut.
-     */
-    private fun assertMisspelledWordHoldsTheWayOn(surfaceName: String) =
-        composeExtension.use {
-            val surface = misspelledSurfaces.single { it.name == surfaceName }
-            var shown by mutableStateOf(Shown(surface, cases.first(), 1f))
-            setContentWithTheme {
-                OnPhone(shown.case.locale, fontScale = shown.fontScale, size = SMALL_PHONE) {
-                    key(shown) { shown.surface.content(misspelled(shown.case.phrase)) }
-                }
-            }
-
-            val wrong = mutableListOf<String>()
-            cases
-                .flatMap { case -> FONT_SCALES.map { Shown(surface, case, it) } }
-                .forEach {
-                    shown = it
-                    waitForIdle()
-                    val strings = strings(it.case.locale)
-                    val name = "${surface.name}-${it.case.name}-${fontLabel(it.fontScale)}"
-                    val message =
-                        strings.getString(R.string.wallet_import_error_unknown_word, MISSPELLED_POSITION)
-                    val shownMessage = bringIntoView(message).fetchSemanticsNode()
-                    val fieldInError =
-                        onNode(hasSetTextAction()).fetchSemanticsNode().config.contains(SemanticsProperties.Error)
-                    val actionEnabled =
-                        onNodeWithText(strings.getString(surface.action))
-                            .fetchSemanticsNode()
-                            .config
-                            .getOrNull(SemanticsProperties.Disabled) == null
-                    val messageWhole =
-                        shownMessage.isWholeOnScreen() &&
-                            shownMessage.textLayout()?.isReadWholeOn(lines = Int.MAX_VALUE) == true
-                    if (!fieldInError || actionEnabled || !messageWhole) {
-                        wrong += "$name: error style $fieldInError, way on $actionEnabled, message whole $messageWhole"
-                    }
-                    screenshot("word-$name")
-                }
-            assertEquals(emptyList<String>(), wrong, "a misspelled word is not held")
-        }
-
     @Test fun atTwiceTheFontTheBackupTitleReadsWhole() = assertTitleWholeAtLargestFont("backup")
 
     @Test
@@ -571,130 +491,8 @@ class RecoveryPhraseScreensTest {
             .filter { it.textLayout()?.isReadWholeOn(lines = 1) == true }
             .map { it.config[SemanticsProperties.Text].joinToString("") { text -> text.text } }
 
-    // `hasVisualOverflow` is no witness here: the layout a plain text reports through semantics
-    // is as wide as the room it was offered, which reads as an overflow whenever room is left.
-    private fun TextLayoutResult.isReadWholeOn(lines: Int): Boolean =
-        lineCount <= lines && (0 until lineCount).none { isLineEllipsized(it) }
-
     private fun numbered(phrase: String): List<String> =
         phrase.split(' ').flatMapIndexed { index, word -> listOf("${index + 1}.", word) }
-
-    private fun SemanticsNode.textLayout(): TextLayoutResult? {
-        val results = mutableListOf<TextLayoutResult>()
-        config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
-        return results.firstOrNull()
-    }
-
-    /** Clipping shortens `boundsInRoot`, so a node whose bounds match its size is all in view. */
-    private fun SemanticsNode.isWholeOnScreen(): Boolean =
-        boundsInRoot.width.roundToInt() == size.width &&
-            boundsInRoot.height.roundToInt() == size.height
-
-    private fun strings(locale: String): Resources {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val configuration =
-            Configuration(context.resources.configuration).apply {
-                setLocale(Locale.forLanguageTag(locale))
-            }
-        return context.createConfigurationContext(configuration).resources
-    }
-
-    private fun ComposeContext.screenshot(name: String) {
-        val wanted = InstrumentationRegistry.getArguments().getString("screenshots") == "true"
-        if (!wanted) return
-        waitForIdle()
-        val dir =
-            File(
-                InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir(null),
-                "screenshots/phrase",
-            )
-        dir.mkdirs()
-        File(dir, "$name.png").outputStream().use {
-            onNodeWithTag(SCREEN_TAG)
-                .captureToImage()
-                .asAndroidBitmap()
-                .compress(Bitmap.CompressFormat.PNG, 100, it)
-        }
-    }
-
-    @Composable
-    private fun LoginContent(importMode: Boolean, phrase: String, invalidWordPosition: Int? = null) {
-        WarrenWalletLoginContent(
-            importMode = importMode,
-            importPhrase = phrase,
-            inlineError = null,
-            busy = false,
-            blockNotice = null,
-            onImportPhraseChange = {},
-            onImport = {},
-            onLeaveImportMode = {},
-            onEnterImportMode = {},
-            onCreate = {},
-            onUnblock = {},
-            invalidWordPosition = invalidWordPosition,
-        )
-    }
-
-    /**
-     * Both import surfaces with [MISSPELLED_POSITION] misspelled and followed by a space, the field
-     * still focused: what a user sees once the word is typed and before the phrase is done.
-     */
-    private val misspelledSurfaces =
-        listOf(
-            PhraseSurface("login-import", R.string.wallet_import_title, R.string.wallet_import_cta) {
-                LoginContent(importMode = true, phrase = it, invalidWordPosition = flagged(it))
-            },
-            PhraseSurface("restore", R.string.wallet_import_title, R.string.wallet_import_cta) {
-                WarrenRestoreMnemonicContent(
-                    phrase = it,
-                    onPhraseChange = {},
-                    inlineError = null,
-                    busy = false,
-                    onImport = {},
-                    onNavigateBack = {},
-                    invalidWordPosition = flagged(it),
-                )
-            },
-        )
-
-    private fun flagged(phrase: String): Int? =
-        firstInvalidPhraseWord(phrase, fieldFocused = true) { it in PHRASE_24.split(' ') }
-
-    private fun misspelled(phrase: String): String =
-        phrase
-            .split(' ')
-            .mapIndexed { index, word -> if (index == MISSPELLED_POSITION - 1) word.dropLast(1) + "q" else word }
-            .joinToString(" ") + " "
-
-    @Composable
-    private fun OnPhone(
-        locale: String,
-        fontScale: Float = 1f,
-        size: DpSize = PHONE,
-        content: @Composable () -> Unit,
-    ) {
-        DeviceConfigurationOverride(
-            DeviceConfigurationOverride.Locales(LocaleList(locale)) then
-                DeviceConfigurationOverride.FontScale(fontScale) then
-                DeviceConfigurationOverride.ForcedSize(size)
-        ) {
-            Box(Modifier.testTag(SCREEN_TAG)) { content() }
-        }
-    }
-
-    /**
-     * A screen that shows or takes a phrase: what draws it, how to reach the step under test from
-     * where it opens, its title, and the action that leads on from it.
-     */
-    private class PhraseSurface(
-        val name: String,
-        val title: Int,
-        val action: Int,
-        val reach: ComposeContext.(Resources) -> Unit = {},
-        val content: @Composable (phrase: String) -> Unit,
-    )
-
-    private data class Shown(val surface: PhraseSurface, val case: Case, val fontScale: Float)
 
     private val phraseSurfaces =
         listOf(
@@ -744,13 +542,6 @@ class RecoveryPhraseScreensTest {
         WarrenWalletBackupContent(phrase = phrase, onCopy = {}, onConfirmed = {}, onDiscarded = {})
     }
 
-    /** A node scrolled out of view is scrolled to; one in a pinned footer is left where it is. */
-    private fun ComposeContext.bringIntoView(text: String): SemanticsNodeInteraction {
-        val node = onNodeWithText(text)
-        if (!node.fetchSemanticsNode().isWholeOnScreen()) node.performScrollTo()
-        return node
-    }
-
     /**
      * The words a line break cuts in a text that is not hyphenated, so cut anywhere with nothing to
      * say the word goes on. Where hyphenation is on, the platform breaks at the language's
@@ -767,45 +558,5 @@ class RecoveryPhraseScreensTest {
             val stop = text.indexOf(' ', end).let { if (it < 0) text.length else it }
             text.substring(start, stop)
         }
-    }
-
-    private fun fontLabel(fontScale: Float): String = "font${(fontScale * 100).roundToInt()}"
-
-    private fun View.keyboardHeight(): Int =
-        ViewCompat.getRootWindowInsets(this)?.getInsets(WindowInsetsCompat.Type.ime())?.bottom ?: 0
-
-
-    private companion object {
-        const val SCREEN_TAG = "phrase_screen"
-        // The width most phones have, and the narrowest the three-column grid is built for.
-        val PHONE = DpSize(360.dp, 740.dp)
-        // The smallest phone the app supports: the way on must be in view there without scrolling.
-        val SMALL_PHONE = DpSize(360.dp, 640.dp)
-        const val LARGE_FONT = 1.3f
-        // The end of the font size setting since Android 14.
-        const val LARGEST_FONT = 2f
-        val FONT_SCALES = listOf(1f, LARGEST_FONT)
-        const val KEYBOARD_TIMEOUT_MS = 10_000L
-        // The shipped languages Android carries hyphenation patterns for. Finnish, Romanian and
-        // Turkish have none on the platform, and the others break lines without hyphens.
-        val HYPHENATED_LOCALES =
-            setOf("en", "da", "de", "es", "fr", "it", "nb", "nl", "pl", "pt", "ru", "sv", "uk")
-
-        val DEFAULT_LOCALES = listOf("en", "de", "ru", "fi", "ar", "my")
-        val ALL_LOCALES =
-            listOf(
-                "en", "ar", "da", "de", "es", "fa", "fi", "fr", "it", "ja", "ko", "my", "nb", "nl",
-                "pl", "pt", "ro", "ru", "sv", "th", "tr", "uk", "zh-CN", "zh-TW",
-            )
-
-        // The 24 widest words of the list in the app's typeface, widest first: a grid that holds
-        // these holds any phrase. Not a wallet: the words carry no checksum.
-        const val PHRASE_24 =
-            "mushroom remember document december hedgehog maximum champion cinnamon announce " +
-                "tomorrow exchange mechanic mountain minimum cupboard awesome symptom empower " +
-                "mosquito kangaroo economy resemble company someone"
-        val PHRASE_12 = PHRASE_24.split(' ').take(12).joinToString(" ")
-        val PHRASES = listOf(PHRASE_12, PHRASE_24)
-        const val MISSPELLED_POSITION = 2
     }
 }

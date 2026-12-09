@@ -9,8 +9,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
@@ -53,6 +57,15 @@ fun MnemonicInput(
     onFocusChange: (Boolean) -> Unit = {},
 ) {
     val count = remember(phrase) { countMnemonicWords(phrase) }
+    // The message appears while the keyboard is up, under a field that already fills the room
+    // left: brought into view, it is read; left below, the user sees a red frame and no word named.
+    val messageInView = remember { BringIntoViewRequester() }
+    LaunchedEffect(invalidWordPosition) {
+        if (invalidWordPosition != null) {
+            withFrameNanos {}
+            messageInView.bringIntoView()
+        }
+    }
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -97,7 +110,10 @@ fun MnemonicInput(
         if (invalidWordPosition != null) {
             Text(
                 text = stringResource(R.string.wallet_import_error_unknown_word, invalidWordPosition),
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                modifier =
+                    Modifier.bringIntoViewRequester(messageInView).semantics {
+                        liveRegion = LiveRegionMode.Polite
+                    },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.error,
             )
