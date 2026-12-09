@@ -46,7 +46,8 @@ class OutOfTimeCoordinator: Coordinator, Presenting, @preconcurrency OutOfTimeVi
         }
 
         let controller = OutOfTimeViewController(
-            interactor: interactor
+            interactor: interactor,
+            isBeta: WarrenProductAnchors.current.name == "beta"
         )
 
         controller.delegate = self

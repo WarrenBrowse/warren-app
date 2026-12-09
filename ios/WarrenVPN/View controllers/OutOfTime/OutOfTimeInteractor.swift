@@ -59,6 +59,21 @@ final class OutOfTimeInteractor: Sendable {
         tunnelManager.stopTunnel()
     }
 
+    /// Redeems the empty voucher, the beta grant the wallet's creation and the
+    /// onboarding step ask for too, then refreshes the account data so a
+    /// granted expiry dismisses the gate. `completion` says whether it was
+    /// granted.
+    func refreshBetaAccess(completion: @escaping @Sendable (Bool) -> Void) {
+        let tunnelManager = tunnelManager
+        WarrenWalletInteractor().redeemVoucher(code: "") { result in
+            let granted = (try? result.get()) != nil
+            if granted {
+                tunnelManager.updateAccountData()
+            }
+            completion(granted)
+        }
+    }
+
     func startAccountUpdateTimer() {
         logger.debug(
             "Start polling account updates every \(accountUpdateTimerInterval) second(s)."

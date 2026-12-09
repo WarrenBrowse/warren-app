@@ -17,11 +17,31 @@ protocol OutOfTimeViewControllerDelegate: AnyObject, Sendable {
     func didRequestRedeemVoucher()
 }
 
+/// The sentence the out-of-time body adds after "no more VPN time left"
+/// (desktop `outOfTimeRecoveryHint`). A beta build sells nothing and offers its
+/// refresh under the body, so naming a purchase or a voucher there would
+/// contradict it. While the tunnel holds the traffic, every build needs the
+/// disconnect step first: the refresh reaches the API like a purchase does.
+enum OutOfTimeRecoveryHint: Equatable {
+    case buyOrRedeem
+    case disconnect
+    case none
+
+    init(isBeta: Bool, isSecured: Bool) {
+        if isSecured {
+            self = .disconnect
+        } else {
+            self = isBeta ? .none : .buyOrRedeem
+        }
+    }
+}
+
 @MainActor
 class OutOfTimeViewController: UIViewController, RootContainment {
     weak var delegate: OutOfTimeViewControllerDelegate?
 
     private let interactor: OutOfTimeInteractor
+    private let isBeta: Bool
 
     private lazy var contentView = OutOfTimeContentView()
 
@@ -42,8 +62,9 @@ class OutOfTimeViewController: UIViewController, RootContainment {
         false
     }
 
-    init(interactor: OutOfTimeInteractor) {
+    init(interactor: OutOfTimeInteractor, isBeta: Bool) {
         self.interactor = interactor
+        self.isBeta = isBeta
 
         super.init(nibName: nil, bundle: nil)
     }
@@ -84,6 +105,12 @@ class OutOfTimeViewController: UIViewController, RootContainment {
             action: #selector(requestRedeemVoucher),
             for: .touchUpInside
         )
+        contentView.betaRefreshButton.addTarget(
+            self,
+            action: #selector(refreshBetaAccess),
+            for: .touchUpInside
+        )
+        contentView.showBetaAccess(isBeta)
 
         interactor.didReceiveTunnelStatus = { [weak self] _ in
             Task { @MainActor in
@@ -112,7 +139,8 @@ class OutOfTimeViewController: UIViewController, RootContainment {
         contentView.enableDisconnectButton(tunnelState.isSecured, animated: true)
         contentView.enablePurchaseButtons(!tunnelState.isSecured)
 
-        if tunnelState.isSecured {
+        switch OutOfTimeRecoveryHint(isBeta: isBeta, isSecured: tunnelState.isSecured) {
+        case .disconnect:
             contentView.setBodyLabelText(
                 [
                     baseMessage,
@@ -123,7 +151,7 @@ class OutOfTimeViewController: UIViewController, RootContainment {
                     ),
                 ].joined()
             )
-        } else {
+        case .buyOrRedeem:
             contentView.setBodyLabelText(
                 [
                     baseMessage,
@@ -134,6 +162,8 @@ class OutOfTimeViewController: UIViewController, RootContainment {
                     ),
                 ].joined()
             )
+        case .none:
+            contentView.setBodyLabelText(baseMessage.trimmingCharacters(in: .whitespaces))
         }
     }
 
@@ -149,6 +179,20 @@ class OutOfTimeViewController: UIViewController, RootContainment {
 
     @objc private func requestRedeemVoucher() {
         delegate?.didRequestRedeemVoucher()
+    }
+
+    /// The empty voucher asks the server for the beta grant, which it answers
+    /// idempotently; the refreshed expiry then dismisses this screen.
+    @objc private func refreshBetaAccess() {
+        contentView.betaRefreshButton.isEnabled = false
+        contentView.setBetaRefreshFailed(false)
+        interactor.refreshBetaAccess { [weak self] granted in
+            Task { @MainActor in
+                guard let self else { return }
+                self.contentView.betaRefreshButton.isEnabled = !self.interactor.tunnelStatus.state.isSecured
+                self.contentView.setBetaRefreshFailed(!granted)
+            }
+        }
     }
 
     @objc private func handleDisconnect(_ sender: Any) {

@@ -333,6 +333,90 @@ final class WalletFreshPhraseImportTests: BaseUITestCase {
     }
 }
 
+/// The beta build's out-of-time screen, against the beta backend: a phrase the
+/// server has never seen lands on it, and it offers the beta refresh and no
+/// purchase or voucher button, as on desktop and Android (the body is
+/// `OutOfTimeBetaCopyTests`' business). The language and the text size come from
+/// `TEST_RUNNER_WARREN_QA_LANGUAGE`, `_LOCALE` and `_TEXT_SIZE`, and the screen
+/// is kept as `TEST_RUNNER_WARREN_QA_SHOT_NAME` in `TEST_RUNNER_WARREN_QA_SHOT_DIR`.
+/// Opt-in, `TEST_RUNNER_WARREN_FRESH_PHRASE_IMPORT=1`: it asks the backend the
+/// build talks to.
+final class OutOfTimeBetaScreenTests: BaseUITestCase {
+    override class var authenticationState: LaunchArguments.AuthenticationState { .forceLoggedOut }
+    override class var settingsResetPolicy: UITestSettingsResetPolicy { .all }
+    override class var appPreferencesPolicy: UITestAppPreferencesPolicy { .all }
+    override class var assumeSubscribed: Bool { false }
+
+    override class var extraLaunchArguments: [String] {
+        let environment = ProcessInfo.processInfo.environment
+        var arguments: [String] = []
+        if let language = environment["WARREN_QA_LANGUAGE"] {
+            arguments += ["-AppleLanguages", "(\(language))"]
+        }
+        if let locale = environment["WARREN_QA_LOCALE"] {
+            arguments += ["-AppleLocale", locale]
+        }
+        if let size = environment["WARREN_QA_TEXT_SIZE"] {
+            arguments += ["-UIPreferredContentSizeCategoryName", size]
+        }
+        return arguments
+    }
+
+    override func setUp() async throws {
+        guard ProcessInfo.processInfo.environment["WARREN_FRESH_PHRASE_IMPORT"] != nil else {
+            throw XCTSkip("set TEST_RUNNER_WARREN_FRESH_PHRASE_IMPORT=1 to import a fresh phrase")
+        }
+        try await super.setUp()
+    }
+
+    func testAnUnknownPhraseLandsOnTheBetaRefreshWithoutAPurchasePath() throws {
+        try XCTSkipUnless(isBetaBuild, "Only a beta build offers the beta refresh")
+        XCTAssertTrue(
+            app.buttons[AccessibilityIdentifier.walletCreateButton].existsAfterWait(timeout: .extremelyLong),
+            "a fresh install does not open on the wallet chooser")
+        WalletLoginPage(app).tapRestoreWalletButton()
+        WalletMnemonicInputPage(app).pasteFullPhrase(try FreshPhrase.twelveWords()).tapRestoreWalletButton()
+
+        let outOfTime = app.otherElements[.outOfTimeView]
+        let landed = outOfTime.existsAfterWait(timeout: .extremelyLong)
+        if app.otherElements[.notificationPromptView].existsAfterWait(timeout: .default) {
+            NotificationPromptPage(app).tapSkipButton()
+        }
+        XCTAssertTrue(landed, "a phrase with no time did not land on the out-of-time screen")
+
+        let refresh = app.buttons[AccessibilityIdentifier.betaRefreshAccessButton]
+        let offersRefresh = refresh.existsAfterWait(timeout: .long)
+        keepScreen()
+        XCTAssertTrue(offersRefresh, "the beta out-of-time screen offers no beta refresh")
+        for purchasePath in [
+            AccessibilityIdentifier.purchaseButton, .webCheckoutButton, .redeemVoucherButton,
+        ] {
+            XCTAssertFalse(
+                app.buttons[purchasePath].exists, "the beta out-of-time screen still offers \(purchasePath)")
+        }
+        // At the largest text sizes the refresh sits below the fold: a user
+        // scrolls to it, and so does the test.
+        var swipes = 0
+        while !refresh.isHittable, swipes < 4 {
+            outOfTime.swipeUp()
+            swipes += 1
+        }
+        if swipes > 0 {
+            keepScreen(suffix: "-scrolled")
+        }
+        XCTAssertTrue(refresh.isHittable, "the beta refresh cannot be reached at this text size")
+    }
+
+    private func keepScreen(suffix: String = "") {
+        let environment = ProcessInfo.processInfo.environment
+        guard let dir = environment["WARREN_QA_SHOT_DIR"], let name = environment["WARREN_QA_SHOT_NAME"] else {
+            return
+        }
+        let png = XCUIScreen.main.screenshot().pngRepresentation
+        try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name)\(suffix).png"))
+    }
+}
+
 /// A phrase no account has used, drawn by the engine inside the test process
 /// for one run. It is never printed, logged or written anywhere: it reaches
 /// the app through the pasteboard, which typing would put in the activity log.

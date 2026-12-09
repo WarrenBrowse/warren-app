@@ -50,6 +50,7 @@ public enum AccessibilityIdentifier: Equatable {
     case backupKeysButton
     case debugOptionsCell
     case redeemVoucherButton
+    case betaRefreshAccessButton
     case restorePurchasesButton
     case connectButton
     case selectLocationButton

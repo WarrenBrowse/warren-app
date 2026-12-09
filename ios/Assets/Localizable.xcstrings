@@ -67786,6 +67786,432 @@
         }
       }
     },
+    "Refresh beta access": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تحديث الوصول التجريبي"
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opdater betaadgang"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beta-Zugang aktualisieren"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actualizar el acceso beta"
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "به‌روزرسانی دسترسی بتا"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Päivitä beetakäyttöoikeus"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actualiser l'accès bêta"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aggiorna l'accesso beta"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ベータアクセスを更新"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "베타 액세스 새로 고침"
+          }
+        },
+        "my": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "အစမ်းသုံး ဝင်ရောက်ခွင့်ကို ပြန်လည်ဆန်းသစ်ရန်"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oppdater betatilgang"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bètatoegang vernieuwen"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odśwież dostęp do wersji beta"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atualizar o acesso beta"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reîmprospătați accesul beta"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обновить бета-доступ"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uppdatera betaåtkomsten"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "รีเฟรชสิทธิ์เข้าใช้งานเบต้า"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beta erişimini yenile"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оновити бета-доступ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刷新 Beta 访问权限"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新整理 Beta 存取權"
+          }
+        }
+      }
+    },
+    "Could not refresh the beta access. Check your connection and try again.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذَّر تحديث الوصول التجريبي. تحقَّق من اتصالك وأعد المحاولة."
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Betaadgangen kunne ikke opdateres. Tjek din forbindelse, og prøv igen."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Beta-Zugang konnte nicht aktualisiert werden. Überprüfen Sie Ihre Verbindung und versuchen Sie es erneut."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se ha podido actualizar el acceso beta. Compruebe su conexión e inténtelo de nuevo."
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "به‌روزرسانی دسترسی بتا ممکن نبود. اتصال خود را بررسی کنید و دوباره تلاش کنید."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beetakäyttöoikeuden päivitys ei onnistunut. Tarkista yhteytesi ja yritä uudelleen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible d'actualiser l'accès bêta. Vérifiez votre connexion et réessayez."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile aggiornare l'accesso beta. Controlla la connessione e riprova."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ベータアクセスを更新できませんでした。接続を確認して、もう一度お試しください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "베타 액세스를 새로 고치지 못했습니다. 연결을 확인하고 다시 시도하세요."
+          }
+        },
+        "my": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "အစမ်းသုံး ဝင်ရောက်ခွင့်ကို ပြန်လည်ဆန်းသစ်၍ မရပါ။ သင့်ချိတ်ဆက်မှုကို စစ်ဆေးပြီး ထပ်ကြိုးစားပါ။"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kunne ikke oppdatere betatilgangen. Sjekk tilkoblingen din og prøv igjen."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kan de bètatoegang niet vernieuwen. Controleer uw verbinding en probeer het opnieuw."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie udało się odświeżyć dostępu do wersji beta. Sprawdź połączenie i spróbuj ponownie."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível atualizar o acesso beta. Verifique a sua ligação e tente novamente."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu s-a putut reîmprospăta accesul beta. Verificați conexiunea și încercați din nou."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось обновить бета-доступ. Проверьте подключение и повторите попытку."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Det gick inte att uppdatera betaåtkomsten. Kontrollera din anslutning och försök igen."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ไม่สามารถรีเฟรชสิทธิ์เข้าใช้งานเบต้าได้ ตรวจสอบการเชื่อมต่อของคุณแล้วลองอีกครั้ง"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beta erişimi yenilenemedi. Bağlantınızı kontrol edip tekrar deneyin."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не вдалося оновити бета-доступ. Перевірте підключення та повторіть спробу."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法刷新 Beta 访问权限。请检查您的连接并重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法重新整理 Beta 存取權。請檢查您的連線並再試一次。"
+          }
+        }
+      }
+    },
+    "This app uses the free Warren beta: no payment needed. Refresh your beta access to continue.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يستخدم هذا التطبيق إصدار Warren التجريبي المجاني، ولا حاجة إلى أي دفع. حدِّث وصولك التجريبي للمتابعة."
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Denne app bruger den gratis Warren-beta: ingen betaling er nødvendig. Opdater din betaadgang for at fortsætte."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese App nutzt die kostenlose Warren-Beta: keine Zahlung nötig. Aktualisieren Sie Ihren Beta-Zugang, um fortzufahren."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta aplicación usa la beta gratuita de Warren: no hace falta ningún pago. Actualice su acceso beta para continuar."
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "این برنامه از نسخهٔ بتای رایگان Warren استفاده می‌کند و نیازی به پرداخت نیست. برای ادامه، دسترسی بتای خود را به‌روز کنید."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tämä sovellus käyttää maksutonta Warren-beetaa: maksua ei tarvita. Jatka päivittämällä beetakäyttöoikeutesi."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette application utilise la bêta gratuite de Warren : aucun paiement requis. Actualisez votre accès bêta pour continuer."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questa app utilizza la beta gratuita di Warren: nessun pagamento richiesto. Aggiorna il tuo accesso beta per continuare."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このアプリは無料の Warren ベータを使用しており、支払いは不要です。続けるにはベータアクセスを更新してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 앱은 무료 Warren 베타를 사용하며 결제가 필요하지 않습니다. 계속하려면 베타 액세스를 새로 고치세요."
+          }
+        },
+        "my": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ဤအက်ပ်သည် အခမဲ့ Warren အစမ်းသုံးကို အသုံးပြုသည်၊ ငွေပေးချေရန် မလိုပါ။ ဆက်လက်အသုံးပြုရန် သင့်အစမ်းသုံး ဝင်ရောက်ခွင့်ကို ပြန်လည်ဆန်းသစ်ပါ။"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Denne appen bruker den gratis Warren-betaen: ingen betaling er nødvendig. Oppdater betatilgangen din for å fortsette."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze app gebruikt de gratis bèta van Warren: betalen is niet nodig. Vernieuw uw bètatoegang om door te gaan."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ta aplikacja korzysta z bezpłatnej wersji beta Warren: bez żadnych opłat. Odśwież dostęp do wersji beta, aby kontynuować."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta aplicação usa a beta gratuita do Warren: não é necessário qualquer pagamento. Atualize o seu acesso beta para continuar."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Această aplicație folosește versiunea beta gratuită Warren: nu este necesară nicio plată. Reîmprospătați accesul beta pentru a continua."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это приложение использует бесплатную бета-версию Warren: оплата не требуется. Обновите бета-доступ, чтобы продолжить."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Den här appen använder den kostnadsfria Warren-betan: ingen betalning behövs. Uppdatera din betaåtkomst för att fortsätta."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "แอปนี้ใช้ Warren เบต้าแบบฟรี ไม่ต้องชำระเงิน รีเฟรชสิทธิ์เข้าใช้งานเบต้าของคุณเพื่อดำเนินการต่อ"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu uygulama ücretsiz Warren beta sürümünü kullanır: ödeme gerekmez. Devam etmek için beta erişiminizi yenileyin."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Цей застосунок використовує безкоштовну бета-версію Warren: оплата не потрібна. Оновіть бета-доступ, щоб продовжити."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本应用使用免费的 Warren Beta 版，无需付费。请刷新您的 Beta 访问权限以继续。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本應用程式使用免費的 Warren Beta 版，無需付費。請重新整理您的 Beta 存取權以繼續。"
+          }
+        }
+      }
+    },
     "Redeem voucher": {
       "localizations": {
         "ar": {

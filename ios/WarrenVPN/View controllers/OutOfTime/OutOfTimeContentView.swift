@@ -70,6 +70,28 @@ class OutOfTimeContentView: UIView {
         return button
     }()
 
+    // The beta lines carry the desktop wording, shared with Android.
+    lazy var betaMessageLabel: UILabel = {
+        let label = UILabel()
+        label.text = Self.betaMessage
+        label.font = .warrenSmall
+        label.adjustsFontForContentSizeCategory = true
+        label.textColor = .white
+        label.textAlignment = .center
+        label.numberOfLines = 0
+        label.isHidden = true
+        return label
+    }()
+
+    lazy var betaRefreshButton: AppButton = {
+        let button = AppButton(style: .success)
+        button.translatesAutoresizingMaskIntoConstraints = false
+        button.setTitle(NSLocalizedString("Refresh beta access", comment: ""), for: .normal)
+        button.setAccessibilityIdentifier(AccessibilityIdentifier.betaRefreshAccessButton)
+        button.isHidden = true
+        return button
+    }()
+
     private let scrollView = UIScrollView()
 
     private lazy var topStackView: UIStackView = {
@@ -82,7 +104,10 @@ class OutOfTimeContentView: UIView {
 
     private lazy var bottomStackView: UIStackView = {
         let stackView = UIStackView(
-            arrangedSubviews: [disconnectButton, purchaseButton, webCheckoutButton, redeemVoucherButton]
+            arrangedSubviews: [
+                disconnectButton, betaMessageLabel, betaRefreshButton,
+                purchaseButton, webCheckoutButton, redeemVoucherButton,
+            ]
         )
         stackView.translatesAutoresizingMaskIntoConstraints = false
         stackView.axis = .vertical
@@ -117,44 +142,90 @@ class OutOfTimeContentView: UIView {
         // is gated the same way: while the kill switch holds (secured) the
         // request cannot get out.
         redeemVoucherButton.isEnabled = enabled
+        // The beta refresh reaches the API the same way.
+        betaRefreshButton.isEnabled = enabled
+    }
+
+    /// A beta build sells nothing: the refresh of its free access replaces
+    /// the purchase and voucher paths, as on desktop and Android.
+    func showBetaAccess(_ isBeta: Bool) {
+        betaMessageLabel.isHidden = !isBeta
+        betaRefreshButton.isHidden = !isBeta
+        purchaseButton.isHidden = isBeta
+        webCheckoutButton.isHidden = isBeta
+        redeemVoucherButton.isHidden = isBeta
+    }
+
+    /// The beta line turns into the failure, and back on the next attempt.
+    func setBetaRefreshFailed(_ failed: Bool) {
+        betaMessageLabel.text =
+            failed
+            ? NSLocalizedString(
+                "Could not refresh the beta access. Check your connection and try again.",
+                comment: ""
+            )
+            : Self.betaMessage
+    }
+
+    private static var betaMessage: String {
+        NSLocalizedString(
+            "This app uses the free Warren beta: no payment needed. Refresh your beta access to continue.",
+            comment: ""
+        )
     }
 
     // MARK: - Private Functions
 
     func setUpSubviews() {
-        scrollView.addConstrainedSubviews([topStackView]) {
+        addConstrainedSubviews([scrollView]) {
+            scrollView.pinEdgesToSuperviewMargins(
+                PinnableEdges([
+                    .top(UIMetrics.contentLayoutMargins.top),
+                    .leading(0),
+                    .trailing(0),
+                    .bottom(UIMetrics.contentLayoutMargins.bottom),
+                ]))
+        }
+
+        // The buttons scroll with the body: at the largest text sizes the beta
+        // line and its button, or the three purchase paths, outgrow the screen,
+        // and a footer pinned outside the scroll view pushed them out of reach.
+        // When everything fits, the content fills the visible height and the
+        // buttons sit at its bottom as before.
+        let contentGuide = scrollView.contentLayoutGuide
+        let fitsTightly = bottomStackView.topAnchor.constraint(
+            equalTo: topStackView.bottomAnchor,
+            constant: UIMetrics.contentLayoutMargins.top
+        )
+        fitsTightly.priority = .defaultLow
+
+        scrollView.addConstrainedSubviews([topStackView, bottomStackView]) {
             topStackView.pinEdgesToSuperviewMargins(
                 PinnableEdges([
                     .leading(0),
                     .trailing(0),
                 ]))
 
-            topStackView.pinEdgesToSuperview(
-                PinnableEdges([
-                    .top(0),
-                    .bottom(0),
-                ]))
-        }
+            topStackView.topAnchor.constraint(equalTo: contentGuide.topAnchor)
 
-        addConstrainedSubviews([scrollView, bottomStackView]) {
-            scrollView.pinEdgesToSuperviewMargins(
-                PinnableEdges([
-                    .top(UIMetrics.contentLayoutMargins.top),
-                    .leading(0),
-                    .trailing(0),
-                ]))
-
-            bottomStackView.pinEdgesToSuperviewMargins(
-                PinnableEdges([
-                    .leading(UIMetrics.padding8),
-                    .trailing(UIMetrics.padding8),
-                    .bottom(UIMetrics.contentLayoutMargins.bottom),
-                ]))
+            bottomStackView.leadingAnchor.constraint(
+                equalTo: layoutMarginsGuide.leadingAnchor,
+                constant: UIMetrics.padding8
+            )
+            bottomStackView.trailingAnchor.constraint(
+                equalTo: layoutMarginsGuide.trailingAnchor,
+                constant: -UIMetrics.padding8
+            )
+            bottomStackView.bottomAnchor.constraint(equalTo: contentGuide.bottomAnchor)
 
             bottomStackView.topAnchor.constraint(
-                equalTo: scrollView.bottomAnchor,
+                greaterThanOrEqualTo: topStackView.bottomAnchor,
                 constant: UIMetrics.contentLayoutMargins.top
             )
+            fitsTightly
+
+            contentGuide.heightAnchor.constraint(greaterThanOrEqualTo: scrollView.frameLayoutGuide.heightAnchor)
+            contentGuide.widthAnchor.constraint(equalTo: scrollView.frameLayoutGuide.widthAnchor)
         }
     }
 
