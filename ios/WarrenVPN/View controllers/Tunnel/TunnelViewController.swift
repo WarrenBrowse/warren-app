@@ -340,9 +340,7 @@ class TunnelViewController: UIViewController, RootContainment {
     }
 
     private func refreshFooter() {
-        let accountData = interactor.deviceState.accountData
-        footerModel.pubkey = accountData?.number
-        footerModel.expiry = accountData?.isExpired == false ? accountData?.expiry : nil
+        footerModel.show(interactor.deviceState.accountData)
     }
 
     // MARK: - Warren failover banner

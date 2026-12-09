@@ -16,7 +16,7 @@ struct RootDeviceInfoViewModel {
             deviceName: deviceState.deviceData?.capitalizedName,
             expiry: (isPresentingAccountExpiryBanner || (deviceState.accountData?.isExpired ?? true))
                 ? nil
-                : deviceState.accountData?.expiry,
+                : deviceState.accountData?.fetchedExpiry,
             showsAccountButton: deviceState.isLoggedIn
         )
     }

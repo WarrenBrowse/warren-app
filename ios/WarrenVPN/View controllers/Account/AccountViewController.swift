@@ -163,7 +163,7 @@ class AccountViewController: UIViewController, @unchecked Sendable {
         // Show the Warren wallet SS58 identity in place of the Mullvad
         // account number; fall back to the stored number if unavailable.
         contentView.accountTokenRowView.accountNumber = interactor.walletAddress ?? accountData.number
-        contentView.setExpiry(accountData.expiry, betaGrantPending: interactor.betaGrantPending())
+        contentView.setExpiry(of: accountData, betaGrantPending: interactor.betaGrantPending())
         contentView.setForumIdentity(WarrenForumIdentityStore.load())
     }
 

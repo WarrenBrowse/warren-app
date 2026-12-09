@@ -8,6 +8,7 @@
 
 import UIKit
 import WarrenRustRuntime
+import WarrenSettings
 
 /// Account screen layout mirroring the desktop account view: a
 /// subscription card (remaining time prominent when active + paid-until
@@ -176,6 +177,12 @@ class AccountContentView: UIView {
             remainingTimeLabel.text = nil
             remainingTimeLabel.isHidden = true
         }
+    }
+
+    /// The account's expiry as the account screen reads it: not yet known
+    /// while only the placeholder of a fresh login is stored.
+    func setExpiry(of accountData: StoredAccountData, betaGrantPending: Bool) {
+        setExpiry(accountData.fetchedExpiry, betaGrantPending: betaGrantPending)
     }
 
     /// Shows the forum name this wallet posts under, or no card at all when

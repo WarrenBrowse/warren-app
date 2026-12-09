@@ -13,12 +13,20 @@
 //
 
 import SwiftUI
+import WarrenSettings
 
 /// The account line at the foot of the home: the shortened public key with its
 /// copy button, and the time left.
 final class HomeFooterModel: ObservableObject {
     @Published var pubkey: String?
     @Published var expiry: Date?
+
+    /// Reads the line from the stored account: no time left on an expired one,
+    /// nor before the account API has answered.
+    func show(_ accountData: StoredAccountData?) {
+        pubkey = accountData?.number
+        expiry = accountData?.isExpired == false ? accountData?.fetchedExpiry : nil
+    }
 }
 
 /// Whether the connection details are open under the exit row.

@@ -23,6 +23,17 @@ public struct StoredAccountData: Codable, Equatable, Sendable {
         expiry <= Date()
     }
 
+    /// What a wallet-backed login stores as its expiry until the account API
+    /// answers. It keeps the out-of-time gate closed, and it is no date to
+    /// show: read `fetchedExpiry` for that.
+    public static let unfetchedExpiry: Date = .distantFuture
+
+    /// The expiry the account API answered, `nil` while only the placeholder
+    /// is stored.
+    public var fetchedExpiry: Date? {
+        expiry == Self.unfetchedExpiry ? nil : expiry
+    }
+
     public init(identifier: String, number: String, expiry: Date) {
         self.identifier = identifier
         self.number = number

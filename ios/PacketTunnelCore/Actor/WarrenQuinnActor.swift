@@ -167,18 +167,18 @@ public final class WarrenQuinnActor: PacketTunnelActorProtocol, @unchecked Senda
 
     /// Whether the subscription expiry the app stored says the subscription
     /// is active now. `false` when it has run out, and when the app never
-    /// fetched one: a wallet-backed login stores the open-ended placeholder
-    /// `.distantFuture` until the account API answers.
+    /// fetched one: a wallet-backed login stores the placeholder
+    /// `StoredAccountData.unfetchedExpiry` until the account API answers.
     public static func storedSubscriptionIsActive() -> Bool {
         hasActiveSubscription(in: try? SettingsManager.readDeviceState(), at: Date())
     }
 
     /// See [`storedSubscriptionIsActive()`].
     static func hasActiveSubscription(in deviceState: DeviceState?, at now: Date) -> Bool {
-        guard case let .loggedIn(account, _) = deviceState, account.expiry != .distantFuture else {
+        guard case let .loggedIn(account, _) = deviceState, let expiry = account.fetchedExpiry else {
             return false
         }
-        return account.expiry > now
+        return expiry > now
     }
 
     // MARK: - Binding + event dispatch
