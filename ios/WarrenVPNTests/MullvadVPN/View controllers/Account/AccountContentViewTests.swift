@@ -55,6 +55,23 @@ final class AccountContentViewTests: XCTestCase {
         )
     }
 
+    /// Nothing is paid for yet while the grant is on its way: a "Paid until"
+    /// heading over the activation line read as a date.
+    func testThePaidUntilHeadingIsDroppedWhileTheBetaGrantIsPendingAndComesBackWhenItEnds() {
+        let contentView = AccountContentView()
+        let row = contentView.accountExpiryRowView
+
+        contentView.setExpiry(Date(timeIntervalSince1970: 0), betaGrantPending: true)
+
+        XCTAssertTrue(row.headingView.isHidden)
+        XCTAssertNil(row.accessibilityLabel)
+
+        contentView.setExpiry(Date(timeIntervalSince1970: 0), betaGrantPending: false)
+
+        XCTAssertFalse(row.headingView.isHidden)
+        XCTAssertEqual(row.accessibilityLabel, NSLocalizedString("Paid until", comment: ""))
+    }
+
     func testAPendingBetaGrantNeverHidesALiveDate() {
         let contentView = AccountContentView()
 

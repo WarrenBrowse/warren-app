@@ -18,8 +18,13 @@ class AccountExpiryRow: UIView {
     var value: Date? {
         didSet {
             let expiry = value
+            // Nothing is paid for yet while the grant is on its way: the
+            // activation line stands alone, with no "Paid until" heading.
+            let heldByGrant = expiry.map { $0 <= Date() } == true && betaGrantPending
+            headingView.isHidden = heldByGrant
+            accessibilityLabel = heldByGrant ? nil : textLabel.text
 
-            if let expiry, expiry <= Date(), betaGrantPending {
+            if heldByGrant {
                 let localizedString = NSLocalizedString("Activating your beta access", comment: "")
 
                 valueLabel.text = localizedString
@@ -90,20 +95,25 @@ class AccountExpiryRow: UIView {
         return activityIndicator
     }()
 
+    /// The "Paid until" heading and its spinner. Internal (not private) so
+    /// unit tests can observe when it is shown.
+    lazy var headingView: UIStackView = {
+        let stackView = UIStackView(arrangedSubviews: [textLabel, activityIndicator, UIView()])
+        stackView.axis = .horizontal
+        stackView.distribution = .fill
+        stackView.spacing = UIMetrics.padding8
+        return stackView
+    }()
+
     override init(frame: CGRect) {
         super.init(frame: frame)
-        let stackView: UIStackView = {
-            let stackView = UIStackView(arrangedSubviews: [textLabel, activityIndicator, UIView()])
-            stackView.axis = .horizontal
-            stackView.distribution = .fill
-            stackView.spacing = UIMetrics.padding8
-            return stackView
-        }()
+        // A vertical stack, so a hidden heading takes its spacing with it.
+        let columnView = UIStackView(arrangedSubviews: [headingView, valueLabel])
+        columnView.axis = .vertical
+        columnView.spacing = UIMetrics.padding8
 
-        addConstrainedSubviews([stackView, valueLabel]) {
-            stackView.pinEdgesToSuperview(.all().excluding([.bottom]))
-            valueLabel.pinEdgesToSuperview(.all().excluding(.top))
-            valueLabel.topAnchor.constraint(equalTo: textLabel.bottomAnchor, constant: UIMetrics.padding8)
+        addConstrainedSubviews([columnView]) {
+            columnView.pinEdgesToSuperview()
         }
         isAccessibilityElement = true
         accessibilityLabel = textLabel.text
