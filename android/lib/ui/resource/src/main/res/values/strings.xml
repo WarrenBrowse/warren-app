@@ -81,6 +81,8 @@
     <string name="unsupported_version_description">Your privacy might be at risk with this unsupported app version. Please update now.</string>
     <!-- Forced-update gate (full screen, replaces the whole UI): desktop/iOS parity copy, distinct from the in-app banner strings above. -->
     <string name="update_required_title">Update required</string>
+    <!-- Login screen, after the app logged the wallet out because the server answered that its account moved to another recovery phrase. Same key on desktop and iOS. -->
+    <string name="account_closed">This account moved to another recovery phrase. Sign in with the new phrase to keep using Warren.</string>
     <string name="account_update_required">Update required: this account now signs in with its post-quantum key. Update Warren to keep using it.</string>
     <string name="update_required_description">This version of Warren is no longer supported. To keep your connection protected, you must update the app to keep using it.</string>
     <string name="update_banner_title">Update available</string>

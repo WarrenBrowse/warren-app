@@ -78,6 +78,7 @@
     <string name="unsupported_version">VERSION UTAN STÖD</string>
     <string name="unsupported_version_description">Din sekretess kan vara utsatt för risk med den här appversionen som inte stöds. Uppdatera nu.</string>
     <string name="update_required_title">Uppdatering krävs</string>
+    <string name="account_closed">Det här kontot har flyttats till en annan återställningsfras. Logga in med den nya frasen för att fortsätta använda Warren.</string>
     <string name="account_update_required">Uppdatering krävs: det här kontot loggar nu in med sin postkvantnyckel. Uppdatera Warren för att kunna fortsätta använda det.</string>
     <string name="update_required_description">Den här versionen av Warren stöds inte längre. För att din anslutning ska förbli skyddad måste du uppdatera appen för att fortsätta använda den.</string>
     <string name="update_now">Uppdatera nu</string>

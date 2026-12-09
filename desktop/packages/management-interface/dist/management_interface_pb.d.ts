@@ -2088,6 +2088,8 @@ export class WarrenStatus extends jspb.Message {
     setDeviceRevocationUnconfirmed(value: boolean): WarrenStatus;
     getPinFallbackActive(): boolean;
     setPinFallbackActive(value: boolean): WarrenStatus;
+    getAccountClosed(): boolean;
+    setAccountClosed(value: boolean): WarrenStatus;
 
     serializeBinary(): Uint8Array;
     toObject(includeInstance?: boolean): WarrenStatus.AsObject;
@@ -2123,6 +2125,7 @@ export namespace WarrenStatus {
         tokenClockSkew?: WarrenTokenClockSkew.AsObject,
         deviceRevocationUnconfirmed: boolean,
         pinFallbackActive: boolean,
+        accountClosed: boolean,
     }
 }
 

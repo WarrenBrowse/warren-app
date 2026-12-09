@@ -2724,6 +2724,22 @@ pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_forgetDeviceRevoc
     crate::devices::registry().forget_revocation();
 }
 
+/// Whether the API answered `account_closed` for the wallet at the SS58
+/// `wallet_address`: its account moved to another recovery phrase. Reads the
+/// record of closed wallets, kept in the app data directory, and sends
+/// nothing; Kotlin then logs the wallet out and the login screen says why.
+#[cfg(feature = "tunnel")]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_accountClosed<'local>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    wallet_address: JString<'local>,
+) -> jboolean {
+    let jnix_env = JnixEnv::from(env);
+    let address = String::from_java(&jnix_env, wallet_address);
+    jboolean::from(warren_standing::api_auth::closed_accounts().is_address_closed(&address))
+}
+
 /// Redeem a subscription voucher (`POST /v1/register`). Binds the wallet
 /// pubkey to a new subscription. The request is unsigned (the pubkey is
 /// carried in the body), so only the wallet pubkey is derived from the

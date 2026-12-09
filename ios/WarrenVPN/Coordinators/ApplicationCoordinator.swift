@@ -115,6 +115,7 @@ final class ApplicationCoordinator: Coordinator, Presenting, @preconcurrency Roo
         navigationContainer.notificationController = notificationController
         startVersionGateRefresh()
         startAccountUpdateWatch()
+        startAccountClosedWatch()
         if !appPreferences.isNotificationPermissionAsked {
             Task {
                 let isAllowed = await UNUserNotificationCenter.isAllowed
@@ -633,6 +634,33 @@ final class ApplicationCoordinator: Coordinator, Presenting, @preconcurrency Roo
                 self.router.present(.blockedUpdate, animated: true)
             }
         }
+    }
+
+    /// The API's `account_closed` answer (the account moved to another
+    /// recovery phrase) can arrive on any signed call, here or in the
+    /// extension. The Rust record is read every 15 seconds for the wallet on
+    /// the device: a closed one is logged out as a revoked device is, and the
+    /// login screen says why.
+    private func startAccountClosedWatch() {
+        Task { [weak self] in
+            while true {
+                try? await Task.sleep(nanoseconds: 15_000_000_000)
+                guard let self else { return }
+                await self.takeInAccountClosed()
+            }
+        }
+    }
+
+    @MainActor
+    private func takeInAccountClosed() async {
+        let address = WarrenWalletInteractor().publicKeyAddress()
+        let tunnelManager = tunnelManager
+        let loggedOut = await WarrenAccountClosed.shared.takeIn(address: address) {
+            await WarrenWalletLogout.perform(tunnelManager: tunnelManager)
+        }
+        guard loggedOut else { return }
+        router.dismissAll(.primary, animated: false)
+        continueFlow(animated: true)
     }
 
     private func presentBlockedUpdate(animated: Bool, completion: @escaping (Coordinator) -> Void) {

@@ -512,6 +512,10 @@ msgctxt "account-view"
 msgid "Turn off"
 msgstr "Désactiver"
 
+msgctxt "account_closed"
+msgid "This account moved to another recovery phrase. Sign in with the new phrase to keep using Warren."
+msgstr "Ce compte a été déplacé vers une autre phrase de récupération. Connectez-vous avec la nouvelle phrase pour continuer à utiliser Warren."
+
 msgctxt "account_update_required"
 msgid "Update required: this account now signs in with its post-quantum key. Update Warren to keep using it."
 msgstr "Mise à jour requise : ce compte se connecte désormais avec sa clé post-quantique. Mettez Warren à jour pour continuer à l'utiliser."

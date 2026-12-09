@@ -233,10 +233,14 @@ pub fn noted<T>(result: Result<T, ClientError>) -> Result<T, ClientError> {
 pub struct ClosedAccounts {
     held: Mutex<Vec<WalletDigest>>,
     kept: OnceLock<PathBuf>,
+    told: OnceLock<watch::Sender<u64>>,
 }
 
 /// SHA-256 of a wallet public key: what the record holds of a wallet.
-type WalletDigest = [u8; 32];
+type WalletDigest = sha2::digest::Output<sha2::Sha256>;
+
+/// A wallet's Ed25519 public key, its SS58 account id.
+pub type WalletKey = [u8; warren_identity::ss58::ACCOUNT_ID_LEN];
 
 /// The file in the state directory that keeps the closed accounts: one JSON
 /// object, `{"closed":["<hex SHA-256 of the wallet public key>", ...]}`.
@@ -260,6 +264,7 @@ impl ClosedAccounts {
         Self {
             held: Mutex::new(Vec::new()),
             kept: OnceLock::new(),
+            told: OnceLock::new(),
         }
     }
 
@@ -268,12 +273,30 @@ impl ClosedAccounts {
         let _ = self.kept.set(dir.join(CLOSED_ACCOUNTS_FILE));
     }
 
+    /// Told of every `account_closed` answer, a repeated one included: the
+    /// app logs the wallet out when it is the one signed in.
+    #[must_use]
+    pub fn subscribe(&self) -> watch::Receiver<u64> {
+        self.told().subscribe()
+    }
+
+    fn told(&self) -> &watch::Sender<u64> {
+        self.told.get_or_init(|| watch::Sender::new(0))
+    }
+
     /// Whether the account of `wallet` (its Ed25519 public key) is recorded
     /// closed: in this process, or kept by another process of the install.
     #[must_use]
-    pub fn is_closed(&self, wallet: &[u8; 32]) -> bool {
+    pub fn is_closed(&self, wallet: &WalletKey) -> bool {
         let digest = digest_of(wallet);
         self.held().contains(&digest) || self.read_kept().contains(&digest)
+    }
+
+    /// [`Self::is_closed`] for the wallet at the SS58 `address`; an address
+    /// that does not decode names no closed wallet.
+    #[must_use]
+    pub fn is_address_closed(&self, address: &str) -> bool {
+        warren_identity::ss58::decode(address).is_ok_and(|wallet| self.is_closed(&wallet))
     }
 
     /// `Err(ClientError::AccountClosed)` when the account of `wallet` is
@@ -283,7 +306,7 @@ impl ClosedAccounts {
     /// # Errors
     ///
     /// [`ClientError::AccountClosed`] for a recorded wallet.
-    pub fn refuse(&self, wallet: &[u8; 32]) -> Result<(), ClientError> {
+    pub fn refuse(&self, wallet: &WalletKey) -> Result<(), ClientError> {
         if self.is_closed(wallet) {
             return Err(ClientError::AccountClosed);
         }
@@ -291,7 +314,7 @@ impl ClosedAccounts {
     }
 
     /// Records `wallet` when `error` is the API's `account_closed`.
-    pub fn note(&self, wallet: &[u8; 32], error: &ClientError) {
+    pub fn note(&self, wallet: &WalletKey, error: &ClientError) {
         if !matches!(error, ClientError::AccountClosed) {
             return;
         }
@@ -301,16 +324,19 @@ impl ClosedAccounts {
             log::warn!("The API answers that this account moved to another recovery phrase");
             held.push(digest);
         }
+        drop(held);
         let mut kept = self.read_kept();
         if !kept.contains(&digest) {
             kept.push(digest);
             self.write_kept(&kept);
         }
+        self.told()
+            .send_modify(|answers| *answers = answers.wrapping_add(1));
     }
 
     /// The user signed in as `wallet`: a record that does not name it is
     /// erased, and one that does is kept.
-    pub fn signed_in(&self, wallet: &[u8; 32]) {
+    pub fn signed_in(&self, wallet: &WalletKey) {
         if !self.is_closed(wallet) {
             self.forget();
         }
@@ -347,7 +373,7 @@ impl ClosedAccounts {
                 record
                     .closed
                     .iter()
-                    .filter_map(|hex| hex::decode(hex).ok()?.try_into().ok())
+                    .filter_map(|hex| WalletDigest::from_exact_iter(hex::decode(hex).ok()?))
                     .collect()
             })
             .unwrap_or_default()
@@ -377,9 +403,9 @@ impl ClosedAccounts {
 }
 
 /// What the record holds of `wallet`.
-fn digest_of(wallet: &[u8; 32]) -> WalletDigest {
+fn digest_of(wallet: &WalletKey) -> WalletDigest {
     use sha2::Digest as _;
-    sha2::Sha256::digest(wallet).into()
+    sha2::Sha256::digest(wallet)
 }
 
 /// The process's record of closed accounts.
@@ -415,13 +441,13 @@ pub fn fresh_client<T: HttpTransport>(
 /// The Ed25519 public key of `seed`'s wallet, which the record of closed
 /// accounts is asked about.
 #[must_use]
-pub fn wallet_of(seed: &WalletSeed) -> [u8; 32] {
+pub fn wallet_of(seed: &WalletSeed) -> WalletKey {
     derive_node_key(seed).verifying_key().to_bytes()
 }
 
 /// `result` of a call made as `wallet`, noted like [`noted`], and the wallet
 /// recorded closed when the API answered `account_closed`.
-pub fn noted_for<T>(wallet: &[u8; 32], result: Result<T, ClientError>) -> Result<T, ClientError> {
+pub fn noted_for<T>(wallet: &WalletKey, result: Result<T, ClientError>) -> Result<T, ClientError> {
     if let Err(error) = &result {
         closed_accounts().note(wallet, error);
     }
@@ -701,6 +727,37 @@ mod tests {
             Err(ClientError::AccountClosed)
         ));
         assert!(!closed.is_closed(&OTHER), "another wallet is not refused");
+    }
+
+    /// The app that holds the wallet learns of every `account_closed` answer,
+    /// a repeated one included: the wallet may have been signed in again with
+    /// its old phrase since the first.
+    #[test]
+    fn every_account_closed_answer_is_told_and_nothing_else() {
+        let closed = ClosedAccounts::new();
+        let mut told = closed.subscribe();
+
+        closed.note(&CLOSED, &ClientError::UpdateRequired);
+        assert!(!told.has_changed().unwrap(), "another refusal");
+
+        closed.note(&CLOSED, &ClientError::AccountClosed);
+        assert!(told.has_changed().unwrap(), "the first answer");
+        told.borrow_and_update();
+
+        closed.note(&CLOSED, &ClientError::AccountClosed);
+        assert!(told.has_changed().unwrap(), "a repeated answer");
+    }
+
+    /// A mobile app knows the wallet on the device by its address alone, and
+    /// asks the record with it, which costs no secret.
+    #[test]
+    fn a_closed_wallet_is_known_by_its_address_and_nothing_else_is() {
+        let closed = ClosedAccounts::new();
+        closed.note(&CLOSED, &ClientError::AccountClosed);
+
+        assert!(closed.is_address_closed(&warren_identity::ss58::encode(&CLOSED)));
+        assert!(!closed.is_address_closed(&warren_identity::ss58::encode(&OTHER)));
+        assert!(!closed.is_address_closed("not an address"));
     }
 
     #[test]

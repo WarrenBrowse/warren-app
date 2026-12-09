@@ -78,6 +78,7 @@
     <string name="unsupported_version">未対応のバージョン</string>
     <string name="unsupported_version_description">このアプリバージョンはサポートされていないため、プライバシーが危険にさらされる可能性があります。今すぐアップデートしてください。</string>
     <string name="update_required_title">アップデートが必要です</string>
+    <string name="account_closed">このアカウントは別のリカバリーフレーズに移行されました。Warren を引き続き使用するには、新しいフレーズでサインインしてください。</string>
     <string name="account_update_required">更新が必要です。このアカウントは現在、耐量子鍵でサインインします。引き続き使用するには Warren を更新してください。</string>
     <string name="update_required_description">このバージョンのWarrenはサポートが終了しました。接続の保護を維持するには、アプリをアップデートして使用を続ける必要があります。</string>
     <string name="update_now">今すぐ更新</string>

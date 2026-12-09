@@ -284,6 +284,13 @@ fn spawn_refresh(
                         log::warn!("Warren v7 token refresh failed (keeping existing tokens): {e}");
                         if let warren_api::TokenClientError::Api(error) = &e {
                             crate::warren_update_required::note(error);
+                            if let Ok(pubkey) = warren_identity::ss58::decode(&wallet) {
+                                warren_standing::api_auth::closed_accounts().note(&pubkey, error);
+                            }
+                            if matches!(error, warren_api::ClientError::AccountClosed) {
+                                // Terminal: the daemon logs the wallet out.
+                                return Round::Over;
+                            }
                         }
                         crate::warren_account_standing::report_if_banned(
                             standing.as_ref(),

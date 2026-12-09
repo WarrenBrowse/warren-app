@@ -78,6 +78,7 @@
     <string name="unsupported_version">NICHT UNTERSTÜTZTE VERSION</string>
     <string name="unsupported_version_description">Ihre Privatsphäre könnte mit dieser nicht unterstützen Version der App gefährdet sein. Bitte aktualisieren Sie sie.</string>
     <string name="update_required_title">Update erforderlich</string>
+    <string name="account_closed">Dieses Konto wurde auf eine andere Wiederherstellungsphrase übertragen. Melden Sie sich mit der neuen Phrase an, um Warren weiter zu verwenden.</string>
     <string name="account_update_required">Update erforderlich: Dieses Konto meldet sich jetzt mit seinem Post-Quanten-Schlüssel an. Aktualisieren Sie Warren, um es weiter zu nutzen.</string>
     <string name="update_required_description">Diese Version von Warren wird nicht mehr unterstützt. Um Ihre Verbindung weiterhin zu schützen, müssen Sie die App aktualisieren, um sie weiter nutzen zu können.</string>
     <string name="update_now">Jetzt aktualisieren</string>

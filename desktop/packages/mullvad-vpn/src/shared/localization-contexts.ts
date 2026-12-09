@@ -15,6 +15,8 @@ export type LocalizationContexts =
   | 'account-expiry'
   // The key every platform names the account's update refusal by.
   | 'account_update_required'
+  // The key every platform names the account's move to another phrase by.
+  | 'account_closed'
   | 'select-location-view'
   | 'select-location-nav'
   | 'filter-view'

@@ -452,6 +452,12 @@ object WarrenJni {
     external fun forgetDeviceRevocation()
 
     /**
+     * Whether the API answered `account_closed` for the wallet at the SS58 [walletAddress]: its
+     * account moved to another recovery phrase. Reads the native record and sends nothing.
+     */
+    external fun accountClosed(walletAddress: String): Boolean
+
+    /**
      * Returns a JSON-encoded array of relay descriptors. Each entry is a `RelayInfo`-shaped object
      * with fields:
      * - `exit_id` : 16-byte stable identifier, lowercase hex

@@ -474,6 +474,10 @@ msgctxt "account-view"
 msgid "Turn off"
 msgstr "Poista käytöstä"
 
+msgctxt "account_closed"
+msgid "This account moved to another recovery phrase. Sign in with the new phrase to keep using Warren."
+msgstr "Tämä tili siirrettiin toiseen palautuslauseeseen. Kirjaudu sisään uudella lauseella jatkaaksesi Warrenin käyttöä."
+
 msgctxt "account_update_required"
 msgid "Update required: this account now signs in with its post-quantum key. Update Warren to keep using it."
 msgstr "Päivitys vaaditaan: tämä tili kirjautuu nyt sisään kvanttiturvallisella avaimellaan. Päivitä Warren, jotta voit jatkaa sen käyttöä."

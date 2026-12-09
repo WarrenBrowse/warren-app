@@ -468,6 +468,10 @@ msgctxt "account-view"
 msgid "Turn off"
 msgstr "끄기"
 
+msgctxt "account_closed"
+msgid "This account moved to another recovery phrase. Sign in with the new phrase to keep using Warren."
+msgstr "이 계정은 다른 복구 문구로 이전되었습니다. Warren을 계속 사용하려면 새 문구로 로그인하세요."
+
 msgctxt "account_update_required"
 msgid "Update required: this account now signs in with its post-quantum key. Update Warren to keep using it."
 msgstr "업데이트 필요: 이 계정은 이제 양자 내성 키로 로그인합니다. 계속 사용하려면 Warren을 업데이트하세요."

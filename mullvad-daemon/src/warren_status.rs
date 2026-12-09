@@ -323,6 +323,10 @@ pub struct WarrenStatusSnapshot {
     /// account, but the wallet did not sign that revocation: the daemon
     /// disconnected and kept the identity, and the UI says so.
     pub device_revocation_unconfirmed: bool,
+    /// The API answered that the account moved to another recovery phrase:
+    /// the daemon disconnected and logged the wallet out of this device, and
+    /// the login screen says why. Cleared at the next sign-in.
+    pub account_closed: bool,
     /// True while the circuit runs outside the location the user pinned,
     /// because the signed roster withdrew every exit there (a rollout
     /// drains them). The UI says the chosen location is under maintenance
@@ -391,6 +395,7 @@ impl Default for WarrenStatusSnapshot {
             account_standing: None,
             token_clock_skew: None,
             device_revocation_unconfirmed: false,
+            account_closed: false,
             pin_fallback_active: false,
         }
     }
@@ -445,6 +450,7 @@ struct InternalState {
     account_standing: Option<warren_standing::Standing>,
     token_clock_skew: Option<TokenClockSkew>,
     device_revocation_unconfirmed: bool,
+    account_closed: bool,
     pin_fallback_active: bool,
 }
 
@@ -476,6 +482,7 @@ impl Default for InternalState {
             account_standing: None,
             token_clock_skew: None,
             device_revocation_unconfirmed: false,
+            account_closed: false,
             pin_fallback_active: false,
         }
     }
@@ -709,6 +716,7 @@ impl WarrenStatusCache {
             account_standing: inner.account_standing.clone(),
             token_clock_skew: inner.token_clock_skew,
             device_revocation_unconfirmed: inner.device_revocation_unconfirmed,
+            account_closed: inner.account_closed,
             pin_fallback_active: inner.pin_fallback_active,
         }
     }
@@ -1243,6 +1251,24 @@ impl WarrenStatusCache {
                 return false;
             }
             inner.device_revocation_unconfirmed = unconfirmed;
+            Self::snapshot_of(&inner)
+        };
+        let _ = self.tx.send_replace(snapshot);
+        true
+    }
+
+    /// Record whether the API answered that the account moved to another
+    /// recovery phrase. Answers whether the flag changed.
+    pub fn set_account_closed(&self, closed: bool) -> bool {
+        let snapshot = {
+            let mut inner = self
+                .state
+                .write()
+                .expect("warren_status state lock poisoned");
+            if inner.account_closed == closed {
+                return false;
+            }
+            inner.account_closed = closed;
             Self::snapshot_of(&inner)
         };
         let _ = self.tx.send_replace(snapshot);
@@ -2660,6 +2686,24 @@ mod tests {
 
         assert!(cache.set_device_revocation_unconfirmed(false));
         assert!(!rx.borrow_and_update().device_revocation_unconfirmed);
+    }
+
+    #[test]
+    fn a_closed_account_is_pushed_once_and_cleared() {
+        let cache = WarrenStatusCache::new();
+        let mut rx = cache.subscribe();
+        assert!(!rx.borrow_and_update().account_closed);
+
+        assert!(cache.set_account_closed(true));
+        assert!(rx.borrow_and_update().account_closed);
+        assert!(
+            !cache.set_account_closed(true),
+            "a second answer changes nothing"
+        );
+        assert!(!rx.has_changed().unwrap());
+
+        assert!(cache.set_account_closed(false));
+        assert!(!rx.borrow_and_update().account_closed);
     }
 
     #[test]

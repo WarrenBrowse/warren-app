@@ -67,6 +67,13 @@ interface WarrenDeviceBridge {
 
     /** The revocation was taken in (the user left the revoked screen, or logged in again). */
     fun forgetDeviceRevocation()
+
+    /**
+     * Whether the API answered `account_closed` for the wallet at [walletAddress]: its account
+     * moved to another recovery phrase, and no client of the wallet logs in again. Reads the
+     * native record, which names a wallet by a digest of its key, and sends nothing.
+     */
+    fun accountClosed(walletAddress: String): Boolean = false
 }
 
 /**
@@ -75,6 +82,7 @@ interface WarrenDeviceBridge {
  * device of the account and the wallet has left it, which takes the app to its revoked screen.
  * Nothing (`null`) otherwise: the wallet login itself is the account repositories' to tell.
  */
+@Suppress("TooManyFunctions") // one function per registry call or login flag: the count is the surface
 class DeviceRepository(
     private val bridge: WarrenDeviceBridge? = null,
     private val wallet: WalletRepository? = null,
@@ -90,6 +98,14 @@ class DeviceRepository(
      * that: the session ended and the wallet stays, and the app says so until the login changes.
      */
     val revocationUnconfirmed: StateFlow<Boolean> = _revocationUnconfirmed.asStateFlow()
+
+    private val _accountClosed = MutableStateFlow(false)
+
+    /**
+     * Whether the wallet was logged out of this device because the API answered that its account
+     * moved to another recovery phrase: the login screen says so until the next sign-in.
+     */
+    val accountClosed: StateFlow<Boolean> = _accountClosed.asStateFlow()
 
     // The native flag is an atomic, but reaching it waits for the engine runtime the application
     // starts in the background, so every read and clear leaves the caller's thread: the service
@@ -118,6 +134,18 @@ class DeviceRepository(
     suspend fun showRevoked() {
         dropRevocation()
         _deviceState.value = DeviceState.Revoked
+    }
+
+    /** Whether the API answered `account_closed` for the wallet at [walletAddress]. */
+    suspend fun accountClosedByApi(walletAddress: String): Boolean =
+        withContext(io) { bridge?.accountClosed(walletAddress) == true }
+
+    /**
+     * `true`: the wallet left because its account moved, and the login screen says so. `false`: a
+     * wallet signed in again, and the login screen no longer says the last one moved.
+     */
+    fun markAccountClosed(closed: Boolean) {
+        _accountClosed.value = closed
     }
 
     /** The wallet the unproven revocation concerned has left: the banner goes with it. */

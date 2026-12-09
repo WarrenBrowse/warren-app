@@ -78,6 +78,7 @@
     <string name="unsupported_version">نسخهٔ پشتیبانی‌نشده</string>
     <string name="unsupported_version_description">حریم خصوصی شما ممکن است با این نسخهٔ اپلیکیشن پشتیبانی‌نشده در خطر باشد. لطفاً هم‌اکنون به‌روزرسانی کنید.</string>
     <string name="update_required_title">به‌روزرسانی لازم است</string>
+    <string name="account_closed">این حساب به عبارت بازیابی دیگری منتقل شد. برای ادامه استفاده از Warren، با عبارت جدید وارد شوید.</string>
     <string name="account_update_required">به‌روزرسانی لازم است: این حساب اکنون با کلید پساکوانتومی خود وارد می‌شود. برای ادامهٔ استفاده از آن، Warren را به‌روزرسانی کنید.</string>
     <string name="update_required_description">این نسخه از Warren دیگر پشتیبانی نمی‌شود. برای حفظ امنیت اتصال خود، باید برنامه را به‌روزرسانی کنید تا بتوانید همچنان از آن استفاده کنید.</string>
     <string name="update_now">به‌روزرسانی اکنون</string>

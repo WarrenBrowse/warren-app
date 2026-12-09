@@ -78,6 +78,7 @@
     <string name="unsupported_version">不支援的版本</string>
     <string name="unsupported_version_description">此應用程式版本不受支援，因此您的隱私可能存在風險。請立即更新。</string>
     <string name="update_required_title">需要更新</string>
+    <string name="account_closed">此帳戶已移至另一組復原短語。請使用新的短語登入以繼續使用 Warren。</string>
     <string name="account_update_required">需要更新：此帳戶現在使用其後量子金鑰登入。請更新 Warren 以繼續使用。</string>
     <string name="update_required_description">此版本的 Warren 已不再受支援。為了持續保護您的連線，您必須更新應用程式才能繼續使用。</string>
     <string name="update_now">立即更新</string>

@@ -78,6 +78,7 @@
     <string name="unsupported_version">إصدار غير مدعوم</string>
     <string name="unsupported_version_description">قد تكون خصوصيتك في خطر مع هذا الإصدار غير المدعوم من التطبيق. يُرجى التحديث الآن.</string>
     <string name="update_required_title">التحديث مطلوب</string>
+    <string name="account_closed">تم نقل هذا الحساب إلى عبارة استرداد أخرى. سجّل الدخول بالعبارة الجديدة لمواصلة استخدام Warren.</string>
     <string name="account_update_required">التحديث مطلوب: يسجّل هذا الحساب الدخول الآن بمفتاحه ما بعد الكمومي. حدّث Warren لمواصلة استخدامه.</string>
     <string name="update_required_description">لم يعد هذا الإصدار من Warren مدعومًا. للحفاظ على حماية اتصالك، يجب عليك تحديث التطبيق لمواصلة استخدامه.</string>
     <string name="update_now">حدّث الآن</string>

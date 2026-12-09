@@ -30,11 +30,11 @@ use warren_api::{
     SubscriptionResponse, WarrenApiClient, dto::WithdrawalAck,
 };
 use warren_identity::{WarrenIdentity, derive_node_key};
-use warren_standing::api_auth::{WalletClients, under_auth_v2};
+use warren_standing::api_auth::{WalletClients, WalletKey, under_auth_v2};
 use zeroize::Zeroizing;
 
+use crate::warren_account_closed::noted_as;
 use crate::warren_api_transport::WarrenApiTransport;
-use crate::warren_update_required::noted;
 
 /// `client` as every daemon client of a wallet runs: stamped with the
 /// daemon's one server clock, authenticating under `/v2` as this build
@@ -154,40 +154,53 @@ impl SharedWarrenApiClient {
     /// a fresh `/v1` client of its own: it must never register a key set or
     /// hold a session.
     fn client(&self) -> Arc<WarrenApiClient<WarrenApiTransport>> {
+        self.client_of_wallet().0
+    }
+
+    /// The client of the current seed's wallet, with the wallet's public key
+    /// (`None` for the sentinel), read under one lock: an answer is noted
+    /// against the wallet that asked, even when a sign-in swapped the seed
+    /// while the call ran.
+    fn client_of_wallet(&self) -> (Arc<WarrenApiClient<WarrenApiTransport>>, Option<WalletKey>) {
         let seed = self.seed.read().expect("warren seed RwLock poisoned");
         if **seed == *sentinel_seed() {
-            return Arc::new(
+            let client = Arc::new(
                 crate::warren_api_clock::shared().attach(WarrenApiClient::new(
                     self.api_base.clone(),
                     WarrenIdentity::from_signing_key(derive_node_key(&seed)),
                     self.transport.clone(),
                 )),
             );
+            return (client, None);
         }
-        self.clients.get(&self.api_base, &seed, |identity| {
+        let client = self.clients.get(&self.api_base, &seed, |identity| {
             authenticated(WarrenApiClient::new(
                 self.api_base.clone(),
                 identity,
                 self.transport.clone(),
             ))
-        })
+        });
+        (client, Some(warren_standing::api_auth::wallet_of(&seed)))
     }
 
     /// Signed `GET /v1/subscription`.
     pub async fn get_subscription(&self) -> Result<SubscriptionResponse, ClientError> {
-        noted(self.client().subscription().await)
+        let (client, wallet) = self.client_of_wallet();
+        noted_as(wallet, client.subscription().await)
     }
 
     /// Signed `GET /v1/campaign/{campaign_id}/voucher`. `None` = this
     /// account is outside the campaign's cohort.
     pub async fn campaign_voucher(&self, campaign_id: &str) -> Result<Option<String>, ClientError> {
-        noted(self.client().campaign_voucher(campaign_id).await)
+        let (client, wallet) = self.client_of_wallet();
+        noted_as(wallet, client.campaign_voucher(campaign_id).await)
     }
 
     /// Signed `GET /v1/account/standing`: the wallet's port-forward abuse
     /// strikes and ban.
     pub async fn account_standing(&self) -> Result<AccountStandingResponse, ClientError> {
-        noted(self.client().account_standing().await)
+        let (client, wallet) = self.client_of_wallet();
+        noted_as(wallet, client.account_standing().await)
     }
 
     /// Signed `POST /v1/account/refund/by-wpid`: the withdrawal of a purchase
@@ -197,10 +210,10 @@ impl SharedWarrenApiClient {
         wpid: &str,
         refund_address: Option<&str>,
     ) -> Result<WithdrawalAck, ClientError> {
-        noted(
-            self.client()
-                .declare_crypto_withdrawal(wpid, refund_address)
-                .await,
+        let (client, wallet) = self.client_of_wallet();
+        noted_as(
+            wallet,
+            client.declare_crypto_withdrawal(wpid, refund_address).await,
         )
     }
 
@@ -209,7 +222,8 @@ impl SharedWarrenApiClient {
         &self,
         this: Option<warren_api::DeviceId>,
     ) -> Result<warren_api::DeviceListResponse, ClientError> {
-        noted(self.client().list_devices(this).await)
+        let (client, wallet) = self.client_of_wallet();
+        noted_as(wallet, client.list_devices(this).await)
     }
 
     /// Signed `PATCH /v1/devices/{id}`: renames a device of the account.
@@ -218,12 +232,14 @@ impl SharedWarrenApiClient {
         id: warren_api::DeviceId,
         name: &str,
     ) -> Result<(), ClientError> {
-        noted(self.client().rename_device(id, name).await)
+        let (client, wallet) = self.client_of_wallet();
+        noted_as(wallet, client.rename_device(id, name).await)
     }
 
     /// Signed `DELETE /v1/devices/{id}`: revokes a device of the account.
     pub async fn revoke_device(&self, id: warren_api::DeviceId) -> Result<(), ClientError> {
-        noted(self.client().revoke_device(id).await)
+        let (client, wallet) = self.client_of_wallet();
+        noted_as(wallet, client.revoke_device(id).await)
     }
 
     /// Whether the account backing this client signed the revocation of
@@ -241,7 +257,8 @@ impl SharedWarrenApiClient {
 
     /// Signed `DELETE /v1/account`.
     pub async fn delete_account(&self) -> Result<(), ClientError> {
-        noted(self.client().delete_account().await)
+        let (client, wallet) = self.client_of_wallet();
+        noted_as(wallet, client.delete_account().await)
     }
 
     /// Unsigned `POST /v1/checkout/{wpid}/voucher`, presenting the
@@ -266,7 +283,8 @@ impl SharedWarrenApiClient {
 
     /// Signed `POST /v1/incidents/exit-down`.
     pub async fn report_exit_down(&self, req: &IncidentExitDownRequest) -> Result<(), ClientError> {
-        noted(self.client().report_exit_down(req).await)
+        let (client, wallet) = self.client_of_wallet();
+        noted_as(wallet, client.report_exit_down(req).await)
     }
 
     /// Signed `POST /v1/incidents/pubkey-mismatch`.
@@ -274,7 +292,8 @@ impl SharedWarrenApiClient {
         &self,
         req: &IncidentPubkeyMismatchRequest,
     ) -> Result<(), ClientError> {
-        noted(self.client().report_pubkey_mismatch(req).await)
+        let (client, wallet) = self.client_of_wallet();
+        noted_as(wallet, client.report_pubkey_mismatch(req).await)
     }
 }
 
@@ -482,6 +501,37 @@ mod tests {
             "{answer:?}"
         );
         assert!(crate::warren_update_required::is_required());
+    }
+
+    /// The API answering that the account moved to another phrase records the
+    /// wallet that asked and tells the daemon, which logs it out.
+    #[tokio::test]
+    async fn account_closed_records_the_wallet_and_tells_the_daemon() {
+        let mut server = mockito::Server::new_async().await;
+        let _closed = server
+            .mock("POST", "/v2/auth/login")
+            .with_status(401)
+            .with_body(r#"{"error":"account_closed"}"#)
+            .create_async()
+            .await;
+        static CLIENTS: WalletClients<WarrenApiTransport> = WalletClients::new();
+        let seed = seed_handle([0x64; 32]);
+        let client =
+            SharedWarrenApiClient::new(server.url(), seed.clone()).keeping_clients_in(&CLIENTS);
+        let mut told = crate::warren_account_closed::subscribe();
+        told.borrow_and_update();
+
+        let answer = client.get_subscription().await;
+
+        assert!(
+            matches!(answer, Err(ClientError::AccountClosed)),
+            "{answer:?}"
+        );
+        assert!(crate::warren_account_closed::is_closed(&seed));
+        assert!(!crate::warren_account_closed::is_closed(&seed_handle(
+            [0x65; 32]
+        )));
+        assert!(told.has_changed().unwrap(), "the daemon is told");
     }
 
     /// The logged-out sentinel never registers a key set nor logs in.

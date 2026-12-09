@@ -59,6 +59,7 @@ const BASE_STATUS: WarrenStatus = {
   tokenClockSkew: null,
   deviceRevocationUnconfirmed: false,
   pinFallbackActive: false,
+  accountClosed: false,
 };
 
 const MISMATCH: WarrenPubkeyMismatch = {

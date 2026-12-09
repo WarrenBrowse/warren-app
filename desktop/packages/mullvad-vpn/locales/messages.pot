@@ -447,6 +447,14 @@ msgctxt "accessibility"
 msgid "Select location. Current location is %(location)s"
 msgstr ""
 
+#. account_closed. Shown on the login screen after the server
+#. answered that this account moved to another recovery phrase:
+#. the app disconnected and signed this device out of it. The
+#. same key names this text on Android and iOS.
+msgctxt "account_closed"
+msgid "This account moved to another recovery phrase. Sign in with the new phrase to keep using Warren."
+msgstr ""
+
 #. account_update_required. Shown on the forced-update screen
 #. when the server refused this build because the account now
 #. signs in with its post-quantum key, which only a newer build

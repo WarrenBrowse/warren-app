@@ -752,14 +752,18 @@ class WarrenQuinnAdapter(
                         }
                         break
                     }
-                    if (code == STATUS_DEVICE_REVOKED) {
-                        // Another device of the account revoked this one.
+                    if (code == STATUS_DEVICE_REVOKED || code == STATUS_ACCOUNT_CLOSED) {
+                        // Another device of the account revoked this one, or
+                        // the account moved to another recovery phrase.
                         // Not a drop: the wallet leaves
                         // the device next, so nothing may redial and a kill
                         // switch would hold the phone offline for an app with
                         // no account. The tunnel comes down as on a
                         // disconnect, lockdown or not.
-                        Logger.w("WarrenQuinnAdapter: device revoked; tearing the tunnel down")
+                        Logger.w(
+                            "WarrenQuinnAdapter: device revoked or account closed; " +
+                                "tearing the tunnel down"
+                        )
                         endListWork()
                         lock.withLock {
                             teardownLocked()
@@ -1893,6 +1897,10 @@ class WarrenQuinnAdapter(
         // The exit offers no seal at the session's floor. Mirrors
         // `warren_jni::redial::SessionStatus::ExitBelowFloor`.
         const val STATUS_EXIT_BELOW_FLOOR = 12
+
+        // The API answered that the account moved to another recovery phrase.
+        // Mirrors `warren_jni::redial::SessionStatus::AccountClosed`.
+        const val STATUS_ACCOUNT_CLOSED = 13
 
         // Opens on the auth-failed token the desktop daemon blocks with for
         // the same cause.

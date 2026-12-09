@@ -48,6 +48,10 @@ class WarrenJniBridgeImpl : WarrenJniBridge, WarrenStandingBridge, WarrenDeviceB
 
     override fun forgetDeviceRevocation() = ready { WarrenJni.forgetDeviceRevocation() }
 
+    override fun accountClosed(walletAddress: String): Boolean = ready {
+        WarrenJni.accountClosed(walletAddress)
+    }
+
     override fun forgetAccountStanding() = ready { WarrenJni.forgetAccountStanding() }
 
     override fun generateMnemonic(): String = ready { WarrenJni.generateMnemonic() }

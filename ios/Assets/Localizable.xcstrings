@@ -107792,6 +107792,156 @@
         }
       }
     },
+    "account_closed": {
+      "comment": "Login screen, after the app signed out because the server answered that this account moved to another recovery phrase.",
+      "extractionState": "extracted_with_value",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تم نقل هذا الحساب إلى عبارة استرداد أخرى. سجّل الدخول بالعبارة الجديدة لمواصلة استخدام Warren."
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Denne konto er flyttet til en anden gendannelsessætning. Log ind med den nye sætning for at blive ved med at bruge Warren."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Konto wurde auf eine andere Wiederherstellungsphrase übertragen. Melden Sie sich mit der neuen Phrase an, um Warren weiter zu verwenden."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "This account moved to another recovery phrase. Sign in with the new phrase to keep using Warren."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta cuenta se trasladó a otra frase de recuperación. Inicie sesión con la nueva frase para seguir usando Warren."
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "این حساب به عبارت بازیابی دیگری منتقل شد. برای ادامه استفاده از Warren، با عبارت جدید وارد شوید."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tämä tili siirrettiin toiseen palautuslauseeseen. Kirjaudu sisään uudella lauseella jatkaaksesi Warrenin käyttöä."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce compte a été déplacé vers une autre phrase de récupération. Connectez-vous avec la nouvelle phrase pour continuer à utiliser Warren."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questo account è stato spostato su un'altra frase di recupero. Accedi con la nuova frase per continuare a usare Warren."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このアカウントは別のリカバリーフレーズに移行されました。Warren を引き続き使用するには、新しいフレーズでサインインしてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 계정은 다른 복구 문구로 이전되었습니다. Warren을 계속 사용하려면 새 문구로 로그인하세요."
+          }
+        },
+        "my": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ဤအကောင့်ကို အခြား ပြန်လည်ရယူရေးစကားစုသို့ ရွှေ့ပြောင်းထားပါသည်။ Warren ကို ဆက်လက်အသုံးပြုရန် စကားစုအသစ်ဖြင့် ဝင်ပါ။"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Denne kontoen er flyttet til en annen gjenopprettingsfrase. Logg på med den nye frasen for å fortsette å bruke Warren."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit account is verplaatst naar een andere herstelzin. Meld je aan met de nieuwe zin om Warren te blijven gebruiken."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To konto zostało przeniesione na inną frazę odzyskiwania. Zaloguj się nową frazą, aby dalej korzystać z Warren."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta conta foi transferida para outra frase de recuperação. Inicie sessão com a nova frase para continuar a utilizar o Warren."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acest cont a fost mutat pe o altă frază de recuperare. Conectați-vă cu fraza nouă pentru a continua să folosiți Warren."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Этот аккаунт перенесён на другую фразу восстановления. Войдите с новой фразой, чтобы продолжить пользоваться Warren."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Det här kontot har flyttats till en annan återställningsfras. Logga in med den nya frasen för att fortsätta använda Warren."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "บัญชีนี้ถูกย้ายไปยังวลีกู้คืนอื่นแล้ว ลงชื่อเข้าใช้ด้วยวลีใหม่เพื่อใช้งาน Warren ต่อ"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu hesap başka bir kurtarma ifadesine taşındı. Warren'ı kullanmaya devam etmek için yeni ifadeyle oturum açın."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Цей обліковий запис перенесено на іншу фразу відновлення. Увійдіть за допомогою нової фрази, щоб і далі користуватися Warren."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此账户已转移到另一个恢复短语。请使用新的短语登录以继续使用 Warren。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此帳戶已移至另一組復原短語。請使用新的短語登入以繼續使用 Warren。"
+          }
+        }
+      }
+    },
     "account_update_required": {
       "comment": "Forced-update screen, when the account server refused this app version's sign-in.",
       "extractionState": "extracted_with_value",

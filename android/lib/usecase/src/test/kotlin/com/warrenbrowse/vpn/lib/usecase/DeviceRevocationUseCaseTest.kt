@@ -50,6 +50,11 @@ class DeviceRevocationUseCaseTest {
 
             override fun deviceRevoked() = revoked
 
+            /** The wallets the API answered `account_closed` for, by address. */
+            val closed = mutableSetOf<String>()
+
+            override fun accountClosed(walletAddress: String) = walletAddress in closed
+
             override fun deviceRevocationVerified() = revoked && verified
 
             override fun forgetDeviceRevocation() {
@@ -107,6 +112,41 @@ class DeviceRevocationUseCaseTest {
 
         assertEquals(listOf("logout while null"), events)
         assertEquals(DeviceState.Revoked, devices.deviceState.value)
+    }
+
+    @Test
+    fun `an account the API closed is logged out and the login screen says it moved`() = runTest {
+        bridge.closed += ADDRESS
+
+        useCase.takeInRevocation()
+
+        assertEquals(listOf("logout while null"), events)
+        assertTrue(devices.accountClosed.value, "the login screen says account_closed")
+        assertNull(devices.deviceState.value, "the login screen, not the revoked one")
+
+        wallet.flow.value = WalletState.Absent
+        useCase.takeInRevocation()
+        assertEquals(1, events.size, "a wallet already gone is not logged out again")
+        assertTrue(devices.accountClosed.value, "the notice stays until a sign-in")
+
+        wallet.flow.value = WalletState.Locked(WalletAddress(OTHER_ADDRESS))
+        useCase.takeInRevocation()
+        assertTrue(!devices.accountClosed.value, "a sign-in with the new phrase clears it")
+        assertEquals(1, events.size, "the new wallet stays")
+    }
+
+    @Test
+    fun `an account the API closed whose logout did not complete is tried again`() = runTest {
+        bridge.closed += ADDRESS
+        logoutOutcome = WarrenLogoutOutcome.TunnelStillUp
+
+        useCase.takeInRevocation()
+        assertTrue(!devices.accountClosed.value)
+
+        logoutOutcome = WarrenLogoutOutcome.LoggedOut
+        useCase.takeInRevocation()
+        assertEquals(2, events.size)
+        assertTrue(devices.accountClosed.value)
     }
 
     @Test
@@ -216,5 +256,10 @@ class DeviceRevocationUseCaseTest {
 
         assertEquals(DeviceRegistryError.Unavailable.left(), result)
         assertEquals(listOf("revoke dev1"), events)
+    }
+
+    private companion object {
+        const val ADDRESS = "wb7kgy8FF4rx4tamkksPfoymeeeZVXLrnSjbBxCun3XhP9DnB"
+        const val OTHER_ADDRESS = "wb5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQ"
     }
 }

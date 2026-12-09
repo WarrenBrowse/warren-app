@@ -217,7 +217,7 @@ pub async fn run_session(
     closed.signed_in(&signing_key.verifying_key().to_bytes());
     if closed.is_closed(&signing_key.verifying_key().to_bytes()) {
         log::warn!("Warren account moved to another recovery phrase; not dialing");
-        status.store(SessionStatus::Disconnected as i32);
+        status.store(SessionStatus::AccountClosed as i32);
         return;
     }
 

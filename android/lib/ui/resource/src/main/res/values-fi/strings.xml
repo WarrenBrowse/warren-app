@@ -78,6 +78,7 @@
     <string name="unsupported_version">EI-TUETTU VERSIO</string>
     <string name="unsupported_version_description">Yksityisyytesi saattaa olla vaarassa tämän sovellusversion, jota ei tueta, vuoksi. Päivitä versio heti.</string>
     <string name="update_required_title">Päivitys vaaditaan</string>
+    <string name="account_closed">Tämä tili siirrettiin toiseen palautuslauseeseen. Kirjaudu sisään uudella lauseella jatkaaksesi Warrenin käyttöä.</string>
     <string name="account_update_required">Päivitys vaaditaan: tämä tili kirjautuu nyt sisään kvanttiturvallisella avaimellaan. Päivitä Warren, jotta voit jatkaa sen käyttöä.</string>
     <string name="update_required_description">Tätä Warren-versiota ei enää tueta. Pidääksesi yhteytesi suojattuna sinun on päivitettävä sovellus, jotta voit jatkaa sen käyttöä.</string>
     <string name="update_now">Päivitä nyt</string>

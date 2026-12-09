@@ -38,6 +38,7 @@ final class WarrenWalletLoginCoordinator: Coordinator, Presentable {
 
     func start(animated: Bool) {
         let view = WarrenWalletLoginView(
+            notice: WarrenAccountClosed.shared.loginNotice,
             onCreate: { [weak self] in self?.presentWalletGenerate() },
             onRestore: { [weak self] in self?.presentWalletImport() }
         )
@@ -81,6 +82,8 @@ final class WarrenWalletLoginCoordinator: Coordinator, Presentable {
     }
 
     private func finish() {
+        // A wallet signed in: the screen no longer says the last one moved.
+        WarrenAccountClosed.shared.didSignIn()
         didFinish?(self)
     }
 }
@@ -94,6 +97,9 @@ final class WarrenWalletLoginCoordinator: Coordinator, Presentable {
 /// screen each of them is cut short. Where they fit, the content takes the
 /// height of the screen and nothing moves.
 private struct WarrenWalletLoginView: View {
+    /// Why the last wallet left, when the API answered that its account moved
+    /// to another recovery phrase (`account_closed`).
+    var notice: String?
     var onCreate: () -> Void
     var onRestore: () -> Void
 
@@ -130,6 +136,13 @@ private struct WarrenWalletLoginView: View {
                     .font(.warrenBig)
                     .foregroundColor(.white)
                     .fixedSize(horizontal: false, vertical: true)
+
+                if let notice {
+                    Text(hyphenating: notice)
+                        .font(.warrenSmall)
+                        .foregroundColor(.white)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
 
                 Text(hyphenating: String(localized: "Warren uses a non-custodial wallet: your account is a recovery phrase that only you hold.", table: "Onboarding"))
                     .font(.warrenSmall)

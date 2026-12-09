@@ -1111,6 +1111,10 @@ message WarrenStatus {
   // signed exit roster withdrew every exit there (maintenance). Cleared when
   // it is back on the pin.
   bool pin_fallback_active = 22;
+  // The API answered that the account moved to another recovery phrase
+  // (`account_closed`): the daemon disconnected and logged the wallet out of
+  // this device, and the login screen says why. Cleared at the next sign-in.
+  bool account_closed = 23;
 }
 
 // A token refresh refused for this device's clock.

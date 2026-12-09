@@ -78,6 +78,7 @@
     <string name="unsupported_version">DESTEKLENMEYEN SÜRÜM</string>
     <string name="unsupported_version_description">Bu desteklenmeyen uygulama sürümüyle gizliliğiniz risk altında olabilir. Lütfen hemen güncelleyin.</string>
     <string name="update_required_title">Güncelleme gerekli</string>
+    <string name="account_closed">Bu hesap başka bir kurtarma ifadesine taşındı. Warren\'ı kullanmaya devam etmek için yeni ifadeyle oturum açın.</string>
     <string name="account_update_required">Güncelleme gerekli: bu hesap artık kuantum sonrası anahtarıyla oturum açıyor. Kullanmaya devam etmek için Warren\'ı güncelleyin.</string>
     <string name="update_required_description">Warren uygulamasının bu sürümü artık desteklenmiyor. Bağlantınızın korunmaya devam etmesi için uygulamayı güncellemeniz gerekir.</string>
     <string name="update_now">Şimdi güncelle</string>

@@ -175,3 +175,92 @@ final class WarrenWalletTests: XCTestCase {
         XCTAssertNotEqual(a.publicKeyAddress, b.publicKeyAddress)
     }
 }
+
+/// The API's `account_closed` answer: the account moved to another recovery
+/// phrase. The app logs the wallet out of the device and the login screen says
+/// why, under the key every platform shares.
+final class WarrenAccountClosedTests: XCTestCase {
+    private static let closedAddress = "wb7kgy8FF4rx4tamkksPfoymeeeZVXLrnSjbBxCun3XhP9DnB"
+    private static let otherAddress = "wb5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQ"
+    private static let english =
+        "This account moved to another recovery phrase. Sign in with the new phrase to keep using Warren."
+    private static let french =
+        "Ce compte a été déplacé vers une autre phrase de récupération. "
+        + "Connectez-vous avec la nouvelle phrase pour continuer à utiliser Warren."
+
+    private func closed() -> WarrenAccountClosed {
+        WarrenAccountClosed(isClosed: { $0 == WarrenAccountClosedTests.closedAddress })
+    }
+
+    @MainActor
+    func testAnAccountClosedRefusalLogsTheWalletOutAndTheLoginScreenSaysItMoved() async {
+        let closed = closed()
+        var loggedOut = false
+
+        let acted = await closed.takeIn(address: Self.closedAddress) { loggedOut = true }
+
+        XCTAssertTrue(acted)
+        XCTAssertTrue(loggedOut, "the wallet leaves the device")
+        XCTAssertEqual(closed.loginNotice, Self.english, "the login screen says account_closed")
+
+        closed.didSignIn()
+        XCTAssertNil(closed.loginNotice, "a sign-in with the new phrase clears it")
+    }
+
+    @MainActor
+    func testAWalletTheApiDidNotCloseStays() async {
+        let closed = closed()
+        var loggedOut = false
+
+        let acted = await closed.takeIn(address: Self.otherAddress) { loggedOut = true }
+        let actedWithoutWallet = await closed.takeIn(address: nil) { loggedOut = true }
+
+        XCTAssertFalse(acted)
+        XCTAssertFalse(actedWithoutWallet)
+        XCTAssertFalse(loggedOut)
+        XCTAssertNil(closed.loginNotice)
+    }
+
+    func testTheRustRecordNamesNoWalletInAProcessTheApiNeverAnswered() {
+        XCTAssertFalse(Self.closedAddress.withCString { warren_account_closed($0) })
+        XCTAssertFalse("not an address".withCString { warren_account_closed($0) })
+    }
+
+    func testTheMessageIsInEveryShippedLanguageWithoutALongDash() throws {
+        let data = try Data(contentsOf: Self.iosDir.appendingPathComponent("Assets/Localizable.xcstrings"))
+        let root = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let strings = try XCTUnwrap(root["strings"] as? [String: Any])
+        let entry = try XCTUnwrap(strings["account_closed"] as? [String: Any])
+        let localizations = try XCTUnwrap(entry["localizations"] as? [String: Any])
+        let values: [String: String] = localizations.reduce(into: [:]) { values, localization in
+            let unit = (localization.value as? [String: Any])?["stringUnit"] as? [String: Any]
+            values[localization.key] = unit?["value"] as? String
+        }
+
+        XCTAssertEqual(values["en"], Self.english)
+        XCTAssertEqual(values["fr"], Self.french)
+        // The update refusal ships in every language the app does.
+        let reference = try XCTUnwrap(strings["account_update_required"] as? [String: Any])
+        let languages = try XCTUnwrap(reference["localizations"] as? [String: Any]).keys
+        for language in languages {
+            XCTAssertFalse((values[language] ?? "").isEmpty, "\(language): untranslated")
+        }
+        let longDashes = ["\u{2013}", "\u{2014}"]
+        for (language, value) in values where longDashes.contains(where: value.contains) {
+            XCTFail("\(language): a long dash in the message")
+        }
+
+        let source = try String(
+            contentsOf: Self.iosDir.appendingPathComponent("WarrenVPN/Classes/WarrenWalletLogout.swift"),
+            encoding: .utf8
+        )
+        XCTAssertTrue(source.contains("\"account_closed\""), "the login screen reads another key")
+    }
+
+    /// `ios/WarrenVPNTests/MullvadVPN/Wallet/WarrenWalletTests.swift`
+    private static let iosDir = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+}

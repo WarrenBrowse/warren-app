@@ -133,6 +133,29 @@ pub extern "C" fn warren_account_update_required() -> bool {
     warren_standing::api_auth::update_required()
 }
 
+/// Whether the API answered `account_closed` for the wallet at the SS58
+/// `address`: its account moved to another recovery phrase. In this process,
+/// or kept in the App Group container by the extension or an earlier launch
+/// (`warren_device_configure`). Reads the record and sends nothing; the app
+/// then logs the wallet out and the login screen says why. A null or
+/// undecodable address names no closed wallet.
+///
+/// # Safety
+/// `address`, when non-null, must point to a NUL-terminated C string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn warren_account_closed(address: *const c_char) -> bool {
+    if address.is_null() {
+        return false;
+    }
+    // SAFETY: non-null, and the caller guarantees a NUL-terminated string.
+    let address = unsafe { CStr::from_ptr(address) };
+    crate::ffi_guard(false, || {
+        address.to_str().is_ok_and(|address| {
+            warren_standing::api_auth::closed_accounts().is_address_closed(address)
+        })
+    })
+}
+
 /// Signed `GET /v1/subscription`. Returns the wallet's subscription
 /// expiry as `{"ok":true,"expires_at":<unix secs>}` or an error envelope.
 ///

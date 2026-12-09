@@ -466,6 +466,7 @@ fn warren_status_snapshot_to_proto(
                 offset_secs: skew.offset_secs,
             }),
         device_revocation_unconfirmed: snap.device_revocation_unconfirmed,
+        account_closed: snap.account_closed,
         pin_fallback_active: snap.pin_fallback_active,
     }
 }
@@ -3969,6 +3970,18 @@ mod tests {
             !super::warren_status_snapshot_to_proto(Default::default())
                 .device_revocation_unconfirmed
         );
+    }
+
+    /// An account the API answered `account_closed` for reaches the UI, whose
+    /// login screen then says the account moved to another phrase.
+    #[test]
+    fn a_closed_account_reaches_the_status() {
+        let snapshot = crate::warren_status::WarrenStatusSnapshot {
+            account_closed: true,
+            ..Default::default()
+        };
+        assert!(super::warren_status_snapshot_to_proto(snapshot).account_closed);
+        assert!(!super::warren_status_snapshot_to_proto(Default::default()).account_closed);
     }
 
     #[test]

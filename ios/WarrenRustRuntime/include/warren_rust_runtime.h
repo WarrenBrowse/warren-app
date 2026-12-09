@@ -998,6 +998,19 @@ void warren_announcements_free(char *ptr);
 bool warren_account_update_required(void);
 
 /**
+ * Whether the API answered `account_closed` for the wallet at the SS58
+ * `address`: its account moved to another recovery phrase. In this process,
+ * or kept in the App Group container by the extension or an earlier launch
+ * (`warren_device_configure`). Reads the record and sends nothing; the app
+ * then logs the wallet out and the login screen says why. A null or
+ * undecodable address names no closed wallet.
+ *
+ * # Safety
+ * `address`, when non-null, must point to a NUL-terminated C string.
+ */
+bool warren_account_closed(const char *address);
+
+/**
  * Signed `GET /v1/subscription`. Returns the wallet's subscription
  * expiry as `{"ok":true,"expires_at":<unix secs>}` or an error envelope.
  *

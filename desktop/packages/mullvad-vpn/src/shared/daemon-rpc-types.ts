@@ -908,6 +908,10 @@ export interface WarrenStatus {
   // because the signed exit roster withdrew every server there for
   // maintenance. Cleared when the connection is back there.
   pinFallbackActive: boolean;
+  // Set once the API answered that the account moved to another recovery
+  // phrase: the daemon disconnected and logged the wallet out of this device.
+  // The login screen says why. Cleared at the next sign-in.
+  accountClosed: boolean;
 }
 
 // Category of the abuse report behind a strike.

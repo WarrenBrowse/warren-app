@@ -33,6 +33,7 @@ import {
   usePhraseWordCheck,
 } from '../../warren-mnemonic';
 import { OnboardingForumHint } from '../onboarding/components';
+import { accountClosedMessage } from './account-closed-message';
 import {
   StyledBlockMessage,
   StyledBlockMessageContainer,
@@ -67,6 +68,9 @@ export function LoginView() {
 
   const status = useSelector((state) => state.account.status);
   const tunnelState = useSelector((state) => state.connection.status);
+  // Set when the daemon logged the wallet out because its account moved to
+  // another recovery phrase.
+  const accountClosed = accountClosedMessage(useSelector((state) => state.settings.warrenStatus));
   const isPerformingPostUpgrade = useSelector(
     (state) => state.userInterface.isPerformingPostUpgrade,
   );
@@ -297,6 +301,12 @@ export function LoginView() {
                       </Text>
                       <OnboardingForumHint />
                     </FlexColumn>
+                  )}
+
+                  {accountClosed && (step === 'pick' || step === 'restore') && (
+                    <Text variant="bodySmall" color="white">
+                      {accountClosed}
+                    </Text>
                   )}
 
                   {step === 'loggedIn' ? (

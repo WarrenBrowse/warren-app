@@ -56,6 +56,10 @@
 //!   choice, moves to another exit when the choice allows one, as off a
 //!   leaving exit, and otherwise ends the session and says this exit must be
 //!   updated.
+//! - `AccountClosed` (13) is terminal: the API answered `account_closed` for
+//!   the wallet, whose account moved to another recovery phrase, so nothing
+//!   was dialed and nothing may redial. Kotlin takes the tunnel down as on a
+//!   revoked device, then logs the wallet out and the login screen says why.
 
 /// Tunnel session status reported back to Kotlin via
 /// `WarrenJni.getTunnelStatus()`. Encoded as an `i32` rather than an enum
@@ -94,4 +98,7 @@ pub enum SessionStatus {
     ClockSkew = 11,
     /// The exit offers no seal at the session's floor: see the module doc.
     ExitBelowFloor = 12,
+    /// The API answered that the account moved to another recovery phrase:
+    /// see the module doc.
+    AccountClosed = 13,
 }

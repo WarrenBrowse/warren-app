@@ -43,3 +43,58 @@ enum WarrenWalletLogout {
         await tunnelManager.unsetAccount(isRemovingProfile: true)
     }
 }
+
+/// The login screen's words after the API answered `account_closed`: the
+/// account moved to another recovery phrase. The same key names them on
+/// desktop and Android.
+var warrenAccountClosedMessage: String {
+    NSLocalizedString(
+        "account_closed",
+        value: "This account moved to another recovery phrase. Sign in with the new phrase to keep using Warren.",
+        comment: "Login screen, after the app signed out because the server answered that this account moved to another recovery phrase."
+    )
+}
+
+/// The API's `account_closed` answer: the account moved to another recovery
+/// phrase, and no client of the old wallet is accepted again. Treated like a
+/// revoked device with the account added: the wallet is logged out of the
+/// device, and the login screen says why until the next sign-in.
+///
+/// Rust records the wallets the API answered that for (in the App Group
+/// container, so the extension's answers count too); this reads that record
+/// by the wallet's public address, which costs no secret and no request.
+final class WarrenAccountClosed: @unchecked Sendable {
+    static let shared = WarrenAccountClosed()
+
+    private let isClosed: @Sendable (String) -> Bool
+    private let lock = NSLock()
+    private var loggedOut = false
+
+    init(isClosed: @escaping @Sendable (String) -> Bool = { address in
+        address.withCString { warren_account_closed($0) }
+    }) {
+        self.isClosed = isClosed
+    }
+
+    /// Logs the wallet at `address` out with `logOut` when the API closed its
+    /// account, and answers whether it did. No wallet, or one the API did not
+    /// close, stays.
+    @MainActor
+    func takeIn(address: String?, logOut: @MainActor () async -> Void) async -> Bool {
+        guard let address, isClosed(address) else { return false }
+        await logOut()
+        lock.withLock { loggedOut = true }
+        return true
+    }
+
+    /// A wallet signed in: the login screen no longer says the last one moved.
+    func didSignIn() {
+        lock.withLock { loggedOut = false }
+    }
+
+    /// What the login screen says, `nil` when the last wallet did not leave
+    /// for this.
+    var loginNotice: String? {
+        lock.withLock { loggedOut } ? warrenAccountClosedMessage : nil
+    }
+}

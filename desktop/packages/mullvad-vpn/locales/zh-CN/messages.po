@@ -468,6 +468,10 @@ msgctxt "account-view"
 msgid "Turn off"
 msgstr "关闭"
 
+msgctxt "account_closed"
+msgid "This account moved to another recovery phrase. Sign in with the new phrase to keep using Warren."
+msgstr "此账户已转移到另一个恢复短语。请使用新的短语登录以继续使用 Warren。"
+
 msgctxt "account_update_required"
 msgid "Update required: this account now signs in with its post-quantum key. Update Warren to keep using it."
 msgstr "需要更新：此账户现在使用其后量子密钥登录。请更新 Warren 以继续使用。"

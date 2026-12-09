@@ -78,6 +78,7 @@
     <string name="unsupported_version">VERSION NON PRISE EN CHARGE</string>
     <string name="unsupported_version_description">Votre confidentialité peut être en danger avec cette version non prise en charge de l\'application. Veuillez la mettre à jour maintenant.</string>
     <string name="update_required_title">Mise à jour requise</string>
+    <string name="account_closed">Ce compte a été déplacé vers une autre phrase de récupération. Connectez-vous avec la nouvelle phrase pour continuer à utiliser Warren.</string>
     <string name="account_update_required">Mise à jour requise : ce compte se connecte désormais avec sa clé post-quantique. Mettez Warren à jour pour continuer à l\'utiliser.</string>
     <string name="update_required_description">Cette version de Warren n\'est plus prise en charge. Pour garder votre connexion protégée, vous devez mettre à jour l\'application pour continuer à l\'utiliser.</string>
     <string name="update_now">Mettre à jour maintenant</string>

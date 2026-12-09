@@ -111,6 +111,18 @@ impl Daemon {
                 let _ = update_required_tx.send(InternalDaemonEvent::WarrenAccountUpdateRequired);
             }
         });
+        let mut account_closed = crate::warren_account_closed::subscribe();
+        let account_closed_tx = internal_event_tx.clone();
+        tokio::spawn(async move {
+            while account_closed.changed().await.is_ok() {
+                if account_closed_tx
+                    .send(InternalDaemonEvent::WarrenAccountClosed)
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        });
 
         mullvad_api::proxy::ApiConnectionMode::try_delete_cache(&config.cache_dir).await;
         let api_runtime =

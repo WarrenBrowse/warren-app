@@ -38,6 +38,9 @@ pub mod version;
 /// Who may drive this machine's VPN and reach its wallet: the ownership policy
 /// every management RPC is admitted against.
 pub mod wallet_access;
+/// The API's `account_closed` answer: the account moved to another recovery
+/// phrase, and the daemon logs its wallet out of this device.
+mod warren_account_closed;
 /// The wallet's port-forward abuse standing: polled, merged with the issuers'
 /// ban refusals, and handed to the daemon as it changes.
 mod warren_account_standing;
@@ -948,6 +951,9 @@ pub(crate) enum InternalDaemonEvent {
     WarrenDeviceRevoked { verified: bool },
     /// The API refused this build's authentication (`update_required`).
     WarrenAccountUpdateRequired,
+    /// The API answered that an account moved to another recovery phrase
+    /// (`account_closed`).
+    WarrenAccountClosed,
     /// A token refresh round left this epoch's session tokens at hand.
     WarrenSessionTokensAtHand,
     /// The server answered a read of the signed exit list, an unchanged one
@@ -1480,6 +1486,7 @@ impl Daemon {
             LogoutTeardownDeadline(generation) => self.on_logout_teardown_deadline(generation),
             WarrenDeviceRevoked { verified } => self.on_warren_device_revoked(verified).await,
             WarrenAccountUpdateRequired => self.on_warren_account_update_required(),
+            WarrenAccountClosed => self.on_warren_account_closed().await,
             WarrenSessionTokensAtHand => self.on_warren_session_tokens_at_hand(),
             WarrenRosterAnswered => self.on_warren_roster_answered().await,
         }
@@ -2793,6 +2800,8 @@ impl Daemon {
         // standing its strikes and ban.
         self.warren_status_cache.forget_announcements();
         self.forget_warren_standing();
+        // A sign-in: the login screen no longer says the last account moved.
+        self.warren_status_cache.set_account_closed(false);
         tokio::spawn(async move {
             let result = async {
                 if let Ok(data) = account_manager.data().await
@@ -3030,6 +3039,8 @@ impl Daemon {
         // just went away. The next refresh republishes what this one holds.
         self.warren_status_cache.forget_announcements();
         self.forget_warren_standing();
+        // A sign-in: the login screen no longer says the last account moved.
+        self.warren_status_cache.set_account_closed(false);
 
         // Step 2 - determine whether a `login()` under the new pubkey
         // is needed before acknowledging, so the GUI does not observe a
@@ -3510,6 +3521,36 @@ impl Daemon {
              disconnecting and keeping the identity"
         );
         self.set_target_state(TargetState::Unsecured).await;
+    }
+
+    /// The API answered that an account moved to another recovery phrase.
+    /// When it is the wallet signed in here, this is a device revoked with
+    /// the account added: the tunnel comes down, the wallet is logged out of
+    /// this device and its phrase forgotten, as a user sign-out does, and the
+    /// status raises `account_closed`, which the login screen says. The flag
+    /// stays until the next sign-in.
+    async fn on_warren_account_closed(&mut self) {
+        if !self.warren_session.logged_in()
+            || !warren_account_closed::is_closed(&self.warren_identity.seed_handle())
+        {
+            return;
+        }
+        log::info!(
+            "This account moved to another recovery phrase: disconnecting and logging it out of \
+             this device"
+        );
+        self.warren_wallet_activity.set(false);
+        self.warren_status_cache.set_account_closed(true);
+        let (tx, logged_out) = oneshot::channel();
+        self.on_logout_account(tx, true).await;
+        tokio::spawn(async move {
+            if let Ok(Err(error)) = logged_out.await {
+                log::error!(
+                    "{}",
+                    error.display_chain_with_msg("Failed to log the closed account out")
+                );
+            }
+        });
     }
 
     /// The tunnel did not come down within the bound: the logouts waiting on

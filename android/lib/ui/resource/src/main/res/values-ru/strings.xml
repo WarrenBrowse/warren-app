@@ -78,6 +78,7 @@
     <string name="unsupported_version">НЕПОДДЕРЖИВАЕМАЯ ВЕРСИЯ</string>
     <string name="unsupported_version_description">Эта версия приложения не поддерживается, что может угрожать неприкосновенности ваших данных. Обновите приложение.</string>
     <string name="update_required_title">Требуется обновление</string>
+    <string name="account_closed">Этот аккаунт перенесён на другую фразу восстановления. Войдите с новой фразой, чтобы продолжить пользоваться Warren.</string>
     <string name="account_update_required">Требуется обновление: теперь этот аккаунт входит с постквантовым ключом. Обновите Warren, чтобы продолжить им пользоваться.</string>
     <string name="update_required_description">Эта версия Warren больше не поддерживается. Чтобы ваше соединение оставалось защищённым, необходимо обновить приложение для дальнейшего использования.</string>
     <string name="update_now">Обновить сейчас</string>

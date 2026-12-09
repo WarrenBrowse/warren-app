@@ -75,6 +75,7 @@ class WarrenQuinnAdapterTest {
         const val STATUS_DEVICE_REVOKED = 10
         const val STATUS_CLOCK_SKEW = 11
         const val STATUS_EXIT_BELOW_FLOOR = 12
+        const val STATUS_ACCOUNT_CLOSED = 13
 
         const val SELF_PACKAGE = "com.warrenbrowse.vpn.test"
 
@@ -1053,6 +1054,32 @@ class WarrenQuinnAdapterTest {
             assertFalse(ESTABLISH_BLACKHOLE in platform.calls, "a revoked device is not blocked")
             withContext(Dispatchers.Default) { delay(500) }
             assertFalse(CONNECT_TUNNEL in platform.calls, "a revoked device must not be redialed")
+            assertEquals(WarrenTunnelState.Disconnected, adapter.state.value)
+        }
+
+    @Test
+    fun `ensure a closed account takes its tunnel down without a block and is never redialed`() =
+        runTest {
+            // The API answered account_closed: the account moved to another
+            // recovery phrase and the wallet leaves the device next, as on a
+            // revoked device.
+            val platform = RecordingPlatform()
+            val adapter = adapterWith(platform, dropRetryGraceMs = 50L)
+            adapter.connect(config(), Mnemonic(PHRASE))
+            awaitReal("the session must reach Connected") {
+                adapter.state.value is WarrenTunnelState.Connected
+            }
+            platform.calls.clear()
+
+            platform.status = STATUS_ACCOUNT_CLOSED
+            awaitReal("a closed account must end the session", { adapter.state.value.toString() }) {
+                adapter.state.value is WarrenTunnelState.Disconnected
+            }
+
+            assertTrue(DISCONNECT_TUNNEL in platform.calls, platform.calls.toString())
+            assertFalse(ESTABLISH_BLACKHOLE in platform.calls, "a closed account is not blocked")
+            withContext(Dispatchers.Default) { delay(500) }
+            assertFalse(CONNECT_TUNNEL in platform.calls, "a closed account must not be redialed")
             assertEquals(WarrenTunnelState.Disconnected, adapter.state.value)
         }
 

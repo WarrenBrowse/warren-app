@@ -27,6 +27,10 @@ import kotlinx.coroutines.sync.withLock
  * The native side learns the revocation on its own (a token or entitlement refresh, a device
  * registry call, the registration at a dial) and ends a running session on it; this reads the flag
  * it raises, which costs an atomic load and no request.
+ *
+ * An account the API answered `account_closed` for (it moved to another recovery phrase) is taken
+ * in first, the same way, from the native record of closed wallets: the wallet leaves, and the
+ * login screen says the account moved.
  */
 class DeviceRevocationUseCase(
     private val devices: DeviceRepository,
@@ -43,6 +47,7 @@ class DeviceRevocationUseCase(
     suspend fun takeInRevocation() =
         acting.withLock {
             if (wallet.state.value is WalletState.Absent) devices.clearRevocationUnconfirmed()
+            if (takeInAccountClosed()) return@withLock
             if (!devices.revokedByRegistry()) return@withLock
             // A revocation learned after the wallet left concerns a wallet already gone.
             if (wallet.state.value is WalletState.Absent) {
@@ -61,6 +66,40 @@ class DeviceRevocationUseCase(
                         "revoked device: logout did not complete (${outcome::class.simpleName})"
                     }
             }
+        }
+
+    /**
+     * The API answered `account_closed` for the wallet on the device: its account moved to another
+     * recovery phrase. This is a revocation with the account added: the wallet is logged out, and
+     * the login screen says why until the next sign-in. Answers whether it acted, so a revocation
+     * waits for the next look. A wallet the API did not close clears the notice: it is a sign-in.
+     */
+    private suspend fun takeInAccountClosed(): Boolean {
+        val address = walletAddress() ?: return false
+        val closed = devices.accountClosedByApi(address)
+        if (!closed) {
+            devices.markAccountClosed(false)
+        } else {
+            when (val outcome = logOut()) {
+                WarrenLogoutOutcome.LoggedOut -> {
+                    Logger.w { "account closed: the account moved to another recovery phrase" }
+                    devices.markAccountClosed(true)
+                }
+                else ->
+                    Logger.w {
+                        "account closed: logout did not complete (${outcome::class.simpleName})"
+                    }
+            }
+        }
+        return closed
+    }
+
+    /** The public address of the wallet on the device, `null` without one. */
+    private fun walletAddress(): String? =
+        when (val state = wallet.state.value) {
+            is WalletState.Locked -> state.pubkey.value
+            is WalletState.Ready -> state.pubkey.value
+            WalletState.Absent -> null
         }
 
     /**

@@ -17188,7 +17188,8 @@ proto.mullvad_daemon.management_interface.WarrenStatus.toObject = function(inclu
     accountStanding: (f = msg.getAccountStanding()) && proto.mullvad_daemon.management_interface.WarrenAccountStanding.toObject(includeInstance, f),
     tokenClockSkew: (f = msg.getTokenClockSkew()) && proto.mullvad_daemon.management_interface.WarrenTokenClockSkew.toObject(includeInstance, f),
     deviceRevocationUnconfirmed: jspb.Message.getBooleanFieldWithDefault(msg, 21, false),
-    pinFallbackActive: jspb.Message.getBooleanFieldWithDefault(msg, 22, false)
+    pinFallbackActive: jspb.Message.getBooleanFieldWithDefault(msg, 22, false),
+    accountClosed: jspb.Message.getBooleanFieldWithDefault(msg, 23, false)
   };
 
   if (includeInstance) {
@@ -17322,6 +17323,10 @@ proto.mullvad_daemon.management_interface.WarrenStatus.deserializeBinaryFromRead
     case 22:
       var value = /** @type {boolean} */ (reader.readBool());
       msg.setPinFallbackActive(value);
+      break;
+    case 23:
+      var value = /** @type {boolean} */ (reader.readBool());
+      msg.setAccountClosed(value);
       break;
     default:
       reader.skipField();
@@ -17513,6 +17518,13 @@ proto.mullvad_daemon.management_interface.WarrenStatus.serializeBinaryToWriter =
   if (f) {
     writer.writeBool(
       22,
+      f
+    );
+  }
+  f = message.getAccountClosed();
+  if (f) {
+    writer.writeBool(
+      23,
       f
     );
   }
@@ -18123,6 +18135,24 @@ proto.mullvad_daemon.management_interface.WarrenStatus.prototype.getPinFallbackA
  */
 proto.mullvad_daemon.management_interface.WarrenStatus.prototype.setPinFallbackActive = function(value) {
   return jspb.Message.setProto3BooleanField(this, 22, value);
+};
+
+
+/**
+ * optional bool account_closed = 23;
+ * @return {boolean}
+ */
+proto.mullvad_daemon.management_interface.WarrenStatus.prototype.getAccountClosed = function() {
+  return /** @type {boolean} */ (jspb.Message.getBooleanFieldWithDefault(this, 23, false));
+};
+
+
+/**
+ * @param {boolean} value
+ * @return {!proto.mullvad_daemon.management_interface.WarrenStatus} returns this
+ */
+proto.mullvad_daemon.management_interface.WarrenStatus.prototype.setAccountClosed = function(value) {
+  return jspb.Message.setProto3BooleanField(this, 23, value);
 };
 
 

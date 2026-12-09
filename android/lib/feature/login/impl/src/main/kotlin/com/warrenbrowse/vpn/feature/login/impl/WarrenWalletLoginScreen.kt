@@ -1,6 +1,7 @@
 package com.warrenbrowse.vpn.feature.login.impl
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -34,6 +35,7 @@ import com.warrenbrowse.vpn.lib.model.TunnelState
 import com.warrenbrowse.vpn.lib.model.wallet.Mnemonic
 import com.warrenbrowse.vpn.lib.model.wallet.WalletState
 import com.warrenbrowse.vpn.lib.repository.ConnectionProxy
+import com.warrenbrowse.vpn.lib.repository.DeviceRepository
 import com.warrenbrowse.vpn.lib.repository.WarrenLocalSettingsRepository
 import com.warrenbrowse.vpn.lib.repository.WarrenQuinnDisconnectInvoker
 import com.warrenbrowse.vpn.lib.ui.component.ScaffoldWithTopBar
@@ -94,6 +96,8 @@ fun WarrenWalletLoginScreen(
         )
     val lockdownMode by localSettings.lockdownMode.collectAsStateWithLifecycle()
     val blockNotice = loginBlockNotice(tunnelState, lockdownMode)
+    // The wallet left because the API answered that its account moved to another phrase.
+    val accountClosed by koinInject<DeviceRepository>().accountClosed.collectAsStateWithLifecycle()
 
     // Used only when hardware-bound keystore auth is enabled: the encrypt step
     // at wallet create/import is gated by a CryptoObject prompt. With the flag
@@ -154,6 +158,7 @@ fun WarrenWalletLoginScreen(
         inlineError = inlineError,
         busy = busy,
         blockNotice = blockNotice,
+        accountClosedNotice = accountClosedNotice(accountClosed),
         onImportPhraseChange = { phrase ->
             vm.setImportPhrase(phrase)
             inlineError = null
@@ -204,6 +209,7 @@ fun WarrenWalletLoginContent(
     inlineError: String?,
     busy: Boolean,
     blockNotice: LoginBlockNotice?,
+    @StringRes accountClosedNotice: Int? = null,
     onImportPhraseChange: (String) -> Unit,
     onImport: () -> Unit,
     onLeaveImportMode: () -> Unit,
@@ -271,6 +277,7 @@ fun WarrenWalletLoginContent(
                         BlockMessage(notice = blockNotice, onUnblock = onUnblock)
                     }
                     EntryStep(
+                        accountClosedNotice = accountClosedNotice,
                         inlineError = inlineError,
                         busy = busy,
                         onCreate = onCreate,
@@ -329,6 +336,7 @@ private fun ImportStep(
 /** The non-custodial explanation and the two ways in: a new wallet, or a phrase already held. */
 @Composable
 private fun EntryStep(
+    @StringRes accountClosedNotice: Int?,
     inlineError: String?,
     busy: Boolean,
     onCreate: () -> Unit,
@@ -340,6 +348,14 @@ private fun EntryStep(
         color = MaterialTheme.colorScheme.onSurface,
         textAlign = TextAlign.Center,
     )
+    if (accountClosedNotice != null) {
+        Text(
+            text = stringResource(accountClosedNotice),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+        )
+    }
     Text(
         text = stringResource(R.string.wallet_login_subtitle),
         style = MaterialTheme.typography.bodyMedium,

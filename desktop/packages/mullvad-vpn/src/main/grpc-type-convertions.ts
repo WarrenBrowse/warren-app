@@ -651,6 +651,7 @@ export function convertFromWarrenStatus(status: grpcTypes.WarrenStatus): WarrenS
     tokenClockSkew: convertFromWarrenTokenClockSkew(status.getTokenClockSkew()),
     deviceRevocationUnconfirmed: status.getDeviceRevocationUnconfirmed(),
     pinFallbackActive: status.getPinFallbackActive(),
+    accountClosed: status.getAccountClosed(),
   };
 }
 
