@@ -1,8 +1,8 @@
 //! Single source of truth for the daemon's Warren identity.
 //!
 //! The daemon has two live views of the identity: the derived Ed25519
-//! `SigningKey` inside the shared [`WarrenAuthSigner`] (REST signing,
-//! tunnel RPK identity, forum SSO) and the pre-HKDF BIP39 seed handle
+//! `SigningKey` inside the shared [`WalletKey`] (tunnel RPK identity, the
+//! forum requests the GUI sends) and the pre-HKDF BIP39 seed handle
 //! backing the SDK `WarrenApiClient` (account backend: purchases,
 //! subscription balance, incident reports). The SDK's `WarrenIdentity`
 //! only builds from the pre-HKDF seed, never from an already-derived
@@ -22,17 +22,93 @@
 
 use std::io;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 
-use mullvad_api::warren_auth::WarrenAuthSigner;
+use warren_identity::RequestSignature;
+use warren_identity::ed25519_dalek::SigningKey;
 use zeroize::Zeroizing;
 
 use crate::warren_sdk_client::{SharedWarrenSeed, sentinel_seed};
 use crate::warren_signer;
 
+// The key is swapped in place at every create, restore and logout: the
+// previous one must be wiped when it drops, which `ed25519-dalek` does only
+// with its `zeroize` feature on.
+const _: () = {
+    const fn wiped_on_drop<T: zeroize::ZeroizeOnDrop>() {}
+    wiped_on_drop::<SigningKey>();
+};
+
+/// The wallet's Ed25519 key, shared with the tunnel and hot-swapped in place
+/// by [`WarrenIdentityManager`], so every holder signs as the current wallet.
+pub struct WalletKey {
+    key: Arc<RwLock<SigningKey>>,
+}
+
+impl std::fmt::Debug for WalletKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("WalletKey").finish_non_exhaustive()
+    }
+}
+
+impl WalletKey {
+    /// The wallet key `key`.
+    #[must_use]
+    pub fn new(key: SigningKey) -> Self {
+        Self {
+            key: Arc::new(RwLock::new(key)),
+        }
+    }
+
+    /// The shared key handle: a swap through this key reaches every clone.
+    #[must_use]
+    pub fn shared(&self) -> Arc<RwLock<SigningKey>> {
+        Arc::clone(&self.key)
+    }
+
+    /// Swaps the key in place. **No-log policy**: never log `key`.
+    pub fn replace_signing_key(&self, key: SigningKey) {
+        *self.key.write().expect("wallet key RwLock poisoned") = key;
+    }
+
+    /// The wallet's SS58 address.
+    #[must_use]
+    pub fn pubkey_ss58(&self) -> String {
+        let key = self.key.read().expect("wallet key RwLock poisoned");
+        warren_identity::ss58::encode(&key.verifying_key().to_bytes())
+    }
+
+    /// The `X-Warren-*` signature of `method path body` at `timestamp`
+    /// under `nonce`, address and signature from one read of the key.
+    #[must_use]
+    pub fn sign_request_at(
+        &self,
+        method: &str,
+        path: &str,
+        body: &[u8],
+        timestamp: u64,
+        nonce: [u8; 16],
+    ) -> RequestSignature {
+        let key = self.key.read().expect("wallet key RwLock poisoned");
+        warren_identity::signing::sign_request(&key, method, path, body, timestamp, nonce)
+    }
+
+    /// [`Self::sign_request_at`] under a fresh random nonce.
+    #[must_use]
+    pub fn sign_request_with_timestamp(
+        &self,
+        method: &str,
+        path: &str,
+        body: &[u8],
+        timestamp: u64,
+    ) -> RequestSignature {
+        self.sign_request_at(method, path, body, timestamp, rand::random())
+    }
+}
+
 /// Owns the daemon-wide Warren identity and every hot-swap of it.
 pub struct WarrenIdentityManager {
-    signer: Arc<WarrenAuthSigner>,
+    signer: Arc<WalletKey>,
     seed: SharedWarrenSeed,
 }
 
@@ -48,16 +124,16 @@ impl WarrenIdentityManager {
         let seed = warren_signer::load_seed(settings_dir).unwrap_or_else(sentinel_seed);
         let signing_key = warren_identity::derive_node_key(&seed);
         Self {
-            signer: Arc::new(WarrenAuthSigner::new(signing_key)),
-            seed: Arc::new(std::sync::RwLock::new(seed)),
+            signer: Arc::new(WalletKey::new(signing_key)),
+            seed: Arc::new(RwLock::new(seed)),
         }
     }
 
-    /// The shared signer consumed by the REST factory, the tunnel and
-    /// the forum SSO. Hot-swaps through this manager propagate to
-    /// every clone.
+    /// The shared wallet key consumed by the tunnel and the forum
+    /// requests the GUI sends. Hot-swaps through this manager propagate
+    /// to every clone.
     #[must_use]
-    pub fn signer(&self) -> Arc<WarrenAuthSigner> {
+    pub fn signer(&self) -> Arc<WalletKey> {
         self.signer.clone()
     }
 
@@ -144,7 +220,7 @@ impl WarrenIdentityManager {
             let seed = self.seed.read().expect("warren seed RwLock poisoned");
             warren_identity::derive_node_key(&seed)
         };
-        mullvad_api::warren_auth::ss58::encode(&derived.verifying_key().to_bytes())
+        warren_identity::ss58::encode(&derived.verifying_key().to_bytes())
             == self.signer.pubkey_ss58()
     }
 }
@@ -229,7 +305,7 @@ mod tests {
 
         let new_pubkey = manager.mint_new_identity(&dir).expect("mint");
 
-        let new_address = mullvad_api::warren_auth::ss58::encode(&new_pubkey);
+        let new_address = warren_identity::ss58::encode(&new_pubkey);
         assert_eq!(
             manager.pubkey_ss58(),
             new_address,
@@ -266,7 +342,7 @@ mod tests {
             .expect("valid phrase")
             .address();
         assert_eq!(
-            mullvad_api::warren_auth::ss58::encode(&new_pubkey),
+            warren_identity::ss58::encode(&new_pubkey),
             expected
         );
         assert_eq!(manager.pubkey_ss58(), expected);
@@ -283,7 +359,7 @@ mod tests {
     fn clear_swaps_both_views_to_the_sentinel() {
         let dir = isolated_tempdir();
         let manager = WarrenIdentityManager::load(&dir);
-        let user_address = mullvad_api::warren_auth::ss58::encode(
+        let user_address = warren_identity::ss58::encode(
             &manager.mint_new_identity(&dir).expect("mint identity"),
         );
 

@@ -152,8 +152,8 @@ impl Daemon {
 
         let warren_signer = warren_identity.signer();
         // Single source of truth for the raw-`SigningKey` consumers: the
-        // SAME `Arc<RwLock<SigningKey>>` that `WarrenAuthSigner` wraps is
-        // shared with the tunnel (RPK identity + legacy REST signing). A
+        // SAME `Arc<RwLock<SigningKey>>` that `WalletKey` wraps is
+        // shared with the tunnel (RPK identity). A
         // manager hot-swap (create/restore/logout) therefore propagates to
         // every consumer without a daemon restart, instead of leaving
         // frozen per-consumer copies signing as the old/erased identity.
@@ -167,8 +167,9 @@ impl Daemon {
         // manager, which is the only surface that ever swaps them, always
         // together and from one seed value.
         let warren_shared_seed = Some(warren_identity.seed_handle());
-        let api_handle = api_runtime
-            .mullvad_rest_handle_with_warren_signer(access_mode_provider, Some(warren_signer));
+        // The Mullvad REST routes carry no wallet signature: the API refuses
+        // it for an account registered under authentication /v2.
+        let api_handle = api_runtime.mullvad_rest_handle(access_mode_provider);
 
         // Warren uses a single fixed API host, so the upstream Mullvad
         // API-IP rotation endpoint (`GET app/v1/api-addrs`) does not exist

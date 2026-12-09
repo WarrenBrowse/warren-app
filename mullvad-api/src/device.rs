@@ -40,7 +40,7 @@ impl DevicesProxy {
 
         async move {
             let request = factory
-                .get_or_signed(&format!("{ACCOUNTS_URL_PREFIX}/devices/{id}"))?
+                .get(&format!("{ACCOUNTS_URL_PREFIX}/devices/{id}"))?
                 .expected_status(&[StatusCode::OK])
                 .account(account)?;
             service.request(request).await
@@ -56,7 +56,7 @@ impl DevicesProxy {
 
         async move {
             let request = factory
-                .get_or_signed(&format!("{ACCOUNTS_URL_PREFIX}/devices"))?
+                .get(&format!("{ACCOUNTS_URL_PREFIX}/devices"))?
                 .expected_status(&[StatusCode::OK])
                 .account(account)?;
             service.request(request).await
@@ -72,7 +72,7 @@ impl DevicesProxy {
         let factory = self.handle.factory.clone();
         async move {
             let request = factory
-                .delete_or_signed(&format!("{ACCOUNTS_URL_PREFIX}/devices/{id}"))?
+                .delete(&format!("{ACCOUNTS_URL_PREFIX}/devices/{id}"))?
                 .expected_status(&[StatusCode::NO_CONTENT])
                 .account(account)?;
             service.request(request).await?;
@@ -97,7 +97,7 @@ impl DevicesProxy {
 
         async move {
             let request = factory
-                .put_json_or_signed(
+                .put_json(
                     &format!("{ACCOUNTS_URL_PREFIX}/devices/{id}/pubkey"),
                     &req_body,
                 )?
@@ -128,7 +128,7 @@ impl DevicesProxy {
 
         async move {
             let request = factory
-                .post_json_or_signed(&format!("{ACCOUNTS_URL_PREFIX}/devices"), &submission)?
+                .post_json(&format!("{ACCOUNTS_URL_PREFIX}/devices"), &submission)?
                 .account(account)?
                 .expected_status(&[StatusCode::CREATED]);
             service.request(request).await

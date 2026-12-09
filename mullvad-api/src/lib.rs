@@ -21,8 +21,8 @@ mod access;
 mod address_cache;
 mod device;
 mod relay_list;
-/// Auth wallet: Ed25519 signature on HTTP API requests.
-pub mod warren_auth;
+#[cfg(test)]
+mod wallet_signature_tests;
 
 pub use address_cache::Error as AddressCacheError;
 pub use address_cache::{AddressCache, AddressCacheBacking, FileAddressCacheBacking, is_dialable};
@@ -545,23 +545,6 @@ impl<B: AddressCacheBacking> Runtime<B> {
         &self,
         connection_mode_provider: T,
     ) -> rest::MullvadRestHandle {
-        self.mullvad_rest_handle_with_warren_signer(connection_mode_provider, None)
-    }
-
-    /// Variant of [`Self::mullvad_rest_handle`] that attaches a
-    /// [`rest::WarrenAuthSigner`] on the `RequestFactory` when
-    /// `warren_signer` is `Some`. If `None`, behavior is identical
-    /// to [`Self::mullvad_rest_handle`] (= legacy Mullvad Bearer
-    /// mode).
-    ///
-    /// The caller (= mullvad-daemon) holds the `Arc<WarrenAuthSigner>`
-    /// derived from the BIP39 mnemonic stored locally (see crate
-    /// `warren-identity` on the warren-core side).
-    pub fn mullvad_rest_handle_with_warren_signer<T: ConnectionModeProvider + 'static>(
-        &self,
-        connection_mode_provider: T,
-        warren_signer: Option<Arc<warren_auth::WarrenAuthSigner>>,
-    ) -> rest::MullvadRestHandle {
         let service = self.new_request_service(
             connection_mode_provider,
             Arc::clone(&self.address_cache),
@@ -579,14 +562,11 @@ impl<B: AddressCacheBacking> Runtime<B> {
         // this factory entirely (it routes through `WarrenApiClient`),
         // but legacy Mullvad fallback paths still rely on this
         // invariant.
-        let mut factory = rest::RequestFactory::new(hostname, Some(token_store));
+        let factory = rest::RequestFactory::new(hostname, Some(token_store));
         debug_assert!(
             factory.has_access_token_store(),
             "invariant violated: MullvadRestHandle factory must carry a token store"
         );
-        if let Some(signer) = warren_signer {
-            factory = factory.with_warren_signer(signer);
-        }
 
         rest::MullvadRestHandle::new(service, factory, self.availability_handle())
     }
@@ -643,12 +623,8 @@ impl AccountsProxy {
         let factory = self.handle.factory.clone();
 
         async move {
-            // `get_or_signed` injects the 4 `X-Warren-*` headers when
-            // a signer is configured (see
-            // `mullvad_rest_handle_with_warren_signer` on the daemon side).
-            // Otherwise, plain request identical to the legacy path.
             let request = factory
-                .get_or_signed(&format!("{ACCOUNTS_URL_PREFIX}/accounts/me"))?
+                .get(&format!("{ACCOUNTS_URL_PREFIX}/accounts/me"))?
                 .expected_status(&[StatusCode::OK])
                 .account(account)?;
             service.request(request).await
@@ -679,7 +655,7 @@ impl AccountsProxy {
 
         async move {
             let request = factory
-                .post_or_signed(&format!("{ACCOUNTS_URL_PREFIX}/accounts"))?
+                .post(&format!("{ACCOUNTS_URL_PREFIX}/accounts"))?
                 .expected_status(&[StatusCode::CREATED]);
             service.request(request).await
         }
@@ -701,7 +677,7 @@ impl AccountsProxy {
 
         async move {
             let request = factory
-                .post_json_or_signed(&format!("{APP_URL_PREFIX}/submit-voucher"), &submission)?
+                .post_json(&format!("{APP_URL_PREFIX}/submit-voucher"), &submission)?
                 .account(account)?
                 .expected_status(&[StatusCode::OK]);
             service.request(request).await?.deserialize().await
@@ -717,7 +693,7 @@ impl AccountsProxy {
 
         async move {
             let request = factory
-                .delete_or_signed(&format!("{ACCOUNTS_URL_PREFIX}/accounts/me"))?
+                .delete(&format!("{ACCOUNTS_URL_PREFIX}/accounts/me"))?
                 .account(account.clone())?
                 .header("Mullvad-Account-Number", &account)?
                 .expected_status(&[StatusCode::NO_CONTENT]);

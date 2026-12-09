@@ -44,7 +44,7 @@ impl Daemon {
     /// **No-log policy**: the pubkey and signature are never logged.
     pub(crate) fn on_sign_forum_notifications(
         &self,
-        tx: oneshot::Sender<Option<(mullvad_api::warren_auth::WarrenAuthHeaders, String)>>,
+        tx: oneshot::Sender<Option<(warren_identity::RequestSignature, String)>>,
     ) {
         self.sign_forum_request(
             tx,
@@ -61,7 +61,7 @@ impl Daemon {
     /// **No-log policy**: the pubkey and signature are never logged.
     pub(crate) fn on_sign_forum_notifications_seen(
         &self,
-        tx: oneshot::Sender<Option<(mullvad_api::warren_auth::WarrenAuthHeaders, String)>>,
+        tx: oneshot::Sender<Option<(warren_identity::RequestSignature, String)>>,
     ) {
         self.sign_forum_request(
             tx,
@@ -83,7 +83,7 @@ impl Daemon {
     /// never logged.
     pub(crate) fn on_sign_forum_attach_logs(
         &self,
-        tx: oneshot::Sender<Option<(mullvad_api::warren_auth::WarrenAuthHeaders, String)>>,
+        tx: oneshot::Sender<Option<(warren_identity::RequestSignature, String)>>,
         sid: String,
         topic_id: u64,
         log_gz: Vec<u8>,
@@ -111,7 +111,7 @@ impl Daemon {
     /// logged, only whether it signed.
     pub(crate) fn sign_forum_request(
         &self,
-        tx: oneshot::Sender<Option<(mullvad_api::warren_auth::WarrenAuthHeaders, String)>>,
+        tx: oneshot::Sender<Option<(warren_identity::RequestSignature, String)>>,
         path: &'static str,
         body: String,
         flow: &'static str,
@@ -149,7 +149,7 @@ impl Daemon {
     pub(crate) fn on_sign_forum_report(
         &self,
         tx: oneshot::Sender<
-            Result<(mullvad_api::warren_auth::WarrenAuthHeaders, String), ForumReportSignError>,
+            Result<(warren_identity::RequestSignature, String), ForumReportSignError>,
         >,
         report_json: String,
         log_gz: Option<Vec<u8>>,
@@ -200,7 +200,7 @@ impl Daemon {
     pub(crate) fn on_sign_forum_report_logs(
         &self,
         tx: oneshot::Sender<
-            Result<(mullvad_api::warren_auth::WarrenAuthHeaders, String), ForumReportSignError>,
+            Result<(warren_identity::RequestSignature, String), ForumReportSignError>,
         >,
         topic_id: u64,
         log_gz: Vec<u8>,

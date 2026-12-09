@@ -139,8 +139,7 @@ mod warren_sdk_client;
 mod warren_session_gate;
 /// Loads the user's BIP39 mnemonic from the OS secret store
 /// (`os_secret_storage`), derives it into an Ed25519
-/// `SigningKey` and exposes a shared `WarrenAuthSigner` for the
-/// authenticated API requests.
+/// `SigningKey` held by the identity manager's shared `WalletKey`.
 pub mod warren_signer;
 pub mod warren_stale_route_sweep;
 /// Live Warren tunnel status cache surfaced to the gRPC management
@@ -555,13 +554,13 @@ pub enum DaemonCommand {
     /// Sign the community-forum notification read. Carries no
     /// argument: the account is derived from the signature itself.
     SignForumNotifications(
-        oneshot::Sender<Option<(mullvad_api::warren_auth::WarrenAuthHeaders, String)>>,
+        oneshot::Sender<Option<(warren_identity::RequestSignature, String)>>,
     ),
     /// Sign marking the caller's own forum notification list seen.
     /// Its own signature: one is bound to one method and one path, so the
     /// read above can never be replayed as this write.
     SignForumNotificationsSeen(
-        oneshot::Sender<Option<(mullvad_api::warren_auth::WarrenAuthHeaders, String)>>,
+        oneshot::Sender<Option<(warren_identity::RequestSignature, String)>>,
     ),
     /// Approves a community-forum login. Carries the deep-link `sid`; the
     /// daemon logs in to warren-connect under forum login v3, sends the
@@ -578,7 +577,7 @@ pub enum DaemonCommand {
     /// or `None` if no identity is bootstrapped. The signing key never
     /// leaves the daemon.
     SignForumAttachLogs(
-        oneshot::Sender<Option<(mullvad_api::warren_auth::WarrenAuthHeaders, String)>>,
+        oneshot::Sender<Option<(warren_identity::RequestSignature, String)>>,
         String,
         u64,
         Vec<u8>,
@@ -590,7 +589,7 @@ pub enum DaemonCommand {
     /// signing key never leaves the daemon.
     SignForumReport(
         oneshot::Sender<
-            Result<(mullvad_api::warren_auth::WarrenAuthHeaders, String), ForumReportSignError>,
+            Result<(warren_identity::RequestSignature, String), ForumReportSignError>,
         >,
         String,
         Option<Vec<u8>>,
@@ -599,14 +598,14 @@ pub enum DaemonCommand {
     /// id and the gzipped problem report; replies like [`Self::SignForumReport`].
     SignForumReportLogs(
         oneshot::Sender<
-            Result<(mullvad_api::warren_auth::WarrenAuthHeaders, String), ForumReportSignError>,
+            Result<(warren_identity::RequestSignature, String), ForumReportSignError>,
         >,
         u64,
         Vec<u8>,
     ),
     /// Replaces the BIP39 mnemonic (= restore identity). BIP39
     /// validation + atomic write. The daemon hot-swaps the
-    /// in-memory `WarrenAuthSigner` and triggers `account_manager.login`
+    /// in-memory `WalletKey` and triggers `account_manager.login`
     /// so no restart is needed. See `warren_signer::set_warren_mnemonic`
     /// and `on_set_warren_mnemonic`.
     ///
@@ -1258,7 +1257,7 @@ pub struct Daemon {
     /// `reconnect_count` row.
     warren_auto_recovery_pending: bool,
     /// Single source of truth for the Warren identity: owns both the
-    /// shared `WarrenAuthSigner` (REST factory, tunnel, forum SSO) and
+    /// shared `WalletKey` (tunnel, forum requests) and
     /// the SDK seed handle (account backend, incident reporters) and is
     /// the ONLY surface that swaps them (create/restore/logout), always
     /// together and from one seed value. Holds the placeholder sentinel
@@ -4984,11 +4983,11 @@ fn forum_report_body(
 /// key, returning the header values and the bytes back, so the caller cannot
 /// send anything but what was signed.
 fn signed_forum_request(
-    signer: &mullvad_api::warren_auth::WarrenAuthSigner,
+    signer: &crate::warren_identity_manager::WalletKey,
     path: &str,
     body: String,
     timestamp: u64,
-) -> (mullvad_api::warren_auth::WarrenAuthHeaders, String) {
+) -> (warren_identity::RequestSignature, String) {
     let headers = signer.sign_request_with_timestamp("POST", path, body.as_bytes(), timestamp);
     (headers, body)
 }
@@ -5003,11 +5002,11 @@ fn signed_forum_request(
 /// [`ForumReportSignError::Build`] when the shared builder refuses the fields
 /// or the log size.
 fn signed_forum_report(
-    signer: &mullvad_api::warren_auth::WarrenAuthSigner,
+    signer: &crate::warren_identity_manager::WalletKey,
     report_json: &str,
     log_gz: Option<&[u8]>,
     timestamp: u64,
-) -> Result<(mullvad_api::warren_auth::WarrenAuthHeaders, String), ForumReportSignError> {
+) -> Result<(warren_identity::RequestSignature, String), ForumReportSignError> {
     let body = forum_report_body(report_json, log_gz).map_err(ForumReportSignError::Build)?;
     let headers =
         signer.sign_request_with_timestamp("POST", FORUM_REPORT_PATH, body.as_bytes(), timestamp);
@@ -5018,19 +5017,19 @@ fn signed_forum_report(
 /// longer the one the shared signer holds.
 ///
 /// The identity gate runs on the daemon command loop and the signature runs
-/// up to eight seconds later, in a task, through the `Arc<WarrenAuthSigner>`
+/// up to eight seconds later, in a task, through the `Arc<WalletKey>`
 /// the identity manager hot-swaps IN PLACE. A logout landing in that window
 /// would otherwise sign with the sentinel key, whose private half is in the
 /// published source, and hand the GUI a request to POST under an identity
 /// anyone can authenticate as. `warren_announcements_updater::claim` re-reads
 /// its source address after its own await for the same reason.
 fn signed_forum_request_for(
-    signer: &mullvad_api::warren_auth::WarrenAuthSigner,
+    signer: &crate::warren_identity_manager::WalletKey,
     authorized_as: &str,
     path: &str,
     body: String,
     timestamp: u64,
-) -> Option<(mullvad_api::warren_auth::WarrenAuthHeaders, String)> {
+) -> Option<(warren_identity::RequestSignature, String)> {
     if signer.pubkey_ss58() != authorized_as {
         return None;
     }
@@ -5041,12 +5040,12 @@ fn signed_forum_request_for(
 /// the identity moved while the broker's clock was being read. Same window,
 /// same reason, as [`signed_forum_request_for`].
 fn signed_forum_report_for(
-    signer: &mullvad_api::warren_auth::WarrenAuthSigner,
+    signer: &crate::warren_identity_manager::WalletKey,
     authorized_as: &str,
     report_json: &str,
     log_gz: Option<&[u8]>,
     timestamp: u64,
-) -> Result<(mullvad_api::warren_auth::WarrenAuthHeaders, String), ForumReportSignError> {
+) -> Result<(warren_identity::RequestSignature, String), ForumReportSignError> {
     if signer.pubkey_ss58() != authorized_as {
         return Err(ForumReportSignError::NoIdentity);
     }
@@ -5057,12 +5056,12 @@ fn signed_forum_report_for(
 /// [`warren_forum::FORUM_REPORT_LOGS_PATH`] over the shared body, refused
 /// like [`signed_forum_report_for`] when the identity moved meanwhile.
 fn signed_forum_report_logs_for(
-    signer: &mullvad_api::warren_auth::WarrenAuthSigner,
+    signer: &crate::warren_identity_manager::WalletKey,
     authorized_as: &str,
     topic_id: u64,
     log_gz: &[u8],
     timestamp: u64,
-) -> Result<(mullvad_api::warren_auth::WarrenAuthHeaders, String), ForumReportSignError> {
+) -> Result<(warren_identity::RequestSignature, String), ForumReportSignError> {
     if signer.pubkey_ss58() != authorized_as {
         return Err(ForumReportSignError::NoIdentity);
     }
@@ -5093,7 +5092,7 @@ pub enum ForumReportSignError {
 #[cfg(test)]
 mod forum_report_tests {
     use super::{FORUM_REPORT_PATH, ForumReportSignError, forum_report_body};
-    use mullvad_api::warren_auth::WarrenAuthSigner;
+    use crate::warren_identity_manager::WalletKey;
     use std::error::Error;
     use warren_forum::ForumRequestError;
     use warren_identity::ed25519_dalek::SigningKey;
@@ -5128,7 +5127,7 @@ mod forum_report_tests {
     /// private half is in the published source.
     #[test]
     fn a_logout_during_the_clock_read_signs_nothing() {
-        let signer = WarrenAuthSigner::new(SigningKey::from_bytes(&[7u8; 32]));
+        let signer = WalletKey::new(SigningKey::from_bytes(&[7u8; 32]));
         let authorized_as = signer.pubkey_ss58();
 
         // The logout: `WarrenIdentityManager::clear` swaps this very signer.
@@ -5160,7 +5159,7 @@ mod forum_report_tests {
     /// signer: the request is signed, and by that identity.
     #[test]
     fn an_untouched_identity_signs_as_itself() {
-        let signer = WarrenAuthSigner::new(SigningKey::from_bytes(&[7u8; 32]));
+        let signer = WalletKey::new(SigningKey::from_bytes(&[7u8; 32]));
         let authorized_as = signer.pubkey_ss58();
 
         let (headers, body) = super::signed_forum_request_for(
@@ -5233,7 +5232,7 @@ mod forum_report_tests {
             .expect("hex")
             .try_into()
             .expect("32 bytes");
-        let signer = WarrenAuthSigner::new(SigningKey::from_bytes(&secret));
+        let signer = WalletKey::new(SigningKey::from_bytes(&secret));
         let timestamp = vector["signer"]["timestamp"].as_u64().expect("timestamp");
 
         let mut replayed = 0;
@@ -5303,7 +5302,7 @@ mod forum_report_tests {
         const SERVER_NOW: u64 = 1_700_000_000;
         const BROKER_WINDOW_SECS: u64 = 60;
         let device_now = SERVER_NOW - 300;
-        let signer = WarrenAuthSigner::new(SigningKey::from_bytes(&[9u8; 32]));
+        let signer = WalletKey::new(SigningKey::from_bytes(&[9u8; 32]));
 
         let clock = warren_api::clock::ServerClock::new();
         clock.observe_date("Tue, 14 Nov 2023 22:13:20 GMT", device_now);
@@ -5335,7 +5334,7 @@ mod forum_report_tests {
         // notice the person cannot act on. Each still signs for its own path,
         // so no signature is interchangeable with another.
         const CORRECTED: u64 = 1_700_000_000;
-        let signer = WarrenAuthSigner::new(SigningKey::from_bytes(&[11u8; 32]));
+        let signer = WalletKey::new(SigningKey::from_bytes(&[11u8; 32]));
         let paths = [
             "/v1/forum/login",
             "/v1/forum/notifications",
@@ -5357,7 +5356,7 @@ mod forum_report_tests {
 
     #[test]
     fn a_report_that_cannot_be_built_is_refused_before_anything_is_signed() {
-        let signer = WarrenAuthSigner::new(SigningKey::from_bytes(&[9u8; 32]));
+        let signer = WalletKey::new(SigningKey::from_bytes(&[9u8; 32]));
         assert_eq!(
             super::signed_forum_report(&signer, "[1,2]", None, 1_700_000_000),
             Err(ForumReportSignError::Build(ForumRequestError::Invalid))
@@ -5366,7 +5365,7 @@ mod forum_report_tests {
 
     #[test]
     fn new_logs_for_a_topic_sign_the_shared_body_for_their_own_path() {
-        let signer = WarrenAuthSigner::new(SigningKey::from_bytes(&[9u8; 32]));
+        let signer = WalletKey::new(SigningKey::from_bytes(&[9u8; 32]));
         let authorized_as = signer.pubkey_ss58();
         let (headers, body) = super::signed_forum_report_logs_for(
             &signer,
@@ -5412,7 +5411,7 @@ mod forum_report_tests {
 
     #[test]
     fn new_logs_refuse_a_moved_identity_and_an_unbuildable_body() {
-        let signer = WarrenAuthSigner::new(SigningKey::from_bytes(&[9u8; 32]));
+        let signer = WalletKey::new(SigningKey::from_bytes(&[9u8; 32]));
         let authorized_as = signer.pubkey_ss58();
         assert_eq!(
             super::signed_forum_report_logs_for(&signer, &authorized_as, 0, b"x", 1_700_000_000),

@@ -319,7 +319,7 @@ export class DaemonRpc extends GrpcClient {
   /**
    * Replaces the identity with the provided BIP39 mnemonic. The daemon
    * validates BIP39, writes atomically, then hot-swaps the in-memory
-   * `WarrenAuthSigner` and triggers an `account_manager.login(new_pubkey)`
+   * wallet key and triggers an `account_manager.login(new_pubkey)`
    * so the new identity is active without restarting the daemon. The
    * GUI observes the resulting `deviceState: 'logged in'` change and
    * proceeds normally. Throws `grpc.ServiceError`

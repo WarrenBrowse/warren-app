@@ -504,7 +504,7 @@ mod tests {
 
     fn address_on_disk(dir: &Path) -> Option<String> {
         load_signing_key(dir)
-            .map(|key| mullvad_api::warren_auth::ss58::encode(&key.verifying_key().to_bytes()))
+            .map(|key| warren_identity::ss58::encode(&key.verifying_key().to_bytes()))
     }
 
     #[test]

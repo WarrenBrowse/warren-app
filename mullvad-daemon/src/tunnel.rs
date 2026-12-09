@@ -107,7 +107,7 @@ struct InnerParametersGenerator {
     /// (Warren is the only mode); kept as `Option` for the type plumbing.
     warren_relay_selector: Option<DaemonWarrenRelaySelector>,
     // Shared, hot-swappable identity key (cloned from the daemon's
-    // `WarrenAuthSigner::shared`). Read live at connect time so a
+    // `WalletKey::shared`). Read live at connect time so a
     // create/restore/logout that swaps the key takes effect on the next
     // tunnel without a daemon restart.
     warren_signing_key: Option<Arc<RwLock<SigningKey>>>,

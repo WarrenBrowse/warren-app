@@ -4,8 +4,8 @@
 //! builds from a pre-HKDF BIP39 seed (`WarrenIdentity::from_seed` /
 //! `from_mnemonic`) - there is no constructor from an already-derived
 //! `ed25519_dalek::SigningKey`. The daemon's shared identity handle
-//! (`WarrenAuthSigner::shared`, used by the tunnel and the legacy REST
-//! signer) holds exactly that: an already-derived `SigningKey`. Re-deriving
+//! (`WalletKey::shared`, used by the tunnel and the forum requests) holds
+//! exactly that: an already-derived `SigningKey`. Re-deriving
 //! a `WarrenIdentity` from its bytes via `from_seed` would run the HKDF step
 //! a second time and silently mint a *different* identity.
 //!
