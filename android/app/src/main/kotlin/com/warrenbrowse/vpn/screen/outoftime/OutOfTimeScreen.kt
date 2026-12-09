@@ -66,9 +66,11 @@ import com.warrenbrowse.vpn.lib.common.util.runCatchingCancellable
  * `ExpiredAccountErrorView`: the negative badge, the "Out of time" message
  * with a recovery hint, then Disconnect (only while the kill switch blocks),
  * Buy more credit, a manual "I've completed payment" re-check, and Redeem
- * voucher. Shown by [com.warrenbrowse.vpn.app.WarrenApp] when
- * [outOfTimeGateActive] raises; it dismisses itself reactively because every
- * refresh path writes the shared cached expiry.
+ * voucher; a beta build replaces the buying paths and their hint with the
+ * beta refresh ([outOfTimeRecoveryHint]). Shown by
+ * [com.warrenbrowse.vpn.app.WarrenApp] when [outOfTimeGateActive] raises; it
+ * dismisses itself reactively because every refresh path writes the shared
+ * cached expiry.
  *
  * The gate is a navigation destination rather than a branch that swaps the whole
  * UI out, so it keeps the main header with both actions: a user whose credit
@@ -168,15 +170,12 @@ fun OutOfTimeScreen(navigator: Navigator) {
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(top = Dimens.mediumPadding),
             )
+            val recoveryHint = outOfTimeRecoveryHint(productFlags.isBeta, isBlocked)
             Text(
-                text = stringResource(R.string.account_credit_has_expired) + " " +
-                    stringResource(
-                        if (isBlocked) {
-                            R.string.out_of_time_recovery_disconnect
-                        } else {
-                            R.string.out_of_time_recovery_browser
-                        },
-                    ),
+                text = listOfNotNull(
+                    stringResource(R.string.account_credit_has_expired),
+                    recoveryHint?.let { stringResource(it) },
+                ).joinToString(" "),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
