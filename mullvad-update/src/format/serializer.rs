@@ -14,17 +14,21 @@
 //! }
 //! ```
 
-use anyhow::Context;
+use std::path::Path;
+
+use anyhow::{Context, anyhow, bail};
 use rand::Rng;
 use serde::Serialize;
 use warrenguard_suite::SigAlg;
-use warrenguard_suite::signature::{
-    Hedge, HolderSeed, KeyClass, KeyError, KeyPurpose, SignatureSet, SigningKey,
-};
+use warrenguard_suite::signature::{Hedge, KeyClass, KeyError, KeyPurpose, SignatureSet};
+/// The seed and the key of the update signer, named here so the signing tools need no
+/// dependency of their own on the suite.
+pub use warrenguard_suite::signature::{HolderSeed, SigningKey};
+use zeroize::Zeroize;
 
 use super::key::SecretKey;
 use super::response::{PartialSignedResponse, Response, ResponseSignature, SignedResponse};
-use super::trust::UPDATE_METADATA_DOMAIN;
+use super::trust::{MetadataTrust, UPDATE_METADATA_DOMAIN};
 
 /// The key class the update signer derives its composite key under (plan rule R7), the one
 /// `update_metadata_hybrid.json` pins.
@@ -38,6 +42,54 @@ pub fn update_signing_key(seed: &HolderSeed) -> Result<SigningKey, KeyError> {
         SigAlg::ANCHOR,
         KeyPurpose::Objects,
     )
+}
+
+/// The composite key `trust` requires the signer to hold: none where the channel pins no
+/// composite key, the key `seed` derives where it pins one. A seed missing where the channel pins
+/// a key, a seed given to a channel that pins none, and a seed whose key the channel does not pin
+/// are refused, so a mis-wired secret stops the signing instead of publishing metadata the
+/// channel's clients would not check. `source` names where the seed came from; no error carries
+/// any part of the seed.
+pub fn composite_signer(
+    seed: Option<&HolderSeed>,
+    trust: &MetadataTrust,
+    source: &str,
+) -> anyhow::Result<Option<SigningKey>> {
+    match (seed, trust.anchor_keys().is_empty()) {
+        (None, true) => Ok(None),
+        (None, false) => bail!("{source} is not set and the channel pins a composite key"),
+        (Some(_), true) => bail!("{source} is set and the channel pins no composite key"),
+        (Some(seed), false) => {
+            let key = update_signing_key(seed)
+                .map_err(|_| anyhow!("the update signer's key did not derive"))?;
+            if !trust.anchors(key.public_key()) {
+                bail!("the key {source} derives is not one the channel pins");
+            }
+            Ok(Some(key))
+        }
+    }
+}
+
+/// The update signer's seed, read as 64 hex digits from the file at `path`. A file other accounts
+/// can read is refused, since the seed signs what every client of the channel installs. The
+/// errors name the path, never any part of its content.
+pub fn read_seed_file(path: &Path) -> anyhow::Result<HolderSeed> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(path)
+            .with_context(|| format!("read {}", path.display()))?
+            .permissions()
+            .mode();
+        if mode & 0o077 != 0 {
+            bail!("{} is readable by other accounts", path.display());
+        }
+    }
+    let mut text =
+        std::fs::read_to_string(path).with_context(|| format!("read {}", path.display()))?;
+    let seed = HolderSeed::from_hex(&text);
+    text.zeroize();
+    seed.map_err(|_| anyhow!("{} does not hold a hexadecimal seed", path.display()))
 }
 
 impl SignedResponse {
@@ -326,5 +378,61 @@ mod test {
         deserialize_and_verify(&vec1![invalid_pubkey], &bytes).unwrap_err();
 
         Ok(())
+    }
+
+    #[cfg(unix)]
+    fn seed_file(content: &str, mode: u32) -> tempfile::NamedTempFile {
+        use std::io::Write;
+        use std::os::unix::fs::PermissionsExt;
+        let mut file = tempfile::NamedTempFile::new().unwrap();
+        file.write_all(content.as_bytes()).unwrap();
+        std::fs::set_permissions(file.path(), std::fs::Permissions::from_mode(mode)).unwrap();
+        file
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_seed_file_derives_the_key_the_test_trust_pins() {
+        let trust =
+            MetadataTrust::parse(include_str!("../../test-trust"), UpdatePolicy::EitherForm)
+                .unwrap();
+        let file = seed_file(include_str!("../../test-composite-seed"), 0o600);
+
+        let seed = read_seed_file(file.path()).unwrap();
+        let key = composite_signer(Some(&seed), &trust, "--seed-file")
+            .unwrap()
+            .expect("the test trust pins the test seed's key");
+
+        assert_eq!(
+            key.public_key(),
+            update_signing_key(&test_composite_seed())
+                .unwrap()
+                .public_key()
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_seed_file_other_accounts_can_read_is_refused() {
+        let file = seed_file(include_str!("../../test-composite-seed"), 0o644);
+
+        let Err(error) = read_seed_file(file.path()) else {
+            panic!("a readable seed file is refused");
+        };
+
+        assert!(format!("{error:#}").contains("readable by other accounts"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_malformed_seed_file_is_refused_without_repeating_it() {
+        let content = format!("{}zz", "11".repeat(31));
+        let file = seed_file(&content, 0o600);
+
+        let Err(error) = read_seed_file(file.path()) else {
+            panic!("a malformed seed is refused");
+        };
+
+        assert!(!format!("{error:#}").contains(&content[..16]));
     }
 }

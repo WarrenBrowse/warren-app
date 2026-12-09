@@ -7,6 +7,7 @@ use mullvad_update::format::installer::Installer;
 use mullvad_update::format::key;
 use mullvad_update::format::release::Release;
 use mullvad_update::format::response::{Response, SignedResponse};
+use mullvad_update::format::serializer::SigningKey;
 use mullvad_update::version::rollout::Rollout;
 use mullvad_update::version::{MIN_VERIFY_METADATA_VERSION, VersionInfo, VersionParameters};
 use std::{cmp::Ordering, collections::BTreeMap, fmt, path::PathBuf, str::FromStr};
@@ -150,6 +151,7 @@ impl Platform {
     pub async fn sign(
         &self,
         secret: key::SecretKey,
+        composite: Option<&SigningKey>,
         expires_months: usize,
         assume_yes: bool,
     ) -> anyhow::Result<()> {
@@ -195,7 +197,7 @@ impl Platform {
         response.signed.metadata_version = new_version;
 
         // Sign it
-        let signed_response = SignedResponse::sign(secret, response.signed)?;
+        let signed_response = sign_response(secret, composite, response.signed)?;
 
         // Update signed data
         let signed_bytes = serde_json::to_string_pretty(&signed_response)
@@ -445,6 +447,19 @@ impl Platform {
     }
 }
 
+/// Signs `response` with the legacy key every installed client checks, and adds the composite
+/// key's signature set entry where the channel pins one.
+fn sign_response(
+    secret: key::SecretKey,
+    composite: Option<&SigningKey>,
+    response: Response,
+) -> anyhow::Result<SignedResponse> {
+    match composite {
+        Some(composite) => SignedResponse::sign_hybrid(secret, composite, response),
+        None => SignedResponse::sign(secret, response),
+    }
+}
+
 impl From<Platform> for MetaRepositoryPlatform {
     fn from(platform: Platform) -> Self {
         match platform {
@@ -523,7 +538,10 @@ fn assert_same_architecture_versions<'a>(
 #[cfg(test)]
 mod test {
     use super::*;
+    use clap::Parser;
     use mullvad_update::format::response::ResponseSignature;
+    use mullvad_update::format::serializer::{HolderSeed, composite_signer};
+    use mullvad_update::format::trust::{MetadataTrust, UpdatePolicy};
 
     fn translated_release() -> Release {
         serde_json::from_value(serde_json::json!({
@@ -586,5 +604,63 @@ mod test {
             "the rewrite dropped the translated notes of a release it did not touch"
         );
         assert_eq!(releases[1]["version"], "2025.2");
+    }
+
+    /// The published test key of update-testdata.sh, whose public half `test-trust` pins.
+    const TEST_LEGACY_SECRET: &str =
+        "a459c1ee4f128780592b61454786cb289b38034a3ac1c7860e6e62187ac6e9a9";
+
+    fn test_trust(policy: UpdatePolicy) -> MetadataTrust {
+        MetadataTrust::parse(include_str!("../../test-trust"), policy).unwrap()
+    }
+
+    fn unsigned_response() -> Response {
+        Response {
+            metadata_version: 1,
+            metadata_expiry: chrono::Utc::now() + chrono::Duration::days(30),
+            minimum_supported_version: None,
+            releases: vec![translated_release()],
+        }
+    }
+
+    #[test]
+    fn a_release_signed_with_the_seed_carries_the_composite_entry_its_channel_requires() {
+        let required = test_trust(UpdatePolicy::CompositeRequired);
+        let seed = HolderSeed::from_hex(include_str!("../../test-composite-seed")).unwrap();
+        let composite = composite_signer(Some(&seed), &required, "--seed-file")
+            .unwrap()
+            .expect("the test trust pins the test seed's key");
+        let secret = key::SecretKey::from_str(TEST_LEGACY_SECRET).unwrap();
+
+        let hybrid = sign_response(secret.clone(), Some(&composite), unsigned_response()).unwrap();
+        SignedResponse::verify_signature_with_trust(
+            &required,
+            &serde_json::to_vec(&hybrid).unwrap(),
+        )
+        .expect("a channel that requires the composite signature accepts the release");
+
+        let legacy = sign_response(secret, None, unsigned_response()).unwrap();
+        SignedResponse::verify_signature_with_trust(
+            &required,
+            &serde_json::to_vec(&legacy).unwrap(),
+        )
+        .expect_err("the legacy signature alone is what the composite requirement refuses");
+    }
+
+    #[test]
+    fn sign_reads_the_seed_from_a_file_named_on_the_command_line() {
+        let parsed = crate::Opt::try_parse_from([
+            "mullvad-release",
+            "sign",
+            "--seed-file",
+            "/keys/update-signer.seed",
+            "linux",
+        ]);
+
+        assert!(matches!(
+            parsed,
+            Ok(crate::Opt::Sign { seed_file: Some(path), .. })
+                if path == std::path::Path::new("/keys/update-signer.seed")
+        ));
     }
 }

@@ -7,6 +7,7 @@ use anyhow::{Context, bail};
 use clap::Parser;
 use mullvad_update::format::key::SecretKey;
 use mullvad_update::format::response::{Response, SignedResponse};
+use mullvad_update::format::serializer::{composite_signer, read_seed_file};
 use mullvad_version::Version;
 use std::{path::PathBuf, str::FromStr};
 use tokio::fs;
@@ -102,6 +103,11 @@ pub enum Opt {
     Sign {
         /// Platforms to remove releases for. All if none are specified
         platforms: Vec<Platform>,
+        /// File holding the update signer's seed (64 hex digits, readable by its owner
+        /// alone), whose composite key adds a signature set entry. Required where the
+        /// channel this build trusts pins a composite key, refused where it pins none.
+        #[arg(long)]
+        seed_file: Option<PathBuf>,
         /// When the metadata expires, in months from now
         #[arg(long, default_value_t = DEFAULT_EXPIRY_MONTHS)]
         expiry: usize,
@@ -196,9 +202,18 @@ async fn main() -> anyhow::Result<()> {
         }
         Opt::Sign {
             platforms,
+            seed_file,
             expiry,
             assume_yes,
         } => {
+            // Checked before the legacy secret is asked for, so a missing or unpinned seed
+            // stops the run before anything secret is typed.
+            let seed = seed_file.as_deref().map(read_seed_file).transpose()?;
+            let composite = composite_signer(
+                seed.as_ref(),
+                &mullvad_update::TRUSTED_METADATA,
+                "--seed-file",
+            )?;
             let key_str = io_util::wait_for_input("Enter ed25519 secret: ")
                 .await
                 .context("Failed to read secret from stdin")?;
@@ -206,7 +221,7 @@ async fn main() -> anyhow::Result<()> {
 
             for platform in all_platforms_if_empty(platforms) {
                 platform
-                    .sign(secret.clone(), expiry, assume_yes)
+                    .sign(secret.clone(), composite.as_ref(), expiry, assume_yes)
                     .await
                     .context("Failed to sign file")?;
             }

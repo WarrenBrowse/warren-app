@@ -9,7 +9,7 @@ use zeroize::Zeroize;
 
 use mullvad_update::format::key;
 use mullvad_update::format::response::{Response, SignedResponse};
-use mullvad_update::format::serializer::update_signing_key;
+use mullvad_update::format::serializer::{composite_signer, update_signing_key};
 use mullvad_update::format::trust::{MetadataTrust, UpdatePolicy};
 
 #[expect(dead_code)]
@@ -107,41 +107,32 @@ fn seed_var() -> Option<OsString> {
     std::env::var_os(SIGNING_SEED_VAR).filter(|value| !value.is_empty())
 }
 
-/// The composite key `trust` requires the signer to hold: none where the channel pins no
-/// composite key, and the seed's key where it pins one. A seed the channel does not pin, or a
-/// seed missing where it pins one, is refused, so a mis-wired secret fails the signing step
-/// instead of publishing metadata the channel's clients would not check.
+/// The composite key the channel requires, from the seed in the environment variable: see
+/// [`composite_signer`].
 fn composite_key(
     seed: Option<OsString>,
     trust: &MetadataTrust,
 ) -> anyhow::Result<Option<SigningKey>> {
-    match (seed, trust.anchor_keys().is_empty()) {
-        (None, true) => Ok(None),
-        (None, false) => {
-            bail!("{SIGNING_SEED_VAR} is not set and the channel pins a composite key")
-        }
-        (Some(_), true) => bail!("{SIGNING_SEED_VAR} is set and the channel pins no composite key"),
-        (Some(seed), false) => {
-            let key = seed_key(Some(seed))?;
-            if !trust.anchors(key.public_key()) {
-                bail!("the key {SIGNING_SEED_VAR} derives is not one the channel pins");
-            }
-            Ok(Some(key))
-        }
-    }
+    let seed = seed.map(seed_from_var).transpose()?;
+    composite_signer(seed.as_ref(), trust, SIGNING_SEED_VAR)
 }
 
 /// The update signer's key, derived from the seed held in the environment variable's
 /// `value`. The errors never carry any part of the value.
 fn seed_key(value: Option<OsString>) -> anyhow::Result<SigningKey> {
     let value = value.with_context(|| format!("{SIGNING_SEED_VAR} is not set"))?;
+    let seed = seed_from_var(value)?;
+    update_signing_key(&seed).map_err(|_| anyhow!("the update signer's key did not derive"))
+}
+
+/// The seed held in the environment variable's `value`, which is zeroized once read.
+fn seed_from_var(value: OsString) -> anyhow::Result<HolderSeed> {
     let mut value = value
         .into_string()
         .map_err(|_| anyhow!("{SIGNING_SEED_VAR} is not a hexadecimal seed"))?;
     let seed = HolderSeed::from_hex(&value);
     value.zeroize();
-    let seed = seed.map_err(|_| anyhow!("{SIGNING_SEED_VAR} is not a hexadecimal seed"))?;
-    update_signing_key(&seed).map_err(|_| anyhow!("the update signer's key did not derive"))
+    seed.map_err(|_| anyhow!("{SIGNING_SEED_VAR} is not a hexadecimal seed"))
 }
 
 async fn verify(file: String) -> anyhow::Result<()> {
