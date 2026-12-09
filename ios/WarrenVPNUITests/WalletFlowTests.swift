@@ -24,6 +24,7 @@
 //
 
 import Foundation
+import WarrenRustRuntime
 import XCTest
 
 /// Base case that drives the app to the wallet login chooser: force
@@ -268,39 +269,45 @@ final class WalletPhraseReachTests: WalletFlowUITestCase {
 
 /// Where a phrase that has no time on the backend lands once imported on a
 /// fresh install: onboarding done, on the out-of-time screen that offers a
-/// subscription. Checked with the two public BIP-39 test phrases, which no
-/// one holds a subscription for. Opt-in, `TEST_RUNNER_WARREN_PUBLIC_PHRASE_IMPORT=1`:
-/// it asks the backend the build talks to, and anyone who buys time on a
-/// public phrase changes the answer.
-final class WalletPublicPhraseImportTests: BaseUITestCase {
+/// subscription. Each run imports a phrase drawn for it, so the account is
+/// unknown to the backend whatever anyone did with an earlier one: the public
+/// BIP-39 test phrases were granted beta time by someone, and the test that
+/// imported them stopped saying anything about the app. Opt-in,
+/// `TEST_RUNNER_WARREN_FRESH_PHRASE_IMPORT=1`: it asks the backend the build
+/// talks to.
+final class WalletFreshPhraseImportTests: BaseUITestCase {
     override class var authenticationState: LaunchArguments.AuthenticationState { .forceLoggedOut }
     override class var settingsResetPolicy: UITestSettingsResetPolicy { .all }
     override class var appPreferencesPolicy: UITestAppPreferencesPolicy { .all }
     override class var assumeSubscribed: Bool { false }
 
     override func setUp() async throws {
-        guard ProcessInfo.processInfo.environment["WARREN_PUBLIC_PHRASE_IMPORT"] != nil else {
-            throw XCTSkip("set TEST_RUNNER_WARREN_PUBLIC_PHRASE_IMPORT=1 to import the public phrases")
+        guard ProcessInfo.processInfo.environment["WARREN_FRESH_PHRASE_IMPORT"] != nil else {
+            throw XCTSkip("set TEST_RUNNER_WARREN_FRESH_PHRASE_IMPORT=1 to import a fresh phrase")
         }
         try await super.setUp()
     }
 
-    func testTheTwelveWordPublicPhraseLandsOnTheOutOfTimeScreen() throws {
-        importLandsOnOutOfTime(WalletFlowUITestCase.knownTestMnemonic, words: 12)
+    func testAFreshTwelveWordPhraseLandsOnTheOutOfTimeScreen() throws {
+        importLandsOnOutOfTime(try FreshPhrase.twelveWords(), words: 12)
     }
 
-    func testTheTwentyFourWordPublicPhraseLandsOnTheOutOfTimeScreen() throws {
-        importLandsOnOutOfTime(WalletFlowUITestCase.knownTestMnemonic24, words: 24)
+    func testAFreshTwentyFourWordPhraseLandsOnTheOutOfTimeScreen() throws {
+        importLandsOnOutOfTime(try FreshPhrase.twentyFourWords(), words: 24)
     }
 
+    /// No screenshot is taken while the phrase is on screen.
     private func importLandsOnOutOfTime(_ phrase: String, words: Int) {
         XCTAssertTrue(
             app.buttons[AccessibilityIdentifier.walletCreateButton].existsAfterWait(timeout: .extremelyLong),
             "a fresh install does not open on the wallet chooser")
         snap("d13-\(words)-1-chooser")
         WalletLoginPage(app).tapRestoreWalletButton()
-        let input = WalletMnemonicInputPage(app).enterFullPhrase(phrase)
-        snap("d13-\(words)-2-typed")
+        let input = WalletMnemonicInputPage(app).pasteFullPhrase(phrase)
+        let counter = app.staticTexts["walletMnemonicWordCount"]
+        XCTAssertTrue(
+            counter.label.hasSuffix("\(words) / \(words)"),
+            "the pasted \(words)-word phrase reads \(counter.label) under the field")
         input.tapRestoreWalletButton()
 
         let outOfTime = app.otherElements[.outOfTimeView]
@@ -326,9 +333,38 @@ final class WalletPublicPhraseImportTests: BaseUITestCase {
     }
 }
 
+/// A phrase no account has used, drawn by the engine inside the test process
+/// for one run. It is never printed, logged or written anywhere: it reaches
+/// the app through the pasteboard, which typing would put in the activity log.
+enum FreshPhrase {
+    /// The length a new wallet is drawn on.
+    static func twentyFourWords() throws -> String {
+        let wallet = try WarrenWallet.generate()
+        defer { wallet.forgetSecret() }
+        return wallet.revealMnemonic()
+    }
+
+    /// The engine draws 24 words only. Eleven of them carry the entropy, and
+    /// the twelfth is the first word of further draws that completes a
+    /// checksum the engine accepts: one word in sixteen does.
+    static func twelveWords() throws -> String {
+        let head = try twentyFourWords().split(separator: " ").prefix(11).joined(separator: " ")
+        for _ in 0..<8 {
+            for word in try twentyFourWords().split(separator: " ") {
+                let candidate = head + " " + word
+                if let wallet = try? WarrenWallet.fromMnemonic(candidate) {
+                    wallet.forgetSecret()
+                    return candidate
+                }
+            }
+        }
+        throw WarrenWalletError.generationFailed
+    }
+}
+
 extension XCTestCase {
     /// The screen as a test measured it, kept in the result bundle.
-    fileprivate func keepScreenshot(_ name: String) {
+    func keepScreenshot(_ name: String) {
         let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         shot.name = name
         shot.lifetime = .keepAlways

@@ -15,6 +15,7 @@
 //
 
 import Foundation
+import UIKit
 import XCTest
 
 /// The freshly generated recovery phrase display + backup gate.
@@ -74,23 +75,50 @@ class WalletMnemonicDisplayPage: Page {
         return words
     }
 
-    /// Types back the words the check asks for, each field labelled with its
-    /// one-based position, and continues. Return moves to the next field, as
+    /// Gives back the words the check asks for, each field labelled with its
+    /// one-based position, and continues. The words are pasted: typed, they
+    /// would land in the activity log, and the wallet they belong to is live
+    /// on the backend the build talks to. Return moves to the next field, as
     /// on a small iPhone where the keyboard covers the fields under the first,
     /// and closes the keyboard from the last.
     private func answerBackupCheck(words: [Int: String]) {
         let fields = app.textFields.matching(identifier: AccessibilityIdentifier.walletBackupCheckWordField.asString)
         XCTAssertTrue(fields.firstMatch.waitForExistence(timeout: 5))
-        fields.firstMatch.tap()
         for field in fields.allElementsBoundByIndex {
             let digits = field.label.filter(\.isNumber)
             guard let position = Int(digits), let word = words[position] else {
                 XCTFail("backup check field without a known position: \(field.label)")
                 return
             }
-            field.typeText(word + "\n")
+            field.paste(word, in: app)
+            field.typeText("\n")
         }
         app.buttons[AccessibilityIdentifier.walletBackupCheckContinueButton].tap()
+    }
+}
+
+extension XCUIElement {
+    /// Enters text through the pasteboard and the field's Paste menu, for
+    /// text that must stay out of the logs: typed text is written to the
+    /// test's activity log, a paste is logged as "Paste". The pasteboard is
+    /// emptied again once the field holds the text.
+    func paste(_ text: String, in app: XCUIApplication) {
+        UIPasteboard.general.string = text
+        defer { UIPasteboard.general.items = [] }
+        // Found by its glyph, which every language shares: the simulator
+        // runs in the language of its Mac unless a test sets one.
+        let paste = app.menuItems.containing(.image, identifier: "document.on.clipboard").firstMatch
+        // The first tap focuses the field, the second on a focused field
+        // opens its edit menu; a long press is the way in where neither did.
+        tap()
+        if !paste.waitForExistence(timeout: 1.5) {
+            tap()
+        }
+        if !paste.waitForExistence(timeout: 1.5) {
+            press(forDuration: 1.2)
+        }
+        XCTAssertTrue(paste.waitForExistence(timeout: 5), "the field offers no Paste")
+        paste.tap()
     }
 }
 
@@ -110,6 +138,12 @@ class WalletMnemonicInputPage: Page {
         let field = app.textViews[AccessibilityIdentifier.walletMnemonicPhraseField]
         field.tap()
         field.typeText(mnemonic)
+        return self
+    }
+
+    /// Puts a phrase that must stay out of the logs in the field.
+    @discardableResult func pasteFullPhrase(_ mnemonic: String) -> Self {
+        app.textViews[AccessibilityIdentifier.walletMnemonicPhraseField].paste(mnemonic, in: app)
         return self
     }
 
