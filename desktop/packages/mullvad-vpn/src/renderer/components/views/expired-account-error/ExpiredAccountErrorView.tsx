@@ -1,5 +1,4 @@
 import { useCallback, useState } from 'react';
-import { sprintf } from 'sprintf-js';
 
 import { isBetaBuild } from '../../../../shared/constants/product-env';
 import { messages } from '../../../../shared/gettext';
@@ -12,7 +11,12 @@ import { View } from '../../../lib/components/view';
 import { useHistory } from '../../../lib/history';
 import { useExclusiveTask } from '../../../lib/hooks/use-exclusive-task';
 import { IconBadge } from '../../../lib/icon-badge';
-import { PaymentRecoveryAction, paymentRecoveryAction } from '../../../lib/payment';
+import {
+  OutOfTimeRecoveryHint,
+  outOfTimeRecoveryHint,
+  PaymentRecoveryAction,
+  paymentRecoveryAction,
+} from '../../../lib/payment';
 import { useSelector } from '../../../redux/store';
 import { AppMainHeader } from '../../app-main-header';
 import {
@@ -163,13 +167,13 @@ function WelcomeView() {
       </StyledWarrenPubKeyMessage>
 
       <StyledMessage>
-        {sprintf('%(introduction)s %(recoveryMessage)s', {
-          introduction: messages.pgettext(
+        {joinSentences(
+          messages.pgettext(
             'connect-view',
             'To start using the app, you first need to add time to your account.',
           ),
           recoveryMessage,
-        })}
+        )}
       </StyledMessage>
     </>
   );
@@ -187,13 +191,10 @@ function Content() {
         {messages.pgettext('connect-view', 'Out of time')}
       </StyledTitle>
       <StyledMessage>
-        {sprintf('%(introduction)s %(recoveryMessage)s', {
-          introduction: messages.pgettext(
-            'connect-view',
-            'You have no more VPN time left on this account.',
-          ),
+        {joinSentences(
+          messages.pgettext('connect-view', 'You have no more VPN time left on this account.'),
           recoveryMessage,
-        })}
+        )}
       </StyledMessage>
     </>
   );
@@ -287,23 +288,28 @@ function CheckSubscriptionButton() {
   );
 }
 
-function useRecoveryMessage(): string {
+function useRecoveryMessage(): string | undefined {
   const isBlocked = useSelector((state) => state.connection.isBlocked);
   const lockdownMode = useSelector((state) => state.settings.lockdownMode);
 
-  switch (paymentRecoveryAction(lockdownMode, isBlocked)) {
-    case PaymentRecoveryAction.openBrowser:
-    case PaymentRecoveryAction.disableLockdownMode:
+  switch (outOfTimeRecoveryHint(paymentRecoveryAction(lockdownMode, isBlocked), isBetaBuild)) {
+    case OutOfTimeRecoveryHint.buyOrRedeem:
       return messages.pgettext(
         'connect-view',
         'Either buy credit on our website or redeem a voucher.',
       );
-    case PaymentRecoveryAction.disconnect:
+    case OutOfTimeRecoveryHint.disconnect:
       return messages.pgettext(
         'connect-view',
         'To add more, you will need to disconnect and access the Internet with an unsecure connection.',
       );
+    case OutOfTimeRecoveryHint.none:
+      return undefined;
   }
+}
+
+function joinSentences(...sentences: Array<string | undefined>): string {
+  return sentences.filter((sentence) => sentence !== undefined).join(' ');
 }
 
 const useIsNewAccount = () => {
