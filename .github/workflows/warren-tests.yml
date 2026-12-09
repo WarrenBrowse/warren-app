@@ -497,6 +497,25 @@ jobs:
           git -C "$dest" checkout --detach "$(tr -d '[:space:]' < .warren-contract-version)"
           test -f "$dest/tests/fixtures/phase-reduction.json"
 
+      # mnemonic-word.spec.ts replays vectors/bip39_wordlists_v1.json, the
+      # reader rule of decision D18, against the renderer's word check. Only
+      # the vectors submodule, for the reason daemon-warren-tests gives.
+      - name: Checkout the golden vectors submodule
+        working-directory: .
+        shell: bash
+        env:
+          ENGINE_TOKEN: ${{ secrets.WARREN_CORE_RO_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -n "$ENGINE_TOKEN" ]; then
+            auth="$(printf 'x-access-token:%s' "$ENGINE_TOKEN" | base64 | tr -d '\n')"
+            git -c "http.extraheader=AUTHORIZATION: basic ${auth}" \
+              submodule update --init vectors
+          else
+            git submodule update --init vectors
+          fi
+          test -f vectors/bip39_wordlists_v1.json
+
       # The desktop unit suite existed but nothing ran it, so the only gate on the renderer and main
       # process logic was type-check + lint, neither of which observes
       # behaviour. It is a few seconds on top of an install this job already
