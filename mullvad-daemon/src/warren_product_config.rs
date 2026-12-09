@@ -47,6 +47,25 @@ fn server_pins_from(
     }
 }
 
+/// The follower of the server anchor the `/v3` documents (relay list,
+/// notices, announcements, forum digest) are read under, kept in the cache
+/// directory once [`keep_anchors_in`] ran. `None` while an override replaces
+/// the server key, whose stack signs with no anchor of this build, and while
+/// the environment holds no composite key: every document is then read from
+/// its legacy route alone, as the multi-hop directory is.
+pub(crate) fn server_follower() -> Option<&'static warren_product_env::followed::AnchorFollower> {
+    if anchor_override(SERVER_PUBKEY_OVERRIDE).is_some() {
+        return None;
+    }
+    warren_product_env::followed::follower(warren_product_env::Anchor::ServerKey)
+}
+
+/// Keep the anchors this daemon follows in `cache_dir`, so the generation
+/// reached survives a restart. Called at start, before the first `/v3` read.
+pub(crate) fn keep_anchors_in(cache_dir: &std::path::Path) {
+    warren_product_env::followed::install_followers(Some(cache_dir));
+}
+
 /// The development override of the multi-hop root set.
 pub(crate) const MULTIHOP_ROOT_OVERRIDE: &str = "WARREN_MULTIHOP_ROOT_PUBKEY";
 

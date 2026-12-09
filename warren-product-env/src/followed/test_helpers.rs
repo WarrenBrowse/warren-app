@@ -1,0 +1,147 @@
+//! Fixtures for the tests of the `/v3` readers on every platform: a composite
+//! key, the anchor a test build ships under it, the statements that move that
+//! anchor, and a store kept in memory. Behind `test-helpers`, so none of it
+//! reaches a production build.
+
+use std::sync::{Arc, Mutex};
+
+use warren_contract::product::{Anchor, AnchorSuccessionChain};
+use warren_contract::v3_read::FollowedAnchor;
+use warrenguard_suite::signature::{
+    AnchorKey, HolderSeed, KeyClass, KeyPurpose, SignedSuccession, SigningKey,
+    SuccessionStatement, TrustAnchor,
+};
+use warrenguard_suite::{PolicyRow, SigAlg, SigPolicy};
+
+use super::{AnchorFollower, AnchorStore};
+
+/// The subject of the test anchor.
+pub const SUBJECT: &str = "warren/test/server";
+
+/// The succession route of the server anchor.
+pub const SUCCESSION_PATH: &str = "/v3/anchors/server/succession";
+
+/// A composite key of the anchor suite, the same for the same `seed`.
+///
+/// # Panics
+///
+/// Never: the class and the suite are fixed.
+#[must_use]
+pub fn composite(seed: u8) -> SigningKey {
+    SigningKey::derive(
+        &HolderSeed::from_bytes([seed; 32]),
+        KeyClass::new("server").expect("a key class"),
+        SigAlg::ANCHOR,
+        KeyPurpose::Objects,
+    )
+    .expect("a composite key")
+}
+
+fn anchor_key(key: &SigningKey) -> AnchorKey {
+    AnchorKey {
+        key: key.public_key().clone(),
+        purpose: key.purpose(),
+    }
+}
+
+/// The composite suite alone, for documents and statements both: a test
+/// chain then needs no hash-based signature.
+///
+/// # Panics
+///
+/// Never: the row offers what it accepts.
+#[must_use]
+pub fn row() -> PolicyRow {
+    PolicyRow::new(
+        SigPolicy::Hybrid,
+        vec![SigAlg::ANCHOR],
+        vec![SigAlg::ANCHOR],
+        Vec::new(),
+    )
+    .expect("a hybrid row")
+}
+
+/// The anchor a test build ships: generation 1, held by `key`.
+#[must_use]
+pub fn shipped(key: &SigningKey) -> FollowedAnchor {
+    FollowedAnchor::new(
+        TrustAnchor::new(SUBJECT.as_bytes().to_vec(), 1, vec![anchor_key(key)]),
+        row(),
+        row(),
+    )
+}
+
+/// The server anchor's follower of a test build shipped with `key`, kept in
+/// `store`, for the life of the test binary.
+#[must_use]
+pub fn follower(key: &SigningKey, store: Option<Box<dyn AnchorStore>>) -> &'static AnchorFollower {
+    Box::leak(Box::new(AnchorFollower::new(
+        shipped(key),
+        Anchor::ServerKey,
+        store,
+    )))
+}
+
+/// The statement, in hex, that hands generation `generation` to `next`,
+/// signed by `by`, the key set it replaces.
+///
+/// # Panics
+///
+/// Never for the keys of [`composite`].
+#[must_use]
+pub fn statement(generation: u64, next: &SigningKey, by: &SigningKey) -> String {
+    let statement = SuccessionStatement {
+        subject: SUBJECT.as_bytes().to_vec(),
+        generation,
+        keys: vec![anchor_key(next)],
+    };
+    hex::encode(
+        SignedSuccession::sign(&statement, &[(by, [generation.to_le_bytes()[0]; 32])])
+            .expect("a signed statement")
+            .encode(),
+    )
+}
+
+/// The body the succession route serves for `statements`.
+///
+/// # Panics
+///
+/// Never: the chain serializes.
+#[must_use]
+pub fn chain(statements: &[String]) -> String {
+    serde_json::to_string(&AnchorSuccessionChain {
+        subject: SUBJECT.to_owned(),
+        statements_hex: statements.to_vec(),
+    })
+    .expect("a chain")
+}
+
+/// A store kept in memory and shared with the test.
+#[derive(Debug, Clone, Default)]
+pub struct MemoryStore(Arc<Mutex<Option<String>>>);
+
+impl AnchorStore for MemoryStore {
+    fn load(&self) -> Option<String> {
+        self.0.lock().expect("store").clone()
+    }
+
+    fn save(&self, persisted: &str) {
+        *self.0.lock().expect("store") = Some(persisted.to_owned());
+    }
+}
+
+impl MemoryStore {
+    /// The statements saved, oldest first.
+    ///
+    /// # Panics
+    ///
+    /// When what is saved is not a chain.
+    #[must_use]
+    pub fn saved(&self) -> Option<Vec<String>> {
+        self.load().map(|text| {
+            serde_json::from_str::<AnchorSuccessionChain>(&text)
+                .expect("a saved chain")
+                .statements_hex
+        })
+    }
+}

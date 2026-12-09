@@ -8,6 +8,9 @@
 use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use warren_discovery_core::EnvelopeTrust;
+use warren_product_env::followed::{AnchorFollower, Answer, DocumentRead, read_document};
+
 /// Per-request network timeout, shared by both artifact fetchers.
 pub(crate) const FETCH_TIMEOUT: Duration = Duration::from_secs(15);
 
@@ -164,6 +167,34 @@ pub(crate) async fn read_capped(
         body.extend_from_slice(&chunk);
     }
     Ok(Some(body))
+}
+
+/// One GET of the API's `path`, as the `/v3` follower takes it. A body past
+/// [`MAX_RESPONSE_BYTES`] is handed on empty, so its document is refused like
+/// any body that is not the document.
+pub(crate) async fn v3_get(http: &reqwest::Client, api_url: &str, path: String) -> Answer {
+    let url = format!("{}{path}", api_url.trim_end_matches('/'));
+    let (status, body) = match conditional_get(http, &url, None).await {
+        Ok(FetchResponse::Body { body, .. }) => (200, body),
+        Ok(FetchResponse::Oversized) => (200, String::new()),
+        Ok(FetchResponse::NotModified) => (304, String::new()),
+        Ok(FetchResponse::Status(status)) => (status, String::new()),
+        Err(_) => return Answer::Unanswered,
+    };
+    Answer::Http { status, body }
+}
+
+/// Read the `/v3` document at `path` under `follower` with `http`: the
+/// shared read of every document the daemon fetches
+/// ([`warren_product_env::followed::read_document`]).
+pub(crate) async fn read_v3_document<T, E: std::fmt::Display>(
+    follower: Option<&AnchorFollower>,
+    http: &reqwest::Client,
+    api_url: &str,
+    path: &str,
+    verify: impl Fn(&str, &EnvelopeTrust) -> Result<T, E>,
+) -> DocumentRead<T> {
+    read_document(follower, &|path| v3_get(http, api_url, path), path, verify).await
 }
 
 /// Atomically replaces the on-disk artifact cache: write to a temp sibling,

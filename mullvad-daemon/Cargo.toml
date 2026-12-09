@@ -223,6 +223,8 @@ ed25519-dalek = { version = "=2.2.0", default-features = false, features = ["std
 # cache tests exercise the REAL verification path (signature + pins +
 # expiry) instead of a hand-built VerifiedMultiHopDirectory.
 warren-discovery-core = { path = "../../warren-contract/warren-discovery", features = ["test-helpers"] }
+# The test anchor, keys and chains the `/v3` reader tests share.
+warren-product-env = { path = "../warren-product-env", features = ["test-helpers"] }
 insta = { workspace = true, features = ["json"] }
 # Decodes the shared forum golden vector (`vectors/forum_login_v1.json`) the
 # report signing replays.

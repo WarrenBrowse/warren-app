@@ -13,12 +13,22 @@ license.workspace = true
 serde_json = { workspace = true }
 # The per-environment trust anchors (`trust-anchors`).
 warren-contract = { path = "../../warren-contract", optional = true }
+# The key purposes of a followed anchor (`trust-anchors`).
+warrenguard-suite = { path = "../../warrenguard/crates/warrenguard-suite", features = ["signatures"], optional = true }
+# What the anchor followers say about a refused chain (`trust-anchors`).
+log = { workspace = true, optional = true }
+# The statements of a test chain, in hex (`test-helpers`).
+hex = { version = "0.4", optional = true }
 
 [features]
 # The server keys and multi-hop roots of each environment, read from the
-# contract's table. Off by default so the crates that only need names and
-# paths do not compile the contract.
-trust-anchors = ["dep:warren-contract"]
+# contract's table, and the followers that move them along their succession
+# chains. Off by default so the crates that only need names and paths do not
+# compile the contract.
+trust-anchors = ["dep:warren-contract", "dep:warrenguard-suite", "dep:log"]
+# The test anchor, keys and chains the `/v3` reader tests of every platform
+# share. Never enabled by a production build.
+test-helpers = ["trust-anchors", "dep:hex"]
 
 [lints]
 workspace = true
@@ -27,3 +37,9 @@ workspace = true
 # The platform lockstep test reads the TypeScript, packaging and Gradle copies
 # of the table as text.
 regex = "1"
+# The follower tests sign `/v3` documents and succession statements with
+# composite keys, and drive its async reads to completion.
+warren-discovery-core = { path = "../../warren-contract/warren-discovery" }
+futures = { workspace = true }
+hex = "0.4"
+tempfile = "3"

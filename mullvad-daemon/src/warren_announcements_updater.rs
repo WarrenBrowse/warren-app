@@ -1,6 +1,7 @@
 //! Periodic refresher for the server-signed launch announcements
-//! (`GET /v1/announcements`), plus the second, wallet-signed call that
-//! draws this account's campaign voucher.
+//! (`GET /v3/announcements` under the followed server anchor,
+//! `GET /v1/announcements` when `/v3` answers `404`), plus the second,
+//! wallet-signed call that draws this account's campaign voucher.
 //!
 //! Fifth instance of the signed-artifact refresh pattern, and it keeps
 //! every property the notices updater has. Each one is deliberate:
@@ -40,11 +41,14 @@ use std::time::Duration;
 
 use warren_api::ClientError;
 use warren_discovery_core::{
-    AnnouncementsError, VerifiedAnnouncements, verify_signed_announcements_any,
+    ANNOUNCEMENTS_PATH_V3, AnnouncementsError, VerifiedAnnouncements, verify_announcements_v3,
+    verify_signed_announcements_any,
 };
+use warren_product_env::followed::{AnchorFollower, DocumentRead};
 
 use crate::warren_artifact_refresh::{
-    FETCH_TIMEOUT, FetchResponse, TransportRetryBackoff, conditional_get, now_unix, server_key_pins,
+    FETCH_TIMEOUT, FetchResponse, TransportRetryBackoff, conditional_get, now_unix,
+    read_v3_document, server_key_pins,
 };
 use crate::warren_notices_updater::NoticeLevel;
 use crate::warren_wallet_activity::WalletActivity;
@@ -226,8 +230,12 @@ fn sentinel_address() -> String {
 /// The periodic announcements task.
 pub struct WarrenAnnouncementsUpdater {
     api_url: String,
-    /// Pinned server pubkey set (comma-separated for rotation). Empty
-    /// means TOFU, which the daemon never configures in a real build.
+    /// The server anchor the `/v3` envelope is verified under; `None` reads
+    /// the legacy route alone.
+    follower: Option<&'static AnchorFollower>,
+    /// Pinned server pubkey set (comma-separated for rotation) of the legacy
+    /// route. Empty means TOFU, which the daemon never configures in a real
+    /// build.
     pinned_server_pubkey: Option<String>,
     /// This app's own version, used to honour an announcement's declared
     /// version range. `None` withholds every range-restricted card.
@@ -270,6 +278,7 @@ impl WarrenAnnouncementsUpdater {
         let http = build_http_client(&api_url);
         let updater = Self {
             api_url,
+            follower: crate::warren_product_config::server_follower(),
             pinned_server_pubkey,
             client_version,
             etag: None,
@@ -299,8 +308,47 @@ impl WarrenAnnouncementsUpdater {
         }
     }
 
-    /// One conditional fetch plus verification and publication.
+    /// One fetch plus verification and publication: the `/v3` envelope
+    /// under the followed server anchor, and the legacy route only when
+    /// `/v3` answered `404`.
     async fn refresh_once(&mut self) -> RefreshOutcome {
+        match read_v3_document(
+            self.follower,
+            &self.http,
+            &self.api_url,
+            ANNOUNCEMENTS_PATH_V3,
+            verify_announcements_v3,
+        )
+        .await
+        {
+            DocumentRead::Verified(verified) => return self.accept(verified).await,
+            DocumentRead::Refused { .. } => return RefreshOutcome::Rejected,
+            DocumentRead::Unanswered => return RefreshOutcome::TransportFailure,
+            DocumentRead::Legacy => {}
+        }
+        self.refresh_legacy().await
+    }
+
+    /// Hold and publish a verified envelope, unless it would move the
+    /// generation backwards: an older envelope, replayed, could put a
+    /// withdrawn announcement back.
+    async fn accept(&mut self, verified: VerifiedAnnouncements) -> RefreshOutcome {
+        if is_rollback(verified.generation, self.highest_generation) {
+            log::warn!(
+                "Warren announcements generation went backwards ({} < {}); ignoring",
+                verified.generation,
+                self.highest_generation
+            );
+            return RefreshOutcome::Rejected;
+        }
+        self.highest_generation = verified.generation;
+        self.publish(&verified).await;
+        self.last = Some(verified);
+        RefreshOutcome::Ok
+    }
+
+    /// One conditional fetch of the legacy route.
+    async fn refresh_legacy(&mut self) -> RefreshOutcome {
         let url = format!("{}/v1/announcements", self.api_url.trim_end_matches('/'));
         let response = match conditional_get(&self.http, &url, self.etag.clone()).await {
             Ok(r) => r,
@@ -335,23 +383,11 @@ impl WarrenAnnouncementsUpdater {
                 };
                 match verify_signed_announcements_any(&body, &pins) {
                     Ok(verified) => {
-                        if is_rollback(verified.generation, self.highest_generation) {
-                            // Rollback: an older envelope, replayed. It
-                            // could hold an announcement the operator
-                            // withdrew.
-                            log::warn!(
-                                "Warren announcements generation went backwards ({} < {}); \
-                                 ignoring",
-                                verified.generation,
-                                self.highest_generation
-                            );
-                            return RefreshOutcome::Rejected;
+                        let outcome = self.accept(verified).await;
+                        if matches!(outcome, RefreshOutcome::Ok) {
+                            self.etag = etag;
                         }
-                        self.highest_generation = verified.generation;
-                        self.etag = etag;
-                        self.publish(&verified).await;
-                        self.last = Some(verified);
-                        RefreshOutcome::Ok
+                        outcome
                     }
                     Err(e) => {
                         // Never fall back to the body: an unverified
@@ -597,6 +633,7 @@ mod tests {
         let sink = Arc::clone(&published);
         let updater = WarrenAnnouncementsUpdater {
             api_url: "https://example.invalid".to_owned(),
+            follower: None,
             pinned_server_pubkey: None,
             client_version: client_version.map(str::to_owned),
             etag: None,
@@ -948,5 +985,164 @@ mod tests {
             published.lock().expect("sink").is_empty(),
             "nothing is shown"
         );
+    }
+
+    mod v3 {
+        use warren_discovery_core::suite_types::SigningKey;
+        use warren_discovery_core::{AnnouncementsV3, NoticesV3};
+        use warren_product_env::followed::test_helpers::{composite, follower};
+
+        use super::*;
+
+        /// The `/v3` announcements a stack signs with `key`, holding one card.
+        fn announcements_v3(key: &SigningKey) -> String {
+            let now = now_unix();
+            let signed = warren_discovery_core::sign_announcements_v3(
+                &AnnouncementsV3 {
+                    announcements: vec![announcement("a3", "from v3")],
+                    generation: 2,
+                    signed_at: now,
+                    expires_at: now + 3600,
+                },
+                &[key],
+            )
+            .expect("signed announcements");
+            serde_json::to_string(&signed).expect("an envelope")
+        }
+
+        /// The legacy announcements a stack signs with `key`, holding one card.
+        fn announcements_v1(key: &ed25519_dalek::SigningKey) -> String {
+            let now = now_unix();
+            let signed = warren_discovery_core::sign_announcements(
+                vec![announcement("a1", "from v1")],
+                key,
+                1,
+                now,
+                now + 3600,
+            );
+            serde_json::to_string(&signed).expect("an envelope")
+        }
+
+        fn updater_over(
+            server: &mockito::ServerGuard,
+            key: &SigningKey,
+            legacy: &ed25519_dalek::SigningKey,
+        ) -> (
+            WarrenAnnouncementsUpdater,
+            Arc<Mutex<Vec<Vec<DisplayAnnouncement>>>>,
+        ) {
+            let (mut updater, published) = recording_updater(None, None);
+            updater.api_url = server.url();
+            updater.follower = Some(follower(key, None));
+            updater.pinned_server_pubkey = Some(hex::encode(legacy.verifying_key().as_bytes()));
+            (updater, published)
+        }
+
+        fn shown(published: &Mutex<Vec<Vec<DisplayAnnouncement>>>) -> Vec<String> {
+            published
+                .lock()
+                .expect("sink")
+                .iter()
+                .flatten()
+                .map(|announcement| announcement.id.clone())
+                .collect()
+        }
+
+        #[tokio::test]
+        async fn the_v3_announcements_are_shown_and_the_legacy_route_is_never_asked() {
+            let key = composite(1);
+            let legacy_key = ed25519_dalek::SigningKey::from_bytes(&[0x22; 32]);
+            let mut server = mockito::Server::new_async().await;
+            let _v3 = server
+                .mock("GET", ANNOUNCEMENTS_PATH_V3)
+                .with_body(announcements_v3(&key))
+                .create_async()
+                .await;
+            let legacy = server
+                .mock("GET", "/v1/announcements")
+                .expect(0)
+                .create_async()
+                .await;
+            let (mut updater, published) = updater_over(&server, &key, &legacy_key);
+
+            let outcome = updater.refresh_once().await;
+
+            assert!(matches!(outcome, RefreshOutcome::Ok));
+            assert_eq!(shown(&published), ["a3"]);
+            legacy.assert_async().await;
+        }
+
+        #[tokio::test]
+        async fn a_404_on_v3_reads_the_legacy_route() {
+            let key = composite(1);
+            let legacy_key = ed25519_dalek::SigningKey::from_bytes(&[0x22; 32]);
+            let mut server = mockito::Server::new_async().await;
+            let _v3 = server
+                .mock("GET", ANNOUNCEMENTS_PATH_V3)
+                .with_status(404)
+                .create_async()
+                .await;
+            let legacy = server
+                .mock("GET", "/v1/announcements")
+                .with_body(announcements_v1(&legacy_key))
+                .expect(1)
+                .create_async()
+                .await;
+            let (mut updater, published) = updater_over(&server, &key, &legacy_key);
+
+            let outcome = updater.refresh_once().await;
+
+            assert!(matches!(outcome, RefreshOutcome::Ok));
+            assert_eq!(shown(&published), ["a1"]);
+            legacy.assert_async().await;
+        }
+
+        #[tokio::test]
+        async fn a_refused_v3_answer_shows_nothing_and_never_reads_the_legacy_route() {
+            let key = composite(1);
+            let legacy_key = ed25519_dalek::SigningKey::from_bytes(&[0x22; 32]);
+            let now = now_unix();
+            let other_schema = serde_json::to_string(
+                &warren_discovery_core::sign_notices_v3(
+                    &NoticesV3 {
+                        notices: Vec::new(),
+                        generation: 2,
+                        signed_at: now,
+                        expires_at: now + 3600,
+                    },
+                    &[&key],
+                )
+                .expect("signed notices"),
+            )
+            .expect("an envelope");
+            let changed = announcements_v3(&key).replace("from v3", "phish v3");
+            for (name, status, body) in [
+                ("server error", 500, String::new()),
+                ("changed body", 200, changed),
+                ("foreign signer", 200, announcements_v3(&composite(9))),
+                ("other schema", 200, other_schema),
+            ] {
+                let mut server = mockito::Server::new_async().await;
+                let _v3 = server
+                    .mock("GET", ANNOUNCEMENTS_PATH_V3)
+                    .with_status(status)
+                    .with_body(body)
+                    .create_async()
+                    .await;
+                let legacy = server
+                    .mock("GET", "/v1/announcements")
+                    .with_body(announcements_v1(&legacy_key))
+                    .expect(0)
+                    .create_async()
+                    .await;
+                let (mut updater, published) = updater_over(&server, &key, &legacy_key);
+
+                let outcome = updater.refresh_once().await;
+
+                assert!(matches!(outcome, RefreshOutcome::Rejected), "{name}");
+                assert!(shown(&published).is_empty(), "{name}");
+                legacy.assert_async().await;
+            }
+        }
     }
 }

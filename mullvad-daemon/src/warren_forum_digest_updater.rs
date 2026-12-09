@@ -1,5 +1,6 @@
 //! Periodic refresher for the server-signed forum activity digest
-//! (`GET /v1/forum/digest`).
+//! (`GET /v3/forum/digest` under the followed server anchor,
+//! `GET /v1/forum/digest` when `/v3` answers `404`).
 //!
 //! Fourth instance of the signed-artifact refresh pattern shared with the
 //! relay-list, multi-hop-directory and notices updaters, and it inherits
@@ -29,10 +30,15 @@
 use std::time::{Duration, Instant};
 
 use tokio::sync::watch;
-use warren_discovery_core::{ForumDigestError, VerifiedForumDigest, verify_forum_digest_any};
+use warren_discovery_core::{
+    FORUM_DIGEST_PATH_V3, ForumDigestError, VerifiedForumDigest, verify_forum_digest_any,
+    verify_forum_digest_v3,
+};
+use warren_product_env::followed::{AnchorFollower, DocumentRead};
 
 use crate::warren_artifact_refresh::{
-    FETCH_TIMEOUT, FetchResponse, TransportRetryBackoff, conditional_get, now_unix, server_key_pins,
+    FETCH_TIMEOUT, FetchResponse, TransportRetryBackoff, conditional_get, now_unix,
+    read_v3_document, server_key_pins,
 };
 
 /// How often the digest is re-fetched while the window is on screen: how
@@ -120,8 +126,12 @@ impl DemandSource {
 /// The periodic forum-digest task.
 pub struct WarrenForumDigestUpdater {
     api_url: String,
-    /// Pinned server pubkey set (comma-separated for rotation). Empty
-    /// means TOFU, which the daemon never configures in a real build.
+    /// The server anchor the `/v3` digest is verified under; `None` reads
+    /// the legacy route alone.
+    follower: Option<&'static AnchorFollower>,
+    /// Pinned server pubkey set (comma-separated for rotation) of the legacy
+    /// route. Empty means TOFU, which the daemon never configures in a real
+    /// build.
     pinned_server_pubkey: Option<String>,
     etag: Option<String>,
     /// Highest generation ever accepted (anti-rollback high-water mark).
@@ -145,6 +155,7 @@ impl WarrenForumDigestUpdater {
         let http = build_http_client(&api_url);
         let updater = Self {
             api_url,
+            follower: crate::warren_product_config::server_follower(),
             pinned_server_pubkey,
             etag: None,
             highest_generation: 0,
@@ -193,8 +204,45 @@ impl WarrenForumDigestUpdater {
         }
     }
 
-    /// One conditional fetch plus verification.
+    /// One fetch plus verification: the `/v3` digest under the followed
+    /// server anchor, and the legacy route only when `/v3` answered `404`.
     async fn refresh_once(&mut self) -> RefreshOutcome {
+        match read_v3_document(
+            self.follower,
+            &self.http,
+            &self.api_url,
+            FORUM_DIGEST_PATH_V3,
+            verify_forum_digest_v3,
+        )
+        .await
+        {
+            DocumentRead::Verified(verified) => return self.accept(verified),
+            DocumentRead::Refused { .. } => return RefreshOutcome::Rejected,
+            DocumentRead::Unanswered => return RefreshOutcome::TransportFailure,
+            DocumentRead::Legacy => {}
+        }
+        self.refresh_legacy().await
+    }
+
+    /// Hold a verified document, unless it would move the generation
+    /// backwards: a replayed older document could put back a badge the
+    /// reader has already cleared.
+    fn accept(&mut self, verified: VerifiedForumDigest) -> RefreshOutcome {
+        if verified.generation < self.highest_generation {
+            log::warn!(
+                "Warren forum digest generation went backwards ({} < {}); ignoring",
+                verified.generation,
+                self.highest_generation
+            );
+            return RefreshOutcome::Rejected;
+        }
+        self.highest_generation = verified.generation;
+        self.last = Some(verified);
+        RefreshOutcome::Ok
+    }
+
+    /// One conditional fetch of the legacy route.
+    async fn refresh_legacy(&mut self) -> RefreshOutcome {
         let url = format!("{}/v1/forum/digest", self.api_url.trim_end_matches('/'));
         let response = match conditional_get(&self.http, &url, self.etag.clone()).await {
             Ok(r) => r,
@@ -222,20 +270,11 @@ impl WarrenForumDigestUpdater {
                 };
                 match verify_forum_digest_any(&body, &pins) {
                     Ok(verified) => {
-                        if verified.generation < self.highest_generation {
-                            // A replayed older document could put back a
-                            // badge the reader has already cleared.
-                            log::warn!(
-                                "Warren forum digest generation went backwards ({} < {}); ignoring",
-                                verified.generation,
-                                self.highest_generation
-                            );
-                            return RefreshOutcome::Rejected;
+                        let outcome = self.accept(verified);
+                        if matches!(outcome, RefreshOutcome::Ok) {
+                            self.etag = etag;
                         }
-                        self.highest_generation = verified.generation;
-                        self.etag = etag;
-                        self.last = Some(verified);
-                        RefreshOutcome::Ok
+                        outcome
                     }
                     Err(e) => {
                         // Never fall back to the body: a badge is an
@@ -354,6 +393,7 @@ mod tests {
     fn updater(sink: Arc<Mutex<Vec<Option<String>>>>) -> WarrenForumDigestUpdater {
         WarrenForumDigestUpdater {
             api_url: "https://api.invalid".to_owned(),
+            follower: None,
             pinned_server_pubkey: Some(pin()),
             etag: None,
             highest_generation: 0,
@@ -558,5 +598,143 @@ mod tests {
 
         assert!(matches!(outcome, RefreshOutcome::Rejected));
         assert!(updater.last.is_none(), "no badge count is taken");
+    }
+
+    mod v3 {
+        use warren_discovery_core::suite_types::SigningKey as CompositeKey;
+        use warren_discovery_core::{ForumDigestV3, NoticesV3};
+        use warren_product_env::followed::test_helpers::{composite, follower};
+
+        use super::*;
+
+        /// The `/v3` digest a stack signs with `key`, counting `count` in its
+        /// first slot.
+        fn digest_v3(key: &CompositeKey, count: u32) -> String {
+            let now = now_unix();
+            let signed = warren_discovery_core::sign_forum_digest_v3(
+                &ForumDigestV3 {
+                    counts_hex: pack_unread_counts(&[count]),
+                    generation: 2,
+                    signed_at: now,
+                    expires_at: now + 3600,
+                },
+                &[key],
+            )
+            .expect("a signed digest");
+            serde_json::to_string(&signed).expect("an envelope")
+        }
+
+        fn updater_over(server: &mockito::ServerGuard, key: &CompositeKey) -> WarrenForumDigestUpdater {
+            let mut updater = updater(Arc::new(Mutex::new(Vec::new())));
+            updater.api_url = server.url();
+            updater.follower = Some(follower(key, None));
+            updater
+        }
+
+        fn held(updater: &WarrenForumDigestUpdater) -> Option<String> {
+            updater
+                .last
+                .as_ref()
+                .map(|verified| verified.counts_hex().to_owned())
+        }
+
+        #[tokio::test]
+        async fn the_v3_digest_is_held_and_the_legacy_route_is_never_asked() {
+            let key = composite(1);
+            let mut server = mockito::Server::new_async().await;
+            let _v3 = server
+                .mock("GET", FORUM_DIGEST_PATH_V3)
+                .with_body(digest_v3(&key, 5))
+                .create_async()
+                .await;
+            let legacy = server
+                .mock("GET", "/v1/forum/digest")
+                .expect(0)
+                .create_async()
+                .await;
+            let mut updater = updater_over(&server, &key);
+
+            let outcome = updater.refresh_once().await;
+
+            assert!(matches!(outcome, RefreshOutcome::Ok));
+            assert_eq!(held(&updater), Some(pack_unread_counts(&[5])));
+            legacy.assert_async().await;
+        }
+
+        #[tokio::test]
+        async fn a_404_on_v3_reads_the_legacy_route() {
+            let key = composite(1);
+            let mut server = mockito::Server::new_async().await;
+            let _v3 = server
+                .mock("GET", FORUM_DIGEST_PATH_V3)
+                .with_status(404)
+                .create_async()
+                .await;
+            let legacy = server
+                .mock("GET", "/v1/forum/digest")
+                .with_body(signed_json(&[3], 1, now_unix() + 3600))
+                .expect(1)
+                .create_async()
+                .await;
+            let mut updater = updater_over(&server, &key);
+
+            let outcome = updater.refresh_once().await;
+
+            assert!(matches!(outcome, RefreshOutcome::Ok));
+            assert_eq!(held(&updater), Some(pack_unread_counts(&[3])));
+            legacy.assert_async().await;
+        }
+
+        #[tokio::test]
+        async fn a_refused_v3_answer_takes_no_count_and_never_reads_the_legacy_route() {
+            let key = composite(1);
+            let now = now_unix();
+            let other_schema = serde_json::to_string(
+                &warren_discovery_core::sign_notices_v3(
+                    &NoticesV3 {
+                        notices: Vec::new(),
+                        generation: 2,
+                        signed_at: now,
+                        expires_at: now + 3600,
+                    },
+                    &[&key],
+                )
+                .expect("signed notices"),
+            )
+            .expect("an envelope");
+            let changed = digest_v3(&key, 5).replace(
+                &format!("\\\"counts_hex\\\":\\\"{}\\\"", pack_unread_counts(&[5])),
+                &format!("\\\"counts_hex\\\":\\\"{}\\\"", pack_unread_counts(&[9])),
+            );
+            assert_ne!(changed, digest_v3(&key, 5), "the counts were changed");
+            for (name, status, body) in [
+                ("server error", 500, String::new()),
+                ("no digest held", 503, String::new()),
+                ("changed body", 200, changed),
+                ("foreign signer", 200, digest_v3(&composite(9), 5)),
+                ("other schema", 200, other_schema),
+            ] {
+                let mut server = mockito::Server::new_async().await;
+                let _v3 = server
+                    .mock("GET", FORUM_DIGEST_PATH_V3)
+                    .with_status(status)
+                    .with_body(body)
+                    .create_async()
+                    .await;
+                let legacy = server
+                    .mock("GET", "/v1/forum/digest")
+                    .with_body(signed_json(&[3], 1, now + 3600))
+                    .expect(0)
+                    .create_async()
+                    .await;
+                let mut updater = updater_over(&server, &key);
+
+                let outcome = updater.refresh_once().await;
+
+                assert!(matches!(outcome, RefreshOutcome::Rejected), "{name}");
+                assert_eq!(held(&updater), None, "{name}");
+                legacy.assert_async().await;
+            }
+        }
     }
 }

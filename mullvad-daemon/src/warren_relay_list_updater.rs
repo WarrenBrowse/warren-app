@@ -4,7 +4,10 @@
 //! pattern (cheap periodic check, staleness gate, ETag conditional GET,
 //! exponential backoff, atomic cache write, push to the live selector),
 //! but targets warren-api's public signed endpoint
-//! `GET {api_url}/v2/exits` (the v11 `SignedRelayList`, Ed25519).
+//! `GET {api_url}/v3/exits` (the same nodes in a signature-set envelope,
+//! verified under the followed server anchor), and
+//! `GET {api_url}/v2/exits` (the v11 `SignedRelayList`, Ed25519) only when
+//! `/v3` answers `404`.
 //!
 //! Security invariants:
 //! - The fetched body is **signature-verified against the pinned server
@@ -27,12 +30,15 @@ use futures::{FutureExt, SinkExt, StreamExt};
 
 use talpid_future::retry::{ExponentialBackoff, Jittered};
 use warren_discovery_core::{
-    ListRead, ListVersion, RosterError, SignedError, VerifiedRelayList, VerifiedRoster,
-    WarrenRelayList, verify_roster_any, verify_signed_relay_list_any,
+    ListRead, ListVersion, RELAY_LIST_PATH_V3, RosterError, SignedError, VerifiedRelayList,
+    VerifiedRoster, WarrenRelayList, verify_relay_list_v3, verify_roster_any,
+    verify_signed_relay_list_any,
 };
+use warren_product_env::followed::{AnchorFollower, DocumentRead};
 
 use crate::warren_artifact_refresh::{
-    FETCH_TIMEOUT, FetchResponse, conditional_get, now_unix, server_key_pins, split_pins,
+    FETCH_TIMEOUT, FetchResponse, conditional_get, now_unix, read_v3_document, server_key_pins,
+    split_pins,
 };
 use crate::warren_relay_selector::WARREN_RELAYS_FILENAME;
 
@@ -106,6 +112,16 @@ pub enum Error {
 
     #[error("signature/format verification failed")]
     Verify(#[from] SignedError),
+
+    /// The `/v3` route answered and its answer is refused: the status when
+    /// it was not a `200`, `None` for a list that did not verify. The
+    /// legacy route is never read on it.
+    #[error("the /v3 exit list is refused")]
+    V3Refused(Option<u16>),
+
+    /// The `/v3` route gave no HTTP answer.
+    #[error("the /v3 exit list request got no answer")]
+    V3Unanswered,
 
     /// The build pins no server key, so no exit list can be trusted.
     #[error("no server key is pinned for this build")]
@@ -335,9 +351,10 @@ pub fn load_bootstrap(
         log::error!("Warren bootstrap: no server key is pinned for this build, starting empty");
         return empty_relay_list();
     };
+    let follower = crate::warren_product_config::server_follower();
     for (path, _) in &candidates {
         match std::fs::read_to_string(path) {
-            Ok(raw) => match verify_signed_relay_list_any(&raw, &pins) {
+            Ok(raw) => match verify_cached(&raw, &pins, follower) {
                 Ok(verified) => {
                     log::info!(
                         "Warren bootstrap: loaded {} relays from {} (signature verified, generation {})",
@@ -357,6 +374,22 @@ pub fn load_bootstrap(
     }
     log::info!("Warren bootstrap: no verifying relay list found, starting empty");
     empty_relay_list()
+}
+
+/// A list read back from disk: the `/v3` envelope the last fetch cached,
+/// verified under the anchor `follower` holds, or a legacy list (the baked
+/// one, or a cache an older build or a `404` on `/v3` wrote) under `pins`.
+/// The legacy error is the one reported, as the baked list is legacy.
+fn verify_cached(
+    raw: &str,
+    pins: &[&str],
+    follower: Option<&AnchorFollower>,
+) -> Result<VerifiedRelayList, SignedError> {
+    verify_signed_relay_list_any(raw, pins).or_else(|legacy| {
+        follower
+            .and_then(|follower| verify_relay_list_v3(raw, &follower.trust()).ok())
+            .ok_or(legacy)
+    })
 }
 
 fn empty_relay_list() -> VerifiedRelayList {
@@ -647,9 +680,9 @@ impl WarrenRelayListUpdater {
         let fetch: Fetch = {
             let (http, api_url, pin) =
                 (http.clone(), api_url.clone(), pinned_server_pubkey.clone());
-            let url = exit_list_url(&api_url);
+            let follower = crate::warren_product_config::server_follower();
             Arc::new(move |etag| {
-                Self::fetch_once(http.get(), url.clone(), etag, pin.clone()).boxed()
+                Self::fetch_once(http.get(), api_url.clone(), follower, etag, pin.clone()).boxed()
             })
         };
         let updater = Self {
@@ -875,13 +908,32 @@ impl WarrenRelayListUpdater {
         }
     }
 
+    /// One read of the list: `/v3` under `follower`, and the legacy route,
+    /// conditional on `etag`, only when `/v3` answered `404`. A `/v3` list
+    /// carries no `ETag`.
     async fn fetch_once(
         http: Arc<reqwest::Client>,
-        url: String,
+        api_url: String,
+        follower: Option<&'static AnchorFollower>,
         etag: Option<String>,
         pin: Option<String>,
     ) -> Result<FetchOutcome, Error> {
-        match conditional_get(&http, &url, etag).await? {
+        let v3 = read_v3_document(follower, &http, &api_url, RELAY_LIST_PATH_V3, |raw, trust| {
+            verify_relay_list_v3(raw, trust).map(|verified| (raw.to_owned(), verified))
+        });
+        match v3.await {
+            DocumentRead::Verified((raw, verified)) => {
+                return Ok(FetchOutcome::Updated {
+                    raw,
+                    etag: None,
+                    verified,
+                });
+            }
+            DocumentRead::Refused { status } => return Err(Error::V3Refused(status)),
+            DocumentRead::Unanswered => return Err(Error::V3Unanswered),
+            DocumentRead::Legacy => {}
+        }
+        match conditional_get(&http, &exit_list_url(&api_url), etag).await? {
             FetchResponse::NotModified => Ok(FetchOutcome::NotModified),
             FetchResponse::Status(status) => Err(Error::Status(status)),
             FetchResponse::Oversized => Err(Error::Oversized),
@@ -1003,7 +1055,8 @@ impl WarrenRelayListUpdater {
 /// Whether a failed attempt is worth retrying: a transport failure or a 5xx.
 /// A signature failure or a 4xx is not going to fix itself.
 fn is_transient(outcome: &Result<FetchOutcome, Error>) -> bool {
-    matches!(outcome, Err(Error::Http(_))) || matches!(outcome, Err(Error::Status(s)) if *s >= 500)
+    matches!(outcome, Err(Error::Http(_) | Error::V3Unanswered))
+        || matches!(outcome, Err(Error::Status(s) | Error::V3Refused(Some(s))) if *s >= 500)
 }
 
 /// The signed exit list to fetch. The v11 list (`/v2/exits`) is the v10 one
@@ -1117,9 +1170,20 @@ mod tests {
         expires_at: u64,
         signed_at: u64,
     ) -> String {
-        let relay_pubkey_hex = hex::encode(WarrenPubkey::from_bytes([seed; 32]).as_bytes());
         let signed = sign_relay_list(
-            vec![JsonNode {
+            vec![json_node(seed)],
+            server_key,
+            generation,
+            signed_at,
+            expires_at,
+        );
+        serde_json::to_string(&signed).expect("serialize signed v4")
+    }
+
+    /// One exit in Stockholm, named by `seed`.
+    fn json_node(seed: u8) -> JsonNode {
+        let relay_pubkey_hex = hex::encode(WarrenPubkey::from_bytes([seed; 32]).as_bytes());
+        JsonNode {
                 id: relay_pubkey_hex,
                 exit_id: ExitId::from_bytes([seed; 16]),
                 cover_domain: None,
@@ -1154,13 +1218,7 @@ mod tests {
                     }],
                 }],
                 port_forward: None,
-            }],
-            server_key,
-            generation,
-            signed_at,
-            expires_at,
-        );
-        serde_json::to_string(&signed).expect("serialize signed v4")
+            }
     }
 
     fn verified_of(server_key: &SigningKey, generation: u64, expires_at: u64) -> VerifiedRelayList {
@@ -1895,5 +1953,187 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("warren-relay-updater-{pid}-{nanos}-{n}"));
         std::fs::create_dir_all(&dir).expect("create tempdir");
         dir
+    }
+
+    mod v3 {
+        use warren_discovery_core::suite_types::SigningKey as AnchorSigningKey;
+        use warren_discovery_core::{NoticesV3, RelayListV3, sign_notices_v3, sign_relay_list_v3};
+        use warren_product_env::followed::test_helpers::{composite, follower};
+
+        use super::*;
+
+        const LEGACY_PATH: &str = "/v2/exits";
+
+        /// The `/v3` list a stack signs with `key`, holding exit `seed`.
+        fn list_v3(key: &AnchorSigningKey, seed: u8, generation: u64) -> String {
+            let signed = sign_relay_list_v3(
+                &RelayListV3 {
+                    nodes: vec![json_node(seed)],
+                    generation,
+                    signed_at: 1_700_000_000,
+                    expires_at: FAR_FUTURE,
+                },
+                &[key],
+            )
+            .expect("signed list");
+            serde_json::to_string(&signed).expect("an envelope")
+        }
+
+        /// One read of the list over `server`, following `key`'s test anchor
+        /// and pinning `legacy` on the legacy route.
+        async fn read(
+            server: &mockito::ServerGuard,
+            key: &AnchorSigningKey,
+            legacy: &SigningKey,
+        ) -> Result<FetchOutcome, Error> {
+            WarrenRelayListUpdater::fetch_once(
+                Arc::new(reqwest::Client::new()),
+                server.url(),
+                Some(follower(key, None)),
+                Some("\"legacy-etag\"".to_owned()),
+                Some(pubkey_hex(legacy)),
+            )
+            .await
+        }
+
+        #[tokio::test]
+        async fn the_v3_list_is_read_and_the_legacy_route_is_never_asked() {
+            let key = composite(1);
+            let legacy_key = SigningKey::from_bytes(&[0x22; 32]);
+            let body = list_v3(&key, 7, 12);
+            let mut server = mockito::Server::new_async().await;
+            let _v3 = server
+                .mock("GET", RELAY_LIST_PATH_V3)
+                .with_body(&body)
+                .create_async()
+                .await;
+            let legacy = server
+                .mock("GET", LEGACY_PATH)
+                .expect(0)
+                .create_async()
+                .await;
+
+            let outcome = read(&server, &key, &legacy_key).await;
+
+            match outcome {
+                Ok(FetchOutcome::Updated {
+                    raw,
+                    etag,
+                    verified,
+                }) => {
+                    assert_eq!(raw, body, "the envelope is what the cache keeps");
+                    assert_eq!(etag, None, "a /v3 list carries no ETag");
+                    assert_eq!(verified.generation, 12);
+                    assert_eq!(verified.relays.len(), 1);
+                }
+                other => panic!("the /v3 list must be read, got {other:?}"),
+            }
+            legacy.assert_async().await;
+        }
+
+        #[tokio::test]
+        async fn a_404_on_v3_reads_the_legacy_route() {
+            let key = composite(1);
+            let legacy_key = SigningKey::from_bytes(&[0x22; 32]);
+            let mut server = mockito::Server::new_async().await;
+            let _v3 = server
+                .mock("GET", RELAY_LIST_PATH_V3)
+                .with_status(404)
+                .create_async()
+                .await;
+            let legacy = server
+                .mock("GET", LEGACY_PATH)
+                .match_header("if-none-match", "\"legacy-etag\"")
+                .with_body(signed_body_full(&legacy_key, 9, 4, FAR_FUTURE))
+                .create_async()
+                .await;
+
+            let outcome = read(&server, &key, &legacy_key).await;
+
+            assert!(
+                matches!(&outcome, Ok(FetchOutcome::Updated { verified, .. }) if verified.generation == 4),
+                "a 404 on /v3 must read the legacy list, got {outcome:?}"
+            );
+            legacy.assert_async().await;
+        }
+
+        #[tokio::test]
+        async fn a_refused_v3_list_is_an_error_and_never_reads_the_legacy_route() {
+            let key = composite(1);
+            let legacy_key = SigningKey::from_bytes(&[0x22; 32]);
+            let now = 1_700_000_000;
+            let other_schema = serde_json::to_string(
+                &sign_notices_v3(
+                    &NoticesV3 {
+                        notices: Vec::new(),
+                        generation: 12,
+                        signed_at: now,
+                        expires_at: FAR_FUTURE,
+                    },
+                    &[&key],
+                )
+                .expect("signed notices"),
+            )
+            .expect("an envelope");
+            let cases = [
+                ("a 500", 500, String::new(), true),
+                (
+                    "a changed body",
+                    200,
+                    list_v3(&key, 7, 12).replace("Stockholm", "Gothenburg"),
+                    false,
+                ),
+                ("a foreign signer", 200, list_v3(&composite(9), 7, 12), false),
+                ("another schema", 200, other_schema, false),
+            ];
+            for (case, status, body, transient) in cases {
+                let mut server = mockito::Server::new_async().await;
+                let _v3 = server
+                    .mock("GET", RELAY_LIST_PATH_V3)
+                    .with_status(status)
+                    .with_body(&body)
+                    .create_async()
+                    .await;
+                let legacy = server
+                    .mock("GET", LEGACY_PATH)
+                    .expect(0)
+                    .create_async()
+                    .await;
+
+                let outcome = read(&server, &key, &legacy_key).await;
+
+                assert!(
+                    matches!(outcome, Err(Error::V3Refused(_))),
+                    "{case} on /v3 must be refused, got {outcome:?}"
+                );
+                assert_eq!(
+                    is_transient(&outcome),
+                    transient,
+                    "{case}: whether it is retried"
+                );
+                legacy.assert_async().await;
+            }
+        }
+
+        #[test]
+        fn a_v3_list_the_last_read_cached_is_loaded_back_under_the_anchor_held() {
+            let key = composite(1);
+            let legacy_key = SigningKey::from_bytes(&[0x22; 32]);
+            let pin = pubkey_hex(&legacy_key);
+            let raw = list_v3(&key, 7, 12);
+
+            let loaded = verify_cached(&raw, &[pin.as_str()], Some(follower(&key, None)));
+            let foreign =
+                verify_cached(&raw, &[pin.as_str()], Some(follower(&composite(9), None)));
+            let legacy = verify_cached(
+                &signed_body_full(&legacy_key, 9, 4, FAR_FUTURE),
+                &[pin.as_str()],
+                Some(follower(&key, None)),
+            );
+
+            assert_eq!(loaded.expect("the cached /v3 list").generation, 12);
+            assert!(foreign.is_err(), "a list another anchor signed stays refused");
+            assert_eq!(legacy.expect("the baked legacy list").generation, 4);
+        }
     }
 }

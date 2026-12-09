@@ -18,15 +18,19 @@
 //! The trust anchors (the server signing keys and the multi-hop roots) are
 //! read from the contract's per-environment table by the `trust-anchors`
 //! feature ([`ProductEnv::server_keys`], [`ProductEnv::multihop_root_keys`]),
-//! so the daemon, iOS and Android pin one set from one place. The feature
-//! keeps the contract out of the low-level crates that only need names and
-//! paths.
+//! so the daemon, iOS and Android pin one set from one place. The same
+//! feature follows those anchors along their succession chains at run time
+//! and reads every `/v3` document through them ([`followed`]), so the three
+//! platforms also move to a new key set from one place. The feature keeps the
+//! contract out of the low-level crates that only need names and paths.
 //!
 //! Runtime overrides (the `WARREN_API_URL` env var, the persisted
 //! `Settings::warren_api_url`, `WARREN_UPDATE_URL`, ...) still apply on
 //! top: this crate only supplies the compiled DEFAULTS those chains fall
 //! back to.
 
+#[cfg(feature = "trust-anchors")]
+pub mod followed;
 #[cfg(feature = "trust-anchors")]
 mod trust;
 #[cfg(feature = "trust-anchors")]

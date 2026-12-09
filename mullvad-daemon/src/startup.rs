@@ -79,6 +79,9 @@ impl Daemon {
         warren_token_provider::report_clock_skew_to(warren_status_cache.clone());
         warren_token_provider::keep_rotation_in(config.cache_dir.clone());
         warren_token_provider::keep_device_in(&config.cache_dir);
+        // Before the relay list bootstrap, which may verify a cached `/v3`
+        // list under the anchor reached by an earlier run.
+        crate::warren_product_config::keep_anchors_in(&config.cache_dir);
         // Before any tunnel: a port the last run forwarded may still be.
         #[cfg(target_os = "macos")]
         talpid_core::split_tunnel::keep_forwarded_ports_in(&config.cache_dir);
