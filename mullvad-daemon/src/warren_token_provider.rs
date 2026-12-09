@@ -375,7 +375,8 @@ fn wallet_for(
                     ),
                     device,
                 )
-                .with_server_pubkey_pins(trust.server_pins.iter().cloned()),
+                .with_server_pubkey_pins(trust.server_pins.iter().cloned())
+                .with_composite_server(trust.composite_server.clone()),
             );
             let credentials = watch::Sender::new(Credentials::default());
             spawn_refresh(

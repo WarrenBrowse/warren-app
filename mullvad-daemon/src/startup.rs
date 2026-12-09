@@ -579,6 +579,9 @@ impl Daemon {
                         .cache_dir
                         .join(warren_token_provider::REMEMBERED_ROUTE_ADMISSION),
                 ),
+                // Learned by the multi-hop directory updater when it reads
+                // the `/v3` copy under the composite anchors.
+                composite_server: warren_api::CompositeServer::process(),
             },
         );
         parameters_generator

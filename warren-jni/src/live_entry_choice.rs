@@ -129,10 +129,13 @@ fn live_directory() -> Arc<VerifiedMultiHopDirectory> {
     // compiled for.
     let beta = warren_product_env::ProductEnv::Beta;
     Arc::new(
-        warren_discovery_core::verify_multihop_directory_any(
+        warren_discovery_core::verify_multihop_directory_body(
             &raw,
             beta.server_keys().expect("beta has a server key").keys(),
             beta.multihop_root_keys().expect("beta has a root").keys(),
+            warren_discovery_core::DirectoryTrustV3::shipped(beta.contract_environment())
+                .ok()
+                .as_ref(),
         )
         .expect("the live directory verifies"),
     )

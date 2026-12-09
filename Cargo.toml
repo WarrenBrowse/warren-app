@@ -207,6 +207,7 @@ warrenguard-transport = { path = "../warrenguard/crates/warrenguard-transport" }
 warrenguard-transport-core = { path = "../warrenguard/crates/warrenguard-transport-core" }
 warrenguard-config = { path = "../warrenguard/crates/warrenguard-config" }
 warrenguard-token = { path = "../warrenguard/crates/warrenguard-token" }
+warrenguard-suite = { path = "../warrenguard/crates/warrenguard-suite" }
 
 # The SDK (warren-api/-identity/-discovery) declares warren-contract as a
 # git-dep so it self-resolves for downstream consumers with no sibling; here we

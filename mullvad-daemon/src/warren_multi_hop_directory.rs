@@ -3,15 +3,16 @@
 //! This is the client half of the dynamic, secure multi-hop design. It
 //! mirrors [`crate::warren_relay_list_updater`] (periodic fetch of a
 //! signed artifact from warren-api, verified before use) but targets
-//! `GET {api_url}/v2/multihop/directory` (falling back to the frozen
-//! `/v1` route on a backend that predates it), a
-//! [`warren_discovery_core::SignedMultiHopDirectory`].
+//! `GET {api_url}/v3/multihop/directory` when the build ships composite
+//! anchors, then `/v2` (falling back to the frozen `/v1` route on a backend
+//! that predates it), a [`warren_discovery_core::SignedMultiHopDirectory`].
 //!
 //! Trust chain enforced on every fetch (see
-//! [`warren_discovery_core::verify_multihop_directory_any`]):
+//! [`warren_discovery_core::verify_multihop_directory_body`]):
 //! server envelope (pinned server key, freshness/anti-rollback) → root
 //! certificate (pinned **root** key) → operational-signed node
-//! descriptors. warren-api can never forge a node.
+//! descriptors, each step under the composite anchors on `/v3`.
+//! warren-api can never forge a node.
 //!
 //! From a verified directory the client selects a **circuit**: two
 //! distinct nodes (entry + exit). Security rule enforced by
@@ -27,11 +28,12 @@ use std::time::Duration;
 use futures::FutureExt;
 use talpid_warren_tunnel::{MultiHopConfig, WarrenDrainPass};
 use warren_discovery_core::{
-    Continent, DEFAULT_RTT_TTL_SECS, DirectoryError, ExitCandidate, MULTIHOP_DIRECTORY_PATH_V1,
-    MULTIHOP_DIRECTORY_PATH_V2, NodeEntry, PATH_QUALITY_VERSION, PathAwareParams,
+    Continent, DEFAULT_RTT_TTL_SECS, DirectoryBodyError, DirectoryError, DirectoryTrustV3,
+    ExitCandidate, MULTIHOP_DIRECTORY_PATH_V1, MULTIHOP_DIRECTORY_PATH_V2,
+    MULTIHOP_DIRECTORY_PATH_V3, NodeEntry, PATH_QUALITY_VERSION, PathAwareParams,
     PathQualityAdvisory, RttCache, VerifiedMultiHopDirectory, continent_of_country, node_rtt_from,
     pick_exit, prefer_client_continent, select_circuit_path_aware, valid_circuits,
-    verify_multihop_directory_any,
+    verify_multihop_directory_body, verify_multihop_directory_v3,
 };
 
 use crate::warren_artifact_refresh::{
@@ -89,6 +91,8 @@ pub enum Error {
     Oversized,
     #[error("directory verification failed")]
     Verify(#[from] DirectoryError),
+    #[error("directory verification failed")]
+    VerifyBody(#[from] DirectoryBodyError),
     #[error("directory is expired")]
     Expired,
     /// The build pins no server key, so no directory can be trusted.
@@ -126,7 +130,10 @@ pub(crate) enum RootPinMode {
 #[must_use]
 pub(crate) fn root_pin_mode() -> RootPinMode {
     root_pin_mode_from(
-        crate::warren_product_config::anchor_override("WARREN_MULTIHOP_ROOT_PUBKEY").as_deref(),
+        crate::warren_product_config::anchor_override(
+            crate::warren_product_config::MULTIHOP_ROOT_OVERRIDE,
+        )
+        .as_deref(),
         baked_root_pins(warren_product_env::CURRENT),
     )
 }
@@ -913,7 +920,7 @@ pub(crate) fn select_one_hop_among(
 /// # Errors
 /// - [`Error::NotPublished`] on `404` (no directory yet).
 /// - [`Error::Status`] on any other non-200.
-/// - [`Error::Verify`] if the trust chain does not verify.
+/// - [`Error::VerifyBody`] if the trust chain does not verify.
 /// - [`Error::Expired`] if the signed `expires_at` is in the past.
 pub async fn fetch_and_verify(
     http: &reqwest::Client,
@@ -922,7 +929,18 @@ pub async fn fetch_and_verify(
     root_pins: &[String],
     now_unix: u64,
 ) -> Result<VerifiedMultiHopDirectory, Error> {
-    match fetch_verify_with_body(http, api_url, server_pins, root_pins, now_unix, None).await? {
+    let trust_v3 = crate::warren_product_config::directory_trust_v3();
+    match fetch_verify_with_body(
+        http,
+        api_url,
+        server_pins,
+        root_pins,
+        trust_v3.as_ref(),
+        now_unix,
+        None,
+    )
+    .await?
+    {
         DirectoryFetch::Updated { dir, .. } => Ok(dir),
         // Unreachable without a validator (the request carries no
         // If-None-Match); surfaced as the raw status defensively.
@@ -946,12 +964,15 @@ enum DirectoryFetch {
 /// Like [`fetch_and_verify`] but conditional (`etag`) and returning the raw
 /// signed JSON body, so the caller can persist it for a cold-start disk
 /// cache and later re-verify it from scratch (see
-/// [`verify_cached_directory`]).
+/// [`verify_cached_directory`]). `trust_v3` is the composite anchors of the
+/// compiled environment ([`crate::warren_product_config::directory_trust_v3`]):
+/// with them the `/v3` route is read first.
 async fn fetch_verify_with_body(
     http: &reqwest::Client,
     api_url: &str,
     server_pins: &[String],
     root_pins: &[String],
+    trust_v3: Option<&DirectoryTrustV3>,
     now_unix: u64,
     etag: Option<String>,
 ) -> Result<DirectoryFetch, Error> {
@@ -962,6 +983,12 @@ async fn fetch_verify_with_body(
     // against both (`incidents/2026-09-21-a-new-directory-field-*` explains why
     // it is a route and not a field).
     let base = api_url.trim_end_matches('/');
+    if let Some(trust) = trust_v3 {
+        let url = format!("{base}{MULTIHOP_DIRECTORY_PATH_V3}");
+        if let Some(fetched) = fetch_v3(http, &url, trust, now_unix, etag.clone()).await? {
+            return Ok(fetched);
+        }
+    }
     let dual_stack = format!("{base}{MULTIHOP_DIRECTORY_PATH_V2}");
     let frozen = format!("{base}{MULTIHOP_DIRECTORY_PATH_V1}");
     let (body, etag) = match conditional_get(http, &dual_stack, etag.clone()).await? {
@@ -977,7 +1004,7 @@ async fn fetch_verify_with_body(
         FetchResponse::Oversized => return Err(Error::Oversized),
         FetchResponse::Body { body, etag } => (body, etag),
     };
-    let verified = verify_pinned_directory(&body, server_pins, root_pins)?;
+    let verified = verify_pinned_directory_under(&body, server_pins, root_pins, trust_v3)?;
     if verified.is_expired(now_unix) {
         return Err(Error::Expired);
     }
@@ -986,6 +1013,50 @@ async fn fetch_verify_with_body(
         body,
         etag,
     })
+}
+
+/// The `/v3` directory under the composite anchors, or `None` to read
+/// `/v2`: a `404` (a backend without anchor keys or chain), another status,
+/// an expired copy or one that does not verify. While `/v2` is served a
+/// `404` already leads there, so refusing a bad `/v3` copy would add no
+/// protection and would cost the circuit on a misconfigured stack.
+///
+/// # Errors
+///
+/// [`Error::Http`] when the host does not answer: `/v2` lives on the same
+/// host, and asking it would only cost the refresh a second timeout.
+async fn fetch_v3(
+    http: &reqwest::Client,
+    url: &str,
+    trust: &DirectoryTrustV3,
+    now_unix: u64,
+    etag: Option<String>,
+) -> Result<Option<DirectoryFetch>, Error> {
+    let (body, etag) = match conditional_get(http, url, etag).await? {
+        FetchResponse::NotModified => return Ok(Some(DirectoryFetch::NotModified)),
+        FetchResponse::Body { body, etag } => (body, etag),
+        FetchResponse::Status(_) | FetchResponse::Oversized => return Ok(None),
+    };
+    match verify_multihop_directory_v3(&body, trust) {
+        Ok(verified) if !verified.directory.is_expired(now_unix) => {
+            // The stack signs under its composite server anchor: from now on
+            // its route KEM key must carry the envelope of that anchor too.
+            warren_api::CompositeServer::process().learned(trust.server.clone());
+            Ok(Some(DirectoryFetch::Updated {
+                dir: verified.directory,
+                body,
+                etag,
+            }))
+        }
+        Ok(_) => {
+            log::warn!("multi-hop directory: the /v3 copy is expired, reading /v2");
+            Ok(None)
+        }
+        Err(e) => {
+            log::warn!("multi-hop directory: the /v3 copy is refused, reading /v2: {e}");
+            Ok(None)
+        }
+    }
 }
 
 /// Parse + version-gate a path-quality advisory body. `None` on any
@@ -1051,20 +1122,39 @@ enum CachedSeed {
 /// trust-on-first-use, and a build whose environment has no server key must
 /// trust no directory at all. (An empty ROOT set is the explicit
 /// `INSECURE_TOFU` development mode, decided by [`root_pin_mode`].)
+///
+/// A body of either form is accepted, as the cache holds whichever route
+/// served it: a `/v3` envelope only under the composite anchors of the
+/// compiled environment, anything else under the Ed25519 pins.
 fn verify_pinned_directory(
     body: &str,
     server_pins: &[String],
     root_pins: &[String],
+) -> Result<VerifiedMultiHopDirectory, Error> {
+    verify_pinned_directory_under(
+        body,
+        server_pins,
+        root_pins,
+        crate::warren_product_config::directory_trust_v3().as_ref(),
+    )
+}
+
+fn verify_pinned_directory_under(
+    body: &str,
+    server_pins: &[String],
+    root_pins: &[String],
+    trust_v3: Option<&DirectoryTrustV3>,
 ) -> Result<VerifiedMultiHopDirectory, Error> {
     if server_pins.is_empty() {
         return Err(Error::NoPinnedServerKey);
     }
     let server_refs: Vec<&str> = server_pins.iter().map(String::as_str).collect();
     let root_refs: Vec<&str> = root_pins.iter().map(String::as_str).collect();
-    Ok(verify_multihop_directory_any(
+    Ok(verify_multihop_directory_body(
         body,
         &server_refs,
         &root_refs,
+        trust_v3,
     )?)
 }
 
@@ -1966,6 +2056,7 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
         // directory then costs a header round trip (304), not a body
         // re-download + full PKI re-verification every half hour.
         let mut dir_etag: Option<String> = None;
+        let directory_trust_v3 = crate::warren_product_config::directory_trust_v3();
 
         loop {
             let settings = cfg.settings_rx.borrow().clone();
@@ -2079,6 +2170,7 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
                         &cfg.api_url,
                         &cfg.server_pins,
                         &root_pins,
+                        directory_trust_v3.as_ref(),
                         now_unix(),
                         dir_etag.clone(),
                     )
@@ -2146,7 +2238,12 @@ pub(crate) fn spawn(mut cfg: UpdaterConfig) {
                         }
                         // Verification / freshness failures are SECURITY
                         // failures: never trust the forged answer; keep cache.
-                        Err(e @ (Error::Verify(_) | Error::Expired | Error::NoPinnedServerKey)) => {
+                        Err(
+                            e @ (Error::Verify(_)
+                            | Error::VerifyBody(_)
+                            | Error::Expired
+                            | Error::NoPinnedServerKey),
+                        ) => {
                             retry_backoff.clear();
                             log::warn!(
                                 "Warren multi-hop directory failed verification ({e}); \
@@ -6244,6 +6341,227 @@ mod tests {
         let server_pins = [hex::encode(server.verifying_key().as_bytes())];
         let root_pins = [hex::encode(root.verifying_key().as_bytes())];
         (body, server_pins, root_pins)
+    }
+
+    fn composite(class: &'static str, seed: u8) -> warren_discovery_core::suite_types::SigningKey {
+        use warren_discovery_core::suite_types::{HolderSeed, KeyClass, KeyPurpose, SigAlg};
+        warren_discovery_core::suite_types::SigningKey::derive(
+            &HolderSeed::from_bytes([seed; 32]),
+            KeyClass::new(class).unwrap(),
+            SigAlg::ANCHOR,
+            KeyPurpose::Objects,
+        )
+        .unwrap()
+    }
+
+    fn envelope_trust(
+        key: &warren_discovery_core::suite_types::SigningKey,
+    ) -> warren_discovery_core::EnvelopeTrust {
+        use warren_discovery_core::suite_types::{
+            AnchorKey, PolicyRow, SigAlg, SigPolicy, TrustAnchor,
+        };
+        warren_discovery_core::EnvelopeTrust {
+            anchor: TrustAnchor::new(
+                b"warren/test/anchor".to_vec(),
+                1,
+                vec![AnchorKey {
+                    key: key.public_key().clone(),
+                    purpose: key.purpose(),
+                }],
+            ),
+            row: PolicyRow::new(
+                SigPolicy::Hybrid,
+                vec![SigAlg::ANCHOR],
+                vec![SigAlg::ANCHOR],
+                Vec::new(),
+            )
+            .unwrap(),
+        }
+    }
+
+    #[test]
+    fn a_cached_v3_body_is_verified_under_the_composite_anchors_only() {
+        let (_, server_pins, root_pins) = minted_cache_body(100_000);
+        let (root, operational, server) = (
+            composite("root", 4),
+            composite("operational", 5),
+            composite("server", 6),
+        );
+        let body = warren_discovery_core::test_helpers::mint_directory_v3_json(
+            &warren_discovery_core::test_helpers::DirectoryV3Signers {
+                root: &root,
+                operational: &operational,
+                operational_legacy: &SigningKey::from_bytes(&[0x02; 32]),
+                server: &server,
+            },
+            9,
+            1_000,
+            100_000,
+        );
+        let trust = DirectoryTrustV3 {
+            server: envelope_trust(&server),
+            root: envelope_trust(&root),
+        };
+
+        let verified = verify_pinned_directory_under(&body, &server_pins, &root_pins, Some(&trust))
+            .expect("the /v3 copy verifies under its anchors");
+        assert_eq!(verified.generation, 9);
+        assert!(
+            verify_pinned_directory_under(&body, &server_pins, &root_pins, None).is_err(),
+            "a build without composite anchors trusts no /v3 copy"
+        );
+    }
+
+    /// A stack serving `/v2` (generation 7, from [`minted_cache_body`]) and,
+    /// when `v3` is set, `/v3` with that status and body, plus the trust a
+    /// build holds for its composite anchors and the `/v3` copy a stack
+    /// signed under them (generation 9).
+    struct DualStack {
+        server: mockito::ServerGuard,
+        server_pins: [String; 1],
+        root_pins: [String; 1],
+        trust: DirectoryTrustV3,
+        signers: (
+            warren_discovery_core::suite_types::SigningKey,
+            warren_discovery_core::suite_types::SigningKey,
+            warren_discovery_core::suite_types::SigningKey,
+        ),
+    }
+
+    impl DualStack {
+        async fn new() -> Self {
+            let (v2, server_pins, root_pins) = minted_cache_body(100_000);
+            let mut server = mockito::Server::new_async().await;
+            server
+                .mock("GET", MULTIHOP_DIRECTORY_PATH_V2)
+                .with_status(200)
+                .with_body(v2)
+                .create_async()
+                .await;
+            let signers = (
+                composite("root", 4),
+                composite("operational", 5),
+                composite("server", 6),
+            );
+            let trust = DirectoryTrustV3 {
+                server: envelope_trust(&signers.2),
+                root: envelope_trust(&signers.0),
+            };
+            Self {
+                server,
+                server_pins,
+                root_pins,
+                trust,
+                signers,
+            }
+        }
+
+        fn v3_body(&self, server: &warren_discovery_core::suite_types::SigningKey) -> String {
+            self.v3_body_expiring(server, 100_000)
+        }
+
+        fn v3_body_expiring(
+            &self,
+            server: &warren_discovery_core::suite_types::SigningKey,
+            expires_at: u64,
+        ) -> String {
+            warren_discovery_core::test_helpers::mint_directory_v3_json(
+                &warren_discovery_core::test_helpers::DirectoryV3Signers {
+                    root: &self.signers.0,
+                    operational: &self.signers.1,
+                    operational_legacy: &SigningKey::from_bytes(&[0x02; 32]),
+                    server,
+                },
+                9,
+                1_000,
+                expires_at,
+            )
+        }
+
+        async fn serve_v3(&mut self, status: usize, body: String) {
+            self.server
+                .mock("GET", MULTIHOP_DIRECTORY_PATH_V3)
+                .with_status(status)
+                .with_body(body)
+                .create_async()
+                .await;
+        }
+
+        /// The generation the daemon's fetch reads at `now`, with or
+        /// without the composite anchors.
+        async fn read(&self, with_trust: bool, now: u64) -> Result<u64, Error> {
+            let fetched = fetch_verify_with_body(
+                &reqwest::Client::new(),
+                &self.server.url(),
+                &self.server_pins,
+                &self.root_pins,
+                with_trust.then_some(&self.trust),
+                now,
+                None,
+            )
+            .await?;
+            match fetched {
+                DirectoryFetch::Updated { dir, .. } => Ok(dir.generation),
+                DirectoryFetch::NotModified => Err(Error::Status(304)),
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_build_with_composite_anchors_reads_the_v3_directory() {
+        let mut stack = DualStack::new().await;
+        let body = stack.v3_body(&stack.signers.2);
+        stack.serve_v3(200, body).await;
+
+        assert_eq!(stack.read(true, 50_000).await.unwrap(), 9);
+        assert!(
+            warren_api::CompositeServer::process().required().is_some(),
+            "the route KEM key is now held to the composite anchor's envelope"
+        );
+        assert_eq!(
+            stack.read(false, 50_000).await.unwrap(),
+            7,
+            "a build without composite anchors never asks /v3"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_missing_or_failing_v3_route_falls_back_to_v2() {
+        for status in [404, 500] {
+            let mut stack = DualStack::new().await;
+            stack.serve_v3(status, String::new()).await;
+
+            assert_eq!(stack.read(true, 50_000).await.unwrap(), 7, "{status}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_v3_copy_signed_outside_the_anchors_falls_back_to_v2() {
+        let mut stack = DualStack::new().await;
+        let body = stack.v3_body(&composite("server", 0x41));
+        stack.serve_v3(200, body).await;
+
+        assert_eq!(stack.read(true, 50_000).await.unwrap(), 7);
+    }
+
+    #[tokio::test]
+    async fn an_expired_v3_copy_falls_back_to_a_fresh_v2_one() {
+        let mut stack = DualStack::new().await;
+        let body = stack.v3_body_expiring(&stack.signers.2, 40_000);
+        stack.serve_v3(200, body).await;
+
+        assert_eq!(stack.read(true, 50_000).await.unwrap(), 7);
+    }
+
+    #[tokio::test]
+    async fn a_v3_not_modified_answer_keeps_the_cached_directory() {
+        let mut stack = DualStack::new().await;
+        stack.serve_v3(304, String::new()).await;
+
+        assert!(matches!(
+            stack.read(true, 50_000).await,
+            Err(Error::Status(304))
+        ));
     }
 
     #[test]

@@ -15,7 +15,7 @@
 //! fetch is worth issuing.
 
 use parking_lot::Mutex;
-use warren_api::{HttpTransport, WarrenApiClient};
+use warren_api::{ClientError, HttpTransport, WarrenApiClient};
 
 /// The daemon's `UPDATE_INTERVAL`: a copy older than this is refetched.
 const STALE_AFTER_SECS: u64 = 60 * 60;
@@ -31,9 +31,15 @@ struct Entry {
     fetched_at: u64,
 }
 
+/// Whether a copy expiring at `expires_at` stays valid past the dial it
+/// feeds.
+fn fresh_until(now_unix: u64, expires_at: u64) -> bool {
+    now_unix.saturating_add(EXPIRY_MARGIN_SECS) < expires_at
+}
+
 impl Entry {
     fn valid_at(&self, now_unix: u64) -> bool {
-        now_unix.saturating_add(EXPIRY_MARGIN_SECS) < self.expires_at
+        fresh_until(now_unix, self.expires_at)
     }
 
     /// Younger than the staleness bound. A clock that went backwards reads as
@@ -137,16 +143,61 @@ impl DirectoryCache {
             }
         }
     }
+
+    /// [`Self::fetch_or_cached`], reading the `/v3` directory first: the build
+    /// holds composite anchors, so the copy signed under them is preferred.
+    /// While both routes are served, a `/v3` that is missing, unreachable or
+    /// refused by [`verify`] costs one request and the dial proceeds on the
+    /// `/v2` copy, the same fallback the daemon and the exit apply.
+    /// `on_v3_read` runs when a `/v3` copy is taken: the stack signs under
+    /// its composite server anchor.
+    pub(crate) async fn fetch_or_cached_preferring_v3<T: HttpTransport>(
+        &self,
+        client: &WarrenApiClient<T>,
+        now_unix: u64,
+        verify: impl Fn(&str) -> bool,
+        on_v3_read: impl FnOnce(),
+    ) -> Option<String> {
+        if let Some(raw) = self.fresh(now_unix) {
+            return Some(raw);
+        }
+        match client.fetch_multihop_directory_v3().await {
+            // An expired copy would only be refused at dial time, so a stack
+            // whose `/v3` signing stalled is read on `/v2` like a refused one.
+            Ok(Some(raw))
+                if verify(&raw)
+                    && expires_at_of(&raw)
+                        .is_some_and(|expires_at| fresh_until(now_unix, expires_at)) =>
+            {
+                self.store(&raw, now_unix);
+                on_v3_read();
+                return Some(raw);
+            }
+            Ok(Some(_)) => log::warn!("fetchMultihopDirectory: v3 directory rejected; reading v2"),
+            Ok(None) => log::info!("fetchMultihopDirectory: no v3 directory served; reading v2"),
+            // Both routes are on the same host: an unreachable one would cost
+            // the connect a second timeout on `/v2`.
+            Err(e @ (ClientError::Transport(_) | ClientError::AllHostsBlocked)) => {
+                log::warn!("fetchMultihopDirectory: fetch failed: {e}");
+                return self.unexpired(now_unix);
+            }
+            Err(e) => log::warn!("fetchMultihopDirectory: v3 fetch failed: {e}; reading v2"),
+        }
+        self.fetch_or_cached(client, now_unix, verify).await
+    }
 }
 
 /// The signed `expires_at` of a verified directory blob: the cache only
 /// needs the validity window, and the caller's verifier has already checked
-/// the signature that covers it.
+/// the signature that covers it. A `/v3` envelope carries the directory as
+/// its signed `body` text.
 fn expires_at_of(raw: &str) -> Option<u64> {
-    serde_json::from_str::<serde_json::Value>(raw)
-        .ok()?
-        .get("expires_at")?
-        .as_u64()
+    let value: serde_json::Value = serde_json::from_str(raw).ok()?;
+    let document = match value.get("body").and_then(serde_json::Value::as_str) {
+        Some(body) => serde_json::from_str(body).ok()?,
+        None => value,
+    };
+    document.get("expires_at")?.as_u64()
 }
 
 #[cfg(test)]
@@ -171,7 +222,9 @@ mod tests {
 
     struct State {
         calls: AtomicUsize,
+        v3_calls: AtomicUsize,
         answer: Mutex<Answer>,
+        v3_answer: Mutex<Answer>,
     }
 
     /// The HTTP boundary, counted: the cache is only right if the count is.
@@ -182,32 +235,49 @@ mod tests {
         fn answering(body: String) -> Self {
             Self(Arc::new(State {
                 calls: AtomicUsize::new(0),
+                v3_calls: AtomicUsize::new(0),
                 answer: Mutex::new(Answer::Body(body)),
+                v3_answer: Mutex::new(Answer::NotFound),
             }))
         }
 
+        /// The requests to the `/v1` or `/v2` routes.
         fn calls(&self) -> usize {
             self.0.calls.load(Ordering::SeqCst)
+        }
+
+        fn v3_calls(&self) -> usize {
+            self.0.v3_calls.load(Ordering::SeqCst)
         }
 
         fn set(&self, answer: Answer) {
             *self.0.answer.lock() = answer;
         }
+
+        fn set_v3(&self, answer: Answer) {
+            *self.0.v3_answer.lock() = answer;
+        }
     }
 
     impl HttpTransport for CountingTransport {
         async fn execute(&self, request: HttpRequest) -> Result<HttpResponse, TransportError> {
-            // Either route: the SDK asks for the dual-stack one and falls
-            // back to the frozen one, and this cache is indifferent to which
-            // answered.
-            assert!(
-                request.url.ends_with("/v1/multihop/directory")
-                    || request.url.ends_with("/v2/multihop/directory"),
-                "{}",
-                request.url
-            );
-            self.0.calls.fetch_add(1, Ordering::SeqCst);
-            match &*self.0.answer.lock() {
+            let answer = if request.url.ends_with("/v3/multihop/directory") {
+                self.0.v3_calls.fetch_add(1, Ordering::SeqCst);
+                &self.0.v3_answer
+            } else {
+                // Either route: the SDK asks for the dual-stack one and falls
+                // back to the frozen one, and this cache is indifferent to
+                // which answered.
+                assert!(
+                    request.url.ends_with("/v1/multihop/directory")
+                        || request.url.ends_with("/v2/multihop/directory"),
+                    "{}",
+                    request.url
+                );
+                self.0.calls.fetch_add(1, Ordering::SeqCst);
+                &self.0.answer
+            };
+            match &*answer.lock() {
                 Answer::Body(body) => Ok(HttpResponse::new(200, body.as_bytes().to_vec())),
                 Answer::NotFound => Ok(HttpResponse::new(404, Vec::new())),
                 // An `Io` failure, the class a request dying in its timeout
@@ -392,6 +462,110 @@ mod tests {
         assert_eq!(
             first, None,
             "a blob the engine would reject is not handed out"
+        );
+    }
+
+    /// A `/v3` envelope around a directory: the cache reads its validity
+    /// from the signed body text.
+    fn envelope(expires_at: u64) -> String {
+        serde_json::json!({
+            "schema": "warren/multihop-directory/v3",
+            "body": directory(expires_at),
+            "signatures": [],
+        })
+        .to_string()
+    }
+
+    #[tokio::test]
+    async fn a_build_with_composite_anchors_reads_and_keeps_the_v3_directory() {
+        let transport = CountingTransport::answering(directory(NOW + 6 * 3600));
+        transport.set_v3(Answer::Body(envelope(NOW + 6 * 3600)));
+        let client = client(&transport);
+        let cache = DirectoryCache::new();
+
+        let learned = std::cell::Cell::new(0);
+        let first = cache
+            .fetch_or_cached_preferring_v3(&client, NOW, accept, || learned.set(learned.get() + 1))
+            .await;
+        let second = cache
+            .fetch_or_cached_preferring_v3(&client, NOW + 3599, accept, || unreachable!())
+            .await;
+
+        assert_eq!(first, Some(envelope(NOW + 6 * 3600)));
+        assert_eq!(second, first, "the envelope's signed expiry keys the cache");
+        assert_eq!((transport.v3_calls(), transport.calls()), (1, 0));
+        assert_eq!(
+            learned.get(),
+            1,
+            "the stack shows its composite anchor once"
+        );
+    }
+
+    /// The callback of a fetch that must not take a `/v3` copy.
+    fn no_v3() {
+        panic!("no /v3 copy was taken");
+    }
+
+    #[tokio::test]
+    async fn a_missing_or_refused_v3_directory_falls_back_to_v2() {
+        let transport = CountingTransport::answering(directory(NOW + 6 * 3600));
+        let client = client(&transport);
+        let cache = DirectoryCache::new();
+
+        let missing = cache
+            .fetch_or_cached_preferring_v3(&client, NOW, accept, no_v3)
+            .await;
+        assert_eq!(missing, Some(directory(NOW + 6 * 3600)));
+
+        transport.set_v3(Answer::Body(envelope(NOW + 6 * 3600)));
+        let refuses_v3 = |raw: &str| !raw.contains("\"schema\"");
+        let refused = cache
+            .fetch_or_cached_preferring_v3(&client, NOW + 3600, refuses_v3, no_v3)
+            .await;
+
+        assert_eq!(refused, Some(directory(NOW + 6 * 3600)));
+        assert_eq!((transport.v3_calls(), transport.calls()), (2, 2));
+    }
+
+    #[tokio::test]
+    async fn an_expired_v3_directory_falls_back_to_a_fresh_v2_one() {
+        // A stack whose `/v3` signing stalled still serves a valid `/v2`.
+        let transport = CountingTransport::answering(directory(NOW + 6 * 3600));
+        transport.set_v3(Answer::Body(envelope(NOW + 30)));
+        let client = client(&transport);
+        let cache = DirectoryCache::new();
+
+        let read = cache
+            .fetch_or_cached_preferring_v3(&client, NOW, accept, no_v3)
+            .await;
+
+        assert_eq!(read, Some(directory(NOW + 6 * 3600)));
+        assert_eq!((transport.v3_calls(), transport.calls()), (1, 1));
+    }
+
+    #[tokio::test]
+    async fn an_unreachable_api_costs_one_request_and_serves_the_unexpired_copy() {
+        let transport = CountingTransport::answering(directory(NOW + 6 * 3600));
+        transport.set_v3(Answer::Body(envelope(NOW + 6 * 3600)));
+        let client = client(&transport);
+        let cache = DirectoryCache::new();
+        let first = cache
+            .fetch_or_cached_preferring_v3(&client, NOW, accept, || {})
+            .await;
+
+        transport.set_v3(Answer::Down);
+        let later = cache
+            .fetch_or_cached_preferring_v3(&client, NOW + 3600, accept, no_v3)
+            .await;
+
+        assert_eq!(
+            later, first,
+            "the last good copy is served through the outage"
+        );
+        assert_eq!(
+            (transport.v3_calls(), transport.calls()),
+            (2, 0),
+            "the /v2 route of the same host is not asked to time out again"
         );
     }
 

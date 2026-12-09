@@ -1551,9 +1551,25 @@ fn fetch_multihop_directory_raw() -> String {
     // resolver never holds the connect.
     let resolutions = crate::protected_transport::mint_resolutions();
     runtime.spawn(async move { resolutions.prime(PRODUCT_API_URL).await });
-    runtime
-        .block_on(DIRECTORY_CACHE.fetch_or_cached(client, now_unix_secs(), verify_directory))
-        .unwrap_or_default()
+    // A build whose table holds composite anchors reads `/v3` first; any
+    // other keeps the `/v2` route it can verify.
+    let now = now_unix_secs();
+    let fetch = async {
+        if let Some(trust) = crate::product::directory_trust_v3() {
+            // The stack signs under its composite server anchor once its
+            // `/v3` copy is taken: its route KEM key is then held to the
+            // envelope of that anchor (`warren_api::CompositeServer`).
+            let learned = move || warren_api::CompositeServer::process().learned(trust.server);
+            DIRECTORY_CACHE
+                .fetch_or_cached_preferring_v3(client, now, verify_directory, learned)
+                .await
+        } else {
+            DIRECTORY_CACHE
+                .fetch_or_cached(client, now, verify_directory)
+                .await
+        }
+    };
+    runtime.block_on(fetch).unwrap_or_default()
 }
 
 /// The cover domains of the directory this process last fetched, for the

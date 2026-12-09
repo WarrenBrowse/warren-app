@@ -16,7 +16,7 @@ use std::{
     },
 };
 
-use warren_api::{HttpTransport, RouteAdmission, TokenManager};
+use warren_api::{CompositeServer, HttpTransport, RouteAdmission, TokenManager};
 use warren_contract::dto::RouteAdmissionInfo;
 
 use crate::RouteAdmissionSource;
@@ -37,6 +37,10 @@ pub struct RouteKemTrust {
     pub server_pins: Vec<String>,
     /// The file the last signed block is kept in. `None` keeps nothing.
     pub remembered_at: Option<PathBuf>,
+    /// The stack's composite server anchor once its `/v3` directory was
+    /// read under it: from then on the block's `route-kem-key/v2` envelope
+    /// must verify under it as well ([`CompositeServer`]).
+    pub composite_server: CompositeServer,
 }
 
 /// The file, in the client's cache directory, that keeps the last signed
@@ -70,16 +74,19 @@ pub fn remember_route_admission(path: &Path, admission: Option<&RouteAdmission>)
     }
 }
 
-/// The block kept at `path`, trusted again only as far as its signature:
-/// verified against `server_pins` at `now`, like a block just fetched.
+/// The block kept at `path`, trusted again only as far as its signatures:
+/// verified against `server_pins`, and against the composite anchor
+/// `composite_server` has learned, at `now`, like a block just fetched.
 pub fn remembered_route_admission(
     path: &Path,
     server_pins: &[String],
+    composite_server: &CompositeServer,
     now: u64,
 ) -> Option<RouteAdmission> {
     let info: RouteAdmissionInfo = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
     let pins: Vec<&str> = server_pins.iter().map(String::as_str).collect();
-    RouteAdmission::from_info(&info, &pins, now).ok()
+    let composite = composite_server.required();
+    RouteAdmission::from_info_under(&info, &pins, composite.as_ref(), now).ok()
 }
 
 /// Route admission as a manager's last directory announced it: read at each
@@ -144,7 +151,12 @@ impl<T: HttpTransport> DirectoryRouteAdmission<T> {
         self.kept
             .get_or_init(|| {
                 let path = self.trust.remembered_at.as_deref()?;
-                remembered_route_admission(path, &self.trust.server_pins, now)
+                remembered_route_admission(
+                    path,
+                    &self.trust.server_pins,
+                    &self.trust.composite_server,
+                    now,
+                )
             })
             .clone()
             .filter(|admission| now < admission.valid_until())
@@ -167,7 +179,7 @@ mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicU64, Ordering};
 
-    use warren_api::{BlindingKey, TokenManager, WarrenApiClient};
+    use warren_api::{BlindingKey, CompositeServer, TokenManager, WarrenApiClient};
     use warren_identity::WarrenIdentity;
 
     use super::{
@@ -247,6 +259,7 @@ mod tests {
             max_routes_per_anchor: 32,
             exit_ids_hex: vec![warren_contract::dto::ExitId::from_bytes([9; 16])],
             kem_signature: None,
+            kem_key_envelope: None,
         };
         info.kem_signature = Some(warren_contract::route_kem::sign(
             &info,
@@ -288,6 +301,7 @@ mod tests {
             RouteKemTrust {
                 server_pins: vec![server_pin()],
                 remembered_at,
+                composite_server: CompositeServer::default(),
             },
             Arc::new(move || clock.load(Ordering::Relaxed)),
         )

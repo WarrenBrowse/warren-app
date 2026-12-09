@@ -47,6 +47,40 @@ fn server_pins_from(
     }
 }
 
+/// The development override of the multi-hop root set.
+pub(crate) const MULTIHOP_ROOT_OVERRIDE: &str = "WARREN_MULTIHOP_ROOT_PUBKEY";
+
+/// The composite anchors the `/v3` multi-hop directory is verified under:
+/// the compiled environment's. `None` while an override replaces the server
+/// key or the root (that stack signs with no anchor of this build), and
+/// while the environment's table holds no composite key; the directory is
+/// then read from `/v2` alone. Resolved once per process: the table is
+/// compiled and the overrides are read at start, so every fetch and every
+/// cache read holds the same anchors without parsing the table again.
+pub(crate) fn directory_trust_v3() -> Option<warren_discovery_core::DirectoryTrustV3> {
+    static TRUST: std::sync::OnceLock<Option<warren_discovery_core::DirectoryTrustV3>> =
+        std::sync::OnceLock::new();
+    TRUST
+        .get_or_init(|| {
+            directory_trust_v3_from(
+                anchor_override(SERVER_PUBKEY_OVERRIDE).is_some()
+                    || anchor_override(MULTIHOP_ROOT_OVERRIDE).is_some(),
+                warren_product_env::CURRENT,
+            )
+        })
+        .clone()
+}
+
+fn directory_trust_v3_from(
+    overridden: bool,
+    env: ProductEnv,
+) -> Option<warren_discovery_core::DirectoryTrustV3> {
+    if overridden {
+        return None;
+    }
+    warren_discovery_core::DirectoryTrustV3::shipped(env.contract_environment()).ok()
+}
+
 /// The value of the environment variable `name` when it replaces a compiled trust anchor (the
 /// server key, the multi-hop root). Only development builds (the `api-override` feature) honour
 /// one: in a release build, a leftover development variable in the service environment must not
@@ -127,6 +161,22 @@ mod product_env_drift_gate {
                 env.name()
             );
         }
+    }
+
+    #[test]
+    fn the_v3_directory_is_read_under_the_composite_anchors_of_the_compiled_table() {
+        for env in [ProductEnv::Beta, ProductEnv::Staging] {
+            assert!(
+                super::directory_trust_v3_from(false, env).is_some(),
+                "{} ships composite anchors",
+                env.name()
+            );
+            assert!(
+                super::directory_trust_v3_from(true, env).is_none(),
+                "an overridden stack signs with no anchor of this build"
+            );
+        }
+        assert!(super::directory_trust_v3_from(false, ProductEnv::Prod).is_none());
     }
 
     #[test]

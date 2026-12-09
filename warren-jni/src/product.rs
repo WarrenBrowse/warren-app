@@ -7,7 +7,7 @@
 //! `WARREN_PRODUCT_ENV=beta` to the cargo build.
 
 use warren_discovery_core::{
-    DirectoryError, SignedError, VerifiedMultiHopDirectory, VerifiedRelayList,
+    DirectoryBodyError, DirectoryTrustV3, SignedError, VerifiedMultiHopDirectory, VerifiedRelayList,
 };
 use warren_product_env::{PinnedKeys, ProductEnv, UnprovisionedAnchor};
 
@@ -39,9 +39,10 @@ pub enum PinnedVerifyError {
     /// The compiled environment pins no key for this anchor.
     #[error(transparent)]
     Unprovisioned(#[from] UnprovisionedAnchor),
-    /// The multi-hop directory did not verify against the pins.
+    /// The multi-hop directory did not verify against the pins, or a `/v3`
+    /// copy against the composite anchors.
     #[error(transparent)]
-    Directory(#[from] DirectoryError),
+    Directory(#[from] DirectoryBodyError),
     /// The exit list did not verify against the pins.
     #[error(transparent)]
     RelayList(#[from] SignedError),
@@ -78,11 +79,25 @@ fn verify_multihop_directory_for(
 ) -> Result<VerifiedMultiHopDirectory, PinnedVerifyError> {
     let servers = env.server_keys()?;
     let roots = env.multihop_root_keys()?;
-    Ok(warren_discovery_core::verify_multihop_directory_any(
+    // A `/v3` body is held to the composite anchors of the same environment.
+    let trust_v3 = directory_trust_v3_for(env);
+    Ok(warren_discovery_core::verify_multihop_directory_body(
         raw,
         servers.keys(),
         roots.keys(),
+        trust_v3.as_ref(),
     )?)
+}
+
+/// The composite anchors the compiled environment verifies the `/v3`
+/// directory under, `None` while its table holds no composite key.
+#[must_use]
+pub fn directory_trust_v3() -> Option<DirectoryTrustV3> {
+    directory_trust_v3_for(warren_product_env::CURRENT)
+}
+
+fn directory_trust_v3_for(env: ProductEnv) -> Option<DirectoryTrustV3> {
+    DirectoryTrustV3::shipped(env.contract_environment()).ok()
 }
 
 /// Verifies a signed exit list against the compiled environment's server
@@ -201,6 +216,50 @@ mod pinned_verify {
             matches!(verified, Err(PinnedVerifyError::Directory(_))),
             "got {verified:?}"
         );
+    }
+
+    #[test]
+    fn a_beta_build_refuses_a_v3_directory_signed_outside_its_composite_anchors() {
+        use warren_discovery_core::suite_types::{HolderSeed, KeyClass, KeyPurpose, SigAlg};
+        let composite = |class, seed| {
+            warren_discovery_core::suite_types::SigningKey::derive(
+                &HolderSeed::from_bytes([seed; 32]),
+                KeyClass::new(class).unwrap(),
+                SigAlg::ANCHOR,
+                KeyPurpose::Objects,
+            )
+            .unwrap()
+        };
+        let (root, operational, server) = (
+            composite("root", 4),
+            composite("operational", 5),
+            composite("server", 6),
+        );
+        let v3 = warren_discovery_core::test_helpers::mint_directory_v3_json(
+            &warren_discovery_core::test_helpers::DirectoryV3Signers {
+                root: &root,
+                operational: &operational,
+                operational_legacy: &SigningKey::from_bytes(&[0x02; 32]),
+                server: &server,
+            },
+            7,
+            1_000,
+            4_000_000_000,
+        );
+
+        let verified = verify_multihop_directory_for(&v3, ProductEnv::Beta);
+
+        assert!(
+            matches!(
+                verified,
+                Err(PinnedVerifyError::Directory(
+                    warren_discovery_core::DirectoryBodyError::V3(_)
+                ))
+            ),
+            "an envelope is held to the composite anchors, got {verified:?}"
+        );
+        assert!(super::directory_trust_v3_for(ProductEnv::Beta).is_some());
+        assert!(super::directory_trust_v3_for(ProductEnv::Prod).is_none());
     }
 
     #[test]

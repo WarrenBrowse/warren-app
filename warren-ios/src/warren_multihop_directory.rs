@@ -7,13 +7,15 @@
 //! country diverse) or a 1-hop circuit collapsed onto a single trusted
 //! node (classic-VPN privacy, same wire).
 //!
-//! Transport split: Swift fetches `GET {api}/v2/multihop/directory` (frozen
-//! `/v1` on an older backend) over
+//! Transport split: Swift fetches `GET {api}/v3/multihop/directory`, then
+//! `/v2` (frozen `/v1` on an older backend) over
 //! URLSession (native TLS, no reqwest on the iOS Rust target) and hands
 //! the raw JSON to the FFI. This module performs the SECURITY half in
 //! Rust, mirroring `mullvad-daemon::warren_multi_hop_directory`: it
 //! verifies the signed directory against the pinned offline root
-//! (`verify_multihop_directory_any`) and selects a circuit. The trust
+//! (`verify_multihop_directory_body`, which also takes the `/v3` envelope
+//! the Swift fetcher asks for first, under the composite anchors) and
+//! selects a circuit. The trust
 //! anchor is the baked root pubkey; warren-api cannot forge a node
 //! without the offline operational key the root vouches for.
 //!
@@ -34,18 +36,19 @@
 
 use ed25519_dalek::VerifyingKey;
 use warren_discovery_core::{
-    DEFAULT_RTT_TTL_SECS, DirectoryError, ExitCandidate, PathAwareParams, RttCache,
-    VerifiedMultiHopDirectory, node_rtt_from, pick_exit, select_circuit_path_aware, valid_circuits,
-    verify_multihop_directory_any,
+    DEFAULT_RTT_TTL_SECS, DirectoryBodyError, DirectoryTrustV3, ExitCandidate, PathAwareParams,
+    RttCache, VerifiedMultiHopDirectory, node_rtt_from, pick_exit, select_circuit_path_aware,
+    valid_circuits, verify_multihop_directory_body,
 };
 use warrenguard_multihop::{ExitDescriptorSigned, KemSuite, RelayDescriptorSigned};
 
 /// Failure to verify + select a circuit from a fetched directory.
 #[derive(Debug, thiserror::Error)]
 pub enum SelectError {
-    /// The signed directory failed the trust-chain verification.
+    /// The signed directory, of either form, failed the trust-chain
+    /// verification.
     #[error("directory verification failed")]
-    Verify(#[from] DirectoryError),
+    Verify(#[from] DirectoryBodyError),
     /// The signed directory is past its `expires_at` (replay defense).
     #[error("directory is expired")]
     Expired,
@@ -182,7 +185,7 @@ pub fn verify_generation(
 /// rejected. Pass `0` to disable the gate (first connect / no stored mark).
 ///
 /// # Errors
-/// [`DirectoryError`] when the JSON does not parse or the trust chain
+/// [`SelectError::Verify`] when the JSON does not parse or the trust chain
 /// (envelope signature, operational certificate under the baked root,
 /// per-node attestation) does not verify; [`SelectError::Expired`] when the
 /// signed directory is past its `expires_at`; [`SelectError::Rollback`]
@@ -207,8 +210,11 @@ fn verify_directory_for(
     // offline root). The server pin is defense-in-depth: the envelope
     // signature is additionally checked against the baked API server key,
     // so a compromised server cannot present a validly-rooted directory
-    // signed by a different envelope key.
-    let dir = verify_multihop_directory_any(json, servers.keys(), roots.keys())?;
+    // signed by a different envelope key. A `/v3` body is held to the
+    // composite anchors of the same environment instead.
+    let trust_v3 = DirectoryTrustV3::shipped(env.contract_environment()).ok();
+    let dir =
+        verify_multihop_directory_body(json, servers.keys(), roots.keys(), trust_v3.as_ref())?;
     if dir.is_expired(now_unix) {
         return Err(SelectError::Expired);
     }

@@ -264,7 +264,8 @@ impl<T: HttpTransport + 'static> TokenMint<T> {
                         self.device.as_ref(),
                     )
                     .with_mint_horizon(MINT_HORIZON_EPOCHS)
-                    .with_server_pubkey_pins(self.route_kem_trust.server_pins.iter().cloned()),
+                    .with_server_pubkey_pins(self.route_kem_trust.server_pins.iter().cloned())
+                    .with_composite_server(self.route_kem_trust.composite_server.clone()),
                 );
                 if let Some(persist) = &self.persist
                     && !self.restored.swap(true, Ordering::SeqCst)
@@ -555,6 +556,9 @@ mod android {
             remembered_at: APP_FILES_DIR
                 .get()
                 .map(|dir| dir.join(REMEMBERED_ROUTE_ADMISSION)),
+            // Learned by the directory cache when it reads the `/v3` copy
+            // under the composite anchors.
+            composite_server: warren_api::CompositeServer::process(),
         }
     }
 
@@ -1007,6 +1011,7 @@ mod tests {
         let mint = TokenMint::new(now, None).with_route_kem_trust(RouteKemTrust {
             server_pins: vec!["00".repeat(32)],
             remembered_at: Some(kept.clone()),
+            composite_server: warren_api::CompositeServer::default(),
         });
         let wallet = mint.wallet([1; 32], BlindingKey::session(&WALLET_A), || {
             client(&issuer, WALLET_A)

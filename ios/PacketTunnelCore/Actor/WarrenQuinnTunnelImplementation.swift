@@ -346,16 +346,24 @@ public final class WarrenQuinnTunnelImplementation: TunnelImplementation, @unche
         multihopGenerationStatePath().map { ($0 as NSString).deletingLastPathComponent + "/warren-multihop-directory.json" }
     }
 
+    /// Whether the FFI accepts `directory` for a dial now: its trust chain
+    /// (a `/v3` envelope under the composite anchors of this build, any
+    /// other copy under the Ed25519 pins), its expiry and the generation
+    /// high-water mark at `statePath`.
+    private static func directoryAccepted(_ directory: String, statePath: String?) -> Bool {
+        WarrenQuinnAdapter.checkMultihopGeneration(
+            directoryJSON: directory,
+            generationStatePath: statePath
+        ) != nil
+    }
+
     private func directoryLoader(statePath: String?) -> MultihopDirectoryLoader {
         let cachePath = directoryCachePath()
         return MultihopDirectoryLoader(
-            fetch: { await Self.fetchMultihopDirectory() },
-            verify: { directory in
-                WarrenQuinnAdapter.checkMultihopGeneration(
-                    directoryJSON: directory,
-                    generationStatePath: statePath
-                ) != nil
+            fetch: {
+                await Self.fetchMultihopDirectory(accepts: { Self.directoryAccepted($0, statePath: statePath) })
             },
+            verify: { directory in Self.directoryAccepted(directory, statePath: statePath) },
             readCache: {
                 cachePath.flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }
             },
@@ -389,7 +397,7 @@ public final class WarrenQuinnTunnelImplementation: TunnelImplementation, @unche
     }
 
     private func refreshDirectoryOnce(statePath: String?) async {
-        guard let fresh = await Self.fetchMultihopDirectory(),
+        guard let fresh = await Self.fetchMultihopDirectory(accepts: { Self.directoryAccepted($0, statePath: statePath) }),
               let freshGeneration = WarrenQuinnAdapter.checkMultihopGeneration(
                   directoryJSON: fresh,
                   generationStatePath: statePath
@@ -430,27 +438,56 @@ public final class WarrenQuinnTunnelImplementation: TunnelImplementation, @unche
     /// a route rather than a field because that envelope is verified against a
     /// re-serialization of the parsed nodes, so an unknown field breaks the
     /// signature outright.
-    private static func fetchMultihopDirectory() async -> String? {
-        if let body = await fetchDirectory(atPath: "/v2/multihop/directory") {
+    ///
+    /// The `/v3` copy, signed under the composite anchors, is asked for
+    /// before both, and kept only when `accepts` takes it. A `/v3` answer
+    /// that is missing, another status, expired or refused leads to `/v2`,
+    /// the rule of the desktop daemon, Android and the SDK: while `/v2` is
+    /// served a 404 already leads there, so refusing a bad `/v3` copy would
+    /// add no protection and would cost the tunnel its directory on a
+    /// misconfigured stack. A host that does not answer at all is not asked
+    /// again on `/v2`, which lives on the same host.
+    private static func fetchMultihopDirectory(accepts: (String) -> Bool) async -> String? {
+        switch await fetchDirectory(atPath: "/v3/multihop/directory") {
+        case let .body(body) where accepts(body):
+            return body
+        case .unreachable:
+            return nil
+        case .body, .status:
+            break
+        }
+        if case let .body(body) = await fetchDirectory(atPath: "/v2/multihop/directory") {
             return body
         }
-        return await fetchDirectory(atPath: "/v1/multihop/directory")
+        if case let .body(body) = await fetchDirectory(atPath: "/v1/multihop/directory") {
+            return body
+        }
+        return nil
     }
 
-    private static func fetchDirectory(atPath path: String) async -> String? {
+    /// One directory request: a 200 body, another status, or no answer.
+    private enum DirectoryAnswer {
+        case body(String)
+        case status
+        case unreachable
+    }
+
+    private static func fetchDirectory(atPath path: String) async -> DirectoryAnswer {
         guard let url = URL(string: "\(warrenApiBaseURL)\(path)") else {
-            return nil
+            return .status
         }
         var request = URLRequest(url: url, timeoutInterval: 15)
         request.httpMethod = "GET"
         do {
             let (data, response) = try await URLSession.shared.data(for: request)
-            guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
-                return nil
+            guard let http = response as? HTTPURLResponse, http.statusCode == 200,
+                  let body = String(data: data, encoding: .utf8)
+            else {
+                return .status
             }
-            return String(data: data, encoding: .utf8)
+            return .body(body)
         } catch {
-            return nil
+            return .unreachable
         }
     }
 
