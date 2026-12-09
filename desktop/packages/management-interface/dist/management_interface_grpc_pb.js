@@ -1215,14 +1215,15 @@ setWarrenMnemonic: {
     responseSerialize: serialize_google_protobuf_Empty,
     responseDeserialize: deserialize_google_protobuf_Empty,
   },
-  // Signs a community-forum login challenge (DiscourseConnect wallet SSO).
-// The GUI passes the `sid` from a
-// `warren://forum-login?sid=..` deep link; the daemon signs the fixed
-// canonical request `POST /v1/forum/login` with body `{"sid":"<sid>"}`
-// using the Warren identity key and returns the four X-Warren-* header
-// values. The GUI then POSTs them to the forum connect host. The key
-// never leaves the daemon. Errors if no identity is bootstrapped or the
-// sid is malformed.
+  // Approves a community-forum login (DiscourseConnect wallet SSO). The GUI
+// passes the `sid` from a `warren://forum-login?sid=..` deep link; the
+// daemon logs in to the forum connect host under forum login v3 and sends
+// the approval `POST /v1/forum/login` itself (under the session, or the
+// wallet signature of forum login v2 on a broker without `/v2`), and
+// answers the broker's status and body in `answer_status` and
+// `answer_body`, the header fields left empty. Neither the key nor the
+// session leaves the daemon. Errors if no identity is bootstrapped, the
+// sid is malformed, or the broker could not be reached.
 signForumLogin: {
     path: '/mullvad_daemon.management_interface.ManagementService/SignForumLogin',
     requestStream: false,
@@ -1234,12 +1235,21 @@ signForumLogin: {
     responseSerialize: serialize_mullvad_daemon_management_interface_ForumLoginSignature,
     responseDeserialize: deserialize_mullvad_daemon_management_interface_ForumLoginSignature,
   },
-  // Signs a community-forum notification read. The
-// canonical request is `POST /v1/forum/notifications` with an empty JSON
-// object as its body: the account to read is derived from the signature,
-// never named in the request, so this cannot be pointed at anyone else.
-// Takes no argument for the same reason. Errors if no identity is
-// bootstrapped.
+  // Every forum request below is sent by the daemon itself, as
+// SignForumLogin is: under the wallet's forum session at the connect host
+// (the wallet signature only on a broker that answers the session login
+// 404), with the broker's status and body answered in `answer_status` and
+// `answer_body` and the header fields left empty. Neither the key nor the
+// session leaves the daemon. Errors: FAILED_PRECONDITION without an
+// identity, INVALID_ARGUMENT for a request that cannot be built,
+// UNAVAILABLE when the broker went unanswered, DEADLINE_EXCEEDED when it did
+// not answer within the request's deadline (sized to the body for an
+// upload).
+//
+// Reads the community-forum notifications, `POST /v1/forum/notifications`
+// with an empty JSON object as its body: the account to read is the
+// session's, never named in the request, so this cannot be pointed at
+// anyone else. Takes no argument for the same reason.
 signForumNotifications: {
     path: '/mullvad_daemon.management_interface.ManagementService/SignForumNotifications',
     requestStream: false,
@@ -1251,11 +1261,9 @@ signForumNotifications: {
     responseSerialize: serialize_mullvad_daemon_management_interface_ForumLoginSignature,
     responseDeserialize: deserialize_mullvad_daemon_management_interface_ForumLoginSignature,
   },
-  // Signs a request marking the caller's own forum notification list as
-// seen, which is what the forum bell does by itself when a reader opens
-// it. Its own signature rather than a reuse of the one above: a signature
-// is bound to one method and one path, so a read can never be replayed as
-// a write. Same account derivation, same empty body.
+  // Marks the caller's own forum notification list as seen, which is what
+// the forum bell does by itself when a reader opens it,
+// `POST /v1/forum/notifications/seen`. Same account, same empty body.
 signForumNotificationsSeen: {
     path: '/mullvad_daemon.management_interface.ManagementService/SignForumNotificationsSeen',
     requestStream: false,
@@ -1267,16 +1275,11 @@ signForumNotificationsSeen: {
     responseSerialize: serialize_mullvad_daemon_management_interface_ForumLoginSignature,
     responseDeserialize: deserialize_mullvad_daemon_management_interface_ForumLoginSignature,
   },
-  // Signs a community-forum attach-logs request. The
-// GUI passes the `sid` + `topic_id` from a
-// `warren://attach-logs?sid=..&topic=..` deep link plus the gzipped
-// redacted problem report; the daemon builds the canonical JSON body
-// `{"sid":"<sid>","topic_id":<topic>,"log_gz_b64":"<base64>"}`, signs
-// `POST /v1/forum/attach-logs` with the Warren identity key, and returns
-// the four X-Warren-* header values plus that exact body. The GUI POSTs
-// the body verbatim so the signed bytes and the sent bytes are identical.
-// The key never leaves the daemon. Errors if no identity is bootstrapped,
-// the sid is malformed, or the gzip is empty or exceeds 1 MiB.
+  // Sends a community-forum attach-logs request. The GUI passes the `sid` +
+// `topic_id` from a `warren://attach-logs?sid=..&topic=..` deep link plus
+// the gzipped redacted problem report; the daemon sends
+// `POST /v1/forum/attach-logs` over the shared body. Errors also if the
+// sid is malformed, or the gzip is empty or over the 12,000,000 byte cap.
 signForumAttachLogs: {
     path: '/mullvad_daemon.management_interface.ManagementService/SignForumAttachLogs',
     requestStream: false,
@@ -1288,21 +1291,17 @@ signForumAttachLogs: {
     responseSerialize: serialize_mullvad_daemon_management_interface_ForumLoginSignature,
     responseDeserialize: deserialize_mullvad_daemon_management_interface_ForumLoginSignature,
   },
-  // Signs a community-forum in-app report: the
-// Settings, Support, "Report a problem" form filed without a browser. The
-// GUI passes the form's fields as one JSON object (the connect contract's
-// field names: platform, area, frequency, what_happened, steps,
-// app_version, os_version, locale) plus the gzipped redacted problem
-// report, empty for a report filed without logs; the daemon builds the
-// canonical body through the crate the mobile clients sign with (the
-// fields plus `log_gz_b64`, compact, keys ascending), signs
-// `POST /v1/forum/report` with the Warren identity key, and returns the
-// four X-Warren-* header values plus that exact body. The GUI POSTs the
-// body verbatim so the signed bytes and the sent bytes are identical. The
-// key never leaves the daemon. Errors if no identity is bootstrapped
-// (FAILED_PRECONDITION), if the fields are not a JSON object or carry a
-// `log_gz_b64` of their own, or if the gzip is over the 12,000,000 byte
-// cap (INVALID_ARGUMENT), the broker's 16,000,000 base64 characters.
+  // Files a community-forum in-app report: the Settings, Support, "Report a
+// problem" form filed without a browser. The GUI passes the form's fields
+// as one JSON object (the connect contract's field names: platform, area,
+// frequency, what_happened, steps, app_version, os_version, locale) plus
+// the gzipped redacted problem report, empty for a report filed without
+// logs; the daemon builds the body through the crate the mobile clients
+// send with (the fields plus `log_gz_b64`, compact, keys ascending) and
+// sends `POST /v1/forum/report`. INVALID_ARGUMENT also if the fields are
+// not a JSON object or carry a `log_gz_b64` of their own, or if the gzip
+// is over the 12,000,000 byte cap, the broker's 16,000,000 base64
+// characters.
 signForumReport: {
     path: '/mullvad_daemon.management_interface.ManagementService/SignForumReport',
     requestStream: false,
@@ -1314,13 +1313,11 @@ signForumReport: {
     responseSerialize: serialize_mullvad_daemon_management_interface_ForumLoginSignature,
     responseDeserialize: deserialize_mullvad_daemon_management_interface_ForumLoginSignature,
   },
-  // Signs new logs for one of the user's own forum topics, filed from the
-// app with no browser: the daemon builds the canonical
-// `{"log_gz_b64":..,"topic_id":..}` body through the shared crate and signs
-// `POST /v1/forum/report/logs`. The broker checks that the signer authored
-// the topic. Errors like SignForumReport: FAILED_PRECONDITION without an
-// identity, INVALID_ARGUMENT for topic 0, an empty log or one over the
-// 12,000,000 byte cap.
+  // Sends new logs for one of the user's own forum topics, filed from the
+// app with no browser: `POST /v1/forum/report/logs` over the shared
+// `{"log_gz_b64":..,"topic_id":..}` body. The broker checks that the
+// session's account authored the topic. INVALID_ARGUMENT also for topic
+// 0, an empty log or one over the 12,000,000 byte cap.
 signForumReportLogs: {
     path: '/mullvad_daemon.management_interface.ManagementService/SignForumReportLogs',
     requestStream: false,
