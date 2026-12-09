@@ -5,7 +5,9 @@
 //  Copyright © 2026 Warren Browse. All rights reserved.
 //
 
+import UIKit
 import WarrenRustRuntime
+import WarrenSettings
 import XCTest
 
 @testable import WarrenVPN
@@ -148,6 +150,119 @@ final class AccountContentViewTests: XCTestCase {
             NSLocalizedString("View recovery phrase", comment: "")
         )
         XCTAssertNotEqual(contentView.backupKeysButton.accessibilityLabel, "Backup keys")
+    }
+
+    /// A wallet-backed login stores a placeholder expiry until the account API
+    /// answers, Jan 1, 4001: read as a date, it was "1,974 years" and "Paid
+    /// until Jan 1, 4001" on the account screen of every fresh login, and of
+    /// every login whose fetch failed.
+    func testTheUnfetchedPlaceholderReadsAsNotYetKnownOnTheAccountScreen() throws {
+        let contentView = AccountContentView()
+        let placeholder = try XCTUnwrap(
+            DeviceState.walletBacked(ss58Address: Self.address, publicKeyHex: "00").accountData)
+
+        contentView.setExpiry(of: placeholder, betaGrantPending: false)
+
+        XCTAssertTrue(contentView.remainingTimeLabel.isHidden)
+        XCTAssertEqual(
+            contentView.accountExpiryRowView.accessibilityValue,
+            NSLocalizedString("Currently unavailable", comment: "")
+        )
+
+        var fetched = placeholder
+        fetched.expiry = Date().addingTimeInterval(86400 * 30)
+        contentView.setExpiry(of: fetched, betaGrantPending: false)
+
+        XCTAssertFalse(contentView.remainingTimeLabel.isHidden)
+    }
+
+    /// German at the accessibility text sizes: neither the card's name nor the
+    /// shortened address holds on one line of the smallest iPhone's card. The
+    /// name wraps rather than run off the card, and the address wraps beside a
+    /// copy button it never runs under.
+    @MainActor
+    func testThePublicKeyCardWrapsAndKeepsTheCopyButtonClearAtEveryTextSize() throws {
+        let german = try XCTUnwrap(
+            Bundle.main.path(forResource: "de", ofType: "lproj").flatMap(Bundle.init(path:)))
+        let name = german.localizedString(forKey: "Public key (wallet address)", value: nil, table: nil)
+        XCTAssertNotEqual(name, "Public key (wallet address)")
+
+        var failures: [String] = []
+        for category in Self.allTextSizes {
+            let (row, window) = layOutPublicKeyRow(title: name, category: category)
+            defer { window.isHidden = true }
+            let title = row.titleLabel
+            let address = row.accountNumberLabel
+            let copy = row.copyButton
+            let size = category.rawValue
+
+            if title.frame.maxX > row.bounds.maxX + 0.5 { failures.append("\(size): the name runs off the card") }
+            if neededHeight(of: title) > title.frame.height + 0.5 { failures.append("\(size): the name is cut") }
+            if address.frame.maxX > copy.frame.minX + 0.5 || address.frame.intersects(copy.frame) {
+                failures.append("\(size): the address runs under the copy button")
+            }
+            if neededHeight(of: address) > address.frame.height + 0.5 { failures.append("\(size): the address is cut") }
+            if copy.frame.maxX > row.bounds.maxX + 0.5 { failures.append("\(size): the copy button leaves the card") }
+        }
+        XCTAssertEqual(failures, [])
+
+        // The fonts did follow the text size: the largest one is far above the default.
+        let (largest, largestWindow) = layOutPublicKeyRow(
+            title: name, category: .accessibilityExtraExtraExtraLarge)
+        let (normal, normalWindow) = layOutPublicKeyRow(title: name, category: .large)
+        defer {
+            largestWindow.isHidden = true
+            normalWindow.isHidden = true
+        }
+        XCTAssertGreaterThan(largest.accountNumberLabel.font.pointSize, 2 * normal.accountNumberLabel.font.pointSize)
+    }
+
+    /// At the default text size the card keeps its layout: the address on one
+    /// line, the copy button level with it at the card's end.
+    @MainActor
+    func testThePublicKeyCardKeepsOneLineAtTheDefaultTextSize() {
+        let (row, window) = layOutPublicKeyRow(title: nil, category: .large)
+        defer { window.isHidden = true }
+        let address = row.accountNumberLabel
+
+        XCTAssertLessThan(address.frame.height, address.font.lineHeight * 1.5)
+        XCTAssertLessThan(row.titleLabel.frame.height, row.titleLabel.font.lineHeight * 1.5)
+        XCTAssertEqual(row.copyButton.frame.midY, address.frame.midY, accuracy: 0.5)
+        XCTAssertEqual(row.copyButton.frame.maxX, row.bounds.maxX, accuracy: 0.5)
+    }
+
+    private static let address = "wb7kgyLPQyPHzUsRPUyVBqLx5UGz9DnJ4vRfLMbShP9DnB"
+
+    private static let allTextSizes: [UIContentSizeCategory] = [
+        .extraSmall, .small, .medium, .large, .extraLarge, .extraExtraLarge, .extraExtraExtraLarge,
+        .accessibilityMedium, .accessibilityLarge, .accessibilityExtraLarge, .accessibilityExtraExtraLarge,
+        .accessibilityExtraExtraExtraLarge,
+    ]
+
+    /// The card on a 375 pt iPhone: 16 pt of screen margin and 16 pt of card
+    /// padding on each side leave the row 311 pt.
+    @MainActor
+    private func layOutPublicKeyRow(
+        title: String?, category: UIContentSizeCategory
+    ) -> (AccountNumberRow, UIWindow) {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 311, height: 2000))
+        window.traitOverrides.preferredContentSizeCategory = category
+        let row = AccountNumberRow()
+        if let title { row.titleLabel.text = title }
+        row.accountNumber = Self.address
+        window.addConstrainedSubviews([row]) {
+            row.pinEdgesToSuperview(.all().excluding(.bottom))
+        }
+        window.isHidden = false
+        window.layoutIfNeeded()
+        return (row, window)
+    }
+
+    private func neededHeight(of label: UILabel) -> CGFloat {
+        label.textRect(
+            forBounds: CGRect(x: 0, y: 0, width: label.bounds.width, height: .greatestFiniteMagnitude),
+            limitedToNumberOfLines: 0
+        ).height
     }
 
     func testAccountNumberRowExposesFullAddressAndShortDisplayForm() {

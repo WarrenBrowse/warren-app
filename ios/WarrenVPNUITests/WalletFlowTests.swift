@@ -333,6 +333,70 @@ final class WalletFreshPhraseImportTests: BaseUITestCase {
     }
 }
 
+/// The account screen's public key card, scrolled into view: at the largest
+/// text sizes its name wraps and the shortened address wraps beside the copy
+/// button instead of running under it (`AccountContentViewTests` measures the
+/// layout). The wallet is the public all-"abandon" test vector. The language
+/// and the text size come from `TEST_RUNNER_WARREN_QA_LANGUAGE`, `_LOCALE` and
+/// `_TEXT_SIZE`, and the screen is kept as `TEST_RUNNER_WARREN_QA_SHOT_NAME` in
+/// `TEST_RUNNER_WARREN_QA_SHOT_DIR`.
+final class AccountPublicKeyCardTests: WalletFlowUITestCase {
+    override class var extraLaunchArguments: [String] {
+        let environment = ProcessInfo.processInfo.environment
+        var arguments: [String] = []
+        if let language = environment["WARREN_QA_LANGUAGE"] {
+            arguments += ["-AppleLanguages", "(\(language))"]
+        }
+        if let locale = environment["WARREN_QA_LOCALE"] {
+            arguments += ["-AppleLocale", locale]
+        }
+        if let size = environment["WARREN_QA_TEXT_SIZE"] {
+            arguments += ["-UIPreferredContentSizeCategoryName", size]
+        }
+        return arguments
+    }
+
+    func testThePublicKeyCardStaysOnScreenAtTheChosenTextSize() throws {
+        XCTAssertTrue(landsOnWalletLoginChooser(), "the login chooser is not the first screen")
+        WalletLoginPage(app).tapRestoreWalletButton()
+        WalletMnemonicInputPage(app)
+            .enterFullPhrase(Self.knownTestMnemonic)
+            .tapRestoreWalletButton()
+        TunnelControlPage(app)
+        if app.otherElements[.notificationPromptView].existsAfterWait(timeout: .short) {
+            NotificationPromptPage(app).tapSkipButton()
+        }
+        HeaderBar(app).accountButton.tapWhenHittable(
+            timeout: .long, description: "the account button cannot be reached on the main screen")
+        AccountPage(app)
+
+        let card = app.descendants(matching: .any)[AccessibilityIdentifier.accountPagePublicKeyRow.asString]
+        XCTAssertTrue(card.existsAfterWait(), "the public key card is missing")
+        // Dragged by the distance the card lies below the screen, held at the
+        // end so no momentum carries it past the top.
+        let window = app.windows.firstMatch
+        let screen = window.frame
+        for _ in 0..<6 where !screen.contains(card.frame) {
+            let below = card.frame.maxY - screen.maxY + 120
+            let start = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
+            let end = start.withOffset(CGVector(dx: 0, dy: -min(below, screen.height * 0.6)))
+            start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.5)
+        }
+        XCTAssertTrue(screen.contains(card.frame), "the public key card does not fit the screen")
+        keepScreen()
+    }
+
+    private func keepScreen() {
+        keepScreenshot("public key card")
+        let environment = ProcessInfo.processInfo.environment
+        guard let dir = environment["WARREN_QA_SHOT_DIR"], let name = environment["WARREN_QA_SHOT_NAME"] else {
+            return
+        }
+        let png = XCUIScreen.main.screenshot().pngRepresentation
+        try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
+    }
+}
+
 /// The beta build's out-of-time screen, against the beta backend: a phrase the
 /// server has never seen lands on it, and it offers the beta refresh and no
 /// purchase or voucher button, as on desktop and Android (the body is

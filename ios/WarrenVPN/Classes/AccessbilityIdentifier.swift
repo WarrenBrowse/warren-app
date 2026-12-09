@@ -162,6 +162,7 @@ public enum AccessibilityIdentifier: Equatable {
     case socks5ServerCell
     case socks5PortCell
     case accountPagePaidUntilLabel
+    case accountPagePublicKeyRow
     case addAccessMethodTestStatusReachableLabel
     case addAccessMethodTestStatusTestingLabel
     case addAccessMethodTestStatusUnreachableLabel

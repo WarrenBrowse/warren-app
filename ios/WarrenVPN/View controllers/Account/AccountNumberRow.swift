@@ -22,7 +22,8 @@ class AccountNumberRow: UIView {
 
     var copyAccountNumber: (() -> Void)?
 
-    private let titleLabel: UILabel = {
+    /// Internal (not private) so the layout tests can measure the card.
+    let titleLabel: UILabel = {
         let textLabel = UILabel()
         // The Warren identity is the wallet public key, shown as its SS58
         // address: same label as the desktop account view.
@@ -30,19 +31,23 @@ class AccountNumberRow: UIView {
         textLabel.font = .warrenTiny
         textLabel.adjustsFontForContentSizeCategory = true
         textLabel.textColor = UIColor(white: 1.0, alpha: 0.6)
+        textLabel.numberOfLines = 0
         return textLabel
     }()
 
-    private let accountNumberLabel: UILabel = {
+    let accountNumberLabel: UILabel = {
         let textLabel = UILabel()
         textLabel.font = .warrenSmall
         textLabel.adjustsFontForContentSizeCategory = true
         textLabel.textColor = .white
         textLabel.numberOfLines = 0
+        // The shortened address is one word: at the accessibility sizes it
+        // breaks between characters beside the copy button.
+        textLabel.lineBreakMode = .byCharWrapping
         return textLabel
     }()
 
-    private let copyButton: UIButton = {
+    let copyButton: UIButton = {
         let button = UIButton(type: .system)
         button.adjustsImageSizeForAccessibilityContentSizeCategory = true
         button.tintColor = .white
@@ -57,11 +62,14 @@ class AccountNumberRow: UIView {
 
         addConstrainedSubviews([titleLabel, accountNumberLabel, copyButton]) {
             titleLabel.pinEdgesToSuperview(.all().excluding([.trailing, .bottom]))
-            titleLabel.trailingAnchor.constraint(greaterThanOrEqualTo: trailingAnchor)
+            titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor)
 
             accountNumberLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: UIMetrics.padding8)
             accountNumberLabel.leadingAnchor.constraint(equalTo: leadingAnchor)
-            accountNumberLabel.trailingAnchor.constraint(greaterThanOrEqualTo: copyButton.leadingAnchor)
+            copyButton.leadingAnchor.constraint(
+                greaterThanOrEqualTo: accountNumberLabel.trailingAnchor,
+                constant: UIMetrics.padding8
+            )
             accountNumberLabel.bottomAnchor.constraint(equalTo: bottomAnchor)
 
             copyButton.heightAnchor.constraint(equalTo: accountNumberLabel.heightAnchor)
@@ -77,6 +85,7 @@ class AccountNumberRow: UIView {
 
         isAccessibilityElement = true
         accessibilityLabel = titleLabel.text
+        setAccessibilityIdentifier(.accountPagePublicKeyRow)
 
         copyButton.setContentCompressionResistancePriority(.required, for: .horizontal)
         copyButton.setContentHuggingPriority(.required, for: .horizontal)
