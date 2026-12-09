@@ -49,6 +49,7 @@ import com.warrenbrowse.vpn.lib.pushnotification.tunnelstate.TunnelStateNotifica
 import com.warrenbrowse.vpn.lib.repository.AccountStrikeAlerts
 import com.warrenbrowse.vpn.lib.repository.AndroidKeystoreBlobSealer
 import com.warrenbrowse.vpn.lib.repository.AndroidKeystoreWalletRepository
+import com.warrenbrowse.vpn.lib.repository.BetaAccessOnCreateWalletRepository
 import com.warrenbrowse.vpn.lib.repository.ConnectionProxy
 import com.warrenbrowse.vpn.lib.repository.DeviceRepository
 import com.warrenbrowse.vpn.lib.repository.ForumActivityAlerts
@@ -139,8 +140,15 @@ val appModule = module {
     single { WarrenJniBridgeImpl() } binds
         arrayOf(WarrenJniBridge::class, WarrenStandingBridge::class, WarrenDeviceBridge::class)
 
+    // Resolved lazily: the subscription use case signs through this very
+    // repository, so it cannot be a constructor dependency of it.
     single<WalletRepository> {
-        AndroidKeystoreWalletRepository(context = androidContext(), jni = get())
+        BetaAccessOnCreateWalletRepository(
+            delegate = AndroidKeystoreWalletRepository(context = androidContext(), jni = get()),
+            productFlags = get(),
+            subscriptions = { get<WarrenSubscriptionInvoker>() },
+            scope = get<ApplicationScope>(),
+        )
     }
 
     // Warren-side tunnel toggles (DAITA / NAT-PMP / multi-hop), kept
