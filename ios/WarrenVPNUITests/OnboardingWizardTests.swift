@@ -218,9 +218,9 @@ final class DAITARelaySelectionTests: WalletFlowUITestCase {
     }
 }
 
-/// The out-of-time gate: with no active subscription (a fresh wallet is
-/// never funded) and the QA subscription override disabled, skipping the
-/// wizard must land on the out-of-time screen, not the connect UI
+/// The out-of-time gate: with no active subscription (outside a beta build a
+/// fresh wallet is never funded) and the QA subscription override disabled,
+/// skipping the wizard must land on the out-of-time screen, not the connect UI
 /// (desktop parity with the expired-account redirect).
 final class OutOfTimeGateTests: WalletFlowUITestCase {
     override class var appPreferencesSeed: Set<UITestAppPreferencesKey> {
@@ -230,6 +230,10 @@ final class OutOfTimeGateTests: WalletFlowUITestCase {
     override class var assumeSubscribed: Bool { false }
 
     func testUnfundedWalletLandsOnOutOfTimeAfterWizardSkip() throws {
+        try XCTSkipIf(
+            Bundle(for: BaseUITestCase.self).infoDictionary?["WarrenProductEnv"] as? String == "beta",
+            "A beta build grants every wallet it creates its beta access, so none is unfunded"
+        )
         XCTAssertTrue(
             landsOnWalletLoginChooser(),
             "Expected the wallet login chooser on a fresh install (TOS agreed by the base setUp)"

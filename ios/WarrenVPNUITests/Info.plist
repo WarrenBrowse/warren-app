@@ -38,5 +38,7 @@
 	<string>$(TEST_DEVICE_IDENTIFIER_UUID)</string>
 	<key>TestDeviceIsIPad</key>
 	<string>$(TEST_DEVICE_IS_IPAD)</string>
+	<key>WarrenProductEnv</key>
+	<string>$(WARREN_PRODUCT_ENV)</string>
 </dict>
 </plist>
