@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
+import { getNavigationBase } from '../../src/renderer/lib/functions/navigation-base';
 import accountActions from '../../src/renderer/redux/account/actions';
 import accountReducer from '../../src/renderer/redux/account/reducers';
+import { RoutePath } from '../../src/shared/routes';
 
 const validPubKey = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
 
@@ -114,6 +116,56 @@ describe('account reducer - Warren pubkey state shape', () => {
     expect(loggedOut.status).toMatchObject({ type: 'none', deviceRevoked: false });
     expect(loggedOut.pubkey).toBeUndefined();
     expect(loggedOut.expiry).toBeUndefined();
+  });
+});
+
+// A new beta wallet's first subscription read can find no subscription (the
+// never-activated epoch) before its grant answers. While the main process
+// says the grant is pending, that read is not a verdict: the account must not
+// be routed to the out-of-time view, whatever the backup step took.
+describe('account reducer - the beta grant pending state', () => {
+  const neverActivated = new Date(0).toISOString();
+  const granted = '2099-01-01T00:00:00.000Z';
+
+  function createdWhilePending(expiry: string) {
+    const pending = accountReducer(undefined, accountActions.updateBetaGrantPending(true));
+    const awaiting = accountReducer(pending, accountActions.accountAwaitingBackup(validPubKey));
+    return accountReducer(awaiting, accountActions.accountCreated(validPubKey, expiry));
+  }
+
+  it('holds a never-activated read back from the out-of-time route, the wizard comes next', () => {
+    const created = createdWhilePending(neverActivated);
+    expect(getNavigationBase(true, created.status, true)).toBe(RoutePath.onboardingWelcome);
+
+    const reread = accountReducer(created, accountActions.updateAccountExpiry(neverActivated));
+
+    expect(reread.status).not.toHaveProperty('expiredState', 'expired');
+    expect(getNavigationBase(true, reread.status, true)).toBe(RoutePath.onboardingWelcome);
+  });
+
+  it('routes to the out-of-time view once the grant ends without access', () => {
+    const created = createdWhilePending(neverActivated);
+
+    const ended = accountReducer(created, accountActions.updateBetaGrantPending(false));
+
+    expect(ended.status).toMatchObject({ expiredState: 'expired' });
+    expect(getNavigationBase(true, ended.status, true)).toBe(RoutePath.expired);
+  });
+
+  it('lands a granted access without the time-added screen', () => {
+    const created = createdWhilePending(neverActivated);
+    const grantedRead = accountReducer(created, accountActions.updateAccountExpiry(granted));
+
+    const ended = accountReducer(grantedRead, accountActions.updateBetaGrantPending(false));
+
+    expect(ended.status).toMatchObject({ type: 'ok', expiredState: undefined });
+    expect(getNavigationBase(true, ended.status, true)).toBe(RoutePath.onboardingWelcome);
+  });
+
+  it('never holds back a lapsed access, which is a verdict', () => {
+    const created = createdWhilePending('2020-01-01T00:00:00.000Z');
+
+    expect(created.status).toMatchObject({ expiredState: 'expired' });
   });
 });
 

@@ -61,6 +61,11 @@ interface IUpdatePurchaseInFlightAction {
   purchaseInFlight: boolean;
 }
 
+interface IUpdateBetaGrantPendingAction {
+  type: 'UPDATE_BETA_GRANT_PENDING';
+  betaGrantPending: boolean;
+}
+
 interface IUpdateForumIdentityAction {
   type: 'UPDATE_FORUM_IDENTITY';
   forumIdentity?: ForumIdentity;
@@ -83,6 +88,7 @@ export type AccountAction =
   | IUpdatePubKeyHistoryAction
   | IUpdateAccountExpiryAction
   | IUpdatePurchaseInFlightAction
+  | IUpdateBetaGrantPendingAction
   | IUpdateRenewalStateAction
   | IUpdateForumIdentityAction
   | IUpdateForumUnreadAction;
@@ -160,6 +166,13 @@ function updatePurchaseInFlight(purchaseInFlight: boolean): IUpdatePurchaseInFli
   };
 }
 
+function updateBetaGrantPending(betaGrantPending: boolean): IUpdateBetaGrantPendingAction {
+  return {
+    type: 'UPDATE_BETA_GRANT_PENDING',
+    betaGrantPending,
+  };
+}
+
 function updateRenewalState(renewalState?: RenewalUiState): IUpdateRenewalStateAction {
   return {
     type: 'UPDATE_RENEWAL_STATE',
@@ -193,6 +206,7 @@ export default {
   updatePubKeyHistory,
   updateAccountExpiry,
   updatePurchaseInFlight,
+  updateBetaGrantPending,
   updateRenewalState,
   updateForumIdentity,
   updateForumUnread,

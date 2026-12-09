@@ -122,6 +122,7 @@ class ApplicationMain {
       isConnected: this.isConnectedToDaemon,
       autoStart: false,
       accountData: this.accountData,
+      betaGrantPending: false,
       accountHistory: undefined,
       tunnelState: { state: 'disconnected', location: this.location, lockedDown: false },
       settings: this.settings,

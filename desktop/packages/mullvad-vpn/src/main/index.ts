@@ -1781,6 +1781,7 @@ class ApplicationMain
       isConnected: this.daemonRpc.isConnected,
       autoStart: getOpenAtLogin(),
       accountData: this.account.accountData,
+      betaGrantPending: this.account.betaGrantPending,
       accountHistory: this.account.accountHistory,
       tunnelState: this.tunnelState.tunnelState,
       settings: this.settings.all,
@@ -2435,6 +2436,7 @@ class ApplicationMain
 
     IpcMainEventChannel.tunnel.notify?.(tunnelState);
 
+    this.account.handleTunnelState(tunnelState);
     if (this.account.accountData) {
       this.account.detectStaleAccountExpiry(tunnelState);
     }

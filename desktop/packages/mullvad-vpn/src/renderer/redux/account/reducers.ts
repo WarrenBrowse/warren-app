@@ -1,4 +1,4 @@
-import { hasExpired } from '../../../shared/account-expiry';
+import { hasExpired, heldByBetaGrant } from '../../../shared/account-expiry';
 import { WarrenPubKey } from '../../../shared/daemon-rpc-types';
 import { ForumIdentity } from '../../../shared/forum-identity';
 import { RenewalUiState } from '../../../shared/renewal';
@@ -25,6 +25,9 @@ export interface IAccountReduxState {
   // Mirror of the main-process purchase poll (app-initiated checkout).
   // Drives the "Checking..." labels in the paywall views.
   purchaseInFlight: boolean;
+  // Mirror of the main process: the beta grant of a wallet just created here
+  // has not answered yet, so a never-activated read is no out-of-time verdict.
+  betaGrantPending: boolean;
   // Device-held auto-renewal mandate display state; undefined
   // when the logged-in account holds none.
   renewalState?: RenewalUiState;
@@ -45,10 +48,15 @@ const initialState: IAccountReduxState = {
   expiry: undefined,
   status: { type: 'none', deviceRevoked: false },
   purchaseInFlight: false,
+  betaGrantPending: false,
   renewalState: undefined,
   forumIdentity: undefined,
   forumUnread: 0,
 };
+
+function outOfTime(expiry: string, betaGrantPending: boolean): boolean {
+  return hasExpired(expiry) && !heldByBetaGrant(expiry, betaGrantPending);
+}
 
 export default function (
   state: IAccountReduxState = initialState,
@@ -96,13 +104,13 @@ export default function (
     case 'ACCOUNT_CREATED':
       // A wallet whose beta access was already granted at creation lands
       // straight on the wizard; only a wallet with no time yet goes through
-      // the out-of-time screen.
+      // the out-of-time screen, and not while its grant is still on its way.
       return {
         ...state,
         status: {
           type: 'ok',
           method: 'new_account',
-          expiredState: hasExpired(action.expiry) ? 'expired' : undefined,
+          expiredState: outOfTime(action.expiry, state.betaGrantPending) ? 'expired' : undefined,
         },
         pubkey: action.pubkey,
         expiry: action.expiry,
@@ -119,12 +127,16 @@ export default function (
       };
     case 'UPDATE_ACCOUNT_EXPIRY': {
       const status = { ...state.status };
+      const expired =
+        action.expired === true && heldByBetaGrant(action.expiry, state.betaGrantPending)
+          ? false
+          : action.expired;
       if (status.type === 'ok') {
-        if (action.expired) {
+        if (expired) {
           status.expiredState = 'expired';
         } else if (
           status.expiredState === 'expired' &&
-          action.expired === false &&
+          expired === false &&
           // If the system clock changes from something that makes the expiry out of time, backwards
           // to something that is before the expiry, then the time added view shouldn't be displayed
           // since the expiry hasn't changed.
@@ -139,6 +151,24 @@ export default function (
       return {
         ...state,
         expiry: action.expiry,
+        status,
+      };
+    }
+    case 'UPDATE_BETA_GRANT_PENDING': {
+      // The verdict the pending grant held back is due the moment it ends.
+      const status = { ...state.status };
+      if (
+        status.type === 'ok' &&
+        state.expiry !== undefined &&
+        status.expiredState !== 'time_added'
+      ) {
+        status.expiredState = outOfTime(state.expiry, action.betaGrantPending)
+          ? 'expired'
+          : undefined;
+      }
+      return {
+        ...state,
+        betaGrantPending: action.betaGrantPending,
         status,
       };
     }

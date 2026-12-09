@@ -1,8 +1,10 @@
 import { closeToExpiry, hasExpired } from '../shared/account-expiry';
 import { isBetaBuild } from '../shared/constants/product-env';
 import {
+  AuthFailedError,
   DeviceEvent,
   DeviceState,
+  ErrorStateCause,
   IAccountData,
   LogoutOutcome,
   LogoutSource,
@@ -44,6 +46,22 @@ export interface AccountOptions {
   betaBuild: boolean;
 }
 
+// How long the beta grant of a new wallet may stay unanswered before its
+// out-of-time verdict is read from the expiry alone. The bound Android and
+// iOS hold: a granted access is published after at most three requests in a
+// row, each capped by the engine transport's 15 s total timeout. A grant still
+// running past that is retrying a failing network, and the out-of-time view is
+// where its retry lives.
+export const BETA_GRANT_PENDING_TIMEOUT_MS = 45_000;
+
+function refusesAccount(tunnelState: TunnelState): boolean {
+  return (
+    tunnelState.state === 'error' &&
+    tunnelState.details.cause === ErrorStateCause.authFailed &&
+    tunnelState.details.authFailedError === AuthFailedError.expiredAccount
+  );
+}
+
 export default class Account {
   private accountDataValue?: IAccountData = undefined;
   private accountHistoryValue?: WarrenPubKey = undefined;
@@ -51,6 +69,14 @@ export default class Account {
   private firstExpiryNotificationScheduler = new Scheduler();
 
   private hasExpired = false;
+
+  // In memory only: a relaunch starts with it down, and the verdict then
+  // comes from the expiry alone, a real lapse included.
+  private betaGrantPendingValue = false;
+  private betaGrantWindow = new Scheduler();
+  // Advanced by every window opened or closed, so the end of an earlier
+  // grant never closes a later one.
+  private betaGrantGeneration = 0;
 
   private accountDataCache = new AccountDataCache(
     (pubkey) => {
@@ -81,6 +107,13 @@ export default class Account {
 
   public get deviceState() {
     return this.deviceStateValue;
+  }
+
+  // Whether a wallet just created in a beta build still waits for the answer
+  // to its beta grant. While it does, a never-activated read is the state the
+  // grant is about to replace, not an out-of-time verdict.
+  public get betaGrantPending() {
+    return this.betaGrantPendingValue;
   }
 
   public registerIpcListeners() {
@@ -137,9 +170,19 @@ export default class Account {
       throw error;
     }
     if (this.options.betaBuild) {
-      void this.activateBetaAccess();
+      // Opened before the creation resolves, so the account the renderer
+      // finishes after the backup step already reads it.
+      this.openBetaGrantWindow(this.activateBetaAccess());
     }
     return pubkey;
+  }
+
+  // An exit refusing the account is the authoritative verdict, which no
+  // grant still on its way may hold back.
+  public handleTunnelState(tunnelState: TunnelState) {
+    if (this.betaGrantPendingValue && refusesAccount(tunnelState)) {
+      this.closeBetaGrantWindow();
+    }
   }
 
   public detectStaleAccountExpiry(tunnelState: TunnelState) {
@@ -171,6 +214,9 @@ export default class Account {
         break;
       case 'logged out':
       case 'revoked':
+        // The grant belongs to the wallet being left: the next one is read
+        // as it is.
+        this.closeBetaGrantWindow();
         this.accountDataCache.invalidate();
         break;
     }
@@ -221,6 +267,35 @@ export default class Account {
       const error = e as Error;
       log.info(`Beta access activation at creation failed, the wizard retries: ${error.message}`);
     }
+  }
+
+  // Closes on the grant's answer, which has already published any granted
+  // expiry (`submitVoucher` hands it to the cache first), or after the bound.
+  private openBetaGrantWindow(grant: Promise<void>) {
+    this.betaGrantGeneration += 1;
+    const generation = this.betaGrantGeneration;
+    const close = () => {
+      if (generation === this.betaGrantGeneration) {
+        this.closeBetaGrantWindow();
+      }
+    };
+    this.setBetaGrantPending(true);
+    this.betaGrantWindow.schedule(close, BETA_GRANT_PENDING_TIMEOUT_MS);
+    void grant.finally(close);
+  }
+
+  private closeBetaGrantWindow() {
+    this.betaGrantGeneration += 1;
+    this.betaGrantWindow.cancel();
+    this.setBetaGrantPending(false);
+  }
+
+  private setBetaGrantPending(pending: boolean) {
+    if (pending === this.betaGrantPendingValue) {
+      return;
+    }
+    this.betaGrantPendingValue = pending;
+    IpcMainEventChannel.account.notifyBetaGrantPending?.(pending);
   }
 
   private async logout(source: LogoutSource): Promise<LogoutOutcome> {

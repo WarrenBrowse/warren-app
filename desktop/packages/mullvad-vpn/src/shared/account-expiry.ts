@@ -19,6 +19,13 @@ export function isNeverActivatedExpiry(expiry: DateType): boolean {
   return new Date(expiry).getTime() === 0;
 }
 
+// While the beta grant of a wallet just created in a beta build is pending,
+// its never-activated read is the state the grant is about to replace, not an
+// out-of-time verdict. A real past expiry stays one.
+export function heldByBetaGrant(expiry: DateType | undefined, betaGrantPending: boolean): boolean {
+  return betaGrantPending && expiry !== undefined && isNeverActivatedExpiry(expiry);
+}
+
 export function closeToExpiry(expiry: DateType, days = 3): boolean {
   return (
     !hasExpired(expiry) &&

@@ -181,6 +181,10 @@ export default class AppRenderer {
       this.handleDeviceEvent(deviceEvent);
     });
 
+    IpcRendererEventChannel.account.listenBetaGrantPending((pending) => {
+      this.reduxActions.account.updateBetaGrantPending(pending);
+    });
+
     // Main-process purchase poll state (app-initiated checkout):
     // mirrored into redux for the paywall views' "Checking..." labels.
     IpcRendererEventChannel.account.listenPurchase((polling) => {
@@ -411,7 +415,9 @@ export default class AppRenderer {
       const deviceState = initialState.deviceState;
       this.handleDeviceEvent({ type: deviceState.type, deviceState } as DeviceEvent);
     }
-    // Login state and account needs to be set before expiry.
+    // Login state and account needs to be set before expiry, and the pending
+    // grant before the expiry it may hold back.
+    this.reduxActions.account.updateBetaGrantPending(initialState.betaGrantPending);
     this.setAccountExpiry(initialState.accountData?.expiry);
     this.reduxActions.account.updatePurchaseInFlight(initialState.purchaseInFlight);
     this.reduxActions.account.updateForumIdentity(initialState.forumIdentity);
@@ -771,7 +777,7 @@ export default class AppRenderer {
     // The main process may already have activated the beta access and
     // pushed the real expiry while the user was writing the words down;
     // a wallet still unknown to the API carries the never-activated
-    // sentinel, which the reducer reads as expired.
+    // sentinel, which the reducer reads as expired once no grant is pending.
     const knownExpiry = this.reduxStore.getState().account.expiry;
     this.reduxActions.account.accountCreated(pubkey, knownExpiry ?? NEVER_ACTIVATED_EXPIRY);
   };

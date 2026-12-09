@@ -115,6 +115,9 @@ export interface IAppStateSnapshot {
   isConnected: boolean;
   autoStart: boolean;
   accountData?: IAccountData;
+  // A window recreated while the beta grant of a new wallet is pending reads
+  // it here; the push alone would leave it down until the grant ends.
+  betaGrantPending: boolean;
   accountHistory?: WarrenPubKey;
   tunnelState: TunnelState;
   settings: ISettings;
@@ -539,6 +542,10 @@ export const ipcSchema = {
     // True while the main-process purchase poll is active; drives the
     // "Checking..." labels in the paywall views.
     purchase: notifyRenderer<boolean>(),
+    // True while the beta grant of a wallet just created in a beta build has
+    // not answered yet (bounded, in memory): a never-activated read is then
+    // no out-of-time verdict.
+    betaGrantPending: notifyRenderer<boolean>(),
     // Auto-renewal display state: undefined when no mandate
     // is held for the logged-in account.
     renewal: notifyRenderer<RenewalUiState | undefined>(),
