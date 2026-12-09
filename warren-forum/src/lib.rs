@@ -254,6 +254,30 @@ pub fn build_signed_report_request(
     build_signed_report_request_with_nonce(auth, report_json, log_gz, timestamp, nonce)
 }
 
+/// The signed `POST` of new logs for one of the reporter's own topics
+/// ([`FORUM_REPORT_LOGS_PATH`], body [`report_logs_body`]) to the product's
+/// connect host, under `auth` and stamped `timestamp`.
+///
+/// # Errors
+///
+/// As [`report_logs_body`], and [`ForumRequestError::Invalid`] if the OS RNG
+/// is unavailable.
+pub fn build_signed_report_logs_request(
+    auth: &impl ForumSigner,
+    topic_id: u64,
+    log_gz: &[u8],
+    timestamp: u64,
+) -> Result<SignedForumRequest, ForumRequestError> {
+    let body = report_logs_body(topic_id, log_gz)?;
+    signed_post(
+        auth,
+        warren_product_env::CONNECT_HOST,
+        FORUM_REPORT_LOGS_PATH,
+        body,
+        timestamp,
+    )
+}
+
 /// [`build_signed_report_request`] with the nonce supplied by the caller, for
 /// the golden-vector replay; production callers mint one through the twin.
 ///

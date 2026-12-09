@@ -15,10 +15,9 @@ import { ALLOWED_CONNECT_HOSTS, FORUM_DEEP_LINK_SCHEME, getForumSession } from '
  * A forum bug-report page on the connect host opens a
  * `warren://attach-logs?sid=..&topic=..&host=..` deep link. The app collects
  * the redacted problem report, shows a consent prompt (the user can view the
- * exact report first), and only on explicit approval asks the daemon to sign
- * the `POST /v1/forum/attach-logs` request with the Warren identity key and
- * POSTs it to the connect host. The daemon builds the JSON body itself so the
- * signed bytes and the sent bytes are identical.
+ * exact report first), and only on explicit approval asks the daemon to send
+ * `POST /v1/forum/attach-logs` to the connect host under the wallet's forum
+ * session. The daemon builds the JSON body and answers the provider's status.
  */
 
 /** Client-side cap on the gzipped report: the server rejects bigger uploads
@@ -89,10 +88,10 @@ export function parseForumAttachUrl(rawUrl: string): ParsedForumAttach | undefin
 }
 
 /**
- * Signs and submits an APPROVED attach-logs request: ask the daemon to sign
- * the exact body, then POST it verbatim to the connect host. Called only
- * after the user approves the consent prompt. Never throws (logged instead)
- * so a failure cannot crash the main process.
+ * Submits an APPROVED attach-logs request: the daemon sends it to the connect
+ * host and answers the provider's status. Called only after the user approves
+ * the consent prompt. Never throws (logged instead) so a failure cannot crash
+ * the main process.
  */
 export async function approveForumAttach(
   request: IForumAttachRequest,
@@ -100,7 +99,7 @@ export async function approveForumAttach(
   logGz: Uint8Array,
 ): Promise<ForumAttachResult> {
   // Re-validate main-side: the renderer is trusted, but this is the security
-  // boundary that signs with the wallet key.
+  // boundary that has the wallet send the logs.
   if (
     !ALLOWED_CONNECT_HOSTS.includes(request.host) ||
     !/^[0-9a-f]{32}$/.test(request.sid) ||
@@ -119,61 +118,44 @@ export async function approveForumAttach(
     return 'too-large';
   }
 
-  let signature;
+  let answer;
   try {
-    signature = await daemonRpc.signForumAttachLogs(request.sid, request.topicId, logGz);
+    answer = await daemonRpc.signForumAttachLogs(request.sid, request.topicId, logGz);
   } catch (error) {
     // The daemon answers FAILED_PRECONDITION for one reason on this call:
-    // there is no Warren identity to sign with yet.
+    // there is no Warren identity to send as yet.
     if ((error as { code?: number }).code === grpcStatus.FAILED_PRECONDITION) {
-      log.info('Forum attach: no Warren identity yet, nothing to sign the report with');
+      log.info('Forum attach: no Warren identity yet, nothing to send the report as');
       return 'no-identity';
     }
-    log.error(`Forum attach: daemon could not sign: ${String(error)}`);
+    // Never the sid or the log content (no-log policy): the status names the class.
+    log.error(`Forum attach: the daemon got no answer: ${String(error)}`);
     return 'error';
   }
 
-  try {
-    const response = await getForumSession().fetch(`https://${request.host}/v1/forum/attach-logs`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Warren-PubKey': signature.pubkeySs58,
-        'X-Warren-Sig': signature.signatureHex,
-        'X-Warren-Timestamp': String(signature.timestamp),
-        'X-Warren-Nonce': signature.nonceHex,
-      },
-      // Sent verbatim: the daemon signed exactly these bytes.
-      body: signature.body,
-    });
-    switch (response.status) {
-      case 403:
-        log.info('Forum attach: refused (wallet is not the topic author)');
-        return 'not-author';
-      case 404:
-        log.info('Forum attach: session expired or unknown');
-        return 'expired';
-      case 413:
-        log.info('Forum attach: provider refused the payload size');
-        return 'too-large';
-      default:
-        break;
-    }
-    if (response.status >= 500) {
-      log.error(`Forum attach: provider failed on its own side, HTTP ${response.status}`);
-      return 'server-error';
-    }
-    if (!response.ok) {
-      log.error(`Forum attach: provider returned HTTP ${response.status}`);
-      return 'error';
-    }
-    log.info('Forum attach: logs attached to the report');
-    return 'attached';
-  } catch (error) {
-    // Never log the sid/pubkey/signature/log content (no-log policy).
-    log.error(`Forum attach: POST to connect host failed: ${String(error)}`);
+  switch (answer.status) {
+    case 403:
+      log.info('Forum attach: refused (wallet is not the topic author)');
+      return 'not-author';
+    case 404:
+      log.info('Forum attach: session expired or unknown');
+      return 'expired';
+    case 413:
+      log.info('Forum attach: provider refused the payload size');
+      return 'too-large';
+    default:
+      break;
+  }
+  if (answer.status >= 500) {
+    log.error(`Forum attach: provider failed on its own side, HTTP ${answer.status}`);
+    return 'server-error';
+  }
+  if (answer.status < 200 || answer.status >= 300) {
+    log.error(`Forum attach: provider returned HTTP ${answer.status}`);
     return 'error';
   }
+  log.info('Forum attach: logs attached to the report');
+  return 'attached';
 }
 
 /** The report bytes to send plus the id of the file they were read from, so

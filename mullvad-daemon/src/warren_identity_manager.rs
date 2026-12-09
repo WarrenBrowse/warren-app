@@ -1,10 +1,10 @@
 //! Single source of truth for the daemon's Warren identity.
 //!
 //! The daemon has two live views of the identity: the derived Ed25519
-//! `SigningKey` inside the shared [`WalletKey`] (tunnel RPK identity, the
-//! forum requests the GUI sends) and the pre-HKDF BIP39 seed handle
-//! backing the SDK `WarrenApiClient` (account backend: purchases,
-//! subscription balance, incident reports). The SDK's `WarrenIdentity`
+//! `SigningKey` inside the shared [`WalletKey`] (tunnel RPK identity) and
+//! the pre-HKDF BIP39 seed handle backing the SDK `WarrenApiClient` and
+//! the forum requests (account backend: purchases, subscription balance,
+//! incident reports, forum session). The SDK's `WarrenIdentity`
 //! only builds from the pre-HKDF seed, never from an already-derived
 //! `SigningKey` (re-running HKDF on key bytes would mint a different
 //! identity), so the two views cannot share one storage cell and must
@@ -24,7 +24,6 @@ use std::io;
 use std::path::Path;
 use std::sync::{Arc, RwLock};
 
-use warren_identity::RequestSignature;
 use warren_identity::ed25519_dalek::SigningKey;
 use zeroize::Zeroizing;
 
@@ -77,33 +76,6 @@ impl WalletKey {
         let key = self.key.read().expect("wallet key RwLock poisoned");
         warren_identity::ss58::encode(&key.verifying_key().to_bytes())
     }
-
-    /// The `X-Warren-*` signature of `method path body` at `timestamp`
-    /// under `nonce`, address and signature from one read of the key.
-    #[must_use]
-    pub fn sign_request_at(
-        &self,
-        method: &str,
-        path: &str,
-        body: &[u8],
-        timestamp: u64,
-        nonce: [u8; 16],
-    ) -> RequestSignature {
-        let key = self.key.read().expect("wallet key RwLock poisoned");
-        warren_identity::signing::sign_request(&key, method, path, body, timestamp, nonce)
-    }
-
-    /// [`Self::sign_request_at`] under a fresh random nonce.
-    #[must_use]
-    pub fn sign_request_with_timestamp(
-        &self,
-        method: &str,
-        path: &str,
-        body: &[u8],
-        timestamp: u64,
-    ) -> RequestSignature {
-        self.sign_request_at(method, path, body, timestamp, rand::random())
-    }
 }
 
 /// Owns the daemon-wide Warren identity and every hot-swap of it.
@@ -129,9 +101,8 @@ impl WarrenIdentityManager {
         }
     }
 
-    /// The shared wallet key consumed by the tunnel and the forum
-    /// requests the GUI sends. Hot-swaps through this manager propagate
-    /// to every clone.
+    /// The shared wallet key consumed by the tunnel. Hot-swaps through this
+    /// manager propagate to every clone.
     #[must_use]
     pub fn signer(&self) -> Arc<WalletKey> {
         self.signer.clone()

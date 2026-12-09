@@ -91,25 +91,16 @@ const DAEMON_RPC_PATH = daemonRpcPath(
 );
 
 /**
- * A signed community-forum request returned by the daemon: the four
- * X-Warren-* header values plus the JSON body to POST to the forum connect
- * host. None of these is a long-lived secret.
- */
-export interface ForumLoginSignature {
-  pubkeySs58: string;
-  signatureHex: string;
-  timestamp: number;
-  nonceHex: string;
-  body: string;
-}
-
-/**
- * The connect host's answer to a forum login approval the daemon sent
- * itself: its HTTP status and its body, as text.
+ * The connect host's answer to a forum request the daemon sent itself, under
+ * the wallet's forum session: its HTTP status and its body, as text.
  */
 export interface ForumLoginAnswer {
   status: number;
   body: string;
+}
+
+function forumAnswerOf(response: grpcTypes.ForumLoginSignature): ForumLoginAnswer {
+  return { status: response.getAnswerStatus(), body: response.getAnswerBody() };
 }
 
 export class SubscriptionListener<T> {
@@ -343,65 +334,48 @@ export class DaemonRpc extends GrpcClient {
       this.client.signForumLogin,
       request,
     );
-    return { status: response.getAnswerStatus(), body: response.getAnswerBody() };
+    return forumAnswerOf(response);
   }
 
+  // The forum requests below are sent by the daemon itself, as the login
+  // approval is: under the wallet's forum session, with the connect host's
+  // status and body answered. Neither the wallet key nor the session key
+  // leaves the daemon.
+
   /**
-   * Signs a community-forum notification read. Takes no argument:
-   * the account read is derived from the signature, so there is nothing to
-   * point at somebody else. Returns the four X-Warren-* header values plus
-   * the exact body to POST verbatim. The signing key never leaves the
-   * daemon.
+   * Reads the user's own forum notifications. Takes no argument: the account
+   * read is the session's, so there is nothing to point at somebody else.
    */
-  public async signForumNotifications(): Promise<ForumLoginSignature> {
+  public async signForumNotifications(): Promise<ForumLoginAnswer> {
     const response = await this.call<Empty, grpcTypes.ForumLoginSignature>(
       this.client.signForumNotifications,
       new Empty(),
     );
-    return {
-      pubkeySs58: response.getPubkeySs58(),
-      signatureHex: response.getSignatureHex(),
-      timestamp: response.getTimestamp(),
-      nonceHex: response.getNonceHex(),
-      body: response.getBody(),
-    };
+    return forumAnswerOf(response);
   }
 
   /**
-   * Signs marking the caller's own forum notification list as seen, which is
-   * what the forum bell does by itself. Its own signature rather than a reuse
-   * of the read above: a signature is bound to one method and one path, so a
-   * read can never be replayed as this write.
+   * Marks the caller's own forum notification list as seen, which is what
+   * the forum bell does by itself.
    */
-  public async signForumNotificationsSeen(): Promise<ForumLoginSignature> {
+  public async signForumNotificationsSeen(): Promise<ForumLoginAnswer> {
     const response = await this.call<Empty, grpcTypes.ForumLoginSignature>(
       this.client.signForumNotificationsSeen,
       new Empty(),
     );
-    return {
-      pubkeySs58: response.getPubkeySs58(),
-      signatureHex: response.getSignatureHex(),
-      timestamp: response.getTimestamp(),
-      nonceHex: response.getNonceHex(),
-      body: response.getBody(),
-    };
+    return forumAnswerOf(response);
   }
 
   /**
-   * Signs a community-forum attach-logs request. `sid` and
-   * `topicId` come from a `warren://attach-logs?sid=..&topic=..` deep link
-   * and `logGz` is the gzipped redacted problem report. The daemon builds
-   * the canonical `POST /v1/forum/attach-logs` JSON body itself, signs it
-   * with the Warren identity key, and returns the four X-Warren-* header
-   * values plus that exact body, which must be POSTed verbatim so the
-   * signed bytes and the sent bytes are identical. The signing key never
-   * leaves the daemon.
+   * Sends a community-forum attach-logs request. `sid` and `topicId` come
+   * from a `warren://attach-logs?sid=..&topic=..` deep link and `logGz` is
+   * the gzipped redacted problem report.
    */
   public async signForumAttachLogs(
     sid: string,
     topicId: number,
     logGz: Uint8Array,
-  ): Promise<ForumLoginSignature> {
+  ): Promise<ForumLoginAnswer> {
     const request = new grpcTypes.ForumAttachLogsRequest();
     request.setSid(sid);
     request.setTopicId(topicId);
@@ -410,29 +384,15 @@ export class DaemonRpc extends GrpcClient {
       grpcTypes.ForumAttachLogsRequest,
       grpcTypes.ForumLoginSignature
     >(this.client.signForumAttachLogs, request);
-    return {
-      pubkeySs58: response.getPubkeySs58(),
-      signatureHex: response.getSignatureHex(),
-      timestamp: response.getTimestamp(),
-      nonceHex: response.getNonceHex(),
-      body: response.getBody(),
-    };
+    return forumAnswerOf(response);
   }
 
   /**
-   * Signs a community-forum in-app report. `reportJson` is the
-   * form's fields as one JSON object in the connect contract's names and
-   * `logGz` the gzipped redacted problem report (empty for a report filed
-   * without logs). The daemon builds the canonical `POST /v1/forum/report`
-   * body through the crate the mobile clients sign with, signs it with the
-   * Warren identity key, and returns the four X-Warren-* header values plus
-   * that exact body, which must be POSTed verbatim so the signed bytes and
-   * the sent bytes are identical. The signing key never leaves the daemon.
+   * Files a community-forum in-app report. `reportJson` is the form's fields
+   * as one JSON object in the connect contract's names and `logGz` the
+   * gzipped redacted problem report (empty for a report filed without logs).
    */
-  public async signForumReport(
-    reportJson: string,
-    logGz: Uint8Array,
-  ): Promise<ForumLoginSignature> {
+  public async signForumReport(reportJson: string, logGz: Uint8Array): Promise<ForumLoginAnswer> {
     const request = new grpcTypes.ForumReportRequest();
     request.setReportJson(reportJson);
     request.setLogGz(logGz);
@@ -440,24 +400,11 @@ export class DaemonRpc extends GrpcClient {
       this.client.signForumReport,
       request,
     );
-    return {
-      pubkeySs58: response.getPubkeySs58(),
-      signatureHex: response.getSignatureHex(),
-      timestamp: response.getTimestamp(),
-      nonceHex: response.getNonceHex(),
-      body: response.getBody(),
-    };
+    return forumAnswerOf(response);
   }
 
-  /**
-   * Signs new logs for one of the user's own forum topics: the daemon builds
-   * the canonical `POST /v1/forum/report/logs` body and signs it, and the
-   * body must be POSTed verbatim. The signing key never leaves the daemon.
-   */
-  public async signForumReportLogs(
-    topicId: number,
-    logGz: Uint8Array,
-  ): Promise<ForumLoginSignature> {
+  /** Sends new logs for one of the user's own forum topics. */
+  public async signForumReportLogs(topicId: number, logGz: Uint8Array): Promise<ForumLoginAnswer> {
     const request = new grpcTypes.ForumReportLogsRequest();
     request.setTopicId(topicId);
     request.setLogGz(logGz);
@@ -465,13 +412,7 @@ export class DaemonRpc extends GrpcClient {
       grpcTypes.ForumReportLogsRequest,
       grpcTypes.ForumLoginSignature
     >(this.client.signForumReportLogs, request);
-    return {
-      pubkeySs58: response.getPubkeySs58(),
-      signatureHex: response.getSignatureHex(),
-      timestamp: response.getTimestamp(),
-      nonceHex: response.getNonceHex(),
-      body: response.getBody(),
-    };
+    return forumAnswerOf(response);
   }
 
   public async submitVoucher(voucherCode: string): Promise<VoucherResponse> {

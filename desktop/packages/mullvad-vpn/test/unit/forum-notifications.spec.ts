@@ -1,5 +1,16 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
+const forumFetch = vi.hoisted(() => vi.fn());
+vi.mock('../../src/main/forum-login', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/main/forum-login')>()),
+  getForumSession: () => ({ fetch: forumFetch }),
+}));
+
+import { DaemonRpc } from '../../src/main/daemon-rpc';
+import {
+  fetchForumNotifications,
+  markForumNotificationsSeen,
+} from '../../src/main/forum-notifications';
 import { forumPostUrl, parseForumNotifications } from '../../src/shared/forum-notifications';
 
 const row = {
@@ -123,5 +134,38 @@ describe('opening a notification', () => {
     // for a browser already signed in to the forum, which is the common case
     // and what made every click detour through the identity broker.
     expect(forumPostUrl('/t/86/4')).not.toContain('sso');
+  });
+});
+
+describe('the notification requests the daemon sends', () => {
+  // The daemon sends both under the wallet's forum session and answers the
+  // connect host's status and body: the app never posts them itself.
+  const daemon = (status: number, body: string) =>
+    ({
+      signForumNotifications: vi.fn().mockResolvedValue({ status, body }),
+      signForumNotificationsSeen: vi.fn().mockResolvedValue({ status, body }),
+    }) as unknown as DaemonRpc;
+
+  it('reads the list out of the daemon s answer', async () => {
+    const rpc = daemon(200, JSON.stringify({ notifications: [row] }));
+    const result = await fetchForumNotifications(rpc);
+    expect(result.result).toBe('ok');
+    expect(result.result === 'ok' && result.notifications.map((n) => n.id)).toEqual([7]);
+    expect(forumFetch).not.toHaveBeenCalled();
+  });
+
+  it('fails a refused read, an unreadable body and an unanswered daemon', async () => {
+    expect(await fetchForumNotifications(daemon(401, ''))).toEqual({ result: 'error' });
+    expect(await fetchForumNotifications(daemon(200, 'not json'))).toEqual({ result: 'error' });
+    const unanswered = {
+      signForumNotifications: vi.fn().mockRejectedValue(new Error('unavailable')),
+    } as unknown as DaemonRpc;
+    expect(await fetchForumNotifications(unanswered)).toEqual({ result: 'error' });
+  });
+
+  it('marks the list seen through the daemon', async () => {
+    expect(await markForumNotificationsSeen(daemon(204, ''))).toBe(true);
+    expect(await markForumNotificationsSeen(daemon(500, ''))).toBe(false);
+    expect(forumFetch).not.toHaveBeenCalled();
   });
 });

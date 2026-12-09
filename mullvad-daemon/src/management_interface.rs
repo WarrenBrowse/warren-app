@@ -1153,67 +1153,48 @@ impl ManagementService for ManagementServiceImpl {
         }
     }
 
-    /// Signs a community-forum notification read. Takes no
-    /// argument: the account read is derived from the signature, so there
+    /// Reads the community-forum notifications: the daemon sends the read
+    /// under the wallet's forum session and answers the broker's status and
+    /// body. Takes no argument: the account read is the session's, so there
     /// is nothing a caller could point at somebody else.
-    /// **No-log policy**: never log the pubkey or the signature.
+    /// **No-log policy**: never log the wallet or the session.
     async fn sign_forum_notifications(
         &self,
         request: Request<()>,
     ) -> ServiceResult<types::ForumLoginSignature> {
         let call = Self::call_of(&request);
-        log::debug!("sign_forum_notifications (pubkey/sig NEVER logged)");
+        log::debug!("sign_forum_notifications (wallet/session NEVER logged)");
         let (tx, rx) = oneshot::channel();
         self.send_command_to_daemon(&call, DaemonCommand::SignForumNotifications(tx))?;
-        let signed = self.wait_for_result(rx).await?;
-        match signed {
-            Some((headers, body)) => Ok(Response::new(types::ForumLoginSignature {
-                pubkey_ss58: headers.pubkey_ss58,
-                signature_hex: headers.signature_hex,
-                timestamp: headers.timestamp,
-                nonce_hex: headers.nonce_hex,
-                body,
-                ..Default::default()
-            })),
-            None => Err(Status::failed_precondition(
-                "no Warren identity bootstrapped",
-            )),
-        }
+        forum_answer(
+            self.wait_for_result(rx).await?,
+            "the forum request is malformed",
+        )
     }
 
-    /// Signs marking the caller's own forum notification list seen.
-    /// **No-log policy**: never log the pubkey or the signature.
+    /// Marks the caller's own forum notification list seen, sent by the
+    /// daemon like the read.
+    /// **No-log policy**: never log the wallet or the session.
     async fn sign_forum_notifications_seen(
         &self,
         request: Request<()>,
     ) -> ServiceResult<types::ForumLoginSignature> {
         let call = Self::call_of(&request);
-        log::debug!("sign_forum_notifications_seen (pubkey/sig NEVER logged)");
+        log::debug!("sign_forum_notifications_seen (wallet/session NEVER logged)");
         let (tx, rx) = oneshot::channel();
         self.send_command_to_daemon(&call, DaemonCommand::SignForumNotificationsSeen(tx))?;
-        let signed = self.wait_for_result(rx).await?;
-        match signed {
-            Some((headers, body)) => Ok(Response::new(types::ForumLoginSignature {
-                pubkey_ss58: headers.pubkey_ss58,
-                signature_hex: headers.signature_hex,
-                timestamp: headers.timestamp,
-                nonce_hex: headers.nonce_hex,
-                body,
-                ..Default::default()
-            })),
-            None => Err(Status::failed_precondition(
-                "no Warren identity bootstrapped",
-            )),
-        }
+        forum_answer(
+            self.wait_for_result(rx).await?,
+            "the forum request is malformed",
+        )
     }
 
-    /// Signs a community-forum attach-logs request. Validates the
-    /// deep-link `sid` shape and the gzipped report size, then asks the
-    /// daemon to build and sign the canonical `POST /v1/forum/attach-logs`
-    /// body with the Warren identity key, returning the header values plus
-    /// the exact signed body for the GUI to POST verbatim.
-    /// **No-log policy**: never log the sid, pubkey, signature, or log
-    /// content.
+    /// Sends a community-forum attach-logs request. Validates the deep-link
+    /// `sid` shape and the gzipped report size, then has the daemon send
+    /// `POST /v1/forum/attach-logs` under the wallet's forum session and
+    /// answers the broker's status and body.
+    /// **No-log policy**: never log the sid, the wallet, the session or the
+    /// log content.
     async fn sign_forum_attach_logs(
         &self,
         request: Request<types::ForumAttachLogsRequest>,
@@ -1237,34 +1218,25 @@ impl ManagementService for ManagementServiceImpl {
         if request.log_gz.len() > 16_000_000 / 4 * 3 {
             return Err(Status::invalid_argument("log_gz exceeds the 12 MB cap"));
         }
-        log::debug!("sign_forum_attach_logs (sid/pubkey/sig NEVER logged)");
+        log::debug!("sign_forum_attach_logs (sid/wallet/session NEVER logged)");
         let (tx, rx) = oneshot::channel();
         self.send_command_to_daemon(
             &call,
             DaemonCommand::SignForumAttachLogs(tx, request.sid, request.topic_id, request.log_gz),
         )?;
-        let signed = self.wait_for_result(rx).await?;
-        match signed {
-            Some((headers, body)) => Ok(Response::new(types::ForumLoginSignature {
-                pubkey_ss58: headers.pubkey_ss58,
-                signature_hex: headers.signature_hex,
-                timestamp: headers.timestamp,
-                nonce_hex: headers.nonce_hex,
-                body,
-                ..Default::default()
-            })),
-            None => Err(Status::failed_precondition(
-                "no Warren identity bootstrapped",
-            )),
-        }
+        forum_answer(
+            self.wait_for_result(rx).await?,
+            "a valid sid and a non-empty log are required",
+        )
     }
 
-    /// Signs a community-forum in-app report. The body's shape and
-    /// the log cap are the shared builder's rules, applied in the daemon
+    /// Files a community-forum in-app report, sent by the daemon under the
+    /// wallet's forum session. The body's shape and the log cap are the
+    /// shared builder's rules, applied in the daemon
     /// (`warren_forum::report_body`), so this layer and the mobile FFI cannot
-    /// disagree on what is signable; it only maps the refusal classes.
-    /// **No-log policy**: never log the pubkey, the signature, the report
-    /// text or the log content.
+    /// disagree on what is sendable; it only maps the refusal classes.
+    /// **No-log policy**: never log the wallet, the session, the report text
+    /// or the log content.
     async fn sign_forum_report(
         &self,
         request: Request<types::ForumReportRequest>,
@@ -1274,71 +1246,39 @@ impl ManagementService for ManagementServiceImpl {
         // No field at all for a report without logs, never an empty one: the
         // vector pins both shapes.
         let log_gz = (!request.log_gz.is_empty()).then_some(request.log_gz);
-        log::debug!("sign_forum_report (pubkey/sig/report NEVER logged)");
+        log::debug!("sign_forum_report (wallet/session/report NEVER logged)");
         let (tx, rx) = oneshot::channel();
         self.send_command_to_daemon(
             &call,
             DaemonCommand::SignForumReport(tx, request.report_json, log_gz),
         )?;
-        match self.wait_for_result(rx).await? {
-            Ok((headers, body)) => Ok(Response::new(types::ForumLoginSignature {
-                pubkey_ss58: headers.pubkey_ss58,
-                signature_hex: headers.signature_hex,
-                timestamp: headers.timestamp,
-                nonce_hex: headers.nonce_hex,
-                body,
-                ..Default::default()
-            })),
-            Err(crate::ForumReportSignError::NoIdentity) => Err(Status::failed_precondition(
-                "no Warren identity bootstrapped",
-            )),
-            Err(crate::ForumReportSignError::Build(
-                warren_forum::ForumRequestError::LogTooLarge,
-            )) => Err(Status::invalid_argument("log_gz exceeds the 12 MB cap")),
-            // `Invalid` and any refusal class added later: the fields are what
-            // the caller must change, and no cause is surfaced because a build
-            // error can quote the request.
-            Err(crate::ForumReportSignError::Build(_)) => Err(Status::invalid_argument(
-                "report_json must be a JSON object without a log_gz_b64 field",
-            )),
-        }
+        forum_answer(
+            self.wait_for_result(rx).await?,
+            "report_json must be a JSON object without a log_gz_b64 field",
+        )
     }
 
-    /// Signs new logs for one of the user's own forum topics. The body and
-    /// its refusals are the shared builder's (`warren_forum::report_logs_body`).
-    /// **No-log policy**: never log the topic id, the pubkey, the signature
-    /// or the log content.
+    /// Sends new logs for one of the user's own forum topics, under the
+    /// wallet's forum session. The body and its refusals are the shared
+    /// builder's (`warren_forum::report_logs_body`).
+    /// **No-log policy**: never log the topic id, the wallet, the session or
+    /// the log content.
     async fn sign_forum_report_logs(
         &self,
         request: Request<types::ForumReportLogsRequest>,
     ) -> ServiceResult<types::ForumLoginSignature> {
         let call = Self::call_of(&request);
         let request = request.into_inner();
-        log::debug!("sign_forum_report_logs (topic/pubkey/sig NEVER logged)");
+        log::debug!("sign_forum_report_logs (topic/wallet/session NEVER logged)");
         let (tx, rx) = oneshot::channel();
         self.send_command_to_daemon(
             &call,
             DaemonCommand::SignForumReportLogs(tx, request.topic_id, request.log_gz),
         )?;
-        match self.wait_for_result(rx).await? {
-            Ok((headers, body)) => Ok(Response::new(types::ForumLoginSignature {
-                pubkey_ss58: headers.pubkey_ss58,
-                signature_hex: headers.signature_hex,
-                timestamp: headers.timestamp,
-                nonce_hex: headers.nonce_hex,
-                body,
-                ..Default::default()
-            })),
-            Err(crate::ForumReportSignError::NoIdentity) => Err(Status::failed_precondition(
-                "no Warren identity bootstrapped",
-            )),
-            Err(crate::ForumReportSignError::Build(
-                warren_forum::ForumRequestError::LogTooLarge,
-            )) => Err(Status::invalid_argument("log_gz exceeds the 12 MB cap")),
-            Err(crate::ForumReportSignError::Build(_)) => Err(Status::invalid_argument(
-                "a real topic id and a non-empty log are required",
-            )),
-        }
+        forum_answer(
+            self.wait_for_result(rx).await?,
+            "a real topic id and a non-empty log are required",
+        )
     }
 
     async fn get_warren_account_standing(
@@ -3197,6 +3137,38 @@ impl ManagementInterfaceEventBroadcaster {
                 types::AccessMethodSetting::from(new_access_method),
             )),
         })
+    }
+}
+
+/// The broker's answer to a forum request the daemon sent, for the GUI to
+/// map, or the class of the refusal: `invalid` names what the caller must
+/// change when the request could not be built, and no cause is surfaced
+/// because a build error can quote the request.
+#[expect(clippy::result_large_err)]
+fn forum_answer(
+    reply: crate::ForumCallReply,
+    invalid: &'static str,
+) -> ServiceResult<types::ForumLoginSignature> {
+    use crate::warren_forum_login::ForumCallError;
+    match reply {
+        Ok(answer) => Ok(Response::new(types::ForumLoginSignature {
+            answer_status: u32::from(answer.status),
+            answer_body: answer.body,
+            ..Default::default()
+        })),
+        Err(ForumCallError::NoIdentity) => Err(Status::failed_precondition(
+            "no Warren identity bootstrapped",
+        )),
+        Err(ForumCallError::Build(warren_forum::ForumRequestError::LogTooLarge)) => {
+            Err(Status::invalid_argument("log_gz exceeds the 12 MB cap"))
+        }
+        Err(ForumCallError::Build(_)) => Err(Status::invalid_argument(invalid)),
+        Err(ForumCallError::Unanswered) => {
+            Err(Status::unavailable("warren-connect went unanswered"))
+        }
+        Err(ForumCallError::TimedOut) => Err(Status::deadline_exceeded(
+            "warren-connect did not answer in time",
+        )),
     }
 }
 

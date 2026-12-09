@@ -7,7 +7,7 @@ vi.mock('../../src/main/forum-login', async (importOriginal) => ({
   getForumSession: () => ({ fetch: forumFetch }),
 }));
 
-import { DaemonRpc, ForumLoginSignature } from '../../src/main/daemon-rpc';
+import { DaemonRpc } from '../../src/main/daemon-rpc';
 import { MAX_LOG_GZ_BYTES } from '../../src/main/forum-attach';
 import {
   buildForumReportJson,
@@ -19,9 +19,8 @@ import {
   reportSaveFileName,
   sendForumReport,
   sendForumReportLogs,
-  uploadDeadlineMs,
 } from '../../src/main/forum-report';
-import { ForumReportResult, IForumReportForm } from '../../src/shared/forum-report';
+import { IForumReportForm } from '../../src/shared/forum-report';
 import { ForumOutcomesFixture, loadClientRules, skippedOnDesktop } from './client-rules';
 
 const facts: ForumReportFacts = {
@@ -124,19 +123,6 @@ describe('the report body fields', () => {
   });
 });
 
-describe('the upload deadline', () => {
-  it('is 20 s plus 10 s per MiB of body started, as on Android', () => {
-    // `warren_jni::forum::upload_deadline`: the mint's 15 s killed a report
-    // with a few MiB of logs on a slow uplink after the data was spent.
-    const mib = 1024 * 1024;
-    expect(uploadDeadlineMs(0)).toBe(20_000);
-    expect(uploadDeadlineMs(1)).toBe(30_000);
-    expect(uploadDeadlineMs(mib)).toBe(30_000);
-    expect(uploadDeadlineMs(mib + 1)).toBe(40_000);
-    expect(uploadDeadlineMs(MAX_LOG_GZ_BYTES)).toBe(140_000);
-  });
-});
-
 describe('the report outcome table', () => {
   const fixture = loadClientRules<ForumOutcomesFixture>('forum_outcomes.json');
 
@@ -231,34 +217,26 @@ describe('the answer to new logs for a topic', () => {
   });
 });
 
+const grpcError = (code: grpcStatus, message = '') => Object.assign(new Error(message), { code });
+
 describe('sending new logs for a topic', () => {
-  const signature: ForumLoginSignature = {
-    pubkeySs58: 'wbCTo7no13eynB3yV6tZadBhFxd5h1gyqTic8ksbWbtXw45gX',
-    signatureHex: 'cd'.repeat(64),
-    timestamp: 1_800_000_000,
-    nonceHex: '11'.repeat(16),
-    body: '{"log_gz_b64":"H4sI","topic_id":42}',
-  };
+  // The daemon sends the logs itself, under the wallet's forum session, and
+  // answers the connect host's status and body.
   const makeDaemon = () => {
-    const signForumReportLogs = vi.fn().mockResolvedValue(signature);
+    const signForumReportLogs = vi
+      .fn()
+      .mockResolvedValue({ status: 200, body: '{"status":"attached"}' });
     return { rpc: { signForumReportLogs } as unknown as DaemonRpc, signForumReportLogs };
   };
 
   afterEach(() => forumFetch.mockReset());
 
-  it('posts the signed body verbatim to its own route on the allowlisted broker', async () => {
+  it('has the daemon send the logs and maps its answer, posting nothing itself', async () => {
     const { rpc, signForumReportLogs } = makeDaemon();
-    forumFetch.mockResolvedValue({
-      status: 200,
-      text: () => Promise.resolve('{"status":"attached"}'),
-    });
     const logGz = new Uint8Array([0x1f, 0x8b]);
     expect(await sendForumReportLogs(42, logGz, rpc)).toEqual({ kind: 'attached' });
     expect(signForumReportLogs).toHaveBeenCalledWith(42, logGz);
-    const [url, init] = forumFetch.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe('https://connect.warrenbrowse.com/v1/forum/report/logs');
-    expect(init.body).toBe(signature.body);
-    expect((init.headers as Record<string, string>)['X-Warren-Sig']).toBe(signature.signatureHex);
+    expect(forumFetch).not.toHaveBeenCalled();
   });
 
   it('refuses a gzip over the cap before the daemon or the network see it', async () => {
@@ -276,34 +254,38 @@ describe('sending new logs for a topic', () => {
       Object.assign(new Error('x'), { code: grpcStatus.FAILED_PRECONDITION }),
     );
     expect(await sendForumReportLogs(42, new Uint8Array(2), rpc)).toEqual({ kind: 'no-identity' });
-    forumFetch.mockRejectedValue(new Error('offline'));
+    (rpc.signForumReportLogs as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+      grpcError(grpcStatus.UNAVAILABLE, 'warren-connect went unanswered'),
+    );
     expect(await sendForumReportLogs(42, new Uint8Array(2), rpc)).toEqual({
       kind: 'failed',
       reason: 'transport',
     });
   });
+
+  it('names a deadline run out on the logs as the upload', async () => {
+    const { rpc } = makeDaemon();
+    (rpc.signForumReportLogs as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+      grpcError(grpcStatus.DEADLINE_EXCEEDED, 'warren-connect did not answer in time'),
+    );
+    expect(await sendForumReportLogs(42, new Uint8Array(2), rpc)).toEqual({
+      kind: 'failed',
+      reason: 'upload-timeout',
+    });
+  });
 });
 
 describe('sending a report', () => {
-  const signature: ForumLoginSignature = {
-    pubkeySs58: 'wbCTo7no13eynB3yV6tZadBhFxd5h1gyqTic8ksbWbtXw45gX',
-    signatureHex: 'ab'.repeat(64),
-    timestamp: 1_800_000_000,
-    nonceHex: '00'.repeat(16),
-    body: '{"area":"connection","log_gz_b64":"H4sI"}',
-  };
+  // The daemon files the report itself, under the wallet's forum session,
+  // and answers the connect host's status and body.
   const makeDaemon = () => {
-    const signForumReport = vi.fn().mockResolvedValue(signature);
+    const signForumReport = vi.fn();
     return { rpc: { signForumReport } as unknown as DaemonRpc, signForumReport };
   };
-  const grpcError = (code: grpcStatus, message = '') => Object.assign(new Error(message), { code });
-  const answer = (status: number, body: string) =>
-    forumFetch.mockResolvedValue({ status, ok: status < 300, text: () => Promise.resolve(body) });
+  const answering = (rpc: DaemonRpc, status: number, body: string) =>
+    (rpc.signForumReport as ReturnType<typeof vi.fn>).mockResolvedValue({ status, body });
 
-  afterEach(() => {
-    forumFetch.mockReset();
-    vi.useRealTimers();
-  });
+  afterEach(() => forumFetch.mockReset());
 
   it('refuses a gzip over the cap before the daemon or the network see it', async () => {
     const { rpc, signForumReport } = makeDaemon();
@@ -313,9 +295,10 @@ describe('sending a report', () => {
     expect(forumFetch).not.toHaveBeenCalled();
   });
 
-  it('posts the signed body verbatim with the four headers to the allowlisted broker', async () => {
+  it('has the daemon file the report and maps its answer, posting nothing itself', async () => {
     const { rpc, signForumReport } = makeDaemon();
-    answer(
+    answering(
+      rpc,
       201,
       '{"status":"created","topic_id":4242,"topic_url":"https://forum.warrenbrowse.com/t/4242","logs":"attached","handle":"jugop-lobab-virar","notify_slot":1}',
     );
@@ -329,23 +312,12 @@ describe('sending a report', () => {
       identity: { handle: 'jugop-lobab-virar', notifySlot: 1 },
     });
     expect(signForumReport).toHaveBeenCalledWith(buildForumReportJson(form, facts), logGz);
-    const [url, init] = forumFetch.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe('https://connect.warrenbrowse.com/v1/forum/report');
-    expect(init.method).toBe('POST');
-    expect(init.body).toBe(signature.body);
-    expect(init.headers).toEqual({
-      'Content-Type': 'application/json',
-      'X-Warren-PubKey': signature.pubkeySs58,
-      'X-Warren-Sig': signature.signatureHex,
-      'X-Warren-Timestamp': '1800000000',
-      'X-Warren-Nonce': signature.nonceHex,
-    });
-    expect(init.signal).toBeInstanceOf(AbortSignal);
+    expect(forumFetch).not.toHaveBeenCalled();
   });
 
   it('hands the daemon an empty gzip for a report without logs', async () => {
     const { rpc, signForumReport } = makeDaemon();
-    answer(201, '{"status":"created","topic_id":7,"logs":"none"}');
+    answering(rpc, 201, '{"status":"created","topic_id":7,"logs":"none"}');
     const result = await sendForumReport({ ...form, includeLogs: false }, undefined, facts, rpc);
     expect(result).toEqual({ kind: 'created', topicId: 7, logs: 'none' });
     expect(signForumReport).toHaveBeenCalledWith(expect.any(String), new Uint8Array(0));
@@ -367,7 +339,7 @@ describe('sending a report', () => {
     );
     expect(await sendForumReport(form, undefined, facts, rpc)).toEqual({ kind: 'invalid' });
     (rpc.signForumReport as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
-      grpcError(grpcStatus.UNAVAILABLE, 'daemon gone'),
+      grpcError(grpcStatus.INTERNAL, 'daemon gone'),
     );
     expect(await sendForumReport(form, undefined, facts, rpc)).toEqual({
       kind: 'failed',
@@ -377,91 +349,44 @@ describe('sending a report', () => {
 
   it('classes the broker answers through the shared table', async () => {
     const { rpc } = makeDaemon();
-    answer(403, '');
+    answering(rpc, 403, '');
     expect(await sendForumReport(form, undefined, facts, rpc)).toEqual({
       kind: 'subscription-required',
     });
-    answer(413, '');
+    answering(rpc, 413, '');
     expect(await sendForumReport(form, new Uint8Array(3), facts, rpc)).toEqual({
       kind: 'too-large',
     });
-    answer(502, '');
+    answering(rpc, 502, '');
     expect(await sendForumReport(form, undefined, facts, rpc)).toEqual({ kind: 'server-error' });
   });
 
-  it('classes a network failure as transport', async () => {
+  it('classes an unanswered broker as transport', async () => {
     const { rpc } = makeDaemon();
-    forumFetch.mockRejectedValue(new Error('ECONNRESET'));
+    (rpc.signForumReport as ReturnType<typeof vi.fn>).mockRejectedValue(
+      grpcError(grpcStatus.UNAVAILABLE, 'warren-connect went unanswered'),
+    );
     expect(await sendForumReport(form, new Uint8Array(3), facts, rpc)).toEqual({
       kind: 'failed',
       reason: 'transport',
     });
   });
 
-  const abortsOnSignal = () =>
-    forumFetch.mockImplementation(
-      (_url: string, init: RequestInit) =>
-        new Promise((_resolve, reject) => {
-          init.signal?.addEventListener('abort', () =>
-            reject(Object.assign(new Error('aborted'), { name: 'AbortError' })),
-          );
-        }),
-    );
-
-  it('runs a deadline sized to the signed body and, with logs attached, names the upload', async () => {
+  it('names a deadline run out with logs attached as the upload, and without them as transport', async () => {
     // A deadline run out WITH logs is the uplink, not the network: the form
     // offers the resend without them on this reason.
-    vi.useFakeTimers();
     const { rpc } = makeDaemon();
-    abortsOnSignal();
-    const pending = sendForumReport(form, new Uint8Array(3), facts, rpc);
-    await vi.advanceTimersByTimeAsync(uploadDeadlineMs(Buffer.byteLength(signature.body)) - 1);
-    let settled: ForumReportResult | undefined;
-    void pending.then((result) => (settled = result));
-    await vi.advanceTimersByTimeAsync(0);
-    expect(settled).toBeUndefined();
-    await vi.advanceTimersByTimeAsync(1);
-    expect(await pending).toEqual({ kind: 'failed', reason: 'upload-timeout' });
-  });
-
-  it('disarms the deadline once the broker answers, so reading the body cannot cut it', async () => {
-    // The deadline bounds the UPLOAD. Left armed over `response.text()`, a
-    // broker that starts answering just under it has its body cut, the created
-    // topic is read as `http-201`, and the reporter resends the whole report
-    // and its logs into a second forum topic.
-    vi.useFakeTimers();
-    const { rpc } = makeDaemon();
-    let signal: AbortSignal | undefined;
-    forumFetch.mockImplementation((_url: string, init: RequestInit) => {
-      signal = init.signal ?? undefined;
-      return Promise.resolve({
-        status: 201,
-        ok: true,
-        text: () =>
-          new Promise<string>((resolve, reject) => {
-            init.signal?.addEventListener('abort', () =>
-              reject(Object.assign(new Error('aborted'), { name: 'AbortError' })),
-            );
-            setTimeout(
-              () => resolve('{"status":"created","topic_id":42,"logs":"attached"}'),
-              90_000,
-            );
-          }),
-      });
+    (rpc.signForumReport as ReturnType<typeof vi.fn>).mockRejectedValue(
+      grpcError(grpcStatus.DEADLINE_EXCEEDED, 'warren-connect did not answer in time'),
+    );
+    expect(await sendForumReport(form, new Uint8Array(3), facts, rpc)).toEqual({
+      kind: 'failed',
+      reason: 'upload-timeout',
     });
-    const pending = sendForumReport(form, new Uint8Array(3), facts, rpc);
-    await vi.advanceTimersByTimeAsync(90_000);
-    expect(signal?.aborted).toBe(false);
-    expect(await pending).toEqual({ kind: 'created', topicId: 42, logs: 'attached' });
-  });
-
-  it('classes the same deadline without logs as a plain transport failure', async () => {
-    vi.useFakeTimers();
-    const { rpc } = makeDaemon();
-    abortsOnSignal();
-    const pending = sendForumReport({ ...form, includeLogs: false }, undefined, facts, rpc);
-    await vi.advanceTimersByTimeAsync(uploadDeadlineMs(Buffer.byteLength(signature.body)));
-    expect(await pending).toEqual({ kind: 'failed', reason: 'transport' });
+    expect(await sendForumReport({ ...form, includeLogs: false }, undefined, facts, rpc)).toEqual({
+      kind: 'failed',
+      reason: 'transport',
+    });
   });
 });
 

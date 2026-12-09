@@ -246,19 +246,16 @@ describe('approveForumAttach failure mapping', () => {
     host: 'connect.warrenbrowse.com',
     topicId: 123,
   };
-  const signature = {
-    pubkeySs58: 'x',
-    signatureHex: 'y',
-    timestamp: 1,
-    nonceHex: 'z',
-    body: '{}',
-  };
-  const daemonThatSigns = () =>
-    ({ signForumAttachLogs: vi.fn().mockResolvedValue(signature) }) as unknown as DaemonRpc;
+  // The daemon sends the request itself, under the wallet's forum session,
+  // and answers the connect host's status: the app never posts it.
+  const daemonAnswering = (status: number) =>
+    ({
+      signForumAttachLogs: vi.fn().mockResolvedValue({ status, body: '{}' }),
+    }) as unknown as DaemonRpc;
 
   it('names the missing identity instead of asking a first-run user to retry', async () => {
     // The daemon answers FAILED_PRECONDITION for exactly one reason here: no
-    // Warren identity to sign with. "Try again in a moment" sends that user
+    // Warren identity to send as. "Try again in a moment" sends that user
     // round a loop that time alone never closes.
     const rpc = {
       signForumAttachLogs: vi.fn().mockRejectedValue({ code: grpcStatus.FAILED_PRECONDITION }),
@@ -268,22 +265,42 @@ describe('approveForumAttach failure mapping', () => {
   });
 
   it('maps a provider 5xx to a server failure, not to the reporter s machine', async () => {
-    forumFetch.mockResolvedValue({ status: 502, ok: false });
-    expect(await approveForumAttach(request, daemonThatSigns(), new Uint8Array(8))).toBe(
+    expect(await approveForumAttach(request, daemonAnswering(502), new Uint8Array(8))).toBe(
       'server-error',
     );
   });
 
   it('keeps a refused request generic', async () => {
-    forumFetch.mockResolvedValue({ status: 400, ok: false });
-    expect(await approveForumAttach(request, daemonThatSigns(), new Uint8Array(8))).toBe('error');
+    expect(await approveForumAttach(request, daemonAnswering(400), new Uint8Array(8))).toBe(
+      'error',
+    );
   });
 
-  it('reports a delivered report as attached', async () => {
-    forumFetch.mockResolvedValue({ status: 200, ok: true });
-    expect(await approveForumAttach(request, daemonThatSigns(), new Uint8Array(8))).toBe(
+  it('maps the provider refusals the daemon relays', async () => {
+    expect(await approveForumAttach(request, daemonAnswering(403), new Uint8Array(8))).toBe(
+      'not-author',
+    );
+    expect(await approveForumAttach(request, daemonAnswering(404), new Uint8Array(8))).toBe(
+      'expired',
+    );
+    expect(await approveForumAttach(request, daemonAnswering(413), new Uint8Array(8))).toBe(
+      'too-large',
+    );
+  });
+
+  it('reports a delivered report as attached, sent by the daemon alone', async () => {
+    forumFetch.mockClear();
+    expect(await approveForumAttach(request, daemonAnswering(200), new Uint8Array(8))).toBe(
       'attached',
     );
+    expect(forumFetch).not.toHaveBeenCalled();
+  });
+
+  it('keeps an unanswered broker generic', async () => {
+    const rpc = {
+      signForumAttachLogs: vi.fn().mockRejectedValue({ code: grpcStatus.UNAVAILABLE }),
+    } as unknown as DaemonRpc;
+    expect(await approveForumAttach(request, rpc, new Uint8Array(8))).toBe('error');
   });
 });
 

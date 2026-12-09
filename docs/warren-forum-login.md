@@ -7,7 +7,7 @@ who cannot get through the browser still reaches the support team.
 
 ## The three flows
 
-| flow | trigger | what the app signs | server route |
+| flow | trigger | what the app sends, under the wallet's forum session | server route |
 |---|---|---|---|
 | Forum sign-in | `<scheme>://forum-login?sid&host(&xd=1)` deep link, or a sign-in code typed under Settings | `{"login_version":2,"sid":...}` | `POST /v1/forum/login` |
 | Attach logs to a topic | `<scheme>://attach-logs?sid&topic&host` (desktop today) | `{"sid","topic_id","log_gz_b64"}` | `POST /v1/forum/attach-logs` |
@@ -204,12 +204,16 @@ were taken from the Android strings). The pieces: the renderer view
 (`components/views/report-problem/`, rules in
 `features/report-problem/form-state.ts`, unit-tested off Electron), the main
 process (`main/forum-report.ts`: the body fields, the outcome table replayed
-from `forum_outcomes.json`, the POST under the body-sized deadline of
-`uploadDeadlineMs`, the resend-without-logs class), and the daemon RPC
-`SignForumReport`, which builds the body through `warren_forum::report_body`
-(the crate the mobile clients sign with) and signs it with the daemon's own
-signer; `mullvad-daemon`'s `forum_report_tests` replays the report requests of
-`forum_login_v1.json` through that path. "View the logs" collects a report
+from `forum_outcomes.json`, the resend-without-logs class on a
+`DEADLINE_EXCEEDED`), and the daemon RPC `SignForumReport`, which builds the
+body through `warren_forum::report_body` (the crate the mobile clients send
+with) and sends it itself under the wallet's forum session, with a deadline
+sized to the body (`warren_forum::upload_deadline`), answering the broker's
+status and body. Every desktop forum request goes that way
+(`mullvad-daemon/src/warren_forum_login.rs`): the sign-in approval, the
+notifications and their seen mark, the attached logs, the report and its later
+logs; the wallet signature is sent only to a broker that answers the session
+login 404. "View the logs" collects a report
 main holds by id and opens it with the OS viewer (the attach prompt's path);
 the send collects a fresh one, gzips it in main, and deletes the temp file
 afterwards. The wallet address is passed to the collector as a redaction

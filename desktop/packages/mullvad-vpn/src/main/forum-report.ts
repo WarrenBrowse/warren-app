@@ -9,21 +9,21 @@ import {
   IForumReportForm,
 } from '../shared/forum-report';
 import log from '../shared/logging';
-import { DaemonRpc, ForumLoginSignature } from './daemon-rpc';
+import { DaemonRpc, ForumLoginAnswer } from './daemon-rpc';
 import { MAX_LOG_GZ_BYTES } from './forum-attach';
-import { ALLOWED_CONNECT_HOSTS, getForumSession, parseForumIdentityResponse } from './forum-login';
+import { ALLOWED_CONNECT_HOSTS, parseForumIdentityResponse } from './forum-login';
 
 /**
  * Community-forum in-app report, the desktop twin of
  * the Android "Report a problem" screen.
  *
  * The renderer hands main the form; main collects a fresh redacted problem
- * report when asked, gzips it, asks the daemon to build and sign the
- * canonical `POST /v1/forum/report` body with the Warren identity key
- * (through the crate the mobile clients sign with, so the bytes agree), and
- * POSTs that body verbatim to the allowlisted connect host under a deadline
- * sized to the body. The signing key never leaves the daemon; the renderer
- * never sees the log content, only the outcome.
+ * report when asked, gzips it, and asks the daemon to send
+ * `POST /v1/forum/report` to the connect host under the wallet's forum
+ * session (through the crate the mobile clients send with, so the bytes
+ * agree), under a deadline sized to the body. Neither the wallet key nor the
+ * session leaves the daemon; the renderer never sees the log content, only
+ * the outcome.
  */
 
 /** The forum's `Platform` tags a desktop build can carry. */
@@ -122,18 +122,6 @@ function localeForBroker(locale: string): string | undefined {
 }
 
 /**
- * The total deadline of a report upload, from the body it sends: 20 s for
- * the exchange itself plus 10 s per MiB of body started, the Android rule
- * (`warren_jni::forum::upload_deadline`). A no-log report keeps roughly a
- * mint's bound; a report at the log cap gets a little over two minutes, a
- * floor of about 0.8 Mbit/s on the uplink a report is filed from.
- */
-export function uploadDeadlineMs(bodyBytes: number): number {
-  const mib = 1024 * 1024;
-  return (20 + 10 * Math.ceil(bodyBytes / mib)) * 1000;
-}
-
-/**
  * The name a saved copy of the collected report is offered under: the app,
  * then the local date and time of the collection down to the second, so two
  * saves in the same minute do not land on one name and the support staff can
@@ -229,9 +217,9 @@ export function forumReportResultForResponse(status: number, bodyText: string): 
 }
 
 /**
- * Signs and sends one report: the daemon signs the body, main POSTs it
- * verbatim to the allowlisted broker under the body-sized deadline. Never
- * throws (logged instead), and never logs the pubkey, the signature, the
+ * Sends one report: the daemon sends it to the broker under the wallet's
+ * forum session and the body-sized deadline, and answers the broker's status
+ * and body. Never throws (logged instead), and never logs the wallet, the
  * report text or the log content: only the class of what happened.
  */
 export async function sendForumReport(
@@ -248,33 +236,30 @@ export async function sendForumReport(
   }
   const reportJson = buildForumReportJson(form, facts);
 
-  let signature: ForumLoginSignature;
+  const started = Date.now();
+  let answer: ForumLoginAnswer;
   try {
-    signature = await daemonRpc.signForumReport(reportJson, logGz ?? new Uint8Array(0));
+    answer = await daemonRpc.signForumReport(reportJson, logGz ?? new Uint8Array(0));
   } catch (error) {
     const code = (error as { code?: number }).code;
     if (code === grpcStatus.FAILED_PRECONDITION) {
-      log.info('Forum report: no Warren identity yet, nothing to sign the report with');
+      log.info('Forum report: no Warren identity yet, nothing to send the report as');
       return { kind: 'no-identity' };
     }
     if (code === grpcStatus.INVALID_ARGUMENT) {
       log.warn(`Forum report: the daemon refused the fields: ${String(error)}`);
       return { kind: 'invalid' };
     }
-    log.error(`Forum report: daemon could not sign: ${String(error)}`);
+    const unanswered = unansweredReason(code, logGz !== undefined);
+    if (unanswered !== undefined) {
+      log.warn(`Forum report: the broker went unanswered (${unanswered})`);
+      return { kind: 'failed', reason: unanswered };
+    }
+    log.error(`Forum report: the daemon could not send it: ${String(error)}`);
     return { kind: 'failed', reason: 'build' };
   }
-
-  const answer = await postSigned(
-    '/v1/forum/report',
-    signature,
-    logGz !== undefined,
-    'Forum report',
-  );
-  if (answer.kind === 'answered') {
-    return forumReportResultForResponse(answer.status, answer.bodyText);
-  }
-  return { kind: 'failed', reason: answer.kind };
+  log.info(`Forum report: broker answered ${answer.status} in ${Date.now() - started} ms`);
+  return forumReportResultForResponse(answer.status, answer.body);
 }
 
 /**
@@ -313,8 +298,9 @@ export function forumReportLogsResultForResponse(
 }
 
 /**
- * Signs and sends new logs for one of the reporter's own topics. Never
- * throws, and logs neither the topic, the pubkey, the signature nor the log:
+ * Sends new logs for one of the reporter's own topics, through the daemon
+ * like the report. Never throws, and logs neither the topic, the wallet nor
+ * the log:
  * a topic id next to this machine's activity is the link the forum handle
  * exists to break.
  */
@@ -329,81 +315,39 @@ export async function sendForumReportLogs(
     );
     return { kind: 'too-large' };
   }
-  let signature: ForumLoginSignature;
+  let answer: ForumLoginAnswer;
   try {
-    signature = await daemonRpc.signForumReportLogs(topicId, logGz);
+    answer = await daemonRpc.signForumReportLogs(topicId, logGz);
   } catch (error) {
     const code = (error as { code?: number }).code;
     if (code === grpcStatus.FAILED_PRECONDITION) {
-      log.info('Forum report logs: no Warren identity yet, nothing to sign with');
+      log.info('Forum report logs: no Warren identity yet, nothing to send as');
       return { kind: 'no-identity' };
     }
-    log.error(`Forum report logs: daemon could not sign (code ${code ?? 'none'})`);
+    const unanswered = unansweredReason(code, true);
+    if (unanswered !== undefined) {
+      log.warn(`Forum report logs: the broker went unanswered (${unanswered})`);
+      return { kind: 'failed', reason: unanswered };
+    }
+    log.error(`Forum report logs: the daemon could not send them (code ${code ?? 'none'})`);
     return { kind: 'failed', reason: 'build' };
   }
-  const answer = await postSigned('/v1/forum/report/logs', signature, true, 'Forum report logs');
-  if (answer.kind === 'answered') {
-    return forumReportLogsResultForResponse(answer.status, answer.bodyText);
-  }
-  return { kind: 'failed', reason: answer.kind };
+  return forumReportLogsResultForResponse(answer.status, answer.body);
 }
 
-type PostAnswer =
-  | { kind: 'answered'; status: number; bodyText: string }
-  | { kind: 'transport' }
-  | { kind: 'upload-timeout' };
-
 /**
- * POSTs a daemon-signed body verbatim to `path` on the allowlisted broker,
- * under a deadline sized to the body. A deadline run out while logs were
- * attached is the uplink, which the forms offer to work around, so it is
- * named apart from a plain transport failure.
+ * The reason a daemon status names when the broker went unanswered: the
+ * daemon sends under a deadline sized to the body, and one run out while logs
+ * were attached is the uplink, which the forms offer to work around, so it is
+ * named apart from a plain transport failure. `undefined` for any other
+ * status.
  */
-async function postSigned(
-  path: string,
-  signature: ForumLoginSignature,
+function unansweredReason(
+  code: number | undefined,
   carriesLogs: boolean,
-  what: string,
-): Promise<PostAnswer> {
-  const bodyBytes = Buffer.byteLength(signature.body);
-  const deadline = uploadDeadlineMs(bodyBytes);
-  const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), deadline);
-  const started = Date.now();
-  try {
-    const response = await getForumSession().fetch(`https://${CONNECT_HOST}${path}`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Warren-PubKey': signature.pubkeySs58,
-        'X-Warren-Sig': signature.signatureHex,
-        'X-Warren-Timestamp': String(signature.timestamp),
-        'X-Warren-Nonce': signature.nonceHex,
-      },
-      // Sent verbatim: the daemon signed exactly these bytes.
-      body: signature.body,
-      signal: abort.signal,
-    });
-    // The deadline bounds the UPLOAD, and the upload is over the moment the
-    // broker answers. Leaving it armed over the body read cut a created topic
-    // into an `http-201` failure whenever the answer started just under the
-    // deadline, and the reporter then filed the same report, and the same
-    // logs, a second time.
-    clearTimeout(timer);
-    const bodyText = await response.text().catch(() => '');
-    log.info(
-      `${what}: broker answered ${response.status} in ${Date.now() - started} ms for a ${bodyBytes} byte body`,
-    );
-    return { kind: 'answered', status: response.status, bodyText };
-  } catch {
-    // The cause is not logged: a transport error can quote the request, and
-    // the class is all the log needs.
-    const timedOut = abort.signal.aborted;
-    log.warn(
-      `${what}: POST to the broker failed (${timedOut ? 'deadline' : 'transport'}) after ${Date.now() - started} ms of a ${deadline / 1000} s deadline for a ${bodyBytes} byte body`,
-    );
-    return timedOut && carriesLogs ? { kind: 'upload-timeout' } : { kind: 'transport' };
-  } finally {
-    clearTimeout(timer);
+): 'transport' | 'upload-timeout' | undefined {
+  if (code === grpcStatus.DEADLINE_EXCEEDED) {
+    return carriesLogs ? 'upload-timeout' : 'transport';
   }
+  return code === grpcStatus.UNAVAILABLE ? 'transport' : undefined;
 }
