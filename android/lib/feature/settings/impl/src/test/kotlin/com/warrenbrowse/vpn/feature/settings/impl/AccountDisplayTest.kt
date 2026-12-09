@@ -168,6 +168,23 @@ class AccountDisplayTest {
     }
 
     @Test
+    fun `a beta build offers no payment and names the free capped network`() {
+        // Payments are closed on beta; the three clients show the same account screen.
+        val beta = accountOffer(isBeta = true)
+
+        assertFalse(beta.offersPayment)
+        assertTrue(beta.showsBetaNotice)
+    }
+
+    @Test
+    fun `a prod build offers payment and names no beta`() {
+        val prod = accountOffer(isBeta = false)
+
+        assertTrue(prod.offersPayment)
+        assertFalse(prod.showsBetaNotice)
+    }
+
+    @Test
     fun `voucher completeness requires exactly 16 crockford chars`() {
         assertTrue(isCompleteVoucher("ABCD1234EFGH5678"))
         assertTrue(!isCompleteVoucher("ABCD1234EFGH567"))

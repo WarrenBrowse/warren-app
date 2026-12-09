@@ -46,6 +46,16 @@ internal fun paidUntilDisplay(
 }
 
 /**
+ * What the account screen offers on this build, the same on the three clients. Payments are
+ * closed on beta, where access comes from the server-side auto-voucher: a beta build offers
+ * neither purchase nor voucher and names the free capped network under its BETA chip instead.
+ */
+internal data class AccountOffer(val offersPayment: Boolean, val showsBetaNotice: Boolean)
+
+internal fun accountOffer(isBeta: Boolean): AccountOffer =
+    AccountOffer(offersPayment = !isBeta, showsBetaNotice = isBeta)
+
+/**
  * The big remaining-time headline on the subscription card: whole days
  * (floored), "less than a day" under 24 h, and the coarser unit above a month
  * and above a year. Only rendered while the subscription is active ([None]

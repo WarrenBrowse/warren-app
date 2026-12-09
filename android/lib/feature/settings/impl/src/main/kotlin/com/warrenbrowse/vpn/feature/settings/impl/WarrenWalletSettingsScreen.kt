@@ -122,7 +122,7 @@ fun WarrenWalletSettings(navigator: Navigator) {
         koinInject<BetaAccessGrantState>().grantPending.collectAsStateWithLifecycle()
     // Beta program surfaces: payments are masked and the badge explains
     // the free degraded network. Gated on the COMPILED flavor.
-    val productFlags = koinInject<WarrenProductFlags>()
+    val offer = accountOffer(isBeta = koinInject<WarrenProductFlags>().isBeta)
     val networkInfoProvider = koinInject<WarrenNetworkInfoProvider>()
     val networkInfo by networkInfoProvider.networkInfo.collectAsStateWithLifecycle()
     // The badge holds its note until the cap is known (live feed or the cached
@@ -236,7 +236,7 @@ fun WarrenWalletSettings(navigator: Navigator) {
                         expiryUnixSecs = cachedExpiry,
                         betaGrantPending = betaGrantPending,
                     )
-                    if (productFlags.isBeta) {
+                    if (offer.showsBetaNotice) {
                         BetaBadge(
                             capBps =
                                 if (networkInfo != null) networkInfo?.defaultRateBps else cachedRateBps,
@@ -261,9 +261,7 @@ fun WarrenWalletSettings(navigator: Navigator) {
                 Spacer(modifier = Modifier.weight(1f).heightIn(min = Dimens.mediumPadding))
 
                 Column(verticalArrangement = Arrangement.spacedBy(Dimens.smallPadding)) {
-                    // Beta builds never expose payment or voucher flows: access
-                    // is granted by the server-side auto-voucher instead.
-                    if (!productFlags.isBeta) {
+                    if (offer.offersPayment) {
                         VariantButton(
                             modifier = Modifier.fillMaxWidth(),
                             onClick = {
