@@ -42,7 +42,11 @@ use warren_discovery_core::{
     valid_circuits, verify_multihop_directory_body, verify_multihop_directory_v3,
 };
 use warrenguard_multihop::{ExitDescriptorSigned, KemSuite, RelayDescriptorSigned};
-use warrenguard_transport::{NodeIdentities, NodeIdentity};
+#[cfg(test)]
+use warrenguard_transport::ClientFloors;
+use warrenguard_transport::{
+    KxFloor, NodeIdentities, NodeIdentity, SharedClientFloors, SignedFloorOutcome,
+};
 
 /// Failure to verify + select a circuit from a fetched directory.
 #[derive(Debug, thiserror::Error)]
@@ -614,6 +618,88 @@ impl CircuitRetarget {
     }
 }
 
+// The signed client floor helpers below mirror `warren-app-routes`'
+// `client_floor` module, which the desktop and Android engines share:
+// warren-ios does not depend on that crate, so it carries its own copy.
+
+/// The three floor fields of the tunnel's supervisor configuration
+/// (`min_suite`, `min_tls_kx`, `signed_floors`).
+pub(crate) struct SessionFloors {
+    pub(crate) min_suite: KemSuite,
+    /// Classical until the signed floor of a verified directory raises it,
+    /// once every exit of the environment negotiates the hybrid.
+    pub(crate) min_tls_kx: KxFloor,
+    /// The engine's process holder, raised by the signed floor of each
+    /// directory a connect dials from ([`adopt_directory_floor`]) and read
+    /// on every dial.
+    pub(crate) signed_floors: Option<SharedClientFloors>,
+}
+
+impl SessionFloors {
+    /// The floors the next dial starts under, as the supervisor computes
+    /// them (`SupervisorConfig::dial_floors`).
+    #[cfg(test)]
+    fn at_dial(&self) -> ClientFloors {
+        ClientFloors::compiled(self.min_suite, self.min_tls_kx)
+            .raised_by(self.signed_floors.as_ref())
+    }
+}
+
+/// The floor fields of a session sealed at `min_suite` or above.
+pub(crate) fn session_floors(min_suite: KemSuite) -> SessionFloors {
+    SessionFloors {
+        min_suite,
+        min_tls_kx: KxFloor::Classical,
+        signed_floors: Some(SharedClientFloors::process().clone()),
+    }
+}
+
+/// The seal floor a connect selects and seals at: the post-quantum setting's
+/// floor, never below the one a verified directory raised.
+pub(crate) fn connect_seal_floor(require_pq: bool) -> KemSuite {
+    let setting = if require_pq {
+        KemSuite::DEFAULT_FLOOR
+    } else {
+        KemSuite::Dhkem
+    };
+    setting.max(SharedClientFloors::process().current().seal())
+}
+
+/// Raise this process's floors from the signed floor of `dir`, the verified
+/// directory a connect dials from.
+pub(crate) fn adopt_directory_floor(dir: &VerifiedMultiHopDirectory) -> SignedFloorOutcome {
+    apply_directory_floor(SharedClientFloors::process(), dir)
+}
+
+/// Raise `floors` from the signed floor `dir` carries: a member above its
+/// floor raises it, one at or below it is ignored, and one this build cannot
+/// read is refused alone and logged, the build being outdated for it.
+fn apply_directory_floor(
+    floors: &SharedClientFloors,
+    dir: &VerifiedMultiHopDirectory,
+) -> SignedFloorOutcome {
+    let floor = dir.client_floor.as_ref();
+    let outcome = floors.apply_signed(
+        floor.and_then(|f| f.min_seal_suite),
+        floor.and_then(|f| f.min_tls_kx.as_deref()),
+    );
+    if outcome.refused() {
+        tracing::warn!(
+            "signed client floor: the directory names a floor this build does not know; \
+             that member is ignored until the app is updated"
+        );
+    }
+    if outcome.raised() {
+        let now = floors.current();
+        tracing::info!(
+            seal = ?now.seal(),
+            tls_kx = now.tls_kx().name(),
+            "signed client floor raised"
+        );
+    }
+    outcome
+}
+
 #[cfg(test)]
 mod tests {
     use std::net::SocketAddr;
@@ -976,7 +1062,60 @@ mod tests {
             signed_at: 0,
             expires_at: u64::MAX,
             dropped: 0,
+            client_floor: None,
         }
+    }
+
+    fn dir_with_floor(min_seal_suite: Option<u16>, min_tls_kx: &str) -> VerifiedMultiHopDirectory {
+        let mut directory = dir(Vec::new());
+        directory.client_floor = Some(warren_discovery_core::ClientFloorV3 {
+            min_seal_suite,
+            min_tls_kx: Some(min_tls_kx.to_owned()),
+        });
+        directory
+    }
+
+    /// Through the process holder the tunnel's supervisor reads
+    /// (`warren_tunnel_ffi` takes its floor fields from [`session_floors`]).
+    /// Only the key-exchange floor is raised, which no exit of these tests
+    /// is below, so the process-wide raise disturbs no other test.
+    #[test]
+    fn a_directory_raising_the_key_exchange_floor_makes_the_next_dial_hybrid() {
+        let dial = || session_floors(connect_seal_floor(true)).at_dial().tls_kx();
+        assert_eq!(
+            session_floors(KemSuite::Dhkem).min_tls_kx,
+            KxFloor::Classical
+        );
+
+        assert!(!adopt_directory_floor(&dir_with_floor(None, "hybrid")).refused());
+        assert_eq!(dial(), KxFloor::Hybrid);
+
+        let later = adopt_directory_floor(&dir_with_floor(None, "classical"));
+        assert_eq!(
+            later.tls_kx,
+            Some(Ok(warrenguard_transport::KxFloorChange::Kept))
+        );
+        assert_eq!(
+            dial(),
+            KxFloor::Hybrid,
+            "a later directory naming the classical floor leaves the next dial hybrid"
+        );
+    }
+
+    #[test]
+    fn an_unknown_floor_member_is_refused_alone() {
+        use warrenguard_transport::{ClientFloors, KxFloor};
+        let floors =
+            SharedClientFloors::new(ClientFloors::compiled(KemSuite::Dhkem, KxFloor::Classical));
+        let outcome = apply_directory_floor(
+            &floors,
+            &dir_with_floor(Some(KemSuite::XWing768.id()), "hybrid-1024"),
+        );
+        assert!(outcome.refused() && outcome.raised());
+        assert_eq!(
+            floors.current(),
+            ClientFloors::compiled(KemSuite::XWing768, KxFloor::Classical)
+        );
     }
 
     /// The shared crate's `exit_pick.json` vector through THIS platform's

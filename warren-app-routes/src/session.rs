@@ -264,6 +264,7 @@ pub(crate) fn route_supervisor_config(
     admission: &SessionAdmission,
     ip_assign: IpAssignChannel,
 ) -> SupervisorConfig {
+    let floors = crate::client_floor::session_floors(crate::seal_floor(config.require_pq));
     SupervisorConfig {
         relay: Arc::new(circuit.relay.clone()),
         exit_id: circuit.exit.exit_id,
@@ -288,10 +289,9 @@ pub(crate) fn route_supervisor_config(
         // every bonded leg is one more relay connection holding the token.
         n_connections: 1,
         setup_clock: config.setup_clock.clone(),
-        min_suite: crate::seal_floor(config.require_pq),
-        // Classical until every exit of the environment negotiates the
-        // hybrid.
-        min_tls_kx: warrenguard_transport::KxFloor::Classical,
+        min_suite: floors.min_suite,
+        min_tls_kx: floors.min_tls_kx,
+        signed_floors: floors.signed_floors,
         pre_swap_check: None,
         on_overlap_swapped: None,
         on_dial_refused: None,
@@ -996,6 +996,40 @@ mod tests {
             route_supervisor_config(&circuit(), &config, &tokens_only(), IpAssignChannel::new());
 
         assert_eq!(opened.load(Ordering::Relaxed), 2);
+    }
+
+    /// Through the process holder, as the daemon and the Android engine run
+    /// it: a verified directory raises the floor every route dial reads.
+    /// Only the key-exchange floor is raised, which every loopback exit of
+    /// these tests passes (they negotiate the hybrid), so the process-wide
+    /// raise disturbs no other test.
+    #[test]
+    fn a_directory_raising_the_key_exchange_floor_makes_the_next_route_dial_hybrid() {
+        use crate::client_floor::{adopt_directory_floor, directory_with_tls_kx_floor};
+        let config = RouteSessionConfig::new(None);
+        let route =
+            || route_supervisor_config(&circuit(), &config, &tokens_only(), IpAssignChannel::new());
+        assert_eq!(
+            route().min_tls_kx,
+            warrenguard_transport::KxFloor::Classical
+        );
+
+        assert!(!adopt_directory_floor(&directory_with_tls_kx_floor("hybrid")).refused());
+        assert_eq!(
+            route().dial_floors().1,
+            warrenguard_transport::KxFloor::Hybrid
+        );
+
+        let later = adopt_directory_floor(&directory_with_tls_kx_floor("classical"));
+        assert_eq!(
+            later.tls_kx,
+            Some(Ok(warrenguard_transport::KxFloorChange::Kept))
+        );
+        assert_eq!(
+            route().dial_floors().1,
+            warrenguard_transport::KxFloor::Hybrid,
+            "a later directory naming the classical floor leaves the next dial hybrid"
+        );
     }
 
     #[test]

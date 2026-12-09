@@ -6715,22 +6715,13 @@ dependencies = [
 name = "warrenguard-multihop"
 version = "0.1.0"
 dependencies = [
- "chacha20poly1305",
- "ed25519-dalek",
  "hex",
- "hkdf",
- "hpke",
- "kem",
- "ml-kem",
  "postcard",
  "rand_core 0.9.5",
  "serde",
- "sha2 0.10.9",
- "sha3",
  "thiserror 2.0.21",
  "warrenguard-suite",
  "warrenguard-wire",
- "x25519-dalek",
  "zeroize",
 ]
 
@@ -6830,18 +6821,25 @@ dependencies = [
 name = "warrenguard-suite"
 version = "0.1.0"
 dependencies = [
+ "chacha20poly1305",
  "curve25519-dalek",
  "ed25519-dalek",
  "hex",
  "hkdf",
  "hmac 0.12.1",
+ "hpke",
+ "kem",
  "ml-dsa",
+ "ml-kem",
  "p384",
  "postcard",
+ "rand_core 0.9.5",
  "serde",
  "sha2 0.10.9",
+ "sha3",
  "slh-dsa",
  "thiserror 2.0.21",
+ "x25519-dalek",
  "zeroize",
 ]
 

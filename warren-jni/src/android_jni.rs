@@ -1567,7 +1567,11 @@ pub(crate) fn cached_cover_domains() -> Vec<String> {
 #[cfg(target_os = "android")]
 fn verify_directory(raw: &str) -> bool {
     match crate::product::verify_multihop_directory(raw) {
-        Ok(_) => true,
+        Ok(directory) => {
+            // A raise reaches the next dial of a session already running.
+            let _ = warren_app_routes::client_floor::adopt_directory_floor(&directory);
+            true
+        }
         Err(e) => {
             log::warn!("fetchMultihopDirectory: directory verify failed: {e}");
             false

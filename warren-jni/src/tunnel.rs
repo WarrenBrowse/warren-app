@@ -387,7 +387,12 @@ async fn run_multi_hop_session(
     // every dial of this tunnel, main session and routes alike.
     let (dir, node_identities) = match crate::product::verify_multihop_directory_naming_nodes(&raw)
     {
-        Ok((d, identities)) => (Arc::new(d), identities),
+        Ok((d, identities)) => {
+            // Its signed floor raises the floors every dial of this session
+            // reads (`signed_floors` below).
+            let _ = warren_app_routes::client_floor::adopt_directory_floor(&d);
+            (Arc::new(d), identities)
+        }
         Err(e) => {
             log::error!("multi-hop: directory verify failed: {e}");
             status.store(SessionStatus::Disconnected as i32);
@@ -560,6 +565,11 @@ async fn run_multi_hop_session(
         let exit_draining_channel = ExitDrainingChannel::new();
         let migrate_slot = Arc::new(std::sync::OnceLock::new());
         let entry_node = &dir.nodes[retarget.lock().entry()];
+        // Raised by the signed floor of each verified directory, read on
+        // every dial of the session.
+        let floors = warren_app_routes::client_floor::session_floors(
+            warrenguard_transport::KemSuite::DEFAULT_FLOOR,
+        );
         let supervisor_config = SupervisorConfig {
             relay: Arc::new(entry_node.relay.clone()),
             exit_id: exit_node.exit.exit_id,
@@ -605,10 +615,9 @@ async fn run_multi_hop_session(
             on_path_rtt: None,
             session_token_provider: token_provider.clone(),
             setup_clock: Some(warren_standing::server_clock::setup_clock()),
-            min_suite: warrenguard_transport::KemSuite::DEFAULT_FLOOR,
-            // Classical until every exit of the environment negotiates the
-            // hybrid.
-            min_tls_kx: warrenguard_transport::KxFloor::Classical,
+            min_suite: floors.min_suite,
+            min_tls_kx: floors.min_tls_kx,
+            signed_floors: floors.signed_floors,
         };
 
         let (supervisor, sessions) = MultiHopSupervisor::new(supervisor_config);

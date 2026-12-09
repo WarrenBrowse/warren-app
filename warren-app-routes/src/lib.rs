@@ -21,6 +21,7 @@ use warrenguard_transport::{route_anchor::AnchorState, supervised_pump::DaitaSha
 
 pub mod admission;
 mod circuit;
+pub mod client_floor;
 pub mod controller;
 pub mod datapath;
 pub mod main_anchor;
@@ -89,14 +90,31 @@ pub const MAX_ROUTE_SESSIONS: usize = u8::MAX as usize;
 /// The engine's seal floor for the app's post-quantum setting: required
 /// means the engine's default floor (the post-quantum hybrid) or no session,
 /// not required leaves the floor at the classical seal (the engine still
-/// seals post-quantum to an exit whose signed descriptor offers it).
+/// seals post-quantum to an exit whose signed descriptor offers it). Either
+/// way the floor is never below the one a verified directory raised for this
+/// process ([`client_floor`]), so a circuit is planned only through exits the
+/// dial will admit.
 #[must_use]
 pub fn seal_floor(require_post_quantum: bool) -> warrenguard_transport::KemSuite {
-    if require_post_quantum {
+    seal_floor_under(
+        require_post_quantum,
+        warrenguard_transport::SharedClientFloors::process()
+            .current()
+            .seal(),
+    )
+}
+
+/// [`seal_floor`] under the signed seal floor `signed`.
+fn seal_floor_under(
+    require_post_quantum: bool,
+    signed: warrenguard_transport::KemSuite,
+) -> warrenguard_transport::KemSuite {
+    let setting = if require_post_quantum {
         warrenguard_transport::KemSuite::DEFAULT_FLOOR
     } else {
         warrenguard_transport::KemSuite::Dhkem
-    }
+    };
+    setting.max(signed)
 }
 
 /// How many route sessions may run next to the main one: what the main
@@ -282,6 +300,21 @@ pub fn daita_shared(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_planned_seal_floor_never_falls_below_the_signed_one() {
+        use warrenguard_transport::KemSuite;
+        assert_eq!(seal_floor_under(false, KemSuite::Dhkem), KemSuite::Dhkem);
+        assert_eq!(
+            seal_floor_under(true, KemSuite::Dhkem),
+            KemSuite::DEFAULT_FLOOR
+        );
+        assert_eq!(
+            seal_floor_under(false, KemSuite::XWing768),
+            KemSuite::XWing768,
+            "a signed raise holds with the post-quantum setting off"
+        );
+    }
 
     #[test]
     fn a_bound_anchor_admits_what_the_server_said() {

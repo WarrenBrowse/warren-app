@@ -164,6 +164,7 @@ mod tests {
             signed_at: 0,
             expires_at: u64::MAX,
             dropped: 0,
+            client_floor: None,
         };
         let tls_only_descriptor = descriptor(&dir.nodes[1]);
 

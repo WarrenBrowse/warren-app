@@ -1057,6 +1057,11 @@ async fn fetch_v3(
             // Every dial asks a node this copy names with a composite
             // identity for its proof.
             let identities = node_identities_of(&verified);
+            // Its signed client floor raises the floors every dial of the
+            // daemon reads; a lower one later lowers nothing.
+            let _ = talpid_warren_tunnel::app_routes::client_floor::adopt_directory_floor(
+                &verified.directory,
+            );
             Ok(Some(DirectoryFetch::Updated {
                 dir: verified.directory,
                 body,
@@ -1143,20 +1148,8 @@ enum CachedSeed {
 /// served it: a `/v3` envelope only under the composite anchors of the
 /// compiled environment, anything else under the Ed25519 pins. The node
 /// identities a `/v3` copy names come with it, so a cached copy holds every
-/// dial to the same proof as the live one.
-fn verify_pinned_directory(
-    body: &str,
-    server_pins: &[String],
-    root_pins: &[String],
-) -> Result<(VerifiedMultiHopDirectory, NodeIdentities), Error> {
-    verify_pinned_directory_under(
-        body,
-        server_pins,
-        root_pins,
-        crate::warren_product_config::directory_trust_v3().as_ref(),
-    )
-}
-
+/// dial to the same proof as the live one. `trust_v3` is the compiled
+/// environment's (`directory_trust_v3`) outside the tests.
 fn verify_pinned_directory_under(
     body: &str,
     server_pins: &[String],
@@ -1180,14 +1173,35 @@ fn verify_pinned_directory_under(
 /// fetch: a tampered or unsigned file fails closed. Freshness is
 /// reported, not enforced ([`CachedSeed::Stale`]): the boot seed is the
 /// one consumer for which an expired-but-authentic directory beats none.
-/// The node identities the body names come with it.
+/// The node identities the body names come with it. The boot seed reads it
+/// through [`verify_cached_directory_under`]; this form, under the compiled
+/// environment's anchors, is the one the tests hold to that trust path.
+#[cfg(test)]
 fn verify_cached_directory(
     body: &str,
     server_pins: &[String],
     root_pins: &[String],
     now_unix: u64,
 ) -> Result<(CachedSeed, NodeIdentities), Error> {
-    let (verified, identities) = verify_pinned_directory(body, server_pins, root_pins)?;
+    verify_cached_directory_under(
+        body,
+        server_pins,
+        root_pins,
+        crate::warren_product_config::directory_trust_v3().as_ref(),
+        now_unix,
+    )
+}
+
+/// [`verify_cached_directory`] with a `/v3` body held to `trust_v3`.
+fn verify_cached_directory_under(
+    body: &str,
+    server_pins: &[String],
+    root_pins: &[String],
+    trust_v3: Option<&DirectoryTrustV3>,
+    now_unix: u64,
+) -> Result<(CachedSeed, NodeIdentities), Error> {
+    let (verified, identities) =
+        verify_pinned_directory_under(body, server_pins, root_pins, trust_v3)?;
     if verified.is_expired(now_unix) {
         if now_unix.saturating_sub(verified.expires_at) > STALE_SEED_MAX_AGE.as_secs() {
             return Err(Error::Expired);
@@ -1302,12 +1316,34 @@ fn boot_seed_from(
     settings: &mullvad_types::settings::WarrenMultiHopSettings,
     now_unix: u64,
 ) -> Option<BootSeed> {
+    boot_seed_under(
+        body,
+        server_pins,
+        root_pins,
+        crate::warren_product_config::directory_trust_v3().as_ref(),
+        settings,
+        now_unix,
+    )
+}
+
+/// [`boot_seed_from`] with a cached `/v3` body held to `trust_v3`.
+fn boot_seed_under(
+    body: Option<&str>,
+    server_pins: &[String],
+    root_pins: &[String],
+    trust_v3: Option<&DirectoryTrustV3>,
+    settings: &mullvad_types::settings::WarrenMultiHopSettings,
+    now_unix: u64,
+) -> Option<BootSeed> {
     let (directory, identities, stale) =
-        match verify_cached_directory(body?, server_pins, root_pins, now_unix) {
+        match verify_cached_directory_under(body?, server_pins, root_pins, trust_v3, now_unix) {
             Ok((CachedSeed::Fresh(dir), identities)) => (dir, identities, false),
             Ok((CachedSeed::Stale(dir), identities)) => (dir, identities, true),
             Err(_) => return None,
         };
+    // The boot connect dials before the first live read: the cached copy's
+    // signed floor applies to it already.
+    let _ = talpid_warren_tunnel::app_routes::client_floor::adopt_directory_floor(&directory);
     let circuit = select_boot_circuit(&directory, settings, now_unix);
     Some(BootSeed {
         directory,
@@ -3059,6 +3095,7 @@ mod tests {
             signed_at: 0,
             expires_at: u64::MAX,
             dropped: 0,
+            client_floor: None,
         }
     }
 
@@ -6612,6 +6649,26 @@ mod tests {
             )
         }
 
+        /// The `/v3` copy whose server envelope carries the signed
+        /// key-exchange floor `min_tls_kx`.
+        fn v3_body_with_tls_kx_floor(&self, min_tls_kx: &str) -> String {
+            warren_discovery_core::test_helpers::mint_directory_v3_json_with_floor(
+                &warren_discovery_core::test_helpers::DirectoryV3Signers {
+                    root: &self.signers.0,
+                    operational: &self.signers.1,
+                    operational_legacy: &SigningKey::from_bytes(&[0x02; 32]),
+                    server: &self.signers.2,
+                },
+                9,
+                1_000,
+                100_000,
+                Some(&warren_discovery_core::ClientFloorV3 {
+                    min_seal_suite: None,
+                    min_tls_kx: Some(min_tls_kx.to_owned()),
+                }),
+            )
+        }
+
         async fn serve_v3(&mut self, status: usize, body: String) {
             self.server
                 .mock("GET", MULTIHOP_DIRECTORY_PATH_V3)
@@ -6657,6 +6714,63 @@ mod tests {
             7,
             "a build without composite anchors never asks /v3"
         );
+    }
+
+    /// The daemon's read of a `/v3` copy raises the floors every dial of the
+    /// tunnel reads (`talpid-warren-tunnel` hands the same process holder to
+    /// each supervisor it starts). Only the key-exchange floor is raised,
+    /// which no exit of this crate's tests is below, so the process-wide
+    /// raise disturbs no other test.
+    #[tokio::test]
+    async fn a_v3_directory_raising_the_key_exchange_floor_makes_the_next_dial_hybrid() {
+        use warrenguard_transport::KxFloor;
+        // The floor fields `talpid-warren-tunnel` gives the main session.
+        let dial = || {
+            talpid_warren_tunnel::app_routes::client_floor::session_floors(
+                talpid_warren_tunnel::app_routes::seal_floor(true),
+            )
+            .at_dial()
+            .tls_kx()
+        };
+        for (served, next_dial) in [("hybrid", KxFloor::Hybrid), ("classical", KxFloor::Hybrid)] {
+            let mut stack = DualStack::new().await;
+            let body = stack.v3_body_with_tls_kx_floor(served);
+            stack.serve_v3(200, body).await;
+
+            assert_eq!(stack.read(true, 50_000).await.unwrap(), 9);
+            assert_eq!(dial(), next_dial, "after a directory serving {served}");
+        }
+    }
+
+    /// The boot connect dials from the cached copy before the first live
+    /// read, so the cached copy's signed floor applies to it. Same
+    /// process-wide key-exchange raise as above, harmless to other tests.
+    #[tokio::test]
+    async fn a_cached_v3_directory_raises_the_floor_of_the_boot_dial() {
+        use warrenguard_transport::KxFloor;
+        let stack = DualStack::new().await;
+        let body = stack.v3_body_with_tls_kx_floor("hybrid");
+        let seed = boot_seed_under(
+            Some(&body),
+            &stack.server_pins,
+            &stack.root_pins,
+            Some(&stack.trust),
+            &mullvad_types::settings::WarrenMultiHopSettings::default(),
+            50_000,
+        )
+        .expect("the cached /v3 copy seeds the boot");
+        assert_eq!(
+            seed.directory
+                .client_floor
+                .and_then(|f| f.min_tls_kx)
+                .as_deref(),
+            Some("hybrid")
+        );
+        let boot_dial = talpid_warren_tunnel::app_routes::client_floor::session_floors(
+            talpid_warren_tunnel::app_routes::seal_floor(true),
+        )
+        .at_dial();
+        assert_eq!(boot_dial.tls_kx(), KxFloor::Hybrid);
     }
 
     #[tokio::test]

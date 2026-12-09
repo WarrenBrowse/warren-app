@@ -94,6 +94,7 @@ async fn dial(
         setup_clock: None,
         min_suite: warrenguard_transport::KemSuite::DEFAULT_FLOOR,
         min_tls_kx: warrenguard_transport::KxFloor::Classical,
+        signed_floors: None,
     };
     let (supervisor, mut sessions) = MultiHopSupervisor::new(config);
     let supervisor = supervisor

@@ -1577,11 +1577,10 @@ fn spawn_multi_hop(
                     return;
                 }
             };
-        let seal_floor = if require_pq {
-            warrenguard_transport::KemSuite::DEFAULT_FLOOR
-        } else {
-            warrenguard_transport::KemSuite::Dhkem
-        };
+        // The signed floor of the directory this connect dials from raises the
+        // floors the selection below and every dial of the session read.
+        let _ = crate::warren_multihop_directory::adopt_directory_floor(&dir);
+        let seal_floor = crate::warren_multihop_directory::connect_seal_floor(require_pq);
         let Some(circuit) = crate::warren_multihop_directory::select_circuit(
             &dir,
             two_hop,
@@ -1730,6 +1729,9 @@ fn spawn_multi_hop(
         let dialled_exit = circuit.exit.exit_id;
         let exit_mlkem768_pubkey = circuit.signed_mlkem768_pubkey();
         record_seal(circuit.exit.exit_id, exit_mlkem768_pubkey.as_deref());
+        // Raised by the signed floor of each verified directory, read on
+        // every dial of the session.
+        let floors = crate::warren_multihop_directory::session_floors(seal_floor);
         let cfg = SupervisorConfig {
             relay: std::sync::Arc::new(circuit.relay),
             exit_id: circuit.exit.exit_id,
@@ -1797,10 +1799,9 @@ fn spawn_multi_hop(
             // and cellular paths rarely benefit from multi-flow bonding.
             n_connections: 1,
             setup_clock: Some(warren_standing::server_clock::setup_clock()),
-            min_suite: seal_floor,
-            // Classical until every exit of the environment negotiates the
-            // hybrid.
-            min_tls_kx: warrenguard_transport::KxFloor::Classical,
+            min_suite: floors.min_suite,
+            min_tls_kx: floors.min_tls_kx,
+            signed_floors: floors.signed_floors,
         };
         let (supervisor, watch) = MultiHopSupervisor::new(cfg);
         // Tokens only: the wallet-signed v6 request tells the exit which account

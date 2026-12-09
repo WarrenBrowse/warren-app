@@ -1633,6 +1633,11 @@ impl WarrenTunnelMonitor {
         // counted for the session-loss guard.
         let (refusals_tx, refusals_rx) = tokio::sync::watch::channel(0u64);
         let refusals_tx = Arc::new(refusals_tx);
+        // Raised by the signed floor of each verified directory, read on
+        // every dial of the session.
+        let floors = warren_app_routes::client_floor::session_floors(
+            warren_app_routes::seal_floor(params.require_pq),
+        );
         let supervisor_config = SupervisorConfig {
             relay: Arc::new(cfg.relay.clone()),
             exit_id: cfg.exit.exit_id,
@@ -1678,10 +1683,9 @@ impl WarrenTunnelMonitor {
             // hash.
             n_connections: usize::from(params.n_connections).max(1),
             setup_clock: params.setup_clock.clone(),
-            min_suite: warren_app_routes::seal_floor(params.require_pq),
-            // Classical until every exit of the environment negotiates the
-            // hybrid.
-            min_tls_kx: warrenguard_transport::KxFloor::Classical,
+            min_suite: floors.min_suite,
+            min_tls_kx: floors.min_tls_kx,
+            signed_floors: floors.signed_floors,
             // The pre-swap NAT-PMP reservation and the
             // post-swap re-map observer are wired by the daemon from its
             // live port-forward config (next step); the transport carries
