@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The release guards with the secrets the repository actually holds: no macOS,
-# Windows, iOS or Android signing identity, the shared update key only. GitHub
+# Windows, iOS or Android signing identity, the shared update key and the beta
+# update signer's seed only. GitHub
 # hands an absent secret to a step as an empty string, so that is the shape
 # every case below uses. A beta tag must build and publish as it always has,
 # unsigned or on the debug key; a production tag must be refused.
@@ -35,6 +36,7 @@ today=(
 	AZURE_TENANT_ID= AZURE_CLIENT_ID= AZURE_CLIENT_SECRET=
 	TRUSTED_SIGNING_ENDPOINT= TRUSTED_SIGNING_ACCOUNT= TRUSTED_SIGNING_PROFILE=
 	ANDROID_KEYSTORE_BASE64= WARREN_UPDATE_SIGNING_KEY=present
+	WARREN_UPDATE_SIGNING_SEED_BETA=present WARREN_UPDATE_SIGNING_SEED_PROD=
 	IOS_DISTRIBUTION_CERT_B64= IOS_DISTRIBUTION_PASSWORD= APPLE_DEVELOPER_TEAM_ID=
 	IOS_APP_PROFILE_PROD_B64= IOS_TUNNEL_PROFILE_PROD_B64=
 	IOS_APP_PROFILE_BETA_B64= IOS_TUNNEL_PROFILE_BETA_B64=

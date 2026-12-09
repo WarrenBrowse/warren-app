@@ -86,6 +86,8 @@ jobs:
     secrets:
       WARREN_CORE_RO_TOKEN: ${{ secrets.WARREN_CORE_RO_TOKEN }}
       WARREN_UPDATE_SIGNING_KEY: ${{ secrets.WARREN_UPDATE_SIGNING_KEY }}
+      # Absent until the production trust file pins a composite key.
+      WARREN_UPDATE_SIGNING_SEED: ${{ secrets.WARREN_UPDATE_SIGNING_SEED_PROD }}
       WARREN_UPDATES_SSH_KEY: ${{ secrets.WARREN_UPDATES_SSH_KEY }}
       WARREN_UPDATES_SSH_HOST: ${{ secrets.WARREN_UPDATES_SSH_HOST }}
       WARREN_UPDATES_SSH_USER: ${{ secrets.WARREN_UPDATES_SSH_USER }}

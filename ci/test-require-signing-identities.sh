@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
 # Tests for ci/require-signing-identities.sh: a production tag is refused
-# while any signing identity is missing; a beta tag is not held to it.
+# while any signing identity is missing; a beta tag is held only to the update
+# signer's seed its trust file pins; either channel needs its seed exactly
+# when its trust file pins a composite key.
 #
 #   bash ci/test-require-signing-identities.sh
 set -uo pipefail
 
-SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/require-signing-identities.sh"
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT="$HERE/require-signing-identities.sh"
 
 failures=0
 checks=0
@@ -24,12 +27,20 @@ all_set() {
 		WARREN_NOTARIZE_KEYCHAIN_PROFILE=x \
 		AZURE_TENANT_ID=x AZURE_CLIENT_ID=x AZURE_CLIENT_SECRET=x \
 		TRUSTED_SIGNING_ENDPOINT=x TRUSTED_SIGNING_ACCOUNT=x TRUSTED_SIGNING_PROFILE=x \
-		ANDROID_KEYSTORE_BASE64=x WARREN_UPDATE_SIGNING_KEY=x "$@"
+		ANDROID_KEYSTORE_BASE64=x WARREN_UPDATE_SIGNING_KEY=x \
+		WARREN_UPDATE_SIGNING_SEED_BETA=x "$@"
 }
 status() { "$@" > /dev/null 2>&1; echo $?; }
 
-check "a beta tag needs no signing identity" 0 \
-	"$(status env -u WARREN_CSC_LINK_MACOS bash "$SCRIPT" beta)"
+check "a beta tag needs no platform identity" 0 \
+	"$(status env -u WARREN_CSC_LINK_MACOS WARREN_UPDATE_SIGNING_SEED_BETA=x bash "$SCRIPT" beta)"
+# The beta trust file pins the beta update signer's composite key, and its
+# metadata signing step refuses to sign without the seed.
+check "a beta tag without the beta update signer's seed is refused" 1 \
+	"$(status env -u WARREN_UPDATE_SIGNING_SEED_BETA bash "$SCRIPT" beta)"
+out=$(env -u WARREN_UPDATE_SIGNING_SEED_BETA bash "$SCRIPT" beta 2>&1)
+check "and the refusal names the seed" yes \
+	"$(case "$out" in *WARREN_UPDATE_SIGNING_SEED_BETA*) echo yes ;; *) echo no ;; esac)"
 check "a production tag with every identity passes" 0 \
 	"$(status all_set bash "$SCRIPT" prod)"
 # A signed but unnotarized pkg is still refused by Gatekeeper, and the Windows
@@ -47,6 +58,26 @@ out=$(env -u WARREN_CSC_LINK_MACOS bash "$SCRIPT" prod 2>&1)
 check "the refusal names what is missing" yes \
 	"$(case "$out" in *WARREN_CSC_LINK_MACOS*) echo yes ;; *) echo no ;; esac)"
 check "an unknown channel is refused" 1 "$(status all_set bash "$SCRIPT" staging)"
+
+# The production trust file pins no composite key yet, so the production seed
+# is required only once a key line other than the legacy one is added to it.
+# A copy of the script beside a production trust file that pins one shows it.
+TMP="$(mktemp -d)"
+trap 'find "$TMP" -delete' EXIT
+mkdir -p "$TMP/ci" "$TMP/mullvad-update"
+cp "$SCRIPT" "$TMP/ci/require-signing-identities.sh"
+cp "$HERE/../mullvad-update/warren-trusted-metadata-signing-pubkeys-beta" "$TMP/mullvad-update/"
+cp "$HERE/../mullvad-update/warren-trusted-metadata-signing-pubkeys-beta" \
+	"$TMP/mullvad-update/warren-trusted-metadata-signing-pubkeys"
+check "a production tag without its seed passes while its trust file pins no composite key" 0 \
+	"$(status all_set env -u WARREN_UPDATE_SIGNING_SEED_PROD bash "$SCRIPT" prod)"
+check "a production tag without its seed is refused once its trust file pins one" 1 \
+	"$(status all_set env -u WARREN_UPDATE_SIGNING_SEED_PROD bash "$TMP/ci/require-signing-identities.sh" prod)"
+check "and passes with it" 0 \
+	"$(status all_set env WARREN_UPDATE_SIGNING_SEED_PROD=x bash "$TMP/ci/require-signing-identities.sh" prod)"
+find "$TMP/mullvad-update/warren-trusted-metadata-signing-pubkeys-beta" -delete
+check "a trust file missing from the checkout is refused" 1 \
+	"$(status all_set bash "$TMP/ci/require-signing-identities.sh" beta)"
 
 echo "$checks checks, $failures failed"
 [ "$failures" -eq 0 ]

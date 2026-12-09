@@ -81,7 +81,13 @@
 #     The beta update signer's 32-byte seed (64 hex digits). Its composite key
 #     is pinned in `mullvad-update/warren-trusted-metadata-signing-pubkeys-beta`
 #     and signs a signature set entry beside the legacy signature. The beta
-#     signing step refuses to sign without it.
+#     signing step refuses to sign without it, and so does the tag guard.
+#
+#   WARREN_UPDATE_SIGNING_SEED_PROD  (publish-update-metadata, prod only)
+#     The production update signer's seed, issued with the composite line of
+#     `mullvad-update/warren-trusted-metadata-signing-pubkeys`. Not issued yet:
+#     the production trust file pins no composite key, so neither the tag guard
+#     nor the signer asks for it.
 #
 #   WARREN_UPDATES_SSH_KEY / _HOST / _USER  (publish-update-metadata)
 #     Deploy key and target of the update host's receiver
@@ -265,8 +271,10 @@ jobs:
           WARREN_VERSION: ${{ steps.channel.outputs.version }}
         run: bash ci/require-release-notes.sh "$WARREN_VERSION"
 
-      # A production release never ships unsigned nor on the beta debug key.
-      - name: Refuse a production tag without every signing identity
+      # A production release never ships unsigned nor on the beta debug key,
+      # and no release starts without the update signer's seed its channel's
+      # trust file pins, which the metadata signing step after the builds needs.
+      - name: Refuse a tag without every signing identity of its channel
         env:
           WARREN_CSC_LINK_MACOS: ${{ secrets.WARREN_CSC_LINK_MACOS }}
           WARREN_CSC_KEY_PASSWORD_MACOS: ${{ secrets.WARREN_CSC_KEY_PASSWORD_MACOS }}
@@ -279,6 +287,8 @@ jobs:
           TRUSTED_SIGNING_PROFILE: ${{ secrets.TRUSTED_SIGNING_PROFILE }}
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           WARREN_UPDATE_SIGNING_KEY: ${{ secrets.WARREN_UPDATE_SIGNING_KEY }}
+          WARREN_UPDATE_SIGNING_SEED_BETA: ${{ secrets.WARREN_UPDATE_SIGNING_SEED_BETA }}
+          WARREN_UPDATE_SIGNING_SEED_PROD: ${{ secrets.WARREN_UPDATE_SIGNING_SEED_PROD }}
           WARREN_CHANNEL: ${{ steps.channel.outputs.channel }}
         run: bash ci/require-signing-identities.sh "$WARREN_CHANNEL"
 
@@ -1494,8 +1504,10 @@ jobs:
     secrets:
       WARREN_CORE_RO_TOKEN: ${{ secrets.WARREN_CORE_RO_TOKEN }}
       WARREN_UPDATE_SIGNING_KEY: ${{ secrets.WARREN_UPDATE_SIGNING_KEY }}
-      # Only the beta channel pins a composite key so far.
-      WARREN_UPDATE_SIGNING_SEED: ${{ needs.tag-guard.outputs.channel == 'beta' && secrets.WARREN_UPDATE_SIGNING_SEED_BETA || '' }}
+      # Each channel's own seed. The production one is issued with the
+      # composite line of its trust file; until then the secret is absent and
+      # the signer, seeing no composite key pinned, signs the legacy entry alone.
+      WARREN_UPDATE_SIGNING_SEED: ${{ needs.tag-guard.outputs.channel == 'beta' && secrets.WARREN_UPDATE_SIGNING_SEED_BETA || needs.tag-guard.outputs.channel == 'prod' && secrets.WARREN_UPDATE_SIGNING_SEED_PROD || '' }}
       WARREN_UPDATES_SSH_KEY: ${{ secrets.WARREN_UPDATES_SSH_KEY }}
       WARREN_UPDATES_SSH_HOST: ${{ secrets.WARREN_UPDATES_SSH_HOST }}
       WARREN_UPDATES_SSH_USER: ${{ secrets.WARREN_UPDATES_SSH_USER }}
