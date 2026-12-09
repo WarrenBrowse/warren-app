@@ -6572,9 +6572,15 @@ dependencies = [
 name = "warren-product-env"
 version = "0.0.0"
 dependencies = [
+ "futures",
+ "hex",
+ "log",
  "regex",
  "serde_json",
+ "tempfile",
  "warren-contract",
+ "warren-discovery-core",
+ "warrenguard-suite",
 ]
 
 [[package]]
