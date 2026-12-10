@@ -31,6 +31,9 @@ extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`
 - [macOS] În split tunneling în modul doar incluse, conexiunile pe care macOS le face singur către
   servere de pe internet trec prin tunel: partajări SMB, NFS și AFP, și poate Partajarea
   internetului. Un server care acceptă doar adresa ta proprie le va refuza.
+- [Windows, macOS, Linux] Descrierea Partajării rețelei locale spune că dispozitivele din rețeaua
+  locală se accesează după adresa IP: numele date de router nu funcționează cât timp ești conectat,
+  deoarece interogările DNS rămân în tunel.
 
 ### Reparat
 - [Windows, macOS, Linux] `warren status -v` și detaliile conexiunii arată TCP pentru server când

@@ -33,6 +33,9 @@ par l'application, gardez-le tel quel.
 - [macOS] En split tunneling en mode inclusion seule, faire passer par le tunnel les connexions que
   macOS établit lui-même vers des serveurs sur internet : partages SMB, NFS et AFP, et peut-être le
   partage Internet. Un serveur qui n'accepte que votre propre adresse les refusera.
+- [Windows, macOS, Linux] Dire dans la description du Partage du réseau local que les appareils du
+  réseau local se joignent par leur adresse IP : les noms que la box leur donne ne fonctionnent pas
+  pendant la connexion, car les requêtes DNS restent dans le tunnel.
 
 ### Corrigé
 - [Windows, macOS, Linux] Indiquer TCP pour le serveur dans `warren status -v` et dans le détail de

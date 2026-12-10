@@ -16,7 +16,7 @@ import { ListItem, ListItemProps } from '../../../../lib/components/list-item';
 import { spacings } from '../../../../lib/foundations';
 import { useBoolean, useStyledRef } from '../../../../lib/utility-hooks';
 import { useAllowLan, useLanNetworks } from '../../hooks';
-import { checkLanNetwork, LanNetworkError } from '../../utils';
+import { checkLanNetwork, LanNetworkError, localNamesNote } from '../../utils';
 import { AllowLanSwitch } from '../allow-lan-switch/AllowLanSwitch';
 import {
   StyledActionButton,
@@ -136,6 +136,7 @@ export function AllowLanSetting({ position, ...props }: AllowLanSettingProps) {
                       ))}
                     </LanIpRanges>
                   </ModalMessage>
+                  <ModalMessage>{localNamesNote()}</ModalMessage>
                 </InfoButton>
                 <AllowLanSwitch.Input />
               </SettingsAccordion.Header.Item.ActionGroup>

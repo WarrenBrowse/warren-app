@@ -2831,6 +2831,12 @@ msgctxt "vpn-settings-view"
 msgid "Pin table cleared"
 msgstr "Tabelul cu pin-uri a fost șters"
 
+#. Part of the description of Local network sharing. "livebox" is the name a
+#. common home router answers to; keep it, or use a router name your readers know.
+msgctxt "vpn-settings-view"
+msgid "Reach these devices by their IP address, such as 192.168.1.20. Names your router gives them, such as livebox, do not resolve while connected, because DNS lookups stay in the tunnel."
+msgstr "Accesați aceste dispozitive după adresa IP, de exemplu 192.168.1.20. Numele date de router, cum ar fi livebox, nu funcționează cât timp sunteți conectat, deoarece interogările DNS rămân în tunel."
+
 #. CTA opening the confirmation modal that
 #. wipes the TOFU pin table.
 msgctxt "vpn-settings-view"

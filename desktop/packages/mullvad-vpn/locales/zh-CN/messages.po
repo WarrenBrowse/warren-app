@@ -3395,6 +3395,12 @@ msgctxt "vpn-settings-view"
 msgid "Pin table cleared"
 msgstr "固定表已清空"
 
+#. Part of the description of Local network sharing. "livebox" is the name a
+#. common home router answers to; keep it, or use a router name your readers know.
+msgctxt "vpn-settings-view"
+msgid "Reach these devices by their IP address, such as 192.168.1.20. Names your router gives them, such as livebox, do not resolve while connected, because DNS lookups stay in the tunnel."
+msgstr "请通过 IP 地址访问这些设备，例如 192.168.1.20。路由器为它们分配的名称（例如 livebox）在连接期间无法使用，因为 DNS 查询会留在隧道内。"
+
 msgctxt "vpn-settings-view"
 msgid "Reset"
 msgstr "重置"

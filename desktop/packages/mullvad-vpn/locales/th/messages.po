@@ -3395,6 +3395,12 @@ msgctxt "vpn-settings-view"
 msgid "Pin table cleared"
 msgstr "ล้างตารางการปักหมุดแล้ว"
 
+#. Part of the description of Local network sharing. "livebox" is the name a
+#. common home router answers to; keep it, or use a router name your readers know.
+msgctxt "vpn-settings-view"
+msgid "Reach these devices by their IP address, such as 192.168.1.20. Names your router gives them, such as livebox, do not resolve while connected, because DNS lookups stay in the tunnel."
+msgstr "เข้าถึงอุปกรณ์เหล่านี้ด้วยที่อยู่ IP เช่น 192.168.1.20 ชื่อที่เราเตอร์ตั้งให้ เช่น livebox จะใช้ไม่ได้ขณะเชื่อมต่อ เพราะการค้นหา DNS อยู่ภายในอุโมงค์"
+
 msgctxt "vpn-settings-view"
 msgid "Reset"
 msgstr "รีเซ็ต"

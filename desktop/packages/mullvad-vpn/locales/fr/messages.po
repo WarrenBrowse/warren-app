@@ -2484,7 +2484,7 @@ msgstr "Lancement de l'application au démarrage"
 
 msgctxt "vpn-settings-view"
 msgid "Local network sharing"
-msgstr "Partage réseau local"
+msgstr "Partage du réseau local"
 
 msgctxt "vpn-settings-view"
 msgid "Lockdown mode"
@@ -2498,6 +2498,12 @@ msgstr "Malware"
 msgctxt "vpn-settings-view"
 msgid "Pin table cleared"
 msgstr "Table d'épinglage vidée"
+
+#. Part of the description of Local network sharing. "livebox" is the name a
+#. common home router answers to; keep it, or use a router name your readers know.
+msgctxt "vpn-settings-view"
+msgid "Reach these devices by their IP address, such as 192.168.1.20. Names your router gives them, such as livebox, do not resolve while connected, because DNS lookups stay in the tunnel."
+msgstr "Joignez ces appareils par leur adresse IP, par exemple 192.168.1.20. Les noms que votre box leur donne, comme livebox, ne fonctionnent pas pendant la connexion, car les requêtes DNS restent dans le tunnel."
 
 #. CTA opening the confirmation modal that
 #. wipes the TOFU pin table.

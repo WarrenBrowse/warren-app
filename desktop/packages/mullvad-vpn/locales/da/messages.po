@@ -3504,6 +3504,12 @@ msgctxt "vpn-settings-view"
 msgid "Pin table cleared"
 msgstr "Fastgørelsestabel ryddet"
 
+#. Part of the description of Local network sharing. "livebox" is the name a
+#. common home router answers to; keep it, or use a router name your readers know.
+msgctxt "vpn-settings-view"
+msgid "Reach these devices by their IP address, such as 192.168.1.20. Names your router gives them, such as livebox, do not resolve while connected, because DNS lookups stay in the tunnel."
+msgstr "Nå disse enheder via deres IP-adresse, f.eks. 192.168.1.20. Navne, som din router giver dem, f.eks. livebox, virker ikke, mens du er forbundet, fordi DNS-opslag bliver i tunnelen."
+
 msgctxt "vpn-settings-view"
 msgid "Reset"
 msgstr "Nulstil"

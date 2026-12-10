@@ -45,6 +45,9 @@ Line wrap the file at 100 chars.                                              Th
 - [macOS] In include-only split tunneling, send through the tunnel the connections macOS itself
   makes to servers on the internet: SMB, NFS and AFP shares, and possibly Internet Sharing. A
   server that accepts only your own address will refuse them.
+- [Windows, macOS, Linux] Say in the description of Local network sharing that devices on the
+  local network are reached by their IP address: the names the router gives them do not resolve
+  while connected, because DNS lookups stay in the tunnel.
 
 ### Fixed
 - [Windows, macOS, Linux] Name TCP for the server in `warren status -v` and in the connection

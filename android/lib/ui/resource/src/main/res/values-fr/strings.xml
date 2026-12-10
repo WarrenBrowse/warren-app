@@ -19,7 +19,7 @@
     <string name="terms_of_use">Conditions d\'utilisation</string>
     <string name="refund_policy_label">Politique de remboursement</string>
     <string name="community_forum">Forum communautaire</string>
-    <string name="local_network_sharing">Partage réseau local</string>
+    <string name="local_network_sharing">Partage du réseau local</string>
     <string name="auto_connect_and_lockdown_mode">Connexion automatique et mode Verrouillage</string>
     <string name="go_to_vpn_settings">Aller aux paramètres VPN</string>
     <string name="auto_connect_carousel_first_slide_top_text">Les paramètres de la connexion automatique et du mode Verrouillage se trouvent dans les paramètres du système Android, suivez ce guide pour activer l\'un, l\'autre ou les deux.</string>

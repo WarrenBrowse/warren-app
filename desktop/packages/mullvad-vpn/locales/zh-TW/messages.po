@@ -3395,6 +3395,12 @@ msgctxt "vpn-settings-view"
 msgid "Pin table cleared"
 msgstr "釘選表已清除"
 
+#. Part of the description of Local network sharing. "livebox" is the name a
+#. common home router answers to; keep it, or use a router name your readers know.
+msgctxt "vpn-settings-view"
+msgid "Reach these devices by their IP address, such as 192.168.1.20. Names your router gives them, such as livebox, do not resolve while connected, because DNS lookups stay in the tunnel."
+msgstr "請透過 IP 位址連線這些裝置，例如 192.168.1.20。路由器為它們指定的名稱（例如 livebox）在連線期間無法使用，因為 DNS 查詢會留在通道內。"
+
 msgctxt "vpn-settings-view"
 msgid "Reset"
 msgstr "重設"
