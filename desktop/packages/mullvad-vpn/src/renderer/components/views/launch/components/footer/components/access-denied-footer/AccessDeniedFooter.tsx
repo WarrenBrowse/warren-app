@@ -24,10 +24,10 @@ export function AccessDeniedFooter({ refusal }: AccessDeniedFooterProps) {
   return (
     <FooterText>
       {
-        // TRANSLATORS: Message in launch view when another account on this computer set up Warren, so the daemon refuses this one.
+        // TRANSLATORS: Message in launch view when another account on this computer set up Warren, so the daemon refuses this one. Signing out of Warren in the account that set it up frees it for other accounts.
         messages.pgettext(
           'launch-view',
-          'Only the account that set Warren up, or an administrator, can use it here.',
+          'Only the account that set Warren up on this computer can use it. To use it here, sign out of Warren in that account, or ask the person who uses that account to do it.',
         )
       }
     </FooterText>

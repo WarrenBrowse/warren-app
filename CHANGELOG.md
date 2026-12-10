@@ -82,6 +82,9 @@ Line wrap the file at 100 chars.                                              Th
   with no server address stored, for example after an update on a machine where that address was
   lost: the app now carries the address and uses it there, instead of leaving the computer without
   internet until a click on Disconnect.
+- [Windows, macOS, Linux] Tell an account that did not set Warren up on the computer that only the
+  account that did can use it, and that signing out of Warren there frees it. The message said an
+  administrator could use it too, and the app refuses an administrator account like any other.
 
 ### Security
 - [iOS] Refuse third-party keyboards and hide the recovery phrase while the screen is recorded or

@@ -1487,10 +1487,10 @@ msgctxt "launch-view"
 msgid "Failed to start the app, please try again or click “Details” for more info"
 msgstr "無法啟動應用程式，請再試一次或按一下「詳細資訊」進一步瞭解"
 
-#. Message in launch view when another account on this computer set up Warren, so the daemon refuses this one.
+#. Message in launch view when another account on this computer set up Warren, so the daemon refuses this one. Signing out of Warren in the account that set it up frees it for other accounts.
 msgctxt "launch-view"
-msgid "Only the account that set Warren up, or an administrator, can use it here."
-msgstr "只有設定 Warren 的帳戶或管理員才能在此使用。"
+msgid "Only the account that set Warren up on this computer can use it. To use it here, sign out of Warren in that account, or ask the person who uses that account to do it."
+msgstr "只有在這台電腦上設定 Warren 的帳戶才能使用。若要在此使用，請在該帳戶中登出 Warren，或請使用該帳戶的人這麼做。"
 
 #. Message in launch view when Warren was set up on this computer before it recorded an owner, and this account is not the one at the computer's own screen.
 msgctxt "launch-view"

@@ -75,6 +75,10 @@ par l'application, gardez-le tel quel.
   switch sans adresse de serveur enregistrée, par exemple après une mise à jour sur une machine qui
   avait perdu cette adresse : l'app porte désormais l'adresse et s'en sert dans ce cas, au lieu de
   laisser l'ordinateur sans internet jusqu'à un clic sur Déconnecter.
+- [Windows, macOS, Linux] Dire à un compte qui n'a pas configuré Warren sur l'ordinateur que seul le
+  compte qui l'a fait peut l'utiliser, et qu'une déconnexion de Warren dans ce compte le libère. Le
+  message disait qu'un administrateur pouvait aussi l'utiliser, alors que l'app refuse un compte
+  administrateur comme n'importe quel autre.
 
 ### Sécurité
 - [iOS] Refuser les claviers tiers et masquer la phrase de récupération pendant un enregistrement ou

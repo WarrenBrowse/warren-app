@@ -70,6 +70,10 @@ extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`
   kill switch fără nicio adresă de server salvată, de exemplu după o actualizare pe un calculator
   care pierduse această adresă: aplicația are acum adresa la ea și o folosește în acest caz, în loc
   să lase calculatorul fără internet până la un clic pe Deconectare.
+- [Windows, macOS, Linux] Un cont care nu a configurat Warren pe calculator află că doar contul care
+  l-a configurat îl poate folosi și că deconectarea din Warren în acel cont îl eliberează. Mesajul
+  spunea că și un administrator îl poate folosi, iar aplicația refuză un cont de administrator ca
+  pe oricare altul.
 
 ### Securitate
 - [iOS] Tastaturile terțe sunt refuzate, iar fraza de recuperare e ascunsă cât timp ecranul e

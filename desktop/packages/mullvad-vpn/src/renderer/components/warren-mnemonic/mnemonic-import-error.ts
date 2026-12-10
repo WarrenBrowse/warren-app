@@ -22,7 +22,7 @@ export function mnemonicImportError(result: MnemonicImportResult): string | null
       }
       return messages.pgettext(
         'launch-view',
-        'Only the account that set Warren up, or an administrator, can use it here.',
+        'Only the account that set Warren up on this computer can use it. To use it here, sign out of Warren in that account, or ask the person who uses that account to do it.',
       );
     case 'error':
       // TRANSLATORS: Error when a recovery phrase could not be restored for a reason that has nothing to do with its words, such as no connection to Warren.
