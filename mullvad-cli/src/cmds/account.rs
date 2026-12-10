@@ -7,6 +7,14 @@ use std::io::{self, BufRead, IsTerminal, Write};
 
 const REVOKED_MESSAGE: &str = "The current device has been revoked";
 
+/// A beta build grants every account the free access of the beta network on
+/// request, the way the desktop, Android and iOS apps ask for it when a wallet
+/// is created. Payments are closed there, so no voucher can be bought for it.
+const BETA_BUILD: bool = matches!(
+    warren_product_env::CURRENT,
+    warren_product_env::ProductEnv::Beta
+);
+
 // A Warren account IS a BIP39 recovery phrase (no account numbers): the phrase
 // derives the Ed25519 identity and its `wb…` address. So `create` mints a fresh
 // phrase and `login` restores from one; both go through the daemon's mnemonic
@@ -42,6 +50,12 @@ pub enum Account {
         voucher: Option<String>,
     },
 
+    /// Ask for the free access of the beta network, which a beta build grants
+    /// every account. `account create` asks for it already: run this when that
+    /// request could not reach the server.
+    #[command(hide = !BETA_BUILD)]
+    BetaAccess,
+
     /// Show the port-forwarding warnings on this account and any revocation,
     /// asked of the Warren API now.
     ///
@@ -65,6 +79,7 @@ impl Account {
             Account::Logout => Self::logout(&mut rpc).await,
             Account::Get { verbose } => Self::get(&mut rpc, verbose).await,
             Account::Redeem { voucher } => Self::redeem_voucher(&mut rpc, voucher).await,
+            Account::BetaAccess => Self::beta_access(&mut rpc).await,
             Account::Standing { json } => Self::standing(&mut rpc, json).await,
         }
     }
@@ -119,10 +134,47 @@ impl Account {
             );
             println!("    {}\n", phrase.as_str());
         }
-        println!("No subscription yet. Buy credit on the Warren website, then run:");
-        println!("    {BIN_NAME} account redeem");
-        println!("and type the voucher code when asked.");
+        if BETA_BUILD {
+            // The identity exists whatever the grant answers, so a failed
+            // request says how to ask again rather than failing the command.
+            let outcome = Self::request_beta_access(rpc).await;
+            for line in beta_access_lines(&outcome) {
+                println!("{line}");
+            }
+        } else {
+            println!("No subscription yet. Buy credit on the Warren website, then run:");
+            println!("    {BIN_NAME} account redeem");
+            println!("and type the voucher code when asked.");
+        }
         Ok(())
+    }
+
+    async fn beta_access(rpc: &mut MullvadProxyClient) -> Result<()> {
+        if !BETA_BUILD {
+            anyhow::bail!(
+                "the beta access exists on a beta build only: redeem a voucher with \
+                 `{BIN_NAME} account redeem`"
+            );
+        }
+        let outcome = Self::request_beta_access(rpc).await;
+        for line in beta_access_lines(&outcome) {
+            println!("{line}");
+        }
+        outcome
+            .map(|_| ())
+            .map_err(|_| anyhow::anyhow!("the beta access was not granted"))
+    }
+
+    /// An empty voucher asks the server for the auto-voucher it grants every
+    /// account on beta, idempotently: an account that holds it already gets
+    /// its current expiry back.
+    async fn request_beta_access(
+        rpc: &mut MullvadProxyClient,
+    ) -> std::result::Result<chrono::DateTime<chrono::Utc>, String> {
+        rpc.submit_voucher(String::new())
+            .await
+            .map(|submission| submission.new_expiry)
+            .map_err(|error| format!("{:#}", anyhow::Error::new(error)))
     }
 
     async fn login(rpc: &mut MullvadProxyClient) -> Result<()> {
@@ -170,7 +222,7 @@ impl Account {
                     // No subscription bound to this identity yet (warren-api 404),
                     // or the API was unreachable. Either way, nothing to connect with.
                     Err(_) => {
-                        println!("{:<14}none, redeem a voucher to activate", "Subscription:");
+                        println!("{:<14}{}", "Subscription:", no_subscription(BETA_BUILD));
                     }
                 }
             }
@@ -214,6 +266,33 @@ impl Account {
             submission.new_expiry.with_timezone(&chrono::Local),
         );
         Ok(())
+    }
+}
+
+/// What `account create` and `account beta-access` print once the beta access
+/// request has answered.
+fn beta_access_lines(
+    outcome: &std::result::Result<chrono::DateTime<chrono::Utc>, String>,
+) -> Vec<String> {
+    match outcome {
+        Ok(expiry) => vec![format!(
+            "Beta access active, expires {}",
+            expiry.with_timezone(&chrono::Local)
+        )],
+        Err(error) => vec![
+            format!("Beta access not granted yet: {error}"),
+            format!("Ask for it again with: {BIN_NAME} account beta-access"),
+        ],
+    }
+}
+
+/// The subscription row of `account get` for an account that has none: how
+/// this build gets one.
+fn no_subscription(beta_build: bool) -> String {
+    if beta_build {
+        format!("none, run `{BIN_NAME} account beta-access` to activate")
+    } else {
+        "none, redeem a voucher to activate".to_owned()
     }
 }
 
@@ -340,6 +419,46 @@ mod tests {
 
         assert_eq!(voucher, (String::from("wxyz9876"), VoucherSource::Argument));
         assert_eq!(input.position(), 0);
+    }
+
+    #[test]
+    fn a_granted_beta_access_names_its_expiry() {
+        let expiry = chrono::DateTime::parse_from_rfc3339("2027-01-09T12:00:00Z")
+            .unwrap()
+            .with_timezone(&chrono::Utc);
+
+        let text = beta_access_lines(&Ok(expiry)).join("\n");
+
+        assert!(
+            text.starts_with("Beta access active, expires 2027-01-"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn a_beta_access_not_granted_says_why_and_how_to_ask_again() {
+        let text = beta_access_lines(&Err("the Warren API is unreachable".to_owned())).join("\n");
+
+        assert!(text.contains("the Warren API is unreachable"), "{text}");
+        assert!(
+            text.contains(&format!("{BIN_NAME} account beta-access")),
+            "{text}"
+        );
+    }
+
+    /// Payments are closed on beta: an account there gets its access from the
+    /// beta grant, never from a voucher it could not buy.
+    #[test]
+    fn an_account_with_no_subscription_is_pointed_at_what_its_build_offers() {
+        assert!(no_subscription(true).contains("account beta-access"));
+        assert!(!no_subscription(true).contains("voucher"));
+        assert_eq!(no_subscription(false), "none, redeem a voucher to activate");
+    }
+
+    #[test]
+    fn the_beta_access_command_takes_no_argument() {
+        assert!(crate::Cli::try_parse_from([BIN_NAME, "account", "beta-access"]).is_ok());
+        assert!(crate::Cli::try_parse_from([BIN_NAME, "account", "beta-access", "CODE"]).is_err());
     }
 
     #[test]
