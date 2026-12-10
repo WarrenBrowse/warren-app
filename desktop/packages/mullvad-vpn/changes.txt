@@ -1,30 +1,30 @@
+### Added
+- Open a recovery phrase written in any of the ten BIP-39 wordlists (Chinese, Czech, French,
+  Italian, Japanese, Korean, Portuguese or Spanish as well as English), as the other Warren clients
+  read it. The wallet it opens is the one its text seeds; a new phrase is still drawn in English.
+
 ### Changed
-- [Windows, macOS, Linux] Show a 24-word recovery phrase whole on the login and recovery phrase
-  screens (word grid, field and word counter), whose text no longer says 12 words. A new wallet
-  still receives 12 words.
+- Draw the recovery phrase of a new wallet on 24 words instead of 12. A wallet created earlier keeps
+  its 12-word phrase, and both lengths keep opening their wallet.
+- [macOS] In include-only split tunneling, send through the tunnel the connections macOS itself
+  makes to servers on the internet: SMB, NFS and AFP shares, and possibly Internet Sharing. A
+  server that accepts only your own address will refuse them.
+- [Windows, macOS, Linux] Say in the description of Local network sharing that devices on the
+  local network are reached by their IP address: the names the router gives them do not resolve
+  while connected, because DNS lookups stay in the tunnel.
 
 ### Fixed
-- Keep the tunnel address, with no packet lost, when a two-hop connection returns to its pinned
-  entry in the first minute of an hour. Such a return was given another address by the server and
-  rebuilt the tunnel, which cut connections for a moment.
-- Recover faster from a network path that silently drops large packets, with the new release of
-  the QUIC library the tunnel runs on.
-- [Linux] Name the command the installed version really ships when a forwarded port is held by a
-  program not started in the tunnel: `warren-include-beta` on the beta, not `warren-include`.
-- [macOS] Keep the window open when typing a space in a text field. Once the window had been opened
-  from the menu bar icon, the space bar clicked that icon and hid the window.
-- [Linux] Stop looking up again which program holds a forwarded port on a status read that
-  follows another within a second and a half. Such a read could still do the lookup, which walks
-  every running program.
-- [Windows, macOS, Linux] Show each notification once behind the notification dot. The update
-  notice was listed again each time the window was opened.
-- [Windows, macOS, Linux] Give the Warren service 20 seconds instead of 3 to send its logs into a
-  problem report, and say in the report why they are missing when it could not send them.
-- [Windows, macOS, Linux, Android] Leave out of the automatic and failover choices, and of the
-  choice of a country or a city, a server that does not offer the post-quantum protection the
-  connection requires, instead of trying it and failing.
-
-### Security
-- [Android] Always protect the tunnel with the post-quantum key exchange, and never fall back to
-  the classical one, so traffic recorded today cannot be decrypted later by a quantum computer.
-  Every server supports it.
+- [Windows, macOS, Linux] Name TCP for the server in `warren status -v` and in the connection
+  details when the network blocks UDP and the tunnel runs over TCP instead. Both said UDP.
+- [Android, iOS] Name TCP for the server in the connection details when the network blocks UDP and
+  the tunnel runs over TCP instead. It said UDP.
+- [Windows, macOS, Linux] Reach the Warren server when the app starts behind its own kill switch
+  with no server address stored, for example after an update on a machine where that address was
+  lost: the app now carries the address and uses it there, instead of leaving the computer without
+  internet until a click on Disconnect.
+- [Windows, macOS, Linux] Tell an account that did not set Warren up on the computer that only the
+  account that did can use it, and that signing out of Warren there frees it. The message said an
+  administrator could use it too, and the app refuses an administrator account like any other.
+- [Android] Say in a problem report whether Warren runs as the Always-on VPN with connections
+  without VPN blocked, as the app recorded it when the tunnel last came up, and when. On Android 17
+  the report said only that it could not read the system setting.

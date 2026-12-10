@@ -30,19 +30,8 @@ par l'application, gardez-le tel quel.
 ### Modifié
 - [iOS] Confirmer la suppression d'un compte avec les quatre derniers caractères de son adresse de
   portefeuille, et appeler la ligne du compte adresse du portefeuille, comme l'application desktop.
-- [macOS] En split tunneling en mode inclusion seule, faire passer par le tunnel les connexions que
-  macOS établit lui-même vers des serveurs sur internet : partages SMB, NFS et AFP, et peut-être le
-  partage Internet. Un serveur qui n'accepte que votre propre adresse les refusera.
-- [Windows, macOS, Linux] Dire dans la description du Partage du réseau local que les appareils du
-  réseau local se joignent par leur adresse IP : les noms que la box leur donne ne fonctionnent pas
-  pendant la connexion, car les requêtes DNS restent dans le tunnel.
 
 ### Corrigé
-- [Windows, macOS, Linux] Indiquer TCP pour le serveur dans `warren status -v` et dans le détail de
-  la connexion quand le réseau bloque l'UDP et que le tunnel passe par TCP. Les deux indiquaient
-  UDP.
-- [Android, iOS] Indiquer TCP pour le serveur dans le détail de la connexion quand le réseau bloque
-  l'UDP et que le tunnel passe par TCP. Il indiquait UDP.
 - [iOS] Présenter un droit de port avec chaque demande de port redirigé, comme les autres
   plateformes, pour que les serveurs qui l'exigent accordent le port au lieu de le refuser.
 - [iOS] Signer la connexion avec le portefeuille affiché dans l'application. Elle utilisait une clé
@@ -74,6 +63,39 @@ par l'application, gardez-le tel quel.
   le VPN s'arrête.
 - [iOS] Signaler une erreur au lieu de se fermer quand le moteur du tunnel ou le portefeuille
   échoue, et afficher la phrase de récupération avec Face ID.
+
+### Sécurité
+- [iOS] Refuser les claviers tiers et masquer la phrase de récupération pendant un enregistrement ou
+  une recopie de l'écran.
+- [iOS] Garder App Transport Security activé, et ne partager avec l'extension VPN que la graine du
+  portefeuille.
+- [iOS] Garder l'échange de clés post-quantique obligatoire quand les réglages ne peuvent pas être
+  lus.
+
+## [1.1.67] - 2026-12-10
+### Ajouté
+- Ouvrir une phrase de récupération écrite dans l'une des dix listes de mots BIP-39 (chinois,
+  tchèque, français, italien, japonais, coréen, portugais ou espagnol en plus de l'anglais), comme
+  les autres clients Warren la lisent. Le portefeuille ouvert est celui que son texte engendre. Une
+  nouvelle phrase est toujours tirée en anglais.
+
+### Modifié
+- Tirer la phrase de récupération d'un nouveau portefeuille sur 24 mots au lieu de 12. Un
+  portefeuille créé avant garde sa phrase de 12 mots, et les deux longueurs ouvrent toujours leur
+  portefeuille.
+- [macOS] En split tunneling en mode inclusion seule, faire passer par le tunnel les connexions que
+  macOS établit lui-même vers des serveurs sur internet : partages SMB, NFS et AFP, et peut-être le
+  partage Internet. Un serveur qui n'accepte que votre propre adresse les refusera.
+- [Windows, macOS, Linux] Dire dans la description du Partage du réseau local que les appareils du
+  réseau local se joignent par leur adresse IP : les noms que la box leur donne ne fonctionnent pas
+  pendant la connexion, car les requêtes DNS restent dans le tunnel.
+
+### Corrigé
+- [Windows, macOS, Linux] Indiquer TCP pour le serveur dans `warren status -v` et dans le détail de
+  la connexion quand le réseau bloque l'UDP et que le tunnel passe par TCP. Les deux indiquaient
+  UDP.
+- [Android, iOS] Indiquer TCP pour le serveur dans le détail de la connexion quand le réseau bloque
+  l'UDP et que le tunnel passe par TCP. Il indiquait UDP.
 - [Windows, macOS, Linux] Joindre le serveur Warren quand l'app démarre derrière son propre kill
   switch sans adresse de serveur enregistrée, par exemple après une mise à jour sur une machine qui
   avait perdu cette adresse : l'app porte désormais l'adresse et s'en sert dans ce cas, au lieu de
@@ -85,14 +107,6 @@ par l'application, gardez-le tel quel.
 - [Android] Indiquer dans un rapport de problème si Warren tourne en VPN permanent avec les
   connexions sans VPN bloquées, tel que l'app l'a relevé à la dernière mise en place du tunnel, et
   quand. Sous Android 17, le rapport disait seulement qu'il ne pouvait pas lire le réglage système.
-
-### Sécurité
-- [iOS] Refuser les claviers tiers et masquer la phrase de récupération pendant un enregistrement ou
-  une recopie de l'écran.
-- [iOS] Garder App Transport Security activé, et ne partager avec l'extension VPN que la graine du
-  portefeuille.
-- [iOS] Garder l'échange de clés post-quantique obligatoire quand les réglages ne peuvent pas être
-  lus.
 
 ## [1.1.66] - 2026-12-06
 ### Modifié

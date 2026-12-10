@@ -1,33 +1,34 @@
+### Ajouté
+- Ouvrir une phrase de récupération écrite dans l'une des dix listes de mots BIP-39 (chinois,
+  tchèque, français, italien, japonais, coréen, portugais ou espagnol en plus de l'anglais), comme
+  les autres clients Warren la lisent. Le portefeuille ouvert est celui que son texte engendre. Une
+  nouvelle phrase est toujours tirée en anglais.
+
 ### Modifié
-- [Windows, macOS, Linux] Afficher en entier une phrase de récupération de 24 mots sur les écrans
-  de connexion et de phrase de récupération (grille de mots, champ et compteur de mots), dont le
-  texte ne parle plus de 12 mots. Un nouveau portefeuille reçoit toujours 12 mots.
+- Tirer la phrase de récupération d'un nouveau portefeuille sur 24 mots au lieu de 12. Un
+  portefeuille créé avant garde sa phrase de 12 mots, et les deux longueurs ouvrent toujours leur
+  portefeuille.
+- [macOS] En split tunneling en mode inclusion seule, faire passer par le tunnel les connexions que
+  macOS établit lui-même vers des serveurs sur internet : partages SMB, NFS et AFP, et peut-être le
+  partage Internet. Un serveur qui n'accepte que votre propre adresse les refusera.
+- [Windows, macOS, Linux] Dire dans la description du Partage du réseau local que les appareils du
+  réseau local se joignent par leur adresse IP : les noms que la box leur donne ne fonctionnent pas
+  pendant la connexion, car les requêtes DNS restent dans le tunnel.
 
 ### Corrigé
-- Garder l'adresse du tunnel, sans perdre un paquet, quand une connexion à deux sauts revient à son
-  entrée épinglée dans la première minute d'une heure. Ce retour recevait une autre adresse du
-  serveur et reconstruisait le tunnel, ce qui coupait les connexions un instant.
-- Se remettre plus vite d'un chemin réseau qui perd en silence les gros paquets, avec la nouvelle
-  version de la bibliothèque QUIC sur laquelle tourne le tunnel.
-- [Linux] Nommer la commande que la version installée fournit vraiment quand un port redirigé est
-  tenu par un programme non lancé dans le tunnel : `warren-include-beta` en bêta, pas
-  `warren-include`.
-- [macOS] Garder la fenêtre ouverte quand on tape une espace dans un champ de texte. Une fois la
-  fenêtre ouverte depuis l'icône de la barre des menus, la barre d'espace cliquait cette icône et
-  masquait la fenêtre.
-- [Linux] Ne plus rechercher à nouveau quel programme tient un port redirigé lors d'une lecture de
-  l'état qui en suit une autre de moins d'une seconde et demie. Une telle lecture pouvait encore
-  refaire la recherche, qui parcourt tous les programmes en cours.
-- [Windows, macOS, Linux] Afficher chaque notification une seule fois derrière le point de
-  notification. L'avis de mise à jour y était ajouté de nouveau à chaque ouverture de la fenêtre.
-- [Windows, macOS, Linux] Laisser au service Warren 20 secondes au lieu de 3 pour fournir ses
-  journaux à un rapport de problème, et dire dans le rapport pourquoi ils manquent quand il n'a
-  pas pu les fournir.
-- [Windows, macOS, Linux, Android] Écarter des choix automatiques et de secours, et du choix d'un
-  pays ou d'une ville, un serveur qui n'offre pas la protection post-quantique que la connexion
-  exige, au lieu de l'essayer et d'échouer.
-
-### Sécurité
-- [Android] Toujours protéger le tunnel par l'échange de clés post-quantique, sans jamais revenir à
-  l'échange classique, pour qu'un trafic enregistré aujourd'hui ne puisse pas être déchiffré plus
-  tard par un ordinateur quantique. Tous les serveurs le prennent en charge.
+- [Windows, macOS, Linux] Indiquer TCP pour le serveur dans `warren status -v` et dans le détail de
+  la connexion quand le réseau bloque l'UDP et que le tunnel passe par TCP. Les deux indiquaient
+  UDP.
+- [Android, iOS] Indiquer TCP pour le serveur dans le détail de la connexion quand le réseau bloque
+  l'UDP et que le tunnel passe par TCP. Il indiquait UDP.
+- [Windows, macOS, Linux] Joindre le serveur Warren quand l'app démarre derrière son propre kill
+  switch sans adresse de serveur enregistrée, par exemple après une mise à jour sur une machine qui
+  avait perdu cette adresse : l'app porte désormais l'adresse et s'en sert dans ce cas, au lieu de
+  laisser l'ordinateur sans internet jusqu'à un clic sur Déconnecter.
+- [Windows, macOS, Linux] Dire à un compte qui n'a pas configuré Warren sur l'ordinateur que seul le
+  compte qui l'a fait peut l'utiliser, et qu'une déconnexion de Warren dans ce compte le libère. Le
+  message disait qu'un administrateur pouvait aussi l'utiliser, alors que l'app refuse un compte
+  administrateur comme n'importe quel autre.
+- [Android] Indiquer dans un rapport de problème si Warren tourne en VPN permanent avec les
+  connexions sans VPN bloquées, tel que l'app l'a relevé à la dernière mise en place du tunnel, et
+  quand. Sous Android 17, le rapport disait seulement qu'il ne pouvait pas lire le réglage système.

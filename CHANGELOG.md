@@ -23,9 +23,6 @@ Line wrap the file at 100 chars.                                              Th
 
 ## [Unreleased]
 ### Added
-- Open a recovery phrase written in any of the ten BIP-39 wordlists (Chinese, Czech, French,
-  Italian, Japanese, Korean, Portuguese or Spanish as well as English), as the other Warren clients
-  read it. The wallet it opens is the one its text seeds; a new phrase is still drawn in English.
 - [iOS] Add a light theme for the connect screen, and a Theme setting: System, Dark or Light. System
   follows the appearance of the device, and stays dark when the device states none.
 - [iOS] Show the warnings recorded against your account when a forwarded port is closed after an
@@ -38,22 +35,10 @@ Line wrap the file at 100 chars.                                              Th
   automatically instead of stopping on the first refusal.
 
 ### Changed
-- Draw the recovery phrase of a new wallet on 24 words instead of 12. A wallet created earlier keeps
-  its 12-word phrase, and both lengths keep opening their wallet.
 - [iOS] Confirm the deletion of an account with the last four characters of its wallet address, and
   call the account row the wallet address, as the desktop app does.
-- [macOS] In include-only split tunneling, send through the tunnel the connections macOS itself
-  makes to servers on the internet: SMB, NFS and AFP shares, and possibly Internet Sharing. A
-  server that accepts only your own address will refuse them.
-- [Windows, macOS, Linux] Say in the description of Local network sharing that devices on the
-  local network are reached by their IP address: the names the router gives them do not resolve
-  while connected, because DNS lookups stay in the tunnel.
 
 ### Fixed
-- [Windows, macOS, Linux] Name TCP for the server in `warren status -v` and in the connection
-  details when the network blocks UDP and the tunnel runs over TCP instead. Both said UDP.
-- [Android, iOS] Name TCP for the server in the connection details when the network blocks UDP and
-  the tunnel runs over TCP instead. It said UDP.
 - [iOS] Present a port entitlement with each forwarded port request, as the other platforms do, so
   the servers that require one grant the port instead of refusing it.
 - [iOS] Sign the connection with the wallet shown in the app. It used a key derived from the same
@@ -81,6 +66,34 @@ Line wrap the file at 100 chars.                                              Th
   back to the last verified copy, and end the session when the VPN stops.
 - [iOS] Report an error instead of closing when the tunnel engine or the wallet fails, and reveal
   the recovery phrase with Face ID.
+
+### Security
+- [iOS] Refuse third-party keyboards and hide the recovery phrase while the screen is recorded or
+  mirrored.
+- [iOS] Keep App Transport Security on, and share only the wallet seed with the VPN extension.
+- [iOS] Keep the post-quantum key exchange required when the settings cannot be read.
+
+## [1.1.67] - 2026-12-10
+### Added
+- Open a recovery phrase written in any of the ten BIP-39 wordlists (Chinese, Czech, French,
+  Italian, Japanese, Korean, Portuguese or Spanish as well as English), as the other Warren clients
+  read it. The wallet it opens is the one its text seeds; a new phrase is still drawn in English.
+
+### Changed
+- Draw the recovery phrase of a new wallet on 24 words instead of 12. A wallet created earlier keeps
+  its 12-word phrase, and both lengths keep opening their wallet.
+- [macOS] In include-only split tunneling, send through the tunnel the connections macOS itself
+  makes to servers on the internet: SMB, NFS and AFP shares, and possibly Internet Sharing. A
+  server that accepts only your own address will refuse them.
+- [Windows, macOS, Linux] Say in the description of Local network sharing that devices on the
+  local network are reached by their IP address: the names the router gives them do not resolve
+  while connected, because DNS lookups stay in the tunnel.
+
+### Fixed
+- [Windows, macOS, Linux] Name TCP for the server in `warren status -v` and in the connection
+  details when the network blocks UDP and the tunnel runs over TCP instead. Both said UDP.
+- [Android, iOS] Name TCP for the server in the connection details when the network blocks UDP and
+  the tunnel runs over TCP instead. It said UDP.
 - [Windows, macOS, Linux] Reach the Warren server when the app starts behind its own kill switch
   with no server address stored, for example after an update on a machine where that address was
   lost: the app now carries the address and uses it there, instead of leaving the computer without
@@ -91,12 +104,6 @@ Line wrap the file at 100 chars.                                              Th
 - [Android] Say in a problem report whether Warren runs as the Always-on VPN with connections
   without VPN blocked, as the app recorded it when the tunnel last came up, and when. On Android 17
   the report said only that it could not read the system setting.
-
-### Security
-- [iOS] Refuse third-party keyboards and hide the recovery phrase while the screen is recorded or
-  mirrored.
-- [iOS] Keep App Transport Security on, and share only the wallet seed with the VPN extension.
-- [iOS] Keep the post-quantum key exchange required when the settings cannot be read.
 
 ## [1.1.66] - 2026-12-06
 ### Changed

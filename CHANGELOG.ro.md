@@ -28,18 +28,8 @@ extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`
 ### Modificat
 - [iOS] Ștergerea unui cont se confirmă cu ultimele patru caractere ale adresei portofelului, iar
   rândul contului se numește adresa portofelului, ca în aplicația desktop.
-- [macOS] În split tunneling în modul doar incluse, conexiunile pe care macOS le face singur către
-  servere de pe internet trec prin tunel: partajări SMB, NFS și AFP, și poate Partajarea
-  internetului. Un server care acceptă doar adresa ta proprie le va refuza.
-- [Windows, macOS, Linux] Descrierea Partajării rețelei locale spune că dispozitivele din rețeaua
-  locală se accesează după adresa IP: numele date de router nu funcționează cât timp ești conectat,
-  deoarece interogările DNS rămân în tunel.
 
 ### Reparat
-- [Windows, macOS, Linux] `warren status -v` și detaliile conexiunii arată TCP pentru server când
-  rețeaua blochează UDP și tunelul trece prin TCP. Ambele arătau UDP.
-- [Android, iOS] Detaliile conexiunii arată TCP pentru server când rețeaua blochează UDP și tunelul
-  trece prin TCP. Arătau UDP.
 - [iOS] Prezintă un drept de port cu fiecare cerere de port redirecționat, ca pe celelalte
   platforme, astfel încât serverele care îl cer acordă portul în loc să-l refuze.
 - [iOS] Semnează conexiunea cu portofelul afișat în aplicație. Folosea o cheie derivată din aceeași
@@ -69,6 +59,37 @@ extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`
   pornire cu revenire la ultima copie verificată, iar sesiunea se încheie când VPN-ul se oprește.
 - [iOS] Aplicația semnalează o eroare în loc să se închidă când motorul tunelului sau portofelul
   eșuează, iar fraza de recuperare poate fi afișată cu Face ID.
+
+### Securitate
+- [iOS] Tastaturile terțe sunt refuzate, iar fraza de recuperare e ascunsă cât timp ecranul e
+  înregistrat sau oglindit.
+- [iOS] App Transport Security rămâne activ, iar cu extensia VPN se partajează doar sămânța
+  portofelului.
+- [iOS] Schimbul de chei post-cuantic rămâne obligatoriu când setările nu pot fi citite.
+
+## [1.1.67] - 2026-12-10
+### Adăugat
+- O frază de recuperare scrisă în oricare dintre cele zece liste de cuvinte BIP-39 (chineză, cehă,
+  franceză, italiană, japoneză, coreeană, portugheză sau spaniolă, pe lângă engleză) se deschide,
+  așa cum o citesc celelalte aplicații Warren. Portofelul deschis e cel generat de textul ei. O
+  frază nouă e generată în continuare în engleză.
+
+### Modificat
+- Fraza de recuperare a unui portofel nou are 24 de cuvinte în loc de 12. Un portofel creat
+  anterior își păstrează fraza de 12 cuvinte, iar ambele lungimi își deschid în continuare
+  portofelul.
+- [macOS] În split tunneling în modul doar incluse, conexiunile pe care macOS le face singur către
+  servere de pe internet trec prin tunel: partajări SMB, NFS și AFP, și poate Partajarea
+  internetului. Un server care acceptă doar adresa ta proprie le va refuza.
+- [Windows, macOS, Linux] Descrierea Partajării rețelei locale spune că dispozitivele din rețeaua
+  locală se accesează după adresa IP: numele date de router nu funcționează cât timp ești conectat,
+  deoarece interogările DNS rămân în tunel.
+
+### Reparat
+- [Windows, macOS, Linux] `warren status -v` și detaliile conexiunii arată TCP pentru server când
+  rețeaua blochează UDP și tunelul trece prin TCP. Ambele arătau UDP.
+- [Android, iOS] Detaliile conexiunii arată TCP pentru server când rețeaua blochează UDP și tunelul
+  trece prin TCP. Arătau UDP.
 - [Windows, macOS, Linux] Aplicația contactează serverul Warren când pornește din spatele propriului
   kill switch fără nicio adresă de server salvată, de exemplu după o actualizare pe un calculator
   care pierduse această adresă: aplicația are acum adresa la ea și o folosește în acest caz, în loc
@@ -80,13 +101,6 @@ extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`
 - [Android] Un raport de problemă spune dacă Warren rulează ca VPN permanent cu conexiunile fără
   VPN blocate, așa cum aplicația a înregistrat-o la ultima pornire a tunelului, și când. Pe
   Android 17, raportul spunea doar că nu poate citi setarea sistemului.
-
-### Securitate
-- [iOS] Tastaturile terțe sunt refuzate, iar fraza de recuperare e ascunsă cât timp ecranul e
-  înregistrat sau oglindit.
-- [iOS] App Transport Security rămâne activ, iar cu extensia VPN se partajează doar sămânța
-  portofelului.
-- [iOS] Schimbul de chei post-cuantic rămâne obligatoriu când setările nu pot fi citite.
 
 ## [1.1.66] - 2026-12-06
 ### Modificat
