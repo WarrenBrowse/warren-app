@@ -473,9 +473,9 @@ impl TunnelStateMachine {
             } else {
                 InitialFirewallState::None
             },
-            // NOTE: This really has no effect. In all honesty, we should probably remove the
-            // firewall stub completely.
             allow_lan: args.settings.allow_lan,
+            #[cfg(target_os = "linux")]
+            lan_networks: args.settings.lan_networks.clone(),
             #[cfg(target_os = "linux")]
             linux_ids: args.linux_ids,
         };

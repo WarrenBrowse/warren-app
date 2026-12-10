@@ -141,6 +141,16 @@ pub struct Firewall {
 
 impl Firewall {
     /// Create a `Firewall` from a `FirewallArguments`.
+    ///
+    /// A block the daemon keeps becomes its own here, with its API endpoint
+    /// admitted. The block in force may be the early-boot unit's, which systemd
+    /// runs again before every start of the daemon, a `systemctl restart`
+    /// included, and which admits no endpoint: left in place until the first
+    /// connecting policy, it refuses the daemon's first token round, and the
+    /// tunnel waits for the next one. The programs of the exclusion group pass
+    /// this block as they pass every blocked policy of the daemon, and
+    /// include-only takes effect from the next policy. When this policy cannot
+    /// be applied, the block in force stays and the daemon starts all the same.
     pub fn from_args(args: FirewallArguments) -> Result<Self> {
         let mut firewall = Firewall::new(
             args.linux_ids.fwmark,
@@ -148,6 +158,18 @@ impl Firewall {
             args.linux_ids.net_cls,
         )?;
         firewall.included_cgroup2 = args.linux_ids.included_cgroup2;
+        if let super::InitialFirewallState::Blocked(allowed_endpoint) = args.initial_state {
+            log::info!("Applying the kept blocked firewall policy, the API endpoint admitted");
+            if let Err(error) = firewall.apply_policy(FirewallPolicy::Blocked {
+                allow_lan: args.allow_lan,
+                lan_networks: args.lan_networks,
+                allowed_endpoint: Some(allowed_endpoint),
+            }) {
+                log::error!(
+                    "Failed to apply the kept blocked firewall policy, the block in force stays: {error}"
+                );
+            }
+        }
         Ok(firewall)
     }
 
@@ -2371,6 +2393,73 @@ mod drop_tests {
         firewall.reset_policy().unwrap();
 
         assert!(!table_present());
+    }
+
+    /// Off-link, so a refusal can only be the policy's: nothing answers there
+    /// in time, and a connection the policy admits times out instead.
+    const API: &str = "192.0.2.1:443";
+
+    fn refused_by_the_policy() -> bool {
+        let api: std::net::SocketAddr = API.parse().unwrap();
+        match std::net::TcpStream::connect_timeout(&api, std::time::Duration::from_millis(1500)) {
+            Err(error) => error.kind() == io::ErrorKind::ConnectionRefused,
+            Ok(_) => false,
+        }
+    }
+
+    /// Lifts this build's policy when dropped, a failing test included, so a
+    /// run as root never leaves the host blocked.
+    struct ResetOnDrop;
+
+    impl Drop for ResetOnDrop {
+        fn drop(&mut self) {
+            if let Ok(mut firewall) = Firewall::new(0, None, None) {
+                let _ = firewall.reset_policy();
+            }
+        }
+    }
+
+    /// A daemon restarted behind its kill switch starts behind the early-boot
+    /// block, which admits no API: systemd runs that unit again before every
+    /// start of the daemon. The block the daemon keeps is its own from its
+    /// first instant, so its first token round reaches the API.
+    #[test]
+    #[ignore = "needs CAP_NET_ADMIN"]
+    fn a_firewall_started_to_keep_the_block_admits_its_api_at_once() {
+        let api: std::net::SocketAddr = API.parse().unwrap();
+        let _reset = ResetOnDrop;
+        Firewall::new(0, None, None)
+            .unwrap()
+            .apply_policy(blocked())
+            .unwrap();
+        let early_boot_refuses = refused_by_the_policy();
+
+        let restarted = Firewall::from_args(FirewallArguments {
+            initial_state: super::super::InitialFirewallState::Blocked(AllowedEndpoint {
+                endpoint: Endpoint::from_socket_address(api, TransportProtocol::Tcp),
+                clients: talpid_types::net::AllowedClients::Root,
+            }),
+            allow_lan: false,
+            lan_networks: vec![],
+            linux_ids: crate::tunnel_state_machine::LinuxNetworkingIdentifiers {
+                fwmark: 0,
+                table_id: 0,
+                excluded_cgroup2: None,
+                net_cls: None,
+                included_cgroup2: None,
+            },
+        })
+        .unwrap();
+        let admitted = !refused_by_the_policy();
+        let still_blocking = table_present();
+        drop(restarted);
+
+        assert!(
+            early_boot_refuses,
+            "the early-boot block let the API through"
+        );
+        assert!(admitted, "the kept block refused the daemon's own API");
+        assert!(still_blocking, "the kept block was lifted");
     }
 }
 
