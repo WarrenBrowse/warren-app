@@ -1,37 +1,23 @@
-### Adăugat
-- O frază de recuperare scrisă în oricare dintre cele zece liste de cuvinte BIP-39 (chineză, cehă,
-  franceză, italiană, japoneză, coreeană, portugheză sau spaniolă, pe lângă engleză) se deschide,
-  așa cum o citesc celelalte aplicații Warren. Portofelul deschis e cel generat de textul ei. O
-  frază nouă e generată în continuare în engleză.
-- Lista serverelor Warren se citește într-o versiune semnată cu o cheie care asociază o semnătură
-  clasică cu una post-cuantică, fiecare conexiune HTTPS către serverele Warren propune mai întâi un
-  schimb de chei conceput să reziste calculatoarelor cuantice, iar informațiile de actualizare sunt
-  acceptate semnate la fel, alături de semnătura lor clasică.
-
-### Modificat
-- Fraza de recuperare a unui portofel nou are 24 de cuvinte în loc de 12. Un portofel creat
-  anterior își păstrează fraza de 12 cuvinte, iar ambele lungimi își deschid în continuare
-  portofelul.
-- [macOS] În split tunneling în modul doar incluse, conexiunile pe care macOS le face singur către
-  servere de pe internet trec prin tunel: partajări SMB, NFS și AFP, și poate Partajarea
-  internetului. Un server care acceptă doar adresa ta proprie le va refuza.
-- [Windows, macOS, Linux] Descrierea Partajării rețelei locale spune că dispozitivele din rețeaua
-  locală se accesează după adresa IP: numele date de router nu funcționează cât timp ești conectat,
-  deoarece interogările DNS rămân în tunel.
-
 ### Reparat
-- [Windows, macOS, Linux] `warren status -v` și detaliile conexiunii arată TCP pentru server când
-  rețeaua blochează UDP și tunelul trece prin TCP. Ambele arătau UDP.
-- [Android, iOS] Detaliile conexiunii arată TCP pentru server când rețeaua blochează UDP și tunelul
-  trece prin TCP. Arătau UDP.
-- [Windows, macOS, Linux] Aplicația contactează serverul Warren când pornește din spatele propriului
-  kill switch fără nicio adresă de server salvată, de exemplu după o actualizare pe un calculator
-  care pierduse această adresă: aplicația are acum adresa la ea și o folosește în acest caz, în loc
-  să lase calculatorul fără internet până la un clic pe Deconectare.
-- [Windows, macOS, Linux] Un cont care nu a configurat Warren pe calculator află că doar contul care
-  l-a configurat îl poate folosi și că deconectarea din Warren în acel cont îl eliberează. Mesajul
-  spunea că și un administrator îl poate folosi, iar aplicația refuză un cont de administrator ca
-  pe oricare altul.
-- [Android] Un raport de problemă spune dacă Warren rulează ca VPN permanent cu conexiunile fără
-  VPN blocate, așa cum aplicația a înregistrat-o la ultima pornire a tunelului, și când. Pe
-  Android 17, raportul spunea doar că nu poate citi setarea sistemului.
+- [Windows, macOS, Linux] Conectează din nou la o ieșire personalizată. O ieșire găzduită de
+  utilizator nu acceptă niciun jeton de acces Warren și refuza orice sesiune de când sesiunile
+  poartă unul: unei astfel de ieșiri nu i se mai arată niciun jeton, nicio ancoră de rută și niciun
+  drept de port, iar sesiunea este semnată cu o cheie doar a tunelului ei.
+- [Windows, macOS, Linux] Numește o ieșire personalizată, pe durata conexiunii la ea, cu numele dat
+  în formularul ei, pe ecranul principal și în linia de comandă, în loc de țara aleasă în lista de
+  servere.
+- [Windows, macOS, Linux] Cere accesul beta când linia de comandă creează un cont pe o versiune beta
+  și adaugă `account beta-access` pentru a-l cere din nou. Trimitea la cumpărarea de credit, pe care
+  beta nu îl vinde.
+- [Windows, macOS, Linux, Android, iOS] Se adresează utilizatorului într-un singur registru pe limbă
+  în cele trei aplicații: „je” în neerlandeză, „tú” în spaniolă, „dumneavoastră” în română, „您” în
+  chineză și „Sie” în germană.
+- [Linux] Se reconectează în câteva secunde când serviciul repornește în timpul conexiunii, pentru o
+  actualizare sau un `systemctl restart`. Serviciul repornit păstra blocarea de la pornirea
+  sistemului, care nu lasă nimic să ajungă la serverele Warren, până la prima sa încercare de
+  conectare, așa că prima sa cerere de jetoane de acces eșua și tunelul aștepta circa 20 de secunde
+  următoarea cerere.
+- [Android] Salvează sub blocarea fișierului evidența documentelor semnate ale serverelor pe care
+  aplicația le-a verificat, ca pe celelalte platforme. Două salvări simultane puteau pierde una
+  dintre ele, după care aplicația putea reveni la forma veche a unui document primit deja în forma
+  nouă.

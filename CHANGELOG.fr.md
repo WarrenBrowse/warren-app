@@ -32,28 +32,6 @@ par l'application, gardez-le tel quel.
   portefeuille, et appeler la ligne du compte adresse du portefeuille, comme l'application desktop.
 
 ### Corrigé
-- [Windows, macOS, Linux] Se connecter de nouveau à une sortie personnalisée. Une sortie
-  auto-hébergée n'accepte aucun jeton d'accès Warren, et refusait toutes les sessions depuis que
-  celles-ci en portent un : une telle sortie ne reçoit plus ni jeton, ni ancre de route, ni droit de
-  port, et la session est signée par une clé propre à son tunnel.
-- [Windows, macOS, Linux] Nommer une sortie personnalisée, pendant la connexion, par le nom donné
-  dans son formulaire, sur l'écran d'accueil et en ligne de commande, au lieu du pays choisi dans la
-  liste des serveurs.
-- [Windows, macOS, Linux] Demander l'accès beta quand la ligne de commande crée un compte sur une
-  version beta, et ajouter `account beta-access` pour le redemander. Elle renvoyait vers l'achat de
-  crédit, que la beta ne vend pas.
-- [Windows, macOS, Linux, Android, iOS] S'adresser à l'utilisateur dans un seul registre par langue
-  dans les trois applications : « je » en néerlandais, « tú » en espagnol, « dumneavoastră » en
-  roumain, « 您 » en chinois et « Sie » en allemand.
-- [Linux] Se reconnecter en quelques secondes quand le service redémarre pendant la connexion, pour
-  une mise à jour ou un `systemctl restart`. Le service redémarré gardait le blocage du démarrage,
-  qui ne laisse rien joindre les serveurs Warren, jusqu'à sa première tentative de connexion : sa
-  première demande de jetons d'accès échouait et le tunnel attendait environ 20 secondes la
-  suivante.
-- [Android] Enregistrer sous son verrou de fichier la trace des documents signés des serveurs que
-  l'application a vérifiés, comme sur les autres plateformes. Deux enregistrements simultanés
-  pouvaient en perdre un, après quoi l'application pouvait revenir à l'ancienne forme d'un document
-  déjà reçu sous la nouvelle.
 - [iOS] Présenter un droit de port avec chaque demande de port redirigé, comme les autres
   plateformes, pour que les serveurs qui l'exigent accordent le port au lieu de le refuser.
 - [iOS] Signer la connexion avec le portefeuille affiché dans l'application. Elle utilisait une clé
@@ -93,6 +71,31 @@ par l'application, gardez-le tel quel.
   portefeuille.
 - [iOS] Garder l'échange de clés post-quantique obligatoire quand les réglages ne peuvent pas être
   lus.
+
+## [1.1.69] - 2026-12-10
+### Corrigé
+- [Windows, macOS, Linux] Se connecter de nouveau à une sortie personnalisée. Une sortie
+  auto-hébergée n'accepte aucun jeton d'accès Warren, et refusait toutes les sessions depuis que
+  celles-ci en portent un : une telle sortie ne reçoit plus ni jeton, ni ancre de route, ni droit de
+  port, et la session est signée par une clé propre à son tunnel.
+- [Windows, macOS, Linux] Nommer une sortie personnalisée, pendant la connexion, par le nom donné
+  dans son formulaire, sur l'écran d'accueil et en ligne de commande, au lieu du pays choisi dans la
+  liste des serveurs.
+- [Windows, macOS, Linux] Demander l'accès beta quand la ligne de commande crée un compte sur une
+  version beta, et ajouter `account beta-access` pour le redemander. Elle renvoyait vers l'achat de
+  crédit, que la beta ne vend pas.
+- [Windows, macOS, Linux, Android, iOS] S'adresser à l'utilisateur dans un seul registre par langue
+  dans les trois applications : « je » en néerlandais, « tú » en espagnol, « dumneavoastră » en
+  roumain, « 您 » en chinois et « Sie » en allemand.
+- [Linux] Se reconnecter en quelques secondes quand le service redémarre pendant la connexion, pour
+  une mise à jour ou un `systemctl restart`. Le service redémarré gardait le blocage du démarrage,
+  qui ne laisse rien joindre les serveurs Warren, jusqu'à sa première tentative de connexion : sa
+  première demande de jetons d'accès échouait et le tunnel attendait environ 20 secondes la
+  suivante.
+- [Android] Enregistrer sous son verrou de fichier la trace des documents signés des serveurs que
+  l'application a vérifiés, comme sur les autres plateformes. Deux enregistrements simultanés
+  pouvaient en perdre un, après quoi l'application pouvait revenir à l'ancienne forme d'un document
+  déjà reçu sous la nouvelle.
 
 ## [1.1.68] - 2026-12-10
 ### Ajouté

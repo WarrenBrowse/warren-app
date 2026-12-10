@@ -1,38 +1,23 @@
-### Ajouté
-- Ouvrir une phrase de récupération écrite dans l'une des dix listes de mots BIP-39 (chinois,
-  tchèque, français, italien, japonais, coréen, portugais ou espagnol en plus de l'anglais), comme
-  les autres clients Warren la lisent. Le portefeuille ouvert est celui que son texte engendre. Une
-  nouvelle phrase est toujours tirée en anglais.
-- Lire la liste des serveurs Warren dans une version signée par une clé qui associe une signature
-  classique à une signature post-quantique, proposer en premier, sur chaque connexion HTTPS aux
-  serveurs Warren, un échange de clés conçu pour résister aux ordinateurs quantiques, et accepter
-  les informations de mise à jour signées de la même façon à côté de leur signature classique.
-
-### Modifié
-- Tirer la phrase de récupération d'un nouveau portefeuille sur 24 mots au lieu de 12. Un
-  portefeuille créé avant garde sa phrase de 12 mots, et les deux longueurs ouvrent toujours leur
-  portefeuille.
-- [macOS] En split tunneling en mode inclusion seule, faire passer par le tunnel les connexions que
-  macOS établit lui-même vers des serveurs sur internet : partages SMB, NFS et AFP, et peut-être le
-  partage Internet. Un serveur qui n'accepte que votre propre adresse les refusera.
-- [Windows, macOS, Linux] Dire dans la description du Partage du réseau local que les appareils du
-  réseau local se joignent par leur adresse IP : les noms que la box leur donne ne fonctionnent pas
-  pendant la connexion, car les requêtes DNS restent dans le tunnel.
-
 ### Corrigé
-- [Windows, macOS, Linux] Indiquer TCP pour le serveur dans `warren status -v` et dans le détail de
-  la connexion quand le réseau bloque l'UDP et que le tunnel passe par TCP. Les deux indiquaient
-  UDP.
-- [Android, iOS] Indiquer TCP pour le serveur dans le détail de la connexion quand le réseau bloque
-  l'UDP et que le tunnel passe par TCP. Il indiquait UDP.
-- [Windows, macOS, Linux] Joindre le serveur Warren quand l'app démarre derrière son propre kill
-  switch sans adresse de serveur enregistrée, par exemple après une mise à jour sur une machine qui
-  avait perdu cette adresse : l'app porte désormais l'adresse et s'en sert dans ce cas, au lieu de
-  laisser l'ordinateur sans internet jusqu'à un clic sur Déconnecter.
-- [Windows, macOS, Linux] Dire à un compte qui n'a pas configuré Warren sur l'ordinateur que seul le
-  compte qui l'a fait peut l'utiliser, et qu'une déconnexion de Warren dans ce compte le libère. Le
-  message disait qu'un administrateur pouvait aussi l'utiliser, alors que l'app refuse un compte
-  administrateur comme n'importe quel autre.
-- [Android] Indiquer dans un rapport de problème si Warren tourne en VPN permanent avec les
-  connexions sans VPN bloquées, tel que l'app l'a relevé à la dernière mise en place du tunnel, et
-  quand. Sous Android 17, le rapport disait seulement qu'il ne pouvait pas lire le réglage système.
+- [Windows, macOS, Linux] Se connecter de nouveau à une sortie personnalisée. Une sortie
+  auto-hébergée n'accepte aucun jeton d'accès Warren, et refusait toutes les sessions depuis que
+  celles-ci en portent un : une telle sortie ne reçoit plus ni jeton, ni ancre de route, ni droit de
+  port, et la session est signée par une clé propre à son tunnel.
+- [Windows, macOS, Linux] Nommer une sortie personnalisée, pendant la connexion, par le nom donné
+  dans son formulaire, sur l'écran d'accueil et en ligne de commande, au lieu du pays choisi dans la
+  liste des serveurs.
+- [Windows, macOS, Linux] Demander l'accès beta quand la ligne de commande crée un compte sur une
+  version beta, et ajouter `account beta-access` pour le redemander. Elle renvoyait vers l'achat de
+  crédit, que la beta ne vend pas.
+- [Windows, macOS, Linux, Android, iOS] S'adresser à l'utilisateur dans un seul registre par langue
+  dans les trois applications : « je » en néerlandais, « tú » en espagnol, « dumneavoastră » en
+  roumain, « 您 » en chinois et « Sie » en allemand.
+- [Linux] Se reconnecter en quelques secondes quand le service redémarre pendant la connexion, pour
+  une mise à jour ou un `systemctl restart`. Le service redémarré gardait le blocage du démarrage,
+  qui ne laisse rien joindre les serveurs Warren, jusqu'à sa première tentative de connexion : sa
+  première demande de jetons d'accès échouait et le tunnel attendait environ 20 secondes la
+  suivante.
+- [Android] Enregistrer sous son verrou de fichier la trace des documents signés des serveurs que
+  l'application a vérifiés, comme sur les autres plateformes. Deux enregistrements simultanés
+  pouvaient en perdre un, après quoi l'application pouvait revenir à l'ancienne forme d'un document
+  déjà reçu sous la nouvelle.

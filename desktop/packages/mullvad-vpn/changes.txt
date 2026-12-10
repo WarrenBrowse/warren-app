@@ -1,34 +1,19 @@
-### Added
-- Open a recovery phrase written in any of the ten BIP-39 wordlists (Chinese, Czech, French,
-  Italian, Japanese, Korean, Portuguese or Spanish as well as English), as the other Warren clients
-  read it. The wallet it opens is the one its text seeds; a new phrase is still drawn in English.
-- Read the list of Warren servers in a version signed with a key that pairs a classical signature
-  with a post-quantum one, offer first on every HTTPS connection to the Warren servers a key
-  exchange built to resist quantum computers, and accept update information signed the same way
-  beside its classical signature.
-
-### Changed
-- Draw the recovery phrase of a new wallet on 24 words instead of 12. A wallet created earlier keeps
-  its 12-word phrase, and both lengths keep opening their wallet.
-- [macOS] In include-only split tunneling, send through the tunnel the connections macOS itself
-  makes to servers on the internet: SMB, NFS and AFP shares, and possibly Internet Sharing. A
-  server that accepts only your own address will refuse them.
-- [Windows, macOS, Linux] Say in the description of Local network sharing that devices on the
-  local network are reached by their IP address: the names the router gives them do not resolve
-  while connected, because DNS lookups stay in the tunnel.
-
 ### Fixed
-- [Windows, macOS, Linux] Name TCP for the server in `warren status -v` and in the connection
-  details when the network blocks UDP and the tunnel runs over TCP instead. Both said UDP.
-- [Android, iOS] Name TCP for the server in the connection details when the network blocks UDP and
-  the tunnel runs over TCP instead. It said UDP.
-- [Windows, macOS, Linux] Reach the Warren server when the app starts behind its own kill switch
-  with no server address stored, for example after an update on a machine where that address was
-  lost: the app now carries the address and uses it there, instead of leaving the computer without
-  internet until a click on Disconnect.
-- [Windows, macOS, Linux] Tell an account that did not set Warren up on the computer that only the
-  account that did can use it, and that signing out of Warren there frees it. The message said an
-  administrator could use it too, and the app refuses an administrator account like any other.
-- [Android] Say in a problem report whether Warren runs as the Always-on VPN with connections
-  without VPN blocked, as the app recorded it when the tunnel last came up, and when. On Android 17
-  the report said only that it could not read the system setting.
+- [Windows, macOS, Linux] Connect to a custom exit again. A self-hosted exit takes no Warren access
+  token, and it refused every session since sessions carry one: such an exit is now shown no token,
+  no route anchor and no port entitlement, and the session is signed with a key of its tunnel alone.
+- [Windows, macOS, Linux] Name a custom exit, while connected to it, by the name given in its form,
+  on the home screen and in the command line, instead of the country picked in the server list.
+- [Windows, macOS, Linux] Ask for the beta access when the command line creates an account on a
+  beta build, and add `account beta-access` to ask for it again. It pointed at buying credit, which
+  the beta does not sell.
+- [Windows, macOS, Linux, Android, iOS] Address the user in one register per language in the three
+  apps: "je" in Dutch, "tú" in Spanish, "dumneavoastră" in Romanian, "您" in Chinese and "Sie" in
+  German.
+- [Linux] Reconnect within seconds when the service restarts while connected, for an update or a
+  `systemctl restart`. The restarted service kept the boot-time block, which lets nothing reach the
+  Warren servers, until its first connection attempt, so its first request for access tokens failed
+  and the tunnel waited about 20 seconds for the next one.
+- [Android] Save the record of the signed server documents the app has verified under its file
+  lock, as the other platforms do. Two saves at the same moment could drop one of them, after which
+  the app could fall back to the older form of a document it had already received in the newer one.

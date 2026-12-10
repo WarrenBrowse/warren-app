@@ -39,24 +39,6 @@ Line wrap the file at 100 chars.                                              Th
   call the account row the wallet address, as the desktop app does.
 
 ### Fixed
-- [Windows, macOS, Linux] Connect to a custom exit again. A self-hosted exit takes no Warren access
-  token, and it refused every session since sessions carry one: such an exit is now shown no token,
-  no route anchor and no port entitlement, and the session is signed with a key of its tunnel alone.
-- [Windows, macOS, Linux] Name a custom exit, while connected to it, by the name given in its form,
-  on the home screen and in the command line, instead of the country picked in the server list.
-- [Windows, macOS, Linux] Ask for the beta access when the command line creates an account on a
-  beta build, and add `account beta-access` to ask for it again. It pointed at buying credit, which
-  the beta does not sell.
-- [Windows, macOS, Linux, Android, iOS] Address the user in one register per language in the three
-  apps: "je" in Dutch, "tú" in Spanish, "dumneavoastră" in Romanian, "您" in Chinese and "Sie" in
-  German.
-- [Linux] Reconnect within seconds when the service restarts while connected, for an update or a
-  `systemctl restart`. The restarted service kept the boot-time block, which lets nothing reach the
-  Warren servers, until its first connection attempt, so its first request for access tokens failed
-  and the tunnel waited about 20 seconds for the next one.
-- [Android] Save the record of the signed server documents the app has verified under its file
-  lock, as the other platforms do. Two saves at the same moment could drop one of them, after which
-  the app could fall back to the older form of a document it had already received in the newer one.
 - [iOS] Present a port entitlement with each forwarded port request, as the other platforms do, so
   the servers that require one grant the port instead of refusing it.
 - [iOS] Sign the connection with the wallet shown in the app. It used a key derived from the same
@@ -90,6 +72,27 @@ Line wrap the file at 100 chars.                                              Th
   mirrored.
 - [iOS] Keep App Transport Security on, and share only the wallet seed with the VPN extension.
 - [iOS] Keep the post-quantum key exchange required when the settings cannot be read.
+
+## [1.1.69] - 2026-12-10
+### Fixed
+- [Windows, macOS, Linux] Connect to a custom exit again. A self-hosted exit takes no Warren access
+  token, and it refused every session since sessions carry one: such an exit is now shown no token,
+  no route anchor and no port entitlement, and the session is signed with a key of its tunnel alone.
+- [Windows, macOS, Linux] Name a custom exit, while connected to it, by the name given in its form,
+  on the home screen and in the command line, instead of the country picked in the server list.
+- [Windows, macOS, Linux] Ask for the beta access when the command line creates an account on a
+  beta build, and add `account beta-access` to ask for it again. It pointed at buying credit, which
+  the beta does not sell.
+- [Windows, macOS, Linux, Android, iOS] Address the user in one register per language in the three
+  apps: "je" in Dutch, "tú" in Spanish, "dumneavoastră" in Romanian, "您" in Chinese and "Sie" in
+  German.
+- [Linux] Reconnect within seconds when the service restarts while connected, for an update or a
+  `systemctl restart`. The restarted service kept the boot-time block, which lets nothing reach the
+  Warren servers, until its first connection attempt, so its first request for access tokens failed
+  and the tunnel waited about 20 seconds for the next one.
+- [Android] Save the record of the signed server documents the app has verified under its file
+  lock, as the other platforms do. Two saves at the same moment could drop one of them, after which
+  the app could fall back to the older form of a document it had already received in the newer one.
 
 ## [1.1.68] - 2026-12-10
 ### Added
