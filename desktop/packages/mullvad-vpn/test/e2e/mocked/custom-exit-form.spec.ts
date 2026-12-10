@@ -4,9 +4,13 @@ import { po } from 'gettext-parser';
 import path from 'path';
 import { Page } from 'playwright';
 
-import { getDefaultSettings } from '../../../src/main/default-settings';
+import {
+  getDefaultRelaySettingsNormal,
+  getDefaultSettings,
+} from '../../../src/main/default-settings';
 import {
   ErrorStateCause,
+  ITunnelEndpoint,
   TunnelParameterError,
   TunnelState,
 } from '../../../src/shared/daemon-rpc-types';
@@ -78,6 +82,10 @@ for (const locale of (process.env.CUSTOM_EXIT_LOCALES ?? 'en').split(',')) {
       const settings = getDefaultSettings();
       await util.ipc.settings[''].notify({
         ...settings,
+        // A country picked in the list, which a custom exit bypasses.
+        relaySettings: {
+          normal: { ...getDefaultRelaySettingsNormal(), location: { only: { country: 'fr' } } },
+        },
         warrenCustomExit: {
           ...settings.warrenCustomExit,
           enabled: true,
@@ -116,6 +124,42 @@ for (const locale of (process.env.CUSTOM_EXIT_LOCALES ?? 'en').split(',')) {
       await util.ipc.tunnel[''].notify(belowFloor);
       await expect(page.getByText(translated(locale, 'notifications', BELOW_FLOOR))).toBeVisible();
       await page.screenshot({ path: `${SCREENSHOTS}/${locale}-below-floor.png` });
+    });
+
+    // The daemon reports a custom exit with no country, named by the label its
+    // owner typed, which the form promises "while you are connected to it".
+    test('names the custom exit on the home screen, with no flag of the list pick', async () => {
+      const endpoint: ITunnelEndpoint = {
+        address: '203.0.113.5:443',
+        protocol: 'udp',
+        quantumResistant: true,
+        daita: false,
+        tunnelType: 'warren',
+      };
+      await util.ipc.tunnel[''].notify({
+        state: 'connected',
+        details: {
+          endpoint,
+          location: {
+            country: '',
+            latitude: 0,
+            longitude: 0,
+            mullvadExitIp: true,
+            hostname: 'Home',
+          },
+        },
+        featureIndicators: undefined,
+      });
+      const row = page.getByRole('button', {
+        name: translated(
+          locale,
+          'accessibility',
+          'Select location. Current location is %(location)s',
+        ).replace('%(location)s', 'Home'),
+      });
+      await expect(row).toBeVisible();
+      await expect(row.locator('img')).toHaveCount(0);
+      await page.screenshot({ path: `${SCREENSHOTS}/${locale}-home.png` });
     });
   });
 }

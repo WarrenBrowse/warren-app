@@ -12,7 +12,7 @@ import { connectButtonDisabled } from '../../../../lib/env-yield';
 import { FontFamilies, homeTokens, surfaces } from '../../../../lib/foundations';
 import { TransitionType, useHistory } from '../../../../lib/history';
 import { useSelector } from '../../../../redux/store';
-import { exitPlaceName, getRelayName, selectedCountryCode } from './location-name';
+import { getRelayName, locationRowLabel, selectedCountryCode } from './location-name';
 import { LocationFlag } from './LocationFlag';
 
 const { panel, controls } = homeTokens;
@@ -179,12 +179,18 @@ function LocationRow() {
     () => getRelayName(relaySettings, customLists, relayLocations),
     [relaySettings, customLists, relayLocations],
   );
-  const exitName = tunneled ? exitPlaceName(connection.country, connection.city) : '';
-  const name = exitName || selectedName;
-
-  const selectedCode = selectedCountryCode(relaySettings);
-  const exitCode = relayLocations.find((country) => country.name === connection.country)?.code;
-  const code = (exitName ? exitCode : undefined) ?? selectedCode;
+  const exit = tunneled
+    ? {
+        country: connection.country,
+        city: connection.city,
+        hostname: connection.hostname,
+        code: relayLocations.find((country) => country.name === connection.country)?.code,
+      }
+    : undefined;
+  const { name, code } = locationRowLabel(exit, {
+    name: selectedName,
+    code: selectedCountryCode(relaySettings),
+  });
 
   const onSelectLocation = useCallback(() => {
     push(RoutePath.selectLocation, { transition: TransitionType.show });

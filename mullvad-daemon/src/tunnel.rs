@@ -1982,33 +1982,23 @@ impl ParametersGenerator {
         // `country_code`/`city` already resolved earlier in this
         // function (which accounts for the multi-hop forensic
         // resolution caveat C1) and pair them with the static
-        // centroid table - when the country code is unknown to the
-        // table the fallback `(0.0, 0.0)` cues an operator the
-        // table needs a new entry. `mullvad_exit_ip` mirrors the
-        // WireGuard path semantics (`true` = the connected endpoint
-        // *is* the exit, not a relay in between).
-        let (lat, lng) = country_centroid_for(&country_code);
-        inner.last_warren_location = Some(GeoIpLocation {
-            ipv4: None,
-            ipv6: None,
-            country: crate::warren_relay_list_view::country_display_name_pub(&country_code),
-            city: Some(city.clone()),
-            latitude: lat,
-            longitude: lng,
-            mullvad_exit_ip: true,
-            // The fleet name the list carries for this exit, the label the
-            // location list shows for it too.
-            hostname: Some(crate::warren_relay_list_view::exit_label(
-                inner
-                    .warren_relay_selector
-                    .as_ref()
-                    .and_then(|sel| sel.relay_by_exit_id(&label_exit_id))
-                    .and_then(|relay| relay.fleet_name()),
+        // centroid table.
+        let fleet_name = inner
+            .warren_relay_selector
+            .as_ref()
+            .and_then(|sel| sel.relay_by_exit_id(&label_exit_id))
+            .and_then(|relay| relay.fleet_name());
+        inner.last_warren_location = Some(warren_exit_location(
+            &country_code,
+            &city,
+            exit_display_name(
+                custom_exit
+                    .is_active()
+                    .then_some(custom_exit.label.as_str()),
+                fleet_name,
                 &observed_pubkey_hex,
-            )),
-            entry_hostname: None,
-            obfuscator_hostname: None,
-        });
+            ),
+        ));
         // Live-reconfig wiring: hand a receiver clone to the
         // tunnel so its controller task can react to subsequent
         // `set_warren_nat_pmp` pushes without requiring a reconnect.
@@ -2243,6 +2233,46 @@ impl From<Error> for ParameterGenerationError {
                 observed,
             },
         }
+    }
+}
+
+/// The name the tunnel state gives the exit. A custom exit goes by the label
+/// its owner typed in the form, which promises that name while connected.
+/// Any other exit, and a custom exit left unnamed, goes by the fleet name the
+/// list carries for it, the label the location list shows for it too.
+fn exit_display_name(
+    custom_label: Option<&str>,
+    fleet_name: Option<&str>,
+    pubkey_hex: &str,
+) -> String {
+    match custom_label
+        .map(str::trim)
+        .filter(|label| !label.is_empty())
+    {
+        Some(label) => label.to_owned(),
+        None => crate::warren_relay_list_view::exit_label(fleet_name, pubkey_hex),
+    }
+}
+
+/// The location the connecting and connected states carry for the exit,
+/// which is what the map marker and the connection panel show. A custom exit
+/// has no country or city the app can vouch for: it carries neither. The
+/// centroid of a country the table does not know is `(0.0, 0.0)`, which cues
+/// an operator that the table needs a new entry. `mullvad_exit_ip` mirrors
+/// the WireGuard path semantics: the connected endpoint IS the exit.
+fn warren_exit_location(country_code: &str, city: &str, name: String) -> GeoIpLocation {
+    let (latitude, longitude) = country_centroid_for(country_code);
+    GeoIpLocation {
+        ipv4: None,
+        ipv6: None,
+        country: crate::warren_relay_list_view::country_display_name_pub(country_code),
+        city: (!city.is_empty()).then(|| city.to_owned()),
+        latitude,
+        longitude,
+        mullvad_exit_ip: true,
+        hostname: Some(name),
+        entry_hostname: None,
+        obfuscator_hostname: None,
     }
 }
 
@@ -3147,6 +3177,58 @@ mod m8_pubkey_mismatch_tests {
             matches!(gen_err, ParameterGenerationError::CustomExitBelowSealFloor),
             "got {gen_err:?}"
         );
+    }
+}
+
+#[cfg(test)]
+mod warren_exit_location_tests {
+    use super::{exit_display_name, warren_exit_location};
+
+    const PUBKEY_HEX: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+    #[test]
+    fn a_listed_exit_is_named_by_its_fleet_name() {
+        assert_eq!(
+            exit_display_name(None, Some("fi-hel-bveh1"), PUBKEY_HEX),
+            "fi-hel-bveh1"
+        );
+    }
+
+    /// The custom exit form promises the name its owner gives the exit
+    /// "while you are connected to it".
+    #[test]
+    fn a_custom_exit_is_named_by_its_owner_s_label() {
+        assert_eq!(
+            exit_display_name(Some(" Home exit "), None, PUBKEY_HEX),
+            "Home exit"
+        );
+    }
+
+    #[test]
+    fn a_custom_exit_left_unnamed_is_named_by_its_key() {
+        assert_eq!(
+            exit_display_name(Some("  "), None, PUBKEY_HEX),
+            "warren-0123456789abcdef"
+        );
+    }
+
+    /// A custom exit has no country or city the app can vouch for. An empty
+    /// city came out as ", " after the empty country on the CLI.
+    #[test]
+    fn an_exit_with_no_city_carries_none() {
+        let location = warren_exit_location("", "", "Home exit".to_owned());
+
+        assert_eq!(location.country, "");
+        assert_eq!(location.city, None);
+        assert_eq!(location.hostname.as_deref(), Some("Home exit"));
+    }
+
+    #[test]
+    fn a_listed_exit_keeps_its_country_and_city() {
+        let location = warren_exit_location("fi", "Helsinki", "fi-hel-bveh1".to_owned());
+
+        assert_eq!(location.country, "Finland");
+        assert_eq!(location.city.as_deref(), Some("Helsinki"));
     }
 }
 

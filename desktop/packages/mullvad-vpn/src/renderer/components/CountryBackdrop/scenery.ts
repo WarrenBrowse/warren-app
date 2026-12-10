@@ -1,4 +1,5 @@
 import sceneryManifest from '../../../../assets/images/scenery/scenery.json';
+import { TunnelState } from '../../../shared/daemon-rpc-types';
 import { ConnectionPhase } from '../../lib/connection-phase';
 
 // Runtime path (served statically from the app root, like every other asset).
@@ -44,6 +45,25 @@ export function resolveCountryImage(country: string | undefined): string {
   const key = (country ?? '').trim().toLowerCase();
   const file = COUNTRY_IMAGE[key];
   return file ? `${SCENERY_BASE}/${file}` : PLAINE_IMAGE;
+}
+
+// The country the app is connecting to or connected to: the exit country the
+// daemon reports. Until it reports the exit, during connecting, the country
+// picked in the list (`selectedCountry`) stands in, so the target city shows
+// from the first frame. A reported exit with no country (a custom exit) has
+// none: the pick in the list is not where traffic goes.
+export function sceneryTargetCountry(
+  status: TunnelState,
+  selectedCountry: string | undefined,
+): string | undefined {
+  if (status.state !== 'connected' && status.state !== 'connecting') {
+    return undefined;
+  }
+  const location = status.details?.location;
+  if (location) {
+    return location.country || undefined;
+  }
+  return status.state === 'connecting' ? selectedCountry : undefined;
 }
 
 // The scenery is driven purely by the visual phase plus, when connecting or

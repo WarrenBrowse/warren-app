@@ -22,7 +22,7 @@ import {
   heroFade,
   phaseLandscape,
 } from './framing';
-import { BULA_IMAGE, resolveScenery, TERRIER_IMAGE } from './scenery';
+import { BULA_IMAGE, resolveScenery, sceneryTargetCountry, TERRIER_IMAGE } from './scenery';
 
 const { hero } = homeTokens;
 
@@ -148,34 +148,22 @@ function featherMask(frame: Frame): string | undefined {
   return masks.length > 0 ? masks.join(', ') : undefined;
 }
 
-// The country the app is connecting to or connected to. Prefers the live geoip
-// exit country; while it resolves during connecting, falls back to the selected
-// relay constraint so the target city shows from the first frame.
+// The country the app is connecting to or connected to (`sceneryTargetCountry`).
 export function useTargetCountry(): string | undefined {
   const status = useSelector((state) => state.connection.status);
   const relaySettings = useSelector((state) => state.settings.relaySettings);
   const relayLocations = useSelector((state) => state.settings.relayLocations);
 
-  const liveCountry =
-    status.state === 'connected' || status.state === 'connecting'
-      ? status.details?.location?.country
-      : undefined;
-  if (liveCountry) {
-    return liveCountry;
-  }
-
-  if (status.state !== 'connecting') {
-    return undefined;
-  }
+  let selectedCountry: string | undefined;
   if ('normal' in relaySettings) {
     const location = relaySettings.normal.location;
     if (location !== 'any' && 'country' in location && location.country) {
       // relayLocations names are the English relay-list country names, which is
       // exactly what the scenery lookup keys on.
-      return relayLocations.find((country) => country.code === location.country)?.name;
+      selectedCountry = relayLocations.find((country) => country.code === location.country)?.name;
     }
   }
-  return undefined;
+  return sceneryTargetCountry(status, selectedCountry);
 }
 
 // The home hero: the scenery framed so that what matters in the current phase

@@ -159,7 +159,14 @@ fn connection_information(
 
     info.insert("Bonded legs", endpoint.and_then(format_bonded_legs));
 
-    info.insert("Visible location", location.map(format_location));
+    // A custom exit has no place the app can vouch for: no row rather than an
+    // empty one.
+    info.insert(
+        "Visible location",
+        location
+            .map(format_location)
+            .filter(|place| !place.is_empty()),
+    );
     let features_fmt = feature_indicators
         .filter(|f| !f.is_empty())
         .map(ToString::to_string);
@@ -540,6 +547,42 @@ mod tests {
         assert_eq!(
             get_auth_failed_message(AuthFailed::BannedPortForwarding),
             "Your access has been revoked after repeated abuse reports about a forwarded port. You can contest this at https://warren.ro/signalements"
+        );
+    }
+
+    fn location(country: &str, city: Option<&str>) -> GeoIpLocation {
+        GeoIpLocation {
+            ipv4: None,
+            ipv6: None,
+            country: country.to_owned(),
+            city: city.map(str::to_owned),
+            latitude: 0.0,
+            longitude: 0.0,
+            mullvad_exit_ip: true,
+            hostname: Some("bench".to_owned()),
+            entry_hostname: None,
+            obfuscator_hostname: None,
+        }
+    }
+
+    fn visible_location(location: &GeoIpLocation) -> Option<String> {
+        connection_information(Some(&endpoint(0, 0)), Some(location), None, false)
+            .remove("Visible location")
+            .flatten()
+    }
+
+    /// A custom exit has no country or city the app can vouch for: its row is
+    /// absent rather than empty.
+    #[test]
+    fn an_exit_with_no_place_prints_no_visible_location_row() {
+        assert_eq!(visible_location(&location("", None)), None);
+    }
+
+    #[test]
+    fn a_listed_exit_prints_its_place() {
+        assert_eq!(
+            visible_location(&location("Finland", Some("Helsinki"))).as_deref(),
+            Some("Finland, Helsinki")
         );
     }
 

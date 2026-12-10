@@ -86,3 +86,37 @@ export function exitPlaceName(country?: string, city?: string): string {
       )
     : localCountry;
 }
+
+// A location as the location row shows it: a name, and the ISO code of the
+// country whose flag goes with it, if any.
+export interface LocationRowLabel {
+  name: string;
+  code?: string;
+}
+
+// The exit the daemon reports while a tunnel is up, with the ISO code of its
+// country when the relay list knows it.
+export interface TunneledExit {
+  country?: string;
+  city?: string;
+  hostname?: string;
+  code?: string;
+}
+
+// What the location row names: the exit once a tunnel is up, otherwise the
+// location picked in the list. An exit the daemon reports with no country (a
+// custom exit) goes by the name the daemon gives it, the label its owner
+// typed, and shows no flag: the pick in the list is not where traffic goes.
+export function locationRowLabel(
+  exit: TunneledExit | undefined,
+  selected: LocationRowLabel,
+): LocationRowLabel {
+  const place = exit ? exitPlaceName(exit.country, exit.city) : '';
+  if (place) {
+    return { name: place, code: exit?.code ?? selected.code };
+  }
+  if (exit?.hostname) {
+    return { name: exit.hostname };
+  }
+  return selected;
+}
