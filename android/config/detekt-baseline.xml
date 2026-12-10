@@ -6,7 +6,6 @@
     <ID>CyclomaticComplexMethod:ForumAttachPromptHost.kt$@Composable fun ForumAttachPromptHost()</ID>
     <ID>CyclomaticComplexMethod:NotificationData.kt$@Composable private fun ErrorStateCause.errorMessageId(): String</ID>
     <ID>CyclomaticComplexMethod:OnboardingSubscriptionScreen.kt$@Composable @Suppress("LongMethod") fun OnboardingSubscriptionScreen(navigator: Navigator)</ID>
-    <ID>CyclomaticComplexMethod:OutOfTimeScreen.kt$@Composable fun OutOfTimeScreen(navigator: Navigator)</ID>
     <ID>CyclomaticComplexMethod:ReportOutcomeTest.kt$ReportOutcomeTest$@Test fun the_shared_outcome_fixture_replays_every_report_envelope()</ID>
     <ID>CyclomaticComplexMethod:TunnelStateNotificationAction.kt$internal fun NotificationTunnelState.notificationTitle(context: Context): String</ID>
     <ID>CyclomaticComplexMethod:WarrenApp.kt$@OptIn( ExperimentalComposeUiApi::class, ExperimentalSharedTransitionApi::class, ExperimentalPermissionsApi::class, ) @Composable @Suppress("LongMethod") fun WarrenApp(serviceConnectionManager: ServiceConnectionManager)</ID>
@@ -90,8 +89,6 @@
     <ID>MatchingDeclarationName:CountryFlag.kt$CountryFlagSource</ID>
     <ID>MaxLineLength:JniExitPinResolverTest.kt$JniExitPinResolverTest$"""[{"exit_id":"00000000000000000000000000000001","exit_pubkey_hex":"aa","endpoint":"10.0.0.1:443","country":"DE","city":"Frankfurt","active":true,"weight":10},"""</ID>
     <ID>MaxLineLength:JniExitPinResolverTest.kt$JniExitPinResolverTest$"""{"exit_id":"00000000000000000000000000000002","exit_pubkey_hex":"bb","endpoint":"10.0.0.2:443","country":"DE","city":"Berlin","active":true,"weight":30}]"""</ID>
-    <ID>MaxLineLength:JniExitPinResolverTest.kt$JniExitPinResolverTest$*</ID>
-    <ID>MaxLineLength:WarrenLocalSettingsRepository.kt$WarrenLocalSettingsRepository$private</ID>
     <ID>ReturnCount:AndroidKeystoreWalletRepository.kt$AndroidKeystoreWalletRepository$private fun buildDecryptCipherOrNull(): Cipher?</ID>
     <ID>ReturnCount:AppRoutingRules.kt$AppRoutingSettings$fun planAppLock(app: String, locked: Boolean): List&lt;RoutingOp&gt;</ID>
     <ID>ReturnCount:ConnectScreen.kt$@Composable private fun GeoIpLocation?.exitLocationText(): String?</ID>
@@ -115,7 +112,6 @@
     <ID>ReturnCount:WarrenTunInterfacePlan.kt$fun isValidIpLiteral(value: String): Boolean</ID>
     <ID>ReturnCount:WarrenTunInterfacePlan.kt$private fun isValidIpv6(v: String): Boolean</ID>
     <ID>ReturnCount:WarrenTunInterfacePlan.kt$private fun resolveDnsServers(dns: WarrenTunnelConfig.DnsConfig?): List&lt;String&gt;</ID>
-    <ID>ReturnCount:WarrenTunInterfacePlan.kt$private fun subtractV4(base: Long, prefix: Int, exBase: Long, exPrefix: Int): List&lt;Pair&lt;Long, Int&gt;&gt;</ID>
     <ID>ReturnCount:WarrenTunnelConfigBuilder.kt$WarrenTunnelConfigBuilder$fun build(walletPubkey: WalletAddress): WarrenTunnelConfig?</ID>
     <ID>SwallowedException:ChangelogDataProvider.kt$ChangelogDataProvider$ex: IOException</ID>
     <ID>SwallowedException:ConnectionProxy.kt$ConnectionProxy$e: IllegalArgumentException</ID>
@@ -180,7 +176,6 @@
     <ID>TooManyFunctions:WarrenVpnService.kt$WarrenVpnService : LifecycleVpnService</ID>
     <ID>UnusedParameter:BiometricGate.kt$negativeButton: String = "Cancel"</ID>
     <ID>UnusedParameter:NotificationData.kt$isPlayBuild: Boolean</ID>
-    <ID>UseCheckOrError:AndroidKeystoreWalletRepository.kt$AndroidKeystoreWalletRepository$throw IllegalStateException( "no wallet on disk - call createWallet/importWallet first" )</ID>
     <ID>UseCheckOrError:DeviceRepositoryTest.kt$DeviceRepositoryTest.FakeWallet$throw IllegalStateException("no wallet")</ID>
   </CurrentIssues>
 </SmellBaseline>

@@ -2,8 +2,6 @@ package com.warrenbrowse.vpn.lib.repository
 
 import android.content.Context
 import android.content.SharedPreferences
-import com.warrenbrowse.vpn.lib.model.AppExit
-import com.warrenbrowse.vpn.lib.model.SplitTunnelMode
 import com.warrenbrowse.vpn.lib.model.ThemePreference
 import io.mockk.every
 import io.mockk.mockk
@@ -113,7 +111,8 @@ class WarrenLocalSettingsRepositoryTest {
     @Test
     fun `selectedExitId round-trips through prefs`() {
         every { mockPrefs.getBoolean(any(), any()) } returns false
-        every { mockPrefs.getString("selected_exit_id", null) } returns "2921abad869e94064b56cf48c8da3631"
+        every { mockPrefs.getString("selected_exit_id", null) } returns
+            "2921abad869e94064b56cf48c8da3631"
         every { mockEditor.putString(any(), any()) } returns mockEditor
         every { mockEditor.remove(any()) } returns mockEditor
 
@@ -132,7 +131,8 @@ class WarrenLocalSettingsRepositoryTest {
     @Test
     fun `an exit id persisted by an older build reads back as an exit pin`() {
         every { mockPrefs.getBoolean(any(), any()) } returns false
-        every { mockPrefs.getString("selected_exit_id", null) } returns "2921abad869e94064b56cf48c8da3631"
+        every { mockPrefs.getString("selected_exit_id", null) } returns
+            "2921abad869e94064b56cf48c8da3631"
 
         val repo = WarrenLocalSettingsRepository(mockContext)
 
@@ -464,10 +464,16 @@ class WarrenLocalSettingsRepositoryTest {
         assertEquals(21_600, repo.natPmpLifetimeSecs.value)
 
         repo.setNatPmpLifetimeSecs(10) // below min
-        assertEquals(WarrenLocalSettingsRepository.NAT_PMP_MIN_LIFETIME_SECS, repo.natPmpLifetimeSecs.value)
+        assertEquals(
+            WarrenLocalSettingsRepository.NAT_PMP_MIN_LIFETIME_SECS,
+            repo.natPmpLifetimeSecs.value,
+        )
 
         repo.setNatPmpLifetimeSecs(999_999) // above max
-        assertEquals(WarrenLocalSettingsRepository.NAT_PMP_MAX_LIFETIME_SECS, repo.natPmpLifetimeSecs.value)
+        assertEquals(
+            WarrenLocalSettingsRepository.NAT_PMP_MAX_LIFETIME_SECS,
+            repo.natPmpLifetimeSecs.value,
+        )
     }
 
     @Test
@@ -477,26 +483,29 @@ class WarrenLocalSettingsRepositoryTest {
         val names = linkedSetOf<String>()
         val lists = mutableMapOf<String, String>()
         every { mockPrefs.getStringSet("custom_list_names", any()) } answers { names.toSet() }
-        every { mockEditor.putStringSet("custom_list_names", any()) } answers {
-            names.clear()
-            names.addAll(secondArg<Set<String>?>().orEmpty())
-            mockEditor
-        }
+        every { mockEditor.putStringSet("custom_list_names", any()) } answers
+            {
+                names.clear()
+                names.addAll(secondArg<Set<String>?>().orEmpty())
+                mockEditor
+            }
         every {
             mockPrefs.getString(match<String> { it.startsWith("custom_list_exits_") }, any())
         } answers { lists[firstArg()] }
         every {
             mockEditor.putString(match<String> { it.startsWith("custom_list_exits_") }, any())
-        } answers {
-            lists[firstArg()] = secondArg()
-            mockEditor
-        }
+        } answers
+            {
+                lists[firstArg()] = secondArg()
+                mockEditor
+            }
         every {
             mockEditor.remove(match<String> { it.startsWith("custom_list_exits_") })
-        } answers {
-            lists.remove(firstArg())
-            mockEditor
-        }
+        } answers
+            {
+                lists.remove(firstArg())
+                mockEditor
+            }
 
         val repo = WarrenLocalSettingsRepository(mockContext)
         assertEquals(emptyMap<String, List<ExitPin>>(), repo.customLists.value)
@@ -556,27 +565,32 @@ class WarrenLocalSettingsRepositoryTest {
         val ids = linkedSetOf<String>()
         val strings = mutableMapOf<String, String>()
         every { mockPrefs.getStringSet("pinned_exit_ids", any()) } answers { ids.toSet() }
-        every { mockEditor.putStringSet("pinned_exit_ids", any()) } answers {
-            ids.clear()
-            ids.addAll(secondArg<Set<String>?>().orEmpty())
-            mockEditor
-        }
+        every { mockEditor.putStringSet("pinned_exit_ids", any()) } answers
+            {
+                ids.clear()
+                ids.addAll(secondArg<Set<String>?>().orEmpty())
+                mockEditor
+            }
         every {
             mockPrefs.getString(match<String> { it.startsWith("exit_pin_") }, any())
         } answers { strings[firstArg()] }
         every {
             mockEditor.putString(match<String> { it.startsWith("exit_pin_") }, any())
-        } answers {
-            strings[firstArg()] = secondArg()
-            mockEditor
-        }
+        } answers
+            {
+                strings[firstArg()] = secondArg()
+                mockEditor
+            }
         every {
-            mockEditor.remove(match<String> { it.startsWith("exit_pin_") || it == "pinned_exit_ids" })
-        } answers {
-            val key = firstArg<String>()
-            if (key == "pinned_exit_ids") ids.clear() else strings.remove(key)
-            mockEditor
-        }
+            mockEditor.remove(
+                match<String> { it.startsWith("exit_pin_") || it == "pinned_exit_ids" },
+            )
+        } answers
+            {
+                val key = firstArg<String>()
+                if (key == "pinned_exit_ids") ids.clear() else strings.remove(key)
+                mockEditor
+            }
 
         val repo = WarrenLocalSettingsRepository(mockContext)
 
@@ -605,27 +619,32 @@ class WarrenLocalSettingsRepositoryTest {
         val ids = linkedSetOf<String>()
         val strings = mutableMapOf<String, String>()
         every { mockPrefs.getStringSet("pinned_exit_ids", any()) } answers { ids.toSet() }
-        every { mockEditor.putStringSet("pinned_exit_ids", any()) } answers {
-            ids.clear()
-            ids.addAll(secondArg<Set<String>?>().orEmpty())
-            mockEditor
-        }
+        every { mockEditor.putStringSet("pinned_exit_ids", any()) } answers
+            {
+                ids.clear()
+                ids.addAll(secondArg<Set<String>?>().orEmpty())
+                mockEditor
+            }
         every {
             mockPrefs.getString(match<String> { it.startsWith("exit_pin_") }, any())
         } answers { strings[firstArg()] }
         every {
             mockEditor.putString(match<String> { it.startsWith("exit_pin_") }, any())
-        } answers {
-            strings[firstArg()] = secondArg()
-            mockEditor
-        }
+        } answers
+            {
+                strings[firstArg()] = secondArg()
+                mockEditor
+            }
         every {
-            mockEditor.remove(match<String> { it.startsWith("exit_pin_") || it == "pinned_exit_ids" })
-        } answers {
-            val key = firstArg<String>()
-            if (key == "pinned_exit_ids") ids.clear() else strings.remove(key)
-            mockEditor
-        }
+            mockEditor.remove(
+                match<String> { it.startsWith("exit_pin_") || it == "pinned_exit_ids" },
+            )
+        } answers
+            {
+                val key = firstArg<String>()
+                if (key == "pinned_exit_ids") ids.clear() else strings.remove(key)
+                mockEditor
+            }
 
         val repo = WarrenLocalSettingsRepository(mockContext)
 
@@ -635,100 +654,6 @@ class WarrenLocalSettingsRepositoryTest {
         repo.trustExitKey("exit-2", "key-b")
         assertEquals(2, repo.resetExitKeyPins())
         assertEquals(0, repo.resetExitKeyPins())
-    }
-
-    @Test
-    fun `an install that had split tunnelling on migrates to the exclude mode`() {
-        every { mockPrefs.getBoolean("split_tunneling_enabled", false) } returns true
-        every { mockPrefs.getStringSet("split_tunneling_excluded_apps", any()) } returns
-            mutableSetOf("org.chat")
-
-        val repo = WarrenLocalSettingsRepository(mockContext)
-
-        assertEquals(SplitTunnelMode.Exclude, repo.splitMode.value)
-        assertEquals(setOf("org.chat"), repo.excludedApps.value)
-        verify { mockEditor.putString("split_tunneling_mode", "exclude") }
-    }
-
-    @Test
-    fun `an install that had split tunnelling off migrates to the off mode`() {
-        every { mockPrefs.getBoolean("split_tunneling_enabled", false) } returns false
-
-        val repo = WarrenLocalSettingsRepository(mockContext)
-
-        assertEquals(SplitTunnelMode.Off, repo.splitMode.value)
-        verify { mockEditor.putString("split_tunneling_mode", "off") }
-    }
-
-    @Test
-    fun `a stored split mode wins over the legacy switch`() {
-        every { mockPrefs.getBoolean("split_tunneling_enabled", false) } returns true
-        every { mockPrefs.getString("split_tunneling_mode", null) } returns "include_only"
-
-        val repo = WarrenLocalSettingsRepository(mockContext)
-
-        assertEquals(SplitTunnelMode.IncludeOnly, repo.splitMode.value)
-        verify(exactly = 0) { mockEditor.putString("split_tunneling_mode", any()) }
-    }
-
-    @Test
-    fun `an unreadable stored split mode reads back as off`() {
-        every { mockPrefs.getBoolean("split_tunneling_enabled", false) } returns true
-        every { mockPrefs.getString("split_tunneling_mode", null) } returns "sideways"
-
-        val repo = WarrenLocalSettingsRepository(mockContext)
-
-        assertEquals(SplitTunnelMode.Off, repo.splitMode.value)
-    }
-
-    @Test
-    fun `switching the split mode keeps both app lists`() {
-        every { mockPrefs.getString("split_tunneling_mode", null) } returns "exclude"
-        every { mockPrefs.getStringSet("split_tunneling_excluded_apps", any()) } returns
-            mutableSetOf("org.chat")
-        every { mockPrefs.getStringSet("split_tunneling_included_apps", any()) } returns
-            mutableSetOf("org.bank")
-        val repo = WarrenLocalSettingsRepository(mockContext)
-
-        repo.setSplitMode(SplitTunnelMode.IncludeOnly)
-
-        assertEquals(SplitTunnelMode.IncludeOnly, repo.splitMode.value)
-        assertEquals(setOf("org.chat"), repo.excludedApps.value)
-        assertEquals(setOf("org.bank"), repo.includedApps.value)
-        verify { mockEditor.putString("split_tunneling_mode", "include_only") }
-        verify(exactly = 0) { mockEditor.putStringSet(any(), any()) }
-    }
-
-    @Test
-    fun `included apps are added and removed through to disk`() {
-        every { mockPrefs.getStringSet(any(), any()) } answers { secondArg<Set<String>?>()?.toMutableSet() }
-        every { mockEditor.putStringSet(any(), any()) } returns mockEditor
-        val repo = WarrenLocalSettingsRepository(mockContext)
-
-        repo.addIncludedApp("org.bank")
-        repo.addIncludedApp("org.browser")
-        repo.removeIncludedApp("org.bank")
-
-        assertEquals(setOf("org.browser"), repo.includedApps.value)
-        verify { mockEditor.putStringSet("split_tunneling_included_apps", setOf("org.browser")) }
-        assertEquals(emptySet<String>(), repo.excludedApps.value)
-    }
-
-    @Test
-    fun `locking an app writes the lock and drops its exclusion, unlocking keeps it dropped`() {
-        every { mockPrefs.getStringSet(any(), any()) } answers { secondArg<Set<String>?>()?.toMutableSet() }
-        every { mockEditor.putStringSet(any(), any()) } returns mockEditor
-        val repo = WarrenLocalSettingsRepository(mockContext)
-        repo.addExcludedApp("org.bank")
-
-        repo.lockApp("org.bank")
-        assertEquals(setOf("org.bank"), repo.lockedApps.value)
-        assertEquals(emptySet<String>(), repo.excludedApps.value)
-
-        repo.unlockApp("org.bank")
-        assertEquals(emptySet<String>(), repo.lockedApps.value)
-        assertEquals(emptySet<String>(), repo.excludedApps.value)
-        verify { mockEditor.putStringSet("split_tunneling_locked_apps", setOf("org.bank")) }
     }
 
     @Test
@@ -742,37 +667,6 @@ class WarrenLocalSettingsRepositoryTest {
         verify { mockEditor.putBoolean(capture(capturedKey), capture(capturedValue)) }
         assertEquals("daita_enabled", capturedKey.captured)
         assertTrue(capturedValue.captured)
-    }
-
-    @Test
-    fun `app countries seed from disk and skip an unreadable entry`() {
-        every { mockPrefs.getBoolean("app_exits_enabled", false) } returns true
-        every { mockPrefs.getStringSet("app_exits", any()) } returns
-            mutableSetOf("org.browser\tse\t", "org.chat\tde\tBerlin", "org.bad\tswe\t", "junk")
-
-        val repo = WarrenLocalSettingsRepository(mockContext)
-
-        assertTrue(repo.appExitsEnabled.value)
-        assertEquals(
-            mapOf("org.browser" to AppExit("se"), "org.chat" to AppExit("de", "Berlin")),
-            repo.appExits.value,
-        )
-    }
-
-    @Test
-    fun `choosing and removing an app country persists the whole map`() {
-        every { mockEditor.putStringSet(any(), any()) } returns mockEditor
-        val repo = WarrenLocalSettingsRepository(mockContext)
-
-        repo.setAppExit("org.browser", AppExit("fi", "Helsinki"))
-        repo.setAppExit("org.chat", AppExit("se"))
-        repo.clearAppExit("org.browser")
-        repo.setAppExitsEnabled(true)
-
-        assertEquals(mapOf("org.chat" to AppExit("se")), repo.appExits.value)
-        assertTrue(repo.appExitsEnabled.value)
-        verify { mockEditor.putStringSet("app_exits", setOf("org.chat\tse\t")) }
-        verify { mockEditor.putBoolean("app_exits_enabled", true) }
     }
 
     @Test

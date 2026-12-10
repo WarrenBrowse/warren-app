@@ -1,6 +1,5 @@
 package com.warrenbrowse.vpn.app.forum
 
-import com.warrenbrowse.vpn.lib.ui.theme.WarrenFonts
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -17,7 +16,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -30,30 +28,31 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import co.touchlab.kermit.Logger
 import com.warrenbrowse.vpn.lib.ui.designsystem.PrimaryButton
 import com.warrenbrowse.vpn.lib.ui.designsystem.WarrenCircularProgressIndicatorSmall
 import com.warrenbrowse.vpn.lib.ui.resource.R
 import com.warrenbrowse.vpn.lib.ui.theme.Dimens
+import com.warrenbrowse.vpn.lib.ui.theme.WarrenFonts
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
 /**
- * Consent prompt for the community-forum wallet login. The app NEVER
- * signs into the forum silently: signing happens only after the user approves
- * here. Observes [ForumLoginController.pending]; when a `warren://forum-login`
- * link has been captured it shows the prompt, and on approval runs
- * [WarrenForumLoginUseCase] (which signs + POSTs in Rust). Declining just
- * dismisses the prompt (the server session expires on its own in 5 minutes).
+ * Consent prompt for the community-forum wallet login. The app NEVER signs into the forum silently:
+ * signing happens only after the user approves here. Observes [ForumLoginController.pending]; when
+ * a `warren://forum-login` link has been captured it shows the prompt, and on approval runs
+ * [WarrenForumLoginUseCase] (which signs + POSTs in Rust). Declining just dismisses the prompt (the
+ * server session expires on its own in 5 minutes).
  *
- * A failure keeps the prompt open with the reason inline. Clearing it instead
- * discarded the captured link, so recovering from a transient failure meant
- * restarting the whole browser round trip.
+ * A failure keeps the prompt open with the reason inline. Clearing it instead discarded the
+ * captured link, so recovering from a transient failure meant restarting the whole browser round
+ * trip.
  *
- * The prompt state and the signature live on the controller, not here: a
- * rotation recreates this composable while the signature is out, and a host
- * that owned them would re-arm Approve over it and drop the outcome.
+ * The prompt state and the signature live on the controller, not here: a rotation recreates this
+ * composable while the signature is out, and a host that owned them would re-arm Approve over it
+ * and drop the outcome.
  */
 @Composable
 fun ForumLoginPromptHost() {
@@ -84,7 +83,9 @@ fun ForumLoginPromptHost() {
         }
     }
 
-    state.completion?.let { return BoundCompletion(it, state, controller) }
+    state.completion?.let {
+        return BoundCompletion(it, state, controller)
+    }
 
     // Declining notifies the provider so the waiting browser page unblocks
     // (mirrors the desktop), then dismisses the prompt. After a terminal
@@ -110,23 +111,39 @@ fun ForumLoginPromptHost() {
                 // than applied to the one now on screen.
                 val applied =
                     if (outcome is WarrenForumLoginOutcome.Approved) {
-                        state.complete(attempt, link, outcome.completion, System.currentTimeMillis())
+                        state.complete(
+                            attempt,
+                            link,
+                            outcome.completion,
+                            System.currentTimeMillis(),
+                        )
                     } else {
                         state.settle(attempt, outcome, messages.failureFor(outcome))
                     }
-                if (!applied) journal.record(ForumEvent.LOGIN_RESULT, JournalField.Class("superseded"))
+                if (!applied)
+                    journal.record(ForumEvent.LOGIN_RESULT, JournalField.Class("superseded"))
             }
         }
     }
 
+    PromptDialog(link, state, onDecline, onApprove)
+}
+
+@Composable
+private fun PromptDialog(
+    link: ForumLoginLink,
+    state: ForumLoginPromptState,
+    onDecline: () -> Unit,
+    onApprove: () -> Unit,
+) {
     AlertDialog(
         onDismissRequest = onDecline,
         title = {
             Text(
                 stringResource(
                     if (link.crossDevice) R.string.forum_login_title_cross_device
-                    else R.string.forum_login_title
-                )
+                    else R.string.forum_login_title,
+                ),
             )
         },
         text = { PromptBody(link, state) },
@@ -163,9 +180,9 @@ fun ForumLoginPromptHost() {
 }
 
 /**
- * A bound approval: after a same-device link the handoff page opens once in
- * the default browser (a failed open falls back to the code on screen), and
- * the screen closes with the session behind the code.
+ * A bound approval: after a same-device link the handoff page opens once in the default browser (a
+ * failed open falls back to the code on screen), and the screen closes with the session behind the
+ * code.
  */
 @Composable
 private fun BoundCompletion(
@@ -200,13 +217,12 @@ private fun BoundCompletion(
 private const val EXPIRY_CHECK_MILLIS = 1_000L
 
 /**
- * The screen of a bound approval (warren-connect `docs/FORUM-LOGIN-V2.md`):
- * the browser that opened the sign-in must present the one-time code. After a
- * same-device link the handoff page is already open in the browser and the
- * code waits behind "Show the code"; after a QR or a typed code the code is
- * the screen, and after a same-device link answered as a QR's it comes under
- * the warning that the link was relayed. The code is never copied for the
- * person: one on the clipboard is one paste away from a chat window.
+ * The screen of a bound approval (warren-connect `docs/FORUM-LOGIN-V2.md`): the browser that opened
+ * the sign-in must present the one-time code. After a same-device link the handoff page is already
+ * open in the browser and the code waits behind "Show the code"; after a QR or a typed code the
+ * code is the screen, and after a same-device link answered as a QR's it comes under the warning
+ * that the link was relayed. The code is never copied for the person: one on the clipboard is one
+ * paste away from a chat window.
  */
 @Composable
 private fun CompletionDialog(
@@ -226,8 +242,9 @@ private fun CompletionDialog(
         title = {
             Text(
                 stringResource(
-                    if (finishing) R.string.forum_login_handoff_title else R.string.forum_login_code_title
-                )
+                    if (finishing) R.string.forum_login_handoff_title
+                    else R.string.forum_login_code_title,
+                ),
             )
         },
         text = {
@@ -288,16 +305,15 @@ private fun readableTextButton() =
     ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)
 
 /**
- * Opens [url] in the default browser. False when no app can: the caller falls
- * back to the code. The URL carries the code and the sid, so only the class
- * of a failure is logged.
+ * Opens [url] in the default browser. False when no app can: the caller falls back to the code. The
+ * URL carries the code and the sid, so only the class of a failure is logged.
  */
 private fun openInBrowser(context: Context, url: String): Boolean =
     try {
         context.startActivity(
             Intent(Intent.ACTION_VIEW, Uri.parse(url))
                 .addCategory(Intent.CATEGORY_BROWSABLE)
-                .apply { if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+                .apply { if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) },
         )
         true
     } catch (e: ActivityNotFoundException) {
@@ -312,14 +328,14 @@ private fun PromptBody(link: ForumLoginLink, state: ForumLoginPromptState) {
         Text(
             stringResource(
                 if (link.crossDevice) R.string.forum_login_body_first_cross_device
-                else R.string.forum_login_body_first
-            )
+                else R.string.forum_login_body_first,
+            ),
         )
         Text(
             stringResource(
                 if (link.crossDevice) R.string.forum_login_body_second_cross_device
-                else R.string.forum_login_body_second
-            )
+                else R.string.forum_login_body_second,
+            ),
         )
         state.failure?.let { reason ->
             Text(
@@ -339,8 +355,8 @@ private fun PromptBody(link: ForumLoginLink, state: ForumLoginPromptState) {
 }
 
 /**
- * The prompt's copy, resolved in composition so the click handlers, which run
- * outside it, hold plain strings.
+ * The prompt's copy, resolved in composition so the click handlers, which run outside it, hold
+ * plain strings.
  */
 private class PromptMessages(
     val approved: String,
@@ -376,8 +392,8 @@ private fun promptMessages(): PromptMessages =
     )
 
 /**
- * True when the provider has cancelled the session behind this outcome, so the
- * same sid cannot be approved any more whatever the user changes on the device.
+ * True when the provider has cancelled the session behind this outcome, so the same sid cannot be
+ * approved any more whatever the user changes on the device.
  */
 internal fun isTerminalOutcome(outcome: WarrenForumLoginOutcome): Boolean =
     outcome is WarrenForumLoginOutcome.ClockSkew ||
