@@ -2955,7 +2955,7 @@ msgstr "协议"
 
 msgctxt "keys-view"
 msgid "Your recovery phrase"
-msgstr "你的恢复短语"
+msgstr "您的恢复短语"
 
 msgctxt "keys-view"
 msgid "Done"
@@ -3565,7 +3565,7 @@ msgstr "取消"
 
 msgctxt "forum-login"
 msgid "No email and no password are used. You appear under a random pseudonym, and only the Warren support team can match it to a wallet, for support purposes. Only approve if you started this sign-in."
-msgstr "不使用电子邮件，也不使用密码。你将以随机化名显示，只有 Warren 支持团队能出于支持目的将其与钱包关联。仅当此次登录由你本人发起时才批准。"
+msgstr "不使用电子邮件，也不使用密码。您将以随机化名显示，只有 Warren 支持团队能出于支持目的将其与钱包关联。仅当此次登录由您本人发起时才批准。"
 
 msgctxt "forum-login"
 msgid "Sign in to the Warren community forum?"
@@ -3637,15 +3637,15 @@ msgstr "日志文件过大，无法附加。"
 
 msgctxt "forum-attach"
 msgid "Your Warren account is not ready yet, so the logs cannot be signed. Finish setting up the app, then attach them from the forum page."
-msgstr "你的 Warren 账户尚未就绪，因此无法签名日志。请先完成应用的设置，再从论坛页面附上日志。"
+msgstr "您的 Warren 账户尚未就绪，因此无法签名日志。请先完成应用的设置，再从论坛页面附上日志。"
 
 msgctxt "forum-attach"
 msgid "The Warren support service could not accept the report. Nothing is wrong on your side. Try again later, and say so on the forum if it keeps failing."
-msgstr "Warren 支持服务无法接收该报告。你这边没有问题。请稍后重试，如果仍然失败请在论坛上说明。"
+msgstr "Warren 支持服务无法接收该报告。您这边没有问题。请稍后重试，如果仍然失败请在论坛上说明。"
 
 msgctxt "forum-attach"
 msgid "Wallet addresses and personal data are redacted from the logs. They go privately to the Warren support staff and never appear publicly on the forum. You can view exactly what will be sent before approving."
-msgstr "钱包地址和个人数据会从日志中移除。日志会私下发送给 Warren 支持人员，绝不会在论坛上公开显示。批准前你可以准确查看将要发送的内容。"
+msgstr "钱包地址和个人数据会从日志中移除。日志会私下发送给 Warren 支持人员，绝不会在论坛上公开显示。批准前您可以准确查看将要发送的内容。"
 
 msgctxt "forum-attach"
 msgid "This request has expired. Start again from the forum page."
@@ -3712,15 +3712,15 @@ msgstr "正在阻止网络：由于转发端口被反复举报滥用，您的访
 
 msgctxt "forum-activity-view"
 msgid "%(actor)s liked your post"
-msgstr "%(actor)s 赞了你的帖子"
+msgstr "%(actor)s 赞了您的帖子"
 
 msgctxt "forum-activity-view"
 msgid "%(actor)s linked to your post"
-msgstr "%(actor)s 链接了你的帖子"
+msgstr "%(actor)s 链接了您的帖子"
 
 msgctxt "forum-activity-view"
 msgid "%(actor)s mentioned you"
-msgstr "%(actor)s 提到了你"
+msgstr "%(actor)s 提到了您"
 
 msgctxt "forum-activity-view"
 msgid "%(actor)s opened a new topic"
@@ -3728,7 +3728,7 @@ msgstr "%(actor)s 发起了新话题"
 
 msgctxt "forum-activity-view"
 msgid "%(actor)s quoted you"
-msgstr "%(actor)s 引用了你"
+msgstr "%(actor)s 引用了您"
 
 msgctxt "forum-activity-view"
 msgid "%(actor)s replied"
@@ -3736,7 +3736,7 @@ msgstr "%(actor)s 回复了"
 
 msgctxt "forum-activity-view"
 msgid "%(actor)s sent you a message"
-msgstr "%(actor)s 给你发了私信"
+msgstr "%(actor)s 给您发了私信"
 
 msgctxt "forum-activity-view"
 msgid "Could not reach the forum. Check your connection and try again."
@@ -3768,11 +3768,11 @@ msgstr "重试"
 
 msgctxt "forum-activity-view"
 msgid "You earned a badge"
-msgstr "你获得了一枚徽章"
+msgstr "您获得了一枚徽章"
 
 msgctxt "forum-activity-view"
 msgid "You post as %(handle)s"
-msgstr "你以 %(handle)s 的身份发帖"
+msgstr "您以 %(handle)s 的身份发帖"
 
 msgctxt "in-app-notifications"
 msgid "WARREN"
@@ -3889,7 +3889,7 @@ msgstr "全部标为已读"
 
 msgctxt "user-interface-settings-view"
 msgid "Be told when someone replies to you on the community forum. Turning this off also hides the forum bell."
-msgstr "有人在社区论坛回复你时提醒你。关闭后也会隐藏论坛铃铛。"
+msgstr "有人在社区论坛回复您时提醒您。关闭后也会隐藏论坛铃铛。"
 
 msgctxt "forum-login"
 msgid "This link was for a sign-in on another device, but it did not say so. If someone sent it to you, they are trying to sign in as you: do not give them this code."
@@ -4045,7 +4045,7 @@ msgstr "无法保存日志。"
 
 msgctxt "report-problem"
 msgid "The logs were saved. You can attach them to the help form on the website."
-msgstr "日志已保存。你可以将其附加到网站上的帮助表单。"
+msgstr "日志已保存。您可以将其附加到网站上的帮助表单。"
 
 msgctxt "report-problem"
 msgid "The report could not be sent. Check the connection and try again."
@@ -4085,7 +4085,7 @@ msgstr "问题出现在哪里？"
 
 msgctxt "report-problem"
 msgid "Your description is posted on the community forum under your forum pseudonym. The technical logs, if you include them, go privately to the support team and never appear publicly."
-msgstr "你的描述会以你的论坛化名发布在社区论坛上。技术日志（如果你附上）会私下发送给支持团队，绝不会公开。"
+msgstr "您的描述会以您的论坛化名发布在社区论坛上。技术日志（如果您附上）会私下发送给支持团队，绝不会公开。"
 
 msgctxt "report-problem"
 msgid "Your report is on the forum and your logs reached the support team."
@@ -4101,7 +4101,7 @@ msgstr "您的报告已发布到论坛。日志只送达了一部分，支持团
 
 msgctxt "report-problem"
 msgid "Your Warren account is not ready yet, so the report cannot be signed. Finish setting up the app, then send again."
-msgstr "你的 Warren 账户尚未就绪，因此无法签名报告。请先完成应用的设置，再重新发送。"
+msgstr "您的 Warren 账户尚未就绪，因此无法签名报告。请先完成应用的设置，再重新发送。"
 
 msgctxt "forum-login"
 msgid "Finishing the sign-in in your browser"
@@ -4400,7 +4400,7 @@ msgstr "发出日期：%(date)s"
 
 msgctxt "notifications"
 msgid "The monthly price changed after your renewal notice, so this renewal was not charged. Your Warren time ends around %(date)s unless you buy more."
-msgstr "月度价格在你的续订通知之后发生了变化，因此本次续订没有扣款。除非你另行购买，你的 Warren 时长将在 %(date)s 前后结束。"
+msgstr "月度价格在您的续订通知之后发生了变化，因此本次续订没有扣款。除非您另行购买，您的 Warren 时长将在 %(date)s 前后结束。"
 
 msgctxt "notifications"
 msgid "The monthly price changes from %(previous)s to %(price)s, VAT included, from this renewal."
@@ -4408,19 +4408,19 @@ msgstr "自本次续订起，月度价格由 %(previous)s 调整为 %(price)s，
 
 msgctxt "notifications"
 msgid "The monthly price of your automatic renewal changes from %(previous)s to %(price)s from around %(date)s. You can turn auto-renewal off anytime in Account settings, at no cost."
-msgstr "自 %(date)s 前后起，你的自动续订月度价格由 %(previous)s 调整为 %(price)s。你可以随时在账户设置中免费关闭自动续订。"
+msgstr "自 %(date)s 前后起，您的自动续订月度价格由 %(previous)s 调整为 %(price)s。您可以随时在账户设置中免费关闭自动续订。"
 
 msgctxt "notifications"
 msgid "You can turn automatic renewal off at any time, at no cost, in Account settings of the Warren app or at %(url)s. Turning it off takes effect immediately."
-msgstr "你可以随时在 Warren 应用的账户设置中或通过 %(url)s 免费关闭自动续订，关闭后立即生效。"
+msgstr "您可以随时在 Warren 应用的账户设置中或通过 %(url)s 免费关闭自动续订，关闭后立即生效。"
 
 msgctxt "notifications"
 msgid "Your Warren time renews automatically around %(date)s, at %(price)s per month. You can turn auto-renewal off anytime in Account settings, at no cost."
-msgstr "你的 Warren 时长将在 %(date)s 前后以每月 %(price)s 自动续订。你可以随时在账户设置中免费关闭自动续订。"
+msgstr "您的 Warren 时长将在 %(date)s 前后以每月 %(price)s 自动续订。您可以随时在账户设置中免费关闭自动续订。"
 
 msgctxt "notifications"
 msgid "Your Warren time renews automatically on or around %(date)s, for one month."
-msgstr "你的 Warren 时长将在 %(date)s 当天或前后自动续订一个月。"
+msgstr "您的 Warren 时长将在 %(date)s 当天或前后自动续订一个月。"
 
 msgctxt "account-view"
 msgid "Withdrawal (14 days)"

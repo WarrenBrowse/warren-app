@@ -360,15 +360,15 @@ msgstr "Más información"
 #. Accessibility label for link to go to download page.
 msgctxt "accessibility"
 msgid "New version available, click here to go to download page, opens externally"
-msgstr "Nueva versión disponible. Haga clic aquí para ir a la página donde descargarla. Se abre externamente"
+msgstr "Nueva versión disponible. Haz clic aquí para ir a la página donde descargarla. Se abre externamente"
 
 msgctxt "accessibility"
 msgid "New version available, click here to go to update view"
-msgstr "Nueva versión disponible. Haga clic aquí para ir a la vista donde actualizarla"
+msgstr "Nueva versión disponible. Haz clic aquí para ir a la vista donde actualizarla"
 
 msgctxt "accessibility"
 msgid "New version installed, click here to see the changelog"
-msgstr "Nueva versión instalada. Haga clic aquí para ver el registro de cambios"
+msgstr "Nueva versión instalada. Haz clic aquí para ver el registro de cambios"
 
 #. Accessibility label for a button that navigates to the next slide in a carousel.
 msgctxt "accessibility"
@@ -417,7 +417,7 @@ msgstr "Quitar elemento"
 
 msgctxt "accessibility"
 msgid "Select location. Current location is %(location)s"
-msgstr "Seleccione la ubicación. La ubicación actual es %(location)s"
+msgstr "Selecciona la ubicación. La ubicación actual es %(location)s"
 
 #. Title label in navigation bar
 msgctxt "account-view"
@@ -480,11 +480,11 @@ msgstr "Desactivar"
 
 msgctxt "account_closed"
 msgid "This account moved to another recovery phrase. Sign in with the new phrase to keep using Warren."
-msgstr "Esta cuenta se trasladó a otra frase de recuperación. Inicie sesión con la nueva frase para seguir usando Warren."
+msgstr "Esta cuenta se trasladó a otra frase de recuperación. Inicia sesión con la nueva frase para seguir usando Warren."
 
 msgctxt "account_update_required"
 msgid "Update required: this account now signs in with its post-quantum key. Update Warren to keep using it."
-msgstr "Actualización necesaria: esta cuenta ahora inicia sesión con su clave poscuántica. Actualice Warren para seguir usándola."
+msgstr "Actualización necesaria: esta cuenta ahora inicia sesión con su clave poscuántica. Actualiza Warren para seguir usándola."
 
 #. Page title for anti censorship settings view
 msgctxt "anti-censorship-view"
@@ -566,7 +566,7 @@ msgstr "Servidor SOCKS5 local"
 
 msgctxt "api-access-methods-view"
 msgid "Manage and add custom methods to access the Warren API."
-msgstr "Gestione y añada métodos personalizados para acceder a la API de Warren."
+msgstr "Gestiona y añade métodos personalizados para acceder a la API de Warren."
 
 msgctxt "api-access-methods-view"
 msgid "On some networks, where various types of censorship are being used, the API servers might not be directly reachable."
@@ -574,19 +574,19 @@ msgstr "En algunas redes, donde se aplican diversos tipos de censura, los servid
 
 msgctxt "api-access-methods-view"
 msgid "Please enter a valid IPv4 or IPv6 address."
-msgstr "Escriba una dirección IPv4 o IPv6 válida."
+msgstr "Escribe una dirección IPv4 o IPv6 válida."
 
 msgctxt "api-access-methods-view"
 msgid "Please enter a valid localhost port."
-msgstr "Introduzca un puerto localhost válido."
+msgstr "Introduce un puerto localhost válido."
 
 msgctxt "api-access-methods-view"
 msgid "Please enter a valid remote server port."
-msgstr "Introduzca un puerto de servidor remoto válido."
+msgstr "Introduce un puerto de servidor remoto válido."
 
 msgctxt "api-access-methods-view"
 msgid "Please select a name for the access method not already in use."
-msgstr "Seleccione un nombre para el método de acceso que no se esté usando ya."
+msgstr "Selecciona un nombre para el método de acceso que no se esté usando ya."
 
 msgctxt "api-access-methods-view"
 msgid "Remote Server"
@@ -622,11 +622,11 @@ msgstr "No se ha podido acceder a la API usando el método %(name)s."
 
 msgctxt "api-access-methods-view"
 msgid "The app needs the remote server details, where your local SOCKS5 server will forward your traffic."
-msgstr "La aplicación necesita los datos del servidor remoto, adonde su servidor SOCKS5 local reenviará su tráfico."
+msgstr "La aplicación necesita los datos del servidor remoto, adonde tu servidor SOCKS5 local reenviará tu tráfico."
 
 msgctxt "api-access-methods-view"
 msgid "The app needs to communicate with a Warren API server to log you in, fetch server lists, and other critical operations."
-msgstr "La aplicación necesita comunicarse con un servidor API de Warren para iniciar su sesión, obtener las listas de servidores y otras operaciones críticas."
+msgstr "La aplicación necesita comunicarse con un servidor API de Warren para iniciar tu sesión, obtener las listas de servidores y otras operaciones críticas."
 
 msgctxt "api-access-methods-view"
 msgid "The in use API access method will change."
@@ -634,15 +634,15 @@ msgstr "El método de acceso a la API en uso cambiará."
 
 msgctxt "api-access-methods-view"
 msgid "The TCP port where your local SOCKS5 server is listening."
-msgstr "El puerto TCP donde escucha su servidor SOCKS5 local."
+msgstr "El puerto TCP donde escucha tu servidor SOCKS5 local."
 
 msgctxt "api-access-methods-view"
 msgid "This can be useful when you are not affected by censorship."
-msgstr "Esto puede resultar útil cuando no se vea afectado por la censura."
+msgstr "Esto puede resultar útil cuando no te veas afectado por la censura."
 
 msgctxt "api-access-methods-view"
 msgid "This feature allows you to circumvent that censorship by adding custom ways to access the API via proxies and similar methods."
-msgstr "Esta característica le permite eludir la censura al añadir métodos personalizados de acceder a la API a través de proxies y métodos similares."
+msgstr "Esta característica te permite eludir la censura al añadir métodos personalizados de acceder a la API a través de proxies y métodos similares."
 
 msgctxt "api-access-methods-view"
 msgid "This is needed so our app can allow that traffic in the firewall."
@@ -664,7 +664,7 @@ msgstr "Información de la aplicación"
 #. Description for version list item when app is out of sync.
 msgctxt "app-info-view"
 msgid "App is out of sync. Please quit and restart."
-msgstr "La aplicación no está sincronizada. Reinicie la aplicación."
+msgstr "La aplicación no está sincronizada. Reinicia la aplicación."
 
 #. Label for switch to toggle beta program.
 msgctxt "app-info-view"
@@ -673,7 +673,7 @@ msgstr "Programa beta"
 
 msgctxt "app-info-view"
 msgid "Enable to get notified when new beta versions of the app are released."
-msgstr "Active esta opción para recibir notificaciones cuando se publiquen nuevas versiones beta de la aplicación."
+msgstr "Activa esta opción para recibir notificaciones cuando se publiquen nuevas versiones beta de la aplicación."
 
 msgctxt "app-info-view"
 msgid "This option is unavailable while using a beta version."
@@ -719,7 +719,7 @@ msgstr "Quedan unos %(seconds)s segundos..."
 #. Label displayed when an error occurred due to the connection being blocked
 msgctxt "app-upgrade-view"
 msgid "Connection blocked. Try changing server or other settings."
-msgstr "Conexión bloqueada. Intente cambiar de servidor u otros ajustes."
+msgstr "Conexión bloqueada. Intenta cambiar de servidor u otros ajustes."
 
 #. Button text to download and install an update
 msgctxt "app-upgrade-view"
@@ -757,7 +757,7 @@ msgstr "Descargando..."
 #. due to repeated errors in the upgrade process.
 msgctxt "app-upgrade-view"
 msgid "Having problems? Try downloading the app from our website"
-msgstr "¿Tiene problemas? Intente descargar la aplicación desde nuestro sitio web"
+msgstr "¿Tienes problemas? Intenta descargar la aplicación desde nuestro sitio web"
 
 #. Button text to install an update
 msgctxt "app-upgrade-view"
@@ -840,17 +840,17 @@ msgstr "Está usando la última versión"
 #. and the suggested resolution is to download the update again.
 msgctxt "app-upgrade-view"
 msgid "Could not open installer, please try again or report the problem on our community forum."
-msgstr "No se ha podido abrir el instalador. Inténtelo de nuevo o informe del problema en nuestro foro de la comunidad."
+msgstr "No se ha podido abrir el instalador. Inténtalo de nuevo o informa del problema en nuestro foro de la comunidad."
 
 #. Label displayed when an error occurred due to the download failing
 msgctxt "app-upgrade-view"
 msgid "Download failed, please check your connection/firewall and try again, or report the problem on our community forum."
-msgstr "Error en la descarga. Compruebe su conexión/firewall e inténtelo de nuevo, o informe del problema en nuestro foro de la comunidad."
+msgstr "Error en la descarga. Comprueba tu conexión/firewall e inténtalo de nuevo, o informa del problema en nuestro foro de la comunidad."
 
 #. Label displayed when an error occurred within the installer
 msgctxt "app-upgrade-view"
 msgid "Installer quit unexpectedly, please try again or report the problem on our community forum."
-msgstr "El instalador se ha cancelado inesperadamente. Inténtelo de nuevo o informe del problema en nuestro foro de la comunidad."
+msgstr "El instalador se ha cancelado inesperadamente. Inténtalo de nuevo o informa del problema en nuestro foro de la comunidad."
 
 #. Button text to report a problem on the community forum
 msgctxt "app-upgrade-view"
@@ -859,12 +859,12 @@ msgstr "Informar de un problema en el foro"
 
 msgctxt "app-upgrade-view"
 msgid "This version of Warren is no longer supported. To keep your connection protected, you must update the app to keep using it."
-msgstr "Esta versión de Warren ya no es compatible. Para mantener su conexión protegida, debe actualizar la aplicación para seguir usándola."
+msgstr "Esta versión de Warren ya no es compatible. Para mantener tu conexión protegida, debes actualizar la aplicación para seguir usándola."
 
 #. Label displayed when an unknown error occurred
 msgctxt "app-upgrade-view"
 msgid "Unknown error occurred. Please try again or report the problem on our community forum."
-msgstr "Se ha producido un error desconocido. Inténtelo de nuevo o informe del problema en nuestro foro de la comunidad."
+msgstr "Se ha producido un error desconocido. Inténtalo de nuevo o informa del problema en nuestro foro de la comunidad."
 
 #. Title of the screen that forces the user to update.
 msgctxt "app-upgrade-view"
@@ -874,7 +874,7 @@ msgstr "Actualización necesaria"
 #. Label displayed when an error occurred due to the installer failed verification
 msgctxt "app-upgrade-view"
 msgid "Verification failed, please try again or report the problem on our community forum."
-msgstr "Error en la verificación. Inténtelo de nuevo o informe del problema en nuestro foro de la comunidad."
+msgstr "Error en la verificación. Inténtalo de nuevo o informa del problema en nuestro foro de la comunidad."
 
 msgctxt "auth-failure"
 msgid "Blocking internet: account is out of time"
@@ -882,11 +882,11 @@ msgstr "Bloqueando la conexión a Internet: se agotó el tiempo de la cuenta"
 
 msgctxt "auth-failure"
 msgid "Too many simultaneous connections on this account. Disconnect another device or try connecting again shortly."
-msgstr "Hay demasiadas conexiones simultáneas en la cuenta. Desconecte otro dispositivo o intente volver a conectarse más tarde."
+msgstr "Hay demasiadas conexiones simultáneas en la cuenta. Desconecta otro dispositivo o intenta volver a conectarte más tarde."
 
 msgctxt "auth-failure"
 msgid "Unable to authenticate account. Please report the problem on our community forum."
-msgstr "No se puede autenticar la cuenta. Informe del problema en nuestro foro de la comunidad."
+msgstr "No se puede autenticar la cuenta. Informa del problema en nuestro foro de la comunidad."
 
 #. Accessibility label of the beta badge button.
 msgctxt "beta-badge"
@@ -991,11 +991,11 @@ msgstr "Compre crédito en nuestro sitio web o canjee un cupón."
 
 msgctxt "connect-view"
 msgid "Enter voucher code"
-msgstr "Escriba el código del cupón"
+msgstr "Escribe el código del cupón"
 
 msgctxt "connect-view"
 msgid "Go ahead and start using the app to begin reclaiming your online privacy."
-msgstr "Empiece a usar la aplicación para recuperar su privacidad en Internet."
+msgstr "Empieza a usar la aplicación para recuperar tu privacidad en Internet."
 
 #. Button label for opening privacy information link.
 msgctxt "connect-view"
@@ -1013,7 +1013,7 @@ msgstr "Canjear cupón"
 
 msgctxt "connect-view"
 msgid "Remember, turning it off will allow network traffic while the VPN is disconnected until you turn it back on under Advanced settings."
-msgstr "Recuerde que, si desactiva esta opción, se permitirá el tráfico de red mientras la conexión VPN esté desconectada hasta que vuelva a activarla en Configuración avanzada."
+msgstr "Recuerda que, si desactivas esta opción, se permitirá el tráfico de red mientras la conexión VPN esté desconectada hasta que vuelvas a activarla en Configuración avanzada."
 
 #. Button label for starting the app.
 msgctxt "connect-view"
@@ -1030,11 +1030,11 @@ msgstr "Para agregar tiempo, tendrá que desconectarse y acceder a Internet a tr
 
 msgctxt "connect-view"
 msgid "To continue your journey as a privacy ninja, visit our website to pick up other privacy-friendly habits and tools."
-msgstr "Para continuar su viaje como un ninja de la privacidad, visite nuestro sitio web para conocer otras herramientas y hábitos de privacidad."
+msgstr "Para continuar tu viaje como un ninja de la privacidad, visita nuestro sitio web para conocer otras herramientas y hábitos de privacidad."
 
 msgctxt "connect-view"
 msgid "To start using the app, you first need to add time to your account."
-msgstr "Para empezar a usar la aplicación, primero necesita agregar tiempo a su cuenta."
+msgstr "Para empezar a usar la aplicación, primero necesitas agregar tiempo a tu cuenta."
 
 msgctxt "connect-view"
 msgid "VPN only for %(count)d app"
@@ -1056,7 +1056,7 @@ msgstr "No queda tiempo de uso de VPN en la cuenta."
 
 msgctxt "connect-view"
 msgid "You need to disable \"Lockdown mode\" in order to access the Internet to add time."
-msgstr "Necesita deshabilitar la opción «Modo de bloqueo» para acceder a Internet y añadir tiempo."
+msgstr "Necesitas deshabilitar la opción «Modo de bloqueo» para acceder a Internet y añadir tiempo."
 
 msgctxt "connect-view"
 msgid "You’re all set!"
@@ -1073,7 +1073,7 @@ msgstr "%(DAITA)s: no está activo en este servidor"
 
 msgctxt "connect-view"
 msgid "Could not refresh the beta access. Check your connection and try again."
-msgstr "No se ha podido actualizar el acceso beta. Compruebe su conexión e inténtelo de nuevo."
+msgstr "No se ha podido actualizar el acceso beta. Comprueba tu conexión e inténtalo de nuevo."
 
 #. could not be established.
 msgctxt "connect-view"
@@ -1110,7 +1110,7 @@ msgstr "Actualizar el acceso beta"
 
 msgctxt "connect-view"
 msgid "This app uses the free Warren beta: no payment needed. Refresh your beta access to continue."
-msgstr "Esta aplicación usa la beta gratuita de Warren: no hace falta ningún pago. Actualice su acceso beta para continuar."
+msgstr "Esta aplicación usa la beta gratuita de Warren: no hace falta ningún pago. Actualiza tu acceso beta para continuar."
 
 #. The hostname line displayed below the country on the main screen
 #. Available placeholders:
@@ -1173,7 +1173,7 @@ msgstr "Eliminar"
 #. %(list)s - The name of the custom list that is about to be deleted.
 msgctxt "custom-list-feature"
 msgid "Do you want to delete the list %(list)s?"
-msgstr "¿Quiere eliminar la lista %(list)s?"
+msgstr "¿Quieres eliminar la lista %(list)s?"
 
 msgctxt "custom-list-feature"
 msgid "Edit list name"
@@ -1258,7 +1258,7 @@ msgstr "%(suggestedUpgradeVersion)s está lista para instalarse."
 
 msgctxt "in-app-notifications"
 msgid "<a>%(lockdownModeSettingName)s</a> is enabled. Please click “Connect“ or disable “%(lockdownModeSettingName)s“ to unblock internet."
-msgstr "<a>%(lockdownModeSettingName)s</a> está habilitado. Haga clic en «Conectar» o deshabilite «%(lockdownModeSettingName)s» para desbloquear internet."
+msgstr "<a>%(lockdownModeSettingName)s</a> está habilitado. Haz clic en «Conectar» o deshabilita «%(lockdownModeSettingName)s» para desbloquear internet."
 
 msgctxt "in-app-notifications"
 msgid "ACCESS REVOKED"
@@ -1266,7 +1266,7 @@ msgstr "ACCESO REVOCADO"
 
 msgctxt "in-app-notifications"
 msgid "ACCOUNT CREDIT EXPIRES SOON"
-msgstr "EL CRÉDITO DE SU CUENTA CADUCA PRONTO"
+msgstr "EL CRÉDITO DE TU CUENTA CADUCA PRONTO"
 
 msgctxt "in-app-notifications"
 msgid "APP IS OUT OF SYNC"
@@ -1279,22 +1279,22 @@ msgstr "BLOQUEANDO INTERNET"
 #. Notification subtitle when the app upgrade is ready to install.
 msgctxt "in-app-notifications"
 msgid "Click here to install update."
-msgstr "Haga clic aquí para instalar la actualización."
+msgstr "Haz clic aquí para instalar la actualización."
 
 #. Notification subtitle when the installer failed.
 msgctxt "in-app-notifications"
 msgid "Click here to retry"
-msgstr "Haga clic aquí para reintentarlo"
+msgstr "Haz clic aquí para reintentarlo"
 
 #. Notification subtitle when the download of the installer failed
 #. and the user can try downloading again.
 msgctxt "in-app-notifications"
 msgid "Click here to retry download"
-msgstr "Haga clic aquí para reintentar la descarga"
+msgstr "Haz clic aquí para reintentar la descarga"
 
 msgctxt "in-app-notifications"
 msgid "Click here to see what’s new."
-msgstr "Haga clic aquí para ver las novedades."
+msgstr "Haz clic aquí para ver las novedades."
 
 msgctxt "in-app-notifications"
 msgid "Connecting is not possible while access is revoked."
@@ -1303,7 +1303,7 @@ msgstr "No es posible conectarse mientras el acceso esté revocado."
 #. Label of the voucher code an announcement granted to this account.
 msgctxt "in-app-notifications"
 msgid "Your code"
-msgstr "Su código"
+msgstr "Tu código"
 
 #. Confirmation shown once the voucher code is on the clipboard.
 msgctxt "in-app-notifications"
@@ -1366,7 +1366,7 @@ msgstr "AVISO"
 
 msgctxt "in-app-notifications"
 msgid "Please quit and restart the app."
-msgstr "Reinicie la aplicación."
+msgstr "Reinicia la aplicación."
 
 #. Notification title when the app upgrade is ready to install.
 msgctxt "in-app-notifications"
@@ -1453,11 +1453,11 @@ msgstr "EL SERVIDOR NO REENVÍA EL TRÁFICO"
 
 msgctxt "in-app-notifications"
 msgid "The server stopped forwarding your traffic. Warren will switch or reconnect automatically."
-msgstr "El servidor ha dejado de reenviar su tráfico. Warren cambiará de servidor o volverá a conectarse automáticamente."
+msgstr "El servidor ha dejado de reenviar tu tráfico. Warren cambiará de servidor o volverá a conectarse automáticamente."
 
 msgctxt "in-app-notifications"
 msgid "This is taking longer than usual. Warren keeps retrying; if it does not connect, report the problem on our community forum."
-msgstr "Esto está tardando más de lo normal. Warren sigue intentándolo; si no logra conectarse, informe del problema en nuestro foro de la comunidad."
+msgstr "Esto está tardando más de lo normal. Warren sigue intentándolo; si no logra conectarse, informa del problema en nuestro foro de la comunidad."
 
 msgctxt "in-app-notifications"
 msgid "TROUBLE CONNECTING?"
@@ -1465,15 +1465,15 @@ msgstr "¿PROBLEMAS PARA CONECTAR?"
 
 msgctxt "in-app-notifications"
 msgid "Your device is offline. Warren will reconnect automatically as soon as the network is back."
-msgstr "Su dispositivo está sin conexión. Warren volverá a conectarse automáticamente en cuanto la red esté disponible."
+msgstr "Tu dispositivo está sin conexión. Warren volverá a conectarse automáticamente en cuanto la red esté disponible."
 
 msgctxt "in-app-notifications"
 msgid "Your forwarded port is busy on every alternative server, so Warren kept you on the current one. Expect a brief interruption while it updates."
-msgstr "Su puerto reenviado está ocupado en todos los servidores alternativos, así que Warren le ha mantenido en el actual. Habrá una breve interrupción mientras se actualiza."
+msgstr "Tu puerto reenviado está ocupado en todos los servidores alternativos, así que Warren te ha mantenido en el actual. Habrá una breve interrupción mientras se actualiza."
 
 msgctxt "in-app-notifications"
 msgid "Your Warren time renews in the next days. You can turn it off anytime in Account settings."
-msgstr "Su tiempo de Warren se renovará en los próximos días. Puede desactivarlo cuando quiera en la configuración de la cuenta."
+msgstr "Tu tiempo de Warren se renovará en los próximos días. Puedes desactivarlo cuando quieras en la configuración de la cuenta."
 
 #. Status text app is trying to connect to the system service.
 msgctxt "launch-view"
@@ -1493,7 +1493,7 @@ msgstr "Desactivar software antivirus de terceros"
 #. Status text shown when app fails to start.
 msgctxt "launch-view"
 msgid "Failed to start the app, please try again or click “Details” for more info"
-msgstr "No se pudo iniciar la aplicación. Inténtelo de nuevo o haga clic en «Detalles» para obtener más información"
+msgstr "No se pudo iniciar la aplicación. Inténtalo de nuevo o haz clic en «Detalles» para obtener más información"
 
 #. Message in launch view when another account on this computer set up Warren, so the daemon refuses this one. Signing out of Warren in the account that set it up frees it for other accounts.
 msgctxt "launch-view"
@@ -1518,7 +1518,7 @@ msgstr "Warren está configurado por otra cuenta en este ordenador"
 #. Message in launch view when the background process permissions have been revoked.
 msgctxt "launch-view"
 msgid "Permission for the Warren VPN service has been revoked. Please go to System Settings and allow Warren VPN under the “Allow in the Background” setting."
-msgstr "Se ha revocado el permiso para el servicio de Warren VPN. Vaya a la configuración del sistema y permita a Warren VPN bajo el ajuste «Permitir en Segundo Plano»."
+msgstr "Se ha revocado el permiso para el servicio de Warren VPN. Ve a la configuración del sistema y permite a Warren VPN bajo el ajuste «Permitir en Segundo Plano»."
 
 #. List item in troubleshooting modal advising user to reinstall the app.
 msgctxt "launch-view"
@@ -1548,7 +1548,7 @@ msgstr "Iniciando…"
 #. Message in troubleshooting modal when the background process failed to start.
 msgctxt "launch-view"
 msgid "The Warren background process failed to start. The background process is responsible for the security, kill switch, and the VPN tunnel. Please try:"
-msgstr "No se puede iniciar el proceso en segundo plano de Warren. Este proceso es responsable de la seguridad, la desconexión de seguridad y el túnel VPN. Intente lo siguiente:"
+msgstr "No se puede iniciar el proceso en segundo plano de Warren. Este proceso es responsable de la seguridad, la desconexión de seguridad y el túnel VPN. Intenta lo siguiente:"
 
 #. Button label for trying to restart the daemon again.
 msgctxt "launch-view"
@@ -1558,7 +1558,7 @@ msgstr "Volver a intentarlo"
 #. Message in troubleshooting modal pointing the user to the community forum if the steps do not work.
 msgctxt "launch-view"
 msgid "If these steps do not work, please report the problem on our community forum."
-msgstr "Si estos pasos no funcionan, informe del problema en nuestro foro de la comunidad."
+msgstr "Si estos pasos no funcionan, informa del problema en nuestro foro de la comunidad."
 
 #. Button label on the launch view that lifts the failsafe
 #. firewall block when the system service cannot be reached,
@@ -1570,7 +1570,7 @@ msgstr "Restaurar Internet sin VPN"
 #. Message in launch view when the mullvad service cannot be contacted.
 msgctxt "launch-view"
 msgid "Unable to contact the Warren system service, your connection might be unsecure. Please troubleshoot by clicking the \"Learn more\" button, or report the problem on our community forum."
-msgstr "No se puede contactar con el servicio del sistema Warren. Su conexión podría ser insegura. Solucione el problema haciendo clic en el botón «Más información» o informe del problema en nuestro foro de la comunidad."
+msgstr "No se puede contactar con el servicio del sistema Warren. Tu conexión podría ser insegura. Soluciona el problema haciendo clic en el botón «Más información» o informa del problema en nuestro foro de la comunidad."
 
 msgctxt "launch-view"
 msgid "Warren VPN will restore internet access without VPN protection."
@@ -1608,7 +1608,7 @@ msgstr "Salida"
 #. %(lockdownModeSettingName)s - The translation of "Lockdown mode"
 msgctxt "login-view"
 msgid "<b>%(lockdownModeSettingName)s</b> is enabled. Disable it to unblock your connection."
-msgstr "El <b>%(lockdownModeSettingName)s</b> está activado. Desactívelo para desbloquear la conexión."
+msgstr "El <b>%(lockdownModeSettingName)s</b> está activado. Desactívalo para desbloquear la conexión."
 
 #. Text in button that allows user to create a new account.
 msgctxt "login-view"
@@ -1684,7 +1684,7 @@ msgstr "Se agotó el tiempo de la cuenta"
 
 msgctxt "notifications"
 msgid "App is out of sync. Please quit and restart."
-msgstr "La aplicación no está sincronizada. Reinicie la aplicación."
+msgstr "La aplicación no está sincronizada. Reinicia la aplicación."
 
 #. The system notification that notifies the user when a beta update is
 #. available.
@@ -1726,7 +1726,7 @@ msgstr "La conexión podría no ser segura. La aplicación ha perdido el contact
 
 msgctxt "notifications"
 msgid "Could not configure IPv6. Disable it in the app or enable it on your device."
-msgstr "No se pudo configurar IPv6. Desactívelo en la aplicación o actívelo en el dispositivo."
+msgstr "No se pudo configurar IPv6. Desactívalo en la aplicación o actívalo en el dispositivo."
 
 msgctxt "notifications"
 msgid "Disconnected and unsecure"
@@ -1738,24 +1738,24 @@ msgstr "Error al habilitar la tunelización dividida."
 
 msgctxt "notifications"
 msgid "Failed to enable split tunneling. Please try reconnecting or disable split tunneling."
-msgstr "Error al habilitar la tunelización dividida. Intente reconectar o deshabilitar la tunelización dividida."
+msgstr "Error al habilitar la tunelización dividida. Intenta reconectar o deshabilitar la tunelización dividida."
 
 #. Label for the system notification when the app encountered an error
 #. and will block network traffic until the error is resolved.
 #. Label for the in-app banner when the app encountered an error
 msgctxt "notifications"
 msgid "Failed to start %(splitTunneling)s. To unblock network traffic, disable split tunneling."
-msgstr "Error al iniciar %(splitTunneling)s. Para desbloquear el tráfico de red, deshabilite «split tunneling»."
+msgstr "Error al iniciar %(splitTunneling)s. Para desbloquear el tráfico de red, deshabilita «split tunneling»."
 
 #. Label for notification when IPv4 is not available.
 msgctxt "notifications"
 msgid "IPv4 is not available, please try changing Device IP version setting."
-msgstr "IPv4 no disponible. Intente cambiar el ajuste «Versión de IP del dispositivo»."
+msgstr "IPv4 no disponible. Intenta cambiar el ajuste «Versión de IP del dispositivo»."
 
 #. Label for notification when IPv6 is not available.
 msgctxt "notifications"
 msgid "IPv6 is not available, please try changing Device IP version setting."
-msgstr "IPv6 no disponible. Intente cambiar el ajuste «Versión de IP del dispositivo»."
+msgstr "IPv6 no disponible. Intenta cambiar el ajuste «Versión de IP del dispositivo»."
 
 msgctxt "notifications"
 msgid "Lockdown mode active, connection blocked"
@@ -1763,7 +1763,7 @@ msgstr "Modo de bloqueo activo, conexión bloqueada"
 
 msgctxt "notifications"
 msgid "No servers match your settings, try changing server or other settings."
-msgstr "Ningún servidor coincide con su configuración, pruebe con otro servidor u otra configuración."
+msgstr "Ningún servidor coincide con tu configuración, prueba con otro servidor u otra configuración."
 
 msgctxt "notifications"
 msgid "Open port forwarding"
@@ -1773,7 +1773,7 @@ msgstr "Abrir el reenvío de puertos"
 #. The in-app banner is is displayed to the user when the running app becomes unsupported.
 msgctxt "notifications"
 msgid "Please click here to update now"
-msgstr "Haga clic aquí para actualizar ahora"
+msgstr "Haz clic aquí para actualizar ahora"
 
 msgctxt "notifications"
 msgid "Port forwarding: public port %(port)d is no longer open"
@@ -1797,23 +1797,23 @@ msgstr "No se pueden aplicar las reglas del firewall."
 
 msgctxt "notifications"
 msgid "Unable to apply firewall rules. Try temporarily disabling any third-party antivirus or security software."
-msgstr "No se pueden aplicar las reglas del firewall. Pruebe a deshabilitar temporalmente el software de seguridad o antivirus de terceros."
+msgstr "No se pueden aplicar las reglas del firewall. Prueba a deshabilitar temporalmente el software de seguridad o antivirus de terceros."
 
 msgctxt "notifications"
 msgid "Unable to apply firewall rules. Try updating your kernel."
-msgstr "No se pueden aplicar las reglas del firewall. Pruebe a actualizar el kernel."
+msgstr "No se pueden aplicar las reglas del firewall. Prueba a actualizar el kernel."
 
 msgctxt "notifications"
 msgid "Unable to resolve host of custom tunnel. Try changing your settings."
-msgstr "No se puede resolver el host del túnel personalizado. Pruebe a cambiar la configuración."
+msgstr "No se puede resolver el host del túnel personalizado. Prueba a cambiar la configuración."
 
 msgctxt "notifications"
 msgid "Unable to start tunnel connection. This could be because of conflicts with VMware, please troubleshoot."
-msgstr "No se puede iniciar la conexión con el túnel. Podría deberse a conflictos con VMware. Solucione el problema."
+msgstr "No se puede iniciar la conexión con el túnel. Podría deberse a conflictos con VMware. Soluciona el problema."
 
 msgctxt "notifications"
 msgid "Update available. Install the latest app version to stay up to date"
-msgstr "Hay una actualización disponible. Instale la última versión de la aplicación para estar actualizado"
+msgstr "Hay una actualización disponible. Instala la última versión de la aplicación para estar actualizado"
 
 msgctxt "notifications"
 msgid "Upgrade"
@@ -1826,20 +1826,20 @@ msgstr "El dispositivo está sin conexión. El túnel se conectará automáticam
 #. The in-app banner which is displayed to the user when the running app becomes unsupported.
 msgctxt "notifications"
 msgid "Your privacy might be at risk with this unsupported app version."
-msgstr "Con esta versión incompatible de la aplicación, es posible que su privacidad esté en riesgo."
+msgstr "Con esta versión incompatible de la aplicación, es posible que tu privacidad esté en riesgo."
 
 #. The system notification which is displayed to the user when the running app becomes unsupported.
 msgctxt "notifications"
 msgid "Your privacy might be at risk with this unsupported app version. Please update now."
-msgstr "Al usar esta versión obsoleta de la aplicación, es posible que su privacidad esté en riesgo. Actualice ahora."
+msgstr "Al usar esta versión obsoleta de la aplicación, es posible que tu privacidad esté en riesgo. Actualiza ahora."
 
 msgctxt "notifications"
 msgid "Automatic renewal charged: 1 month will be added to your Warren time. You can turn auto-renewal off anytime in Account settings."
-msgstr "Renovación automática cobrada: se añadirá 1 mes a su tiempo de Warren. Puede desactivar la renovación automática cuando quiera en la configuración de la cuenta."
+msgstr "Renovación automática cobrada: se añadirá 1 mes a tu tiempo de Warren. Puedes desactivar la renovación automática cuando quieras en la configuración de la cuenta."
 
 msgctxt "notifications"
 msgid "Automatic renewal failed. Update your payment method or buy credit manually."
-msgstr "Error en la renovación automática. Actualice su método de pago o compre crédito manualmente."
+msgstr "Error en la renovación automática. Actualiza tu método de pago o compra crédito manualmente."
 
 msgctxt "notifications"
 msgid "Automatic renewal has been turned off for this account."
@@ -1847,46 +1847,46 @@ msgstr "La renovación automática se ha desactivado para esta cuenta."
 
 msgctxt "notifications"
 msgid "Unable to block all network traffic. Please troubleshoot or report the problem on our community forum."
-msgstr "No se puede bloquear todo el tráfico de red. Intente solucionar el problema o infórmelo en nuestro foro de la comunidad."
+msgstr "No se puede bloquear todo el tráfico de red. Intenta solucionar el problema o infórmalo en nuestro foro de la comunidad."
 
 msgctxt "notifications"
 msgid "Unable to block all network traffic. Try temporarily disabling any third-party antivirus or security software, or report the problem on our community forum."
-msgstr "No se puede bloquear todo el tráfico de red. Pruebe a deshabilitar temporalmente el software de seguridad o antivirus de terceros, o informe del problema en nuestro foro de la comunidad."
+msgstr "No se puede bloquear todo el tráfico de red. Prueba a deshabilitar temporalmente el software de seguridad o antivirus de terceros, o informa del problema en nuestro foro de la comunidad."
 
 msgctxt "notifications"
 msgid "Unable to block all network traffic. Try updating your kernel or report the problem on our community forum."
-msgstr "No se puede bloquear todo el tráfico de red. Pruebe a actualizar el kernel o informe del problema en nuestro foro de la comunidad."
+msgstr "No se puede bloquear todo el tráfico de red. Prueba a actualizar el kernel o informa del problema en nuestro foro de la comunidad."
 
 msgctxt "notifications"
 msgid "Unable to communicate with Warren kernel driver. Try reconnecting or report the problem on our community forum."
-msgstr "No se puede establecer la comunicación con el controlador del kernel de Warren. Intente volver a conectarse o informe del problema en nuestro foro de la comunidad."
+msgstr "No se puede establecer la comunicación con el controlador del kernel de Warren. Intenta volver a conectarse o informa del problema en nuestro foro de la comunidad."
 
 msgctxt "notifications"
 msgid "Unable to set system DNS server. Please report the problem on our community forum."
-msgstr "No se puede configurar el servidor DNS del sistema. Informe del problema en nuestro foro de la comunidad."
+msgstr "No se puede configurar el servidor DNS del sistema. Informa del problema en nuestro foro de la comunidad."
 
 msgctxt "notifications"
 msgid "Unable to start tunnel connection. Please report the problem on our community forum."
-msgstr "No se puede iniciar la conexión del túnel. Informe del problema en nuestro foro de la comunidad."
+msgstr "No se puede iniciar la conexión del túnel. Informa del problema en nuestro foro de la comunidad."
 
 msgctxt "notifications"
 msgid "Your bank asks for a confirmation to renew. Open Warren and buy credit to confirm."
-msgstr "Su banco pide una confirmación para renovar. Abra Warren y compre crédito para confirmarlo."
+msgstr "Tu banco pide una confirmación para renovar. Abre Warren y compra crédito para confirmarlo."
 
 msgctxt "notifications"
 msgid "Your network looks unstable: the tunnel reconnected too many times in a row. Reconnect once your connection has settled."
-msgstr "Su red parece inestable: el túnel se ha vuelto a conectar demasiadas veces seguidas. Conéctese de nuevo cuando su conexión se haya estabilizado."
+msgstr "Tu red parece inestable: el túnel se ha vuelto a conectar demasiadas veces seguidas. Conéctate de nuevo cuando tu conexión se haya estabilizado."
 
 #. The 30-day advance notice before an automatic renewal charge.
 #. Available placeholder:
 #. %(date)s - the renewal date
 msgctxt "notifications"
 msgid "Your Warren time renews automatically around %(date)s, at the monthly rate. You can turn auto-renewal off anytime in Account settings."
-msgstr "Su tiempo de Warren se renovará automáticamente alrededor del %(date)s, a la tarifa mensual. Puede desactivar la renovación automática cuando quiera en la configuración de la cuenta."
+msgstr "Tu tiempo de Warren se renovará automáticamente alrededor del %(date)s, a la tarifa mensual. Puedes desactivar la renovación automática cuando quieras en la configuración de la cuenta."
 
 msgctxt "notifications"
 msgid "Your Warren time renews in the next days. You can turn auto-renewal off anytime in Account settings."
-msgstr "Su tiempo de Warren se renovará en los próximos días. Puede desactivar la renovación automática cuando quiera en la configuración de la cuenta."
+msgstr "Tu tiempo de Warren se renovará en los próximos días. Puedes desactivar la renovación automática cuando quieras en la configuración de la cuenta."
 
 msgctxt "port-forwarding-view"
 msgid "A system notification shows the new port number."
@@ -1928,7 +1928,7 @@ msgstr "Cancelar"
 #. Input field label for voucher code.
 msgctxt "redeem-voucher-alert"
 msgid "Enter voucher code"
-msgstr "Escriba el código del cupón"
+msgstr "Escribe el código del cupón"
 
 #. Button label for redeeming a voucher.
 msgctxt "redeem-voucher-alert"
@@ -2029,7 +2029,7 @@ msgstr "Mostrando %(visibleRelays)s de %(totalRelays)s"
 
 msgctxt "select-location-view"
 msgid "The entry server for %(multihop)s is currently overridden by %(daita)s. To select an entry server, please first enable “%(directOnly)s” or disable \"%(daita)s\" in the settings."
-msgstr "%(daita)s está reemplazando actualmente el servidor de entrada para %(multihop)s. Para seleccionar un servidor de entrada, active primero «%(directOnly)s» o desactive «%(daita)s» en la configuración."
+msgstr "%(daita)s está reemplazando actualmente el servidor de entrada para %(multihop)s. Para seleccionar un servidor de entrada, activa primero «%(directOnly)s» o desactiva «%(daita)s» en la configuración."
 
 msgctxt "select-location-view"
 msgid "%(count)d location"
@@ -2177,20 +2177,20 @@ msgstr "Abrir la configuración del sistema"
 
 msgctxt "split-tunneling-view"
 msgid "Opens through a script: pick its program with Find another app"
-msgstr "Se abre mediante un script: elija su programa con «Buscar otra aplicación»"
+msgstr "Se abre mediante un script: elige tu programa con «Buscar otra aplicación»"
 
 #. This error message is shown if the user tries to launch a Linux desktop
 #. entry file that doesn't contain the required 'Exec' value.
 msgctxt "split-tunneling-view"
 msgid "Please send a problem report."
-msgstr "Envíe un informe de problemas."
+msgstr "Envía un informe de problemas."
 
 #. This error message is shown if the user tries to launch an app that
 #. doesn't exist.
 #. This error message is shown if an application fails during startup.
 msgctxt "split-tunneling-view"
 msgid "Please try again or send a problem report."
-msgstr "Inténtelo de nuevo o envíe un informe de problemas."
+msgstr "Inténtalo de nuevo o envía un informe de problemas."
 
 msgctxt "split-tunneling-view"
 msgid "Restart Warren Service"
@@ -2206,11 +2206,11 @@ msgstr "Las aplicaciones Snap aún no pueden usar un país"
 #. %(splitTunneling)s - will be replaced with Split tunneling
 msgctxt "split-tunneling-view"
 msgid "To use %(splitTunneling)s, please update to a Linux kernel version that supports cgroup v2."
-msgstr "Para utilizar %(splitTunneling)s, actualice a la versión de kernel de Linux compatible con cgroup v2."
+msgstr "Para utilizar %(splitTunneling)s, actualiza a la versión de kernel de Linux compatible con cgroup v2."
 
 msgctxt "split-tunneling-view"
 msgid "To use this, enable “Full disk access” for “Warren VPN” in the macOS system settings."
-msgstr "Para usar esta función, active «Acceso completo al disco» para «Warren VPN» en la configuración del sistema macOS."
+msgstr "Para usar esta función, activa «Acceso completo al disco» para «Warren VPN» en la configuración del sistema macOS."
 
 #. Error message showed in a dialog when an application fails to launch.
 msgctxt "split-tunneling-view"
@@ -2247,11 +2247,11 @@ msgstr "Elegir un país de salida"
 
 msgctxt "split-tunneling-view"
 msgid "Choose where each app goes."
-msgstr "Elija por dónde pasa cada aplicación."
+msgstr "Elige por dónde pasa cada aplicación."
 
 msgctxt "split-tunneling-view"
 msgid "Country of your main connection"
-msgstr "País de su conexión principal"
+msgstr "País de tu conexión principal"
 
 msgctxt "split-tunneling-view"
 msgid "Default"
@@ -2263,7 +2263,7 @@ msgstr "Conexión directa por defecto. Solo las aplicaciones de abajo usan la VP
 
 msgctxt "split-tunneling-view"
 msgid "Direct connection, your real IP is visible"
-msgstr "Conexión directa, su IP real es visible"
+msgstr "Conexión directa, tu IP real es visible"
 
 msgctxt "split-tunneling-view"
 msgid "Done"
@@ -2287,15 +2287,15 @@ msgstr "Necesita macOS 13 o posterior"
 
 msgctxt "split-tunneling-view"
 msgid "No app uses the VPN. Add one, or send the other apps through the VPN again."
-msgstr "Ninguna aplicación usa la VPN. Añada una, o vuelva a pasar las demás aplicaciones por la VPN."
+msgstr "Ninguna aplicación usa la VPN. Añade una, o vuelve a pasar las demás aplicaciones por la VPN."
 
 msgctxt "split-tunneling-view"
 msgid "No rules. Add an app to open it through the VPN: it uses the VPN until you close it."
-msgstr "No hay reglas. Añada una aplicación para abrirla por la VPN: la usará hasta que la cierre."
+msgstr "No hay reglas. Añade una aplicación para abrirla por la VPN: la usará hasta que la cierres."
 
 msgctxt "split-tunneling-view"
 msgid "No rules. Add an app to send it through another country or outside the VPN."
-msgstr "No hay reglas. Añada una aplicación para que pase por otro país o fuera de la VPN."
+msgstr "No hay reglas. Añade una aplicación para que pase por otro país o fuera de la VPN."
 
 msgctxt "split-tunneling-view"
 msgid "Not available on this system"
@@ -2355,7 +2355,7 @@ msgstr "Por la VPN, desde este país"
 
 msgctxt "split-tunneling-view"
 msgid "Until you close it. Close it first if it is already open."
-msgstr "Hasta que la cierre. Ciérrela antes si ya está abierta."
+msgstr "Hasta que la cierres. Ciérrala antes si ya está abierta."
 
 msgctxt "split-tunneling-view"
 msgid "VPN"
@@ -2363,19 +2363,19 @@ msgstr "VPN"
 
 msgctxt "split-tunneling-view"
 msgid "Your system cannot send apps outside the VPN."
-msgstr "Su sistema no permite sacar aplicaciones de la VPN."
+msgstr "Tu sistema no permite sacar aplicaciones de la VPN."
 
 msgctxt "split-tunneling-view"
 msgid "Only the apps you choose will use the VPN. The rest of this device will not be protected."
-msgstr "Solo las aplicaciones que elija usarán la VPN. El resto de este dispositivo no estará protegido."
+msgstr "Solo las aplicaciones que elijas usarán la VPN. El resto de este dispositivo no estará protegido."
 
 msgctxt "split-tunneling-view"
 msgid "If it’s already running, close %(applicationName)s before launching it from here. Otherwise it might not be excluded from the VPN tunnel."
-msgstr "Si ya está ejecutándose, cierre %(applicationName)s antes de iniciarla desde aquí. De lo contrario, no se excluirá del túnel VPN."
+msgstr "Si ya está ejecutándose, cierra %(applicationName)s antes de iniciarla desde aquí. De lo contrario, no se excluirá del túnel VPN."
 
 msgctxt "split-tunneling-view"
 msgid "If it’s already running, close %(applicationName)s before launching it from here. Otherwise it might not use the VPN."
-msgstr "Si ya se está ejecutando, cierre %(applicationName)s antes de iniciarla desde aquí. De lo contrario, es posible que no use la VPN."
+msgstr "Si ya se está ejecutando, cierra %(applicationName)s antes de iniciarla desde aquí. De lo contrario, es posible que no use la VPN."
 
 #. Link to the webpage
 msgctxt "support-view"
@@ -2418,19 +2418,19 @@ msgstr "Deshabilitar «Split Tunneling»"
 
 msgctxt "troubleshoot"
 msgid "Enable “Full Disk Access” for “Warren VPN” in the macOS system settings."
-msgstr "Habilite «Acceso completo al disco» para «Warren VPN» en la configuración del sistema macOS."
+msgstr "Habilita «Acceso completo al disco» para «Warren VPN» en la configuración del sistema macOS."
 
 msgctxt "troubleshoot"
 msgid "Failed to enable split tunneling. This is because the app is missing system permissions. What you can do:"
-msgstr "Error al habilitar la tunelización dividida. Esto sucede porque a la aplicación le faltan permisos del sistema. Lo que puede hacer:"
+msgstr "Error al habilitar la tunelización dividida. Esto sucede porque a la aplicación le faltan permisos del sistema. Lo que puedes hacer:"
 
 msgctxt "troubleshoot"
 msgid "If you have installed another VPN then try to uninstall that."
-msgstr "Si tiene instalada otra VPN, pruebe a desinstalarla."
+msgstr "Si tienes instalada otra VPN, prueba a desinstalarla."
 
 msgctxt "troubleshoot"
 msgid "Make sure you have NF tables support."
-msgstr "Asegúrese de tener compatibilidad con tablas NF."
+msgstr "Asegúrate de tener compatibilidad con tablas NF."
 
 msgctxt "troubleshoot"
 msgid "Open system settings"
@@ -2446,19 +2446,19 @@ msgstr "Esto podría causarlo un kernel desactualizado."
 
 msgctxt "troubleshoot"
 msgid "Try restarting your device."
-msgstr "Intente reiniciar su dispositivo."
+msgstr "Intenta reiniciar tu dispositivo."
 
 msgctxt "troubleshoot"
 msgid "Try to reinstall VMware."
-msgstr "Intente reinstalar VMware."
+msgstr "Intenta reinstalar VMware."
 
 msgctxt "troubleshoot"
 msgid "Try to turn Wi-Fi Calling off in the FaceTime app settings and restart the Mac."
-msgstr "Intente desactivar la llamada wifi en la configuración de la aplicación FaceTime y reiniciar el Mac."
+msgstr "Intenta desactivar la llamada wifi en la configuración de la aplicación FaceTime y reiniciar el Mac."
 
 msgctxt "troubleshoot"
 msgid "Try to uninstall VMware."
-msgstr "Intente desinstalar VMware."
+msgstr "Intenta desinstalar VMware."
 
 msgctxt "troubleshoot"
 msgid "Unable to communicate with the split tunnel driver."
@@ -2470,15 +2470,15 @@ msgstr "No se puede iniciar la conexión al túnel porque se ha producido un fal
 
 msgctxt "troubleshoot"
 msgid "Uninstall or disable other DNS, networking and ads/website blocking apps."
-msgstr "Desinstale o deshabilite otras aplicaciones de bloqueo de DNS, conexión en red y anuncios/sitios web."
+msgstr "Desinstala o deshabilita otras aplicaciones de bloqueo de DNS, conexión en red y anuncios/sitios web."
 
 msgctxt "troubleshoot"
 msgid "Update your kernel."
-msgstr "Actualice su kernel."
+msgstr "Actualiza tu kernel."
 
 msgctxt "troubleshoot"
 msgid "If these steps do not work, please report the problem on our community forum."
-msgstr "Si estos pasos no funcionan, informe del problema en nuestro foro de la comunidad."
+msgstr "Si estos pasos no funcionan, informa del problema en nuestro foro de la comunidad."
 
 msgctxt "tunnel-control"
 msgid "Connect"
@@ -2500,7 +2500,7 @@ msgstr "Activar o desactivar notificaciones del sistema. Las notificaciones crí
 
 msgctxt "user-interface-settings-view"
 msgid "Enable to move the app around as a free-standing window."
-msgstr "Active esta opción para mover la aplicación como una ventana independiente."
+msgstr "Activa esta opción para mover la aplicación como una ventana independiente."
 
 #. Navigation button to the 'Language' settings view
 msgctxt "user-interface-settings-view"
@@ -2583,7 +2583,7 @@ msgstr "Al iniciarse la aplicación, se conecta automáticamente a un servidor."
 #. %(customDnsFeatureName)s - The name displayed next to the custom DNS toggle.
 msgctxt "vpn-settings-view"
 msgid "Disable \"%(customDnsFeatureName)s\" below to activate these settings."
-msgstr "Deshabilite «%(customDnsFeatureName)s» abajo para activar estos ajustes."
+msgstr "Deshabilita «%(customDnsFeatureName)s» abajo para activar estos ajustes."
 
 #. This is displayed when either or both of the block ads/trackers settings are
 #. turned on which makes the custom DNS setting disabled.
@@ -2591,7 +2591,7 @@ msgstr "Deshabilite «%(customDnsFeatureName)s» abajo para activar estos ajuste
 #. %(preferencesPageName)s - The page title showed on top in the preferences page.
 msgctxt "vpn-settings-view"
 msgid "Disable all <b>DNS content blockers</b> above to activate this setting."
-msgstr "Deshabilite todos los <b>bloqueadores de contenido DNS</b> de arriba para activar este ajuste."
+msgstr "Deshabilita todos los <b>bloqueadores de contenido DNS</b> de arriba para activar este ajuste."
 
 msgctxt "vpn-settings-view"
 msgid "DNS content blockers"
@@ -2599,16 +2599,16 @@ msgstr "Bloqueadores de contenido DNS"
 
 msgctxt "vpn-settings-view"
 msgid "Enable to add at least one DNS server."
-msgstr "Active esta opción para agregar como mínimo un servidor DNS."
+msgstr "Activa esta opción para agregar como mínimo un servidor DNS."
 
 #. Description of in-tunnel IPv6 setting.
 msgctxt "vpn-settings-view"
 msgid "Enable to allow IPv6 traffic through the tunnel."
-msgstr "Habilítelo para permitir el tráfico de IPv6 por el túnel."
+msgstr "Habilítalo para permitir el tráfico de IPv6 por el túnel."
 
 msgctxt "vpn-settings-view"
 msgid "Enter IP"
-msgstr "Escriba la IP"
+msgstr "Escribe la IP"
 
 #. Label for settings that enables block of gamling related websites.
 msgctxt "vpn-settings-view"
@@ -2622,13 +2622,13 @@ msgstr "Tunelización IPv6"
 
 msgctxt "vpn-settings-view"
 msgid "IPv4 is always enabled and the majority of websites and applications use this protocol. We do not recommend enabling IPv6 unless you know you need it."
-msgstr "IPv4 está siempre habilitado y la mayoría de sitios web y aplicaciones usan este protocolo. No recomendamos habilitar IPv6 a menos que sepa que lo necesita."
+msgstr "IPv4 está siempre habilitado y la mayoría de sitios web y aplicaciones usan este protocolo. No recomendamos habilitar IPv6 a menos que sepas que lo necesitas."
 
 #. A complimentary description for the setting Device IP version,
 #. explaining why the user might want to configure the setting.
 msgctxt "vpn-settings-view"
 msgid "It can be useful when you are aware of problems caused by a certain IP version."
-msgstr "Puede resultar útil si sabe que una determinada versión de IP está causando problemas."
+msgstr "Puede resultar útil si sabes que una determinada versión de IP está causando problemas."
 
 msgctxt "vpn-settings-view"
 msgid "It does this by allowing network communication outside the tunnel to local multicast and broadcast ranges as well as to and from these private IP ranges:"
@@ -2670,11 +2670,11 @@ msgstr "La diferencia entre la «Desconexión de seguridad» y el «Modo de bloq
 
 msgctxt "vpn-settings-view"
 msgid "The difference between the Kill Switch and Lockdown Mode is that the Kill Switch will prevent any leaks from happening during automatic tunnel reconnects, software crashes and similar accidents. With Lockdown Mode enabled, you must be connected to a Warren VPN server to be able to reach the internet. Manually disconnecting or quitting the app will block your connection."
-msgstr "La diferencia entre la «Desconexión de seguridad» y el «Modo de bloqueo» es que la «Desconexión de seguridad» impedirá que se produzcan fugas durante reconexiones automáticas de túnel, bloqueos de software y accidentes similares. Si está habilitado el «Modo de bloqueo», deberá estar conectado a un servidor VPN de Warren para acceder a Internet. Al desconectar o salir de la aplicación de forma manual, se bloqueará la conexión."
+msgstr "La diferencia entre la «Desconexión de seguridad» y el «Modo de bloqueo» es que la «Desconexión de seguridad» impedirá que se produzcan fugas durante reconexiones automáticas de túnel, bloqueos de software y accidentes similares. Si está habilitado el «Modo de bloqueo», deberás estar conectado a un servidor VPN de Warren para acceder a Internet. Al desconectar o salir de la aplicación de forma manual, se bloqueará la conexión."
 
 msgctxt "vpn-settings-view"
 msgid "The DNS server you want to add is a private IP. You must ensure that your network interfaces are configured to use it."
-msgstr "El servidor DNS que quiere añadir es una IP privada. Asegúrese de que las interfaces de red estén configuradas para usarlo."
+msgstr "El servidor DNS que quieres añadir es una IP privada. Asegúrate de que las interfaces de red estén configuradas para usarlo."
 
 msgctxt "vpn-settings-view"
 msgid "This built-in feature prevents your traffic from leaking outside of the VPN tunnel if your network suddenly stops working or if the tunnel fails, it does this by blocking your traffic until your connection is reestablished."
@@ -2688,7 +2688,7 @@ msgstr "Esta característica permite el acceso a otros dispositivos de la red lo
 #. explaining how the user can configure the setting.
 msgctxt "vpn-settings-view"
 msgid "This feature allows you to choose whether to use only IPv4, only IPv6, or allow the app to automatically decide the best option when connecting to a server."
-msgstr "Esta característica le permite elegir si utilizar solo IPv4 o solo IPv6, o permitir que la aplicación decida automáticamente la mejor opción al conectarse a un servidor."
+msgstr "Esta característica te permite elegir si utilizar solo IPv4 o solo IPv6, o permitir que la aplicación decida automáticamente la mejor opción al conectarse a un servidor."
 
 msgctxt "vpn-settings-view"
 msgid "This might cause issues on certain websites, services, and apps."
@@ -2734,7 +2734,7 @@ msgstr "Cuando esta característica está habilitada, se puede usar IPv6 junto a
 
 msgctxt "vpn-settings-view"
 msgid "With Lockdown Mode enabled, you must be connected to a Warren VPN server to be able to reach the internet. Manually disconnecting or quitting the app will block your connection."
-msgstr "Si está habilitado el «Modo de bloqueo», deberá estar conectado a un servidor VPN de Warren para acceder a Internet. Al desconectar o salir de la aplicación de forma manual, se bloqueará la conexión."
+msgstr "Si está habilitado el «Modo de bloqueo», deberás estar conectado a un servidor VPN de Warren para acceder a Internet. Al desconectar o salir de la aplicación de forma manual, se bloqueará la conexión."
 
 #. Value shown for the bandwidth limit in beta builds.
 #. Available placeholders:
@@ -2766,7 +2766,7 @@ msgstr "El ancho de banda está limitado por la red beta gratuita y lo aplican l
 
 msgctxt "vpn-settings-view"
 msgid "Connect to a single self-hosted exit you enter manually, bypassing the verified server list. Only use an exit you operate or fully trust: it sees your unencrypted traffic."
-msgstr "Conecta con un único servidor de salida autoalojado que usted introduce manualmente, sin pasar por la lista de servidores verificados. Use solo un servidor de salida que gestione usted mismo o en el que confíe plenamente: ve su tráfico sin cifrar."
+msgstr "Conecta con un único servidor de salida autoalojado que introduces manualmente, sin pasar por la lista de servidores verificados. Usa solo un servidor de salida que gestiones tú mismo o en el que confíes plenamente: ve tu tráfico sin cifrar."
 
 msgctxt "vpn-settings-view"
 msgid "Cover domain (optional)"
@@ -2782,13 +2782,13 @@ msgstr "Punto de conexión"
 
 msgctxt "vpn-settings-view"
 msgid "Enter a network in CIDR notation, such as 192.168.1.0/24 or fd00::/8."
-msgstr "Escriba una red en notación CIDR, como 192.168.1.0/24 o fd00::/8."
+msgstr "Escribe una red en notación CIDR, como 192.168.1.0/24 o fd00::/8."
 
 #. Placeholder of the field where the user types a network to share
 #. outside the tunnel, in CIDR notation.
 msgctxt "vpn-settings-view"
 msgid "Enter a network, e.g. 192.168.1.0/24"
-msgstr "Escriba una red, p. ej., 192.168.1.0/24"
+msgstr "Escribe una red, p. ej., 192.168.1.0/24"
 
 msgctxt "vpn-settings-view"
 msgid "Exit address as host:port. Bracket IPv6, for example [2001:db8::1]:443."
@@ -2804,7 +2804,7 @@ msgstr "Para usuarios avanzados. Cuando está activado, el firewall deja de bloq
 #. %(min)d - the minimum accepted value in Mbps
 msgctxt "vpn-settings-view"
 msgid "Limit the VPN bandwidth in Mbps, applied to upload and download separately. Valid range: %(min)d - %(max)d. Leave empty for no limit. Applies immediately."
-msgstr "Limita el ancho de banda de la VPN en Mbps, aplicado por separado a la subida y a la bajada. Rango válido: %(min)d - %(max)d. Déjelo vacío para no aplicar ningún límite. Se aplica de inmediato."
+msgstr "Limita el ancho de banda de la VPN en Mbps, aplicado por separado a la subida y a la bajada. Rango válido: %(min)d - %(max)d. Déjalo vacío para no aplicar ningún límite. Se aplica de inmediato."
 
 msgctxt "vpn-settings-view"
 msgid "Managed"
@@ -2817,7 +2817,7 @@ msgstr "Ancho de banda máximo"
 
 msgctxt "vpn-settings-view"
 msgid "Set only when the exit runs a public TLS certificate (X.509 mode). Leave empty for the default raw-key mode."
-msgstr "Configúrelo solo si el servidor de salida usa un certificado TLS público (modo X.509). Déjelo vacío para el modo predeterminado de clave en bruto."
+msgstr "Configúralo solo si el servidor de salida usa un certificado TLS público (modo X.509). Déjalo vacío para el modo predeterminado de clave en bruto."
 
 msgctxt "vpn-settings-view"
 msgid "A name for this exit, shown while you are connected to it."
@@ -2833,15 +2833,15 @@ msgstr "Nombre (opcional)"
 
 msgctxt "vpn-settings-view"
 msgid "Paste the exit string your server prints when it starts. It carries the exit’s keys."
-msgstr "Pegue la cadena de salida («exit string») que su servidor muestra al iniciarse. Contiene las claves del servidor de salida."
+msgstr "Pega la cadena de salida («exit string») que tu servidor muestra al iniciarse. Contiene las claves del servidor de salida."
 
 msgctxt "notifications"
 msgid "Your custom exit does not offer quantum-resistant encryption. Update its server, then paste the exit string it prints."
-msgstr "Su servidor de salida personalizado no ofrece cifrado con resistencia cuántica. Actualice el servidor y luego pegue la cadena de salida que muestra."
+msgstr "Tu servidor de salida personalizado no ofrece cifrado con resistencia cuántica. Actualiza el servidor y luego pega la cadena de salida que muestra."
 
 msgctxt "vpn-settings-view"
 msgid "The queries still travel through the VPN tunnel, but the resolver you choose will see them. Leave this off unless you are testing remote DNS resolution."
-msgstr "Las consultas siguen viajando por el túnel VPN, pero el resolutor que elija las verá. Deje esta opción desactivada salvo que esté probando la resolución DNS remota."
+msgstr "Las consultas siguen viajando por el túnel VPN, pero el resolutor que elijas las verá. Deja esta opción desactivada salvo que estés probando la resolución DNS remota."
 
 #. Placeholder shown when no bandwidth limit is set.
 msgctxt "vpn-settings-view"
@@ -2908,11 +2908,11 @@ msgstr "La clave ha vuelto a cambiar antes de poder confiar en ella. Revisa la n
 
 msgctxt "wireguard-settings-view"
 msgid "%(daita)s (%(daitaFull)s) hides patterns in your encrypted VPN traffic."
-msgstr "%(daita)s (%(daitaFull)s) oculta los patrones en su tráfico VPN cifrado."
+msgstr "%(daita)s (%(daitaFull)s) oculta los patrones en tu tráfico VPN cifrado."
 
 msgctxt "wireguard-settings-view"
 msgid "By enabling “%(directOnly)s” you will have to manually select a server that is %(daita)s-enabled. This can cause you to end up in a blocked state until you have selected a compatible server in the “Select location” view."
-msgstr "Si habilita «%(directOnly)s», deberá seleccionar manualmente un servidor que esté habilitado para %(daita)s. Esto puede provocar que termine bloqueado hasta que seleccione un servidor compatible en la vista «Seleccionar ubicación»."
+msgstr "Si habilitas «%(directOnly)s», deberás seleccionar manualmente un servidor que esté habilitado para %(daita)s. Esto puede provocar que termines bloqueado hasta que selecciones un servidor compatible en la vista «Seleccionar ubicación»."
 
 msgctxt "wireguard-settings-view"
 msgid "Cancel"
@@ -2929,7 +2929,7 @@ msgstr "Combina un intercambio de claves resistente a los ordenadores cuánticos
 
 msgctxt "wireguard-settings-view"
 msgid "Multihop is being used to enable DAITA for your selected location"
-msgstr "Se está utilizando salto múltiple para habilitar DAITA en la ubicación que ha seleccionado"
+msgstr "Se está utilizando salto múltiple para habilitar DAITA en la ubicación que has seleccionado"
 
 #. Warning text in a dialog that is displayed after a setting is toggled.
 msgctxt "wireguard-settings-view"
@@ -2960,7 +2960,7 @@ msgstr "País de salida"
 
 msgctxt "warren-multi-hop-view"
 msgid "Expect roughly half the single-hop bandwidth in exchange for unlinkability between the user IP and the destination IP. Off by default; opt-in for privacy."
-msgstr "Espere aproximadamente la mitad del ancho de banda single-hop a cambio de la imposibilidad de vincular la IP del usuario con la IP de destino. Desactivado por defecto; opt-in para mayor privacidad."
+msgstr "Espera aproximadamente la mitad del ancho de banda single-hop a cambio de la imposibilidad de vincular la IP del usuario con la IP de destino. Desactivado por defecto; opt-in para mayor privacidad."
 
 msgctxt "warren-multi-hop-view"
 msgid "Routes your traffic through two Warren relays using HPKE end-to-end encryption. The entry relay only sees ciphertext; the exit only sees the decrypted payload, never your IP. Pattern inspired by Apple Private Relay."
@@ -3361,7 +3361,7 @@ msgstr "Ver frase de recuperación"
 
 msgctxt "account-view"
 msgid "Could not log out: the VPN did not disconnect in time. You are still logged in."
-msgstr "No se pudo cerrar la sesión: la VPN no se desconectó a tiempo. Su sesión sigue iniciada."
+msgstr "No se pudo cerrar la sesión: la VPN no se desconectó a tiempo. Tu sesión sigue iniciada."
 
 msgctxt "account-view"
 msgid "Something went wrong while logging out."
@@ -3374,7 +3374,7 @@ msgstr "Volver a intentarlo"
 
 msgctxt "auth-failure"
 msgid "Blocking internet: this device has been revoked. Log in again to connect, or disconnect to unblock the internet."
-msgstr "Bloqueando la conexión a Internet: este dispositivo ha sido revocado. Inicie sesión de nuevo para conectarse, o desconéctese para desbloquear el acceso a Internet."
+msgstr "Bloqueando la conexión a Internet: este dispositivo ha sido revocado. Inicia sesión de nuevo para conectarte, o desconéctate para desbloquear el acceso a Internet."
 
 msgctxt "connect-view"
 msgid "Checking... (click to refresh now)"
@@ -3402,7 +3402,7 @@ msgstr "Tu nodo de salida anterior dejó de estar accesible. Warren te enrutó a
 
 msgctxt "in-app-notifications"
 msgid "Your server is being updated. Warren moved you to another server automatically, no action needed."
-msgstr "Su servidor se está actualizando. Warren le ha movido automáticamente a otro servidor, no se requiere ninguna acción."
+msgstr "Tu servidor se está actualizando. Warren te ha movido automáticamente a otro servidor, no se requiere ninguna acción."
 
 msgctxt "port-forwarding-view"
 msgid "+ Add a port"
@@ -3693,15 +3693,15 @@ msgstr "%(daita)s añade ruido de red y hace que todos los paquetes tengan el mi
 
 msgctxt "wireguard-settings-view"
 msgid "%(daita)s is not active on the current server: this connection is not protected by it. Reconnect or select a different location."
-msgstr "%(daita)s no está activo en el servidor actual: esta conexión no está protegida por él. Vuelva a conectarse o seleccione otra ubicación."
+msgstr "%(daita)s no está activo en el servidor actual: esta conexión no está protegida por él. Vuelve a conectarte o selecciona otra ubicación."
 
 msgctxt "wireguard-settings-view"
 msgid "Even when encrypted, the data packets entering and leaving your device can be analyzed by AI to reveal your activity."
-msgstr "Incluso cifrados, los paquetes de datos que entran y salen de su dispositivo pueden analizarse con IA para revelar su actividad."
+msgstr "Incluso cifrados, los paquetes de datos que entran y salen de tu dispositivo pueden analizarse con IA para revelar tu actividad."
 
 msgctxt "wireguard-settings-view"
 msgid "Note: this increases network traffic and can reduce speed, latency, and battery life. Use with caution on limited plans."
-msgstr "Nota: esto aumenta el tráfico de red y puede afectar a la velocidad, la latencia y la duración de la batería. Úselo con precaución en planes limitados."
+msgstr "Nota: esto aumenta el tráfico de red y puede afectar a la velocidad, la latencia y la duración de la batería. Úsalo con precaución en planes limitados."
 
 msgctxt "accessibility"
 msgid "Forum"
@@ -4200,11 +4200,11 @@ msgstr "EN ESPERA"
 
 msgctxt "in-app-notifications"
 msgid "You can bring it back once %(product)s is disconnected."
-msgstr "Podrá reactivarla en cuanto %(product)s se desconecte."
+msgstr "Podrás reactivarla en cuanto %(product)s se desconecte."
 
 msgctxt "in-app-notifications"
 msgid "Your device did not shut down cleanly, so Warren restored your previous connection. Neither auto-connect nor launch on start-up is on. Disconnect if you did not want this."
-msgstr "Su dispositivo no se apagó correctamente, así que Warren ha restablecido su conexión anterior. Ni «Conexión automática» ni «Ejecutar la aplicación al iniciar» están activadas. Si no lo deseaba, desconéctese."
+msgstr "Tu dispositivo no se apagó correctamente, así que Warren ha restablecido tu conexión anterior. Ni «Conexión automática» ni «Ejecutar la aplicación al iniciar» están activadas. Si no lo deseabas, desconéctate."
 
 msgctxt "port-forwarding-view"
 msgid "Access revoked for port-forwarding abuse until %(date)s."
@@ -4350,7 +4350,7 @@ msgstr "El modo de bloqueo ya bloquea todas las apps mientras la VPN está desac
 
 msgctxt "split-tunneling-view"
 msgid "Choose a route through the VPN to turn this on"
-msgstr "Elija una ruta por la VPN para activar esta opción"
+msgstr "Elige una ruta por la VPN para activar esta opción"
 
 msgctxt "split-tunneling-view"
 msgid "%(route)s, never without the VPN"
@@ -4372,11 +4372,11 @@ msgstr "Abrir nunca sin la VPN"
 
 msgctxt "split-tunneling-view"
 msgid "Until you close it, it has no Internet while the VPN is off. Close it first if it is already open."
-msgstr "Hasta que la cierre, no tendrá Internet mientras la VPN esté desactivada. Ciérrela primero si ya está abierta."
+msgstr "Hasta que la cierres, no tendrá Internet mientras la VPN esté desactivada. Ciérrala primero si ya está abierta."
 
 msgctxt "split-tunneling-view"
 msgid "If it’s already running, close %(applicationName)s before launching it from here. Otherwise it might not be locked to the VPN."
-msgstr "Si ya se está ejecutando, cierre %(applicationName)s antes de iniciarla desde aquí. De lo contrario, es posible que no quede bloqueada a la VPN."
+msgstr "Si ya se está ejecutando, cierra %(applicationName)s antes de iniciarla desde aquí. De lo contrario, es posible que no quede bloqueada a la VPN."
 
 msgctxt "split-tunneling-view"
 msgid "%(applicationName)s is problematic and can’t be opened locked to the VPN."
@@ -4488,11 +4488,11 @@ msgstr "EL RELOJ DEL DISPOSITIVO ESTÁ DESAJUSTADO"
 
 msgctxt "in-app-notifications"
 msgid "This device’s clock is off by %(minutes)d min: set it right to connect."
-msgstr "El reloj de este dispositivo está desajustado %(minutes)d min: corríjalo para conectarse."
+msgstr "El reloj de este dispositivo está desajustado %(minutes)d min: corrígelo para conectarte."
 
 msgctxt "in-app-notifications"
 msgid "This device’s clock is off: set it right to connect."
-msgstr "El reloj de este dispositivo está desajustado: corríjalo para conectarse."
+msgstr "El reloj de este dispositivo está desajustado: corrígelo para conectarte."
 
 msgctxt "auth-failure"
 msgid "This device has no session credentials right now. Another device of your account may be holding them."
@@ -4500,7 +4500,7 @@ msgstr "Este dispositivo no tiene credenciales de sesión en este momento. Puede
 
 msgctxt "auth-failure"
 msgid "This server must be updated before you can connect to it: it does not offer quantum-resistant encryption."
-msgstr "Este servidor debe actualizarse antes de poder conectarse a él: no ofrece cifrado con resistencia cuántica."
+msgstr "Este servidor debe actualizarse antes de que puedas conectarte a él: no ofrece cifrado con resistencia cuántica."
 
 msgctxt "device-management"
 msgid "A device of this account runs a version of Warren older than 1.1.36. It no longer blocks your other devices. Update or uninstall it."
@@ -4633,7 +4633,7 @@ msgstr "Licencias"
 
 msgctxt "licenses-view"
 msgid "This app is free software: you can share it and change it under the terms of the GNU General Public License, version 3 or any later version. The full text is below."
-msgstr "Esta aplicación es software libre: puede compartirla y modificarla según los términos de la GNU General Public License, versión 3 o cualquier versión posterior. El texto completo figura a continuación."
+msgstr "Esta aplicación es software libre: puedes compartirla y modificarla según los términos de la GNU General Public License, versión 3 o cualquier versión posterior. El texto completo figura a continuación."
 
 msgctxt "licenses-view"
 msgid "It is based on the Mullvad VPN app, copyright Mullvad VPN AB, released under the same license."

@@ -178,7 +178,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Se produjo un error inesperado al restaurar su monedero."
+            "value" : "Se produjo un error inesperado al restaurar tu monedero."
           }
         },
         "fa" : {
@@ -250,7 +250,7 @@
         "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A apărut o eroare neașteptată la restaurarea portofelului tău."
+            "value" : "A apărut o eroare neașteptată la restaurarea portofelului dvs."
           }
         },
         "ru" : {
@@ -474,7 +474,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cualquier persona con acceso a estas palabras puede recuperar su monedero Warren."
+            "value" : "Cualquier persona con acceso a estas palabras puede recuperar tu monedero Warren."
           }
         },
         "fa" : {
@@ -546,7 +546,7 @@
         "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Oricine are acces la aceste cuvinte îți poate recupera portofelul Warren."
+            "value" : "Oricine are acces la aceste cuvinte vă poate recupera portofelul Warren."
           }
         },
         "ru" : {
@@ -1286,7 +1286,7 @@
         "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Verifică-ți fraza de recuperare"
+            "value" : "Verificați-vă fraza de recuperare"
           }
         },
         "ru" : {
@@ -2174,7 +2174,7 @@
         "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Voucherul nu a putut fi valorificat. Verifică conexiunea și încearcă din nou."
+            "value" : "Voucherul nu a putut fi valorificat. Verificați conexiunea și încercați din nou."
           }
         },
         "ru" : {
@@ -2322,7 +2322,7 @@
         "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Voucherul nu a putut fi valorificat. Încearcă din nou."
+            "value" : "Voucherul nu a putut fi valorificat. Încercați din nou."
           }
         },
         "ru" : {
@@ -2470,7 +2470,7 @@
         "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Introdu fraza de recuperare, 12 sau 24 de cuvinte separate prin spații."
+            "value" : "Introduceți fraza de recuperare, 12 sau 24 de cuvinte separate prin spații."
           }
         },
         "ru" : {
@@ -2546,7 +2546,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No se pudo generar una nueva frase de recuperación. Vuelva a intentarlo."
+            "value" : "No se pudo generar una nueva frase de recuperación. Vuelve a intentarlo."
           }
         },
         "fa" : {
@@ -2618,7 +2618,7 @@
         "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Generarea unei noi fraze de recuperare a eșuat. Încearcă din nou."
+            "value" : "Generarea unei noi fraze de recuperare a eșuat. Încercați din nou."
           }
         },
         "ru" : {
@@ -2842,7 +2842,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No se pudo almacenar el monedero de forma segura. Asegúrese de que su dispositivo esté desbloqueado e inténtelo de nuevo."
+            "value" : "No se pudo almacenar el monedero de forma segura. Asegúrate de que tu dispositivo esté desbloqueado e inténtalo de nuevo."
           }
         },
         "fa" : {
@@ -2914,7 +2914,7 @@
         "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Stocarea securizată a portofelului a eșuat. Asigură-te că dispozitivul este deblocat și încearcă din nou."
+            "value" : "Stocarea securizată a portofelului a eșuat. Asigurați-vă că dispozitivul este deblocat și încercați din nou."
           }
         },
         "ru" : {
@@ -4394,7 +4394,7 @@
         "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Restaurează-ți contul"
+            "value" : "Restaurați-vă contul"
           }
         },
         "ru" : {
@@ -4470,7 +4470,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mostrar la frase de recuperación de su monedero Warren"
+            "value" : "Mostrar la frase de recuperación de tu monedero Warren"
           }
         },
         "fa" : {
@@ -4542,7 +4542,7 @@
         "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dezvăluie fraza de recuperare pentru portofelul tău Warren"
+            "value" : "Dezvăluie fraza de recuperare pentru portofelul dvs. Warren"
           }
         },
         "ru" : {
@@ -4766,7 +4766,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La frase de recuperación no es válida. Compruebe cada palabra con la lista de palabras BIP39 e inténtelo de nuevo."
+            "value" : "La frase de recuperación no es válida. Comprueba cada palabra con la lista de palabras BIP39 e inténtalo de nuevo."
           }
         },
         "fa" : {
@@ -4838,7 +4838,7 @@
         "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fraza de recuperare nu este validă. Verifică fiecare cuvânt în lista de cuvinte BIP39 și încearcă din nou."
+            "value" : "Fraza de recuperare nu este validă. Verificați fiecare cuvânt în lista de cuvinte BIP39 și încercați din nou."
           }
         },
         "ru" : {
@@ -4986,7 +4986,7 @@
         "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aceste cuvinte nu se potrivesc cu fraza ta de recuperare. Verifică ce ai notat."
+            "value" : "Aceste cuvinte nu se potrivesc cu fraza dvs. de recuperare. Verificați ce ați notat."
           }
         },
         "ru" : {
@@ -5134,7 +5134,7 @@
         "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ca să fii sigur că ai salvat-o, scrie aceste cuvinte din fraza ta de recuperare."
+            "value" : "Ca să fiți sigur că ați salvat-o, scrieți aceste cuvinte din fraza dvs. de recuperare."
           }
         },
         "ru" : {
@@ -5282,7 +5282,7 @@
         "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Prea multe încercări. Așteaptă puțin și încearcă din nou."
+            "value" : "Prea multe încercări. Așteptați puțin și încercați din nou."
           }
         },
         "ru" : {
@@ -5358,7 +5358,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vuelva a intentarlo"
+            "value" : "Vuelve a intentarlo"
           }
         },
         "fa" : {
@@ -5430,7 +5430,7 @@
         "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Încearcă din nou"
+            "value" : "Încercați din nou"
           }
         },
         "ru" : {
@@ -6098,7 +6098,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La palabra %lld no es una palabra de frase de recuperación. Compruebe su ortografía."
+            "value" : "La palabra %lld no es una palabra de frase de recuperación. Comprueba su ortografía."
           }
         },
         "fa" : {
@@ -6170,7 +6170,7 @@
         "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cuvântul %lld nu este un cuvânt al unei fraze de recuperare. Verifică ortografia."
+            "value" : "Cuvântul %lld nu este un cuvânt al unei fraze de recuperare. Verificați ortografia."
           }
         },
         "ru" : {
@@ -6394,7 +6394,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Anótelas en papel y guárdelas en un lugar seguro. Cualquier persona con acceso a estas palabras puede recuperar su monedero Warren."
+            "value" : "Anótalas en papel y guárdalas en un lugar seguro. Cualquier persona con acceso a estas palabras puede recuperar tu monedero Warren."
           }
         },
         "fa" : {
@@ -6466,7 +6466,7 @@
         "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Notează-le pe hârtie și păstrează-le într-un loc sigur. Oricine are acces la aceste cuvinte îți poate recupera portofelul Warren."
+            "value" : "Notați-le pe hârtie și păstrați-le într-un loc sigur. Oricine are acces la aceste cuvinte vă poate recupera portofelul Warren."
           }
         },
         "ru" : {
@@ -6614,7 +6614,7 @@
         "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fraza ta de recuperare"
+            "value" : "Fraza dvs. de recuperare"
           }
         },
         "ru" : {
@@ -6762,7 +6762,7 @@
         "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Adresa portofelului tău este afișată mai jos. O poți împărtăși în siguranță cu asistența Warren pentru a-ți identifica contul; nu poate fi folosită pentru a-ți accesa portofelul sau pentru a semna în numele tău."
+            "value" : "Adresa portofelului dvs. este afișată mai jos. O puteți împărtăși în siguranță cu asistența Warren pentru a vă identifica contul; nu poate fi folosită pentru a vă accesa portofelul sau pentru a semna în numele dumneavoastră."
           }
         },
         "ru" : {

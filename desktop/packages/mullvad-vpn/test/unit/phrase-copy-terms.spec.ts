@@ -47,36 +47,73 @@ describe('the Japanese name of the recovery phrase', () => {
   });
 });
 
+// Whole words, case aside, each group a run of `|`-separated forms. The boundaries are Unicode
+// letters: `\b` does not count ü, ö or ț as one, and missed "überprüfe".
+function words(groups: string[]): RegExp {
+  return new RegExp('(?<!\\p{L})(' + groups.join('|') + ')(?!\\p{L})', 'iu');
+}
+
 // The informal pronouns, the verb forms that go with du, and the informal imperatives the German
 // catalogs of the three platforms have used, the same list as the Android and iOS tests. Each
 // imperative is a form no string needs in another sense, which is why the noun Versuche is told
-// apart by the "es" of "versuche es erneut". The boundaries are Unicode letters: `\b` does not
-// count ü or ö as one, and missed "überprüfe".
-const INFORMAL_GERMAN = new RegExp(
-  '(?<!\\p{L})(' +
-    [
-      'du|dich|dir|dein|deine|deinen|deinem|deiner|deines|euch|euer|eure|euren|eurem|eurer|eures',
-      'hast|bist|kannst|willst|musst|möchtest',
-      'gib|tippe|speichere|bestätige|versuche es|prüfe|überprüfe|schreibe|schreib|bewahre|wähle',
-      'verbinde|leite|richte|kaufe|starte|aktiviere|aktualisiere|öffne|melde|warte|wende|lies',
-      'kopiere|entferne|schalte|trenne|erreiche|sende|fordere|setze|lege|lehne|begrenze|beginne',
-      'erfahre|werde',
-      'nutze|wechsle|lass|löse|klicke|drücke|ändere|füge|probiere|vergiss',
-    ].join('|') +
-    ')(?!\\p{L})',
-  'iu',
-);
+// apart by the "es" of "versuche es erneut".
+const INFORMAL_GERMAN = words([
+  'du|dich|dir|dein|deine|deinen|deinem|deiner|deines',
+  'euch|euer|eure|euren|eurem|eurer|eures',
+  'hast|bist|kannst|willst|musst|möchtest',
+  'gib|tippe|speichere|bestätige|versuche es|prüfe|überprüfe|schreibe|schreib|bewahre',
+  'wähle|verbinde|leite|richte|kaufe|starte|aktiviere|aktualisiere|öffne|melde|warte',
+  'wende|lies|kopiere|entferne|schalte|trenne|erreiche|sende|fordere|setze|lege|lehne',
+  'begrenze|beginne|erfahre|werde|nutze|wechsle|lass|löse|klicke|drücke|ändere|füge',
+  'probiere|vergiss',
+]);
 
-// The app speaks to the user in one register, the Sie of the Android and iOS catalogs. A du on the
-// forum screens beside a Sie on the phrase screens read as two apps until 2026-12-10.
-describe('the German catalog', () => {
-  it('addresses the user with "Sie" in every string', () => {
-    const german = entries('de');
-    const offenders = german
-      .filter((entry) => INFORMAL_GERMAN.test(entry.msgstr))
+// The formal pronouns: every formal Dutch sentence says u or uw. A u after a number is an hour
+// ("24 u"), which stays.
+const FORMAL_DUTCH = /(?<!\p{L})(?<!\d )(u|uw|uzelf)(?!\p{L})/iu;
+
+// Usted, and the formal imperatives the Spanish catalogs have used. A bare formal imperative is
+// also a third person subjunctive ("cuando el dispositivo se desconecte", "permite que la
+// aplicación elija"), so the list holds the forms with an attached pronoun, which only an
+// imperative takes, and the few bare ones no string uses in the third person.
+const FORMAL_SPANISH = words([
+  'usted|ustedes|haga clic|intente|introduzca|pulse|toque',
+  'inténtelo|infórmelo|asegúrese|conéctese|desconéctese|reconéctese|póngase',
+  'actívelo|desactívelo|habilítelo|deshabilítela|cámbielo|quítelo|déjelo',
+  'configúrelo|úselo|corríjalo|anótelas|guárdelas|ciérrela',
+]);
+
+// The informal pronouns and possessives, the verb forms that go with tu, and the informal
+// imperatives no string needs as a third person: "încearcă" alone is also what Warren does
+// ("Warren încearcă în continuare").
+const INFORMAL_ROMANIAN = words([
+  'tu|te|ți|îți|ție|tău|ta|tale|tăi|poți|vrei|ești|fii|introdu',
+  'încearcă din nou|verifică conexiunea',
+]);
+
+// 你 is the familiar you; the polite one is 您.
+const INFORMAL_CHINESE = /你/u;
+
+// The app speaks to the user in one register per language, the one the Android and iOS catalogs use
+// too and the one the system around the app speaks: German says Sie, Dutch je, Spanish tú,
+// Romanian dumneavoastră and Chinese 您. The strings taken over from upstream and the ones Warren
+// wrote held opposite registers, so a u on one screen sat beside a je on the next and read as two
+// apps, until 2026-12-10.
+describe.each([
+  { locale: 'de', register: 'Sie', otherRegister: INFORMAL_GERMAN },
+  { locale: 'nl', register: 'je', otherRegister: FORMAL_DUTCH },
+  { locale: 'es', register: 'tú', otherRegister: FORMAL_SPANISH },
+  { locale: 'ro', register: 'dumneavoastră', otherRegister: INFORMAL_ROMANIAN },
+  { locale: 'zh-CN', register: '您', otherRegister: INFORMAL_CHINESE },
+  { locale: 'zh-TW', register: '您', otherRegister: INFORMAL_CHINESE },
+])('the $locale catalog', ({ locale, register, otherRegister }) => {
+  it(`addresses the user as ${register} in every string`, () => {
+    const all = entries(locale);
+    const offenders = all
+      .filter((entry) => otherRegister.test(entry.msgstr))
       .map((entry) => `${entry.context} | ${entry.msgid} | ${entry.msgstr}`);
 
-    expect(german.length).toBeGreaterThan(500);
+    expect(all.length).toBeGreaterThan(500);
     expect(offenders).toEqual([]);
   });
 });

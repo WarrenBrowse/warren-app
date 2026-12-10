@@ -285,13 +285,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ %2$@ 需要重新启动 VPN 连接，这会使你断开连接并短暂暴露你的流量。为避免这种情况，请在继续之前手动开启飞行模式并关闭 Wi-Fi。"
+            "value": "%1$@ %2$@ 需要重新启动 VPN 连接，这会使您断开连接并短暂暴露您的流量。为避免这种情况，请在继续之前手动开启飞行模式并关闭 Wi-Fi。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ %2$@ 需要重新啟動 VPN 連線，這會中斷你的連線並短暫暴露你的流量。為避免發生此情況，請在繼續之前手動啟用「飛航模式」並關閉 Wi-Fi。"
+            "value": "%1$@ %2$@ 需要重新啟動 VPN 連線，這會中斷您的連線並短暫暴露您的流量。為避免發生此情況，請在繼續之前手動啟用「飛航模式」並關閉 Wi-Fi。"
           }
         }
       }
@@ -474,7 +474,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ (%2$@) oculta los patrones en su tráfico VPN cifrado."
+            "value": "%1$@ (%2$@) oculta los patrones en tu tráfico VPN cifrado."
           }
         },
         "fa": {
@@ -528,7 +528,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ (%2$@) verbergt patronen in uw versleutelde VPN-verkeer."
+            "value": "%1$@ (%2$@) verbergt patronen in je versleutelde VPN-verkeer."
           }
         },
         "pl": {
@@ -900,7 +900,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ se han añadido a su cuenta."
+            "value": "%@ se han añadido a tu cuenta."
           }
         },
         "fa": {
@@ -954,7 +954,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ is toegevoegd aan uw account."
+            "value": "%@ is toegevoegd aan je account."
           }
         },
         "pl": {
@@ -1332,7 +1332,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ se ha añadido a su cuenta."
+            "value": "%@ se ha añadido a tu cuenta."
           }
         },
         "fa": {
@@ -1386,7 +1386,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ is toegevoegd aan uw account."
+            "value": "%@ is toegevoegd aan je account."
           }
         },
         "pl": {
@@ -1482,7 +1482,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ %2$@ requiere reiniciar la conexión VPN, que le desconectará y expondrá brevemente su tráfico. Para evitarlo, habilite el modo Avión manualmente y desactive la conexión wifi antes de continuar."
+            "value": "%1$@ %2$@ requiere reiniciar la conexión VPN, que te desconectará y expondrá brevemente tu tráfico. Para evitarlo, habilita el modo Avión manualmente y desactiva la conexión wifi antes de continuar."
           }
         },
         "fa": {
@@ -1536,7 +1536,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ van \"%2$@\" vereist het herstarten van de VPN-verbinding. De verbinding wordt dan kort onderbroken en uw verkeer wordt blootgesteld. Om dit te voorkomen, kunt u handmatig de vliegtuigmodus inschakelen en wifi uitschakelen voordat u doorgaat."
+            "value": "%1$@ van \"%2$@\" vereist het herstarten van de VPN-verbinding. De verbinding wordt dan kort onderbroken en je verkeer wordt blootgesteld. Om dit te voorkomen, kun je handmatig de vliegtuigmodus inschakelen en wifi uitschakelen voordat je doorgaat."
           }
         },
         "pl": {
@@ -2198,7 +2198,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "**Atención: Esto aumenta el tráfico de la red y también afectará negativamente a la velocidad, la latencia y el uso de la batería. Úselo con precaución en planes limitados.**"
+            "value": "**Atención: Esto aumenta el tráfico de la red y también afectará negativamente a la velocidad, la latencia y el uso de la batería. Úsalo con precaución en planes limitados.**"
           }
         },
         "fa": {
@@ -2340,7 +2340,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "**Toque aquí** para ver las novedades"
+            "value": "**Toca aquí** para ver las novedades"
           }
         },
         "fa": {
@@ -2554,7 +2554,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un dispozitiv al acestui cont rulează o versiune Warren mai veche de 1.1.36. Nu îți mai blochează celelalte dispozitive. Actualizează-l sau dezinstalează-l."
+            "value": "Un dispozitiv al acestui cont rulează o versiune Warren mai veche de 1.1.36. Nu vă mai blochează celelalte dispozitive. Actualizați-l sau dezinstalați-l."
           }
         },
         "ru": {
@@ -2702,7 +2702,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "S-a solicitat autentificarea pe forumul comunității Warren. Aplicația va semna o provocare unică cu cheia portofelului tău pentru a dovedi că ești tu."
+            "value": "S-a solicitat autentificarea pe forumul comunității Warren. Aplicația va semna o provocare unică cu cheia portofelului dvs. pentru a dovedi că sunteți dumneavoastră."
           }
         },
         "ru": {
@@ -6756,7 +6756,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tras actualizar, deberá volver a habilitar «%@» manualmente."
+            "value": "Tras actualizar, deberás volver a habilitar «%@» manualmente."
           }
         },
         "fa": {
@@ -6810,7 +6810,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Na het bijwerken moet u \"%@\" weer handmatig inschakelen."
+            "value": "Na het bijwerken moet je \"%@\" weer handmatig inschakelen."
           }
         },
         "pl": {
@@ -8286,13 +8286,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "将使用一台额外的服务器来匹配你为所选位置设定的配置"
+            "value": "将使用一台额外的服务器来匹配您为所选位置设定的配置"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "會使用額外的伺服器來配合你為所選位置設定的設定"
+            "value": "會使用額外的伺服器來配合您為所選位置設定的設定"
           }
         }
       }
@@ -8682,7 +8682,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aprobă doar dacă te uiți chiar acum la acea pagină de autentificare. Dacă cineva ți-a trimis acest cod, se autentifică în numele tău. Nu se folosesc adrese de e-mail sau parole."
+            "value": "Aprobați doar dacă vă uitați chiar acum la acea pagină de autentificare. Dacă cineva v-a trimis acest cod, se autentifică în numele dumneavoastră. Nu se folosesc adrese de e-mail sau parole."
           }
         },
         "ru": {
@@ -8900,7 +8900,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "¿Seguro que quiere eliminar la cuenta %@?"
+            "value": "¿Seguro que quieres eliminar la cuenta %@?"
           }
         },
         "fa": {
@@ -8954,7 +8954,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Weet u zeker dat u het account %@ wilt verwijderen?"
+            "value": "Weet je zeker dat je het account %@ wilt verwijderen?"
           }
         },
         "pl": {
@@ -9042,7 +9042,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "¿Seguro que quiere cerrar la sesión de %@?"
+            "value": "¿Seguro que quieres cerrar la sesión de %@?"
           }
         },
         "fa": {
@@ -9096,7 +9096,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Weet u zeker dat u %@ wilt afmelden?"
+            "value": "Weet je zeker dat je %@ wilt afmelden?"
           }
         },
         "pl": {
@@ -10120,7 +10120,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Atașezi jurnalele tale la raportul tău de pe forum?"
+            "value": "Atașați jurnalele la raportul dvs. de pe forum?"
           }
         },
         "ru": {
@@ -10268,7 +10268,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Atașarea jurnalelor a eșuat. Te rugăm să încerci din nou peste un moment."
+            "value": "Atașarea jurnalelor a eșuat. Vă rugăm să încercați din nou peste un moment."
           }
         },
         "ru": {
@@ -10416,7 +10416,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se atașează jurnalele, te rugăm să aștepți."
+            "value": "Se atașează jurnalele, vă rugăm să așteptați."
           }
         },
         "ru": {
@@ -12630,7 +12630,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tenga cuidado al utilizar las actualizaciones automáticas porque darán lugar a la pérdida de conectividad de red."
+            "value": "Ten cuidado al utilizar las actualizaciones automáticas porque darán lugar a la pérdida de conectividad de red."
           }
         },
         "fa": {
@@ -12774,7 +12774,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Como resultado de estas limitaciones de iOS, perderá conectividad de red si Warren VPN se actualiza cuando esta opción está habilitada y usted está conectado a la VPN. La conectividad de red solo se puede restaurar reiniciando el dispositivo."
+            "value": "Como resultado de estas limitaciones de iOS, perderás conectividad de red si Warren VPN se actualiza cuando esta opción está habilitada y estás conectado a la VPN. La conectividad de red solo se puede restaurar reiniciando el dispositivo."
           }
         },
         "fa": {
@@ -12828,7 +12828,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vanwege deze iOS-beperkingen verliest u de netwerkverbinding als Warren VPN wordt bijgewerkt wanneer dit is ingeschakeld en u verbonden bent met de VPN. De netwerkverbinding kan alleen worden hersteld door het apparaat opnieuw op te starten."
+            "value": "Vanwege deze iOS-beperkingen verlies je de netwerkverbinding als Warren VPN wordt bijgewerkt wanneer dit is ingeschakeld en je verbonden bent met de VPN. De netwerkverbinding kan alleen worden hersteld door het apparaat opnieuw op te starten."
           }
         },
         "pl": {
@@ -13342,7 +13342,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bloqueo de Internet: Ha caducado su tiempo en esta cuenta. Para seguir usando Internet, añada más tiempo o desconecte la VPN."
+            "value": "Bloqueo de Internet: Ha caducado tu tiempo en esta cuenta. Para seguir usando Internet, añade más tiempo o desconecta la VPN."
           }
         },
         "fa": {
@@ -13396,7 +13396,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Internet wordt geblokkeerd: uw tijd voor dit account is verlopen. Als u internet wilt blijven gebruiken, moet u meer tijd toevoegen of de VPN-verbinding verbreken."
+            "value": "Internet wordt geblokkeerd: je tijd voor dit account is verlopen. Als je internet wilt blijven gebruiken, moet je meer tijd toevoegen of de VPN-verbinding verbreken."
           }
         },
         "pl": {
@@ -15485,7 +15485,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Al adjuntar el token de su cuenta, vincula este informe con su cuenta, lo que nos ayuda a resolver su problema más rápidamente. Todos los informes se eliminan automáticamente tras un periodo de tiempo. Para obtener más detalles, consulte nuestra "
+            "value": "Al adjuntar el token de tu cuenta, vinculas este informe con tu cuenta, lo que nos ayuda a resolver tu problema más rápidamente. Todos los informes se eliminan automáticamente tras un periodo de tiempo. Para obtener más detalles, consulta nuestra "
           }
         },
         "fa": {
@@ -15539,7 +15539,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Als u uw accounttoken bijvoegt, wordt dit rapport gekoppeld aan uw account. We kunnen het probleem dan sneller oplossen. Alle rapporten worden automatisch na een bepaalde tijd verwijderd. Meer details vindt u in ons "
+            "value": "Als je je accounttoken bijvoegt, wordt dit rapport gekoppeld aan je account. We kunnen het probleem dan sneller oplossen. Alle rapporten worden automatisch na een bepaalde tijd verwijderd. Meer details vind je in ons "
           }
         },
         "pl": {
@@ -15627,7 +15627,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Al utilizar IA sofisticada, se puede analizar el tráfico de paquetes de datos que entran y salen de su dispositivo (incluso si el tráfico está cifrado)."
+            "value": "Al utilizar IA sofisticada, se puede analizar el tráfico de paquetes de datos que entran y salen de tu dispositivo (incluso si el tráfico está cifrado)."
           }
         },
         "fa": {
@@ -15681,7 +15681,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Door gebruik te maken van geavanceerde AI is het mogelijk om het verkeer van datapakketten te analyseren die uw apparaat in- en uitgaan (zelfs als het verkeer versleuteld is)."
+            "value": "Door gebruik te maken van geavanceerde AI is het mogelijk om het verkeer van datapakketten te analyseren die je apparaat in- en uitgaan (zelfs als het verkeer versleuteld is)."
           }
         },
         "pl": {
@@ -16268,7 +16268,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dispozitivul nu a putut fi deconectat. Încearcă din nou."
+            "value": "Dispozitivul nu a putut fi deconectat. Încercați din nou."
           }
         },
         "ru": {
@@ -16410,7 +16410,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dispozitivele tale nu au putut fi încărcate. Încearcă din nou."
+            "value": "Dispozitivele dvs. nu au putut fi încărcate. Încercați din nou."
           }
         },
         "ru": {
@@ -16552,7 +16552,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dispozitivul nu a putut fi redenumit. Încearcă din nou."
+            "value": "Dispozitivul nu a putut fi redenumit. Încercați din nou."
           }
         },
         "ru": {
@@ -17816,7 +17816,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Als u de taal wijzigt, wordt de VPN-verbinding verbroken en wordt de app opnieuw opgestart"
+            "value": "Als je de taal wijzigt, wordt de VPN-verbinding verbroken en wordt de app opnieuw opgestart"
           }
         },
         "pl": {
@@ -19098,7 +19098,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Als u de geïmporteerde overschrijvingen wist, worden de server-IP-adressen in de weergave Locatie selecteren teruggezet naar de standaardwaarden."
+            "value": "Als je de geïmporteerde overschrijvingen wist, worden de server-IP-adressen in de weergave Locatie selecteren teruggezet naar de standaardwaarden."
           }
         },
         "pl": {
@@ -22326,7 +22326,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se han podido restablecer las compras anteriores. Inténtelo de nuevo o póngase en contacto con el servicio de asistencia."
+            "value": "No se han podido restablecer las compras anteriores. Inténtalo de nuevo o ponte en contacto con el servicio de asistencia."
           }
         },
         "fa": {
@@ -23750,7 +23750,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Actualmente, no hay forma de sortear este comportamiento, pero puede evitar perder conectividad de red deshabilitando esta característica o desconectando antes de actualizar Warren VPN."
+            "value": "Actualmente, no hay forma de sortear este comportamiento, pero puedes evitar perder conectividad de red deshabilitando esta característica o desconectando antes de actualizar Warren VPN."
           }
         },
         "fa": {
@@ -23804,7 +23804,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Er is momenteel geen manier om dit te omzeilen, maar u kunt voorkomen dat u de netwerkverbinding verliest door deze functie uit te schakelen of de verbinding te verbreken voordat u Warren VPN bijwerkt."
+            "value": "Er is momenteel geen manier om dit te omzeilen, maar je kunt voorkomen dat je de netwerkverbinding verliest door deze functie uit te schakelen of de verbinding te verbreken voordat je Warren VPN bijwerkt."
           }
         },
         "pl": {
@@ -25180,7 +25180,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "DAITA no está disponible en la ubicación seleccionada actualmente. Tras habilitarla, vaya a la vista «Seleccionar ubicación» y seleccione una ubicación que admita DAITA."
+            "value": "DAITA no está disponible en la ubicación seleccionada actualmente. Tras habilitarla, ve a la vista «Seleccionar ubicación» y selecciona una ubicación que admita DAITA."
           }
         },
         "fa": {
@@ -25234,7 +25234,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "DAITA is niet beschikbaar op de momenteel geselecteerde locatie. Nadat het is ingeschakeld, gaat u naar de weergave \"Locatie\" en selecteert u een locatie die DAITA ondersteunt."
+            "value": "DAITA is niet beschikbaar op de momenteel geselecteerde locatie. Nadat het is ingeschakeld, ga je naar de weergave \"Locatie\" en selecteer je een locatie die DAITA ondersteunt."
           }
         },
         "pl": {
@@ -25322,7 +25322,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "DAITA no está disponible en el servidor de entrada actual. Tras habilitarla, vaya a la vista «Seleccionar ubicación» y seleccione una ubicación de entrada que admita DAITA."
+            "value": "DAITA no está disponible en el servidor de entrada actual. Tras habilitarla, ve a la vista «Seleccionar ubicación» y selecciona una ubicación de entrada que admita DAITA."
           }
         },
         "fa": {
@@ -25376,7 +25376,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "DAITA is niet beschikbaar voor de huidige inkomende server. Nadat het is ingeschakeld, gaat u naar de weergave \"Locatie\" en selecteert u een inkomende locatie die DAITA ondersteunt."
+            "value": "DAITA is niet beschikbaar voor de huidige inkomende server. Nadat het is ingeschakeld, ga je naar de weergave \"Locatie\" en selecteer je een inkomende locatie die DAITA ondersteunt."
           }
         },
         "pl": {
@@ -28597,7 +28597,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deshabilite todos los «%@» de arriba para activar este ajuste."
+            "value": "Deshabilita todos los «%@» de arriba para activar este ajuste."
           }
         },
         "fa": {
@@ -29879,7 +29879,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "¿Quiere crear una nueva cuenta?"
+            "value": "¿Quieres crear una nueva cuenta?"
           }
         },
         "fa": {
@@ -29933,7 +29933,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wilt u een nieuw account aanmaken?"
+            "value": "Wil je een nieuw account aanmaken?"
           }
         },
         "pl": {
@@ -30021,7 +30021,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "¿Quiere eliminar la lista **%@**?"
+            "value": "¿Quieres eliminar la lista **%@**?"
           }
         },
         "fa": {
@@ -30075,7 +30075,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wilt u de lijst **%@** verwijderen**?"
+            "value": "Wil je de lijst **%@** verwijderen?"
           }
         },
         "pl": {
@@ -32727,7 +32727,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Escriba el código del cupón"
+            "value": "Escribe el código del cupón"
           }
         },
         "fa": {
@@ -34441,7 +34441,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Error al cargar los productos. Inténtelo de nuevo"
+            "value": "Error al cargar los productos. Inténtalo de nuevo"
           }
         },
         "fa": {
@@ -35435,7 +35435,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Error al cargar uno o más destinatarios en los servidores de Warren. Inténtelo de nuevo más tarde o póngase en contacto con el servicio de asistencia para recibir ayuda."
+            "value": "Error al cargar uno o más destinatarios en los servidores de Warren. Inténtalo de nuevo más tarde o ponte en contacto con el servicio de asistencia para recibir ayuda."
           }
         },
         "fa": {
@@ -36201,7 +36201,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Voor gevorderde gebruikers. Indien ingeschakeld claimt de tunnel niet langer elke DNS-aanvraag, zodat apps en resolvers die buiten de tunnel zijn geconfigureerd, blijven werken terwijl u verbonden bent."
+            "value": "Voor gevorderde gebruikers. Indien ingeschakeld claimt de tunnel niet langer elke DNS-aanvraag, zodat apps en resolvers die buiten de tunnel zijn geconfigureerd, blijven werken terwijl je verbonden bent."
           }
         },
         "pl": {
@@ -36219,7 +36219,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pentru utilizatori avansați. Când este activată, tunelul nu mai preia toate interogările DNS, astfel încât aplicațiile și resolverii configurați în afara tunelului continuă să funcționeze cât timp ești conectat."
+            "value": "Pentru utilizatori avansați. Când este activată, tunelul nu mai preia toate interogările DNS, astfel încât aplicațiile și resolverii configurați în afara tunelului continuă să funcționeze cât timp sunteți conectat."
           }
         },
         "ru": {
@@ -37869,7 +37869,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Empiece a usar la aplicación para recuperar su privacidad en Internet."
+            "value": "Empieza a usar la aplicación para recuperar tu privacidad en Internet."
           }
         },
         "fa": {
@@ -37923,7 +37923,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ga aan de slag en gebruik de app om uw privacy op internet terug te claimen."
+            "value": "Ga aan de slag en gebruik de app om je privacy op internet terug te claimen."
           }
         },
         "pl": {
@@ -38207,7 +38207,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Als u naar aanmelden gaat, wordt het blokkeren van internet op dit apparaat opgeheven."
+            "value": "Als je naar aanmelden gaat, wordt het blokkeren van internet op dit apparaat opgeheven."
           }
         },
         "pl": {
@@ -40289,7 +40289,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Si un observador supervisa estos paquetes de datos, %@ les dificulta notablemente la tarea de identificar qué sitios web está visitando o con quién se está comunicando."
+            "value": "Si un observador supervisa estos paquetes de datos, %@ les dificulta notablemente la tarea de identificar qué sitios web estás visitando o con quién te estás comunicando."
           }
         },
         "fa": {
@@ -40343,7 +40343,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Als een waarnemer deze gegevenspakketten in de gaten houdt, maakt %@ het aanzienlijk moeilijker voor diegene om vast te stellen welke websites u bezoekt of met wie u communiceert."
+            "value": "Als een waarnemer deze gegevenspakketten in de gaten houdt, maakt %@ het aanzienlijk moeilijker voor diegene om vast te stellen welke websites je bezoekt of met wie je communiceert."
           }
         },
         "pl": {
@@ -40485,7 +40485,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Indien nodig nemen we u contact op via %@"
+            "value": "Indien nodig nemen we contact met je op via %@"
           }
         },
         "pl": {
@@ -40575,7 +40575,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Si esta opción no se habilita, las aplicaciones maliciosas de su dispositivo podrán filtrar el tráfico fuera del túnel."
+            "value": "Si esta opción no se habilita, las aplicaciones maliciosas de tu dispositivo podrán filtrar el tráfico fuera del túnel."
           }
         },
         "fa": {
@@ -40629,7 +40629,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Als dit niet is ingeschakeld, kunnen kwaadaardige apps op uw apparaat verkeer naar buiten de tunnel lekken."
+            "value": "Als dit niet is ingeschakeld, kunnen kwaadaardige apps op je apparaat verkeer naar buiten de tunnel lekken."
           }
         },
         "pl": {
@@ -40717,7 +40717,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Si tiene problemas para conectarse a los servidores VPN, póngase en contacto con el servicio de asistencia."
+            "value": "Si tienes problemas para conectarte a los servidores VPN, ponte en contacto con el servicio de asistencia."
           }
         },
         "fa": {
@@ -40771,7 +40771,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Als u problemen hebt met het verbinden met VPN-servers, neem dan contact op met de ondersteuning."
+            "value": "Als je problemen hebt met het verbinden met VPN-servers, neem dan contact op met de ondersteuning."
           }
         },
         "pl": {
@@ -40859,7 +40859,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Si se desconecta ahora, no podrá proteger su conexión hasta que el dispositivo esté conectado."
+            "value": "Si te desconectas ahora, no podrás proteger tu conexión hasta que el dispositivo esté conectado."
           }
         },
         "fa": {
@@ -40913,7 +40913,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Als u nu de verbinding verbreekt, kunt u de verbinding pas beveiligen als het apparaat weer online is."
+            "value": "Als je nu de verbinding verbreekt, kun je de verbinding pas beveiligen als het apparaat weer online is."
           }
         },
         "pl": {
@@ -41003,7 +41003,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Si no quiere deshabilitar «%@», en su lugar, puede desconectarse de la VPN."
+            "value": "Si no quieres deshabilitar «%@», en su lugar, puedes desconectarte de la VPN."
           }
         },
         "fa": {
@@ -41057,7 +41057,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Als u \"%@\" niet wilt uitschakelen, kunt u in plaats daarvan de verbinding met het VPN verbreken."
+            "value": "Als je \"%@\" niet wilt uitschakelen, kun je in plaats daarvan de verbinding met het VPN verbreken."
           }
         },
         "pl": {
@@ -41199,7 +41199,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Als u het formulier verlaat en het later opnieuw probeert, is de reeds ingevoerde informatie er nog."
+            "value": "Als je het formulier verlaat en het later opnieuw probeert, is de reeds ingevoerde informatie er nog."
           }
         },
         "pl": {
@@ -41359,7 +41359,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dacă nu ți-ai salvat fraza de recuperare, abonamentul tău va fi pierdut definitiv."
+            "value": "Dacă nu v-ați salvat fraza de recuperare, abonamentul dvs. va fi pierdut definitiv."
           }
         },
         "ru": {
@@ -41483,7 +41483,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Als u geen extra VPN-tijd hebt ontvangen na de aankoop"
+            "value": "Als je geen extra VPN-tijd hebt ontvangen na de aankoop"
           }
         },
         "pl": {
@@ -41625,7 +41625,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Als u zich afmeldt, worden het apparaat en de apparaatnaam verwijderd. Wanneer u zich weer aanmeldt, krijgt het apparaat een nieuwe naam."
+            "value": "Als je je afmeldt, worden het apparaat en de apparaatnaam verwijderd. Wanneer je je weer aanmeldt, krijgt het apparaat een nieuwe naam."
           }
         },
         "pl": {
@@ -41713,7 +41713,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Si sigue experimentando problemas, puede contactar directamente por correo electrónico con nuestro servicio de asistencia en la dirección **%@**. Adjunte al correo electrónico el registro de su aplicación."
+            "value": "Si sigues experimentando problemas, puedes contactar directamente por correo electrónico con nuestro servicio de asistencia en la dirección **%@**. Adjunta al correo electrónico el registro de tu aplicación."
           }
         },
         "fa": {
@@ -41767,7 +41767,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Als u nog steeds problemen ondervindt, kunt u rechtstreeks ons ondersteuningsteam e-mailen via **%@**. Voeg het app-logboek bij als bijlage."
+            "value": "Als je nog steeds problemen ondervindt, kun je rechtstreeks ons ondersteuningsteam e-mailen via **%@**. Voeg het app-logboek bij als bijlage."
           }
         },
         "pl": {
@@ -42423,7 +42423,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ no se ha importado. Inténtelo de nuevo."
+            "value": "%@ no se ha importado. Inténtalo de nuevo."
           }
         },
         "fa": {
@@ -42707,7 +42707,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El texto no se ha importado. Inténtelo de nuevo."
+            "value": "El texto no se ha importado. Inténtalo de nuevo."
           }
         },
         "fa": {
@@ -43711,7 +43711,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Instale la última versión de la aplicación para estar actualizado."
+            "value": "Instala la última versión de la aplicación para estar actualizado."
           }
         },
         "fa": {
@@ -45347,7 +45347,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Va fi scos din cont în cel mult 10 minute și va avea nevoie de fraza de recuperare pentru a se conecta din nou. Pentru un dispozitiv pierdut sau furat, treci mai bine pe un cont nou: un dispozitiv care păstrează fraza de recuperare se poate conecta din nou."
+            "value": "Va fi scos din cont în cel mult 10 minute și va avea nevoie de fraza de recuperare pentru a se conecta din nou. Pentru un dispozitiv pierdut sau furat, treceți mai bine pe un cont nou: un dispozitiv care păstrează fraza de recuperare se poate conecta din nou."
           }
         },
         "ru": {
@@ -48885,7 +48885,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Locaties kunnen rechtstreeks worden geselecteerd of uitgevouwen. Wanneer u een stad of land selecteert, zijn alle compatibele servers op die locatie kandidaat voor een bepaalde tunnelverbinding."
+            "value": "Locaties kunnen rechtstreeks worden geselecteerd of uitgevouwen. Wanneer je een stad of land selecteert, zijn alle compatibele servers op die locatie kandidaat voor een bepaalde tunnelverbinding."
           }
         },
         "pl": {
@@ -49193,7 +49193,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deconectează-te oricum"
+            "value": "Deconectați-vă oricum"
           }
         },
         "ru": {
@@ -49335,7 +49335,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Te deconectezi de la acest cont?"
+            "value": "Vă deconectați de la acest cont?"
           }
         },
         "ru": {
@@ -49695,7 +49695,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Al cerrar sesión se borra la frase de recuperación de este dispositivo. Sin una copia de seguridad, perderá permanentemente el acceso a esta cuenta y a su tiempo restante."
+            "value": "Al cerrar sesión se borra la frase de recuperación de este dispositivo. Sin una copia de seguridad, perderás permanentemente el acceso a esta cuenta y a su tiempo restante."
           }
         },
         "fa": {
@@ -49749,7 +49749,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bij het uitloggen wordt de herstelzin van dit apparaat gewist. Zonder back-up verliest u permanent de toegang tot dit account en de resterende tijd."
+            "value": "Bij het uitloggen wordt de herstelzin van dit apparaat gewist. Zonder back-up verlies je permanent de toegang tot dit account en de resterende tijd."
           }
         },
         "pl": {
@@ -49909,7 +49909,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deconectarea șterge acest cont de pe acest dispozitiv. Nu există e-mail sau parolă pentru reconectare, fraza ta de recuperare este SINGURUL mod de a-l restaura."
+            "value": "Deconectarea șterge acest cont de pe acest dispozitiv. Nu există e-mail sau parolă pentru reconectare, fraza dvs. de recuperare este SINGURUL mod de a-l restaura."
           }
         },
         "ru": {
@@ -51405,7 +51405,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gestione y añada métodos personalizados para acceder a la API de Warren."
+            "value": "Gestiona y añade métodos personalizados para acceder a la API de Warren."
           }
         },
         "fa": {
@@ -53395,7 +53395,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se está utilizando salto múltiple para habilitar DAITA en la ubicación que ha seleccionado."
+            "value": "Se está utilizando salto múltiple para habilitar DAITA en la ubicación que has seleccionado."
           }
         },
         "fa": {
@@ -53449,7 +53449,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Multihop wordt gebruikt om DAITA voor uw locatie in te schakelen."
+            "value": "Multihop wordt gebruikt om DAITA voor je locatie in te schakelen."
           }
         },
         "pl": {
@@ -53751,7 +53751,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Multihop trimite traficul tău printr-un server QUIC și îl scoate prin altul, adăugând un server între tine și site-urile pe care le vizitezi. Latența crește."
+            "value": "Multihop trimite traficul dvs. printr-un server QUIC și îl scoate prin altul, adăugând un server între dumneavoastră și site-urile pe care le vizitați. Latența crește."
           }
         },
         "ru": {
@@ -53787,13 +53787,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "多跳会让你的流量从一台 QUIC 服务器进入、从另一台服务器离开，在你和所访问的网站之间多加一台服务器。这会增加延迟。"
+            "value": "多跳会让您的流量从一台 QUIC 服务器进入、从另一台服务器离开，在您和所访问的网站之间多加一台服务器。这会增加延迟。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "多重跳躍會讓你的流量從一台 QUIC 伺服器進入、從另一台伺服器離開，在你和造訪的網站之間多加一台伺服器。這會增加延遲。"
+            "value": "多重跳躍會讓您的流量從一台 QUIC 伺服器進入、從另一台伺服器離開，在您和造訪的網站之間多加一台伺服器。這會增加延遲。"
           }
         }
       }
@@ -53895,7 +53895,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Multihop trimite traficul tău printr-un server QUIC și îl scoate prin altul, adăugând un server între tine și site-urile pe care le vizitezi. Latența crește. Multihop are trei moduri diferite din care puteți alege: La nevoie, Întotdeauna și Niciodată."
+            "value": "Multihop trimite traficul dvs. printr-un server QUIC și îl scoate prin altul, adăugând un server între dumneavoastră și site-urile pe care le vizitați. Latența crește. Multihop are trei moduri diferite din care puteți alege: La nevoie, Întotdeauna și Niciodată."
           }
         },
         "ru": {
@@ -53931,13 +53931,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "多跳会让你的流量从一台 QUIC 服务器进入、从另一台服务器离开，在你和所访问的网站之间多加一台服务器。这会增加延迟。Multihop 提供三种模式可供选择：按需、始终和从不。"
+            "value": "多跳会让您的流量从一台 QUIC 服务器进入、从另一台服务器离开，在您和所访问的网站之间多加一台服务器。这会增加延迟。Multihop 提供三种模式可供选择：按需、始终和从不。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "多重跳躍會讓你的流量從一台 QUIC 伺服器進入、從另一台伺服器離開，在你和造訪的網站之間多加一台伺服器。這會增加延遲。Multihop 提供三種模式可供選擇：需要時、永遠和永不。"
+            "value": "多重跳躍會讓您的流量從一台 QUIC 伺服器進入、從另一台伺服器離開，在您和造訪的網站之間多加一台伺服器。這會增加延遲。Multihop 提供三種模式可供選擇：需要時、永遠和永不。"
           }
         }
       }
@@ -56523,7 +56523,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ningún servidor compatible con DAITA coincide con la configuración de su ubicación. Intente cambiar la ubicación."
+            "value": "Ningún servidor compatible con DAITA coincide con la configuración de tu ubicación. Intenta cambiar la ubicación."
           }
         },
         "fa": {
@@ -56577,7 +56577,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Er zijn geen voor DAITA geschikte servers die voldoen aan uw locatie-instellingen. Wijzig de locatie."
+            "value": "Er zijn geen voor DAITA geschikte servers die voldoen aan je locatie-instellingen. Wijzig de locatie."
           }
         },
         "pl": {
@@ -56743,7 +56743,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nu se folosesc nici e-mail, nici parolă. Apari sub un pseudonim aleatoriu, pe care doar echipa de suport Warren îl poate asocia unui portofel, în scop de suport. Aprobă doar dacă tu ai inițiat această conectare."
+            "value": "Nu se folosesc nici e-mail, nici parolă. Apăreți sub un pseudonim aleatoriu, pe care doar echipa de suport Warren îl poate asocia unui portofel, în scop de suport. Aprobați doar dacă dumneavoastră ați inițiat această conectare."
           }
         },
         "ru": {
@@ -56779,13 +56779,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "不使用电子邮件，也不使用密码。你将以随机化名显示，只有 Warren 支持团队能出于支持目的将其与钱包关联。仅当此次登录由你本人发起时才批准。"
+            "value": "不使用电子邮件，也不使用密码。您将以随机化名显示，只有 Warren 支持团队能出于支持目的将其与钱包关联。仅当此次登录由您本人发起时才批准。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "不使用電子郵件，也不使用密碼。你會以隨機化名顯示，只有 Warren 支援團隊能基於支援目的將其與錢包連結。僅在此次登入由你本人發起時才核准。"
+            "value": "不使用電子郵件，也不使用密碼。您會以隨機化名顯示，只有 Warren 支援團隊能基於支援目的將其與錢包連結。僅在此次登入由您本人發起時才核准。"
           }
         }
       }
@@ -57383,7 +57383,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ningún servidor coincide con el filtro de su ubicación. Intente cambiar los ajustes de su filtro."
+            "value": "Ningún servidor coincide con el filtro de tu ubicación. Intenta cambiar los ajustes de tu filtro."
           }
         },
         "fa": {
@@ -57437,7 +57437,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Er zijn geen servers die overeenkomen met uw locatiefilter. Probeer om de filterinstellingen te wijzigen."
+            "value": "Er zijn geen servers die overeenkomen met je locatiefilter. Probeer om de filterinstellingen te wijzigen."
           }
         },
         "pl": {
@@ -57525,7 +57525,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ningún servidor coincide con sus ajustes de ofuscación. Intente cambiar la ubicación o el método de ofuscación."
+            "value": "Ningún servidor coincide con tus ajustes de ofuscación. Intenta cambiar la ubicación o el método de ofuscación."
           }
         },
         "fa": {
@@ -57579,7 +57579,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Er zijn geen servers die overeenkomen met uw obfuscatie-instellingen. Probeer de locatie of de obfuscatiemethode te wijzigen."
+            "value": "Er zijn geen servers die overeenkomen met je obfuscatie-instellingen. Probeer de locatie of de obfuscatiemethode te wijzigen."
           }
         },
         "pl": {
@@ -57667,7 +57667,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ningún servidor coincide con su configuración, pruebe con otro servidor u otra configuración."
+            "value": "Ningún servidor coincide con tu configuración, prueba con otro servidor u otra configuración."
           }
         },
         "fa": {
@@ -57721,7 +57721,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Er zijn geen servers die overeenkomen met uw instellingen. Probeer een andere server of andere instellingen."
+            "value": "Er zijn geen servers die overeenkomen met je instellingen. Probeer een andere server of andere instellingen."
           }
         },
         "pl": {
@@ -58245,7 +58245,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Las notificaciones de Warren VPN están deshabilitadas en este dispositivo. Cambie los ajustes de su sistema para Warren VPN si desea volver a habilitarlas."
+            "value": "Las notificaciones de Warren VPN están deshabilitadas en este dispositivo. Cambia los ajustes de tu sistema para Warren VPN si deseas volver a habilitarlas."
           }
         },
         "fa": {
@@ -58299,7 +58299,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Meldingen voor Warren VPN zijn uitgeschakeld op dit apparaat. Wijzig uw systeeminstellingen voor Warren VPN als u ze weer wilt inschakelen."
+            "value": "Meldingen voor Warren VPN zijn uitgeschakeld op dit apparaat. Wijzig je systeeminstellingen voor Warren VPN als je ze weer wilt inschakelen."
           }
         },
         "pl": {
@@ -58389,7 +58389,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Las notificaciones de Warren VPN están deshabilitadas en este dispositivo. Cambie los ajustes de su sistema para Warren VPN si desea volver a habilitarlas. Estos ajustes se pueden cambiar en cualquier momento."
+            "value": "Las notificaciones de Warren VPN están deshabilitadas en este dispositivo. Cambia los ajustes de tu sistema para Warren VPN si deseas volver a habilitarlas. Estos ajustes se pueden cambiar en cualquier momento."
           }
         },
         "fa": {
@@ -58443,7 +58443,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Meldingen voor Warren VPN zijn uitgeschakeld op dit apparaat. Wijzig uw systeeminstellingen voor Warren VPN als u ze weer wilt inschakelen. Deze instellingen kunnen op elk moment worden gewijzigd."
+            "value": "Meldingen voor Warren VPN zijn uitgeschakeld op dit apparaat. Wijzig je systeeminstellingen voor Warren VPN als je ze weer wilt inschakelen. Deze instellingen kunnen op elk moment worden gewijzigd."
           }
         },
         "pl": {
@@ -63239,7 +63239,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Habilite las notificaciones para asegurarse de no perder conectividad de red. ¿Quiere continuar de todos modos?"
+            "value": "Habilita las notificaciones para asegurarte de no perder conectividad de red. ¿Quieres continuar de todos modos?"
           }
         },
         "fa": {
@@ -63293,7 +63293,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Schakel meldingen in om ervoor te zorgen dat u de netwerkverbinding niet verliest. Wilt u toch doorgaan?"
+            "value": "Schakel meldingen in om ervoor te zorgen dat je de netwerkverbinding niet verliest. Wil je toch doorgaan?"
           }
         },
         "pl": {
@@ -63381,7 +63381,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Escriba una dirección IPv4 o IPv6 válida."
+            "value": "Escribe una dirección IPv4 o IPv6 válida."
           }
         },
         "fa": {
@@ -63523,7 +63523,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Introduzca un puerto de servidor remoto válido."
+            "value": "Introduce un puerto de servidor remoto válido."
           }
         },
         "fa": {
@@ -63665,7 +63665,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cierre la sesión como mínimo en un dispositivo (para hacerlo, quítelo de la lista siguiente). Consulte el nombre del dispositivo en la configuración de la cuenta del dispositivo."
+            "value": "Cierra la sesión como mínimo en un dispositivo (para hacerlo, quítalo de la lista siguiente). Consulta el nombre del dispositivo en la configuración de la cuenta del dispositivo."
           }
         },
         "fa": {
@@ -63719,7 +63719,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Meld u bij minstens één apparaat af door het te verwijderen uit de onderstaande lijst. U kunt de bijbehorende apparaatnaam vinden in de accountinstellingen van het apparaat."
+            "value": "Meld je bij minstens één apparaat af door het te verwijderen uit de onderstaande lijst. Je kunt de bijbehorende apparaatnaam vinden in de accountinstellingen van het apparaat."
           }
         },
         "pl": {
@@ -63809,7 +63809,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recorra y lea toda la información para activar esta característica."
+            "value": "Recorre y lee toda la información para activar esta característica."
           }
         },
         "fa": {
@@ -65175,7 +65175,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se pregătește raportul, te rugăm să aștepți."
+            "value": "Se pregătește raportul, vă rugăm să așteptați."
           }
         },
         "ru": {
@@ -67946,7 +67946,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se ha podido actualizar el acceso beta. Compruebe su conexión e inténtelo de nuevo."
+            "value": "No se ha podido actualizar el acceso beta. Comprueba tu conexión e inténtalo de nuevo."
           }
         },
         "fa": {
@@ -68000,7 +68000,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kan de bètatoegang niet vernieuwen. Controleer uw verbinding en probeer het opnieuw."
+            "value": "Kan de bètatoegang niet vernieuwen. Controleer je verbinding en probeer het opnieuw."
           }
         },
         "pl": {
@@ -68088,7 +68088,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Esta aplicación usa la beta gratuita de Warren: no hace falta ningún pago. Actualice su acceso beta para continuar."
+            "value": "Esta aplicación usa la beta gratuita de Warren: no hace falta ningún pago. Actualiza tu acceso beta para continuar."
           }
         },
         "fa": {
@@ -68142,7 +68142,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deze app gebruikt de gratis bèta van Warren: betalen is niet nodig. Vernieuw uw bètatoegang om door te gaan."
+            "value": "Deze app gebruikt de gratis bèta van Warren: betalen is niet nodig. Vernieuw je bètatoegang om door te gaan."
           }
         },
         "pl": {
@@ -73620,7 +73620,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请先设置你的 Warren 钱包。"
+            "value": "请先设置您的 Warren 钱包。"
           }
         },
         "zh-Hant": {
@@ -74366,7 +74366,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mostrar detalles adicionales sobre su conexión"
+            "value": "Mostrar detalles adicionales sobre tu conexión"
           }
         },
         "fa": {
@@ -74420,7 +74420,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Toon aanvullende informatie over uw verbinding"
+            "value": "Toon aanvullende informatie over je verbinding"
           }
         },
         "pl": {
@@ -74734,7 +74734,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Te autentifici pe forumul comunității Warren?"
+            "value": "Vă autentificați pe forumul comunității Warren?"
           }
         },
         "ru": {
@@ -74882,7 +74882,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Te autentifici pe forum de pe alt dispozitiv?"
+            "value": "Vă autentificați pe forum de pe alt dispozitiv?"
           }
         },
         "ru": {
@@ -75030,7 +75030,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Autentificarea a eșuat. Te rugăm să încerci din nou peste un moment."
+            "value": "Autentificarea a eșuat. Vă rugăm să încercați din nou peste un moment."
           }
         },
         "ru": {
@@ -75178,7 +75178,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Autentificare refuzată: ceasul acestui dispozitiv este decalat cu mai mult de un minut. Activează data și ora automate, apoi reia de la pagina din browser."
+            "value": "Autentificare refuzată: ceasul acestui dispozitiv este decalat cu mai mult de un minut. Activați data și ora automate, apoi reluați de la pagina din browser."
           }
         },
         "ru": {
@@ -77104,7 +77104,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Esté al tanto de su conexión VPN y de cualquier acción necesaria para asegurar su correcto funcionamiento."
+            "value": "Mantente al tanto de tu conexión VPN y de cualquier acción necesaria para asegurar su correcto funcionamiento."
           }
         },
         "fa": {
@@ -77158,7 +77158,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Blijf op de hoogte van uw VPN-verbinding en de acties die nodig zijn om ervoor te zorgen dat deze correct werkt."
+            "value": "Blijf op de hoogte van je VPN-verbinding en de acties die nodig zijn om ervoor te zorgen dat deze correct werkt."
           }
         },
         "pl": {
@@ -78312,7 +78312,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Serverul spune că acest dispozitiv a fost deconectat de la contul tău, dar contul tău nu a confirmat acest lucru. Nimic nu a fost șters de pe acest dispozitiv."
+            "value": "Serverul spune că acest dispozitiv a fost deconectat de la contul dvs., dar contul nu a confirmat acest lucru. Nimic nu a fost șters de pe acest dispozitiv."
           }
         },
         "ru": {
@@ -78596,7 +78596,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Acest dispozitiv nu are momentan date de autentificare pentru sesiune. Este posibil ca un alt dispozitiv al contului tău să le folosească."
+            "value": "Acest dispozitiv nu are momentan date de autentificare pentru sesiune. Este posibil ca un alt dispozitiv al contului dvs. să le folosească."
           }
         },
         "ru": {
@@ -78738,7 +78738,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Acest dispozitiv a fost deconectat de pe un alt dispozitiv al contului tău. Conectează-te cu fraza de recuperare pentru a-l folosi din nou."
+            "value": "Acest dispozitiv a fost deconectat de pe un alt dispozitiv al contului dvs. Conectați-vă cu fraza de recuperare pentru a-l folosi din nou."
           }
         },
         "ru": {
@@ -80448,7 +80448,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Toque **Añadir tiempo** para comprar más tiempo directamente, o pague con tarjeta en la web y canjee el cupón que reciba."
+            "value": "Toca **Añadir tiempo** para comprar más tiempo directamente, o paga con tarjeta en la web y canjea el cupón que recibas."
           }
         },
         "fa": {
@@ -80502,7 +80502,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tik op **Tijd toevoegen** om direct meer tijd te kopen, of betaal met kaart op het web en wissel de voucher in die u ontvangt."
+            "value": "Tik op **Tijd toevoegen** om direct meer tijd te kopen, of betaal met kaart op het web en wissel de voucher in die je ontvangt."
           }
         },
         "pl": {
@@ -80520,7 +80520,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Atinge **Adăugare timp** pentru a cumpăra mai mult timp direct, sau plătește cu cardul pe web și valorifică voucherul primit."
+            "value": "Atingeți **Adăugare timp** pentru a cumpăra mai mult timp direct, sau plătiți cu cardul pe web și valorificați voucherul primit."
           }
         },
         "ru": {
@@ -80590,7 +80590,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Toque **Editar** para añadir como mínimo un servidor DNS."
+            "value": "Toca **Editar** para añadir como mínimo un servidor DNS."
           }
         },
         "fa": {
@@ -80734,7 +80734,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Toque aquí para ir a App Store"
+            "value": "Toca aquí para ir a App Store"
           }
         },
         "fa": {
@@ -81784,7 +81784,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bedankt voor uw aankoop"
+            "value": "Bedankt voor je aankoop"
           }
         },
         "pl": {
@@ -82092,7 +82092,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "VPN-ul se conectează sau este blocat. Așteaptă să se conecteze, sau deconectează-l, apoi încearcă din nou."
+            "value": "VPN-ul se conectează sau este blocat. Așteptați să se conecteze, sau deconectați-l, apoi încercați din nou."
           }
         },
         "ru": {
@@ -82240,7 +82240,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Serviciul de suport Warren nu a putut prelua jurnalele. Nu e nimic în neregulă la tine; încearcă din nou mai târziu."
+            "value": "Serviciul de suport Warren nu a putut prelua jurnalele. Nu e nimic în neregulă la dumneavoastră; încercați din nou mai târziu."
           }
         },
         "ru": {
@@ -82452,7 +82452,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La aplicación necesita comunicarse con un servidor API de Warren para iniciar su sesión, obtener las listas de servidores y otras operaciones críticas."
+            "value": "La aplicación necesita comunicarse con un servidor API de Warren para iniciar tu sesión, obtener las listas de servidores y otras operaciones críticas."
           }
         },
         "fa": {
@@ -82506,7 +82506,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "De app moet communiceren met een Warren-API-server om u aan te melden, serverlijsten op te halen en andere belangrijke handelingen uit te voeren."
+            "value": "De app moet communiceren met een Warren-API-server om je aan te melden, serverlijsten op te halen en andere belangrijke handelingen uit te voeren."
           }
         },
         "pl": {
@@ -83310,7 +83310,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Los servidores de entrada y salida no pueden ser el mismo. Intente cambiar uno de ellos a otro servidor o ubicación."
+            "value": "Los servidores de entrada y salida no pueden ser el mismo. Intenta cambiar uno de ellos a otro servidor o ubicación."
           }
         },
         "fa": {
@@ -83530,7 +83530,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Adresele de portofel și datele personale sunt eliminate din jurnale. Jurnalele ajung în privat la echipa de suport Warren și nu apar niciodată public pe forum. Poți vedea exact ce se trimite înainte de a aproba. Aprobă doar dacă tu ai deschis acea pagină de forum."
+            "value": "Adresele de portofel și datele personale sunt eliminate din jurnale. Jurnalele ajung în privat la echipa de suport Warren și nu apar niciodată public pe forum. Puteți vedea exact ce se trimite înainte de a aproba. Aprobați doar dacă dumneavoastră ați deschis acea pagină de forum."
           }
         },
         "ru": {
@@ -83566,13 +83566,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "钱包地址和个人数据会从日志中移除。日志会私下发送给 Warren 支持人员，绝不会在论坛上公开显示。批准前你可以准确查看将要发送的内容。仅当该论坛页面由你本人打开时才批准。"
+            "value": "钱包地址和个人数据会从日志中移除。日志会私下发送给 Warren 支持人员，绝不会在论坛上公开显示。批准前您可以准确查看将要发送的内容。仅当该论坛页面由您本人打开时才批准。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "錢包地址和個人資料會從日誌中移除。日誌會私下傳送給 Warren 支援人員，絕不會在論壇上公開顯示。核准前你可以確切查看將要傳送的內容。僅在該論壇頁面由你本人開啟時才核准。"
+            "value": "錢包地址和個人資料會從日誌中移除。日誌會私下傳送給 Warren 支援人員，絕不會在論壇上公開顯示。核准前您可以確切查看將要傳送的內容。僅在該論壇頁面由您本人開啟時才核准。"
           }
         }
       }
@@ -83826,7 +83826,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Jurnalele nu au putut fi colectate. Încearcă din nou peste un moment."
+            "value": "Jurnalele nu au putut fi colectate. Încercați din nou peste un moment."
           }
         },
         "ru": {
@@ -83896,7 +83896,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Las consultas siguen viajando por el túnel VPN, pero el resolvedor que elija las verá. Deje esta opción desactivada salvo que esté probando la resolución DNS remota."
+            "value": "Las consultas siguen viajando por el túnel VPN, pero el resolvedor que elijas las verá. Deja esta opción desactivada salvo que estés probando la resolución DNS remota."
           }
         },
         "fa": {
@@ -83950,7 +83950,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "De aanvragen gaan nog steeds door de VPN-tunnel, maar de resolver die u kiest, ziet ze. Laat dit uitgeschakeld, tenzij u externe DNS-resolutie test."
+            "value": "De aanvragen gaan nog steeds door de VPN-tunnel, maar de resolver die je kiest, ziet ze. Laat dit uitgeschakeld, tenzij je externe DNS-resolutie test."
           }
         },
         "pl": {
@@ -84038,7 +84038,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se admite el puerto QUIC seleccionado. Cámbielo bajo la **configuración de VPN**."
+            "value": "No se admite el puerto QUIC seleccionado. Cámbialo bajo la **configuración de VPN**."
           }
         },
         "fa": {
@@ -84182,7 +84182,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El puerto de ofuscación seleccionado no es compatible, cámbielo en los **Ajustes de VPN**."
+            "value": "El puerto de ofuscación seleccionado no es compatible, cámbialo en los **Ajustes de VPN**."
           }
         },
         "fa": {
@@ -84610,7 +84610,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Esto puede resultar útil cuando no se vea afectado por la censura."
+            "value": "Esto puede resultar útil cuando no te veas afectado por la censura."
           }
         },
         "fa": {
@@ -84664,7 +84664,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dit kan nuttig zijn als u niet wordt gecensureerd."
+            "value": "Dit kan nuttig zijn als je niet wordt gecensureerd."
           }
         },
         "pl": {
@@ -84752,7 +84752,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Este dispositivo ahora se llama **%@**. Encontrará más información en «Gestionar dispositivos» en la Cuenta."
+            "value": "Este dispositivo ahora se llama **%@**. Encontrarás más información en «Gestionar dispositivos» en la Cuenta."
           }
         },
         "fa": {
@@ -84972,7 +84972,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ceasul acestui dispozitiv este decalat cu mai mult de un minut. Activează data și ora automate, apoi trimite din nou."
+            "value": "Ceasul acestui dispozitiv este decalat cu mai mult de un minut. Activați data și ora automate, apoi trimiteți din nou."
           }
         },
         "ru": {
@@ -85042,7 +85042,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El reloj de este dispositivo está desajustado: corríjalo para conectarse."
+            "value": "El reloj de este dispositivo está desajustado: corrígelo para conectarte."
           }
         },
         "fa": {
@@ -85184,7 +85184,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Este servidor debe actualizarse antes de poder conectarse a él: no ofrece cifrado con resistencia cuántica."
+            "value": "Este servidor debe actualizarse antes de que puedas conectarte a él: no ofrece cifrado con resistencia cuántica."
           }
         },
         "fa": {
@@ -85522,7 +85522,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Met deze functie kunt u die censuur omzeilen door aangepaste manieren toe te voegen om toegang te krijgen tot de API via proxy's en dergelijke methoden."
+            "value": "Met deze functie kun je die censuur omzeilen door aangepaste manieren toe te voegen om toegang te krijgen tot de API via proxy's en dergelijke methoden."
           }
         },
         "pl": {
@@ -85752,7 +85752,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Esto afecta a su anonimato"
+            "value": "Esto afecta a tu anonimato"
           }
         },
         "fa": {
@@ -85806,7 +85806,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dit heeft gevolgen voor uw anonimiteit"
+            "value": "Dit heeft gevolgen voor je anonimiteit"
           }
         },
         "pl": {
@@ -85894,7 +85894,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Este es el nombre asignado al dispositivo. Cada dispositivo conectado a una cuenta de Warren recibe un nombre único que ayuda a identificarlo cuando gestiona sus dispositivos en la aplicación o en el sitio web."
+            "value": "Este es el nombre asignado al dispositivo. Cada dispositivo conectado a una cuenta de Warren recibe un nombre único que ayuda a identificarlo cuando gestionas tus dispositivos en la aplicación o en el sitio web."
           }
         },
         "fa": {
@@ -85948,7 +85948,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dit is de naam die aan het apparaat is toegewezen. Elk apparaat dat is aangemeld op een Warren-account, krijgt een unieke naam waarmee u het kunt identificeren wanneer u uw apparaten beheert in de app of op de website."
+            "value": "Dit is de naam die aan het apparaat is toegewezen. Elk apparaat dat is aangemeld op een Warren-account, krijgt een unieke naam waarmee je het kunt identificeren wanneer je je apparaten beheert in de app of op de website."
           }
         },
         "pl": {
@@ -86036,7 +86036,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Esto cierra la sesión en todos los dispositivos que usen esta cuenta y se denegará todo acceso a VPN aunque aún quede tiempo en la cuenta. Introduzca los últimos 4 caracteres de la dirección del monedero y toque «Eliminar cuenta» si de verdad desea eliminar la cuenta:"
+            "value": "Esto cierra la sesión en todos los dispositivos que usen esta cuenta y se denegará todo acceso a VPN aunque aún quede tiempo en la cuenta. Introduce los últimos 4 caracteres de la dirección del monedero y toca «Eliminar cuenta» si de verdad deseas eliminar la cuenta:"
           }
         },
         "fa": {
@@ -86090,7 +86090,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hiermee worden alle apparaten die dit account gebruiken afgemeld en alle toegang tot VPN wordt geweigerd, ook als er nog tijd over is in het account. Voer de laatste 4 tekens van het portemonnee-adres in en klik op \"Account verwijderen\" als u het account echt wilt verwijderen:"
+            "value": "Hiermee worden alle apparaten die dit account gebruiken afgemeld en alle toegang tot VPN wordt geweigerd, ook als er nog tijd over is in het account. Voer de laatste 4 tekens van het portemonnee-adres in en klik op \"Account verwijderen\" als je het account echt wilt verwijderen:"
           }
         },
         "pl": {
@@ -86398,7 +86398,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Această cerere a expirat. Reia de pe pagina forumului."
+            "value": "Această cerere a expirat. Reluați de pe pagina forumului."
           }
         },
         "ru": {
@@ -86690,7 +86690,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Această cerere de autentificare a expirat. Reia de la pagina din browser."
+            "value": "Această cerere de autentificare a expirat. Reluați de la pagina din browser."
           }
         },
         "ru": {
@@ -86760,7 +86760,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Esta versión de Warren ya no es compatible. Para mantener su conexión protegida, debe actualizar la aplicación para seguir usándola."
+            "value": "Esta versión de Warren ya no es compatible. Para mantener tu conexión protegida, debes actualizar la aplicación para seguir usándola."
           }
         },
         "fa": {
@@ -86814,7 +86814,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deze versie van Warren wordt niet meer ondersteund. Om uw verbinding beschermd te houden, moet u de app bijwerken om deze te kunnen blijven gebruiken."
+            "value": "Deze versie van Warren wordt niet meer ondersteund. Om je verbinding beschermd te houden, moet je de app bijwerken om deze te kunnen blijven gebruiken."
           }
         },
         "pl": {
@@ -86832,7 +86832,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Această versiune de Warren nu mai este acceptată. Pentru a-ți menține conexiunea protejată, trebuie să actualizezi aplicația ca să o poți folosi în continuare."
+            "value": "Această versiune de Warren nu mai este acceptată. Pentru a vă menține conexiunea protejată, trebuie să actualizați aplicația ca să o puteți folosi în continuare."
           }
         },
         "ru": {
@@ -87762,7 +87762,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Para añadir ubicaciones a una lista, pulse el icono de lápiz o mantenga pulsado un país, una ciudad o un servidor."
+            "value": "Para añadir ubicaciones a una lista, pulsa el icono de lápiz o mantén pulsado un país, una ciudad o un servidor."
           }
         },
         "fa": {
@@ -87958,7 +87958,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Om meer toe te voegen, moet u de verbinding verbreken en het internet gebruiken via een onveilige verbinding."
+            "value": "Om meer toe te voegen, moet je de verbinding verbreken en het internet gebruiken via een onveilige verbinding."
           }
         },
         "pl": {
@@ -88046,7 +88046,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Para eludir esto, puede importar un archivo o texto, suministrado por nuestro equipo de asistencia, con nuevas direcciones IP que anulan las direcciones predeterminadas de los servidores en la vista Seleccionar ubicación."
+            "value": "Para eludir esto, puedes importar un archivo o texto, suministrado por nuestro equipo de asistencia, con nuevas direcciones IP que anulan las direcciones predeterminadas de los servidores en la vista Seleccionar ubicación."
           }
         },
         "fa": {
@@ -88100,7 +88100,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Om dit te omzeilen, kunt u een door ons ondersteuningsteam verstrekt bestand of tekst importeren, met nieuwe IP-adressen die de standaardadressen van de servers in de weergave Locatie selecteren overschrijven."
+            "value": "Om dit te omzeilen, kun je een door ons ondersteuningsteam verstrekt bestand of tekst importeren, met nieuwe IP-adressen die de standaardadressen van de servers in de weergave Locatie selecteren overschrijven."
           }
         },
         "pl": {
@@ -88188,7 +88188,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Para continuar su viaje como un ninja de la privacidad, visite nuestro sitio web para conocer otras herramientas y hábitos de privacidad."
+            "value": "Para continuar tu viaje como un ninja de la privacidad, visita nuestro sitio web para conocer otras herramientas y hábitos de privacidad."
           }
         },
         "fa": {
@@ -88242,7 +88242,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bezoek onze website om uw reis als privacyninja voort te zetten en andere privacyvriendelijke gewoonten en tools op te pikken."
+            "value": "Bezoek onze website om je reis als privacyninja voort te zetten en andere privacyvriendelijke gewoonten en tools op te pikken."
           }
         },
         "pl": {
@@ -88330,7 +88330,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Para crear una lista personalizada, pulse el signo «+» o mantenga pulsado un país, una ciudad o un servidor."
+            "value": "Para crear una lista personalizada, pulsa el signo «+» o mantén pulsado un país, una ciudad o un servidor."
           }
         },
         "fa": {
@@ -88472,7 +88472,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Para habilitar este ajuste, añada al menos un servidor."
+            "value": "Para habilitar este ajuste, añade al menos un servidor."
           }
         },
         "fa": {
@@ -88758,7 +88758,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Para empezar a usar la aplicación, primero necesita agregar tiempo a su cuenta."
+            "value": "Para empezar a usar la aplicación, primero necesitas agregar tiempo a tu cuenta."
           }
         },
         "fa": {
@@ -88812,7 +88812,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Om de app te gebruiken, moet u eerst tijd toevoegen aan uw account."
+            "value": "Om de app te gebruiken, moet je eerst tijd toevoegen aan je account."
           }
         },
         "pl": {
@@ -89184,7 +89184,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hay demasiadas conexiones simultáneas en la cuenta. Desconecte otro dispositivo o intente volver a conectarse más tarde."
+            "value": "Hay demasiadas conexiones simultáneas en la cuenta. Desconecta otro dispositivo o intenta volver a conectarte más tarde."
           }
         },
         "fa": {
@@ -89610,7 +89610,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vuelva a intentarlo"
+            "value": "Vuelve a intentarlo"
           }
         },
         "fa": {
@@ -89682,7 +89682,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Încearcă din nou"
+            "value": "Încercați din nou"
           }
         },
         "ru": {
@@ -90888,7 +90888,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se puede autenticar la cuenta. Cierre la sesión y vuelva a iniciarla."
+            "value": "No se puede autenticar la cuenta. Cierra la sesión y vuelve a iniciarla."
           }
         },
         "fa": {
@@ -90942,7 +90942,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kan het account niet authenticeren. Meld u af en vervolgens weer aan."
+            "value": "Kan het account niet authenticeren. Meld je af en vervolgens weer aan."
           }
         },
         "pl": {
@@ -91030,7 +91030,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se puede iniciar la conexión del túnel tras la actualización. Desconecte y vuelva a conectar."
+            "value": "No se puede iniciar la conexión del túnel tras la actualización. Desconecta y vuelve a conectar."
           }
         },
         "fa": {
@@ -93456,7 +93456,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vea y gestione todos los dispositivos con sesión iniciada. Puede tener hasta 5 dispositivos en una cuenta a la vez. Cada dispositivo recibe un nombre al iniciar sesión para ayudarle a distinguirlo fácilmente."
+            "value": "Ve y gestiona todos los dispositivos con sesión iniciada. Puedes tener hasta 5 dispositivos en una cuenta a la vez. Cada dispositivo recibe un nombre al iniciar sesión para ayudarte a distinguirlo fácilmente."
           }
         },
         "fa": {
@@ -93510,7 +93510,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bekijk en beheer al uw aangemelde apparaten. Eén account kan maximaal 5 apparaten tegelijkertijd bevatten. Elk apparaat krijgt bij aanmelding een naam, zodat u ze eenvoudig uit elkaar kunt houden."
+            "value": "Bekijk en beheer al je aangemelde apparaten. Eén account kan maximaal 5 apparaten tegelijkertijd bevatten. Elk apparaat krijgt bij aanmelding een naam, zodat je ze eenvoudig uit elkaar kunt houden."
           }
         },
         "pl": {
@@ -94676,7 +94676,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Warren nu poate ști care browser se autentifică, nici dacă îl ai în față chiar acum. Aplicația va semna o provocare unică cu cheia portofelului tău pentru a dovedi că ești tu."
+            "value": "Warren nu poate ști care browser se autentifică, nici dacă îl aveți în față chiar acum. Aplicația va semna o provocare unică cu cheia portofelului dvs. pentru a dovedi că sunteți dumneavoastră."
           }
         },
         "ru": {
@@ -95172,7 +95172,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Estamos experimentando algunos problemas. Inténtelo de nuevo más tarde"
+            "value": "Estamos experimentando algunos problemas. Inténtalo de nuevo más tarde"
           }
         },
         "fa": {
@@ -95512,7 +95512,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "We sturen u nooit advertenties of tips."
+            "value": "We sturen je nooit advertenties of tips."
           }
         },
         "pl": {
@@ -96606,7 +96606,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "¿Quiere proceder a %1$@ «%2$@»?"
+            "value": "¿Quieres proceder a %1$@ «%2$@»?"
           }
         },
         "fa": {
@@ -96660,7 +96660,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wilt u doorgaan met het %1$@ van \"%2$@\"?"
+            "value": "Wil je doorgaan met het %1$@ van \"%2$@\"?"
           }
         },
         "pl": {
@@ -96804,7 +96804,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wilt u doorgaan?"
+            "value": "Wil je doorgaan?"
           }
         },
         "pl": {
@@ -97230,7 +97230,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "U bent aangemeld met een ongeldige publieke sleutel. Meld u af en probeer een andere."
+            "value": "Je bent aangemeld met een ongeldige publieke sleutel. Meld je af en probeer een andere."
           }
         },
         "pl": {
@@ -97390,7 +97390,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ești protejat"
+            "value": "Sunteți protejat"
           }
         },
         "ru": {
@@ -97532,7 +97532,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ești vizibil"
+            "value": "Sunteți vizibil"
           }
         },
         "ru": {
@@ -97602,7 +97602,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Puede añadir más tiempo en la vista de la cuenta o en el sitio web para seguir usando la VPN."
+            "value": "Puedes añadir más tiempo en la vista de la cuenta o en el sitio web para seguir usando la VPN."
           }
         },
         "fa": {
@@ -97656,7 +97656,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "U kunt meer tijd toevoegen via de accountweergave of via de website om de VPN te blijven gebruiken."
+            "value": "Je kunt meer tijd toevoegen via de accountweergave of via de website om de VPN te blijven gebruiken."
           }
         },
         "pl": {
@@ -97744,7 +97744,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Puede tener hasta 5 dispositivos conectados a una cuenta de Warren."
+            "value": "Puedes tener hasta 5 dispositivos conectados a una cuenta de Warren."
           }
         },
         "fa": {
@@ -97798,7 +97798,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "U kunt maximaal 5 apparaten aangemeld hebben op één Warren-account."
+            "value": "Je kunt maximaal 5 apparaten aangemeld hebben op één Warren-account."
           }
         },
         "pl": {
@@ -97886,7 +97886,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ya puede iniciar sesión en este dispositivo."
+            "value": "Ya puedes iniciar sesión en este dispositivo."
           }
         },
         "fa": {
@@ -97940,7 +97940,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "U kunt nu doorgaan met het aanmelden bij dit apparaat."
+            "value": "Je kunt nu doorgaan met het aanmelden bij dit apparaat."
           }
         },
         "pl": {
@@ -98028,7 +98028,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Puede utilizar la función «Restaurar compras» para comprobar si hay algún pago en la aplicación realizado a través de los servicios de Apple. Si hubiera algún pago que no se ha abonado, añadiría el tiempo a la cuenta de Warren conectada actualmente."
+            "value": "Puedes utilizar la función «Restaurar compras» para comprobar si hay algún pago en la aplicación realizado a través de los servicios de Apple. Si hubiera algún pago que no se ha abonado, añadiría el tiempo a la cuenta de Warren conectada actualmente."
           }
         },
         "fa": {
@@ -98082,7 +98082,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Met de functie \"aankopen herstellen\" kunt u controleren of er betalingen in de app zijn gedaan via de diensten van Apple. Als er een betaling is die niet is bijgeschreven op uw tegoed, wordt de tijd toegevoegd aan het Warren-account dat nu is aangemeld."
+            "value": "Met de functie \"aankopen herstellen\" kun je controleren of er betalingen in de app zijn gedaan via de diensten van Apple. Als er een betaling is die niet is bijgeschreven op je tegoed, wordt de tijd toegevoegd aan het Warren-account dat nu is aangemeld."
           }
         },
         "pl": {
@@ -98226,7 +98226,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Meldingen zijn momenteel uitgeschakeld. Dit betekent dat wij u geen melding kunnen sturen wanneer er een update beschikbaar is, zodat u deze functie kunt uitschakelen of de verbinding kunt verbreken voordat u gaat bijwerken."
+            "value": "Meldingen zijn momenteel uitgeschakeld. Dit betekent dat wij je geen melding kunnen sturen wanneer er een update beschikbaar is, zodat je deze functie kunt uitschakelen of de verbinding kunt verbreken voordat je gaat bijwerken."
           }
         },
         "pl": {
@@ -98314,7 +98314,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le quedan %@ en esta cuenta."
+            "value": "Te quedan %@ en esta cuenta."
           }
         },
         "fa": {
@@ -98368,7 +98368,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "U hebt nog %@ over voor dit account."
+            "value": "Je hebt nog %@ over voor dit account."
           }
         },
         "pl": {
@@ -98528,7 +98528,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Warren nu păstrează jurnale de activitate și nu cere nici nume, nici e-mail.\n\nPolitica de confidențialitate enumeră datele pe care Warren le prelucrează, precum referințele de plată păstrate pentru rambursări, și datele pe care alegi să le trimiți, de exemplu într-un raport de problemă."
+            "value": "Warren nu păstrează jurnale de activitate și nu cere nici nume, nici e-mail.\n\nPolitica de confidențialitate enumeră datele pe care Warren le prelucrează, precum referințele de plată păstrate pentru rambursări, și datele pe care alegeți să le trimiteți, de exemplu într-un raport de problemă."
           }
         },
         "ru": {
@@ -98564,13 +98564,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Warren 不保留活动日志，也不要求提供姓名或电子邮件。\n\n隐私政策列出了 Warren 确实会处理的数据，例如为退款而保留的付款参考号，以及你选择发送的数据，例如问题报告中的内容。"
+            "value": "Warren 不保留活动日志，也不要求提供姓名或电子邮件。\n\n隐私政策列出了 Warren 确实会处理的数据，例如为退款而保留的付款参考号，以及您选择发送的数据，例如问题报告中的内容。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "Warren 不保留活動日誌，也不要求提供姓名或電子郵件。\n\n隱私權政策列出了 Warren 確實會處理的資料，例如為退款而保留的付款參考號碼，以及你選擇傳送的資料，例如問題回報中的內容。"
+            "value": "Warren 不保留活動日誌，也不要求提供姓名或電子郵件。\n\n隱私權政策列出了 Warren 確實會處理的資料，例如為退款而保留的付款參考號碼，以及您選擇傳送的資料，例如問題回報中的內容。"
           }
         }
       }
@@ -98652,7 +98652,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "U hebt geen VPN-tijd meer op dit account. "
+            "value": "Je hebt geen VPN-tijd meer op dit account. "
           }
         },
         "pl": {
@@ -98740,7 +98740,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le queda un día en esta cuenta. Añada más tiempo para seguir usando la VPN."
+            "value": "Te queda un día en esta cuenta. Añade más tiempo para seguir usando la VPN."
           }
         },
         "fa": {
@@ -98794,7 +98794,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "U hebt nog één dag over voor dit account. Voeg meer tijd toe om de VPN te blijven gebruiken."
+            "value": "Je hebt nog één dag over voor dit account. Voeg meer tijd toe om de VPN te blijven gebruiken."
           }
         },
         "pl": {
@@ -98882,7 +98882,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ha quitado este dispositivo. Vuelva a iniciar la sesión para conectarse."
+            "value": "Has quitado este dispositivo. Vuelve a iniciar la sesión para conectarte."
           }
         },
         "fa": {
@@ -98936,7 +98936,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "U hebt dit apparaat verwijderd. U moet zich opnieuw aanmelden om het opnieuw te verbinden."
+            "value": "Je hebt dit apparaat verwijderd. Je moet je opnieuw aanmelden om het opnieuw te verbinden."
           }
         },
         "pl": {
@@ -99024,7 +99024,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tiene cambios sin guardar."
+            "value": "Tienes cambios sin guardar."
           }
         },
         "fa": {
@@ -99078,7 +99078,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "U hebt niet-opgeslagen wijzigingen."
+            "value": "Je hebt niet-opgeslagen wijzigingen."
           }
         },
         "pl": {
@@ -99244,7 +99244,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Raportul tău de eroare de pe forumul Warren (subiectul %lld) cere acestei aplicații să atașeze jurnalele sale tehnice, pentru a ajuta la diagnosticarea problemei."
+            "value": "Raportul dvs. de eroare de pe forumul Warren (subiectul %lld) cere acestei aplicații să atașeze jurnalele sale tehnice, pentru a ajuta la diagnosticarea problemei."
           }
         },
         "ru": {
@@ -99386,7 +99386,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Codul tău"
+            "value": "Codul dvs."
           }
         },
         "ru": {
@@ -99422,13 +99422,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "你的兑换码"
+            "value": "您的兑换码"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "你的兌換碼"
+            "value": "您的兌換碼"
           }
         }
       }
@@ -99528,7 +99528,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Conexiunea ta nu este criptată"
+            "value": "Conexiunea dvs. nu este criptată"
           }
         },
         "ru": {
@@ -99598,7 +99598,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Su dispositivo"
+            "value": "Tu dispositivo"
           }
         },
         "fa": {
@@ -99652,7 +99652,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uw apparaat"
+            "value": "Je apparaat"
           }
         },
         "pl": {
@@ -99740,7 +99740,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Su dispositivo (%@)"
+            "value": "Tu dispositivo (%@)"
           }
         },
         "fa": {
@@ -99794,7 +99794,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uw apparaat (%@)"
+            "value": "Je apparaat (%@)"
           }
         },
         "pl": {
@@ -99936,7 +99936,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uw apparaat is offline. De tunnel wordt automatisch verbonden wanneer uw apparaat weer online is."
+            "value": "Je apparaat is offline. De tunnel wordt automatisch verbonden wanneer je apparaat weer online is."
           }
         },
         "pl": {
@@ -100024,7 +100024,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Su dispositivo no tiene conexión. Intente conectarse de nuevo cuando el dispositivo tenga acceso a Internet."
+            "value": "Tu dispositivo no tiene conexión. Intenta conectarte de nuevo cuando el dispositivo tenga acceso a Internet."
           }
         },
         "fa": {
@@ -100078,7 +100078,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uw apparaat is offline. Probeer opnieuw verbinding te maken wanneer het apparaat toegang heeft tot internet."
+            "value": "Je apparaat is offline. Probeer opnieuw verbinding te maken wanneer het apparaat toegang heeft tot internet."
           }
         },
         "pl": {
@@ -100166,7 +100166,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Su dispositivo está sin conexión. Warren se reconectará automáticamente en cuanto vuelva la red."
+            "value": "Tu dispositivo está sin conexión. Warren se reconectará automáticamente en cuanto vuelva la red."
           }
         },
         "fa": {
@@ -100220,7 +100220,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uw apparaat is offline. Warren maakt automatisch opnieuw verbinding zodra het netwerk terug is."
+            "value": "Je apparaat is offline. Warren maakt automatisch opnieuw verbinding zodra het netwerk terug is."
           }
         },
         "pl": {
@@ -100238,7 +100238,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dispozitivul tău este offline. Warren se va reconecta automat imediat ce rețeaua revine."
+            "value": "Dispozitivul dvs. este offline. Warren se va reconecta automat imediat ce rețeaua revine."
           }
         },
         "ru": {
@@ -100386,7 +100386,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Jurnalele tale au ajuns la echipa de suport Warren."
+            "value": "Jurnalele dvs. au ajuns la echipa de suport Warren."
           }
         },
         "ru": {
@@ -100510,7 +100510,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uw vorige exitserver werd onbereikbaar. Warren heeft u automatisch via een alternatieve server geleid."
+            "value": "Je vorige exitserver werd onbereikbaar. Warren heeft je automatisch via een alternatieve server geleid."
           }
         },
         "pl": {
@@ -100598,7 +100598,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sus compras anteriores ya se han añadido a esta cuenta."
+            "value": "Tus compras anteriores ya se han añadido a esta cuenta."
           }
         },
         "fa": {
@@ -100652,7 +100652,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uw eerdere aankopen zijn al toegevoegd aan dit account."
+            "value": "Je eerdere aankopen zijn al toegevoegd aan dit account."
           }
         },
         "pl": {
@@ -100740,7 +100740,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sus compras anteriores se han añadido a su cuenta."
+            "value": "Tus compras anteriores se han añadido a tu cuenta."
           }
         },
         "fa": {
@@ -100794,7 +100794,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uw eerdere aankopen zijn toegevoegd aan uw account."
+            "value": "Je eerdere aankopen zijn toegevoegd aan je account."
           }
         },
         "pl": {
@@ -100882,7 +100882,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Su compra se ha reembolsado correctamente."
+            "value": "Tu compra se ha reembolsado correctamente."
           }
         },
         "fa": {
@@ -100936,7 +100936,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uw aankoop is terugbetaald."
+            "value": "Je aankoop is terugbetaald."
           }
         },
         "pl": {
@@ -101102,7 +101102,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Raportul tău a fost primit. Revino la fila forumului pentru a termina publicarea."
+            "value": "Raportul dvs. a fost primit. Reveniți la fila forumului pentru a termina publicarea."
           }
         },
         "ru": {
@@ -101226,7 +101226,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "U bent er helemaal klaar voor!"
+            "value": "Je bent er helemaal klaar voor!"
           }
         },
         "pl": {
@@ -102172,7 +102172,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La opción «%@» está habilitada. Deshabilítela antes de actualizar o perderá conectividad de red. Esto expondrá brevemente su tráfico al volver a conectarse a la VPN."
+            "value": "La opción «%@» está habilitada. Deshabilítala antes de actualizar o perderás conectividad de red. Esto expondrá brevemente tu tráfico al volver a conectarse a la VPN."
           }
         },
         "fa": {
@@ -102226,7 +102226,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "\"%@\" is ingeschakeld. Schakel deze functie uit voordat u gaat bijwerken, anders verliest u de netwerkverbinding. Hierdoor wordt uw verkeer kort blootgesteld terwijl u opnieuw verbinding maakt met de VPN."
+            "value": "\"%@\" is ingeschakeld. Schakel deze functie uit voordat je gaat bijwerken, anders verlies je de netwerkverbinding. Hierdoor wordt je verkeer kort blootgesteld terwijl je opnieuw verbinding maakt met de VPN."
           }
         },
         "pl": {
@@ -102316,7 +102316,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La opción «%@» está habilitada. Deshabilítela o desconéctese antes de actualizar o perderá conectividad de red."
+            "value": "La opción «%@» está habilitada. Deshabilítala o desconéctate antes de actualizar o perderás conectividad de red."
           }
         },
         "fa": {
@@ -102370,7 +102370,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "\"%@\" is ingeschakeld. Schakel deze functie uit of verbreek de verbinding voordat u bijwerkt, anders verliest u de netwerkverbinding."
+            "value": "\"%@\" is ingeschakeld. Schakel deze functie uit of verbreek de verbinding voordat je bijwerkt, anders verlies je de netwerkverbinding."
           }
         },
         "pl": {
@@ -102833,7 +102833,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Browserul tău finalizează autentificarea pe forumul comunității Warren."
+            "value": "Browserul dvs. finalizează autentificarea pe forumul comunității Warren."
           }
         },
         "ru": {
@@ -103129,7 +103129,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Codul tău de 6 cifre"
+            "value": "Codul dvs. de 6 cifre"
           }
         },
         "ru": {
@@ -103277,7 +103277,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Introdu acest cod pe pagina de autentificare a celuilalt dispozitiv. Nu-l citi niciodată cu voce tare și nu-l trimite nimănui, nici măcar cuiva care spune că este de la Warren."
+            "value": "Introduceți acest cod pe pagina de autentificare a celuilalt dispozitiv. Nu-l citiți niciodată cu voce tare și nu-l trimiteți nimănui, nici măcar cuiva care spune că este de la Warren."
           }
         },
         "ru": {
@@ -103425,7 +103425,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Acest link era pentru o autentificare pe alt dispozitiv, deși nu spunea asta. Dacă cineva ți l-a trimis, încearcă să se autentifice în locul tău: nu-i da acest cod."
+            "value": "Acest link era pentru o autentificare pe alt dispozitiv, deși nu spunea asta. Dacă cineva vi l-a trimis, încearcă să se autentifice în locul dumneavoastră: nu-i dați acest cod."
           }
         },
         "ru": {
@@ -105876,7 +105876,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Seleccione la ubicación. La ubicación actual es %@"
+            "value": "Selecciona la ubicación. La ubicación actual es %@"
           }
         },
         "fa": {
@@ -107818,7 +107818,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Esta cuenta se trasladó a otra frase de recuperación. Inicie sesión con la nueva frase para seguir usando Warren."
+            "value": "Esta cuenta se trasladó a otra frase de recuperación. Inicia sesión con la nueva frase para seguir usando Warren."
           }
         },
         "fa": {
@@ -107968,7 +107968,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Actualización necesaria: esta cuenta ahora inicia sesión con su clave poscuántica. Actualice Warren para seguir usándola."
+            "value": "Actualización necesaria: esta cuenta ahora inicia sesión con su clave poscuántica. Actualiza Warren para seguir usándola."
           }
         },
         "fa": {
@@ -108597,7 +108597,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Het lijkt erop dat u een publieke sleutel heeft ingevoerd in plaats van een vouchercode. Als u het actieve account wilt wijzigen, meld u dan eerst af."
+            "value": "Het lijkt erop dat je een publieke sleutel hebt ingevoerd in plaats van een vouchercode. Als je het actieve account wilt wijzigen, meld je dan eerst af."
           }
         },
         "pl": {
@@ -109111,7 +109111,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Esto está tardando más de lo normal. Warren sigue intentándolo; si no logra conectarse, informe del problema en nuestro foro de la comunidad."
+            "value": "Esto está tardando más de lo normal. Warren sigue intentándolo; si no logra conectarse, informa del problema en nuestro foro de la comunidad."
           }
         },
         "fa": {
@@ -109253,7 +109253,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se puede iniciar la conexión del túnel. Informe del problema en nuestro foro de la comunidad."
+            "value": "No se puede iniciar la conexión del túnel. Informa del problema en nuestro foro de la comunidad."
           }
         },
         "fa": {

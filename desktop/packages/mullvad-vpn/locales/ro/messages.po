@@ -1287,7 +1287,7 @@ msgstr "Încercați din nou"
 #. %(email)s - support email
 msgctxt "error-boundary-view"
 msgid "Something went wrong. Please contact us at %(email)s"
-msgstr "A apărut o eroare. Te rugăm să ne contactezi la adresa %(email)s"
+msgstr "A apărut o eroare. Vă rugăm să ne contactați la adresa %(email)s"
 
 #. Button label on the fatal-error view that reloads the app
 #. interface, as an alternative to force-quitting the app.
@@ -1575,7 +1575,7 @@ msgstr "Înțeleg că acest lucru îmi va înlocui definitiv identitatea actual�
 
 msgctxt "keys-view"
 msgid "Identity restored. Your new Warren wallet is now active."
-msgstr "Identitatea a fost restabilită. Noul tău portofel Warren este acum activ."
+msgstr "Identitatea a fost restabilită. Noul dvs. portofel Warren este acum activ."
 
 #. Shown when the daemon has no Warren BIP39 mnemonic
 #. stored (= identity never bootstrapped). User must
@@ -1750,7 +1750,7 @@ msgstr "Ieșire"
 #. %(lockdownModeSettingName)s - The translation of "Lockdown mode"
 msgctxt "login-view"
 msgid "<b>%(lockdownModeSettingName)s</b> is enabled. Disable it to unblock your connection."
-msgstr "<b>%(lockdownModeSettingName)s</b> este activată. Dezactiveaz-o pentru a debloca conexiunea."
+msgstr "<b>%(lockdownModeSettingName)s</b> este activată. Dezactivați-o pentru a debloca conexiunea."
 
 #. Text in button that allows user to create a new account.
 msgctxt "login-view"
@@ -1973,7 +1973,7 @@ msgstr "Confidențialitatea dvs. ar putea fi pusă în pericol de această versi
 #. The system notification which is displayed to the user when the running app becomes unsupported.
 msgctxt "notifications"
 msgid "Your privacy might be at risk with this unsupported app version. Please update now."
-msgstr "Confidențialitatea dvs. ar putea fi pusă în pericol de această versiune a aplicației care nu mai beneficiază de asistență. Te rugăm să o actualizezi acum."
+msgstr "Confidențialitatea dvs. ar putea fi pusă în pericol de această versiune a aplicației care nu mai beneficiază de asistență. Vă rugăm să o actualizați acum."
 
 msgctxt "notifications"
 msgid "Automatic renewal charged: 1 month will be added to your Warren time. You can turn auto-renewal off anytime in Account settings."
@@ -2068,7 +2068,7 @@ msgstr "dezactivat"
 
 msgctxt "port-forwarding-view"
 msgid "This public port is already in use on this exit. Keep your port by switching exit, let the exit assign a free public port, or type another port above."
-msgstr "Acest port public este deja ocupat pe acest server de ieșire. Păstrează-ți portul schimbând serverul de ieșire, lasă serverul să atribuie un port public liber sau scrie mai sus alt port."
+msgstr "Acest port public este deja ocupat pe acest server de ieșire. Păstrați-vă portul schimbând serverul de ieșire, lăsați serverul să atribuie un port public liber sau scrieți mai sus alt port."
 
 #. Cancel button label for voucher redemption.
 msgctxt "redeem-voucher-alert"
@@ -3126,7 +3126,7 @@ msgstr "Totul e gata"
 
 msgctxt "warren-onboarding"
 msgid "Checking... (click to refresh now)"
-msgstr "Se verifică... (dă clic pentru a reîmprospăta pagina)"
+msgstr "Se verifică... (dați clic pentru a reîmprospăta pagina)"
 
 msgctxt "warren-onboarding"
 msgid "Configuration complete. Pick a country and connect to Warren."
@@ -3393,23 +3393,23 @@ msgstr "Am salvat fraza mea de recuperare și înțeleg că acest cont va fi eli
 
 msgctxt "account-view"
 msgid "If you have not backed up your recovery phrase, your subscription will be lost permanently."
-msgstr "Dacă nu ți-ai salvat fraza de recuperare, abonamentul tău va fi pierdut definitiv."
+msgstr "Dacă nu v-ați salvat fraza de recuperare, abonamentul dvs. va fi pierdut definitiv."
 
 msgctxt "account-view"
 msgid "Log out of this account?"
-msgstr "Te deconectezi de la acest cont?"
+msgstr "Vă deconectați de la acest cont?"
 
 msgctxt "account-view"
 msgid "Logging out erases this account from this device. There is no email or password to log back in, your recovery phrase is the ONLY way to restore it."
-msgstr "Deconectarea șterge acest cont de pe acest dispozitiv. Nu există e-mail sau parolă pentru reconectare, fraza ta de recuperare este SINGURUL mod de a-l restaura."
+msgstr "Deconectarea șterge acest cont de pe acest dispozitiv. Nu există e-mail sau parolă pentru reconectare, fraza dvs. de recuperare este SINGURUL mod de a-l restaura."
 
 msgctxt "login-view"
 msgid "Back up your recovery phrase"
-msgstr "Salvează-ți fraza de recuperare"
+msgstr "Salvați-vă fraza de recuperare"
 
 msgctxt "login-view"
 msgid "Could not read the new recovery phrase. Try again."
-msgstr "Nu s-a putut citi noua frază de recuperare. Încearcă din nou."
+msgstr "Nu s-a putut citi noua frază de recuperare. Încercați din nou."
 
 msgctxt "login-view"
 msgid "Discard"
@@ -3425,11 +3425,11 @@ msgstr "O frază care nu are încă un cont Warren deschide unul nou."
 
 msgctxt "login-view"
 msgid "Enter your recovery phrase, 12 or 24 words separated by spaces."
-msgstr "Introdu fraza de recuperare, 12 sau 24 de cuvinte separate prin spații."
+msgstr "Introduceți fraza de recuperare, 12 sau 24 de cuvinte separate prin spații."
 
 msgctxt "login-view"
 msgid "Go back only if you meant to restore an account you already have."
-msgstr "Întoarce-te doar dacă voiai să restaurezi un cont pe care îl ai deja."
+msgstr "Întoarceți-vă doar dacă voiați să restaurați un cont pe care îl aveți deja."
 
 msgctxt "login-view"
 msgid "I already have a recovery phrase"
@@ -3441,7 +3441,7 @@ msgstr "Mi-am notat fraza de recuperare într-un loc sigur."
 
 msgctxt "login-view"
 msgid "Invalid recovery phrase. Check the words and their order, then try again."
-msgstr "Frază de recuperare invalidă. Verifică cuvintele și ordinea lor, apoi încearcă din nou."
+msgstr "Frază de recuperare invalidă. Verificați cuvintele și ordinea lor, apoi încercați din nou."
 
 msgctxt "login-view"
 msgid "Keep it"
@@ -3453,7 +3453,7 @@ msgstr "Restaurează contul"
 
 msgctxt "login-view"
 msgid "Restore your account"
-msgstr "Restaurează-ți contul"
+msgstr "Restaurați-vă contul"
 
 msgctxt "login-view"
 msgid "The account that was just created will be abandoned and its recovery phrase will not be shown again."
@@ -3461,7 +3461,7 @@ msgstr "Contul tocmai creat va fi abandonat, iar fraza sa de recuperare nu va ma
 
 msgctxt "login-view"
 msgid "Warren uses a non-custodial wallet: your account is a recovery phrase that only you hold."
-msgstr "Warren folosește un portofel fără custodie: contul tău este o frază de recuperare pe care doar tu o deții."
+msgstr "Warren folosește un portofel fără custodie: contul dvs. este o frază de recuperare pe care doar dumneavoastră o dețineți."
 
 msgctxt "login-view"
 msgid "Welcome to Warren"
@@ -3469,7 +3469,7 @@ msgstr "Bun venit la Warren"
 
 msgctxt "login-view"
 msgid "Write these words down and keep them safe. They are the only way to restore your account if you lose this device."
-msgstr "Notează aceste cuvinte și păstrează-le în siguranță. Sunt singurul mod de a-ți restaura contul dacă pierzi acest dispozitiv."
+msgstr "Notați aceste cuvinte și păstrați-le în siguranță. Sunt singurul mod de a vă restaura contul dacă pierdeți acest dispozitiv."
 
 msgctxt "connect-view"
 msgid "I’ve completed payment"
@@ -3488,7 +3488,7 @@ msgstr "Continuă"
 
 msgctxt "connect-view"
 msgid "Checking... (click to refresh now)"
-msgstr "Se verifică... (apasă pentru a reîmprospăta acum)"
+msgstr "Se verifică... (apăsați pentru a reîmprospăta acum)"
 
 msgctxt "connect-view"
 msgid "Port forwarding: %(ports)s"
@@ -3504,11 +3504,11 @@ msgstr "+ Adaugă un port"
 
 msgctxt "port-forwarding-view"
 msgid "Each port you add is opened on the exit and forwarded to the same port on your device. Changes apply immediately, no reconnection needed."
-msgstr "Fiecare port pe care îl adaugi este deschis pe serverul de ieșire și redirecționat către același port de pe dispozitivul tău. Modificările se aplică imediat, fără reconectare."
+msgstr "Fiecare port pe care îl adăugați este deschis pe serverul de ieșire și redirecționat către același port de pe dispozitivul dvs. Modificările se aplică imediat, fără reconectare."
 
 msgctxt "port-forwarding-view"
 msgid "Last port change before a temporary block. Wait a moment before changing it again."
-msgstr "Ultima modificare de port înainte de o blocare temporară. Așteaptă un moment înainte de a-l schimba din nou."
+msgstr "Ultima modificare de port înainte de o blocare temporară. Așteptați un moment înainte de a-l schimba din nou."
 
 msgctxt "port-forwarding-view"
 msgid "Maximum of %(max)d ports reached"
@@ -3516,7 +3516,7 @@ msgstr "S-a atins maximul de %(max)d porturi"
 
 msgctxt "port-forwarding-view"
 msgid "No port yet. Add one to open it on the exit."
-msgstr "Niciun port deocamdată. Adaugă unul pentru a-l deschide pe serverul de ieșire."
+msgstr "Niciun port deocamdată. Adăugați unul pentru a-l deschide pe serverul de ieșire."
 
 msgctxt "port-forwarding-view"
 msgid "Port"
@@ -3536,11 +3536,11 @@ msgstr "Stare: se așteaptă o conexiune activă la tunel pentru a configura map
 
 msgctxt "port-forwarding-view"
 msgid "This port is already in your list."
-msgstr "Acest port este deja în lista ta."
+msgstr "Acest port este deja în lista dvs."
 
 msgctxt "port-forwarding-view"
 msgid "Too many port changes. You can change ports again in %(countdown)s."
-msgstr "Prea multe modificări de port. Poți schimba porturile din nou în %(countdown)s."
+msgstr "Prea multe modificări de port. Puteți schimba porturile din nou în %(countdown)s."
 
 msgctxt "port-forwarding-view"
 msgid "applying…"
@@ -3584,23 +3584,23 @@ msgstr "Multihop"
 
 msgctxt "forum-login"
 msgid "Sign-in refused: this computer’s clock is off by more than a minute. Enable automatic date and time, then start again from the browser page."
-msgstr "Autentificare refuzată: ceasul acestui computer este decalat cu mai mult de un minut. Activează data și ora automate, apoi reia de la pagina din browser."
+msgstr "Autentificare refuzată: ceasul acestui computer este decalat cu mai mult de un minut. Activați data și ora automate, apoi reluați de la pagina din browser."
 
 msgctxt "forum-login"
 msgid "Approve only if you are looking at that sign-in page right now. If someone sent you this code, they are signing in as you. No email and no password are used."
-msgstr "Aprobă doar dacă te uiți chiar acum la acea pagină de autentificare. Dacă cineva ți-a trimis acest cod, se autentifică în numele tău. Nu se folosesc adrese de e-mail sau parole."
+msgstr "Aprobați doar dacă vă uitați chiar acum la acea pagină de autentificare. Dacă cineva v-a trimis acest cod, se autentifică în numele dumneavoastră. Nu se folosesc adrese de e-mail sau parole."
 
 msgctxt "forum-login"
 msgid "Warren cannot tell which browser is being signed in, or whether it is in front of you right now. Your app will sign a one-time challenge with your wallet key to prove it is you."
-msgstr "Warren nu poate ști care browser se autentifică, nici dacă îl ai în față chiar acum. Aplicația va semna o provocare unică cu cheia portofelului tău pentru a dovedi că ești tu."
+msgstr "Warren nu poate ști care browser se autentifică, nici dacă îl aveți în față chiar acum. Aplicația va semna o provocare unică cu cheia portofelului dvs. pentru a dovedi că sunteți dumneavoastră."
 
 msgctxt "forum-login"
 msgid "Sign in to the forum on another device?"
-msgstr "Te autentifici pe forum de pe alt dispozitiv?"
+msgstr "Vă autentificați pe forum de pe alt dispozitiv?"
 
 msgctxt "forum-login"
 msgid "A sign-in to the Warren community forum was requested. Your app will sign a one-time challenge with your wallet key to prove it is you."
-msgstr "S-a solicitat autentificarea pe forumul comunității Warren. Aplicația va semna o provocare unică cu cheia portofelului tău pentru a dovedi că ești tu."
+msgstr "S-a solicitat autentificarea pe forumul comunității Warren. Aplicația va semna o provocare unică cu cheia portofelului dvs. pentru a dovedi că sunteți dumneavoastră."
 
 msgctxt "forum-login"
 msgid "Approve sign-in"
@@ -3612,19 +3612,19 @@ msgstr "Anulează"
 
 msgctxt "forum-login"
 msgid "No email and no password are used. You appear under a random pseudonym, and only the Warren support team can match it to a wallet, for support purposes. Only approve if you started this sign-in."
-msgstr "Nu se folosesc nici e-mail, nici parolă. Apari sub un pseudonim aleatoriu, pe care doar echipa de suport Warren îl poate asocia unui portofel, în scop de suport. Aprobă doar dacă tu ai inițiat această conectare."
+msgstr "Nu se folosesc nici e-mail, nici parolă. Apăreți sub un pseudonim aleatoriu, pe care doar echipa de suport Warren îl poate asocia unui portofel, în scop de suport. Aprobați doar dacă dumneavoastră ați inițiat această conectare."
 
 msgctxt "forum-login"
 msgid "Sign in to the Warren community forum?"
-msgstr "Te autentifici pe forumul comunității Warren?"
+msgstr "Vă autentificați pe forumul comunității Warren?"
 
 msgctxt "forum-login"
 msgid "Sign-in failed. Please try again in a moment."
-msgstr "Autentificarea a eșuat. Te rugăm să încerci din nou peste un moment."
+msgstr "Autentificarea a eșuat. Vă rugăm să încercați din nou peste un moment."
 
 msgctxt "forum-login"
 msgid "Signing, please wait."
-msgstr "Se semnează, te rugăm să aștepți."
+msgstr "Se semnează, vă rugăm să așteptați."
 
 msgctxt "support-view"
 msgid "Community forum"
@@ -3636,15 +3636,15 @@ msgstr "Locație aleatorie"
 
 msgctxt "tunnel-control"
 msgid "You are protected"
-msgstr "Ești protejat"
+msgstr "Sunteți protejat"
 
 msgctxt "tunnel-control"
 msgid "You are visible"
-msgstr "Ești vizibil"
+msgstr "Sunteți vizibil"
 
 msgctxt "tunnel-control"
 msgid "Your connection is not encrypted"
-msgstr "Conexiunea ta nu este criptată"
+msgstr "Conexiunea dvs. nu este criptată"
 
 msgctxt "tunnel-control"
 msgid "Disconnecting..."
@@ -3664,7 +3664,7 @@ msgstr "Atașezi logurile la raportul de eroare?"
 
 msgctxt "forum-attach"
 msgid "Attaching the logs failed. Please try again in a moment."
-msgstr "Atașarea logurilor a eșuat. Te rugăm să încerci din nou peste un moment."
+msgstr "Atașarea logurilor a eșuat. Vă rugăm să încercați din nou peste un moment."
 
 msgctxt "forum-attach"
 msgid "Cancel"
@@ -3676,7 +3676,7 @@ msgstr "Doar autorul raportului de eroare poate atașa loguri la acesta."
 
 msgctxt "forum-attach"
 msgid "Sending, please wait."
-msgstr "Se trimite, te rugăm să aștepți."
+msgstr "Se trimite, vă rugăm să așteptați."
 
 msgctxt "forum-attach"
 msgid "The log file is too large to attach."
@@ -3684,15 +3684,15 @@ msgstr "Fișierul log este prea mare pentru a fi atașat."
 
 msgctxt "forum-attach"
 msgid "Your Warren account is not ready yet, so the logs cannot be signed. Finish setting up the app, then attach them from the forum page."
-msgstr "Contul tău Warren nu este încă pregătit, deci jurnalele nu pot fi semnate. Termină configurarea aplicației, apoi atașează-le din pagina forumului."
+msgstr "Contul dvs. Warren nu este încă pregătit, deci jurnalele nu pot fi semnate. Terminați configurarea aplicației, apoi atașați-le din pagina forumului."
 
 msgctxt "forum-attach"
 msgid "The Warren support service could not accept the report. Nothing is wrong on your side. Try again later, and say so on the forum if it keeps failing."
-msgstr "Serviciul de asistență Warren nu a putut accepta raportul. Nimic nu este în neregulă la tine. Încearcă din nou mai târziu și spune pe forum dacă problema persistă."
+msgstr "Serviciul de asistență Warren nu a putut accepta raportul. Nimic nu este în neregulă la dumneavoastră. Încercați din nou mai târziu și spuneți pe forum dacă problema persistă."
 
 msgctxt "forum-attach"
 msgid "Wallet addresses and personal data are redacted from the logs. They go privately to the Warren support staff and never appear publicly on the forum. You can view exactly what will be sent before approving."
-msgstr "Adresele de portofel și datele personale sunt eliminate din jurnale. Jurnalele ajung în privat la echipa de suport Warren și nu apar niciodată public pe forum. Poți vedea exact ce se trimite înainte de a aproba."
+msgstr "Adresele de portofel și datele personale sunt eliminate din jurnale. Jurnalele ajung în privat la echipa de suport Warren și nu apar niciodată public pe forum. Puteți vedea exact ce se trimite înainte de a aproba."
 
 msgctxt "forum-attach"
 msgid "This request has expired. Start again from the forum page."
@@ -3704,7 +3704,7 @@ msgstr "Vizualizează logurile"
 
 msgctxt "forum-attach"
 msgid "Your bug report on the Warren forum (topic %(topicId)d) asks to attach the app technical logs to help diagnose the problem."
-msgstr "Raportul tău de eroare de pe forumul Warren (subiectul %(topicId)d) cere atașarea logurilor tehnice ale aplicației pentru a ajuta la diagnosticarea problemei."
+msgstr "Raportul dvs. de eroare de pe forumul Warren (subiectul %(topicId)d) cere atașarea logurilor tehnice ale aplicației pentru a ajuta la diagnosticarea problemei."
 
 msgctxt "forum-attach"
 msgid "Your new bug report being composed on the Warren forum asks to attach the app technical logs to help diagnose the problem."
@@ -3759,15 +3759,15 @@ msgstr "Se blochează internetul: accesul dvs. a fost revocat după raportări r
 
 msgctxt "forum-activity-view"
 msgid "%(actor)s liked your post"
-msgstr "%(actor)s a apreciat mesajul tău"
+msgstr "%(actor)s a apreciat mesajul dvs."
 
 msgctxt "forum-activity-view"
 msgid "%(actor)s linked to your post"
-msgstr "%(actor)s a pus un link către mesajul tău"
+msgstr "%(actor)s a pus un link către mesajul dvs."
 
 msgctxt "forum-activity-view"
 msgid "%(actor)s mentioned you"
-msgstr "%(actor)s te-a menționat"
+msgstr "%(actor)s v-a menționat"
 
 msgctxt "forum-activity-view"
 msgid "%(actor)s opened a new topic"
@@ -3775,7 +3775,7 @@ msgstr "%(actor)s a deschis un subiect nou"
 
 msgctxt "forum-activity-view"
 msgid "%(actor)s quoted you"
-msgstr "%(actor)s te-a citat"
+msgstr "%(actor)s v-a citat"
 
 msgctxt "forum-activity-view"
 msgid "%(actor)s replied"
@@ -3783,11 +3783,11 @@ msgstr "%(actor)s a răspuns"
 
 msgctxt "forum-activity-view"
 msgid "%(actor)s sent you a message"
-msgstr "%(actor)s ți-a trimis un mesaj"
+msgstr "%(actor)s v-a trimis un mesaj"
 
 msgctxt "forum-activity-view"
 msgid "Could not reach the forum. Check your connection and try again."
-msgstr "Forumul nu a putut fi contactat. Verifică conexiunea și încearcă din nou."
+msgstr "Forumul nu a putut fi contactat. Verificați conexiunea și încercați din nou."
 
 msgctxt "forum-activity-view"
 msgid "Forum"
@@ -3799,7 +3799,7 @@ msgstr "Activitate nouă pe forum"
 
 msgctxt "forum-activity-view"
 msgid "Nothing new on the forum. Come and ask a question, or help someone else out."
-msgstr "Nimic nou pe forum. Vino să pui o întrebare, sau dă o mână de ajutor cuiva."
+msgstr "Nimic nou pe forum. Veniți să puneți o întrebare, sau dați o mână de ajutor cuiva."
 
 msgctxt "forum-activity-view"
 msgid "Open the forum"
@@ -3811,11 +3811,11 @@ msgstr "Cineva"
 
 msgctxt "forum-activity-view"
 msgid "Try again"
-msgstr "Încearcă din nou"
+msgstr "Încercați din nou"
 
 msgctxt "forum-activity-view"
 msgid "You earned a badge"
-msgstr "Ai primit o insignă"
+msgstr "Ați primit o insignă"
 
 msgctxt "forum-activity-view"
 msgid "You post as %(handle)s"
@@ -3914,7 +3914,7 @@ msgstr "Se așteaptă un port public"
 
 msgctxt "port-forwarding-view"
 msgid "Warren can enter the public port into your torrent client and update it whenever it changes. Enable the client’s web interface first."
-msgstr "Warren poate introduce portul public în clientul tău torrent și îl poate actualiza ori de câte ori se schimbă. Activează mai întâi interfața web a clientului."
+msgstr "Warren poate introduce portul public în clientul dvs. torrent și îl poate actualiza ori de câte ori se schimbă. Activați mai întâi interfața web a clientului."
 
 msgctxt "port-forwarding-view"
 msgid "Web interface address"
@@ -3938,19 +3938,19 @@ msgstr "Marchează tot ca citit"
 
 msgctxt "user-interface-settings-view"
 msgid "Be told when someone replies to you on the community forum. Turning this off also hides the forum bell."
-msgstr "Află când îți răspunde cineva pe forumul comunității. Dezactivarea ascunde și clopoțelul forumului."
+msgstr "Aflați când vă răspunde cineva pe forumul comunității. Dezactivarea ascunde și clopoțelul forumului."
 
 msgctxt "forum-login"
 msgid "This link was for a sign-in on another device, but it did not say so. If someone sent it to you, they are trying to sign in as you: do not give them this code."
-msgstr "Acest link era pentru o autentificare pe alt dispozitiv, deși nu spunea asta. Dacă cineva ți l-a trimis, încearcă să se autentifice în locul tău: nu-i da acest cod."
+msgstr "Acest link era pentru o autentificare pe alt dispozitiv, deși nu spunea asta. Dacă cineva vi l-a trimis, încearcă să se autentifice în locul dumneavoastră: nu-i dați acest cod."
 
 msgctxt "forum-login"
 msgid "This sign-in request has expired. Start again from the browser page."
-msgstr "Această cerere de autentificare a expirat. Reia de la pagina din browser."
+msgstr "Această cerere de autentificare a expirat. Reluați de la pagina din browser."
 
 msgctxt "forum-sign-in-code"
 msgid "Sign in to the forum with a code"
-msgstr "Autentifică-te pe forum cu un cod"
+msgstr "Autentificați-vă pe forum cu un cod"
 
 msgctxt "forum-sign-in-code"
 msgid "When the forum’s \"Open the Warren app\" button did nothing"
@@ -3958,7 +3958,7 @@ msgstr "Când butonul \"Deschide aplicația Warren\" de pe forum nu a făcut nim
 
 msgctxt "forum-sign-in-code"
 msgid "On the forum sign-in page, the session code is shown under the button. Type it here to approve that sign-in from this app. The page keeps waiting while you do."
-msgstr "Pe pagina de autentificare a forumului, codul de sesiune este afișat sub buton. Introdu-l aici pentru a aproba acea autentificare din această aplicație. Pagina așteaptă în continuare între timp."
+msgstr "Pe pagina de autentificare a forumului, codul de sesiune este afișat sub buton. Introduceți-l aici pentru a aproba acea autentificare din această aplicație. Pagina așteaptă în continuare între timp."
 
 msgctxt "forum-sign-in-code"
 msgid "Sign-in code"
@@ -3998,7 +3998,7 @@ msgstr "De fiecare dată"
 
 msgctxt "report-problem"
 msgid "Forum access requires a Warren subscription. This wallet has never subscribed: use the help form on the website instead."
-msgstr "Accesul la forum necesită un abonament Warren. Acest portofel nu a avut niciodată unul: folosește în schimb formularul de ajutor de pe site."
+msgstr "Accesul la forum necesită un abonament Warren. Acest portofel nu a avut niciodată unul: folosiți în schimb formularul de ajutor de pe site."
 
 msgctxt "report-problem"
 msgid "How can we make it happen too? (optional)"
@@ -4034,7 +4034,7 @@ msgstr "Publicat ca %(handle)s."
 
 msgctxt "report-problem"
 msgid "Preparing the report, please wait."
-msgstr "Se pregătește raportul, te rugăm să aștepți."
+msgstr "Se pregătește raportul, vă rugăm să așteptați."
 
 msgctxt "report-problem"
 msgid "Report a problem"
@@ -4046,7 +4046,7 @@ msgstr "Salvează logurile"
 
 msgctxt "report-problem"
 msgid "Send a description and your logs to the support team"
-msgstr "Trimite o descriere și jurnalele tale echipei de suport"
+msgstr "Trimite o descriere și jurnalele dvs. echipei de suport"
 
 msgctxt "report-problem"
 msgid "Send the report"
@@ -4062,11 +4062,11 @@ msgstr "Trimiterea jurnalelor a durat prea mult pe această conexiune."
 
 msgctxt "report-problem"
 msgid "Sending, please wait."
-msgstr "Se trimite, te rugăm să aștepți."
+msgstr "Se trimite, vă rugăm să așteptați."
 
 msgctxt "report-problem"
 msgid "Some fields could not be accepted. Check the description and try again."
-msgstr "Unele câmpuri nu au putut fi acceptate. Verifică descrierea și încearcă din nou."
+msgstr "Unele câmpuri nu au putut fi acceptate. Verificați descrierea și încercați din nou."
 
 msgctxt "report-problem"
 msgid "Something else"
@@ -4078,7 +4078,7 @@ msgstr "Uneori"
 
 msgctxt "report-problem"
 msgid "The forum could not take the report right now. Please try again later."
-msgstr "Forumul nu a putut prelua raportul acum. Încearcă din nou mai târziu."
+msgstr "Forumul nu a putut prelua raportul acum. Încercați din nou mai târziu."
 
 msgctxt "report-problem"
 msgid "The logs are too large to send."
@@ -4086,7 +4086,7 @@ msgstr "Jurnalele sunt prea mari pentru a fi trimise."
 
 msgctxt "report-problem"
 msgid "The logs could not be collected. You can still send the description."
-msgstr "Jurnalele nu au putut fi colectate. Poți totuși trimite descrierea."
+msgstr "Jurnalele nu au putut fi colectate. Puteți totuși trimite descrierea."
 
 msgctxt "report-problem"
 msgid "The logs could not be saved."
@@ -4094,19 +4094,19 @@ msgstr "Logurile nu au putut fi salvate."
 
 msgctxt "report-problem"
 msgid "The logs were saved. You can attach them to the help form on the website."
-msgstr "Logurile au fost salvate. Le poți atașa la formularul de ajutor de pe site."
+msgstr "Logurile au fost salvate. Le puteți atașa la formularul de ajutor de pe site."
 
 msgctxt "report-problem"
 msgid "The report could not be sent. Check the connection and try again."
-msgstr "Raportul nu a putut fi trimis. Verifică conexiunea și încearcă din nou."
+msgstr "Raportul nu a putut fi trimis. Verificați conexiunea și încercați din nou."
 
 msgctxt "report-problem"
 msgid "This device’s clock is off by more than a minute. Enable automatic date and time, then send again."
-msgstr "Ceasul acestui dispozitiv este decalat cu mai mult de un minut. Activează data și ora automate, apoi trimite din nou."
+msgstr "Ceasul acestui dispozitiv este decalat cu mai mult de un minut. Activați data și ora automate, apoi trimiteți din nou."
 
 msgctxt "report-problem"
 msgid "Too many reports from this wallet for now. Please try again later."
-msgstr "Prea multe rapoarte de la acest portofel deocamdată. Încearcă din nou mai târziu."
+msgstr "Prea multe rapoarte de la acest portofel deocamdată. Încercați din nou mai târziu."
 
 msgctxt "report-problem"
 msgid "View the logs"
@@ -4118,11 +4118,11 @@ msgstr "Portofel, plată sau abonament"
 
 msgctxt "report-problem"
 msgid "What did you do just before? Step by step if you can."
-msgstr "Ce ai făcut chiar înainte? Pas cu pas, dacă poți."
+msgstr "Ce ați făcut chiar înainte? Pas cu pas, dacă puteți."
 
 msgctxt "report-problem"
 msgid "What did you see, and what did you expect instead? Copy any error message. Never include your wallet address."
-msgstr "Ce ai văzut și la ce te așteptai în schimb? Copiază orice mesaj de eroare. Nu include niciodată adresa portofelului tău."
+msgstr "Ce ați văzut și la ce vă așteptați în schimb? Copiați orice mesaj de eroare. Nu includeți niciodată adresa portofelului dvs."
 
 msgctxt "report-problem"
 msgid "What happened?"
@@ -4134,23 +4134,23 @@ msgstr "Unde apare problema?"
 
 msgctxt "report-problem"
 msgid "Your description is posted on the community forum under your forum pseudonym. The technical logs, if you include them, go privately to the support team and never appear publicly."
-msgstr "Descrierea ta este publicată pe forumul comunității sub pseudonimul tău de pe forum. Jurnalele tehnice, dacă le incluzi, ajung în privat la echipa de suport și nu apar niciodată public."
+msgstr "Descrierea dvs. este publicată pe forumul comunității sub pseudonimul dvs. de pe forum. Jurnalele tehnice, dacă le includeți, ajung în privat la echipa de suport și nu apar niciodată public."
 
 msgctxt "report-problem"
 msgid "Your report is on the forum and your logs reached the support team."
-msgstr "Raportul tău este pe forum și jurnalele tale au ajuns la echipa de suport."
+msgstr "Raportul dvs. este pe forum și jurnalele dvs. au ajuns la echipa de suport."
 
 msgctxt "report-problem"
 msgid "Your report is on the forum."
-msgstr "Raportul tău este pe forum."
+msgstr "Raportul dvs. este pe forum."
 
 msgctxt "report-problem"
 msgid "Your report is on the forum. The logs could only be delivered in part; the support team may ask for them again."
-msgstr "Raportul tău este pe forum. Jurnalele au fost livrate doar parțial; echipa de suport ți le poate cere din nou."
+msgstr "Raportul dvs. este pe forum. Jurnalele au fost livrate doar parțial; echipa de suport vi le poate cere din nou."
 
 msgctxt "report-problem"
 msgid "Your Warren account is not ready yet, so the report cannot be signed. Finish setting up the app, then send again."
-msgstr "Contul tău Warren nu este încă pregătit, deci raportul nu poate fi semnat. Termină configurarea aplicației, apoi trimite din nou."
+msgstr "Contul dvs. Warren nu este încă pregătit, deci raportul nu poate fi semnat. Terminați configurarea aplicației, apoi trimiteți din nou."
 
 msgctxt "forum-login"
 msgid "Finishing the sign-in in your browser"
@@ -4158,7 +4158,7 @@ msgstr "Se finalizează autentificarea în browser"
 
 msgctxt "forum-login"
 msgid "Your browser is finishing the sign-in to the Warren community forum."
-msgstr "Browserul tău finalizează autentificarea pe forumul comunității Warren."
+msgstr "Browserul dvs. finalizează autentificarea pe forumul comunității Warren."
 
 msgctxt "forum-login"
 msgid "The sign-in page is in another browser? Show the code"
@@ -4166,11 +4166,11 @@ msgstr "Pagina de autentificare este în alt browser? Arată codul"
 
 msgctxt "forum-login"
 msgid "Your 6-digit code"
-msgstr "Codul tău de 6 cifre"
+msgstr "Codul dvs. de 6 cifre"
 
 msgctxt "forum-login"
 msgid "Type this code on the sign-in page of your other device. Never read it out or send it to anyone, including someone who says they are from Warren."
-msgstr "Introdu acest cod pe pagina de autentificare a celuilalt dispozitiv. Nu-l citi niciodată cu voce tare și nu-l trimite nimănui, nici măcar cuiva care spune că este de la Warren."
+msgstr "Introduceți acest cod pe pagina de autentificare a celuilalt dispozitiv. Nu-l citiți niciodată cu voce tare și nu-l trimiteți nimănui, nici măcar cuiva care spune că este de la Warren."
 
 msgctxt "forum-login"
 msgid "Finish in this device’s browser"
@@ -4230,15 +4230,15 @@ msgstr "drept de port indisponibil, se reîncearcă"
 
 msgctxt "port-forwarding-view"
 msgid "the clock of this device is off, turn on automatic time"
-msgstr "ceasul acestui dispozitiv nu e corect, activează ora automată"
+msgstr "ceasul acestui dispozitiv nu e corect, activați ora automată"
 
 msgctxt "port-forwarding-view"
 msgid "the clock of this device is %(seconds)d s ahead, turn on automatic time"
-msgstr "ceasul acestui dispozitiv e înainte cu %(seconds)d s, activează ora automată"
+msgstr "ceasul acestui dispozitiv e înainte cu %(seconds)d s, activați ora automată"
 
 msgctxt "port-forwarding-view"
 msgid "the clock of this device is %(seconds)d s behind, turn on automatic time"
-msgstr "ceasul acestui dispozitiv e în urmă cu %(seconds)d s, activează ora automată"
+msgstr "ceasul acestui dispozitiv e în urmă cu %(seconds)d s, activați ora automată"
 
 msgctxt "port-forwarding-view"
 msgid "other"
@@ -4250,7 +4250,7 @@ msgstr "phishing"
 
 msgctxt "port-forwarding-view"
 msgid "Port %(port)d was closed after an abuse report. %(client)s keeps its port until you apply one."
-msgstr "Portul %(port)d a fost închis după o raportare de abuz. %(client)s își păstrează portul până când aplici unul."
+msgstr "Portul %(port)d a fost închis după o raportare de abuz. %(client)s își păstrează portul până când aplicați unul."
 
 msgctxt "port-forwarding-view"
 msgid "refused, retrying"
@@ -4445,7 +4445,7 @@ msgstr "Emis la %(date)s"
 
 msgctxt "notifications"
 msgid "The monthly price changed after your renewal notice, so this renewal was not charged. Your Warren time ends around %(date)s unless you buy more."
-msgstr "Prețul lunar s-a schimbat după notificarea de reînnoire, așa că această reînnoire nu a fost încasată. Timpul tău Warren se încheie în jurul datei de %(date)s, dacă nu cumperi mai mult."
+msgstr "Prețul lunar s-a schimbat după notificarea de reînnoire, așa că această reînnoire nu a fost încasată. Timpul dvs. Warren se încheie în jurul datei de %(date)s, dacă nu cumpărați mai mult."
 
 msgctxt "notifications"
 msgid "The monthly price changes from %(previous)s to %(price)s, VAT included, from this renewal."
@@ -4453,19 +4453,19 @@ msgstr "Prețul lunar se schimbă de la %(previous)s la %(price)s, cu TVA inclus
 
 msgctxt "notifications"
 msgid "The monthly price of your automatic renewal changes from %(previous)s to %(price)s from around %(date)s. You can turn auto-renewal off anytime in Account settings, at no cost."
-msgstr "Prețul lunar al reînnoirii automate se schimbă de la %(previous)s la %(price)s începând din jurul datei de %(date)s. Poți dezactiva oricând reînnoirea automată din setările contului, fără costuri."
+msgstr "Prețul lunar al reînnoirii automate se schimbă de la %(previous)s la %(price)s începând din jurul datei de %(date)s. Puteți dezactiva oricând reînnoirea automată din setările contului, fără costuri."
 
 msgctxt "notifications"
 msgid "You can turn automatic renewal off at any time, at no cost, in Account settings of the Warren app or at %(url)s. Turning it off takes effect immediately."
-msgstr "Poți dezactiva oricând reînnoirea automată, fără costuri, din setările contului în aplicația Warren sau la %(url)s. Dezactivarea are efect imediat."
+msgstr "Puteți dezactiva oricând reînnoirea automată, fără costuri, din setările contului în aplicația Warren sau la %(url)s. Dezactivarea are efect imediat."
 
 msgctxt "notifications"
 msgid "Your Warren time renews automatically around %(date)s, at %(price)s per month. You can turn auto-renewal off anytime in Account settings, at no cost."
-msgstr "Timpul tău Warren se reînnoiește automat în jurul datei de %(date)s, la %(price)s pe lună. Poți dezactiva oricând reînnoirea automată din setările contului, fără costuri."
+msgstr "Timpul dvs. Warren se reînnoiește automat în jurul datei de %(date)s, la %(price)s pe lună. Puteți dezactiva oricând reînnoirea automată din setările contului, fără costuri."
 
 msgctxt "notifications"
 msgid "Your Warren time renews automatically on or around %(date)s, for one month."
-msgstr "Timpul tău Warren se reînnoiește automat la %(date)s sau în jurul acestei date, pentru o lună."
+msgstr "Timpul dvs. Warren se reînnoiește automat la %(date)s sau în jurul acestei date, pentru o lună."
 
 msgctxt "account-view"
 msgid "Withdrawal (14 days)"
@@ -4477,7 +4477,7 @@ msgstr "Achiziție din %(date)s, retragere posibilă până la %(deadline)s"
 
 msgctxt "account-view"
 msgid "Withdraw"
-msgstr "Retrage-te"
+msgstr "Retrageți-vă"
 
 msgctxt "account-view"
 msgid "Refund address (crypto payment only)"
@@ -4513,7 +4513,7 @@ msgstr "Niciun cont nu este conectat."
 
 msgctxt "account-view"
 msgid "The withdrawal could not be recorded. Try again later."
-msgstr "Retragerea nu a putut fi înregistrată. Încearcă din nou mai târziu."
+msgstr "Retragerea nu a putut fi înregistrată. Încercați din nou mai târziu."
 
 msgctxt "in-app-notifications"
 msgid "DEVICE CLOCK IS OFF"
@@ -4529,7 +4529,7 @@ msgstr "Ceasul acestui dispozitiv este decalat: potriviți-l pentru a vă conect
 
 msgctxt "auth-failure"
 msgid "This device has no session credentials right now. Another device of your account may be holding them."
-msgstr "Acest dispozitiv nu are momentan date de autentificare pentru sesiune. Este posibil ca un alt dispozitiv al contului tău să le folosească."
+msgstr "Acest dispozitiv nu are momentan date de autentificare pentru sesiune. Este posibil ca un alt dispozitiv al contului dvs. să le folosească."
 
 msgctxt "auth-failure"
 msgid "This server must be updated before you can connect to it: it does not offer quantum-resistant encryption."
@@ -4537,7 +4537,7 @@ msgstr "Acest server trebuie actualizat înainte de a vă putea conecta la el: n
 
 msgctxt "device-management"
 msgid "A device of this account runs a version of Warren older than 1.1.36. It no longer blocks your other devices. Update or uninstall it."
-msgstr "Un dispozitiv al acestui cont rulează o versiune Warren mai veche de 1.1.36. Nu îți mai blochează celelalte dispozitive. Actualizează-l sau dezinstalează-l."
+msgstr "Un dispozitiv al acestui cont rulează o versiune Warren mai veche de 1.1.36. Nu vă mai blochează celelalte dispozitive. Actualizați-l sau dezinstalați-l."
 
 msgctxt "device-management"
 msgid "Active today"
@@ -4557,15 +4557,15 @@ msgstr "Linie de comandă"
 
 msgctxt "device-management"
 msgid "Could not disconnect the device. Try again."
-msgstr "Dispozitivul nu a putut fi deconectat. Încearcă din nou."
+msgstr "Dispozitivul nu a putut fi deconectat. Încercați din nou."
 
 msgctxt "device-management"
 msgid "Could not load your devices. Try again."
-msgstr "Dispozitivele tale nu au putut fi încărcate. Încearcă din nou."
+msgstr "Dispozitivele dvs. nu au putut fi încărcate. Încercați din nou."
 
 msgctxt "device-management"
 msgid "Could not rename the device. Try again."
-msgstr "Dispozitivul nu a putut fi redenumit. Încearcă din nou."
+msgstr "Dispozitivul nu a putut fi redenumit. Încercați din nou."
 
 msgctxt "device-management"
 msgid "Devices"
@@ -4585,7 +4585,7 @@ msgstr "Deconectezi %(name)s?"
 
 msgctxt "device-management"
 msgid "It will be signed out within 10 minutes and will need the recovery phrase to sign in again. For a lost or stolen device, move to a new account instead: a device that keeps the recovery phrase can sign in again."
-msgstr "Va fi scos din cont în cel mult 10 minute și va avea nevoie de fraza de recuperare pentru a se conecta din nou. Pentru un dispozitiv pierdut sau furat, treci mai bine pe un cont nou: un dispozitiv care păstrează fraza de recuperare se poate conecta din nou."
+msgstr "Va fi scos din cont în cel mult 10 minute și va avea nevoie de fraza de recuperare pentru a se conecta din nou. Pentru un dispozitiv pierdut sau furat, treceți mai bine pe un cont nou: un dispozitiv care păstrează fraza de recuperare se poate conecta din nou."
 
 msgctxt "device-management"
 msgid "Last active %(date)s"
@@ -4609,7 +4609,7 @@ msgstr "Acest dispozitiv"
 
 msgctxt "device-management"
 msgid "This device was disconnected from another device of your account. Sign in with your recovery phrase to use it again."
-msgstr "Acest dispozitiv a fost deconectat de pe un alt dispozitiv al contului tău. Conectează-te cu fraza de recuperare pentru a-l folosi din nou."
+msgstr "Acest dispozitiv a fost deconectat de pe un alt dispozitiv al contului dvs. Conectați-vă cu fraza de recuperare pentru a-l folosi din nou."
 
 #. Short state badge on the home screen while the traffic
 #. leaves the device unencrypted.
@@ -4686,11 +4686,11 @@ msgstr "Codul sursă al motorului tunelului"
 
 msgctxt "login-view"
 msgid "Check your recovery phrase"
-msgstr "Verifică-ți fraza de recuperare"
+msgstr "Verificați-vă fraza de recuperare"
 
 msgctxt "login-view"
 msgid "To make sure you saved it, type these words from your recovery phrase."
-msgstr "Ca să fii sigur că ai salvat-o, scrie aceste cuvinte din fraza ta de recuperare."
+msgstr "Ca să fiți sigur că ați salvat-o, scrieți aceste cuvinte din fraza dvs. de recuperare."
 
 msgctxt "login-view"
 msgid "Word %(position)d"
@@ -4698,7 +4698,7 @@ msgstr "Cuvântul %(position)d"
 
 msgctxt "login-view"
 msgid "These words do not match your recovery phrase. Check what you wrote down."
-msgstr "Aceste cuvinte nu se potrivesc cu fraza ta de recuperare. Verifică ce ai notat."
+msgstr "Aceste cuvinte nu se potrivesc cu fraza dvs. de recuperare. Verificați ce ați notat."
 
 msgctxt "in-app-notifications"
 msgid "DISCONNECTION NOT CONFIRMED"
@@ -4706,7 +4706,7 @@ msgstr "DECONECTARE NECONFIRMATĂ"
 
 msgctxt "in-app-notifications"
 msgid "The server says this device was disconnected from your account, but your account did not confirm it. Nothing was erased from this device."
-msgstr "Serverul spune că acest dispozitiv a fost deconectat de la contul tău, dar contul tău nu a confirmat acest lucru. Nimic nu a fost șters de pe acest dispozitiv."
+msgstr "Serverul spune că acest dispozitiv a fost deconectat de la contul dvs., dar contul nu a confirmat acest lucru. Nimic nu a fost șters de pe acest dispozitiv."
 
 msgctxt "support-view"
 msgid "Privacy policy"
@@ -4722,11 +4722,11 @@ msgstr "Blocarea accesului la internet: accesul dvs. a fost revocat până la %(
 
 msgctxt "account-view"
 msgid "A withdrawal with another refund address is already recorded: write to us from the help page at %(url)s"
-msgstr "O retragere cu altă adresă de rambursare este deja înregistrată: scrie-ne de pe pagina de ajutor de la %(url)s"
+msgstr "O retragere cu altă adresă de rambursare este deja înregistrată: scrieți-ne de pe pagina de ajutor de la %(url)s"
 
 msgctxt "forum-login"
 msgid "Forum access requires a Warren subscription. This wallet has never subscribed: use the help form on the website instead."
-msgstr "Accesul la forum necesită un abonament Warren. Acest portofel nu a avut niciodată unul: folosește în schimb formularul de ajutor de pe site."
+msgstr "Accesul la forum necesită un abonament Warren. Acest portofel nu a avut niciodată unul: folosiți în schimb formularul de ajutor de pe site."
 
 msgctxt "report-problem"
 msgid "More details (optional)"
@@ -4742,11 +4742,11 @@ msgstr "Trimiteți jurnale noi"
 
 msgctxt "report-problem"
 msgid "Sending the logs, please wait."
-msgstr "Se trimit jurnalele, te rugăm să aștepți."
+msgstr "Se trimit jurnalele, vă rugăm să așteptați."
 
 msgctxt "report-problem"
 msgid "The follow-up happens on that forum topic, in public under your pseudonym: the support team answers there, and you can reply to add details. You can send new logs from this screen at any time."
-msgstr "Urmărirea are loc pe acest subiect al forumului, public, sub pseudonimul tău: echipa de suport răspunde acolo, iar tu poți răspunde ca să adaugi detalii. Poți trimite jurnale noi din acest ecran oricând."
+msgstr "Urmărirea are loc pe acest subiect al forumului, public, sub pseudonimul dvs.: echipa de suport răspunde acolo, iar dumneavoastră puteți răspunde ca să adăugați detalii. Puteți trimite jurnale noi din acest ecran oricând."
 
 msgctxt "report-problem"
 msgid "The logs could not be collected on this device."
@@ -4754,7 +4754,7 @@ msgstr "Jurnalele nu au putut fi colectate pe acest dispozitiv."
 
 msgctxt "report-problem"
 msgid "The logs could not be sent. Check the connection and try again."
-msgstr "Jurnalele nu au putut fi trimise. Verifică conexiunea și încearcă din nou."
+msgstr "Jurnalele nu au putut fi trimise. Verificați conexiunea și încercați din nou."
 
 msgctxt "report-problem"
 msgid "The new logs reached the support team."
@@ -4774,7 +4774,7 @@ msgstr "Acest raport a fost trimis cu alt portofel, așa că jurnalele lui nu po
 
 msgctxt "report-problem"
 msgid "Your reports"
-msgstr "Rapoartele tale"
+msgstr "Rapoartele dvs."
 
 msgctxt "in-app-notifications"
 msgid "The servers of the location you chose are under maintenance. You are connected through another location until they are back."

@@ -178,7 +178,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Añade un relé de entrada antes de su salida. Latencia adicional para dificultar la correlación de tráfico."
+            "value" : "Añade un relé de entrada antes de tu salida. Latencia adicional para dificultar la correlación de tráfico."
           }
         },
         "fa" : {
@@ -250,7 +250,7 @@
         "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Adaugă un releu de intrare înainte de ieșirea ta. Latență suplimentară pentru o corelare mai dificilă a traficului."
+            "value" : "Adaugă un releu de intrare înainte de ieșirea dvs. Latență suplimentară pentru o corelare mai dificilă a traficului."
           }
         },
         "ru" : {
@@ -3802,7 +3802,7 @@
         "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Warren folosește un portofel fără custodie: contul tău este o frază de recuperare pe care doar tu o deții."
+            "value" : "Warren folosește un portofel fără custodie: contul dvs. este o frază de recuperare pe care doar dumneavoastră o dețineți."
           }
         },
         "ru" : {
@@ -4470,7 +4470,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Su monedero Warren"
+            "value" : "Tu monedero Warren"
           }
         },
         "fa" : {
@@ -4542,7 +4542,7 @@
         "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Portofelul tău Warren"
+            "value" : "Portofelul dvs. Warren"
           }
         },
         "ru" : {

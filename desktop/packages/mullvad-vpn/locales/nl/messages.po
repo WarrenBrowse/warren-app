@@ -622,11 +622,11 @@ msgstr "De API kan niet worden bereikt met de methode %(name)s."
 
 msgctxt "api-access-methods-view"
 msgid "The app needs the remote server details, where your local SOCKS5 server will forward your traffic."
-msgstr "De app heeft de gegevens van de externe server nodig, waar uw lokale SOCKS5-server uw verkeer naartoe stuurt."
+msgstr "De app heeft de gegevens van de externe server nodig, waar je lokale SOCKS5-server je verkeer naartoe stuurt."
 
 msgctxt "api-access-methods-view"
 msgid "The app needs to communicate with a Warren API server to log you in, fetch server lists, and other critical operations."
-msgstr "De app moet communiceren met een Warren-API-server om u aan te melden, serverlijsten op te halen en andere belangrijke handelingen uit te voeren."
+msgstr "De app moet communiceren met een Warren-API-server om je aan te melden, serverlijsten op te halen en andere belangrijke handelingen uit te voeren."
 
 msgctxt "api-access-methods-view"
 msgid "The in use API access method will change."
@@ -634,15 +634,15 @@ msgstr "De gebruikte API-toegangsmethode wordt gewijzigd."
 
 msgctxt "api-access-methods-view"
 msgid "The TCP port where your local SOCKS5 server is listening."
-msgstr "De TCP-poort waarop uw lokale SOCKS5-server luistert."
+msgstr "De TCP-poort waarop je lokale SOCKS5-server luistert."
 
 msgctxt "api-access-methods-view"
 msgid "This can be useful when you are not affected by censorship."
-msgstr "Dit kan nuttig zijn als u niet wordt gecensureerd."
+msgstr "Dit kan nuttig zijn als je niet wordt gecensureerd."
 
 msgctxt "api-access-methods-view"
 msgid "This feature allows you to circumvent that censorship by adding custom ways to access the API via proxies and similar methods."
-msgstr "Met deze functie kunt u die censuur omzeilen door aangepaste manieren toe te voegen om toegang te krijgen tot de API via proxy's en dergelijke methoden."
+msgstr "Met deze functie kun je die censuur omzeilen door aangepaste manieren toe te voegen om toegang te krijgen tot de API via proxy's en dergelijke methoden."
 
 msgctxt "api-access-methods-view"
 msgid "This is needed so our app can allow that traffic in the firewall."
@@ -834,7 +834,7 @@ msgstr "Versie %(version)s"
 #. The user has the latest version of the app and does not need to be update
 msgctxt "app-upgrade-view"
 msgid "You are using the latest version"
-msgstr "U gebruikt de laatste versie"
+msgstr "Je gebruikt de laatste versie"
 
 #. Label displayed when an error occurred due to the installer failing to start
 #. and the suggested resolution is to download the update again.
@@ -859,7 +859,7 @@ msgstr "Een probleem melden op het forum"
 
 msgctxt "app-upgrade-view"
 msgid "This version of Warren is no longer supported. To keep your connection protected, you must update the app to keep using it."
-msgstr "Deze versie van Warren wordt niet meer ondersteund. Om uw verbinding beschermd te houden, moet u de app bijwerken om deze te blijven gebruiken."
+msgstr "Deze versie van Warren wordt niet meer ondersteund. Om je verbinding beschermd te houden, moet je de app bijwerken om deze te blijven gebruiken."
 
 #. Label displayed when an unknown error occurred
 msgctxt "app-upgrade-view"
@@ -995,7 +995,7 @@ msgstr "Vouchercode invoeren"
 
 msgctxt "connect-view"
 msgid "Go ahead and start using the app to begin reclaiming your online privacy."
-msgstr "Ga aan de slag en gebruik de app om uw privacy op internet terug te claimen."
+msgstr "Ga aan de slag en gebruik de app om je privacy op internet terug te claimen."
 
 #. Button label for opening privacy information link.
 msgctxt "connect-view"
@@ -1013,7 +1013,7 @@ msgstr "Voucher inwisselen"
 
 msgctxt "connect-view"
 msgid "Remember, turning it off will allow network traffic while the VPN is disconnected until you turn it back on under Advanced settings."
-msgstr "Onthoud dat dit uitschakelen netwerkverkeer toelaat terwijl de verbinding met de VPN verbroken is tot u dit weer inschakelt onder Geavanceerde instellingen."
+msgstr "Onthoud dat dit uitschakelen netwerkverkeer toelaat terwijl de verbinding met de VPN verbroken is tot je dit weer inschakelt onder Geavanceerde instellingen."
 
 #. Button label for starting the app.
 msgctxt "connect-view"
@@ -1026,15 +1026,15 @@ msgstr "Tijd is toegevoegd"
 
 msgctxt "connect-view"
 msgid "To add more, you will need to disconnect and access the Internet with an unsecure connection."
-msgstr "Om meer toe te voegen, moet u de verbinding verbreken en het internet gebruiken via een onveilige verbinding."
+msgstr "Om meer toe te voegen, moet je de verbinding verbreken en het internet gebruiken via een onveilige verbinding."
 
 msgctxt "connect-view"
 msgid "To continue your journey as a privacy ninja, visit our website to pick up other privacy-friendly habits and tools."
-msgstr "Bezoek onze website om uw reis als privacyninja voort te zetten en andere privacyvriendelijke gewoonten en tools op te pikken."
+msgstr "Bezoek onze website om je reis als privacyninja voort te zetten en andere privacyvriendelijke gewoonten en tools op te pikken."
 
 msgctxt "connect-view"
 msgid "To start using the app, you first need to add time to your account."
-msgstr "Om de app te gebruiken, moet u eerst tijd toevoegen aan uw account."
+msgstr "Om de app te gebruiken, moet je eerst tijd toevoegen aan je account."
 
 msgctxt "connect-view"
 msgid "VPN only for %(count)d app"
@@ -1052,15 +1052,15 @@ msgstr "Voucher is ingewisseld"
 
 msgctxt "connect-view"
 msgid "You have no more VPN time left on this account."
-msgstr "U hebt geen VPN-tijd meer op dit account."
+msgstr "Je hebt geen VPN-tijd meer op dit account."
 
 msgctxt "connect-view"
 msgid "You need to disable \"Lockdown mode\" in order to access the Internet to add time."
-msgstr "U moet \"Lockdownmodus\" uitschakelen voor toegang tot het internet om tijd toe te voegen."
+msgstr "Je moet \"Lockdownmodus\" uitschakelen voor toegang tot het internet om tijd toe te voegen."
 
 msgctxt "connect-view"
 msgid "You’re all set!"
-msgstr "U bent er helemaal klaar voor!"
+msgstr "Je bent er helemaal klaar voor!"
 
 #. This is used as a feature indicator (warning) shown when the user enabled
 #. DAITA but the current server did not grant the defense, so it is NOT
@@ -1073,7 +1073,7 @@ msgstr "%(DAITA)s: niet actief op deze server"
 
 msgctxt "connect-view"
 msgid "Could not refresh the beta access. Check your connection and try again."
-msgstr "Kan de bètatoegang niet vernieuwen. Controleer uw verbinding en probeer het opnieuw."
+msgstr "Kan de bètatoegang niet vernieuwen. Controleer je verbinding en probeer het opnieuw."
 
 #. could not be established.
 msgctxt "connect-view"
@@ -1110,7 +1110,7 @@ msgstr "Bètatoegang vernieuwen"
 
 msgctxt "connect-view"
 msgid "This app uses the free Warren beta: no payment needed. Refresh your beta access to continue."
-msgstr "Deze app gebruikt de gratis bèta van Warren: betalen is niet nodig. Vernieuw uw bètatoegang om door te gaan."
+msgstr "Deze app gebruikt de gratis bèta van Warren: betalen is niet nodig. Vernieuw je bètatoegang om door te gaan."
 
 #. The hostname line displayed below the country on the main screen
 #. Available placeholders:
@@ -1173,7 +1173,7 @@ msgstr "Verwijderen"
 #. %(list)s - The name of the custom list that is about to be deleted.
 msgctxt "custom-list-feature"
 msgid "Do you want to delete the list %(list)s?"
-msgstr "WIlt u de lijst %(list)s verwijderen?"
+msgstr "Wil je de lijst %(list)s verwijderen?"
 
 msgctxt "custom-list-feature"
 msgid "Edit list name"
@@ -1207,7 +1207,7 @@ msgstr "Ga naar aanmelden"
 
 msgctxt "device-management"
 msgid "Going to login will unblock the Internet on this device."
-msgstr "Als u naar aanmelden gaat, wordt het blokkeren van internet op dit apparaat opgeheven."
+msgstr "Als je naar aanmelden gaat, wordt het blokkeren van internet op dit apparaat opgeheven."
 
 #. Title label in navigation bar for the manage devices view.
 #. Title text in the manage devices view
@@ -1303,7 +1303,7 @@ msgstr "Verbinden is niet mogelijk zolang de toegang is ingetrokken."
 #. Label of the voucher code an announcement granted to this account.
 msgctxt "in-app-notifications"
 msgid "Your code"
-msgstr "Uw code"
+msgstr "Je code"
 
 #. Confirmation shown once the voucher code is on the clipboard.
 msgctxt "in-app-notifications"
@@ -1453,7 +1453,7 @@ msgstr "SERVER STUURT GEEN VERKEER DOOR"
 
 msgctxt "in-app-notifications"
 msgid "The server stopped forwarding your traffic. Warren will switch or reconnect automatically."
-msgstr "De server stuurt uw verkeer niet meer door. Warren wisselt automatisch van server of maakt opnieuw verbinding."
+msgstr "De server stuurt je verkeer niet meer door. Warren wisselt automatisch van server of maakt opnieuw verbinding."
 
 msgctxt "in-app-notifications"
 msgid "This is taking longer than usual. Warren keeps retrying; if it does not connect, report the problem on our community forum."
@@ -1465,15 +1465,15 @@ msgstr "PROBLEMEN MET VERBINDEN?"
 
 msgctxt "in-app-notifications"
 msgid "Your device is offline. Warren will reconnect automatically as soon as the network is back."
-msgstr "Uw apparaat is offline. Warren maakt automatisch opnieuw verbinding zodra het netwerk terug is."
+msgstr "Je apparaat is offline. Warren maakt automatisch opnieuw verbinding zodra het netwerk terug is."
 
 msgctxt "in-app-notifications"
 msgid "Your forwarded port is busy on every alternative server, so Warren kept you on the current one. Expect a brief interruption while it updates."
-msgstr "Uw doorgeschakelde poort is op elke alternatieve server bezet, dus Warren heeft u op de huidige server gehouden. Verwacht een korte onderbreking tijdens het bijwerken."
+msgstr "Je doorgeschakelde poort is op elke alternatieve server bezet, dus Warren heeft je op de huidige server gehouden. Verwacht een korte onderbreking tijdens het bijwerken."
 
 msgctxt "in-app-notifications"
 msgid "Your Warren time renews in the next days. You can turn it off anytime in Account settings."
-msgstr "Uw Warren-tijd wordt de komende dagen verlengd. U kunt dit altijd uitschakelen bij de accountinstellingen."
+msgstr "Je Warren-tijd wordt de komende dagen verlengd. Je kunt dit altijd uitschakelen bij de accountinstellingen."
 
 #. Status text app is trying to connect to the system service.
 msgctxt "launch-view"
@@ -1570,7 +1570,7 @@ msgstr "Internet zonder VPN herstellen"
 #. Message in launch view when the mullvad service cannot be contacted.
 msgctxt "launch-view"
 msgid "Unable to contact the Warren system service, your connection might be unsecure. Please troubleshoot by clicking the \"Learn more\" button, or report the problem on our community forum."
-msgstr "Kan geen contact maken met de systeemservice van Warren, mogelijk is uw verbinding niet beveiligd. Los het probleem op door te klikken op de knop \"Meer informatie\", of meld het op ons communityforum."
+msgstr "Kan geen contact maken met de systeemservice van Warren, mogelijk is je verbinding niet beveiligd. Los het probleem op door te klikken op de knop \"Meer informatie\", of meld het op ons communityforum."
 
 msgctxt "launch-view"
 msgid "Warren VPN will restore internet access without VPN protection."
@@ -1608,7 +1608,7 @@ msgstr "Uitgang"
 #. %(lockdownModeSettingName)s - The translation of "Lockdown mode"
 msgctxt "login-view"
 msgid "<b>%(lockdownModeSettingName)s</b> is enabled. Disable it to unblock your connection."
-msgstr "<b>%(lockdownModeSettingName)s</b> is ingeschakeld. Schakel het uit om uw verbinding te deblokkeren."
+msgstr "<b>%(lockdownModeSettingName)s</b> is ingeschakeld. Schakel het uit om je verbinding te deblokkeren."
 
 #. Text in button that allows user to create a new account.
 msgctxt "login-view"
@@ -1619,7 +1619,7 @@ msgstr "Nieuw account aanmaken"
 #. internet connection while logged out.
 msgctxt "login-view"
 msgid "Our kill switch is currently blocking your connection."
-msgstr "Uw verbinding wordt momenteel geblokkeerd door onze kill-switch."
+msgstr "Je verbinding wordt momenteel geblokkeerd door onze kill-switch."
 
 msgctxt "login-view"
 msgid "Upgrading..."
@@ -1726,7 +1726,7 @@ msgstr "Verbinding is mogelijk niet beveiligd. App heeft contact verloren met sy
 
 msgctxt "notifications"
 msgid "Could not configure IPv6. Disable it in the app or enable it on your device."
-msgstr "Kon IPv6 niet configureren. Schakel het uit in de app of schakel het in op uw apparaat."
+msgstr "Kon IPv6 niet configureren. Schakel het uit in de app of schakel het in op je apparaat."
 
 msgctxt "notifications"
 msgid "Disconnected and unsecure"
@@ -1763,7 +1763,7 @@ msgstr "Lockdownmodus actief, verbinding geblokkeerd"
 
 msgctxt "notifications"
 msgid "No servers match your settings, try changing server or other settings."
-msgstr "Er zijn geen servers die overeenkomen met uw instellingen. Probeer een andere server of andere instellingen."
+msgstr "Er zijn geen servers die overeenkomen met je instellingen. Probeer een andere server of andere instellingen."
 
 msgctxt "notifications"
 msgid "Open port forwarding"
@@ -1801,11 +1801,11 @@ msgstr "Kan firewallregels niet toepassen. Probeer antivirus- of beveiligingssof
 
 msgctxt "notifications"
 msgid "Unable to apply firewall rules. Try updating your kernel."
-msgstr "Kan firewallregels niet toepassen. Probeer uw kernel te updaten."
+msgstr "Kan firewallregels niet toepassen. Probeer je kernel te updaten."
 
 msgctxt "notifications"
 msgid "Unable to resolve host of custom tunnel. Try changing your settings."
-msgstr "Kan host van aangepaste tunnel niet omzetten. Probeer uw instellingen te wijzigen."
+msgstr "Kan host van aangepaste tunnel niet omzetten. Probeer je instellingen te wijzigen."
 
 msgctxt "notifications"
 msgid "Unable to start tunnel connection. This could be because of conflicts with VMware, please troubleshoot."
@@ -1821,25 +1821,25 @@ msgstr "Upgraden"
 
 msgctxt "notifications"
 msgid "Your device is offline. The tunnel will automatically connect once your device is back online."
-msgstr "Uw apparaat is offline. De tunnel wordt automatisch verbonden wanneer uw apparaat weer online is."
+msgstr "Je apparaat is offline. De tunnel wordt automatisch verbonden wanneer je apparaat weer online is."
 
 #. The in-app banner which is displayed to the user when the running app becomes unsupported.
 msgctxt "notifications"
 msgid "Your privacy might be at risk with this unsupported app version."
-msgstr "Uw privacy kan gevaar lopen met deze niet-ondersteunde appversie."
+msgstr "Je privacy kan gevaar lopen met deze niet-ondersteunde appversie."
 
 #. The system notification which is displayed to the user when the running app becomes unsupported.
 msgctxt "notifications"
 msgid "Your privacy might be at risk with this unsupported app version. Please update now."
-msgstr "Uw privacy kan risico lopen met deze niet-ondersteunde appversie. Werk de app nu bij."
+msgstr "Je privacy kan risico lopen met deze niet-ondersteunde appversie. Werk de app nu bij."
 
 msgctxt "notifications"
 msgid "Automatic renewal charged: 1 month will be added to your Warren time. You can turn auto-renewal off anytime in Account settings."
-msgstr "Automatische verlenging in rekening gebracht: er wordt 1 maand aan uw Warren-tijd toegevoegd. U kunt de automatische verlenging altijd uitschakelen bij de accountinstellingen."
+msgstr "Automatische verlenging in rekening gebracht: er wordt 1 maand aan je Warren-tijd toegevoegd. Je kunt de automatische verlenging altijd uitschakelen bij de accountinstellingen."
 
 msgctxt "notifications"
 msgid "Automatic renewal failed. Update your payment method or buy credit manually."
-msgstr "Automatische verlenging mislukt. Werk uw betaalmethode bij of koop handmatig krediet."
+msgstr "Automatische verlenging mislukt. Werk je betaalmethode bij of koop handmatig krediet."
 
 msgctxt "notifications"
 msgid "Automatic renewal has been turned off for this account."
@@ -1855,7 +1855,7 @@ msgstr "Kan niet alle netwerkverkeer blokkeren. Probeer antivirus- of beveiligin
 
 msgctxt "notifications"
 msgid "Unable to block all network traffic. Try updating your kernel or report the problem on our community forum."
-msgstr "Kan niet alle netwerkverkeer blokkeren. Probeer uw kernel te updaten of meld het probleem op ons communityforum."
+msgstr "Kan niet alle netwerkverkeer blokkeren. Probeer je kernel te updaten of meld het probleem op ons communityforum."
 
 msgctxt "notifications"
 msgid "Unable to communicate with Warren kernel driver. Try reconnecting or report the problem on our community forum."
@@ -1871,22 +1871,22 @@ msgstr "Kan de tunnelverbinding niet starten. Meld het probleem op ons community
 
 msgctxt "notifications"
 msgid "Your bank asks for a confirmation to renew. Open Warren and buy credit to confirm."
-msgstr "Uw bank vraagt om een bevestiging voor de verlenging. Open Warren en koop krediet om te bevestigen."
+msgstr "Je bank vraagt om een bevestiging voor de verlenging. Open Warren en koop krediet om te bevestigen."
 
 msgctxt "notifications"
 msgid "Your network looks unstable: the tunnel reconnected too many times in a row. Reconnect once your connection has settled."
-msgstr "Uw netwerk lijkt instabiel: de tunnel heeft te vaak achter elkaar opnieuw verbinding gemaakt. Maak opnieuw verbinding zodra uw verbinding is gestabiliseerd."
+msgstr "Je netwerk lijkt instabiel: de tunnel heeft te vaak achter elkaar opnieuw verbinding gemaakt. Maak opnieuw verbinding zodra je verbinding is gestabiliseerd."
 
 #. The 30-day advance notice before an automatic renewal charge.
 #. Available placeholder:
 #. %(date)s - the renewal date
 msgctxt "notifications"
 msgid "Your Warren time renews automatically around %(date)s, at the monthly rate. You can turn auto-renewal off anytime in Account settings."
-msgstr "Uw Warren-tijd wordt automatisch verlengd rond %(date)s, tegen het maandtarief. U kunt de automatische verlenging altijd uitschakelen bij de accountinstellingen."
+msgstr "Je Warren-tijd wordt automatisch verlengd rond %(date)s, tegen het maandtarief. Je kunt de automatische verlenging altijd uitschakelen bij de accountinstellingen."
 
 msgctxt "notifications"
 msgid "Your Warren time renews in the next days. You can turn auto-renewal off anytime in Account settings."
-msgstr "Uw Warren-tijd wordt de komende dagen verlengd. U kunt de automatische verlenging altijd uitschakelen bij de accountinstellingen."
+msgstr "Je Warren-tijd wordt de komende dagen verlengd. Je kunt de automatische verlenging altijd uitschakelen bij de accountinstellingen."
 
 msgctxt "port-forwarding-view"
 msgid "A system notification shows the new port number."
@@ -2029,7 +2029,7 @@ msgstr "%(visibleRelays)s van %(totalRelays)s weergegeven"
 
 msgctxt "select-location-view"
 msgid "The entry server for %(multihop)s is currently overridden by %(daita)s. To select an entry server, please first enable “%(directOnly)s” or disable \"%(daita)s\" in the settings."
-msgstr "De ingangsserver voor %(multihop)s is momenteel overschreven door %(daita)s. Om een ingangsserver te selecteren, moet u eerst \"%(directOnly)s\" inschakelen of \"%(daita)s\" uitschakelen in de instellingen."
+msgstr "De ingangsserver voor %(multihop)s is momenteel overschreven door %(daita)s. Om een ingangsserver te selecteren, moet je eerst \"%(directOnly)s\" inschakelen of \"%(daita)s\" uitschakelen in de instellingen."
 
 msgctxt "select-location-view"
 msgid "%(count)d location"
@@ -2206,7 +2206,7 @@ msgstr "Snap-apps kunnen nog geen land gebruiken"
 #. %(splitTunneling)s - will be replaced with Split tunneling
 msgctxt "split-tunneling-view"
 msgid "To use %(splitTunneling)s, please update to a Linux kernel version that supports cgroup v2."
-msgstr "Als u %(splitTunneling)s wilt gebruiken, moet u bijwerken naar een versie van de Linux-kernel die cgroup v2 ondersteunt."
+msgstr "Als je %(splitTunneling)s wilt gebruiken, moet je bijwerken naar een versie van de Linux-kernel die cgroup v2 ondersteunt."
 
 msgctxt "split-tunneling-view"
 msgid "To use this, enable “Full disk access” for “Warren VPN” in the macOS system settings."
@@ -2251,7 +2251,7 @@ msgstr "Kies waarlangs elke app gaat."
 
 msgctxt "split-tunneling-view"
 msgid "Country of your main connection"
-msgstr "Land van uw hoofdverbinding"
+msgstr "Land van je hoofdverbinding"
 
 msgctxt "split-tunneling-view"
 msgid "Default"
@@ -2263,7 +2263,7 @@ msgstr "Standaard een directe verbinding. Alleen de apps hieronder gebruiken de 
 
 msgctxt "split-tunneling-view"
 msgid "Direct connection, your real IP is visible"
-msgstr "Directe verbinding, uw echte IP is zichtbaar"
+msgstr "Directe verbinding, je echte IP is zichtbaar"
 
 msgctxt "split-tunneling-view"
 msgid "Done"
@@ -2271,7 +2271,7 @@ msgstr "Klaar"
 
 msgctxt "split-tunneling-view"
 msgid "It uses this country when you open it with “Open through the VPN”."
-msgstr "De app gebruikt dit land als u hem opent met “Via de VPN openen”."
+msgstr "De app gebruikt dit land als je hem opent met “Via de VPN openen”."
 
 msgctxt "split-tunneling-view"
 msgid "Needs Full Disk Access"
@@ -2291,7 +2291,7 @@ msgstr "Geen enkele app gebruikt de VPN. Voeg er een toe, of stuur de andere app
 
 msgctxt "split-tunneling-view"
 msgid "No rules. Add an app to open it through the VPN: it uses the VPN until you close it."
-msgstr "Geen regels. Voeg een app toe om hem via de VPN te openen: hij gebruikt de VPN tot u hem sluit."
+msgstr "Geen regels. Voeg een app toe om hem via de VPN te openen: hij gebruikt de VPN tot je hem sluit."
 
 msgctxt "split-tunneling-view"
 msgid "No rules. Add an app to send it through another country or outside the VPN."
@@ -2355,7 +2355,7 @@ msgstr "Via de VPN, vanuit dit land"
 
 msgctxt "split-tunneling-view"
 msgid "Until you close it. Close it first if it is already open."
-msgstr "Tot u hem sluit. Sluit hem eerst als hij al open is."
+msgstr "Tot je hem sluit. Sluit hem eerst als hij al open is."
 
 msgctxt "split-tunneling-view"
 msgid "VPN"
@@ -2363,11 +2363,11 @@ msgstr "VPN"
 
 msgctxt "split-tunneling-view"
 msgid "Your system cannot send apps outside the VPN."
-msgstr "Uw systeem kan geen apps buiten de VPN laten gaan."
+msgstr "Je systeem kan geen apps buiten de VPN laten gaan."
 
 msgctxt "split-tunneling-view"
 msgid "Only the apps you choose will use the VPN. The rest of this device will not be protected."
-msgstr "Alleen de apps die u kiest zullen de VPN gebruiken. De rest van dit apparaat wordt niet beschermd."
+msgstr "Alleen de apps die je kiest zullen de VPN gebruiken. De rest van dit apparaat wordt niet beschermd."
 
 msgctxt "split-tunneling-view"
 msgid "If it’s already running, close %(applicationName)s before launching it from here. Otherwise it might not be excluded from the VPN tunnel."
@@ -2375,7 +2375,7 @@ msgstr "Als deze al is geopend, sluit %(applicationName)s dan voordat deze van h
 
 msgctxt "split-tunneling-view"
 msgid "If it’s already running, close %(applicationName)s before launching it from here. Otherwise it might not use the VPN."
-msgstr "Is %(applicationName)s al geopend? Sluit de app dan voordat u hem hier start. Anders gebruikt hij de VPN mogelijk niet."
+msgstr "Is %(applicationName)s al geopend? Sluit de app dan voordat je hem hier start. Anders gebruikt hij de VPN mogelijk niet."
 
 #. Link to the webpage
 msgctxt "support-view"
@@ -2430,7 +2430,7 @@ msgstr "Als al een andere VPN is geïnstalleerd, probeer dan eerst die te verwij
 
 msgctxt "troubleshoot"
 msgid "Make sure you have NF tables support."
-msgstr "Zorg dat u ondersteuning voor NF-tabellen hebt."
+msgstr "Zorg dat je ondersteuning voor NF-tabellen hebt."
 
 msgctxt "troubleshoot"
 msgid "Open system settings"
@@ -2446,7 +2446,7 @@ msgstr "Dit wordt mogelijk veroorzaakt door een verouderde kernel."
 
 msgctxt "troubleshoot"
 msgid "Try restarting your device."
-msgstr "Probeer uw apparaat opnieuw op te starten."
+msgstr "Probeer je apparaat opnieuw op te starten."
 
 msgctxt "troubleshoot"
 msgid "Try to reinstall VMware."
@@ -2474,7 +2474,7 @@ msgstr "Verwijder of schakel andere DNS, netwerken en advertentie-/websiteblokke
 
 msgctxt "troubleshoot"
 msgid "Update your kernel."
-msgstr "Werk uw kernel bij."
+msgstr "Werk je kernel bij."
 
 msgctxt "troubleshoot"
 msgid "If these steps do not work, please report the problem on our community forum."
@@ -2628,7 +2628,7 @@ msgstr "IPv4 is altijd ingeschakeld en de meeste websites en toepassingen gebrui
 #. explaining why the user might want to configure the setting.
 msgctxt "vpn-settings-view"
 msgid "It can be useful when you are aware of problems caused by a certain IP version."
-msgstr "Het kan handig zijn als u weet dat een bepaalde IP-versie problemen veroorzaakt."
+msgstr "Het kan handig zijn als je weet dat een bepaalde IP-versie problemen veroorzaakt."
 
 msgctxt "vpn-settings-view"
 msgid "It does this by allowing network communication outside the tunnel to local multicast and broadcast ranges as well as to and from these private IP ranges:"
@@ -2670,15 +2670,15 @@ msgstr "Het verschil tussen de Killswitch en de Lockdownmodus is dat de Killswit
 
 msgctxt "vpn-settings-view"
 msgid "The difference between the Kill Switch and Lockdown Mode is that the Kill Switch will prevent any leaks from happening during automatic tunnel reconnects, software crashes and similar accidents. With Lockdown Mode enabled, you must be connected to a Warren VPN server to be able to reach the internet. Manually disconnecting or quitting the app will block your connection."
-msgstr "Het verschil tussen de Killswitch en de Lockdownmodus is dat de Killswitch voorkomt dat er lekken ontstaan tijdens automatische herverbindingen van tunnels, softwarecrashes en soortgelijke ongelukken. Met de Lockdownmodus ingeschakeld, moet u verbonden zijn met een Warren VPN-server om het internet te kunnen bereiken. Wanneer u handmatig de verbinding van de app verbreekt of de app afsluit, wordt uw verbinding geblokkeerd."
+msgstr "Het verschil tussen de Killswitch en de Lockdownmodus is dat de Killswitch voorkomt dat er lekken ontstaan tijdens automatische herverbindingen van tunnels, softwarecrashes en soortgelijke ongelukken. Met de Lockdownmodus ingeschakeld, moet je verbonden zijn met een Warren VPN-server om het internet te kunnen bereiken. Wanneer je handmatig de verbinding van de app verbreekt of de app afsluit, wordt je verbinding geblokkeerd."
 
 msgctxt "vpn-settings-view"
 msgid "The DNS server you want to add is a private IP. You must ensure that your network interfaces are configured to use it."
-msgstr "De DNS-server die u wilt toevoegen is een particulier IP-adres. U moet controleren of uw netwerkinterfaces zijn geconfigureerd om dit te gebruiken."
+msgstr "De DNS-server die je wilt toevoegen is een particulier IP-adres. Je moet controleren of je netwerkinterfaces zijn geconfigureerd om dit te gebruiken."
 
 msgctxt "vpn-settings-view"
 msgid "This built-in feature prevents your traffic from leaking outside of the VPN tunnel if your network suddenly stops working or if the tunnel fails, it does this by blocking your traffic until your connection is reestablished."
-msgstr "Deze ingebouwde functie voorkomt dat uw verkeer weglekt naar buiten de VPN-tunnel als uw netwerk plotseling niet meer werkt of als de tunnel uitvalt. Dit wordt gedaan door uw verkeer te blokkeren totdat uw verbinding is hersteld."
+msgstr "Deze ingebouwde functie voorkomt dat je verkeer weglekt naar buiten de VPN-tunnel als je netwerk plotseling niet meer werkt of als de tunnel uitvalt. Dit wordt gedaan door je verkeer te blokkeren totdat je verbinding is hersteld."
 
 msgctxt "vpn-settings-view"
 msgid "This feature allows access to other devices on the local network, such as for sharing, printing, streaming, etc."
@@ -2688,7 +2688,7 @@ msgstr "Deze functie geeft toegang tot andere apparaten op het lokale netwerk, b
 #. explaining how the user can configure the setting.
 msgctxt "vpn-settings-view"
 msgid "This feature allows you to choose whether to use only IPv4, only IPv6, or allow the app to automatically decide the best option when connecting to a server."
-msgstr "Met deze functie kunt u kiezen om alleen IPv4 of alleen IPv6 te gebruiken, of om de app automatisch de beste optie te laten kiezen als er verbinding met een server wordt gemaakt."
+msgstr "Met deze functie kun je kiezen om alleen IPv4 of alleen IPv6 te gebruiken, of om de app automatisch de beste optie te laten kiezen als er verbinding met een server wordt gemaakt."
 
 msgctxt "vpn-settings-view"
 msgid "This might cause issues on certain websites, services, and apps."
@@ -2734,7 +2734,7 @@ msgstr "Als deze functie is ingeschakeld, kan IPv6 naast IPv4 worden gebruikt in
 
 msgctxt "vpn-settings-view"
 msgid "With Lockdown Mode enabled, you must be connected to a Warren VPN server to be able to reach the internet. Manually disconnecting or quitting the app will block your connection."
-msgstr "Met de Lockdownmodus ingeschakeld, moet u verbonden zijn met een Warren VPN-server om het internet te kunnen bereiken. Wanneer u handmatig de verbinding van de app verbreekt of de app afsluit, wordt uw verbinding geblokkeerd."
+msgstr "Met de Lockdownmodus ingeschakeld, moet je verbonden zijn met een Warren VPN-server om het internet te kunnen bereiken. Wanneer je handmatig de verbinding van de app verbreekt of de app afsluit, wordt je verbinding geblokkeerd."
 
 #. Value shown for the bandwidth limit in beta builds.
 #. Available placeholders:
@@ -2766,7 +2766,7 @@ msgstr "De bandbreedte wordt beperkt door het gratis bètanetwerk en afgedwongen
 
 msgctxt "vpn-settings-view"
 msgid "Connect to a single self-hosted exit you enter manually, bypassing the verified server list. Only use an exit you operate or fully trust: it sees your unencrypted traffic."
-msgstr "Maak verbinding met één zelf gehoste exitserver die u handmatig invoert, buiten de geverifieerde serverlijst om. Gebruik alleen een exitserver die u zelf beheert of volledig vertrouwt: die ziet uw onversleutelde verkeer."
+msgstr "Maak verbinding met één zelf gehoste exitserver die je handmatig invoert, buiten de geverifieerde serverlijst om. Gebruik alleen een exitserver die je zelf beheert of volledig vertrouwt: die ziet je onversleutelde verkeer."
 
 msgctxt "vpn-settings-view"
 msgid "Cover domain (optional)"
@@ -2796,7 +2796,7 @@ msgstr "Exitadres als host:poort. Zet IPv6 tussen blokhaken, bijvoorbeeld [2001:
 
 msgctxt "vpn-settings-view"
 msgid "For advanced users. When enabled, the firewall stops blocking DNS queries to resolvers other than the configured one, so tools like \"dig @1.1.1.1\" work while connected."
-msgstr "Voor gevorderde gebruikers. Wanneer dit is ingeschakeld, blokkeert de firewall geen DNS-query's meer naar andere resolvers dan de geconfigureerde, zodat tools zoals \"dig @1.1.1.1\" werken terwijl u verbonden bent."
+msgstr "Voor gevorderde gebruikers. Wanneer dit is ingeschakeld, blokkeert de firewall geen DNS-query's meer naar andere resolvers dan de geconfigureerde, zodat tools zoals \"dig @1.1.1.1\" werken terwijl je verbonden bent."
 
 #. The hint displayed below the bandwidth limit input field.
 #. Available placeholders:
@@ -2841,7 +2841,7 @@ msgstr "Je aangepaste exitserver biedt geen kwantumbestendige versleuteling. Wer
 
 msgctxt "vpn-settings-view"
 msgid "The queries still travel through the VPN tunnel, but the resolver you choose will see them. Leave this off unless you are testing remote DNS resolution."
-msgstr "De query's gaan nog steeds door de VPN-tunnel, maar de resolver die u kiest, ziet ze. Laat dit uitgeschakeld tenzij u externe DNS-resolutie test."
+msgstr "De query's gaan nog steeds door de VPN-tunnel, maar de resolver die je kiest, ziet ze. Laat dit uitgeschakeld tenzij je externe DNS-resolutie test."
 
 #. Placeholder shown when no bandwidth limit is set.
 msgctxt "vpn-settings-view"
@@ -2908,11 +2908,11 @@ msgstr "De sleutel is opnieuw gewijzigd voordat deze kon worden vertrouwd. Bekij
 
 msgctxt "wireguard-settings-view"
 msgid "%(daita)s (%(daitaFull)s) hides patterns in your encrypted VPN traffic."
-msgstr "%(daita)s (%(daitaFull)s) verbergt patronen in uw versleutelde VPN-verkeer."
+msgstr "%(daita)s (%(daitaFull)s) verbergt patronen in je versleutelde VPN-verkeer."
 
 msgctxt "wireguard-settings-view"
 msgid "By enabling “%(directOnly)s” you will have to manually select a server that is %(daita)s-enabled. This can cause you to end up in a blocked state until you have selected a compatible server in the “Select location” view."
-msgstr "Als u \"%(directOnly)s\" inschakelt, moet u handmatig een server selecteren die %(daita)s ondersteunt. Hierdoor kunt u in een geblokkeerde toestand terechtkomen totdat u een compatibele server hebt geselecteerd in het dialoogvenster \"Locatie selecteren\"."
+msgstr "Als je \"%(directOnly)s\" inschakelt, moet je handmatig een server selecteren die %(daita)s ondersteunt. Hierdoor kun je in een geblokkeerde toestand terechtkomen totdat je een compatibele server hebt geselecteerd in het dialoogvenster \"Locatie selecteren\"."
 
 msgctxt "wireguard-settings-view"
 msgid "Cancel"
@@ -2929,12 +2929,12 @@ msgstr "Ze combineert een kwantumveilige sleuteluitwisseling met de klassieke. A
 
 msgctxt "wireguard-settings-view"
 msgid "Multihop is being used to enable DAITA for your selected location"
-msgstr "Multihop wordt gebruikt om DAITA voor uw locatie in te schakelen"
+msgstr "Multihop wordt gebruikt om DAITA voor je locatie in te schakelen"
 
 #. Warning text in a dialog that is displayed after a setting is toggled.
 msgctxt "wireguard-settings-view"
 msgid "Not all our servers are %(daita)s-enabled. In order to use the internet, you might have to select a new location after enabling."
-msgstr "Niet al onze servers zijn geschikt voor %(daita)s. Om het internet te kunnen gebruiken, moet u na het inschakelen mogelijk een nieuwe locatie selecteren."
+msgstr "Niet al onze servers zijn geschikt voor %(daita)s. Om het internet te kunnen gebruiken, moet je na het inschakelen mogelijk een nieuwe locatie selecteren."
 
 #. The title for the QUIC quantum resistance selector. This setting
 #. makes the cryptography resistant to the future abilities of quantum
@@ -3361,7 +3361,7 @@ msgstr "Herstelzin bekijken"
 
 msgctxt "account-view"
 msgid "Could not log out: the VPN did not disconnect in time. You are still logged in."
-msgstr "Afmelden mislukt: de VPN-verbinding werd niet op tijd verbroken. U bent nog steeds aangemeld."
+msgstr "Afmelden mislukt: de VPN-verbinding werd niet op tijd verbroken. Je bent nog steeds aangemeld."
 
 msgctxt "account-view"
 msgid "Something went wrong while logging out."
@@ -3374,7 +3374,7 @@ msgstr "Opnieuw proberen"
 
 msgctxt "auth-failure"
 msgid "Blocking internet: this device has been revoked. Log in again to connect, or disconnect to unblock the internet."
-msgstr "Internet geblokkeerd: dit apparaat is ingetrokken. Meld u opnieuw aan om verbinding te maken, of verbreek de verbinding om de blokkering van internet op te heffen."
+msgstr "Internet geblokkeerd: dit apparaat is ingetrokken. Meld je opnieuw aan om verbinding te maken, of verbreek de verbinding om de blokkering van internet op te heffen."
 
 msgctxt "connect-view"
 msgid "Checking... (click to refresh now)"
@@ -3382,7 +3382,7 @@ msgstr "Bezig met controleren... (klik om nu te vernieuwen)"
 
 msgctxt "connect-view"
 msgid "Here’s your public key. Save it!"
-msgstr "Hier is uw publieke sleutel. Bewaar hem!"
+msgstr "Hier is je publieke sleutel. Bewaar hem!"
 
 msgctxt "connect-view"
 msgid "Port forwarding: %(ports)s"
@@ -3398,11 +3398,11 @@ msgstr "EXIT GEWISSELD"
 
 msgctxt "in-app-notifications"
 msgid "Your previous exit became unreachable. Warren routed you through an alternative server automatically."
-msgstr "Uw vorige exitserver werd onbereikbaar. Warren heeft u automatisch via een alternatieve server geleid."
+msgstr "Je vorige exitserver werd onbereikbaar. Warren heeft je automatisch via een alternatieve server geleid."
 
 msgctxt "in-app-notifications"
 msgid "Your server is being updated. Warren moved you to another server automatically, no action needed."
-msgstr "Uw server wordt bijgewerkt. Warren heeft u automatisch naar een andere server verplaatst, geen actie nodig."
+msgstr "Je server wordt bijgewerkt. Warren heeft je automatisch naar een andere server verplaatst, geen actie nodig."
 
 msgctxt "port-forwarding-view"
 msgid "+ Add a port"
@@ -3482,7 +3482,7 @@ msgstr "bezig met aanvragen…"
 
 msgctxt "redeem-voucher-view"
 msgid "It looks like you’ve entered a public key instead of a voucher code. If you would like to change the active account, please log out first."
-msgstr "Het lijkt erop dat u een publieke sleutel heeft ingevoerd in plaats van een vouchercode. Als u het actieve account wilt wijzigen, meld u dan eerst af."
+msgstr "Het lijkt erop dat je een publieke sleutel hebt ingevoerd in plaats van een vouchercode. Als je het actieve account wilt wijzigen, meld je dan eerst af."
 
 msgctxt "settings-view"
 msgid "Port forwarding"
@@ -3498,7 +3498,7 @@ msgstr "%(count)s vastgezette exitsleutel-vermeldingen verwijderd."
 
 msgctxt "vpn-settings-view"
 msgid "Every Warren exit you previously connected to will be re-pinned on the next connection (Trust On First Use)."
-msgstr "Elke Warren-exit waarmee u eerder verbinding maakte, wordt bij de volgende verbinding opnieuw vastgezet (Trust On First Use)."
+msgstr "Elke Warren-exit waarmee je eerder verbinding maakte, wordt bij de volgende verbinding opnieuw vastgezet (Trust On First Use)."
 
 msgctxt "vpn-settings-view"
 msgid "Pin table cleared"
@@ -3689,7 +3689,7 @@ msgstr "Om censuur te omzeilen vermomt Warren de tunnel als gewoon webverkeer: o
 
 msgctxt "wireguard-settings-view"
 msgid "%(daita)s adds network noise and makes all packets the same size, so it is much harder to tell which sites you visit or who you communicate with."
-msgstr "%(daita)s voegt netwerkruis toe en maakt alle pakketten even groot, waardoor het veel moeilijker is om te zien welke sites u bezoekt of met wie u communiceert."
+msgstr "%(daita)s voegt netwerkruis toe en maakt alle pakketten even groot, waardoor het veel moeilijker is om te zien welke sites je bezoekt of met wie je communiceert."
 
 msgctxt "wireguard-settings-view"
 msgid "%(daita)s is not active on the current server: this connection is not protected by it. Reconnect or select a different location."
@@ -3697,7 +3697,7 @@ msgstr "%(daita)s is niet actief op de huidige server: deze verbinding wordt er 
 
 msgctxt "wireguard-settings-view"
 msgid "Even when encrypted, the data packets entering and leaving your device can be analyzed by AI to reveal your activity."
-msgstr "Zelfs versleuteld kunnen de datapakketten die uw apparaat binnenkomen en verlaten door AI worden geanalyseerd om uw activiteit te onthullen."
+msgstr "Zelfs versleuteld kunnen de datapakketten die je apparaat binnenkomen en verlaten door AI worden geanalyseerd om je activiteit te onthullen."
 
 msgctxt "wireguard-settings-view"
 msgid "Note: this increases network traffic and can reduce speed, latency, and battery life. Use with caution on limited plans."
@@ -4172,7 +4172,7 @@ msgstr "%(product)s heeft op dit apparaat voorrang gekregen, dus deze versie hee
 
 msgctxt "in-app-notifications"
 msgid "%(product)s holds the tunnel on this device. It stands down on its own as soon as you connect here."
-msgstr "%(product)s gebruikt de tunnel op dit apparaat en geeft hem vanzelf vrij zodra u hier verbinding maakt."
+msgstr "%(product)s gebruikt de tunnel op dit apparaat en geeft hem vanzelf vrij zodra je hier verbinding maakt."
 
 msgctxt "in-app-notifications"
 msgid "ANOTHER BUILD IS CONNECTED"
@@ -4200,11 +4200,11 @@ msgstr "STAND-BY"
 
 msgctxt "in-app-notifications"
 msgid "You can bring it back once %(product)s is disconnected."
-msgstr "U kunt deze versie weer activeren zodra %(product)s de verbinding heeft verbroken."
+msgstr "Je kunt deze versie weer activeren zodra %(product)s de verbinding heeft verbroken."
 
 msgctxt "in-app-notifications"
 msgid "Your device did not shut down cleanly, so Warren restored your previous connection. Neither auto-connect nor launch on start-up is on. Disconnect if you did not want this."
-msgstr "Uw apparaat is niet correct afgesloten, dus Warren heeft uw vorige verbinding hersteld. Automatisch verbinden en Lanceren bij opstarten staan allebei uit. Verbreek de verbinding als u dit niet wilde."
+msgstr "Je apparaat is niet correct afgesloten, dus Warren heeft je vorige verbinding hersteld. Automatisch verbinden en Lanceren bij opstarten staan allebei uit. Verbreek de verbinding als je dit niet wilde."
 
 msgctxt "port-forwarding-view"
 msgid "Access revoked for port-forwarding abuse until %(date)s."
@@ -4372,11 +4372,11 @@ msgstr "Openen, nooit zonder de VPN"
 
 msgctxt "split-tunneling-view"
 msgid "Until you close it, it has no Internet while the VPN is off. Close it first if it is already open."
-msgstr "Tot u de app sluit, heeft hij geen internet zolang de VPN uit staat. Sluit hem eerst als hij al open is."
+msgstr "Tot je de app sluit, heeft hij geen internet zolang de VPN uit staat. Sluit hem eerst als hij al open is."
 
 msgctxt "split-tunneling-view"
 msgid "If it’s already running, close %(applicationName)s before launching it from here. Otherwise it might not be locked to the VPN."
-msgstr "Is %(applicationName)s al geopend? Sluit de app dan voordat u hem hier start. Anders is hij mogelijk niet aan de VPN gebonden."
+msgstr "Is %(applicationName)s al geopend? Sluit de app dan voordat je hem hier start. Anders is hij mogelijk niet aan de VPN gebonden."
 
 msgctxt "split-tunneling-view"
 msgid "%(applicationName)s is problematic and can’t be opened locked to the VPN."
@@ -4633,7 +4633,7 @@ msgstr "Licenties"
 
 msgctxt "licenses-view"
 msgid "This app is free software: you can share it and change it under the terms of the GNU General Public License, version 3 or any later version. The full text is below."
-msgstr "Deze app is vrije software: u mag hem delen en wijzigen onder de voorwaarden van de GNU General Public License, versie 3 of een latere versie. De volledige tekst staat hieronder."
+msgstr "Deze app is vrije software: je mag hem delen en wijzigen onder de voorwaarden van de GNU General Public License, versie 3 of een latere versie. De volledige tekst staat hieronder."
 
 msgctxt "licenses-view"
 msgid "It is based on the Mullvad VPN app, copyright Mullvad VPN AB, released under the same license."

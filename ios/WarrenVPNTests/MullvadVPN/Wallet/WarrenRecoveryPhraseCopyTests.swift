@@ -202,26 +202,62 @@ final class WarrenRecoveryPhraseCopyTests: XCTestCase {
         XCTAssertEqual(offenders.sorted(), [], "\(offenders.count) strings name the phrase otherwise than リカバリーフレーズ")
     }
 
-    /// The app speaks to the user in one register: every German value of
-    /// every catalog says "Sie", plural variations included, as the Android
-    /// and desktop catalogs do. A "du" on one screen beside a "Sie" on the
-    /// next reads as two apps, and 50 values still said du until 2026-12-10.
+    // MARK: - One register per language
+
+    // The app speaks to the user in one register per language, the one the
+    // Android and desktop catalogs use too and the one the system around the
+    // app speaks: German says Sie, Dutch je, Spanish tú, Romanian
+    // dumneavoastră and Chinese 您, in every value of every catalog, plural
+    // variations included. The strings taken over from upstream and the ones
+    // Warren wrote held opposite registers, so a u on one screen sat beside a
+    // je on the next and read as two apps, until 2026-12-10.
+
     func testEveryGermanStringAddressesTheReaderAsSie() throws {
-        let informal = try NSRegularExpression(
-            pattern: #"(?<!\p{L})("# + Self.informalGerman.joined(separator: "|") + #")(?!\p{L})"#,
-            options: .caseInsensitive)
-        var german: [(String, String)] = []
+        try assertOneRegister(in: "de", otherRegister: Self.words(Self.informalGerman))
+    }
+
+    func testEveryDutchStringAddressesTheReaderAsJe() throws {
+        try assertOneRegister(in: "nl", otherRegister: Self.formalDutch)
+    }
+
+    func testEverySpanishStringAddressesTheReaderAsTu() throws {
+        try assertOneRegister(in: "es", otherRegister: Self.words(Self.formalSpanish))
+    }
+
+    func testEveryRomanianStringAddressesTheReaderAsDumneavoastra() throws {
+        try assertOneRegister(in: "ro", otherRegister: Self.words(Self.informalRomanian))
+    }
+
+    func testEveryChineseStringAddressesTheReaderAsNin() throws {
+        try assertOneRegister(in: "zh-Hans", otherRegister: "你")
+        try assertOneRegister(in: "zh-Hant", otherRegister: "你")
+    }
+
+    private func assertOneRegister(
+        in language: String, otherRegister pattern: String, file: StaticString = #filePath, line: UInt = #line
+    ) throws {
+        let otherRegister = try NSRegularExpression(pattern: pattern, options: .caseInsensitive)
+        var values: [(String, String)] = []
         for path in try catalogPaths() {
-            german += try WarrenStringCatalog.values(of: "de", at: path)
+            values += try WarrenStringCatalog.values(of: language, at: path)
                 .map { ("\(path.lastPathComponent): \($0.key.prefix(50))", $0.value) }
         }
-        XCTAssertGreaterThanOrEqual(german.count, 900, "only \(german.count) German strings reached this reader")
+        XCTAssertGreaterThanOrEqual(
+            values.count, 900, "only \(values.count) \(language) strings reached this reader", file: file, line: line)
 
-        let offenders = german.filter { _, value in
-            informal.firstMatch(in: value, range: NSRange(value.startIndex..<value.endIndex, in: value)) != nil
+        let offenders = values.filter { _, value in
+            otherRegister.firstMatch(in: value, range: NSRange(value.startIndex..<value.endIndex, in: value)) != nil
         }
         .map(\.0)
-        XCTAssertEqual(offenders.sorted(), [], "\(offenders.count) German strings say du")
+        XCTAssertEqual(
+            offenders.sorted(), [], "\(offenders.count) \(language) strings take the other register",
+            file: file, line: line)
+    }
+
+    /// Whole words, case aside: a form inside a longer word does not count,
+    /// and a hyphen ends a word, so the "ți" of "Verifică-ți" does.
+    private static func words(_ forms: [String]) -> String {
+        #"(?<!\p{L})("# + forms.joined(separator: "|") + #")(?!\p{L})"#
     }
 
     /// The informal pronouns, the verb forms that go with du, and the
@@ -239,6 +275,31 @@ final class WarrenRecoveryPhraseCopyTests: XCTestCase {
         "trenne", "erreiche", "sende", "fordere", "setze", "lege", "lehne", "begrenze", "beginne",
         "erfahre", "werde", "nutze", "wechsle", "lass", "löse", "klicke", "drücke", "ändere", "füge",
         "probiere", "vergiss",
+    ]
+
+    /// The formal pronouns: every formal Dutch sentence says u or uw. A u
+    /// after a number is an hour ("24 u"), which stays.
+    private static let formalDutch = #"(?<!\p{L})(?<!\d )(u|uw|uzelf)(?!\p{L})"#
+
+    /// Usted, and the formal imperatives the Spanish catalogs have used. A
+    /// bare formal imperative is also a third person subjunctive ("cuando el
+    /// dispositivo se desconecte", "permite que la aplicación elija"), so the
+    /// list holds the forms with an attached pronoun, which only an imperative
+    /// takes, and the few bare ones no string uses in the third person.
+    private static let formalSpanish = [
+        "usted", "ustedes", "haga clic", "intente", "introduzca", "pulse", "toque",
+        "inténtelo", "infórmelo", "asegúrese", "conéctese", "desconéctese", "reconéctese", "póngase",
+        "actívelo", "desactívelo", "habilítelo", "deshabilítela", "cámbielo", "quítelo", "déjelo",
+        "configúrelo", "úselo", "corríjalo", "anótelas", "guárdelas", "ciérrela",
+    ]
+
+    /// The informal pronouns and possessives, the verb forms that go with tu,
+    /// and the informal imperatives no string needs as a third person:
+    /// "încearcă" alone is also what Warren does ("Warren încearcă în
+    /// continuare").
+    private static let informalRomanian = [
+        "tu", "te", "ți", "îți", "ție", "tău", "ta", "tale", "tăi",
+        "poți", "vrei", "ești", "fii", "introdu", "încearcă din nou", "verifică conexiunea",
     ]
 
     // MARK: - What counts

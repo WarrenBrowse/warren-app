@@ -332,7 +332,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mostrar la frase de recuperación de su monedero Warren"
+            "value": "Mostrar la frase de recuperación de tu monedero Warren"
           }
         },
         "fa": {
@@ -404,7 +404,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dezvăluie fraza de recuperare pentru portofelul tău Warren"
+            "value": "Dezvăluie fraza de recuperare pentru portofelul dvs. Warren"
           }
         },
         "ru": {
@@ -446,7 +446,7 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "顯示您的 Warren 錢包復原片語"
+            "value": "顯示您的 Warren 錢包復原短語"
           }
         }
       }
@@ -482,7 +482,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Permite que la aplicación pruebe y use un proxy que añada en Acceso a API cuando ese proxy está en su red local."
+            "value": "Permite que la aplicación pruebe y use un proxy que añadas en Acceso a API cuando ese proxy está en tu red local."
           }
         },
         "fa": {
@@ -554,7 +554,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Permite aplicației să testeze și să folosească un proxy pe care îl adaugi în Acces la API, atunci când acel proxy se află în rețeaua ta locală."
+            "value": "Permite aplicației să testeze și să folosească un proxy pe care îl adăugați în Acces la API, atunci când acel proxy se află în rețeaua dvs. locală."
           }
         },
         "ru": {

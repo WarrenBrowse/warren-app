@@ -250,7 +250,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se verifică codul, te rugăm să aștepți."
+            "value": "Se verifică codul, vă rugăm să așteptați."
           }
         },
         "ru": {
@@ -326,7 +326,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Conéctese a la VPN para solicitar un puerto."
+            "value": "Conéctate a la VPN para solicitar un puerto."
           }
         },
         "fa": {
@@ -398,7 +398,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Conectează-te la VPN pentru a solicita un port."
+            "value": "Conectați-vă la VPN pentru a solicita un port."
           }
         },
         "ru": {
@@ -1658,7 +1658,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Defensa contra el análisis de tráfico guiado por IA. Emite tráfico de cobertura a velocidad constante para que sus sesiones VPN sean indistinguibles para los observadores de la red. Añade ~10 % de sobrecarga de ancho de banda."
+            "value": "Defensa contra el análisis de tráfico guiado por IA. Emite tráfico de cobertura a velocidad constante para que tus sesiones VPN sean indistinguibles para los observadores de la red. Añade ~10 % de sobrecarga de ancho de banda."
           }
         },
         "fa": {
@@ -2766,7 +2766,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fiecare ieșire Warren la care te-ai conectat anterior va fi fixată din nou la următoarea conexiune (Trust On First Use). Până la stabilirea noilor fixări, o substituire a ieșirii nu ar fi semnalată la prima reconectare."
+            "value": "Fiecare ieșire Warren la care v-ați conectat anterior va fi fixată din nou la următoarea conexiune (Trust On First Use). Până la stabilirea noilor fixări, o substituire a ieșirii nu ar fi semnalată la prima reconectare."
           }
         },
         "ru": {
@@ -2802,13 +2802,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "你之前连接过的每个 Warren 出口都将在下次连接时重新固定（Trust On First Use）。在建立新的固定之前，首次重新连接时不会标记出口被替换的情况。"
+            "value": "您之前连接过的每个 Warren 出口都将在下次连接时重新固定（Trust On First Use）。在建立新的固定之前，首次重新连接时不会标记出口被替换的情况。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "你先前連接過的每個 Warren 出口都會在下次連線時重新固定（Trust On First Use）。在建立新的固定金鑰之前，首次重新連線時不會標記出口被替換的情況。"
+            "value": "您先前連接過的每個 Warren 出口都會在下次連線時重新固定（Trust On First Use）。在建立新的固定金鑰之前，首次重新連線時不會標記出口被替換的情況。"
           }
         }
       }
@@ -4246,7 +4246,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pe pagina de autentificare a forumului, codul de sesiune este afișat sub buton. Introdu-l aici pentru a aproba acea autentificare din această aplicație. Pagina așteaptă în continuare între timp."
+            "value": "Pe pagina de autentificare a forumului, codul de sesiune este afișat sub buton. Introduceți-l aici pentru a aproba acea autentificare din această aplicație. Pagina așteaptă în continuare între timp."
           }
         },
         "ru": {
@@ -4618,7 +4618,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La solicitud de puerto falló. Warren reintenta automáticamente; reconéctese para forzar una nueva solicitud."
+            "value": "La solicitud de puerto falló. Warren reintenta automáticamente; reconéctate para forzar una nueva solicitud."
           }
         },
         "fa": {
@@ -4690,7 +4690,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Solicitarea portului a eșuat. Warren reîncearcă automat; reconectează-te pentru a forța o nouă solicitare."
+            "value": "Solicitarea portului a eșuat. Warren reîncearcă automat; reconectați-vă pentru a forța o nouă solicitare."
           }
         },
         "ru": {
@@ -5062,7 +5062,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reconectado a través de %@. Su tráfico permaneció protegido."
+            "value": "Reconectado a través de %@. Tu tráfico permaneció protegido."
           }
         },
         "fa": {
@@ -5134,7 +5134,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reconectat prin %@. Traficul tău a rămas protejat."
+            "value": "Reconectat prin %@. Traficul dvs. a rămas protejat."
           }
         },
         "ru": {
@@ -6762,7 +6762,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Autentifică-te pe forum cu un cod"
+            "value": "Autentificați-vă pe forum cu un cod"
           }
         },
         "ru": {
@@ -7206,7 +7206,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Serverul de ieșire Warren în care aveai încredere anterior prezintă acum o identitate criptografică diferită."
+            "value": "Serverul de ieșire Warren în care aveați încredere anterior prezintă acum o identitate criptografică diferită."
           }
         },
         "ru": {
@@ -7242,13 +7242,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "你之前信任的 Warren 出口服务器现在呈现了不同的加密身份。"
+            "value": "您之前信任的 Warren 出口服务器现在呈现了不同的加密身份。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "你先前信任的 Warren 出口伺服器現在出示了不同的加密身分。"
+            "value": "您先前信任的 Warren 出口伺服器現在出示了不同的加密身分。"
           }
         }
       }
@@ -7282,7 +7282,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El relé de salida determina su ubicación aparente ante los sitios web."
+            "value": "El relé de salida determina tu ubicación aparente ante los sitios web."
           }
         },
         "fa": {
@@ -7354,7 +7354,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Releul de ieșire determină locația ta aparentă pentru site-urile web."
+            "value": "Releul de ieșire determină locația dvs. aparentă pentru site-urile web."
           }
         },
         "ru": {
@@ -7798,7 +7798,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "De obicei, acest lucru înseamnă că operatorul a rotit cheia, dar poate indica și faptul că serverul a fost înlocuit sau compromis. Refuză dacă nu te așteptai la o schimbare."
+            "value": "De obicei, acest lucru înseamnă că operatorul a rotit cheia, dar poate indica și faptul că serverul a fost înlocuit sau compromis. Refuzați dacă nu vă așteptați la o schimbare."
           }
         },
         "ru": {
@@ -7834,13 +7834,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这通常意味着运营方轮换了密钥，但也可能表明该服务器已被替换或已遭入侵。如果你并未预期会发生更改，请予以拒绝。"
+            "value": "这通常意味着运营方轮换了密钥，但也可能表明该服务器已被替换或已遭入侵。如果您并未预期会发生更改，请予以拒绝。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "這通常表示營運者輪換了金鑰，但也可能代表伺服器已被替換或已遭入侵。如果你並未預期會有變更，請拒絕。"
+            "value": "這通常表示營運者輪換了金鑰，但也可能代表伺服器已被替換或已遭入侵。如果您並未預期會有變更，請拒絕。"
           }
         }
       }
@@ -8318,7 +8318,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Su tráfico VPN es indistinguible de la navegación HTTPS normal."
+            "value": "Tu tráfico VPN es indistinguible de la navegación HTTPS normal."
           }
         },
         "fa": {
@@ -8390,7 +8390,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Traficul tău VPN este imposibil de distins de navigarea HTTPS obișnuită."
+            "value": "Traficul dvs. VPN este imposibil de distins de navigarea HTTPS obișnuită."
           }
         },
         "ru": {
@@ -9433,7 +9433,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ a apreciat mesajul tău"
+            "value": "%@ a apreciat mesajul dvs."
           }
         },
         "ru": {
@@ -9469,13 +9469,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ 赞了你的帖子"
+            "value": "%@ 赞了您的帖子"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ 讚了你的貼文"
+            "value": "%@ 讚了您的貼文"
           }
         }
       }
@@ -9582,7 +9582,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ te-a menționat"
+            "value": "%@ v-a menționat"
           }
         },
         "ru": {
@@ -9618,13 +9618,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ 提到了你"
+            "value": "%@ 提到了您"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ 提到了你"
+            "value": "%@ 提到了您"
           }
         }
       }
@@ -9731,7 +9731,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ te-a citat"
+            "value": "%@ v-a citat"
           }
         },
         "ru": {
@@ -9767,13 +9767,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ 引用了你"
+            "value": "%@ 引用了您"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ 引用了你"
+            "value": "%@ 引用了您"
           }
         }
       }
@@ -9880,7 +9880,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ ți-a trimis un mesaj"
+            "value": "%@ v-a trimis un mesaj"
           }
         },
         "ru": {
@@ -9916,13 +9916,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ 给你发了消息"
+            "value": "%@ 给您发了消息"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ 傳了訊息給你"
+            "value": "%@ 傳了訊息給您"
           }
         }
       }
@@ -10029,7 +10029,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ a pus un link către mesajul tău"
+            "value": "%@ a pus un link către mesajul dvs."
           }
         },
         "ru": {
@@ -10065,13 +10065,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ 链接了你的帖子"
+            "value": "%@ 链接了您的帖子"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ 連結了你的貼文"
+            "value": "%@ 連結了您的貼文"
           }
         }
       }
@@ -10327,7 +10327,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ai primit o insignă"
+            "value": "Ați primit o insignă"
           }
         },
         "ru": {
@@ -10363,13 +10363,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "你获得了一枚徽章"
+            "value": "您获得了一枚徽章"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "你獲得了一枚徽章"
+            "value": "您獲得了一枚徽章"
           }
         }
       }
@@ -13158,7 +13158,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ieșirea nu distribuie porturi acum. Încearcă din nou peste %@."
+            "value": "Ieșirea nu distribuie porturi acum. Încercați din nou peste %@."
           }
         },
         "ru": {
@@ -13605,7 +13605,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Serverul nu îți mai transmite traficul. Warren va schimba serverul sau se va reconecta automat."
+            "value": "Serverul nu vă mai transmite traficul. Warren va schimba serverul sau se va reconecta automat."
           }
         },
         "ru": {
@@ -13641,13 +13641,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "服务器已停止转发你的流量。Warren 会自动切换服务器或重新连接。"
+            "value": "服务器已停止转发您的流量。Warren 会自动切换服务器或重新连接。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "伺服器已停止轉發你的流量。Warren 會自動切換伺服器或重新連線。"
+            "value": "伺服器已停止轉發您的流量。Warren 會自動切換伺服器或重新連線。"
           }
         }
       }
@@ -13754,7 +13754,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ceva pe traseu aruncă pachetele mai mari, așa că descărcările și apelurile vor avea de suferit. Warren continuă să măsoare și te va muta dacă situația nu se limpezește."
+            "value": "Ceva pe traseu aruncă pachetele mai mari, așa că descărcările și apelurile vor avea de suferit. Warren continuă să măsoare și vă va muta dacă situația nu se limpezește."
           }
         },
         "ru": {
@@ -13790,13 +13790,13 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "路上有环节在丢弃较大的数据包，下载和通话会很吃力。Warren 会持续测量，若情况不消失就把你迁到别处。"
+            "value": "路上有环节在丢弃较大的数据包，下载和通话会很吃力。Warren 会持续测量，若情况不消失就把您迁到别处。"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "路上有環節在丟棄較大的封包，下載和通話會很吃力。Warren 會持續測量，若情況不消失就把你遷到別處。"
+            "value": "路上有環節在丟棄較大的封包，下載和通話會很吃力。Warren 會持續測量，若情況不消失就把您遷到別處。"
           }
         }
       }
@@ -16287,7 +16287,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Stare: ceasul acestui dispozitiv nu e corect, activează ora automată"
+            "value": "Stare: ceasul acestui dispozitiv nu e corect, activați ora automată"
           }
         },
         "ru": {
@@ -16436,7 +16436,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Stare: ceasul acestui dispozitiv e înainte cu %1$@ s, activează ora automată"
+            "value": "Stare: ceasul acestui dispozitiv e înainte cu %1$@ s, activați ora automată"
           }
         },
         "ru": {
@@ -16585,7 +16585,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Stare: ceasul acestui dispozitiv e în urmă cu %1$@ s, activează ora automată"
+            "value": "Stare: ceasul acestui dispozitiv e în urmă cu %1$@ s, activați ora automată"
           }
         },
         "ru": {
@@ -17515,7 +17515,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "因转发端口被多次举报滥用，你的访问权限已被撤销。你可以在 %@ 提出申诉"
+            "value": "因转发端口被多次举报滥用，您的访问权限已被撤销。您可以在 %@ 提出申诉"
           }
         },
         "zh-Hant": {
@@ -17664,7 +17664,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "因违反使用政策，你的访问权限已被撤销。如果你认为这是误判，请联系支持团队。"
+            "value": "因违反使用政策，您的访问权限已被撤销。如果您认为这是误判，请联系支持团队。"
           }
         },
         "zh-Hant": {
@@ -17813,7 +17813,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "因转发端口被多次举报滥用，你的访问权限已被撤销至 %1$@。你可以在 %2$@ 提出申诉"
+            "value": "因转发端口被多次举报滥用，您的访问权限已被撤销至 %1$@。您可以在 %2$@ 提出申诉"
           }
         },
         "zh-Hant": {
@@ -17962,7 +17962,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "因违反使用政策，你的访问权限已被撤销至 %@。如果你认为这是误判，请联系支持团队。"
+            "value": "因违反使用政策，您的访问权限已被撤销至 %@。如果您认为这是误判，请联系支持团队。"
           }
         },
         "zh-Hant": {
@@ -20385,7 +20385,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Esta aplicación es software libre: puede compartirla y modificarla según los términos de la GNU General Public License, versión 3 o cualquier versión posterior. El texto completo figura a continuación."
+            "value": "Esta aplicación es software libre: puedes compartirla y modificarla según los términos de la GNU General Public License, versión 3 o cualquier versión posterior. El texto completo figura a continuación."
           }
         },
         "fa": {
@@ -20439,7 +20439,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deze app is vrije software: u mag hem delen en wijzigen onder de voorwaarden van de GNU General Public License, versie 3 of een latere versie. De volledige tekst staat hieronder."
+            "value": "Deze app is vrije software: je mag hem delen en wijzigen onder de voorwaarden van de GNU General Public License, versie 3 of een latere versie. De volledige tekst staat hieronder."
           }
         },
         "pl": {
@@ -21197,7 +21197,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Warren este un VPN autentificat prin portofel și rezistent la cenzură. Contul tău este o frază de recuperare pe care doar tu o controlezi: fără e-mail, fără cont la un procesator de plăți, fără identitate centralizată."
+            "value": "Warren este un VPN autentificat prin portofel și rezistent la cenzură. Contul dvs. este o frază de recuperare pe care doar dumneavoastră o controlați: fără e-mail, fără cont la un procesator de plăți, fără identitate centralizată."
           }
         },
         "ru": {
@@ -23283,7 +23283,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fă o captură de ecran și atașeaz-o la solicitarea de asistență. Acest ecran nu conține niciun secret: fraza ta de recuperare și seed-ul portofelului nu sunt afișate niciodată aici."
+            "value": "Faceți o captură de ecran și atașați-o la solicitarea de asistență. Acest ecran nu conține niciun secret: fraza dvs. de recuperare și seed-ul portofelului nu sunt afișate niciodată aici."
           }
         },
         "ru": {

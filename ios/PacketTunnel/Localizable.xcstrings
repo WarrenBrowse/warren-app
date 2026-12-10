@@ -24,7 +24,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deshabilite «%@» o desconéctelo antes de actualizar para no perder conectividad de red."
+            "value": "Deshabilita «%@» o desconéctalo antes de actualizar para no perder conectividad de red."
           }
         },
         "fa": {
@@ -78,7 +78,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Schakel \"%@\" uit of verbreek de verbinding voordat u bijwerkt om de netwerkconnectiviteit niet te verliezen."
+            "value": "Schakel \"%@\" uit of verbreek de verbinding voordat je bijwerkt om de netwerkconnectiviteit niet te verliezen."
           }
         },
         "pl": {
@@ -96,7 +96,7 @@
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dezactivează „%@” sau deconectează-te înainte de actualizare pentru a nu pierde conectivitatea la rețea."
+            "value": "Dezactivați „%@” sau deconectați-vă înainte de actualizare pentru a nu pierde conectivitatea la rețea."
           }
         },
         "ru": {

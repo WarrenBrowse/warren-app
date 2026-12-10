@@ -58,10 +58,10 @@
     <string name="warren_tunnel_flapping">您的網路似乎不穩定：通道連續重新連線太多次。請待連線穩定後再重新連線。</string>
     <string name="warren_kill_switch_active">通道中斷期間，終止開關會持續封鎖您的流量。您的連線受到保護，通道恢復後會自動繼續。</string>
     <string name="warren_no_dialable_network_title">無法連上任何入口伺服器</string>
-    <string name="warren_no_dialable_network">此連線可用的 Warren 入口伺服器都不在此網路提供的位址類型（IPv4 或 IPv6）上回應，因此無法在此建立通道。終止開關仍在攔截你的流量：中斷連線以恢復上網，或切換到其他網路，或選擇其他入口國家或位置。</string>
+    <string name="warren_no_dialable_network">此連線可用的 Warren 入口伺服器都不在此網路提供的位址類型（IPv4 或 IPv6）上回應，因此無法在此建立通道。終止開關仍在攔截您的流量：中斷連線以恢復上網，或切換到其他網路，或選擇其他入口國家或位置。</string>
     <string name="warren_no_dialable_network_notification_title">已封鎖：此網路無法連上任何入口伺服器</string>
     <string name="warren_traffic_released_title">流量正在繞過 VPN</string>
-    <string name="warren_traffic_released">你的連線反覆中斷，Warren 已停止重試，你的流量現在經由你的一般網路傳輸，不經過 VPN。若希望此時維持封鎖，請在 VPN 設定中開啟鎖定模式。</string>
+    <string name="warren_traffic_released">您的連線反覆中斷，Warren 已停止重試，您的流量現在經由您的一般網路傳輸，不經過 VPN。若希望此時維持封鎖，請在 VPN 設定中開啟鎖定模式。</string>
     <string name="warren_traffic_released_notification">流量正在繞過 VPN</string>
     <string name="vpn_permission_denied_error">VPN 權限遭到拒絕，或者已有其他應用程式啟用「一律啟用 VPN」</string>
     <string name="no_matching_relay">沒有與您的設定相符的伺服器，請嘗試變更伺服器或其他設定。</string>
@@ -439,7 +439,7 @@
     <string name="onboarding_prop_obfuscation_title">一律啟用混淆</string>
     <string name="onboarding_prop_obfuscation_body">您的流量看起來像一般的 HTTPS 瀏覽（HTTP/3 模擬）。</string>
     <string name="onboarding_prop_no_logs_title">不記錄、不追蹤</string>
-    <string name="onboarding_prop_no_logs_body">Warren 不保留你的流量紀錄，你的帳戶也沒有姓名或電子郵件。</string>
+    <string name="onboarding_prop_no_logs_body">Warren 不保留您的流量紀錄，您的帳戶也沒有姓名或電子郵件。</string>
     <string name="onboarding_prop_keys_title">您掌握金鑰</string>
     <string name="onboarding_prop_keys_body">復原短語是您唯一的憑證。請妥善備份。</string>
     <string name="onboarding_get_started">開始使用</string>
@@ -576,7 +576,7 @@
     <string name="feature_daita_not_active_on_server">%1$s：未在此伺服器上啟用</string>
     <string name="forum_login_title">登入 Warren 社群論壇？</string>
     <string name="forum_login_body_first">已請求登入 Warren 社群論壇。為證明是您本人，應用程式將使用您的錢包金鑰對一次性挑戰進行簽署。</string>
-    <string name="forum_login_body_second">不使用電子郵件，也不使用密碼。你會以隨機化名顯示，只有 Warren 支援團隊能基於支援目的將其與錢包連結。僅在此次登入由你本人發起時才核准。</string>
+    <string name="forum_login_body_second">不使用電子郵件，也不使用密碼。您會以隨機化名顯示，只有 Warren 支援團隊能基於支援目的將其與錢包連結。僅在此次登入由您本人發起時才核准。</string>
     <string name="forum_login_title_cross_device">在另一部裝置上登入論壇？</string>
     <string name="forum_login_body_first_cross_device">Warren 無法判斷正在登入的是哪一個瀏覽器，也無法判斷它此刻是否就在您面前。為證明是您本人，應用程式將使用您的錢包金鑰對一次性挑戰進行簽署。</string>
     <string name="forum_login_body_second_cross_device">僅當您此刻正看著那個登入頁面時才核准。如果有人傳送此代碼給您，對方正在以您的身分登入。不使用電子郵件和密碼。</string>
@@ -608,7 +608,7 @@
     <string name="forum_attach_title">將您的記錄檔附加至論壇報告？</string>
     <string name="forum_attach_body_topic">您在 Warren 論壇上的錯誤報告（主題 %1$d）要求本應用程式附加其技術記錄檔，以協助診斷問題。</string>
     <string name="forum_attach_body_pre_topic">您正在 Warren 論壇上撰寫的錯誤報告要求本應用程式附加其技術記錄檔，以協助診斷問題。記錄檔會在您發佈報告後一併附上。</string>
-    <string name="forum_attach_body_second">錢包地址和個人資料會從日誌中移除。日誌會私下傳送給 Warren 支援人員，絕不會在論壇上公開顯示。核准前你可以確切查看將要傳送的內容。僅在該論壇頁面由你本人開啟時才核准。</string>
+    <string name="forum_attach_body_second">錢包地址和個人資料會從日誌中移除。日誌會私下傳送給 Warren 支援人員，絕不會在論壇上公開顯示。核准前您可以確切查看將要傳送的內容。僅在該論壇頁面由您本人開啟時才核准。</string>
     <string name="forum_attach_approve">附加記錄檔</string>
     <string name="forum_attach_sending">正在附加記錄檔，請稍候。</string>
     <string name="forum_attach_collect_failed">無法收集記錄檔。請稍後再試。</string>
@@ -622,7 +622,7 @@
     <string name="account_forum_name_label">論壇名稱</string>
     <string name="report_problem">回報問題</string>
     <string name="report_problem_row_subtitle">向支援團隊傳送問題描述和記錄檔</string>
-    <string name="report_problem_intro">你的描述會以你的論壇化名發佈在社群論壇上。技術日誌（如果你附上）會私下傳送給支援團隊，絕不會公開。</string>
+    <string name="report_problem_intro">您的描述會以您的論壇化名發佈在社群論壇上。技術日誌（如果您附上）會私下傳送給支援團隊，絕不會公開。</string>
     <string name="report_problem_pick_one">請選擇</string>
     <string name="report_problem_area_label">問題出現在哪裡？</string>
     <string name="report_problem_area_browsing">瀏覽（頁面無法載入、緩慢、網站異常）</string>
@@ -674,9 +674,9 @@
     <string name="connection_details_age">%1$s前</string>
     <!-- Community-forum activity: the header bell, the notification on a rise, the activity panel, the setting. -->
     <string name="forum_notifications_setting">論壇通知</string>
-    <string name="forum_notifications_setting_description">有人在社群論壇回覆你時提醒你。關閉後也會隱藏論壇鈴鐺。</string>
+    <string name="forum_notifications_setting_description">有人在社群論壇回覆您時提醒您。關閉後也會隱藏論壇鈴鐺。</string>
     <string name="forum_activity_channel_name">論壇通知</string>
-    <string name="forum_activity_channel_description">有人在社群論壇回覆你時提醒你。關閉後也會隱藏論壇鈴鐺。</string>
+    <string name="forum_activity_channel_description">有人在社群論壇回覆您時提醒您。關閉後也會隱藏論壇鈴鐺。</string>
     <string name="forum_activity_notification_one">論壇有 1 則新通知</string>
     <string name="forum_activity_notification_more_than">論壇有超過 %1$d 則新通知</string>
     <string name="forum_activity_title">論壇</string>
@@ -686,15 +686,15 @@
     <string name="forum_activity_try_again">重試</string>
     <string name="forum_activity_empty">論壇暫時沒有新內容。來提個問題，或者幫別人解答一下。</string>
     <string name="forum_activity_open_forum">開啟論壇</string>
-    <string name="forum_activity_you_post_as">你以 %1$s 的身分發文</string>
+    <string name="forum_activity_you_post_as">您以 %1$s 的身分發文</string>
     <string name="forum_activity_someone">有人</string>
     <string name="forum_activity_replied">%1$s 回覆了</string>
-    <string name="forum_activity_liked">%1$s 讚了你的貼文</string>
-    <string name="forum_activity_mentioned">%1$s 提到了你</string>
-    <string name="forum_activity_quoted">%1$s 引用了你</string>
-    <string name="forum_activity_message">%1$s 傳了訊息給你</string>
-    <string name="forum_activity_linked">%1$s 連結了你的貼文</string>
-    <string name="forum_activity_badge">你獲得了一枚徽章</string>
+    <string name="forum_activity_liked">%1$s 讚了您的貼文</string>
+    <string name="forum_activity_mentioned">%1$s 提到了您</string>
+    <string name="forum_activity_quoted">%1$s 引用了您</string>
+    <string name="forum_activity_message">%1$s 傳了訊息給您</string>
+    <string name="forum_activity_linked">%1$s 連結了您的貼文</string>
+    <string name="forum_activity_badge">您獲得了一枚徽章</string>
     <string name="forum_activity_new_topic">%1$s 發起了新主題</string>
     <string name="forum_activity_forum_updated">論壇已更新</string>
     <string name="forum_activity_generic">論壇有新動態</string>
@@ -710,7 +710,7 @@
     <string name="notice_title_warren">WARREN</string>
     <string name="notice_read_in_full">閱讀完整公告</string>
     <string name="announcement_read_in_full">閱讀完整公告</string>
-    <string name="announcement_voucher_label">你的兌換碼</string>
+    <string name="announcement_voucher_label">您的兌換碼</string>
     <string name="announcement_voucher_copied">已複製</string>
     <string name="announcement_copy_code">複製兌換碼</string>
     <string name="account_strike_channel_name">連接埠轉發警告</string>
