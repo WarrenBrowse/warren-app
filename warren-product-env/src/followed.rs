@@ -188,7 +188,7 @@ impl FileStore {
         let file = options.open(self.path.with_file_name(name)).ok()?;
         let deadline = std::time::Instant::now() + STORE_LOCK_WAIT;
         loop {
-            match file.try_lock() {
+            match try_lock_exclusive(&file) {
                 Ok(()) => return Some(file),
                 Err(std::fs::TryLockError::WouldBlock) if std::time::Instant::now() < deadline => {
                     std::thread::sleep(STORE_LOCK_RETRY);
@@ -200,6 +200,32 @@ impl FileStore {
             }
         }
     }
+}
+
+/// Takes the exclusive advisory lock of `file` without waiting. Every Unix
+/// takes it through `flock` itself: std's `File::try_lock` answers
+/// `Unsupported` on Android at the toolchain this repository pins, which left
+/// every merge there without its lock, and one call for every Unix keeps the
+/// Android path the one the host tests run.
+#[cfg(unix)]
+fn try_lock_exclusive(file: &std::fs::File) -> Result<(), std::fs::TryLockError> {
+    use std::os::fd::AsRawFd as _;
+    // SAFETY: the descriptor is `file`'s and stays open for the call, and
+    // `flock` reads no memory of ours.
+    if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
+        return Ok(());
+    }
+    let error = std::io::Error::last_os_error();
+    if error.raw_os_error() == Some(libc::EWOULDBLOCK) {
+        Err(std::fs::TryLockError::WouldBlock)
+    } else {
+        Err(std::fs::TryLockError::Error(error))
+    }
+}
+
+#[cfg(not(unix))]
+fn try_lock_exclusive(file: &std::fs::File) -> Result<(), std::fs::TryLockError> {
+    file.try_lock()
 }
 
 /// The longest a merge waits for another process to release the lock of a
