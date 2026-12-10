@@ -467,75 +467,28 @@ fn floors_text(floors: &BTreeMap<String, Floor>) -> String {
     serde_json::json!({ "version": FLOORS_VERSION, "floors": floors }).to_string()
 }
 
-/// The one key of the form a marks store heals to,
-/// `{"all_routes_marked":true}`: every `/v3` document route marked.
-///
-/// A healthy store holds a JSON array of route paths. One that cannot be read
-/// (damaged, unparsable, unreadable, empty) cannot say which marks it lost,
-/// so it reads as every route marked, the strictest state: no mark is lost,
-/// and a later `404` on any `/v3` document route is refused. The client
-/// recovers by itself, since no build reads `/v3` before its channel's API
-/// serves it. The form is an object, never an entry of the array (`*`):
-/// every list-only reader of the earlier builds (warren-sdk-rs db07d63,
-/// sdk-ts 669a3f8, the extension 33ec201) refuses an object, and none can
-/// take it for a harmless route of its own. This app's builds before it,
-/// none of them released, read it as no mark and write their own list over
-/// it once they mark a route, as they did with any damaged file. The form
-/// is the one fixed for every Warren client's marks store (2026-12-10), so
-/// the others heal to these same bytes.
-const ALL_ROUTES_MARKED_KEY: &str = "all_routes_marked";
-
-/// The prefix of the anchor succession routes, which serve no document and
-/// are never marked, not even by the "all" form: their `404` keeps meaning
-/// that the anchor never rotated.
-const SUCCESSION_ROUTE_PREFIX: &str = "/v3/anchors/";
-
-/// Whether `route` is a `/v3` document route, one a mark can bind: the rule
-/// of [`V3Seen::restore`].
-fn is_document_route(route: &str) -> bool {
-    route.starts_with("/v3/")
-        && !route.starts_with(SUCCESSION_ROUTE_PREFIX)
-        && !route.contains(['?', '#'])
-}
-
-/// What a healthy marks store holds.
-enum SavedMarks {
-    /// The routes marked.
-    Routes(V3Seen),
-    /// Every `/v3` document route, the form a damaged store healed to.
-    All,
-}
-
-/// The marks of a store's text: an array of route paths, or the object
-/// `{"all_routes_marked":true}` alone. `None` for anything else, which is
+/// The marks of a store's text: the contract's two persisted forms, a JSON
+/// array of route paths or `{"all_routes_marked":true}`
+/// ([`V3Seen::from_persisted_json`]). `None` for anything else, which is
 /// damage.
-fn marks_of(text: &str) -> Option<SavedMarks> {
-    match serde_json::from_str::<serde_json::Value>(text).ok()? {
-        serde_json::Value::Array(entries) => {
-            let routes = entries
-                .iter()
-                .map(|entry| entry.as_str())
-                .collect::<Option<Vec<_>>>()?;
-            let mut saved = V3Seen::new();
-            saved.restore(&routes);
-            Some(SavedMarks::Routes(saved))
-        }
-        serde_json::Value::Object(form)
-            if form.len() == 1
-                && form.get(ALL_ROUTES_MARKED_KEY) == Some(&serde_json::Value::Bool(true)) =>
-        {
-            Some(SavedMarks::All)
-        }
-        _ => None,
-    }
+fn marks_of(text: &str) -> Option<V3Seen> {
+    V3Seen::from_persisted_json(text.as_bytes())
 }
 
-/// The marks a follower holds: the routes it took a verified document from,
-/// and whether its store healed to every route marked.
+/// The marks a follower holds, and whether it already tried to rewrite a
+/// store it found damaged.
+///
+/// A store that cannot be read (damaged, of another shape, unreadable,
+/// empty) cannot say which marks it lost, so it heals to every route marked
+/// ([`V3Seen::all`]), the strictest state: no mark is lost, a later `404` on
+/// any `/v3` document route is refused, and no succession route is marked.
+/// The client recovers by itself, since no build reads `/v3` before its
+/// channel's API serves it. This app's builds before the heal, none of them
+/// released, read the healed form as no mark and write their own list over
+/// it once they mark a route, as they did with any damaged file.
 #[derive(Debug, Clone, Default)]
 struct HeldMarks {
     routes: V3Seen,
-    all: bool,
     /// The rewrite of a store found damaged was attempted in this process.
     /// It is attempted once: a store that stays damaged (a rewrite that
     /// fails) keeps every route marked for the process, without a write and
@@ -544,37 +497,15 @@ struct HeldMarks {
 }
 
 impl HeldMarks {
-    /// Whether a `404` on `route` is refused.
-    fn is_seen(&self, route: &str) -> bool {
-        (self.all && is_document_route(route)) || self.routes.is_seen(route)
-    }
-
-    /// The marks one read of `route` runs under: the routes held, with
-    /// `route` among them when every route is marked.
-    fn reading(&self, route: &str) -> V3Seen {
-        let mut seen = self.routes.clone();
-        if self.all && is_document_route(route) {
-            seen.restore(&[route]);
-        }
-        seen
-    }
-
     /// Take in what a store holds. `false` when it is damaged: it cannot be
-    /// read, or holds neither healthy form.
+    /// read, or holds neither persisted form.
     fn take_in(&mut self, stored: &Stored) -> bool {
         match stored {
             Stored::Absent => true,
-            Stored::Text(text) => match marks_of(text) {
-                Some(SavedMarks::Routes(routes)) => {
-                    self.routes.restore(&routes.persisted());
-                    true
-                }
-                Some(SavedMarks::All) => {
-                    self.all = true;
-                    true
-                }
-                None => false,
-            },
+            Stored::Text(text) => marks_of(text).is_some_and(|saved| {
+                self.routes.join(&saved);
+                true
+            }),
             Stored::Unreadable => false,
         }
     }
@@ -582,20 +513,11 @@ impl HeldMarks {
     /// Count every route marked, after a store was found damaged, with one
     /// warning the first time. It names no path and quotes no stored byte.
     fn heal(&mut self) {
-        if !self.all {
-            self.all = true;
+        if !self.routes.is_all() {
+            self.routes = V3Seen::all();
             log::warn!(
                 "The saved /v3 routes could not be read: every /v3 route now counts as marked"
             );
-        }
-    }
-
-    /// The text of the store for these marks.
-    fn text(&self) -> String {
-        if self.all {
-            format!(r#"{{"{ALL_ROUTES_MARKED_KEY}":true}}"#)
-        } else {
-            serde_json::to_string(&self.routes.persisted()).expect("route paths serialize")
         }
     }
 
@@ -613,16 +535,12 @@ impl HeldMarks {
             }
             self.heal_written = true;
         }
-        let text = self.text();
         let unchanged = match on_disk {
-            Stored::Text(saved) if self.all => matches!(marks_of(saved), Some(SavedMarks::All)),
-            Stored::Text(saved) => {
-                matches!(marks_of(saved), Some(SavedMarks::Routes(routes)) if routes == self.routes)
-            }
-            Stored::Absent => !self.all && self.routes == V3Seen::new(),
+            Stored::Text(saved) => marks_of(saved).as_ref() == Some(&self.routes),
+            Stored::Absent => self.routes == V3Seen::new(),
             Stored::Unreadable => false,
         };
-        (!unchanged).then_some(text)
+        (!unchanged).then(|| self.routes.persisted_value().to_string())
     }
 }
 
@@ -710,7 +628,7 @@ impl AnchorFollower {
     /// This follower with the `/v3` routes it has taken a verified document
     /// from kept in `store`, and restored from it now. A store that cannot be
     /// read (damaged, unparsable, unreadable, empty) heals: it counts as every
-    /// `/v3` document route marked ([`ALL_ROUTES_MARKED_KEY`]) and is
+    /// `/v3` document route marked ([`V3Seen::all`]) and is
     /// rewritten so, with one warning, and the follower starts. A rewrite
     /// that fails is not tried again in the process and says once that it
     /// could not be saved; every route stays marked for the process, as does
@@ -727,7 +645,7 @@ impl AnchorFollower {
     /// refusal.
     #[must_use]
     pub fn has_seen(&self, path: &str) -> bool {
-        self.seen_lock().is_seen(path)
+        self.seen_lock().routes.is_seen(path)
     }
 
     /// Take into `held` the marks the store holds now, healing it when it is
@@ -736,7 +654,7 @@ impl AnchorFollower {
         let Some(store) = &self.seen_store else {
             return;
         };
-        if held.all || held.take_in(&store.stored()) {
+        if held.routes.is_all() || held.take_in(&store.stored()) {
             return;
         }
         held.heal();
@@ -869,7 +787,7 @@ impl AnchorFollower {
         let mut seen = {
             let mut held = self.seen_lock();
             self.take_in_saved_marks(&mut held);
-            held.reading(path)
+            held.routes.clone()
         };
         let sticky = read_v3_sticky(&mut seen, path, status, body, verify);
         if matches!(sticky.read, V3Read::Verified(_)) {
@@ -888,7 +806,7 @@ impl AnchorFollower {
     /// heals ([`HeldMarks::merge`]).
     fn keep(&self, read: &V3Seen) {
         let mut held = self.seen_lock();
-        held.routes.restore(&read.persisted());
+        held.routes.join(read);
         let Some(store) = &self.seen_store else {
             return;
         };
