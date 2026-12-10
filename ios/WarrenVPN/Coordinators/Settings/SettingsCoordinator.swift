@@ -36,6 +36,15 @@ final class SettingsCoordinator: Coordinator, Presentable, Presenting, SettingsV
         }
     }
 
+    /// The Settings "Log out" row signed the wallet out of the device.
+    var didLogOut: (() -> Void)? {
+        didSet {
+            viewControllerFactory?.didLogOut = { [weak self] in
+                self?.didLogOut?()
+            }
+        }
+    }
+
     let navigationController: UINavigationController
 
     var presentedViewController: UIViewController {

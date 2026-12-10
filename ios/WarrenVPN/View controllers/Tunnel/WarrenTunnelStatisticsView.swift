@@ -132,7 +132,7 @@ public struct WarrenTunnelStatisticsView: View {
             Text(value)
                 .font(.jetBrainsMono(.body))
                 .foregroundColor(.white)
-                .accessibilityLabel("\(label) : \(value)")
+                .accessibilityLabel(Text(verbatim: "\(label): \(value)"))
         }
         .padding(12)
         .background(

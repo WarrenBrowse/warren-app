@@ -75,7 +75,7 @@ struct DaitaFeature: ChipFeature {
     var name: String {
         isGranted
             ? NSLocalizedString("DAITA", comment: "")
-            : NSLocalizedString("DAITA: not active on this server", comment: "")
+            : String(format: NSLocalizedString("%@: not active on this server", comment: ""), "DAITA")
     }
 }
 

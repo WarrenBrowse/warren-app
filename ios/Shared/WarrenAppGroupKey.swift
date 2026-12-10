@@ -34,8 +34,8 @@ public enum WarrenAppGroupKey: String, CaseIterable {
     case lastFailoverAt = "WarrenTunnel.lastFailoverAt"
 
     /// `Bool`. `true` when the HTTP/3 mimicry obfuscation layer
-    /// is active on the current tunnel. Drives
-    /// `WarrenObfuscationIndicatorView` visibility (always-on,
+    /// is active on the current tunnel. Written by the packet tunnel and
+    /// republished by `WarrenAppGroupEvents.obfuscationActive` (always-on,
     /// but reserve the flag for future toggle).
     case obfuscationActive = "WarrenTunnel.obfuscationActive"
 

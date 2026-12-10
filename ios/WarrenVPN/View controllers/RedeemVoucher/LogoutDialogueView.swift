@@ -22,7 +22,7 @@ class LogoutDialogueView: UIView {
         let label = UILabel()
         let message = NSMutableAttributedString(
             string: NSLocalizedString(
-                "It looks like you’ve entered an account number instead of a voucher code. "
+                "It looks like you’ve entered a public key instead of a voucher code. "
                     + "If you would like to change the active account, please log out first.",
                 comment: ""
             )

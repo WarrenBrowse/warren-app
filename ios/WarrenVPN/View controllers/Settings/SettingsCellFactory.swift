@@ -165,8 +165,7 @@ final class SettingsCellFactory: @preconcurrency CellFactoryProtocol {
         case .warrenWalletErase:
             guard let cell = cell as? SettingsCell else { return }
             cell.titleLabel.text = String(
-                localized: "Erase wallet",
-                table: "Wallet",
+                localized: "Log out",
                 comment: "Destructive Settings row that opens the wallet wipe confirmation flow"
             )
             cell.titleLabel.textColor = .Warren.error

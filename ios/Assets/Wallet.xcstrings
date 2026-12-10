@@ -1925,6 +1925,450 @@
         }
       }
     },
+    "Copy to clipboard" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "نسخ إلى الحافظة"
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopiér til udklipsholder"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Zwischenablage kopieren"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy to clipboard"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiar al portapapeles"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "کپی در کلیپ‌بورد"
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopioi leikepöydälle"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copier dans le presse-papiers"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copia negli appunti"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "クリップボードにコピー"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "클립보드에 복사"
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "clipboard သို့ ကူးယူပါ"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopiér til utklippstavlen"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopiëren naar klembord"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopiuj do schowka"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiar para a área de transferência"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiați în clipboard"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Копировать в буфер обмена"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopiera till urklipp"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "คัดลอกไปยังคลิปบอร์ด"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panoya kopyala"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Копіювати в буфер обміну"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "复制到剪贴板"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "複製到剪貼簿"
+          }
+        }
+      }
+    },
+    "Could not redeem the voucher. Check your connection and try again." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تعذّر استرداد القسيمة. تحقّق من اتصالك وحاول مرة أخرى."
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kuponen kunne ikke indløses. Tjek din forbindelse, og prøv igen."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Gutschein konnte nicht eingelöst werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not redeem the voucher. Check your connection and try again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo canjear el cupón. Comprueba tu conexión e inténtalo de nuevo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "استفاده از ووچر ممکن نشد. اتصال خود را بررسی کنید و دوباره تلاش کنید."
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kuponkia ei voitu lunastaa. Tarkista yhteytesi ja yritä uudelleen."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible d'utiliser le bon. Vérifiez votre connexion et réessayez."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossibile riscattare il voucher. Controlla la connessione e riprova."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "バウチャーを引き換えられませんでした。接続を確認して、もう一度お試しください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "바우처를 사용하지 못했습니다. 연결을 확인한 뒤 다시 시도하세요."
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ဘောက်ချာကို အသုံးပြု၍ မရပါ။ ချိတ်ဆက်မှုကို စစ်ဆေးပြီး ထပ်ကြိုးစားပါ။"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kunne ikke løse inn kupongen. Sjekk tilkoblingen og prøv igjen."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De voucher kon niet worden ingewisseld. Controleer je verbinding en probeer het opnieuw."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nie udało się zrealizować kuponu. Sprawdź połączenie i spróbuj ponownie."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível resgatar o voucher. Verifique a sua ligação e tente novamente."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voucherul nu a putut fi valorificat. Verifică conexiunea și încearcă din nou."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось активировать ваучер. Проверьте соединение и попробуйте снова."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Det gick inte att lösa in kupongen. Kontrollera din anslutning och försök igen."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "แลกบัตรกำนัลไม่สำเร็จ ตรวจสอบการเชื่อมต่อแล้วลองใหม่อีกครั้ง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kupon kullanılamadı. Bağlantınızı kontrol edip yeniden deneyin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не вдалося активувати ваучер. Перевірте з'єднання та спробуйте ще раз."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法兑换优惠券。请检查网络连接后重试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法兌換憑證。請檢查網路連線後重試。"
+          }
+        }
+      }
+    },
+    "Could not redeem the voucher. Try again." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تعذّر استرداد القسيمة. حاول مرة أخرى."
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kuponen kunne ikke indløses. Prøv igen."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Gutschein konnte nicht eingelöst werden. Versuchen Sie es erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not redeem the voucher. Try again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo canjear el cupón. Inténtalo de nuevo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "استفاده از ووچر ممکن نشد. دوباره تلاش کنید."
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kuponkia ei voitu lunastaa. Yritä uudelleen."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible d'utiliser le bon. Réessayez."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossibile riscattare il voucher. Riprova."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "バウチャーを引き換えられませんでした。もう一度お試しください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "바우처를 사용하지 못했습니다. 다시 시도하세요."
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ဘောက်ချာကို အသုံးပြု၍ မရပါ။ ထပ်ကြိုးစားပါ။"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kunne ikke løse inn kupongen. Prøv igjen."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De voucher kon niet worden ingewisseld. Probeer het opnieuw."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nie udało się zrealizować kuponu. Spróbuj ponownie."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível resgatar o voucher. Tente novamente."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voucherul nu a putut fi valorificat. Încearcă din nou."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось активировать ваучер. Попробуйте снова."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Det gick inte att lösa in kupongen. Försök igen."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "แลกบัตรกำนัลไม่สำเร็จ โปรดลองอีกครั้ง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kupon kullanılamadı. Yeniden deneyin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не вдалося активувати ваучер. Спробуйте ще раз."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法兑换优惠券。请重试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法兌換憑證。請再試一次。"
+          }
+        }
+      }
+    },
     "Enter your recovery phrase, 12 or 24 words separated by spaces." : {
       "localizations" : {
         "ar" : {
@@ -2069,154 +2513,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "請輸入您的復原短語，12 或 24 個單字，以空格分隔。"
-          }
-        }
-      }
-    },
-    "Erase wallet" : {
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "مسح المحفظة"
-          }
-        },
-        "da" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Slet wallet"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wallet löschen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Erase wallet"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Borrar monedero"
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "پاک کردن کیف پول"
-          }
-        },
-        "fi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tyhjennä lompakko"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Effacer le portefeuille"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cancella wallet"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ウォレットを消去"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "지갑 지우기"
-          }
-        },
-        "my" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wallet ဖျက်ရန်"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Slett lommebok"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wallet wissen"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Usuń portfel"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Apagar carteira"
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Șterge portofelul"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Стереть кошелёк"
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Radera plånbok"
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ลบกระเป๋าเงิน"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cüzdanı sil"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Стерти гаманець"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "抹掉钱包"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "清除錢包"
           }
         }
       }
@@ -3553,154 +3849,6 @@
         }
       }
     },
-    "Press and hold to reveal. Do not screenshot." : {
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "اضغط مطولاً للعرض. لا تلتقط لقطة شاشة."
-          }
-        },
-        "da" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tryk og hold for at vise. Tag ikke skærmbillede."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zum Anzeigen gedrückt halten. Kein Screenshot."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Press and hold to reveal. Do not screenshot."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mantenga pulsado para mostrar. No haga capturas de pantalla."
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "برای نمایش، نگه دارید. اسکرین‌شات نگیرید."
-          }
-        },
-        "fi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Näytä painamalla pitkään. Älä ota kuvakaappausta."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Appuyez longuement pour afficher. Ne faites pas de capture d'écran."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tieni premuto per mostrare. Non fare screenshot."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "長押しして表示します。スクリーンショットは撮らないでください。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "길게 눌러 표시하세요. 스크린샷을 찍지 마세요."
-          }
-        },
-        "my" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ပြသရန် ဖိ၍ဖိထားပါ။ ဖန်သားပြင်ဓာတ်ပုံ မရိုက်ပါနှင့်။"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Trykk og hold for å vise. Ikke ta skjermbilde."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Houd ingedrukt om weer te geven. Maak geen screenshot."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Naciśnij i przytrzymaj, aby wyświetlić. Nie rób zrzutu ekranu."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mantenha premido para mostrar. Não faça captura de ecrã."
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Apasă și ține apăsat pentru a dezvălui. Nu face capturi de ecran."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Нажмите и удерживайте, чтобы показать. Не делайте снимок экрана."
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tryck och håll för att visa. Ta inte skärmbild."
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "กดค้างไว้เพื่อแสดง อย่าจับภาพหน้าจอ"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Göstermek için basılı tutun. Ekran görüntüsü almayın."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Натисніть і утримуйте, щоб показати. Не робіть знімок екрана."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "按住以显示。请勿截屏。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "按住以顯示。請勿擷取螢幕畫面。"
-          }
-        }
-      }
-    },
     "Recovery phrase" : {
       "localizations" : {
         "ar" : {
@@ -4885,302 +5033,6 @@
         }
       }
     },
-    "This action cannot be undone. Make sure your recovery phrase is recorded somewhere safe." : {
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "لا يمكن التراجع عن هذا الإجراء. تأكد من أن عبارة الاسترداد الخاصة بك مدوّنة في مكان آمن."
-          }
-        },
-        "da" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Denne handling kan ikke fortrydes. Sørg for, at din gendannelsessætning er noteret et sikkert sted."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Diese Aktion kann nicht rückgängig gemacht werden. Vergewissern Sie sich, dass Ihre Wiederherstellungsphrase an einem sicheren Ort notiert ist."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This action cannot be undone. Make sure your recovery phrase is recorded somewhere safe."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Esta acción no se puede deshacer. Asegúrate de que tu frase de recuperación esté anotada en un lugar seguro."
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "این کار قابل بازگشت نیست. مطمئن شوید عبارت بازیابی شما در جای امنی ثبت شده است."
-          }
-        },
-        "fi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tätä toimintoa ei voi kumota. Varmista, että palautuslauseesi on kirjoitettu muistiin turvalliseen paikkaan."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cette action est irréversible. Vérifiez que votre phrase de récupération est notée en lieu sûr."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Questa azione non può essere annullata. Assicurati che la tua frase di recupero sia annotata in un luogo sicuro."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "この操作は取り消せません。リカバリーフレーズが安全な場所に記録されていることを確認してください。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "이 작업은 되돌릴 수 없습니다. 복구 문구가 안전한 곳에 기록되어 있는지 확인하세요."
-          }
-        },
-        "my" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ဤလုပ်ဆောင်ချက်ကို ပြန်ပြင်၍ မရပါ။ သင့်ပြန်လည်ရယူရေးစကားစုကို လုံခြုံသောနေရာတွင် မှတ်သားထားကြောင်း သေချာပါစေ။"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Denne handlingen kan ikke angres. Sørg for at gjenopprettingsfrasen din er notert et trygt sted."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Deze actie kan niet ongedaan worden gemaakt. Zorg dat je herstelzin op een veilige plek is genoteerd."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tej czynności nie można cofnąć. Upewnij się, że Twoja fraza odzyskiwania jest zapisana w bezpiecznym miejscu."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Esta ação não pode ser anulada. Certifique-se de que a sua frase de recuperação está anotada num local seguro."
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Această acțiune nu poate fi anulată. Asigură-te că fraza ta de recuperare este notată într-un loc sigur."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Это действие нельзя отменить. Убедитесь, что ваша фраза восстановления записана в надёжном месте."
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Den här åtgärden kan inte ångras. Se till att din återställningsfras är nedskriven på ett säkert ställe."
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "การดำเนินการนี้ไม่สามารถยกเลิกได้ โปรดตรวจสอบให้แน่ใจว่าได้จดวลีกู้คืนของคุณไว้ในที่ปลอดภัยแล้ว"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bu işlem geri alınamaz. Kurtarma ifadenizin güvenli bir yerde kayıtlı olduğundan emin olun."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Цю дію неможливо скасувати. Переконайтеся, що ваша фраза відновлення записана в надійному місці."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此操作无法撤销。请确保您的恢复短语已记录在安全的地方。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此操作無法復原。請確認您的復原短語已記錄在安全的地方。"
-          }
-        }
-      }
-    },
-    "This will permanently delete your wallet from this device. You cannot recover access without your recovery phrase. Continue only if you have safely stored the phrase elsewhere." : {
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "سيؤدي هذا إلى حذف محفظتك نهائيًا من هذا الجهاز. لا يمكنك استعادة الوصول بدون عبارة الاسترداد الخاصة بك. لا تتابع إلا إذا كنت قد حفظت العبارة بأمان في مكان آخر."
-          }
-        },
-        "da" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dette sletter din wallet permanent fra denne enhed. Du kan ikke få adgang igen uden din gendannelsessætning. Fortsæt kun, hvis du har gemt sætningen sikkert et andet sted."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dadurch wird Ihre Wallet dauerhaft von diesem Gerät gelöscht. Ohne Ihre Wiederherstellungsphrase können Sie den Zugriff nicht wiederherstellen. Fahren Sie nur fort, wenn Sie die Phrase an einem anderen Ort sicher aufbewahrt haben."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This will permanently delete your wallet from this device. You cannot recover access without your recovery phrase. Continue only if you have safely stored the phrase elsewhere."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Esto eliminará permanentemente tu monedero de este dispositivo. No podrás recuperar el acceso sin tu frase de recuperación. Continúa solo si has guardado la frase de forma segura en otro lugar."
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "این کار کیف پول شما را برای همیشه از این دستگاه پاک می‌کند. بدون عبارت بازیابی نمی‌توانید دسترسی را بازیابی کنید. فقط در صورتی ادامه دهید که عبارت را در جای امن دیگری نگه داشته‌اید."
-          }
-        },
-        "fi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tämä poistaa lompakkosi pysyvästi tältä laitteelta. Et voi palauttaa pääsyä ilman palautuslausettasi. Jatka vain, jos olet tallentanut lauseen turvallisesti muualle."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cette action supprime définitivement votre portefeuille de cet appareil. Vous ne pourrez pas retrouver l'accès sans votre phrase de récupération. Continuez seulement si vous avez conservé la phrase en lieu sûr ailleurs."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Questa operazione elimina definitivamente il tuo wallet da questo dispositivo. Non potrai recuperare l'accesso senza la tua frase di recupero. Continua solo se hai conservato la frase in un luogo sicuro altrove."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "この操作により、ウォレットはこのデバイスから完全に削除されます。リカバリーフレーズがなければアクセスを復元できません。フレーズを別の安全な場所に保管している場合にのみ続行してください。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "이 작업은 이 기기에서 지갑을 영구적으로 삭제합니다. 복구 문구가 없으면 접근 권한을 복구할 수 없습니다. 복구 문구를 다른 곳에 안전하게 보관한 경우에만 계속하세요."
-          }
-        },
-        "my" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ဤလုပ်ဆောင်ချက်သည် သင့် wallet ကို ဤစက်မှ အပြီးအပိုင် ဖျက်ပစ်ပါမည်။ သင့်ပြန်လည်ရယူရေးစကားစု မရှိဘဲ ဝင်ရောက်ခွင့်ကို ပြန်လည်ရယူ၍ မရပါ။ စကားစုကို အခြားနေရာတွင် လုံခြုံစွာ သိမ်းဆည်းထားမှသာ ဆက်လုပ်ပါ။"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dette sletter lommeboken din permanent fra denne enheten. Du kan ikke få tilgang igjen uten gjenopprettingsfrasen din. Fortsett bare hvis du har lagret frasen trygt et annet sted."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hiermee wordt je wallet definitief van dit apparaat gewist. Zonder je herstelzin kun je de toegang niet herstellen. Ga alleen verder als je de zin elders veilig hebt bewaard."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Spowoduje to trwałe usunięcie portfela z tego urządzenia. Bez frazy odzyskiwania nie odzyskasz dostępu. Kontynuuj tylko wtedy, gdy fraza jest bezpiecznie przechowywana w innym miejscu."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Isto apaga permanentemente a sua carteira deste dispositivo. Não poderá recuperar o acesso sem a sua frase de recuperação. Continue apenas se tiver guardado a frase em segurança noutro local."
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Această acțiune îți șterge definitiv portofelul de pe acest dispozitiv. Nu poți recupera accesul fără fraza ta de recuperare. Continuă doar dacă ai păstrat fraza în siguranță în altă parte."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Это действие безвозвратно удалит ваш кошелёк с этого устройства. Без фразы восстановления вернуть доступ невозможно. Продолжайте, только если вы надёжно сохранили фразу в другом месте."
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Detta raderar din plånbok permanent från den här enheten. Du kan inte återfå åtkomsten utan din återställningsfras. Fortsätt bara om du har sparat frasen säkert på ett annat ställe."
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "การดำเนินการนี้จะลบกระเป๋าเงินของคุณออกจากอุปกรณ์นี้อย่างถาวร คุณจะไม่สามารถกู้คืนการเข้าถึงได้หากไม่มีวลีกู้คืน ดำเนินการต่อเฉพาะเมื่อคุณเก็บวลีไว้อย่างปลอดภัยในที่อื่นแล้วเท่านั้น"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bu işlem cüzdanınızı bu cihazdan kalıcı olarak siler. Kurtarma ifadeniz olmadan erişimi geri kazanamazsınız. Yalnızca ifadeyi başka bir yerde güvenle sakladıysanız devam edin."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ця дія назавжди видалить ваш гаманець із цього пристрою. Без фрази відновлення повернути доступ неможливо. Продовжуйте, лише якщо ви надійно зберегли фразу в іншому місці."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此操作将从此设备上永久删除您的钱包。没有恢复短语，您将无法恢复访问权限。仅当您已在别处妥善保存该短语时才继续。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此操作會從此裝置永久刪除您的錢包。沒有復原短語，您將無法復原存取權。僅在您已於他處妥善保存復原短語時才繼續。"
-          }
-        }
-      }
-    },
     "To make sure you saved it, type these words from your recovery phrase." : {
       "localizations" : {
         "ar" : {
@@ -5329,6 +5181,154 @@
         }
       }
     },
+    "Too many attempts. Wait a moment and try again." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "محاولات كثيرة جدًا. انتظر قليلًا وحاول مرة أخرى."
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For mange forsøg. Vent et øjeblik, og prøv igen."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zu viele Versuche. Warten Sie einen Moment und versuchen Sie es erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too many attempts. Wait a moment and try again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Demasiados intentos. Espera un momento e inténtalo de nuevo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تلاش‌های بیش از حد. لحظه‌ای صبر کنید و دوباره تلاش کنید."
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Liian monta yritystä. Odota hetki ja yritä uudelleen."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trop de tentatives. Patientez un instant et réessayez."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Troppi tentativi. Attendi un momento e riprova."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "試行回数が多すぎます。しばらく待ってから、もう一度お試しください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "시도 횟수가 너무 많습니다. 잠시 기다린 뒤 다시 시도하세요."
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ကြိုးစားမှု အကြိမ်များလွန်းပါသည်။ ခဏစောင့်ပြီး ထပ်ကြိုးစားပါ။"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For mange forsøk. Vent litt og prøv igjen."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Te veel pogingen. Wacht even en probeer het opnieuw."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zbyt wiele prób. Odczekaj chwilę i spróbuj ponownie."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Demasiadas tentativas. Aguarde um momento e tente novamente."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prea multe încercări. Așteaptă puțin și încearcă din nou."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Слишком много попыток. Подождите немного и попробуйте снова."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "För många försök. Vänta en stund och försök igen."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "พยายามหลายครั้งเกินไป รอสักครู่แล้วลองใหม่อีกครั้ง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Çok fazla deneme. Biraz bekleyip yeniden deneyin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Забагато спроб. Зачекайте трохи й спробуйте ще раз."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "尝试次数过多。请稍候再试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "嘗試次數過多。請稍候再試。"
+          }
+        }
+      }
+    },
     "Try again" : {
       "localizations" : {
         "ar" : {
@@ -5473,6 +5473,154 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "再試一次"
+          }
+        }
+      }
+    },
+    "Voucher code has been cancelled." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تم إلغاء رمز القسيمة."
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kuponkoden er annulleret."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Gutscheincode wurde storniert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voucher code has been cancelled."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El código del cupón ha sido cancelado."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "کد ووچر لغو شده است."
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kuponkikoodi on peruttu."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le code du bon a été annulé."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il codice voucher è stato annullato."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "バウチャーコードは取り消されています。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "취소된 바우처 코드입니다."
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ဘောက်ချာကုဒ်ကို ပယ်ဖျက်ထားပါသည်။"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kupongkoden er kansellert."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De vouchercode is geannuleerd."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kod kuponu został anulowany."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O código do voucher foi cancelado."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codul voucherului a fost anulat."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Код ваучера аннулирован."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kupongkoden har annullerats."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "รหัสบัตรกำนัลถูกยกเลิกแล้ว"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kupon kodu iptal edildi."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Код ваучера анульовано."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "该优惠券码已被取消。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此憑證兌換碼已被取消。"
           }
         }
       }
@@ -6509,6 +6657,154 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "您的復原短語"
+          }
+        }
+      }
+    },
+    "Your wallet address is shown below. It is safe to share with Warren support to identify your account; it cannot be used to access your wallet or sign on your behalf." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يظهر عنوان محفظتك أدناه. يمكنك مشاركته بأمان مع دعم Warren لتحديد حسابك، ولا يمكن استخدامه للوصول إلى محفظتك أو التوقيع نيابةً عنك."
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Din tegnebogsadresse vises nedenfor. Den kan trygt deles med Warren-support for at identificere din konto; den kan ikke bruges til at få adgang til din tegnebog eller signere på dine vegne."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ihre Wallet-Adresse wird unten angezeigt. Sie können sie bedenkenlos an den Warren-Support weitergeben, um Ihr Konto zu identifizieren; mit ihr kann niemand auf Ihre Wallet zugreifen oder in Ihrem Namen signieren."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your wallet address is shown below. It is safe to share with Warren support to identify your account; it cannot be used to access your wallet or sign on your behalf."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La dirección de tu monedero se muestra a continuación. Puedes compartirla con seguridad con el soporte de Warren para identificar tu cuenta; no sirve para acceder a tu monedero ni para firmar en tu nombre."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "نشانی کیف پول شما در زیر نمایش داده شده است. می‌توانید آن را با خیال راحت برای شناسایی حسابتان با پشتیبانی Warren به اشتراک بگذارید؛ با آن نمی‌توان به کیف پول شما دسترسی داشت یا از طرف شما امضا کرد."
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lompakkosi osoite näkyy alla. Sen voi turvallisesti jakaa Warrenin tuelle tilisi tunnistamiseksi; sillä ei voi käyttää lompakkoasi eikä allekirjoittaa puolestasi."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'adresse de votre portefeuille est affichée ci-dessous. Vous pouvez la communiquer sans risque à l'assistance Warren pour identifier votre compte ; elle ne permet ni d'accéder à votre portefeuille ni de signer en votre nom."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'indirizzo del tuo portafoglio è mostrato qui sotto. Puoi condividerlo in sicurezza con l'assistenza Warren per identificare il tuo account; non può essere usato per accedere al tuo portafoglio né per firmare a tuo nome."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ウォレットアドレスは以下に表示されています。アカウントを特定するためにWarrenサポートと共有しても安全です。このアドレスでウォレットにアクセスしたり、あなたに代わって署名したりすることはできません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "지갑 주소가 아래에 표시됩니다. 계정 확인을 위해 Warren 지원팀과 안전하게 공유할 수 있으며, 이 주소로는 지갑에 접근하거나 사용자를 대신해 서명할 수 없습니다."
+          }
+        },
+        "my" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "သင်၏ ပိုက်ဆံအိတ် လိပ်စာကို အောက်တွင် ပြထားပါသည်။ သင်၏ အကောင့်ကို ခွဲခြားသိရှိရန် Warren အကူအညီဌာနနှင့် လုံခြုံစွာ မျှဝေနိုင်ပါသည်။ ၎င်းဖြင့် သင်၏ ပိုက်ဆံအိတ်ကို ဝင်ရောက်ခြင်း သို့မဟုတ် သင့်ကိုယ်စား လက်မှတ်ထိုးခြင်း မပြုလုပ်နိုင်ပါ။"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lommebokadressen din vises nedenfor. Den kan trygt deles med Warren-støtte for å identifisere kontoen din; den kan ikke brukes til å få tilgang til lommeboken din eller signere på dine vegne."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Je portemonnee-adres staat hieronder. Je kunt het veilig delen met Warren-support om je account te identificeren; het kan niet worden gebruikt om toegang te krijgen tot je portemonnee of namens jou te ondertekenen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adres Twojego portfela jest widoczny poniżej. Możesz go bezpiecznie udostępnić pomocy technicznej Warren, aby zidentyfikować swoje konto; nie można go użyć do uzyskania dostępu do portfela ani do podpisywania w Twoim imieniu."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O endereço da sua carteira é apresentado abaixo. Pode partilhá-lo em segurança com o suporte da Warren para identificar a sua conta; não pode ser usado para aceder à sua carteira nem para assinar em seu nome."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adresa portofelului tău este afișată mai jos. O poți împărtăși în siguranță cu asistența Warren pentru a-ți identifica contul; nu poate fi folosită pentru a-ți accesa portofelul sau pentru a semna în numele tău."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Адрес вашего кошелька показан ниже. Им можно безопасно поделиться со службой поддержки Warren, чтобы идентифицировать вашу учётную запись; с его помощью нельзя получить доступ к кошельку или подписывать от вашего имени."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Din plånboksadress visas nedan. Den kan tryggt delas med Warrens support för att identifiera ditt konto; den kan inte användas för att komma åt din plånbok eller signera för din räkning."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ที่อยู่กระเป๋าเงินของคุณแสดงอยู่ด้านล่าง คุณแชร์ที่อยู่นี้กับฝ่ายสนับสนุนของ Warren ได้อย่างปลอดภัยเพื่อระบุบัญชีของคุณ และไม่สามารถใช้ที่อยู่นี้เข้าถึงกระเป๋าเงินหรือลงนามแทนคุณได้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cüzdan adresiniz aşağıda gösterilmektedir. Hesabınızı tanımlamak için Warren desteğiyle güvenle paylaşabilirsiniz; bu adresle cüzdanınıza erişilemez veya sizin adınıza imza atılamaz."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Адресу вашого гаманця показано нижче. Нею можна безпечно поділитися з підтримкою Warren, щоб ідентифікувати ваш обліковий запис; її не можна використати для доступу до гаманця чи підписання від вашого імені."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "您的钱包地址显示在下方。您可以放心地将其提供给 Warren 支持团队以识别您的账户；该地址无法用于访问您的钱包或代表您签名。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "您的錢包位址顯示在下方。您可以放心提供給 Warren 支援團隊以識別您的帳戶；此位址無法用於存取您的錢包或代表您簽署。"
           }
         }
       }

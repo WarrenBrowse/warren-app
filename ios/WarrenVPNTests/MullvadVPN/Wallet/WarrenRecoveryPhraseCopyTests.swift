@@ -32,12 +32,16 @@ final class WarrenRecoveryPhraseCopyTests: XCTestCase {
         ("Wallet", "Enter your recovery phrase, 12 or 24 words separated by spaces."),
         ("Wallet", "A phrase that has no Warren account yet opens a new one."),
         (
-            "Wallet",
-            "This will permanently delete your wallet from this device. "
-                + "You cannot recover access without your recovery phrase. "
-                + "Continue only if you have safely stored the phrase elsewhere."
+            "Localizable",
+            "Logging out erases this account from this device. There is no email "
+                + "or password to log back in, your recovery phrase is the ONLY way to restore it."
         ),
-        ("Wallet", "This action cannot be undone. Make sure your recovery phrase is recorded somewhere safe."),
+        ("Localizable", "If you have not backed up your recovery phrase, your subscription will be lost permanently."),
+        (
+            "Settings",
+            "Take a screenshot and attach it to your support request. This screen contains no secrets - "
+                + "your recovery phrase and wallet seed are never displayed here."
+        ),
         (
             "Settings",
             "Warren is a wallet-authenticated, censorship-resistant VPN. "

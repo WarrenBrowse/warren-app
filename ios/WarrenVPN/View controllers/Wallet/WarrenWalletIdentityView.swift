@@ -41,7 +41,7 @@ public struct WarrenWalletIdentityView: View {
 
             Text(
                 String(
-                    localized: "Your wallet address is shown below. It is safe to share with Warren support to identify your account ; it cannot be used to access your wallet or sign on your behalf.",
+                    localized: "Your wallet address is shown below. It is safe to share with Warren support to identify your account; it cannot be used to access your wallet or sign on your behalf.",
                     table: "Wallet",
                     comment: "Explanatory body for the wallet address display view"
                 )
@@ -69,8 +69,7 @@ public struct WarrenWalletIdentityView: View {
                 .textSelection(.enabled)
                 .accessibilityLabel(
                     String(
-                        localized: "Wallet address",
-                        table: "Wallet",
+                        localized: "Public key (wallet address)",
                         comment: "VoiceOver label for the wallet SS58 address text"
                     )
                 )

@@ -86,7 +86,7 @@ public struct WarrenDiagnosticInfoView: View {
                     Image(systemName: didCopy ? "checkmark" : "doc.on.doc")
                     Text(
                         didCopy
-                        ? String(localized: "Copied", table: "Settings", comment: "")
+                        ? String(localized: "Copied", comment: "")
                         : String(
                             localized: "Copy as text",
                             table: "Settings",
@@ -120,7 +120,7 @@ public struct WarrenDiagnosticInfoView: View {
             Text(value)
                 .font(.jetBrainsMono(.body))
                 .foregroundColor(.white)
-                .accessibilityLabel("\(label) : \(value)")
+                .accessibilityLabel(Text(verbatim: "\(label): \(value)"))
         }
         .padding(12)
         .background(

@@ -109,6 +109,6 @@ struct ListAccessMethodView<ViewModel>: View where ViewModel: ListAccessViewMode
                 delegate: nil
             )
         )
-        .navigationTitle("API Access")
+        .navigationTitle("API access")
     }
 }

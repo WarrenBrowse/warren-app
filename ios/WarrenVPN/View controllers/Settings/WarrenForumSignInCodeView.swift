@@ -70,7 +70,8 @@ public struct WarrenForumSignInCodeView: View {
                     .font(.warrenSmallSemiBold)
                     .foregroundColor(.white)
 
-                    TextField("0123456789abcdef0123456789abcdef", text: $code)
+                    // A sample of the code's shape, the same in every language.
+                    TextField(String("0123456789abcdef0123456789abcdef"), text: $code)
                         .font(.jetBrainsMono(.body))
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()

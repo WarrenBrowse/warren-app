@@ -102,7 +102,7 @@ class RedeemVoucherOperation: ResultOperation<REST.SubmitVoucherResponse>, @unch
         guard case let .account(accountError) = error,
               case let .server(status, _) = accountError else {
             return VoucherRedemptionError(message: NSLocalizedString(
-                "Could not redeem the voucher. Please check your connection and try again.",
+                "Could not redeem the voucher. Check your connection and try again.",
                 tableName: "Wallet",
                 comment: "Voucher redemption failed for a transport reason"
             ))
@@ -111,31 +111,29 @@ class RedeemVoucherOperation: ResultOperation<REST.SubmitVoucherResponse>, @unch
         switch status {
         case 400:
             message = NSLocalizedString(
-                "This voucher is invalid.",
-                tableName: "Wallet",
+                "Voucher code is invalid.",
                 comment: "Voucher redemption rejected: malformed or unknown voucher"
             )
         case 409:
             message = NSLocalizedString(
-                "This voucher has already been redeemed.",
-                tableName: "Wallet",
+                "Voucher code has already been used.",
                 comment: "Voucher redemption rejected: voucher already used"
             )
         case 410:
             message = NSLocalizedString(
-                "This voucher has been cancelled.",
+                "Voucher code has been cancelled.",
                 tableName: "Wallet",
                 comment: "Voucher redemption rejected: voucher cancelled by an admin"
             )
         case 429:
             message = NSLocalizedString(
-                "Too many attempts. Please wait a moment and try again.",
+                "Too many attempts. Wait a moment and try again.",
                 tableName: "Wallet",
                 comment: "Voucher redemption rate limited"
             )
         default:
             message = NSLocalizedString(
-                "Could not redeem the voucher. Please try again.",
+                "Could not redeem the voucher. Try again.",
                 tableName: "Wallet",
                 comment: "Voucher redemption failed for an unexpected reason"
             )

@@ -341,7 +341,7 @@ public struct WarrenNatPmpSettingsView: View {
                 Text(String(localized: "External port", table: "Settings"))
                     .foregroundColor(.white.opacity(0.7))
                 Spacer()
-                Text("\(port)")
+                Text(verbatim: String(port))
                     .font(.warrenSmallSemiBold.monospacedDigit())
                     .foregroundColor(.Warren.yellow)
             }

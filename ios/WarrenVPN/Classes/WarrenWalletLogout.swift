@@ -10,17 +10,22 @@ import WarrenLogging
 import WarrenRustRuntime
 
 /// True sign-out for the wallet identity model: takes the tunnel down, then
-/// wipes the wallet from the Keychain. Unlike the Settings "Erase wallet"
-/// flow it does NOT reset `hasCompletedWarrenOnboarding`, so the next launch
-/// routes to the wallet login screen (Create / Restore) rather than the full
-/// onboarding wizard, matching the desktop logout behavior.
+/// wipes the wallet from the Keychain. The account screen and the Settings
+/// "Log out" row both run it. It does NOT reset `hasCompletedWarrenOnboarding`,
+/// so the app lands on the wallet login screen (Create / Restore) rather than
+/// the full onboarding wizard, matching the desktop logout behavior.
 enum WarrenWalletLogout {
-    @MainActor static func perform(tunnelManager: TunnelManager) async {
+    /// Returns whether the wallet left the Keychain; the rest of the sign-out
+    /// runs either way.
+    @discardableResult
+    @MainActor static func perform(tunnelManager: TunnelManager) async -> Bool {
         let logger = Logger(label: "WarrenWalletLogout")
         await takeTunnelDown(tunnelManager: tunnelManager)
+        var removed = true
         do {
             try WarrenWalletKeychain.delete()
         } catch {
+            removed = false
             logger.error("Failed to delete wallet on logout: \(error)")
         }
         // The port-forward standing of the wallet that left goes with it, on
@@ -29,6 +34,7 @@ enum WarrenWalletLogout {
         // A revocation this process learned concerned the wallet that left.
         WarrenDeviceRegistryClient.forgetRevocation()
         // No browsing-history store exists yet; clear it here once one lands.
+        return removed
     }
 
     /// A wallet leaving the device leaves no tunnel behind: every path that

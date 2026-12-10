@@ -161,6 +161,15 @@ jobs:
           name: ios-test-report
           path: ios/xcode-test-report.xcresult
 
+      # Xcode adds a new key to a catalog in English only, and a key missing
+      # from its catalog ships as its English text with no build warning; the
+      # About, diagnostics and voucher screens carried dozens of those. The
+      # build above left the keys the compiler extracted in DerivedData, which
+      # is where the check reads them.
+      - name: Every string a shipped screen looks up is translated
+        run: python3 scripts/check-string-catalogs.py . "$HOME/Library/Developer/Xcode/DerivedData"
+        working-directory: ios/
+
       # One UI test, the wallet chooser a first launch lands on: it needs no
       # network and no wallet, and it is what proves the app still launches
       # and draws its first screen. The full UI suite stays local.

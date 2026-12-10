@@ -44,7 +44,7 @@ public struct WarrenAboutView: View {
                     .font(.warrenBig)
                     .foregroundColor(.white)
 
-                Text("v\(appVersion) (build \(buildNumber))")
+                Text(verbatim: "v\(appVersion) (build \(buildNumber))")
                     .font(.jetBrainsMono(.body))
                     .foregroundColor(.white.opacity(0.6))
 
@@ -86,7 +86,7 @@ public struct WarrenAboutView: View {
                 icon: "lock.shield"
             )
             linkRow(
-                label: String(localized: "Terms of service", table: "Settings", comment: ""),
+                label: String(localized: "Terms of use", table: "Settings", comment: ""),
                 url: WarrenProductAnchors.current.websiteURL + "/cgu",
                 icon: "doc.text"
             )

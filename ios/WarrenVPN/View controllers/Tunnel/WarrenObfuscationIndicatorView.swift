@@ -70,19 +70,20 @@ public struct WarrenObfuscationSettingsReadOnlyView: View {
         VStack(alignment: .leading, spacing: 16) {
             WarrenObfuscationIndicatorView()
 
-            Text(String(
-                localized: "Warren tunnels masquerade as standard browser HTTP/3 traffic: ALPN h3, SNI warrenbrowse.com, Initial-packet split, UDP/443. This is not togglable because disabling it would make Warren clients immediately recognisable on the network.",
-                table: "Settings"
-            ))
+            // The desktop anti-censorship view and the Android tunnel screen
+            // explain it in these words.
+            Text(
+                String(
+                    localized: """
+                        To evade censorship, Warren disguises the tunnel as ordinary web browsing: on the network it \
+                        looks like standard browser traffic to a regular website (HTTP/3 on port 443). Obfuscation \
+                        cannot be turned off, as traffic that stands out is traffic that can be blocked.
+                        """,
+                    table: "Settings"
+                )
+            )
             .font(.warrenSmall)
             .foregroundColor(.white.opacity(0.8))
-
-            Text(String(
-                localized: "Legacy obfuscation methods (Shadowsocks, UDP-over-TCP, QUIC, LWO) do not apply to Warren tunnels.",
-                table: "Settings"
-            ))
-            .font(.warrenSmall)
-            .foregroundColor(.white.opacity(0.6))
 
             Spacer(minLength: 0)
         }

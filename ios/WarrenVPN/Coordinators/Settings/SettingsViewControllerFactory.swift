@@ -37,6 +37,7 @@ final class SettingsViewControllerFactory {
     private var appPreferences: AppPreferencesDataSource
 
     var didUpdateNotificationSettings: ((NotificationSettings) -> Void)?
+    var didLogOut: (() -> Void)?
 
     init(
         interactorFactory: SettingsInteractorFactory,
@@ -192,10 +193,13 @@ final class SettingsViewControllerFactory {
         return .viewController(controller)
     }
 
-    /// Wallet wipe (Settings → Erase wallet, destructive). Pushes the
-    /// dedicated VC with its own confirmation alert.
+    /// Logout (Settings → Log out, destructive). Pushes the dedicated VC
+    /// with its own confirmation alert.
     private func makeWarrenWalletEraseViewController() -> MakeChildResult {
         let controller = WarrenWalletEraseViewController(tunnelManager: interactorFactory.tunnelManager)
+        controller.didLogOut = { [weak self] in
+            self?.didLogOut?()
+        }
         return .viewController(controller)
     }
 

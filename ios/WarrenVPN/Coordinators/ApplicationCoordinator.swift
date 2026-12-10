@@ -902,6 +902,14 @@ final class ApplicationCoordinator: Coordinator, Presenting, @preconcurrency Roo
             }
         }
 
+        // The same landing as the account screen's logout: the login screen.
+        coordinator.didLogOut = { [weak self] in
+            guard let self else { return }
+            router.dismissAll(.primary, animated: false)
+            continueFlow(animated: false)
+            router.dismissAll(.settings, animated: true)
+        }
+
         coordinator.willNavigate = { [weak self] _, _, to in
             if to == .root {
                 self?.onShowSettings?()

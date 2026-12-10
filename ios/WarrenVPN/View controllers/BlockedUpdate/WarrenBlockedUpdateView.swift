@@ -53,7 +53,7 @@ struct WarrenBlockedUpdateView: View {
                 .padding(.top, 24)
             }
             .scrollBounceBehavior(.automatic)
-            MainButton(text: "Get the latest version", style: .success) {
+            MainButton(text: "Update now", style: .success) {
                 onOpenAppStore?()
             }
         }
