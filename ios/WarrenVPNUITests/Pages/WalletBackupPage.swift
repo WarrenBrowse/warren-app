@@ -90,6 +90,16 @@ class WalletMnemonicDisplayPage: Page {
                 XCTFail("backup check field without a known position: \(field.label)")
                 return
             }
+            // Return scrolls the next field above the action bar. Tapped
+            // before the scroll ends, the field was still under the bar and
+            // its edit menu never opened (Burmese, on an iPhone 17).
+            let action = app.buttons[AccessibilityIdentifier.walletBackupCheckContinueButton]
+            let settled = Date().addingTimeInterval(3)
+            while field.frame.maxY > action.frame.minY, Date() < settled {
+                RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+            }
+            XCTAssertLessThanOrEqual(
+                field.frame.maxY, action.frame.minY, "word \(position) is hidden behind the action bar")
             field.paste(word, in: app)
             field.typeText("\n")
         }
@@ -98,16 +108,17 @@ class WalletMnemonicDisplayPage: Page {
 }
 
 extension XCUIElement {
-    /// Enters text through the pasteboard and the field's Paste menu, for
-    /// text that must stay out of the logs: typed text is written to the
-    /// test's activity log, a paste is logged as "Paste". The pasteboard is
-    /// emptied again once the field holds the text.
+    /// Enters text into an empty field through the pasteboard and the field's
+    /// edit menu, for text that must stay out of the logs: typed text is
+    /// written to the test's activity log, a paste is logged as a tap. The
+    /// pasteboard is emptied again once the field holds the text.
     func paste(_ text: String, in app: XCUIApplication) {
         UIPasteboard.general.string = text
         defer { UIPasteboard.general.items = [] }
-        // Found by its glyph, which every language shares: the simulator
-        // runs in the language of its Mac unless a test sets one.
-        let paste = app.menuItems.containing(.image, identifier: "document.on.clipboard").firstMatch
+        // The edit menu of an empty field opens on Paste. Its label changes
+        // with the language the app runs in, and iOS 26 dropped its glyph;
+        // a paste shortcut types nothing under a keyboard layout without a V.
+        let paste = app.menuItems.firstMatch
         // The first tap focuses the field, the second on a focused field
         // opens its edit menu; a long press is the way in where neither did.
         tap()
@@ -117,8 +128,9 @@ extension XCUIElement {
         if !paste.waitForExistence(timeout: 1.5) {
             press(forDuration: 1.2)
         }
-        XCTAssertTrue(paste.waitForExistence(timeout: 5), "the field offers no Paste")
+        XCTAssertTrue(paste.waitForExistence(timeout: 5), "the field offers no edit menu")
         paste.tap()
+        XCTAssertNotEqual((value as? String) ?? "", "", "the field did not take the pasted text")
     }
 }
 

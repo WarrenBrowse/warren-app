@@ -13,6 +13,9 @@
 //      -only-testing:WarrenVPNUITests/SceneryScreenshotQA \
 //      TEST_RUNNER_WARREN_QA_SHOT_DIR=/tmp/warren-shots
 //
+//  and TEST_RUNNER_WARREN_QA_LANGUAGE, _LOCALE and _TEXT_SIZE to sweep it in
+//  another language or at another text size.
+//
 //  Without that variable the test skips, so plan-wide runs are unaffected.
 //
 

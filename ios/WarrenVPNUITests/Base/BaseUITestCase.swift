@@ -197,7 +197,23 @@ class BaseUITestCase: XCTestCase {
 
     /// Arguments the app is launched with on top of the test configuration,
     /// such as a language or a text size (`-UIPreferredContentSizeCategoryName`).
-    class var extraLaunchArguments: [String] { [] }
+    /// By default the language, the region format and the text size of a
+    /// visual QA run, from `TEST_RUNNER_WARREN_QA_LANGUAGE`, `_LOCALE` and
+    /// `_TEXT_SIZE`; a run that sets none launches the app as configured.
+    class var extraLaunchArguments: [String] {
+        let environment = ProcessInfo.processInfo.environment
+        var arguments: [String] = []
+        if let language = environment["WARREN_QA_LANGUAGE"] {
+            arguments += ["-AppleLanguages", "(\(language))"]
+        }
+        if let locale = environment["WARREN_QA_LOCALE"] {
+            arguments += ["-AppleLocale", locale]
+        }
+        if let size = environment["WARREN_QA_TEXT_SIZE"] {
+            arguments += ["-UIPreferredContentSizeCategoryName", size]
+        }
+        return arguments
+    }
 
     /// Test level setup
     override func setUp() async throws {

@@ -341,21 +341,6 @@ final class WalletFreshPhraseImportTests: BaseUITestCase {
 /// `_TEXT_SIZE`, and the screen is kept as `TEST_RUNNER_WARREN_QA_SHOT_NAME` in
 /// `TEST_RUNNER_WARREN_QA_SHOT_DIR`.
 final class AccountPublicKeyCardTests: WalletFlowUITestCase {
-    override class var extraLaunchArguments: [String] {
-        let environment = ProcessInfo.processInfo.environment
-        var arguments: [String] = []
-        if let language = environment["WARREN_QA_LANGUAGE"] {
-            arguments += ["-AppleLanguages", "(\(language))"]
-        }
-        if let locale = environment["WARREN_QA_LOCALE"] {
-            arguments += ["-AppleLocale", locale]
-        }
-        if let size = environment["WARREN_QA_TEXT_SIZE"] {
-            arguments += ["-UIPreferredContentSizeCategoryName", size]
-        }
-        return arguments
-    }
-
     func testThePublicKeyCardStaysOnScreenAtTheChosenTextSize() throws {
         XCTAssertTrue(landsOnWalletLoginChooser(), "the login chooser is not the first screen")
         WalletLoginPage(app).tapRestoreWalletButton()
@@ -411,21 +396,6 @@ final class OutOfTimeBetaScreenTests: BaseUITestCase {
     override class var settingsResetPolicy: UITestSettingsResetPolicy { .all }
     override class var appPreferencesPolicy: UITestAppPreferencesPolicy { .all }
     override class var assumeSubscribed: Bool { false }
-
-    override class var extraLaunchArguments: [String] {
-        let environment = ProcessInfo.processInfo.environment
-        var arguments: [String] = []
-        if let language = environment["WARREN_QA_LANGUAGE"] {
-            arguments += ["-AppleLanguages", "(\(language))"]
-        }
-        if let locale = environment["WARREN_QA_LOCALE"] {
-            arguments += ["-AppleLocale", locale]
-        }
-        if let size = environment["WARREN_QA_TEXT_SIZE"] {
-            arguments += ["-UIPreferredContentSizeCategoryName", size]
-        }
-        return arguments
-    }
 
     override func setUp() async throws {
         guard ProcessInfo.processInfo.environment["WARREN_FRESH_PHRASE_IMPORT"] != nil else {
@@ -547,21 +517,6 @@ final class WalletBetaCreateGrantTests: WalletFlowUITestCase {
 /// screen is kept as `TEST_RUNNER_WARREN_QA_SHOT_NAME` in
 /// `TEST_RUNNER_WARREN_QA_SHOT_DIR`.
 final class AccountScreenTests: WalletFlowUITestCase {
-    override class var extraLaunchArguments: [String] {
-        let environment = ProcessInfo.processInfo.environment
-        var arguments: [String] = []
-        if let language = environment["WARREN_QA_LANGUAGE"] {
-            arguments += ["-AppleLanguages", "(\(language))"]
-        }
-        if let locale = environment["WARREN_QA_LOCALE"] {
-            arguments += ["-AppleLocale", locale]
-        }
-        if let size = environment["WARREN_QA_TEXT_SIZE"] {
-            arguments += ["-UIPreferredContentSizeCategoryName", size]
-        }
-        return arguments
-    }
-
     func testTheAccountScreenOffersPaymentOnProdOnlyAndNamesTheBetaOnBetaOnly() throws {
         XCTAssertTrue(landsOnWalletLoginChooser(), "the login chooser is not the first screen")
         WalletLoginPage(app).tapRestoreWalletButton()

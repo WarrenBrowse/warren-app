@@ -272,21 +272,6 @@ final class OnboardingBetaAccessStepTests: WalletFlowUITestCase {
     override class var appPreferencesSeed: Set<UITestAppPreferencesKey> { [] }
     override class var assumeSubscribed: Bool { false }
 
-    override class var extraLaunchArguments: [String] {
-        let environment = ProcessInfo.processInfo.environment
-        var arguments: [String] = []
-        if let language = environment["WARREN_QA_LANGUAGE"] {
-            arguments += ["-AppleLanguages", "(\(language))"]
-        }
-        if let locale = environment["WARREN_QA_LOCALE"] {
-            arguments += ["-AppleLocale", locale]
-        }
-        if let size = environment["WARREN_QA_TEXT_SIZE"] {
-            arguments += ["-UIPreferredContentSizeCategoryName", size]
-        }
-        return arguments
-    }
-
     func testACreatedWalletIsShownItsBetaAccessAndContinues() throws {
         try XCTSkipUnless(isBetaBuild, "Only a beta build has the beta access step")
         XCTAssertTrue(landsOnWalletLoginChooser(), "Expected the wallet login chooser on a fresh install")
