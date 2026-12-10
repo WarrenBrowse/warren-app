@@ -1,0 +1,6 @@
+# Commits that only reformat code. GitHub's blame view skips them on its own;
+# a local blame does once `git config blame.ignoreRevsFile .git-blame-ignore-revs`
+# is set in the clone.
+
+# style(android): ktfmt 0.29 formats the Kotlin of every Android module
+8534c74004108f1b25077af18126a5df7a76ba03
