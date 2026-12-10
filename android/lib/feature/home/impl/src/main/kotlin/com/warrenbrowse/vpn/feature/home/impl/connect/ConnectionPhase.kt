@@ -41,8 +41,7 @@ fun TunnelState.connectionPhase(hostOffline: Boolean = false): ConnectionPhase =
 fun ConnectionPhase.isEyeOpen(): Boolean =
     this == ConnectionPhase.Exposed || this == ConnectionPhase.Connecting
 
-// BEGIN GENERATED phase colour table: scripts/gen-scenery-tables.mjs from scenery.json, do not
-// edit.
+// BEGIN GENERATED phase colour table: scripts/gen-scenery-tables.mjs, do not edit.
 
 /** The colour tokens scenery.json paints a phase with; the theme maps each one once. */
 internal enum class SceneryTone {

@@ -295,7 +295,9 @@ export function renderKotlin(tokens, jsonText) {
   lines.push('    }');
   lines.push('');
   lines.push('    object Surfaces {');
-  for (const [theme, table] of Object.entries(tokens.surfaces)) {
+  for (const [i, [theme, table]] of Object.entries(tokens.surfaces).entries()) {
+    // ktfmt, which checks this file, puts a blank line between sibling objects.
+    if (i > 0) lines.push('');
     lines.push(`        object ${pascal(theme)} {`);
     for (const [name, hex] of Object.entries(table)) {
       lines.push(`            val ${pascal(name)} = Color(0x${hex.slice(1)})`);
@@ -305,7 +307,8 @@ export function renderKotlin(tokens, jsonText) {
   lines.push('    }');
   lines.push('');
   lines.push('    object Home {');
-  for (const [group, entries] of Object.entries(tokens.home)) {
+  for (const [i, [group, entries]] of Object.entries(tokens.home).entries()) {
+    if (i > 0) lines.push('');
     lines.push(`        object ${pascal(group)} {`);
     for (const [name, entry] of Object.entries(entries)) lines.push(`    ${kotlinDecl(name, entry)}`);
     lines.push('        }');

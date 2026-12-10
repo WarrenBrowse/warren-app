@@ -1,9 +1,8 @@
 // GENERATED FILE, DO NOT EDIT.
 //
 // scripts/flags/gen.mjs writes this lookup and the flag_*.xml drawables from the
-// desktop flag set in desktop/packages/mullvad-vpn/assets/images/flags (circle-flags, MIT). The
-// desktop is the
-// source of truth; test/unit/flag-assets.spec.ts fails when either is stale.
+// desktop flag set in desktop/packages/mullvad-vpn/assets/images/flags (circle-flags, MIT).
+// The desktop is the source of truth; test/unit/flag-assets.spec.ts fails when either is stale.
 package com.warrenbrowse.vpn.lib.ui.resource
 
 /**

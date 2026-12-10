@@ -12,10 +12,10 @@ import java.util.Locale
 import java.util.TimeZone
 
 /**
- * How the app words the wallet's port-forward abuse standing (warren-core doc 105), in the
- * desktop's words (`src/shared/account-standing.ts`): the warning a strike raises, the day it was
- * recorded, and the date a ban lapses. Shared by the system notification, the banner and the
- * port-forwarding screen, so the three always say the same thing.
+ * How the app words the wallet's port-forward abuse standing, in the desktop's words
+ * (`src/shared/account-standing.ts`): the warning a strike raises, the day it was recorded, and the
+ * date a ban lapses. Shared by the system notification, the banner and the port-forwarding screen,
+ * so the three always say the same thing.
  */
 object AccountStandingText {
     /**

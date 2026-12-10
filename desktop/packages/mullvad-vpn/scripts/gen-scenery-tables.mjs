@@ -113,10 +113,17 @@ export function renderKotlin(manifest) {
     '        when (phase) {',
     ...PHASES.map((phase) => {
       const row = phaseRow(manifest, phase);
-      return (
-        `            ConnectionPhase.${capitalize(phase)} ->\n` +
-        `                SceneryRow(countryLandscape = ${row.landscape === 'country'}, showBula = ${row.bula}, blurred = ${row.blurred}, skyFraming = ${row.framing === 'sky'})`
-      );
+      // One argument per line with a trailing comma, the form ktfmt gives a
+      // call wider than its 100 columns; ktfmt checks this file.
+      return [
+        `            ConnectionPhase.${capitalize(phase)} ->`,
+        '                SceneryRow(',
+        `                    countryLandscape = ${row.landscape === 'country'},`,
+        `                    showBula = ${row.bula},`,
+        `                    blurred = ${row.blurred},`,
+        `                    skyFraming = ${row.framing === 'sky'},`,
+        '                )',
+      ].join('\n');
     }),
     '        }',
     '}',
@@ -180,8 +187,9 @@ export function renderKotlinPhaseColours(manifest) {
       (phase) =>
         `        ConnectionPhase.${capitalize(phase)} -> ${tone(phaseRow(manifest, phase)[field])}`,
     );
+  // The marker stays under ktfmt's 100 columns, or ktfmt splits it in two.
   return [
-    `// ${begin(PHASE_COLOURS)}: scripts/gen-scenery-tables.mjs from scenery.json, do not edit.`,
+    `// ${begin(PHASE_COLOURS)}: scripts/gen-scenery-tables.mjs, do not edit.`,
     '',
     '/** The colour tokens scenery.json paints a phase with; the theme maps each one once. */',
     'internal enum class SceneryTone {',
