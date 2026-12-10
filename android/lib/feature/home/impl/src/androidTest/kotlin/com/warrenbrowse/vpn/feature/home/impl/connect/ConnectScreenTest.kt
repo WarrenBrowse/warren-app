@@ -22,6 +22,11 @@ import com.warrenbrowse.vpn.lib.model.TransportProtocol
 import com.warrenbrowse.vpn.lib.model.TunnelEndpoint
 import com.warrenbrowse.vpn.lib.model.TunnelState
 import com.warrenbrowse.vpn.lib.model.VersionInfo
+import com.warrenbrowse.vpn.lib.repository.SplitTunnelingRepository
+import com.warrenbrowse.vpn.lib.repository.WarrenAppRoutesStatusProvider
+import com.warrenbrowse.vpn.lib.repository.WarrenLocalSettingsRepository
+import com.warrenbrowse.vpn.lib.repository.WarrenNatPmpStatusProvider
+import com.warrenbrowse.vpn.lib.repository.WarrenPathMetricsProvider
 import com.warrenbrowse.vpn.lib.ui.tag.CONNECT_BUTTON_TEST_TAG
 import com.warrenbrowse.vpn.lib.ui.tag.CONNECT_CARD_HEADER_TEST_TAG
 import com.warrenbrowse.vpn.lib.ui.tag.NOTIFICATION_BANNER_ACTION_TEST_TAG
@@ -38,10 +43,14 @@ import io.mockk.mockk
 import io.mockk.unmockkAll
 import io.mockk.verify
 import java.io.File
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
+import org.koin.core.context.startKoin
+import org.koin.core.context.stopKoin
+import org.koin.dsl.module
 
 @Suppress("LargeClass")
 class ConnectScreenTest {
@@ -57,7 +66,48 @@ class ConnectScreenTest {
 
     @AfterEach
     fun teardown() {
+        stopKoin()
         unmockkAll()
+    }
+
+    /**
+     * The live values the feature chips read from the container (`AlwaysExpandedFeatureIndicators`
+     * injects them), at rest: no MTU of the path yet, no forwarded port, no app sent abroad.
+     */
+    private fun startFeatureChipSources() {
+        val settings =
+            mockk<WarrenLocalSettingsRepository> {
+                every { tunnelMtu } returns MutableStateFlow(DEFAULT_MTU)
+                every { daitaEnabled } returns MutableStateFlow(false)
+                every { natPmpEnabled } returns MutableStateFlow(false)
+            }
+        val natPmp =
+            mockk<WarrenNatPmpStatusProvider> {
+                every { natPmpStatus } returns MutableStateFlow("")
+            }
+        val pathMetrics =
+            mockk<WarrenPathMetricsProvider> {
+                every { effectiveMtu } returns MutableStateFlow(null)
+            }
+        val splitTunneling =
+            mockk<SplitTunnelingRepository> {
+                every { effectiveAppExits } returns MutableStateFlow(emptyMap())
+            }
+        val appRoutes =
+            mockk<WarrenAppRoutesStatusProvider> {
+                every { this@mockk.appRoutes } returns MutableStateFlow(emptyList())
+            }
+        startKoin {
+            modules(
+                module {
+                    single { settings }
+                    single { natPmp }
+                    single { pathMetrics }
+                    single { splitTunneling }
+                    single { appRoutes }
+                },
+            )
+        }
     }
 
     @Suppress("LongParameterList")
@@ -764,6 +814,7 @@ class ConnectScreenTest {
             every { mockTunnelEndpoint.obfuscation } returns null
 
             val mockClickHandler = mockk<(FeatureIndicator) -> Unit>(relaxed = true)
+            startFeatureChipSources()
 
             initScreen(
                 state =
@@ -788,5 +839,9 @@ class ConnectScreenTest {
             // Assert
             verify(exactly = 1) { mockClickHandler.invoke(FeatureIndicator.MULTIHOP) }
         }
+    }
+
+    private companion object {
+        const val DEFAULT_MTU = 1280
     }
 }

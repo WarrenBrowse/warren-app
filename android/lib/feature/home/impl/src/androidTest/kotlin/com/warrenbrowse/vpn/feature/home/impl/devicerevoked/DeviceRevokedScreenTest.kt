@@ -77,6 +77,6 @@ class DeviceRevokedScreenTest {
     companion object {
         private const val GO_TO_LOGIN_BUTTON_TEXT = "Go to login"
         private const val UNBLOCK_WARNING =
-            "Going to login will unblock the internet on this device."
+            "Going to login will unblock the Internet on this device."
     }
 }
