@@ -221,7 +221,7 @@ struct HomeStatusView: View {
             HomePill(phase: phase, label: status.pill, palette: palette)
 
             Text(verbatim: status.title)
-                .font(.instrumentSans(size: HomeMetrics.Title.textSize, weight: .semibold, relativeTo: .title))
+                .warrenFont(.sans(size: HomeMetrics.Title.textSize, weight: .semibold, relativeTo: .title))
                 .tracking(HomeMetrics.Title.letterSpacingEm * HomeMetrics.Title.textSize)
                 .foregroundStyle(palette.color(.homeText))
                 .lineLimit(1)
@@ -253,7 +253,7 @@ struct HomeStatusView: View {
     private func subtitle(_ text: String, palette: ConnectSurfacePalette) -> some View {
         let subtitle = HomeMetrics.Subtitle.self
         return Text(verbatim: text)
-            .font(.instrumentSans(size: subtitle.textSize, relativeTo: .footnote))
+            .warrenFont(.sans(size: subtitle.textSize, relativeTo: .footnote))
             .foregroundStyle(palette.color(.homeTextSecondary))
             .lineLimit(1)
             .frame(maxWidth: .infinity, minHeight: subtitle.lineHeight, alignment: .leading)
@@ -283,10 +283,10 @@ struct HomeExitRow: View {
             HStack(spacing: row.gap) {
                 if !status.subtitle.isEmpty {
                     Text(verbatim: status.subtitle)
-                        .font(
+                        .warrenFont(
                             status.subtitleIsHostname
-                                ? .jetBrainsMono(size: row.textSize, relativeTo: .footnote)
-                                : .instrumentSans(size: HomeMetrics.Subtitle.textSize, relativeTo: .footnote)
+                                ? .mono(size: row.textSize, relativeTo: .footnote)
+                                : .sans(size: HomeMetrics.Subtitle.textSize, relativeTo: .footnote)
                         )
                         .foregroundStyle(palette.color(status.subtitleIsHostname ? .homeTextMono : .homeTextSecondary))
                         .lineLimit(1)
@@ -377,7 +377,7 @@ struct HomePill: View {
                 .font(.system(size: pill.icon - 3, weight: .semibold))
                 .frame(width: pill.icon, height: pill.icon)
             Text(verbatim: label)
-                .font(.instrumentSans(size: pill.textSize, weight: .bold, relativeTo: .footnote))
+                .warrenFont(.sans(size: pill.textSize, weight: .bold, relativeTo: .footnote))
                 .lineLimit(1)
         }
         .foregroundStyle(palette.color(colors.text))

@@ -27,7 +27,7 @@ struct HomeChipsView: View {
                     viewModel.onPressed(item: chip)
                 } label: {
                     Text(verbatim: chip.name)
-                        .font(.instrumentSans(size: chips.textSize, relativeTo: .caption2))
+                        .warrenFont(.sans(size: chips.textSize, relativeTo: .caption2))
                         .foregroundStyle(palette.color(.homeChipText))
                         .lineLimit(1)
                         .padding(.vertical, chips.paddingVertical)
@@ -156,7 +156,7 @@ struct HomeFooterView: View {
             if let beta {
                 Button(action: onBeta) {
                     Text(verbatim: beta)
-                        .font(.instrumentSans(size: footer.textSize, weight: .bold, relativeTo: .caption))
+                        .warrenFont(.sans(size: footer.textSize, weight: .bold, relativeTo: .caption))
                         .foregroundStyle(palette.color(.homeBeta))
                         .lineLimit(1)
                         .fixedSize()
@@ -167,13 +167,13 @@ struct HomeFooterView: View {
                 .accessibilityIdentifier("footerBeta")
                 if timeLeft != nil {
                     Text(verbatim: "\u{00B7}")
-                        .font(.instrumentSans(size: footer.textSize, relativeTo: .caption))
+                        .warrenFont(.sans(size: footer.textSize, relativeTo: .caption))
                         .accessibilityHidden(true)
                 }
             }
             if let timeLeft {
                 Text(verbatim: timeLeft)
-                    .font(.instrumentSans(size: footer.textSize, relativeTo: .caption))
+                    .warrenFont(.sans(size: footer.textSize, relativeTo: .caption))
                     .lineLimit(1)
             }
         }

@@ -43,12 +43,12 @@ struct HomeControlsView: View {
                     HomeLocationFlagView(image: flag)
                 }
                 Text(verbatim: location.name)
-                    .font(.instrumentSans(size: controls.labelSize, weight: .medium, relativeTo: .body))
+                    .warrenFont(.sans(size: controls.labelSize, weight: .medium, relativeTo: .body))
                     .foregroundStyle(palette.color(.homeText))
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Text(LocalizedStringKey("Change"))
-                    .font(.instrumentSans(size: controls.changeSize, relativeTo: .footnote))
+                    .warrenFont(.sans(size: controls.changeSize, relativeTo: .footnote))
                     .foregroundStyle(palette.color(.homeTextSecondary))
                     .lineLimit(1)
                     .fixedSize()
@@ -177,7 +177,7 @@ struct HomeActionButtonStyle: ButtonStyle {
         let shape = RoundedRectangle(cornerRadius: controls.radius, style: .continuous)
         let colors = tokens(pressed: configuration.isPressed)
         configuration.label
-            .font(.instrumentSans(size: controls.buttonTextSize, weight: .semibold, relativeTo: .body))
+            .warrenFont(.sans(size: controls.buttonTextSize, weight: .semibold, relativeTo: .body))
             .foregroundStyle(palette.color(colors.text))
             .lineLimit(1)
             .padding(.horizontal, 12)

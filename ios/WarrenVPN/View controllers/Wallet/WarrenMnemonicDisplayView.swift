@@ -329,7 +329,7 @@ struct WarrenWholeWordTitle: View {
 
     private func title(_ text: Text, size: CGFloat) -> some View {
         text
-            .font(.instrumentSans(size: size, weight: .bold, relativeTo: .title))
+            .warrenFont(.sans(size: size, weight: .bold, relativeTo: .title))
             .foregroundColor(.white)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -357,10 +357,12 @@ enum WarrenTitleFit {
     /// The width of the widest word of `title`, set in the title face at
     /// `size` and scaled as a title is at `textSize`.
     static func widestWord(of title: String, size: CGFloat, textSize: DynamicTypeSize) -> CGFloat {
-        let face = UIFont(name: WarrenFontFace.bold.rawValue, size: size) ?? .boldSystemFont(ofSize: size)
-        let font = UIFontMetrics(forTextStyle: .title1).scaledFont(
-            for: face,
-            compatibleWith: UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(textSize)))
+        let font = UIFont.warrenText(
+            size: size,
+            weight: .bold,
+            relativeTo: .title1,
+            compatibleWith: UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(textSize))
+        )
         var widest: CGFloat = 0
         // By words as the language cuts them: a script written without
         // spaces still breaks between its words.

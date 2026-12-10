@@ -104,7 +104,7 @@ struct ConnectionDetailsView: View {
         case let .row(field, values):
             GridRow(alignment: .firstTextBaseline) {
                 Text(verbatim: field.label)
-                    .font(.instrumentSans(size: details.textSize, relativeTo: .caption))
+                    .warrenFont(.sans(size: details.textSize, relativeTo: .caption))
                     .foregroundStyle(palette.color(.homeTextSecondary))
                     .lineLimit(1)
                     .fixedSize()
@@ -112,10 +112,10 @@ struct ConnectionDetailsView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(Array(values.enumerated()), id: \.offset) { index, value in
                         Text(verbatim: value)
-                            .font(
+                            .warrenFont(
                                 field.isMono
-                                    ? .jetBrainsMono(size: details.monoSize, relativeTo: .caption)
-                                    : .instrumentSans(size: details.textSize, weight: .medium, relativeTo: .caption)
+                                    ? .mono(size: details.monoSize, relativeTo: .caption)
+                                    : .sans(size: details.textSize, weight: .medium, relativeTo: .caption)
                             )
                             .foregroundStyle(palette.color(.homeText))
                             // An address reads left to right in every language.
@@ -139,17 +139,17 @@ struct ConnectionDetailsView: View {
         case let .obfuscation(active):
             GridRow(alignment: .firstTextBaseline) {
                 Text(LocalizedStringKey("Obfuscation"))
-                    .font(.instrumentSans(size: details.textSize, relativeTo: .caption))
+                    .warrenFont(.sans(size: details.textSize, relativeTo: .caption))
                     .foregroundStyle(palette.color(.homeTextSecondary))
                     .lineLimit(1)
                     .fixedSize()
                 HStack(spacing: 6) {
                     Text(LocalizedStringKey("HTTP/3 mimicry"))
-                        .font(.instrumentSans(size: details.textSize, relativeTo: .caption))
+                        .warrenFont(.sans(size: details.textSize, relativeTo: .caption))
                         .foregroundStyle(palette.color(.homeText))
                     if active {
                         Text(LocalizedStringKey("active"))
-                            .font(.instrumentSans(size: details.chipSize, weight: .semibold, relativeTo: .caption2))
+                            .warrenFont(.sans(size: details.chipSize, weight: .semibold, relativeTo: .caption2))
                             .foregroundStyle(palette.color(.homeActive))
                             .padding(.vertical, details.chipPaddingVertical)
                             .padding(.horizontal, details.chipPaddingHorizontal)
