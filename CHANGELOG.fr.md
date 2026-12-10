@@ -72,7 +72,7 @@ par l'application, gardez-le tel quel.
 - [iOS] Garder l'échange de clés post-quantique obligatoire quand les réglages ne peuvent pas être
   lus.
 
-## [1.1.67] - 2026-12-10
+## [1.1.68] - 2026-12-10
 ### Ajouté
 - Ouvrir une phrase de récupération écrite dans l'une des dix listes de mots BIP-39 (chinois,
   tchèque, français, italien, japonais, coréen, portugais ou espagnol en plus de l'anglais), comme

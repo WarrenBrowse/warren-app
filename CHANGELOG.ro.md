@@ -67,7 +67,7 @@ extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`
   portofelului.
 - [iOS] Schimbul de chei post-cuantic rămâne obligatoriu când setările nu pot fi citite.
 
-## [1.1.67] - 2026-12-10
+## [1.1.68] - 2026-12-10
 ### Adăugat
 - O frază de recuperare scrisă în oricare dintre cele zece liste de cuvinte BIP-39 (chineză, cehă,
   franceză, italiană, japoneză, coreeană, portugheză sau spaniolă, pe lângă engleză) se deschide,

@@ -73,7 +73,7 @@ Line wrap the file at 100 chars.                                              Th
 - [iOS] Keep App Transport Security on, and share only the wallet seed with the VPN extension.
 - [iOS] Keep the post-quantum key exchange required when the settings cannot be read.
 
-## [1.1.67] - 2026-12-10
+## [1.1.68] - 2026-12-10
 ### Added
 - Open a recovery phrase written in any of the ten BIP-39 wordlists (Chinese, Czech, French,
   Italian, Japanese, Korean, Portuguese or Spanish as well as English), as the other Warren clients
