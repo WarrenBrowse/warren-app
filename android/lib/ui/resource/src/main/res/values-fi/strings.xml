@@ -440,7 +440,7 @@
     <string name="wallet_login_subtitle">Warren käyttää ei-säilytyksellistä lompakkoa: tilisi on palautuslause, joka on vain sinun hallussasi.</string>
     <string name="onboarding_welcome_title">Tervetuloa Warren VPN:ään</string>
     <string name="onboarding_welcome_body">Nopea, yksityinen VPN, joka perustuu Warrenin QUIC-tunneliin. Henkilöllisyytesi on lompakko, jota vain sinä hallitset - ei sähköpostia, ei tilinumeroa.</string>
-    <string name="onboarding_prop_obfuscation_title">Aina päällä oleva häivytys</string>
+    <string name="onboarding_prop_obfuscation_title">Aina päällä oleva hämärrys</string>
     <string name="onboarding_prop_obfuscation_body">Liikenteesi näyttää tavalliselta HTTPS-selaamiselta (HTTP/3-jäljittely).</string>
     <string name="onboarding_prop_no_logs_title">Ei lokeja, ei seurantaa</string>
     <string name="onboarding_prop_no_logs_body">Warren ei tallenna liikenteestäsi mitään, eikä tililläsi ole nimeä tai sähköpostiosoitetta.</string>

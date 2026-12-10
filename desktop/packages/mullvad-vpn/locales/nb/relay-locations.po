@@ -242,7 +242,7 @@ msgstr "Helsinki"
 
 #. HK HKG
 msgid "Hong Kong"
-msgstr "Hong Kong"
+msgstr "Hongkong"
 
 #. US HNL
 msgid "Honolulu, HI"
@@ -346,7 +346,7 @@ msgstr "Louisville, KY"
 
 #. LU LUX
 msgid "Luxembourg"
-msgstr "Luxembourg"
+msgstr "Luxemburg"
 
 #. ES MAD
 msgid "Madrid"

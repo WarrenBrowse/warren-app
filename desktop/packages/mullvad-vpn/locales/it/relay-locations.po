@@ -574,7 +574,7 @@ msgstr "Skopje"
 
 #. SK
 msgid "Slovakia"
-msgstr "Slovakia"
+msgstr "Slovacchia"
 
 #. SI
 msgid "Slovenia"

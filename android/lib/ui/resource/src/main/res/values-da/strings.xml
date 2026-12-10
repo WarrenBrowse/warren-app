@@ -440,7 +440,7 @@
     <string name="wallet_login_subtitle">Warren bruger en non-custodial wallet: din konto er en gendannelsessætning, som kun du har.</string>
     <string name="onboarding_welcome_title">Velkommen til Warren VPN</string>
     <string name="onboarding_welcome_body">En hurtig, privat VPN bygget på Warren QUIC-tunnelen. Din identitet er en tegnebog, som kun du kontrollerer - ingen e-mail, intet kontonummer.</string>
-    <string name="onboarding_prop_obfuscation_title">Altid-aktiv sløring</string>
+    <string name="onboarding_prop_obfuscation_title">Altid-aktiv obfuskering</string>
     <string name="onboarding_prop_obfuscation_body">Din trafik ligner almindelig HTTPS-browsing (HTTP/3-efterligning).</string>
     <string name="onboarding_prop_no_logs_title">Ingen logfiler, ingen sporing</string>
     <string name="onboarding_prop_no_logs_body">Warren gemmer ingen registrering af din trafik, og din konto har intet navn og ingen e-mail.</string>

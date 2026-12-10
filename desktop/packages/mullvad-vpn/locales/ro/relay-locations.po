@@ -403,7 +403,7 @@ msgstr "Aeroportul Minneapolis/St. Paul, MN"
 
 #. MD
 msgid "Moldova"
-msgstr "Moldova"
+msgstr "Republica Moldova"
 
 #. CA MTR
 msgid "Montreal"

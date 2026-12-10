@@ -574,7 +574,7 @@ msgstr "စကော့ပ်ရာ"
 
 #. SK
 msgid "Slovakia"
-msgstr "Slovakia"
+msgstr "ဆလိုဗက်ကီးယား"
 
 #. SI
 msgid "Slovenia"

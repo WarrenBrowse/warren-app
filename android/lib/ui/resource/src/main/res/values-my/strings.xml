@@ -527,7 +527,7 @@
     <string name="warren_pubkey_warning_title">ဆာဗာ၏ အထောက်အထား ပြောင်းလဲသွားသည်</string>
     <string name="warren_pubkey_warning_body1">သင် ယခင်ယုံကြည်ခဲ့သော Warren exit ဆာဗာသည် ယခု မတူညီသော cryptographic အထောက်အထားကို ပြသနေသည်။</string>
     <string name="warren_pubkey_warning_body2">ဤသည်က များသောအားဖြင့် အော်ပရေတာက သော့ကို လှည့်ပြောင်းလိုက်ခြင်းကို ဆိုလိုသော်လည်း ဆာဗာကို အစားထိုးခြင်း သို့မဟုတ် အလဟာသဖြစ်ခြင်းကိုလည်း ညွှန်ပြနိုင်သည်။ အပြောင်းအလဲ မမျှော်လင့်ထားပါက ငြင်းဆိုပါ။</string>
-    <string name="warren_pubkey_warning_exit_id">Exit ID</string>
+    <string name="warren_pubkey_warning_exit_id">ထွက်ပေါက်ဆာဗာ ID</string>
     <string name="warren_pubkey_warning_pinned_key">ယခင်ပင်ထိုးထားသော သော့</string>
     <string name="warren_pubkey_warning_observed_key">အသစ်တွေ့ရှိသော သော့</string>
     <string name="warren_pubkey_warning_location">တည်နေရာ</string>

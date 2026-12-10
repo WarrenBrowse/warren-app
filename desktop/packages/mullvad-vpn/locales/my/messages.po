@@ -3521,7 +3521,7 @@ msgstr "နောက်ဆုံး"
 
 msgctxt "warren-status-view"
 msgid "Obfuscation"
-msgstr "အသွင်ဖျက်ခြင်း (Obfuscation)"
+msgstr "Obfuscation"
 
 msgctxt "warren-status-view"
 msgid "Reconnects"

@@ -448,7 +448,7 @@
     <string name="wallet_login_subtitle">Warren korzysta z portfela niepowierniczego: Twoje konto to fraza odzyskiwania, którą posiadasz tylko Ty.</string>
     <string name="onboarding_welcome_title">Witamy w Warren VPN</string>
     <string name="onboarding_welcome_body">Szybki, prywatny VPN zbudowany na tunelu Warren QUIC. Twoją tożsamością jest portfel, który tylko Ty kontrolujesz - bez e-maila, bez numeru konta.</string>
-    <string name="onboarding_prop_obfuscation_title">Maskowanie zawsze włączone</string>
+    <string name="onboarding_prop_obfuscation_title">Obfuskacja zawsze włączona</string>
     <string name="onboarding_prop_obfuscation_body">Twój ruch wygląda jak zwykłe przeglądanie HTTPS (naśladowanie HTTP/3).</string>
     <string name="onboarding_prop_no_logs_title">Brak logów, brak śledzenia</string>
     <string name="onboarding_prop_no_logs_body">Warren nie przechowuje żadnego zapisu Twojego ruchu, a Twoje konto nie ma imienia ani adresu e-mail.</string>
