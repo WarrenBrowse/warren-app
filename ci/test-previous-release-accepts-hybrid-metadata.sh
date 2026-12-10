@@ -21,11 +21,14 @@ repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 fixture="$repo/mullvad-update/test-version-response-hybrid.json"
 [ -f "$fixture" ] || { echo "missing $fixture" >&2; exit 1; }
 
-# The newest tag of a series, read from origin: a CI checkout is shallow and
-# carries no tags.
+# The newest tag of a series other than the release being built, read from
+# origin: a CI checkout is shallow and carries no tags. On the build of a
+# release tag, that tag is the newest of its series and no client runs it yet
+# (ci/previous-release-tag.sh).
+head_commit="$(git -C "$repo" rev-parse HEAD)"
 newest_tag() { # newest_tag <glob>
-	git -C "$repo" ls-remote --tags --refs origin "$1" \
-		| sed 's#.*refs/tags/##' | sort -V | tail -n 1
+	git -C "$repo" ls-remote --tags origin "$1" \
+		| bash "$repo/ci/previous-release-tag.sh" "$head_commit"
 }
 
 tags=("$@")
@@ -46,7 +49,10 @@ trap cleanup EXIT
 for tag in "${tags[@]}"; do
 	echo "release $tag"
 	cleanup
-	git -C "$repo" fetch --quiet --depth 1 --no-tags origin "refs/tags/$tag:refs/tags/$tag"
+	# Forced: a local ref of that name, such as the lightweight copy of a tag
+	# actions/checkout makes, would otherwise refuse the update, and --quiet
+	# leaves that refusal unsaid.
+	git -C "$repo" fetch --quiet --depth 1 --no-tags origin "+refs/tags/$tag:refs/tags/$tag"
 	git -C "$repo" worktree add --quiet --detach "$prev" "$tag"
 	cp "$fixture" "$prev/mullvad-update/test-version-response.json"
 	# The release's lock names the sibling crates at its own pins; the siblings

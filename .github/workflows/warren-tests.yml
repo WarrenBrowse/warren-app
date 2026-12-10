@@ -229,7 +229,9 @@ jobs:
       # each series runs its own deserializer test on hybrid metadata.
       - name: The previous release accepts hybrid update metadata
         timeout-minutes: 20
-        run: bash ci/test-previous-release-accepts-hybrid-metadata.sh
+        run: |
+          bash ci/test-previous-release-tag.sh
+          bash ci/test-previous-release-accepts-hybrid-metadata.sh
 
       # The firewall tests that need the kernel's nftables, as root: the
       # kill switch kept across a daemon restart and the early-boot block (the
