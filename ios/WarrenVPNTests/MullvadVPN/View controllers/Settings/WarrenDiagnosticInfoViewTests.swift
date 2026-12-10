@@ -17,14 +17,16 @@ import XCTest
 @MainActor
 final class WarrenDiagnosticInfoViewTests: XCTestCase {
     private func makeStats(
-        state: String = "Connected",
+        state: WarrenTunnelStateCode = .connected,
+        failureReason: String? = nil,
         bytesIn: UInt64 = 0,
         bytesOut: UInt64 = 0,
         duration: UInt64? = nil,
         failovers: UInt32 = 0
     ) -> WarrenTunnelStatistics {
         WarrenTunnelStatistics(
-            stateLabel: state,
+            state: state,
+            failureReason: failureReason,
             bytesIn: bytesIn,
             bytesOut: bytesOut,
             connectedDurationSeconds: duration,
@@ -38,7 +40,7 @@ final class WarrenDiagnosticInfoViewTests: XCTestCase {
             buildNumber: "1042",
             walletAddressShort: "wb7kgy…hP9DnB",
             tunnelStats: makeStats(
-                state: "Connected",
+                state: .connected,
                 bytesIn: 100,
                 bytesOut: 200,
                 duration: 65,
@@ -71,10 +73,23 @@ final class WarrenDiagnosticInfoViewTests: XCTestCase {
             appVersion: "1.0.0",
             buildNumber: "1",
             walletAddressShort: nil,
-            tunnelStats: makeStats(state: "Disconnected", duration: nil)
+            tunnelStats: makeStats(state: .disconnected, duration: nil)
         )
         let text = WarrenDiagnosticInfoView.plainTextSummary(info)
         XCTAssertFalse(text.contains("Connected for"))
+    }
+
+    /// The copied text is for support, read in English whatever the app's
+    /// language, and a failed tunnel carries the engine's reason.
+    func test_plainTextSummary_namesAFailureWithItsReason() {
+        let info = WarrenDiagnosticInfo(
+            appVersion: "1.0.0",
+            buildNumber: "1",
+            walletAddressShort: nil,
+            tunnelStats: makeStats(state: .failed, failureReason: "no exit answered")
+        )
+        let text = WarrenDiagnosticInfoView.plainTextSummary(info)
+        XCTAssertTrue(text.contains("Status: Failed (no exit answered)"), text)
     }
 
     func test_plainTextSummary_isMultiLineNewlineSeparated() {
@@ -82,7 +97,7 @@ final class WarrenDiagnosticInfoViewTests: XCTestCase {
             appVersion: "1.0.0",
             buildNumber: "1",
             walletAddressShort: "wbAbcd…Xyz789",
-            tunnelStats: makeStats(state: "Connected", duration: 30)
+            tunnelStats: makeStats(state: .connected, duration: 30)
         )
         let text = WarrenDiagnosticInfoView.plainTextSummary(info)
         let lines = text.components(separatedBy: "\n")

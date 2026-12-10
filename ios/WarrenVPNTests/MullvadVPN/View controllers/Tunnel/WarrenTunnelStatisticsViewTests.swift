@@ -64,14 +64,14 @@ final class WarrenTunnelStatisticsViewTests: XCTestCase {
 
     func test_warrenTunnelStatistics_equatable() {
         let a = WarrenTunnelStatistics(
-            stateLabel: "Connected",
+            state: .connected,
             bytesIn: 100,
             bytesOut: 200,
             connectedDurationSeconds: 60,
             failoverCount: 0
         )
         let b = WarrenTunnelStatistics(
-            stateLabel: "Connected",
+            state: .connected,
             bytesIn: 100,
             bytesOut: 200,
             connectedDurationSeconds: 60,
@@ -80,12 +80,87 @@ final class WarrenTunnelStatisticsViewTests: XCTestCase {
         XCTAssertEqual(a, b)
 
         let c = WarrenTunnelStatistics(
-            stateLabel: "Connected",
+            state: .connected,
             bytesIn: 101,
             bytesOut: 200,
             connectedDurationSeconds: 60,
             failoverCount: 0
         )
         XCTAssertNotEqual(a, c)
+    }
+
+    // MARK: - state
+
+    /// The tunnel extension publishes a state and the app words it. The
+    /// extension used to publish English words, which the statistics and
+    /// diagnostic screens then showed in every language.
+    func test_eachStateReadsInTheReadersLanguage() throws {
+        let german = try XCTUnwrap(
+            Bundle.main.path(forResource: "de", ofType: "lproj").flatMap { Bundle(path: $0) }
+        )
+        let expected: [WarrenTunnelStateCode: String] = [
+            .disconnected: "Verbindung getrennt",
+            .connecting: "Verbinden …",
+            .connected: "Verbunden",
+            .reconnecting: "Wiederherstellen der Verbindung",
+            .failed: "Verbindung fehlgeschlagen",
+        ]
+        for state in WarrenTunnelStateCode.allCases {
+            XCTAssertEqual(Self.stats(state).stateLabel(bundle: german), expected[state], "\(state)")
+        }
+    }
+
+    /// Support reads a ticket in English, so the copied summary names the
+    /// state in English and keeps the engine's reason for a failure.
+    func test_theSupportWordingIsEnglishAndKeepsTheFailureReason() {
+        XCTAssertEqual(Self.stats(.connected).supportStateLabel, "Connected")
+        XCTAssertEqual(Self.stats(.reconnecting).supportStateLabel, "Reconnecting")
+        XCTAssertEqual(
+            Self.stats(.failed, failureReason: "no exit answered").supportStateLabel,
+            "Failed (no exit answered)"
+        )
+        XCTAssertEqual(Self.stats(.failed).supportStateLabel, "Failed")
+    }
+
+    /// What the extension writes is what the app reads. A reason left over
+    /// from an earlier failure does not follow the tunnel once it recovers,
+    /// and a code the app does not know reads as disconnected.
+    @MainActor
+    func test_theAppReadsTheStateTheTunnelPublished() throws {
+        let suite = "WarrenTunnelStatisticsViewTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let stateKey = WarrenAppGroupKey.tunnelState.rawValue
+        let reasonKey = WarrenAppGroupKey.tunnelFailureReason.rawValue
+
+        XCTAssertEqual(SettingsViewControllerFactory.loadTunnelStatistics(defaults: defaults).state, .disconnected)
+
+        defaults.set(WarrenTunnelStateCode.failed.rawValue, forKey: stateKey)
+        defaults.set("no exit answered", forKey: reasonKey)
+        let failed = SettingsViewControllerFactory.loadTunnelStatistics(defaults: defaults)
+        XCTAssertEqual(failed.state, .failed)
+        XCTAssertEqual(failed.failureReason, "no exit answered")
+
+        defaults.set(WarrenTunnelStateCode.connected.rawValue, forKey: stateKey)
+        let recovered = SettingsViewControllerFactory.loadTunnelStatistics(defaults: defaults)
+        XCTAssertEqual(recovered.state, .connected)
+        XCTAssertNil(recovered.failureReason)
+
+        defaults.set("Connected", forKey: stateKey)
+        XCTAssertEqual(SettingsViewControllerFactory.loadTunnelStatistics(defaults: defaults).state, .disconnected)
+    }
+
+    private static func stats(
+        _ state: WarrenTunnelStateCode,
+        failureReason: String? = nil
+    ) -> WarrenTunnelStatistics {
+        WarrenTunnelStatistics(
+            state: state,
+            failureReason: failureReason,
+            bytesIn: 0,
+            bytesOut: 0,
+            connectedDurationSeconds: nil,
+            failoverCount: 0
+        )
     }
 }

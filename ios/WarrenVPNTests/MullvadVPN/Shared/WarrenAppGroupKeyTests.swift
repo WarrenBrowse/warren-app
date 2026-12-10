@@ -22,7 +22,7 @@ final class WarrenAppGroupKeyTests: XCTestCase {
     /// test fails fast so the omission is caught at build time.
     func test_allCases_includesAllExpectedKeys() {
         let cases = WarrenAppGroupKey.allCases
-        XCTAssertEqual(cases.count, 22, "Add the new key to consumers before expanding allCases")
+        XCTAssertEqual(cases.count, 23, "Add the new key to consumers before expanding allCases")
         // Event surfaces (PacketTunnel extension to main app observer).
         XCTAssertTrue(cases.contains(.lastFailoverExit))
         XCTAssertTrue(cases.contains(.lastFailoverAt))
@@ -48,7 +48,8 @@ final class WarrenAppGroupKeyTests: XCTestCase {
         XCTAssertTrue(cases.contains(.bytesOut))
         XCTAssertTrue(cases.contains(.connectedDurationSeconds))
         XCTAssertTrue(cases.contains(.failoverCount))
-        XCTAssertTrue(cases.contains(.stateLabel))
+        XCTAssertTrue(cases.contains(.tunnelState))
+        XCTAssertTrue(cases.contains(.tunnelFailureReason))
         // Exit-pubkey TOFU mismatch surface (WarrenPubKeyWarning alert).
         XCTAssertTrue(cases.contains(.pinMismatch))
         XCTAssertTrue(cases.contains(.pinMismatchAt))
@@ -86,7 +87,17 @@ final class WarrenAppGroupKeyTests: XCTestCase {
         XCTAssertEqual(WarrenAppGroupKey.bytesOut.rawValue, "WarrenTunnel.bytesOut")
         XCTAssertEqual(WarrenAppGroupKey.connectedDurationSeconds.rawValue, "WarrenTunnel.connectedDurationSeconds")
         XCTAssertEqual(WarrenAppGroupKey.failoverCount.rawValue, "WarrenTunnel.failoverCount")
-        XCTAssertEqual(WarrenAppGroupKey.stateLabel.rawValue, "WarrenTunnel.stateLabel")
+        XCTAssertEqual(WarrenAppGroupKey.tunnelState.rawValue, "WarrenTunnel.state")
+        XCTAssertEqual(WarrenAppGroupKey.tunnelFailureReason.rawValue, "WarrenTunnel.failureReason")
+    }
+
+    /// The extension publishes these codes and the app words them, so the
+    /// two sides agree on spelling, never on English words.
+    func test_tunnelStateCodes_exactStrings() {
+        XCTAssertEqual(
+            WarrenTunnelStateCode.allCases.map(\.rawValue),
+            ["disconnected", "connecting", "connected", "reconnecting", "failed"]
+        )
     }
 
     /// No two keys share a raw value (would silently overwrite each

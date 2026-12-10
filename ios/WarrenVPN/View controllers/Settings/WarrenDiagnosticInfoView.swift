@@ -64,21 +64,36 @@ public struct WarrenDiagnosticInfoView: View {
             .font(.warrenMicro)
             .foregroundColor(.white.opacity(0.7))
 
+            // The rows speak the reader's language, in the tunnel statistics
+            // screen's words; the copied summary below stays in English for
+            // support.
             VStack(spacing: 8) {
                 row(label: "Warren VPN", value: "v\(info.appVersion) (build \(info.buildNumber))")
                 if let pubkey = info.walletAddressShort {
-                    row(label: "Wallet ID", value: pubkey)
+                    row(label: String(localized: "Public key (wallet address)", comment: ""), value: pubkey)
                 }
-                row(label: "Status", value: info.tunnelStats.stateLabel)
+                row(
+                    label: String(localized: "Status", table: "Settings", comment: ""),
+                    value: info.tunnelStats.stateLabel()
+                )
                 if let duration = info.tunnelStats.connectedDurationSeconds {
                     row(
-                        label: "Connected for",
+                        label: String(localized: "Connected for", table: "Settings", comment: ""),
                         value: WarrenTunnelStatisticsView.formatDuration(seconds: duration)
                     )
                 }
-                row(label: "Data in", value: WarrenTunnelStatisticsView.formatBytes(info.tunnelStats.bytesIn))
-                row(label: "Data out", value: WarrenTunnelStatisticsView.formatBytes(info.tunnelStats.bytesOut))
-                row(label: "Failovers", value: "\(info.tunnelStats.failoverCount)")
+                row(
+                    label: String(localized: "Data received", table: "Settings", comment: ""),
+                    value: WarrenTunnelStatisticsView.formatBytes(info.tunnelStats.bytesIn)
+                )
+                row(
+                    label: String(localized: "Data sent", table: "Settings", comment: ""),
+                    value: WarrenTunnelStatisticsView.formatBytes(info.tunnelStats.bytesOut)
+                )
+                row(
+                    label: String(localized: "Exit relay switches", table: "Settings", comment: ""),
+                    value: "\(info.tunnelStats.failoverCount)"
+                )
             }
 
             Button(action: copySummary) {
@@ -145,7 +160,7 @@ public struct WarrenDiagnosticInfoView: View {
         if let pubkey = info.walletAddressShort {
             lines.append("Wallet ID: \(pubkey)")
         }
-        lines.append("Status: \(info.tunnelStats.stateLabel)")
+        lines.append("Status: \(info.tunnelStats.supportStateLabel)")
         if let duration = info.tunnelStats.connectedDurationSeconds {
             lines.append("Connected for: \(WarrenTunnelStatisticsView.formatDuration(seconds: duration))")
         }

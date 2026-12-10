@@ -17,24 +17,57 @@
 import SwiftUI
 
 public struct WarrenTunnelStatistics: Equatable {
-    public let stateLabel: String
+    public let state: WarrenTunnelStateCode
+    /// The engine's reason for a failed tunnel, in English, for support.
+    public let failureReason: String?
     public let bytesIn: UInt64
     public let bytesOut: UInt64
     public let connectedDurationSeconds: UInt64?
     public let failoverCount: UInt32
 
     public init(
-        stateLabel: String,
+        state: WarrenTunnelStateCode,
+        failureReason: String? = nil,
         bytesIn: UInt64,
         bytesOut: UInt64,
         connectedDurationSeconds: UInt64?,
         failoverCount: UInt32
     ) {
-        self.stateLabel = stateLabel
+        self.state = state
+        self.failureReason = failureReason
         self.bytesIn = bytesIn
         self.bytesOut = bytesOut
         self.connectedDurationSeconds = connectedDurationSeconds
         self.failoverCount = failoverCount
+    }
+
+    /// The state in the reader's language, in the words the Android
+    /// tunnel screen uses.
+    public func stateLabel(bundle: Bundle = .main) -> String {
+        switch state {
+        case .disconnected:
+            String(localized: "Disconnected", table: "Settings", bundle: bundle, comment: "Tunnel state")
+        case .connecting:
+            String(localized: "Connecting…", table: "Settings", bundle: bundle, comment: "Tunnel state")
+        case .connected:
+            String(localized: "Connected", table: "Settings", bundle: bundle, comment: "Tunnel state")
+        case .reconnecting:
+            String(localized: "Reconnecting…", table: "Settings", bundle: bundle, comment: "Tunnel state")
+        case .failed:
+            String(localized: "Connection failed", table: "Settings", bundle: bundle, comment: "Tunnel state")
+        }
+    }
+
+    /// The state as the support summary names it: English, whatever the
+    /// app's language, with the engine's reason when the tunnel failed.
+    public var supportStateLabel: String {
+        switch state {
+        case .disconnected: "Disconnected"
+        case .connecting: "Connecting"
+        case .connected: "Connected"
+        case .reconnecting: "Reconnecting"
+        case .failed: failureReason.map { "Failed (\($0))" } ?? "Failed"
+        }
     }
 }
 
@@ -91,7 +124,7 @@ public struct WarrenTunnelStatisticsView: View {
 
             row(
                 label: String(localized: "Status", table: "Settings", comment: "Current tunnel state row label"),
-                value: stats.stateLabel
+                value: stats.stateLabel()
             )
 
             if let duration = stats.connectedDurationSeconds {
@@ -169,7 +202,7 @@ public struct WarrenTunnelStatisticsView: View {
 #Preview {
     WarrenTunnelStatisticsView(
         stats: WarrenTunnelStatistics(
-            stateLabel: "Connected",
+            state: .connected,
             bytesIn: 1_234_567,
             bytesOut: 89_012,
             connectedDurationSeconds: 3725,

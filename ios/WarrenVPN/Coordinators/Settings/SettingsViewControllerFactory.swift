@@ -242,15 +242,23 @@ final class SettingsViewControllerFactory {
     /// disconnected/zero snapshot when no live tunnel exists.
     static func loadTunnelStatistics() -> WarrenTunnelStatistics {
         let suite = Bundle.main.object(forInfoDictionaryKey: "ApplicationSecurityGroupIdentifier") as? String
-        let defaults = suite.flatMap { UserDefaults(suiteName: $0) }
+        return loadTunnelStatistics(defaults: suite.flatMap { UserDefaults(suiteName: $0) })
+    }
+
+    /// The snapshot from one `UserDefaults`; a state code this build does
+    /// not know, or none, reads as disconnected.
+    static func loadTunnelStatistics(defaults: UserDefaults?) -> WarrenTunnelStatistics {
         let bytesIn = UInt64(defaults?.integer(forKey: WarrenAppGroupKey.bytesIn.rawValue) ?? 0)
         let bytesOut = UInt64(defaults?.integer(forKey: WarrenAppGroupKey.bytesOut.rawValue) ?? 0)
         let duration = UInt64(defaults?.integer(forKey: WarrenAppGroupKey.connectedDurationSeconds.rawValue) ?? 0)
         let failover = UInt32(defaults?.integer(forKey: WarrenAppGroupKey.failoverCount.rawValue) ?? 0)
-        let stateLabel = defaults?.string(forKey: WarrenAppGroupKey.stateLabel.rawValue)
-            ?? String(localized: "Disconnected", table: "Settings", comment: "Default tunnel state when no live session")
+        let state = defaults?.string(forKey: WarrenAppGroupKey.tunnelState.rawValue)
+            .flatMap(WarrenTunnelStateCode.init(rawValue:)) ?? .disconnected
+        let failureReason =
+            state == .failed ? defaults?.string(forKey: WarrenAppGroupKey.tunnelFailureReason.rawValue) : nil
         return WarrenTunnelStatistics(
-            stateLabel: stateLabel,
+            state: state,
+            failureReason: failureReason,
             bytesIn: bytesIn,
             bytesOut: bytesOut,
             connectedDurationSeconds: duration > 0 ? duration : nil,

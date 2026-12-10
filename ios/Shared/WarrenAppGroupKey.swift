@@ -112,10 +112,14 @@ public enum WarrenAppGroupKey: String, CaseIterable {
     /// `Int`. Number of multi-exit failover transitions this session.
     case failoverCount = "WarrenTunnel.failoverCount"
 
-    /// `String`. Localized label for the current tunnel state
-    /// ("Connected" / "Reconnecting" / "Disconnected"). Populated by
-    /// `WarrenQuinnTunnelImplementation` on every state transition.
-    case stateLabel = "WarrenTunnel.stateLabel"
+    /// `String`. The current tunnel state, a `WarrenTunnelStateCode` raw
+    /// value. Written by `WarrenQuinnTunnelImplementation` on every stats
+    /// tick; the app words it in the reader's language.
+    case tunnelState = "WarrenTunnel.state"
+
+    /// `String`. The engine's reason for a failed tunnel, in English, for
+    /// the support summary. Removed when the tunnel is not failed.
+    case tunnelFailureReason = "WarrenTunnel.failureReason"
 
     /// `String`. JSON payload of the last exit-pubkey TOFU mismatch
     /// (`{"exitId","observed","pinned","country"}`) the tunnel extension
@@ -128,4 +132,15 @@ public enum WarrenAppGroupKey: String, CaseIterable {
     /// with the payload to drive a freshness window so a stale mismatch
     /// from a previous session does not re-trigger the alert on launch.
     case pinMismatchAt = "WarrenTunnel.pinMismatchAt"
+}
+
+/// The tunnel state the PacketTunnel extension publishes under
+/// `WarrenAppGroupKey.tunnelState`. A code, never a word: the extension
+/// cannot know the reader's language, the app can.
+public enum WarrenTunnelStateCode: String, CaseIterable, Sendable {
+    case disconnected
+    case connecting
+    case connected
+    case reconnecting
+    case failed
 }

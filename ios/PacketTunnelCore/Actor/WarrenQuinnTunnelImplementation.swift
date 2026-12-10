@@ -229,7 +229,12 @@ public final class WarrenQuinnTunnelImplementation: TunnelImplementation, @unche
             forKey: WarrenAppGroupKey.connectedDurationSeconds.rawValue
         )
         defaults.set(Int(status.failoverCount), forKey: WarrenAppGroupKey.failoverCount.rawValue)
-        defaults.set(Self.stateLabel(for: status.state), forKey: WarrenAppGroupKey.stateLabel.rawValue)
+        defaults.set(Self.stateCode(for: status.state).rawValue, forKey: WarrenAppGroupKey.tunnelState.rawValue)
+        if case let .failed(reason) = status.state {
+            defaults.set(reason, forKey: WarrenAppGroupKey.tunnelFailureReason.rawValue)
+        } else {
+            defaults.removeObject(forKey: WarrenAppGroupKey.tunnelFailureReason.rawValue)
+        }
         // The FFI status struct carries no obfuscation field because the
         // HTTP/3 mimicry layer is unconditionally on (warren_tunnel_ffi.rs
         // hardcodes `use_warren_obfuscation: true`), so a connected tunnel
@@ -246,15 +251,15 @@ public final class WarrenQuinnTunnelImplementation: TunnelImplementation, @unche
         )
     }
 
-    /// Localized label for the current state. Falls back to "Failed"
-    /// with the underlying message for the `.failed(_)` variant.
-    private static func stateLabel(for state: WarrenTunnelStatus.State) -> String {
+    /// The code the app words the state from; a failure's reason travels
+    /// under its own key.
+    private static func stateCode(for state: WarrenTunnelStatus.State) -> WarrenTunnelStateCode {
         switch state {
-        case .disconnected: return "Disconnected"
-        case .connecting: return "Connecting"
-        case .connected: return "Connected"
-        case .reconnecting: return "Reconnecting"
-        case .failed(let reason): return "Failed (\(reason))"
+        case .disconnected: return .disconnected
+        case .connecting: return .connecting
+        case .connected: return .connected
+        case .reconnecting: return .reconnecting
+        case .failed: return .failed
         }
     }
 
