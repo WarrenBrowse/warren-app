@@ -339,12 +339,11 @@ class RecoveryPhraseScreensTest {
                 waitForIdle()
                 val name = "${it.surface.name}-${it.case.name}-${fontLabel(it.fontScale)}"
                 onNode(hasSetTextAction()).performScrollTo().performClick()
-                waitUntil(KEYBOARD_TIMEOUT_MS) { view.keyboardHeight() > 0 }
-                waitForIdle()
-
-                val action =
+                val actionNode =
                     onNodeWithText(strings(it.case.locale).getString(it.surface.action))
-                        .fetchSemanticsNode()
+                awaitKeyboardSettled(view) { actionNode.fetchSemanticsNode().boundsInWindow.bottom }
+
+                val action = actionNode.fetchSemanticsNode()
                 val bottom = action.boundsInWindow.bottom
                 val keyboardTop = view.rootView.height - view.keyboardHeight()
                 if (!action.isWholeOnScreen() || bottom > keyboardTop) {

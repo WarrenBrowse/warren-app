@@ -139,19 +139,23 @@ class MisspelledPhraseWordTest {
                 val name = "${it.surface.name}-${it.case.name}-${fontLabel(it.fontScale)}"
                 val field = onNode(hasSetTextAction())
                 field.performScrollTo().performClick()
-                waitUntil(KEYBOARD_TIMEOUT_MS) { view.keyboardHeight() > 0 }
+                // A person types once the keyboard is up. Text set while it still slides in
+                // brings the message into view in a room that is still shrinking.
+                awaitKeyboardSettled(view) { field.fetchSemanticsNode().boundsInWindow.bottom }
                 field.performTextInput(misspelled(it.case.phrase))
-                waitForIdle()
-
-                val message =
+                val messageNode =
                     onNodeWithText(
-                            strings(it.case.locale)
-                                .getString(
-                                    R.string.wallet_import_error_unknown_word,
-                                    MISSPELLED_POSITION,
-                                ),
-                        )
-                        .fetchSemanticsNode()
+                        strings(it.case.locale)
+                            .getString(
+                                R.string.wallet_import_error_unknown_word,
+                                MISSPELLED_POSITION,
+                            ),
+                    )
+                awaitKeyboardSettled(view) {
+                    messageNode.fetchSemanticsNode().boundsInWindow.bottom
+                }
+
+                val message = messageNode.fetchSemanticsNode()
                 val bottom = message.boundsInWindow.bottom
                 val keyboardTop = view.rootView.height - view.keyboardHeight()
                 val inView = message.isWholeOnScreen() || fillsTheRoomFromItsStart(message)

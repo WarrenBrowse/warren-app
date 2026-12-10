@@ -3,6 +3,7 @@ package com.warrenbrowse.vpn.feature.login.impl
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.graphics.Bitmap
+import android.os.SystemClock
 import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
@@ -164,6 +165,26 @@ internal fun fontLabel(fontScale: Float): String = "font${(fontScale * 100).roun
 internal fun View.keyboardHeight(): Int =
     ViewCompat.getRootWindowInsets(this)?.getInsets(WindowInsetsCompat.Type.ime())?.bottom ?: 0
 
+/**
+ * Waits until the keyboard is up and [bottom] has held still for [SETTLED_MS]. The window reports
+ * the keyboard's final height as soon as it starts to slide in, while `imePadding` lifts the screen
+ * frame by frame behind it: a reading taken on the first non-zero height caught the way on halfway
+ * up, a different set of cases on every run.
+ */
+internal fun ComposeContext.awaitKeyboardSettled(view: View, bottom: () -> Float) {
+    var last: Pair<Float, Int>? = null
+    var stillSince = 0L
+    waitUntil(KEYBOARD_TIMEOUT_MS) {
+        val now = bottom() to view.keyboardHeight()
+        val time = SystemClock.uptimeMillis()
+        if (now != last) {
+            last = now
+            stillSince = time
+        }
+        now.second > 0 && time - stillSince >= SETTLED_MS
+    }
+}
+
 /** The position of the first misspelled word of [phrase] while the field still has focus. */
 internal fun flagged(phrase: String): Int? =
     firstInvalidPhraseWord(phrase, fieldFocused = true) { it in PHRASE_24.split(' ') }
@@ -187,6 +208,8 @@ internal const val LARGE_FONT = 1.3f
 internal const val LARGEST_FONT = 2f
 internal val FONT_SCALES = listOf(1f, LARGEST_FONT)
 internal const val KEYBOARD_TIMEOUT_MS = 10_000L
+// Longer than the keyboard's slide, which moves the layout on every frame until it ends.
+internal const val SETTLED_MS = 500L
 // The shipped languages Android carries hyphenation patterns for. Finnish, Romanian and
 // Turkish have none on the platform, and the others break lines without hyphens.
 internal val HYPHENATED_LOCALES =
