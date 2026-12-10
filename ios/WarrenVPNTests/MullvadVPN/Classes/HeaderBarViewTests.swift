@@ -288,4 +288,45 @@ final class HeaderBarViewTests: XCTestCase {
         XCTAssertEqual(header.wordmarkFrame.minX, 20, accuracy: 0.01)
         XCTAssertEqual(header.toolbarFrame.maxX, 422 - HomeMetrics.Hero.headerInset, accuracy: 0.01)
     }
+
+    /// At the accessibility text sizes the device name and the time left
+    /// cannot share a line: the time left kept its width and cut the name to
+    /// "Gerätename: Wa…". There each takes a line of its own and wraps rather
+    /// than losing words.
+    @MainActor
+    func testAtTheLargestTextTheDeviceNameAndTimeLeftAreNeverCut() throws {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+        let header = HeaderBarView(frame: .zero)
+        header.translatesAutoresizingMaskIntoConstraints = false
+        window.addSubview(header)
+        NSLayoutConstraint.activate([
+            header.topAnchor.constraint(equalTo: window.topAnchor),
+            header.leadingAnchor.constraint(equalTo: window.leadingAnchor),
+            header.trailingAnchor.constraint(equalTo: window.trailingAnchor),
+        ])
+        header.update(
+            configuration: RootConfiguration(
+                deviceName: "Agile Hare",
+                expiry: Date().addingTimeInterval(23 * 86_400),
+                showsAccountButton: true
+            )
+        )
+        window.isHidden = false
+        window.layoutIfNeeded()
+
+        // The height the whole text needs at the label's width, wrapped at
+        // words: more than the label has means the label cut it.
+        for label in [header.deviceNameLabel, header.timeLeftLabel] {
+            let text = try XCTUnwrap(label.text) as NSString
+            let whole = text.boundingRect(
+                with: CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude),
+                options: [.usesLineFragmentOrigin],
+                attributes: [.font: label.font as Any],
+                context: nil
+            )
+            XCTAssertLessThanOrEqual(whole.height, label.bounds.height + 0.5, "cut: \(text)")
+        }
+        window.isHidden = true
+    }
 }

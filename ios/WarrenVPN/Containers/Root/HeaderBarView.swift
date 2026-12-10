@@ -129,10 +129,11 @@ class HeaderBarView: UIView {
         return stackView
     }()
 
-    private lazy var deviceNameLabel: UILabel = {
+    private(set) lazy var deviceNameLabel: UILabel = {
         let label = UILabel()
         label.font = .warrenMiniSemiBold
         label.adjustsFontForContentSizeCategory = true
+        label.numberOfLines = 0
         label.textColor = UIColor(white: 1.0, alpha: 0.8)
         label.setContentHuggingPriority(.defaultHigh, for: .horizontal)  // Resist growing
         label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -140,10 +141,11 @@ class HeaderBarView: UIView {
         return label
     }()
 
-    private lazy var timeLeftLabel: UILabel = {
+    private(set) lazy var timeLeftLabel: UILabel = {
         let label = UILabel()
         label.font = .warrenMiniSemiBold
         label.adjustsFontForContentSizeCategory = true
+        label.numberOfLines = 0
         label.textColor = UIColor(white: 1.0, alpha: 0.8)
         label.setContentHuggingPriority(.defaultLow, for: .horizontal)  // Allow growing
         label.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -546,6 +548,10 @@ class HeaderBarView: UIView {
         }
 
         [deviceNameLabel, timeLeftLabel].forEach { deviceInfoHolder.addArrangedSubview($0) }
+        applyDeviceInfoAxis()
+        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (header: HeaderBarView, _) in
+            header.applyDeviceInfoAxis()
+        }
 
         [wordmarkGlowView, toolbarBackground].forEach { $0.configureForAutoLayout() }
         addLayoutGuide(homeColumnGuide)
@@ -681,6 +687,15 @@ class HeaderBarView: UIView {
 
     @objc private func handleProductChipTap() {
         onProductChipTap?()
+    }
+
+    /// Side by side at the usual text sizes. At the accessibility sizes the
+    /// time left kept its width and cut the device name to "Gerätename: Wa…",
+    /// so there each takes a line of its own.
+    private func applyDeviceInfoAxis() {
+        let stacked = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+        deviceInfoHolder.axis = stacked ? .vertical : .horizontal
+        deviceInfoHolder.alignment = stacked ? .leading : .fill
     }
 
     override func layoutSubviews() {
