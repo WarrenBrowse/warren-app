@@ -300,15 +300,25 @@ pub fn capture_warnings<R>(f: impl FnOnce() -> R) -> (R, Vec<String>) {
         log::set_logger(&Capture).expect("no other logger in this test binary");
         log::set_max_level(log::LevelFilter::Warn);
     });
-    CAPTURED.with(|captured| *captured.borrow_mut() = Some(Vec::new()));
+    let thread = std::thread::current().id();
+    captured().push((thread, Vec::new()));
     let result = f();
-    let warnings = CAPTURED.with(|captured| captured.borrow_mut().take().unwrap_or_default());
+    let mut captured = captured();
+    let warnings = captured
+        .iter()
+        .position(|(id, _)| *id == thread)
+        .map(|at| captured.swap_remove(at).1)
+        .unwrap_or_default();
     (result, warnings)
 }
 
-thread_local! {
-    static CAPTURED: std::cell::RefCell<Option<Vec<String>>> =
-        const { std::cell::RefCell::new(None) };
+/// The warnings of each thread that captures them.
+static CAPTURED: Mutex<Vec<(std::thread::ThreadId, Vec<String>)>> = Mutex::new(Vec::new());
+
+fn captured() -> std::sync::MutexGuard<'static, Vec<(std::thread::ThreadId, Vec<String>)>> {
+    CAPTURED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// The logger of [`capture_warnings`]: it keeps the warnings of the threads
@@ -322,11 +332,10 @@ impl log::Log for Capture {
 
     fn log(&self, record: &log::Record<'_>) {
         if self.enabled(record.metadata()) {
-            CAPTURED.with(|captured| {
-                if let Some(warnings) = captured.borrow_mut().as_mut() {
-                    warnings.push(record.args().to_string());
-                }
-            });
+            let thread = std::thread::current().id();
+            if let Some((_, warnings)) = captured().iter_mut().find(|(id, _)| *id == thread) {
+                warnings.push(record.args().to_string());
+            }
         }
     }
 
