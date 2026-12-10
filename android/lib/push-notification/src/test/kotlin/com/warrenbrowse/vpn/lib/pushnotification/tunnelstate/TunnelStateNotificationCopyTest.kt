@@ -36,11 +36,17 @@ class TunnelStateNotificationCopyTest {
         every { context.getString(R.string.disconnected_vpn_permission_error) } returns
             "Disconnected (No VPN permission)"
         every { context.getString(eq(R.string.notification_connected_to), any()) } answers
-            { "Connected to ${secondArg<Array<Any>>()[0]}" }
+            {
+                "Connected to ${secondArg<Array<Any>>()[0]}"
+            }
         every { context.getString(eq(R.string.notification_connecting_to), any()) } answers
-            { "Connecting to ${secondArg<Array<Any>>()[0]}" }
+            {
+                "Connecting to ${secondArg<Array<Any>>()[0]}"
+            }
         every { context.getString(eq(R.string.country_comma_city), any(), any()) } answers
-            { "${secondArg<Array<Any>>()[0]}, ${secondArg<Array<Any>>()[1]}" }
+            {
+                "${secondArg<Array<Any>>()[0]}, ${secondArg<Array<Any>>()[1]}"
+            }
         every { context.getString(R.string.blocking_internet) } returns "Blocking internet"
         every { context.getString(R.string.warren_no_dialable_network_notification_title) } returns
             "Blocked: this network reaches no Warren entry"

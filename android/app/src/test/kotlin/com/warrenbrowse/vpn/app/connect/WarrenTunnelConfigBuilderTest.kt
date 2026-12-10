@@ -84,17 +84,19 @@ class WarrenTunnelConfigBuilderTest : WarrenTunnelConfigBuilderFixtures() {
 
     @Test
     fun `the exit the resolver names for the pin is dialled`() {
-        val otherRelay = sampleRelay.copy(
-            exitId = "ffffffffffffffffffffffffffffffff",
-            exitPubkeyHex = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-            endpoint = "warren-exit-2.warren.brown:443",
-        )
+        val otherRelay =
+            sampleRelay.copy(
+                exitId = "ffffffffffffffffffffffffffffffff",
+                exitPubkeyHex = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                endpoint = "warren-exit-2.warren.brown:443",
+            )
         val exitPins = ScriptedExitPins(resolveAnswer = otherRelay.exitId)
-        val builder = cfgBuilder(
-            mockRepo(exitPin = ExitPin.Exit(otherRelay.exitId)),
-            mockCatalog(listOf(sampleRelay, otherRelay)),
-            exitPins = exitPins,
-        )
+        val builder =
+            cfgBuilder(
+                mockRepo(exitPin = ExitPin.Exit(otherRelay.exitId)),
+                mockCatalog(listOf(sampleRelay, otherRelay)),
+                exitPins = exitPins,
+            )
         val config = builder.build(pubkey)!!
         assertEquals(otherRelay.exitPubkeyHex, config.exitPubkeyHex)
         assertEquals(otherRelay.endpoint, config.exitEndpoint)
@@ -103,18 +105,20 @@ class WarrenTunnelConfigBuilderTest : WarrenTunnelConfigBuilderFixtures() {
 
     @Test
     fun `the resolver is asked with the pin and the snapshot the dial reads`() {
-        val fr = sampleRelay.copy(
-            exitId = "ffffffffffffffffffffffffffffffff",
-            exitPubkeyHex = "f".repeat(64),
-            country = "FR",
-            city = "Paris",
-        )
+        val fr =
+            sampleRelay.copy(
+                exitId = "ffffffffffffffffffffffffffffffff",
+                exitPubkeyHex = "f".repeat(64),
+                country = "FR",
+                city = "Paris",
+            )
         val exitPins = ScriptedExitPins(resolveAnswer = fr.exitId)
-        val builder = cfgBuilder(
-            mockRepo(exitPin = ExitPin.City("FR", "Paris")),
-            mockCatalog(listOf(sampleRelay, fr)),
-            exitPins = exitPins,
-        )
+        val builder =
+            cfgBuilder(
+                mockRepo(exitPin = ExitPin.City("FR", "Paris")),
+                mockCatalog(listOf(sampleRelay, fr)),
+                exitPins = exitPins,
+            )
         val config = builder.build(pubkey)!!
         assertEquals(fr.exitPubkeyHex, config.exitPubkeyHex)
         assertEquals(
@@ -129,11 +133,12 @@ class WarrenTunnelConfigBuilderTest : WarrenTunnelConfigBuilderFixtures() {
         // and the unpinned arm of the same rule runs.
         val inactive = sampleRelay.copy(exitId = "deadbeefdeadbeefdeadbeefdeadbeef", active = false)
         val exitPins = ScriptedExitPins()
-        val builder = cfgBuilder(
-            mockRepo(exitPin = ExitPin.Exit(inactive.exitId)),
-            mockCatalog(listOf(sampleRelay, inactive)),
-            exitPins = exitPins,
-        )
+        val builder =
+            cfgBuilder(
+                mockRepo(exitPin = ExitPin.Exit(inactive.exitId)),
+                mockCatalog(listOf(sampleRelay, inactive)),
+                exitPins = exitPins,
+            )
         val config = builder.build(pubkey)!!
         assertEquals(sampleRelay.exitPubkeyHex, config.exitPubkeyHex)
         assertEquals(sampleRelay.toSummary(), exitPins.automaticAsked?.second?.first())
@@ -144,37 +149,45 @@ class WarrenTunnelConfigBuilderTest : WarrenTunnelConfigBuilderFixtures() {
         // The Kotlin chain this replaced took `relays.firstOrNull { active }`,
         // so the configuration most users run ignored the fleet's weights while
         // the daemon and iOS applied the shared pick to the same directory.
-        val heaviest = sampleRelay.copy(
-            exitId = "ffffffffffffffffffffffffffffffff",
-            exitPubkeyHex = "f".repeat(64),
-            endpoint = "warren-exit-2.warren.brown:443",
-            weight = sampleRelay.weight + 100,
-        )
+        val heaviest =
+            sampleRelay.copy(
+                exitId = "ffffffffffffffffffffffffffffffff",
+                exitPubkeyHex = "f".repeat(64),
+                endpoint = "warren-exit-2.warren.brown:443",
+                weight = sampleRelay.weight + 100,
+            )
         val exitPins = ScriptedExitPins()
-        val config = cfgBuilder(
-            mockRepo(),
-            mockCatalog(listOf(sampleRelay, heaviest)),
-            exitPins = exitPins,
-        ).build(pubkey)!!
+        val config =
+            cfgBuilder(
+                    mockRepo(),
+                    mockCatalog(listOf(sampleRelay, heaviest)),
+                    exitPins = exitPins,
+                )
+                .build(pubkey)!!
         assertEquals(heaviest.exitPubkeyHex, config.exitPubkeyHex)
         assertNull(exitPins.resolveAsked, "an automatic pin scopes nothing, so it is not resolved")
-        assertEquals(listOf(sampleRelay.toSummary(), heaviest.toSummary()), exitPins.automaticAsked?.second)
+        assertEquals(
+            listOf(sampleRelay.toSummary(), heaviest.toSummary()),
+            exitPins.automaticAsked?.second,
+        )
     }
 
     @Test
     fun `the preferred exit country reaches the unpinned rule rather than a Kotlin filter`() {
-        val fr = sampleRelay.copy(
-            exitId = "ffffffffffffffffffffffffffffffff",
-            exitPubkeyHex = "f".repeat(64),
-            country = "FR",
-            city = "Paris",
-        )
+        val fr =
+            sampleRelay.copy(
+                exitId = "ffffffffffffffffffffffffffffffff",
+                exitPubkeyHex = "f".repeat(64),
+                country = "FR",
+                city = "Paris",
+            )
         val exitPins = ScriptedExitPins()
         cfgBuilder(
-            mockRepo(exitCountry = "FR"),
-            mockCatalog(listOf(sampleRelay, fr)),
-            exitPins = exitPins,
-        ).build(pubkey)!!
+                mockRepo(exitCountry = "FR"),
+                mockCatalog(listOf(sampleRelay, fr)),
+                exitPins = exitPins,
+            )
+            .build(pubkey)!!
         assertEquals("FR", exitPins.automaticAsked?.first)
     }
 
@@ -183,64 +196,75 @@ class WarrenTunnelConfigBuilderTest : WarrenTunnelConfigBuilderFixtures() {
         // A partial upgrade, an ABI-split APK carrying an older library: the
         // rule never ran, so a user who pinned a country for a jurisdictional
         // reason must not be silently moved to another one.
-        val fr = sampleRelay.copy(
-            exitId = "ffffffffffffffffffffffffffffffff",
-            exitPubkeyHex = "f".repeat(64),
-            country = "FR",
-            city = "Paris",
+        val fr =
+            sampleRelay.copy(
+                exitId = "ffffffffffffffffffffffffffffffff",
+                exitPubkeyHex = "f".repeat(64),
+                country = "FR",
+                city = "Paris",
+            )
+        assertNull(
+            cfgBuilder(
+                    mockRepo(exitPin = ExitPin.Country("FR")),
+                    mockCatalog(listOf(sampleRelay, fr)),
+                    exitPins = ScriptedExitPins(resolveFails = true),
+                )
+                .build(pubkey),
         )
         assertNull(
             cfgBuilder(
-                mockRepo(exitPin = ExitPin.Country("FR")),
-                mockCatalog(listOf(sampleRelay, fr)),
-                exitPins = ScriptedExitPins(resolveFails = true),
-            ).build(pubkey)
-        )
-        assertNull(
-            cfgBuilder(
-                mockRepo(),
-                mockCatalog(listOf(sampleRelay, fr)),
-                exitPins = ScriptedExitPins(automaticFails = true),
-            ).build(pubkey)
+                    mockRepo(),
+                    mockCatalog(listOf(sampleRelay, fr)),
+                    exitPins = ScriptedExitPins(automaticFails = true),
+                )
+                .build(pubkey),
         )
     }
 
     @Test
     fun `exit country selects a matching relay`() {
-        val fr = sampleRelay.copy(
-            exitId = "ffffffffffffffffffffffffffffffff",
-            exitPubkeyHex = "f".repeat(64),
-            endpoint = "warren-exit-fr.warren.brown:443",
-            country = "FR",
-        )
-        val config = cfgBuilder(
-            mockRepo(exitCountry = "FR"),
-            mockCatalog(listOf(sampleRelay, fr)),
-        ).build(pubkey)!!
+        val fr =
+            sampleRelay.copy(
+                exitId = "ffffffffffffffffffffffffffffffff",
+                exitPubkeyHex = "f".repeat(64),
+                endpoint = "warren-exit-fr.warren.brown:443",
+                country = "FR",
+            )
+        val config =
+            cfgBuilder(
+                    mockRepo(exitCountry = "FR"),
+                    mockCatalog(listOf(sampleRelay, fr)),
+                )
+                .build(pubkey)!!
         assertEquals(fr.exitPubkeyHex, config.exitPubkeyHex)
     }
 
     @Test
     fun `exit country falls back to any active exit when no relay matches`() {
-        val config = cfgBuilder(
-            mockRepo(exitCountry = "JP"),
-            mockCatalog(listOf(sampleRelay)),
-        ).build(pubkey)!!
+        val config =
+            cfgBuilder(
+                    mockRepo(exitCountry = "JP"),
+                    mockCatalog(listOf(sampleRelay)),
+                )
+                .build(pubkey)!!
         assertEquals(sampleRelay.exitPubkeyHex, config.exitPubkeyHex)
     }
 
     @Test
     fun `entry country does not pin the entry hop (warren-jni auto-selects)`() {
-        val fr = sampleRelay.copy(
-            exitId = "ffffffffffffffffffffffffffffffff",
-            exitPubkeyHex = "f".repeat(64),
-            endpoint = "warren-exit-fr.warren.brown:443",
-            country = "FR",
-        )
-        val config = cfgBuilder(
-            mockRepo(multiHop = true, entryCountry = "FR"),
-            mockCatalog(listOf(sampleRelay, fr)),
-        ).build(pubkey)!!
+        val fr =
+            sampleRelay.copy(
+                exitId = "ffffffffffffffffffffffffffffffff",
+                exitPubkeyHex = "f".repeat(64),
+                endpoint = "warren-exit-fr.warren.brown:443",
+                country = "FR",
+            )
+        val config =
+            cfgBuilder(
+                    mockRepo(multiHop = true, entryCountry = "FR"),
+                    mockCatalog(listOf(sampleRelay, fr)),
+                )
+                .build(pubkey)!!
         // Exit defaults to the shared pick (the DE sample: same weight as the
         // French row, smaller exit id); the entry hop is present
         // but unpinned (warren-jni picks a distinct entry from the directory).
@@ -251,10 +275,17 @@ class WarrenTunnelConfigBuilderTest : WarrenTunnelConfigBuilderFixtures() {
 
     @Test
     fun `nat-pmp parameters flow through to the config`() {
-        val config = cfgBuilder(
-            mockRepo(natPmp = true, natPmpProtocol = "tcp", natPmpExternalPort = 51820, natPmpLifetimeSecs = 21600),
-            mockCatalog(),
-        ).build(pubkey)!!
+        val config =
+            cfgBuilder(
+                    mockRepo(
+                        natPmp = true,
+                        natPmpProtocol = "tcp",
+                        natPmpExternalPort = 51820,
+                        natPmpLifetimeSecs = 21600,
+                    ),
+                    mockCatalog(),
+                )
+                .build(pubkey)!!
         assertTrue(config.natPmpEnabled)
         assertEquals("tcp", config.natPmpProtocol)
         assertEquals(51820, config.natPmpExternalPort)
@@ -278,10 +309,12 @@ class WarrenTunnelConfigBuilderTest : WarrenTunnelConfigBuilderFixtures() {
 
     @Test
     fun `ipv6 and lockdown toggles flow through`() {
-        val config = cfgBuilder(
-            mockRepo(ipv6 = true, lockdown = true),
-            mockCatalog(),
-        ).build(pubkey)!!
+        val config =
+            cfgBuilder(
+                    mockRepo(ipv6 = true, lockdown = true),
+                    mockCatalog(),
+                )
+                .build(pubkey)!!
         assertTrue(config.enableIpv6)
         assertTrue(config.lockdownMode)
     }
@@ -289,10 +322,12 @@ class WarrenTunnelConfigBuilderTest : WarrenTunnelConfigBuilderFixtures() {
     @Test
     fun `allow lan defaults off and flows through when enabled`() {
         assertFalse(cfgBuilder(mockRepo(), mockCatalog()).build(pubkey)!!.allowLan)
-        val config = cfgBuilder(
-            mockRepo(allowLan = true),
-            mockCatalog(),
-        ).build(pubkey)!!
+        val config =
+            cfgBuilder(
+                    mockRepo(allowLan = true),
+                    mockCatalog(),
+                )
+                .build(pubkey)!!
         assertTrue(config.allowLan)
     }
 
@@ -304,13 +339,15 @@ class WarrenTunnelConfigBuilderTest : WarrenTunnelConfigBuilderFixtures() {
 
     @Test
     fun `custom dns servers flow into the config`() {
-        val config = cfgBuilder(
-            mockRepo(
-                dnsState = WarrenLocalSettingsRepository.DNS_STATE_CUSTOM,
-                customDns = listOf("9.9.9.9", "149.112.112.112"),
-            ),
-            mockCatalog(),
-        ).build(pubkey)!!
+        val config =
+            cfgBuilder(
+                    mockRepo(
+                        dnsState = WarrenLocalSettingsRepository.DNS_STATE_CUSTOM,
+                        customDns = listOf("9.9.9.9", "149.112.112.112"),
+                    ),
+                    mockCatalog(),
+                )
+                .build(pubkey)!!
         assertNotNull(config.dns)
         assertEquals("custom", config.dns?.state)
         assertEquals(listOf("9.9.9.9", "149.112.112.112"), config.dns?.customServers)
@@ -318,10 +355,12 @@ class WarrenTunnelConfigBuilderTest : WarrenTunnelConfigBuilderFixtures() {
 
     @Test
     fun `content blocking flags produce a default-mode dns config`() {
-        val config = cfgBuilder(
-            mockRepo(blockAds = true, blockMalware = true),
-            mockCatalog(),
-        ).build(pubkey)!!
+        val config =
+            cfgBuilder(
+                    mockRepo(blockAds = true, blockMalware = true),
+                    mockCatalog(),
+                )
+                .build(pubkey)!!
         assertNotNull(config.dns)
         assertEquals("default", config.dns?.state)
         assertTrue(config.dns?.blockAds == true)
@@ -332,10 +371,11 @@ class WarrenTunnelConfigBuilderTest : WarrenTunnelConfigBuilderFixtures() {
 
     @Test
     fun `all flags on produces a fully-populated config`() {
-        val builder = cfgBuilder(
-            mockRepo(daita = true, natPmp = true, multiHop = true),
-            mockCatalog(),
-        )
+        val builder =
+            cfgBuilder(
+                mockRepo(daita = true, natPmp = true, multiHop = true),
+                mockCatalog(),
+            )
         val config = builder.build(pubkey)!!
 
         assertNotNull(config.entryHop)
@@ -355,15 +395,15 @@ class WarrenTunnelConfigBuilderTest : WarrenTunnelConfigBuilderFixtures() {
     fun `beta builds never send the user bandwidth cap`() {
         // The beta cap is network-imposed and server-enforced: whatever
         // value is persisted locally must not reach the tunnel config.
-        val builder = cfgBuilder(
-            mockRepo(maxRateBps = 20_000_000L),
-            mockCatalog(),
-            productFlags = WarrenProductFlags(isBeta = true),
-        )
+        val builder =
+            cfgBuilder(
+                mockRepo(maxRateBps = 20_000_000L),
+                mockCatalog(),
+                productFlags = WarrenProductFlags(isBeta = true),
+            )
         val config = builder.build(pubkey)!!
         assertEquals(0L, config.maxRateBps)
     }
-
 
     @Test
     fun `a failover dials the alternative the resolver names`() {

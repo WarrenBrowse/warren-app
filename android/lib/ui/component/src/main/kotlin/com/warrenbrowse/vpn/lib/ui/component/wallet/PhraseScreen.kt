@@ -62,9 +62,9 @@ internal fun Typography.hyphenated(locales: LocaleList): Typography {
 
 /**
  * The action that leads on from a phrase screen, pinned under the content that scrolls. A 24-word
- * phrase at a large font is taller than a small phone, and a button at the end of the scroll is
- * one the user has to go looking for. The rule above it shows while content is hidden under it.
- * The scaffold that holds it pads for the keyboard, which keeps it above the keyboard too.
+ * phrase at a large font is taller than a small phone, and a button at the end of the scroll is one
+ * the user has to go looking for. The rule above it shows while content is hidden under it. The
+ * scaffold that holds it pads for the keyboard, which keeps it above the keyboard too.
  */
 @Composable
 fun PhraseScreenFooter(

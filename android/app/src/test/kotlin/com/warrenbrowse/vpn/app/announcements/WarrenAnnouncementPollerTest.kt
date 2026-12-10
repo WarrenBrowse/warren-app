@@ -106,7 +106,7 @@ class WarrenAnnouncementPollerTest {
                     cta = WarrenAnnouncementCta("Get Warren", "https://warren.ro/download"),
                     voucherCampaignId = "prod-launch",
                     voucherCode = "ABCD1234EFGH5678",
-                )
+                ),
             ),
             state.announcements.value,
         )
@@ -204,7 +204,7 @@ class WarrenAnnouncementPollerTest {
                     """{"announcements":[{"id":"a1","headline":"","body":"x","level":"error"},""" +
                         """{"id":"a2","headline":"still shown","body":"x",""" +
                         """"level":"whatever"}],"fetch":"ok"}"""
-                }
+                },
             )
 
         poller(jni, state, scheduler = testScheduler).fetchOnce()
@@ -216,7 +216,7 @@ class WarrenAnnouncementPollerTest {
                     headline = "still shown",
                     body = "x",
                     level = WarrenNoticeLevel.INFO,
-                )
+                ),
             ),
             state.announcements.value,
         )
@@ -228,8 +228,7 @@ class WarrenAnnouncementPollerTest {
         val jni = FakeJniBridge()
         val tunnel = FakeTunnelStateProvider(WarrenConnectedInfo.Blocking("x"))
 
-        val fetch =
-            poller(jni, state, tunnel = tunnel, scheduler = testScheduler).fetchOnce()
+        val fetch = poller(jni, state, tunnel = tunnel, scheduler = testScheduler).fetchOnce()
 
         assertEquals("deferred", fetch)
         assertEquals(0, jni.announcementsCalls, "the request would hang in a TUN coming up")
@@ -304,7 +303,7 @@ class WarrenAnnouncementPollerTest {
             parseAnnouncementsEnvelope(
                 """{"announcements":[{"id":"a1","headline":"one \" quote","body":"b",""" +
                     """"level":"error","cta":null,"voucher_campaign_id":null}],""" +
-                    """"fetch":"rejected"}"""
+                    """"fetch":"rejected"}""",
             )
 
         assertEquals("rejected", fetch)
@@ -315,7 +314,7 @@ class WarrenAnnouncementPollerTest {
                     headline = """one " quote""",
                     body = "b",
                     level = WarrenNoticeLevel.ERROR,
-                )
+                ),
             ),
             announcements,
         )
@@ -334,7 +333,10 @@ class WarrenAnnouncementPollerTest {
         // The two differ for the poller alone: an account outside the cohort
         // has a final answer and is never asked again, while a refusal is a
         // lookup that has not happened yet.
-        assertEquals(VoucherAnswer.Drawn("ABCD"), parseVoucherEnvelope("""{"ok":true,"code":"ABCD"}"""))
+        assertEquals(
+            VoucherAnswer.Drawn("ABCD"),
+            parseVoucherEnvelope("""{"ok":true,"code":"ABCD"}"""),
+        )
         assertEquals(VoucherAnswer.Outside, parseVoucherEnvelope("""{"ok":true,"code":null}"""))
         assertEquals(VoucherAnswer.Unanswered, parseVoucherEnvelope("""{"ok":false,"code":null}"""))
         assertEquals(VoucherAnswer.Unanswered, parseVoucherEnvelope("nonsense"))
@@ -434,7 +436,9 @@ class WarrenAnnouncementPollerTest {
                 voucherAnswer = { """{"ok":true,"code":"ABCD1234EFGH5678"}""" },
             )
         val accepted = MutableStateFlow(true)
-        val job = launch { poller(jni, state, wallet, scheduler = testScheduler).runWhile(accepted) }
+        val job = launch {
+            poller(jni, state, wallet, scheduler = testScheduler).runWhile(accepted)
+        }
         runCurrent()
         assertEquals("ABCD1234EFGH5678", state.announcements.value.single().voucherCode)
 
@@ -460,7 +464,8 @@ class WarrenAnnouncementPollerTest {
         val poller = poller(jni, state, wallet, scheduler = testScheduler)
         poller.fetchOnce()
 
-        wallet.stateFlow.value = WalletState.Ready(WalletAddress("wb7kgy8FF4rx4tamkksPfoymeeeZVXLrnSjbBxCun3Xh999"))
+        wallet.stateFlow.value =
+            WalletState.Ready(WalletAddress("wb7kgy8FF4rx4tamkksPfoymeeeZVXLrnSjbBxCun3Xh999"))
         poller.fetchOnce()
 
         assertEquals(2, wallet.mnemonicReads)

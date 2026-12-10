@@ -12,17 +12,23 @@ import org.junit.jupiter.api.Test
 
 class ConnectLocationTest {
 
-    private val relays = listOf(
-        relay(exitId = "exit-de", endpoint = "185.65.135.10:443", country = "de", city = "Berlin"),
-        relay(
-            exitId = "exit-fi",
-            endpoint = "146.70.1.2:443",
-            country = "fi",
-            city = "Helsinki",
-            pubkeyHex = FI_KEY,
-            name = "fi-hel-bveh1",
-        ),
-    )
+    private val relays =
+        listOf(
+            relay(
+                exitId = "exit-de",
+                endpoint = "185.65.135.10:443",
+                country = "de",
+                city = "Berlin",
+            ),
+            relay(
+                exitId = "exit-fi",
+                endpoint = "146.70.1.2:443",
+                country = "fi",
+                city = "Helsinki",
+                pubkeyHex = FI_KEY,
+                name = "fi-hel-bveh1",
+            ),
+        )
 
     @Test
     fun `Automatic names no location, so nothing is guessed`() {
@@ -91,7 +97,10 @@ class ConnectLocationTest {
                 name = "fi-hel-bveh2",
             )
         val location =
-            activeExitLocation(tunnel(endpoint("146.70.1.2", 443), "77".repeat(32)), relays + sibling)
+            activeExitLocation(
+                tunnel(endpoint("146.70.1.2", 443), "77".repeat(32)),
+                relays + sibling,
+            )
         assertEquals("fi-hel-bveh2", location?.hostname)
     }
 

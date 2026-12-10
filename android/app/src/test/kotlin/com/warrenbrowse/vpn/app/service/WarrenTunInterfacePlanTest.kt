@@ -14,22 +14,25 @@ class WarrenTunInterfacePlanTest {
         dns: WarrenTunnelConfig.DnsConfig? = null,
         allowLan: Boolean = false,
         mtu: Int = 1280,
-    ) = WarrenTunnelConfig(
-        exitPubkeyHex = "ab".repeat(32),
-        exitEndpoint = "warren-exit-1.warren.brown:443",
-        walletPubkeyHex = "cd".repeat(32),
-        enableIpv6 = enableIpv6,
-        lockdownMode = lockdown,
-        dns = dns,
-        allowLan = allowLan,
-        mtu = mtu,
-    )
+    ) =
+        WarrenTunnelConfig(
+            exitPubkeyHex = "ab".repeat(32),
+            exitEndpoint = "warren-exit-1.warren.brown:443",
+            walletPubkeyHex = "cd".repeat(32),
+            enableIpv6 = enableIpv6,
+            lockdownMode = lockdown,
+            dns = dns,
+            allowLan = allowLan,
+            mtu = mtu,
+        )
 
-    private fun WarrenTunInterfacePlan.hasRoute(address: String) =
-        routes.any { it.address == address && it.prefixLength == 0 }
+    private fun WarrenTunInterfacePlan.hasRoute(address: String) = routes.any {
+        it.address == address && it.prefixLength == 0
+    }
 
-    private fun WarrenTunInterfacePlan.hasAddress(address: String) =
-        addresses.any { it.address == address }
+    private fun WarrenTunInterfacePlan.hasAddress(address: String) = addresses.any {
+        it.address == address
+    }
 
     // Self-contained "is this IPv4 covered by some route?" check, mirroring
     // the longest-prefix match the OS would do, so the tests can assert
@@ -42,11 +45,12 @@ class WarrenTunInterfacePlanTest {
         return routes.any { r ->
             if (r.address.contains(':')) return@any false
             val base = ipv4ToLong(r.address)
-            val mask = if (r.prefixLength == 0) {
-                0L
-            } else {
-                (0xFFFFFFFFL shl (32 - r.prefixLength)) and 0xFFFFFFFFL
-            }
+            val mask =
+                if (r.prefixLength == 0) {
+                    0L
+                } else {
+                    (0xFFFFFFFFL shl (32 - r.prefixLength)) and 0xFFFFFFFFL
+                }
             (addr and mask) == base
         }
     }
@@ -82,40 +86,46 @@ class WarrenTunInterfacePlanTest {
 
     @Test
     fun `custom dns servers are used when valid`() {
-        val plan = planTunInterface(
-            config(
-                dns = WarrenTunnelConfig.DnsConfig(
-                    state = WarrenTunnelConfig.DnsConfig.STATE_CUSTOM,
-                    customServers = listOf("9.9.9.9", "2620:fe::fe"),
+        val plan =
+            planTunInterface(
+                config(
+                    dns =
+                        WarrenTunnelConfig.DnsConfig(
+                            state = WarrenTunnelConfig.DnsConfig.STATE_CUSTOM,
+                            customServers = listOf("9.9.9.9", "2620:fe::fe"),
+                        ),
                 ),
-            ),
-        )
+            )
         assertEquals(listOf("9.9.9.9", "2620:fe::fe"), plan.dnsServers)
     }
 
     @Test
     fun `invalid custom dns servers are filtered out`() {
-        val plan = planTunInterface(
-            config(
-                dns = WarrenTunnelConfig.DnsConfig(
-                    state = WarrenTunnelConfig.DnsConfig.STATE_CUSTOM,
-                    customServers = listOf("9.9.9.9", "not-an-ip", "8.8.8.8:53", ""),
+        val plan =
+            planTunInterface(
+                config(
+                    dns =
+                        WarrenTunnelConfig.DnsConfig(
+                            state = WarrenTunnelConfig.DnsConfig.STATE_CUSTOM,
+                            customServers = listOf("9.9.9.9", "not-an-ip", "8.8.8.8:53", ""),
+                        ),
                 ),
-            ),
-        )
+            )
         assertEquals(listOf("9.9.9.9"), plan.dnsServers)
     }
 
     @Test
     fun `custom dns with no usable address falls back to the exit resolver`() {
-        val plan = planTunInterface(
-            config(
-                dns = WarrenTunnelConfig.DnsConfig(
-                    state = WarrenTunnelConfig.DnsConfig.STATE_CUSTOM,
-                    customServers = listOf("garbage", "still:bad:host"),
+        val plan =
+            planTunInterface(
+                config(
+                    dns =
+                        WarrenTunnelConfig.DnsConfig(
+                            state = WarrenTunnelConfig.DnsConfig.STATE_CUSTOM,
+                            customServers = listOf("garbage", "still:bad:host"),
+                        ),
                 ),
-            ),
-        )
+            )
         assertEquals(listOf(WarrenTunDefaults.EXIT_DNS_RESOLVER), plan.dnsServers)
     }
 
@@ -167,7 +177,11 @@ class WarrenTunInterfacePlanTest {
     @Test
     fun `blocking plan never excludes apps so the kill switch captures everything`() {
         val plan =
-            planTunInterface(config(), blocking = true, appRouting = AppRouting.Bypass(setOf("com.foo")))
+            planTunInterface(
+                config(),
+                blocking = true,
+                appRouting = AppRouting.Bypass(setOf("com.foo")),
+            )
         assertEquals(AppRouting.AllApps, plan.appRouting)
     }
 
@@ -204,7 +218,10 @@ class WarrenTunInterfacePlanTest {
     fun `warren is never added to a bypass list or a full tunnel`() {
         val bypass = AppRouting.Bypass(setOf("com.chat"))
         assertEquals(bypass, tunAppRouting(bypass, selfPackage = "com.warren"))
-        assertEquals(AppRouting.AllApps, tunAppRouting(AppRouting.AllApps, selfPackage = "com.warren"))
+        assertEquals(
+            AppRouting.AllApps,
+            tunAppRouting(AppRouting.AllApps, selfPackage = "com.warren"),
+        )
     }
 
     @Test
@@ -256,32 +273,35 @@ class WarrenTunInterfacePlanTest {
         // resolver it stops being a DNS server, and 10/8 is excluded under
         // allow-LAN: without an explicit route the probe would answer "the exit
         // forwards nothing" on a perfectly healthy tunnel and tear it down.
-        val blocked = planTunInterface(
-            config(
-                allowLan = true,
-                dns = WarrenTunnelConfig.DnsConfig(blockAds = true),
+        val blocked =
+            planTunInterface(
+                config(
+                    allowLan = true,
+                    dns = WarrenTunnelConfig.DnsConfig(blockAds = true),
+                ),
             )
-        )
         assertTrue(
             blocked.coversV4(WarrenTunDefaults.EXIT_DNS_RESOLVER),
-            "the exit gateway must stay tunnelled behind a content-blocking resolver"
+            "the exit gateway must stay tunnelled behind a content-blocking resolver",
         )
         assertTrue(
             blocked.coversV4("10.66.255.1"),
-            "the content-blocking resolver sits in the excluded 10/8 and must stay tunnelled"
+            "the content-blocking resolver sits in the excluded 10/8 and must stay tunnelled",
         )
-        val custom = planTunInterface(
-            config(
-                allowLan = true,
-                dns = WarrenTunnelConfig.DnsConfig(
-                    state = WarrenTunnelConfig.DnsConfig.STATE_CUSTOM,
-                    customServers = listOf("9.9.9.9"),
+        val custom =
+            planTunInterface(
+                config(
+                    allowLan = true,
+                    dns =
+                        WarrenTunnelConfig.DnsConfig(
+                            state = WarrenTunnelConfig.DnsConfig.STATE_CUSTOM,
+                            customServers = listOf("9.9.9.9"),
+                        ),
                 ),
             )
-        )
         assertTrue(
             custom.coversV4(WarrenTunDefaults.EXIT_DNS_RESOLVER),
-            "the exit gateway must stay tunnelled behind a custom resolver"
+            "the exit gateway must stay tunnelled behind a custom resolver",
         )
     }
 
@@ -314,22 +334,26 @@ class WarrenTunInterfacePlanTest {
             adult: Boolean = false,
             gambling: Boolean = false,
             social: Boolean = false,
-        ) = WarrenTunnelConfig.DnsConfig(
-            state = WarrenTunnelConfig.DnsConfig.STATE_DEFAULT,
-            blockAds = ads,
-            blockTrackers = trackers,
-            blockMalware = malware,
-            blockAdultContent = adult,
-            blockGambling = gambling,
-            blockSocialMedia = social,
-        )
+        ) =
+            WarrenTunnelConfig.DnsConfig(
+                state = WarrenTunnelConfig.DnsConfig.STATE_DEFAULT,
+                blockAds = ads,
+                blockTrackers = trackers,
+                blockMalware = malware,
+                blockAdultContent = adult,
+                blockGambling = gambling,
+                blockSocialMedia = social,
+            )
         // No blockers => vanilla exit resolver.
         assertEquals(
             listOf(WarrenTunDefaults.EXIT_DNS_RESOLVER),
             planTunInterface(config(dns = blocking())).dnsServers,
         )
         // ads=1
-        assertEquals(listOf("10.66.255.1"), planTunInterface(config(dns = blocking(ads = true))).dnsServers)
+        assertEquals(
+            listOf("10.66.255.1"),
+            planTunInterface(config(dns = blocking(ads = true))).dnsServers,
+        )
         // ads(1)+trackers(2)=3
         assertEquals(
             listOf("10.66.255.3"),
@@ -339,26 +363,34 @@ class WarrenTunInterfacePlanTest {
         assertEquals(
             listOf("10.66.255.63"),
             planTunInterface(
-                config(
-                    dns = blocking(
-                        ads = true, trackers = true, malware = true,
-                        adult = true, gambling = true, social = true,
+                    config(
+                        dns =
+                            blocking(
+                                ads = true,
+                                trackers = true,
+                                malware = true,
+                                adult = true,
+                                gambling = true,
+                                social = true,
+                            ),
                     ),
-                ),
-            ).dnsServers,
+                )
+                .dnsServers,
         )
         // Custom DNS still wins over content blocking.
         assertEquals(
             listOf("9.9.9.9"),
             planTunInterface(
-                config(
-                    dns = WarrenTunnelConfig.DnsConfig(
-                        state = WarrenTunnelConfig.DnsConfig.STATE_CUSTOM,
-                        customServers = listOf("9.9.9.9"),
-                        blockAds = true,
+                    config(
+                        dns =
+                            WarrenTunnelConfig.DnsConfig(
+                                state = WarrenTunnelConfig.DnsConfig.STATE_CUSTOM,
+                                customServers = listOf("9.9.9.9"),
+                                blockAds = true,
+                            ),
                     ),
-                ),
-            ).dnsServers,
+                )
+                .dnsServers,
         )
     }
 
@@ -375,17 +407,23 @@ class WarrenTunInterfacePlanTest {
 
     @Test
     fun `ipv4RoutesExcluding produces a minimal complement that omits the excluded block`() {
-        val routes = ipv4RoutesExcluding(
-            listOf(WarrenTunInterfacePlan.TunCidr("10.0.0.0", 8)),
-        )
+        val routes =
+            ipv4RoutesExcluding(
+                listOf(WarrenTunInterfacePlan.TunCidr("10.0.0.0", 8)),
+            )
         // No catch-all default remains.
         assertFalse(routes.any { it.address == "0.0.0.0" && it.prefixLength == 0 })
         // The complement is well-formed: addresses in 10/8 are not covered,
         // neighbours are.
-        val plan = WarrenTunInterfacePlan(
-            session = "t", addresses = emptyList(), routes = routes,
-            dnsServers = emptyList(), mtu = 1280, blocking = false,
-        )
+        val plan =
+            WarrenTunInterfacePlan(
+                session = "t",
+                addresses = emptyList(),
+                routes = routes,
+                dnsServers = emptyList(),
+                mtu = 1280,
+                blocking = false,
+            )
         assertFalse(plan.coversV4("10.0.0.1"))
         assertFalse(plan.coversV4("10.255.255.255"))
         assertTrue(plan.coversV4("9.255.255.255"))

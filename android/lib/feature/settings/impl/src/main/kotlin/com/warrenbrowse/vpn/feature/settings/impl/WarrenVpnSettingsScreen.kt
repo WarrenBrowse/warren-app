@@ -19,7 +19,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import com.warrenbrowse.vpn.lib.ui.designsystem.WarrenTextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,9 +35,9 @@ import com.warrenbrowse.vpn.feature.autoconnect.api.AutoConnectNavKey
 import com.warrenbrowse.vpn.lib.repository.AutoStartAndConnectOnBootRepository
 import com.warrenbrowse.vpn.lib.repository.WarrenConnectedInfo
 import com.warrenbrowse.vpn.lib.repository.WarrenLocalSettingsRepository
-import com.warrenbrowse.vpn.lib.repository.WarrenQuinnReconnectInvoker
 import com.warrenbrowse.vpn.lib.repository.WarrenNetworkInfoProvider
 import com.warrenbrowse.vpn.lib.repository.WarrenProductFlags
+import com.warrenbrowse.vpn.lib.repository.WarrenQuinnReconnectInvoker
 import com.warrenbrowse.vpn.lib.repository.WarrenTunnelStateProvider
 import com.warrenbrowse.vpn.lib.ui.component.ScaffoldWithSmallTopBar
 import com.warrenbrowse.vpn.lib.ui.component.button.NavigateBackIconButton
@@ -46,37 +45,33 @@ import com.warrenbrowse.vpn.lib.ui.component.listitem.NavigationListItem
 import com.warrenbrowse.vpn.lib.ui.designsystem.NegativeButton
 import com.warrenbrowse.vpn.lib.ui.designsystem.Position
 import com.warrenbrowse.vpn.lib.ui.designsystem.WarrenListItem
+import com.warrenbrowse.vpn.lib.ui.designsystem.WarrenTextButton
 import com.warrenbrowse.vpn.lib.ui.resource.R
 import com.warrenbrowse.vpn.lib.ui.theme.Dimens
 import org.koin.compose.koinInject
 
 /**
- * VPN settings page (desktop `VpnSettingsView` parity). Carries the toggles
- * read by [com.warrenbrowse.vpn.app.connect.WarrenTunnelConfigBuilder] at
- * connect time, in the desktop row order: launch on start-up, auto-connect,
- * local network sharing, DNS content blockers + custom DNS, in-tunnel IPv6,
- * kill switch + lockdown mode, anti-censorship, MTU, and the exit-key pin
+ * VPN settings page (desktop `VpnSettingsView` parity). Carries the toggles read by
+ * [com.warrenbrowse.vpn.app.connect.WarrenTunnelConfigBuilder] at connect time, in the desktop row
+ * order: launch on start-up, auto-connect, local network sharing, DNS content blockers + custom
+ * DNS, in-tunnel IPv6, kill switch + lockdown mode, anti-censorship, MTU, and the exit-key pin
  * reset. DAITA, Multihop and Port forwarding each have their own page.
  *
- * Changes here take effect on the next connect; an explicit "Reconnect now" is
- * offered while connected (Android has no live control channel, unlike
- * desktop).
+ * Changes here take effect on the next connect; an explicit "Reconnect now" is offered while
+ * connected (Android has no live control channel, unlike desktop).
  *
- * Desktop's two top rows both exist here, but Android backs them differently:
- * "Launch app on start-up" is the BOOT_COMPLETED receiver (via
- * [AutoStartAndConnectOnBootRepository]), and desktop's "Auto-connect" is the
- * OS "Always-on VPN" system setting, so its row navigates to the Always-on VPN
- * guidance instead of toggling an app-layer flag.
+ * Desktop's two top rows both exist here, but Android backs them differently: "Launch app on
+ * start-up" is the BOOT_COMPLETED receiver (via [AutoStartAndConnectOnBootRepository]), and
+ * desktop's "Auto-connect" is the OS "Always-on VPN" system setting, so its row navigates to the
+ * Always-on VPN guidance instead of toggling an app-layer flag.
  *
- * Rows desktop has that Warren's engine does not back are intentionally
- * omitted rather than shown as dead toggles: Allow external DNS resolvers,
- * Device IP version and Server IP override are all WireGuard / Mullvad-daemon
- * concepts with no Warren client knob.
+ * Rows desktop has that Warren's engine does not back are intentionally omitted rather than shown
+ * as dead toggles: Allow external DNS resolvers, Device IP version and Server IP override are all
+ * WireGuard / Mullvad-daemon concepts with no Warren client knob.
  *
- * Quantum-resistant tunnel is omitted for another reason: Android always
- * requires the post-quantum `/v2` seal (`SEAL_FLOOR` in
- * `warren-jni/src/seal.rs`) and refuses an exit that publishes no ML-KEM key,
- * so there is nothing for the user to turn on.
+ * Quantum-resistant tunnel is omitted for another reason: Android always requires the post-quantum
+ * `/v2` seal (`SEAL_FLOOR` in `warren-jni/src/seal.rs`) and refuses an exit that publishes no
+ * ML-KEM key, so there is nothing for the user to turn on.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -126,11 +121,11 @@ fun WarrenVpnSettings(navigator: Navigator) {
         },
     ) { modifier ->
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .then(modifier)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = Dimens.sideMargin, vertical = Dimens.mediumPadding),
+            modifier =
+                Modifier.fillMaxSize()
+                    .then(modifier)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = Dimens.sideMargin, vertical = Dimens.mediumPadding),
             verticalArrangement = Arrangement.spacedBy(Dimens.listItemDivider),
         ) {
             TunnelChangesBanner(connectedInfo) { reconnectInvoker.reconnect() }
@@ -164,11 +159,13 @@ fun WarrenVpnSettings(navigator: Navigator) {
                 value = allowLan,
                 onValueChange = repo::setAllowLan,
                 position = Position.Single,
-                infoParagraphs = listOf(
-                    stringResource(R.string.tunnel_local_network_info_1),
-                    stringResource(R.string.tunnel_local_network_info_2) +
-                        "\n" + stringResource(R.string.local_network_sharing_ip_ranges_plain),
-                ),
+                infoParagraphs =
+                    listOf(
+                        stringResource(R.string.tunnel_local_network_info_1),
+                        stringResource(R.string.tunnel_local_network_info_2) +
+                            "\n" +
+                            stringResource(R.string.local_network_sharing_ip_ranges_plain),
+                    ),
             )
 
             // DNS content blockers, in the desktop accordion order: collapsed
@@ -179,14 +176,16 @@ fun WarrenVpnSettings(navigator: Navigator) {
             Spacer(Modifier.height(Dimens.smallPadding))
             DnsBlockerSection(
                 enabled = !customDnsEnabled,
-                enabledCount = listOf(
-                    blockAds,
-                    blockTrackers,
-                    blockMalware,
-                    blockGambling,
-                    blockAdult,
-                    blockSocial,
-                ).count { it },
+                enabledCount =
+                    listOf(
+                            blockAds,
+                            blockTrackers,
+                            blockMalware,
+                            blockGambling,
+                            blockAdult,
+                            blockSocial,
+                        )
+                        .count { it },
             ) {
                 ToggleCell(
                     title = stringResource(R.string.tunnel_block_ads),
@@ -276,10 +275,11 @@ fun WarrenVpnSettings(navigator: Navigator) {
                 value = ipv6,
                 onValueChange = repo::setIpv6Enabled,
                 position = Position.Single,
-                infoParagraphs = listOf(
-                    stringResource(R.string.tunnel_ipv6_info_1),
-                    stringResource(R.string.tunnel_ipv6_info_2),
-                ),
+                infoParagraphs =
+                    listOf(
+                        stringResource(R.string.tunnel_ipv6_info_1),
+                        stringResource(R.string.tunnel_ipv6_info_2),
+                    ),
             )
 
             // Kill switch is always on (Android's VpnService blocks non-tunnel
@@ -297,10 +297,11 @@ fun WarrenVpnSettings(navigator: Navigator) {
                 value = lockdown,
                 onValueChange = repo::setLockdownMode,
                 position = Position.Single,
-                infoParagraphs = listOf(
-                    stringResource(R.string.tunnel_lockdown_mode_info_1),
-                    stringResource(R.string.tunnel_lockdown_mode_info_2),
-                ),
+                infoParagraphs =
+                    listOf(
+                        stringResource(R.string.tunnel_lockdown_mode_info_1),
+                        stringResource(R.string.tunnel_lockdown_mode_info_2),
+                    ),
             )
 
             SectionHeader(stringResource(R.string.tunnel_anti_censorship_section))
@@ -311,15 +312,18 @@ fun WarrenVpnSettings(navigator: Navigator) {
 
             SectionHeader(stringResource(R.string.max_bandwidth))
             if (productFlags.isBeta) {
-                val capMbps = networkInfo?.defaultRateBps
-                    ?.let { (it / 1_000_000L).toInt() }
-                    ?.takeIf { it > 0 }
+                val capMbps =
+                    networkInfo
+                        ?.defaultRateBps
+                        ?.let { (it / 1_000_000L).toInt() }
+                        ?.takeIf { it > 0 }
                 Text(
-                    text = if (capMbps != null) {
-                        stringResource(R.string.max_bandwidth_mbps_value, capMbps)
-                    } else {
-                        stringResource(R.string.max_bandwidth_managed)
-                    },
+                    text =
+                        if (capMbps != null) {
+                            stringResource(R.string.max_bandwidth_mbps_value, capMbps)
+                        } else {
+                            stringResource(R.string.max_bandwidth_managed)
+                        },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = Dimens.smallPadding),
@@ -399,9 +403,9 @@ private fun SettingsFootnote(text: String) {
 }
 
 /**
- * Collapsible DNS-content-blockers block (desktop `SettingsAccordion`):
- * collapsed by default with an on-count, an info affordance carrying the three
- * desktop paragraphs, and a chevron revealing the six toggles.
+ * Collapsible DNS-content-blockers block (desktop `SettingsAccordion`): collapsed by default with
+ * an on-count, an info affordance carrying the three desktop paragraphs, and a chevron revealing
+ * the six toggles.
  */
 @Composable
 private fun DnsBlockerSection(
@@ -419,11 +423,15 @@ private fun DnsBlockerSection(
             Column(modifier = Modifier.align(Alignment.CenterStart)) {
                 Text(text = title, style = MaterialTheme.typography.titleSmall)
                 Text(
-                    text = if (enabledCount == 0) {
-                        stringResource(R.string.tunnel_content_blocking_none_enabled)
-                    } else {
-                        stringResource(R.string.tunnel_content_blocking_enabled_count, enabledCount)
-                    },
+                    text =
+                        if (enabledCount == 0) {
+                            stringResource(R.string.tunnel_content_blocking_none_enabled)
+                        } else {
+                            stringResource(
+                                R.string.tunnel_content_blocking_enabled_count,
+                                enabledCount,
+                            )
+                        },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -436,11 +444,12 @@ private fun DnsBlockerSection(
             ) {
                 SettingsInfoIcon(title = title, onClick = { showInfo = true })
                 Icon(
-                    imageVector = if (expanded) {
-                        Icons.Rounded.ExpandLess
-                    } else {
-                        Icons.Rounded.ExpandMore
-                    },
+                    imageVector =
+                        if (expanded) {
+                            Icons.Rounded.ExpandLess
+                        } else {
+                            Icons.Rounded.ExpandMore
+                        },
                     contentDescription = null,
                 )
             }
@@ -453,21 +462,21 @@ private fun DnsBlockerSection(
     if (showInfo) {
         SettingsInfoDialog(
             title = title,
-            paragraphs = listOf(
-                stringResource(R.string.tunnel_content_blocking_info_1),
-                stringResource(R.string.tunnel_content_blocking_info_2),
-                stringResource(R.string.tunnel_content_blocking_info_3),
-            ),
+            paragraphs =
+                listOf(
+                    stringResource(R.string.tunnel_content_blocking_info_1),
+                    stringResource(R.string.tunnel_content_blocking_info_2),
+                    stringResource(R.string.tunnel_content_blocking_info_3),
+                ),
             onDismiss = { showInfo = false },
         )
     }
 }
 
 /**
- * Kill switch info row (desktop parity): the built-in leak protection is
- * always on, so it reads as an on, non-togglable statement rather than a
- * switch. The togglable part is Lockdown mode, and the modal here is the one
- * that states the difference between the two.
+ * Kill switch info row (desktop parity): the built-in leak protection is always on, so it reads as
+ * an on, non-togglable statement rather than a switch. The togglable part is Lockdown mode, and the
+ * modal here is the one that states the difference between the two.
  */
 @Composable
 private fun KillSwitchInfoRow() {
@@ -491,22 +500,22 @@ private fun KillSwitchInfoRow() {
     if (showInfo) {
         SettingsInfoDialog(
             title = title,
-            paragraphs = listOf(
-                stringResource(R.string.tunnel_kill_switch_info_1),
-                stringResource(R.string.tunnel_kill_switch_info_2),
-                stringResource(R.string.tunnel_kill_switch_info_3),
-            ),
+            paragraphs =
+                listOf(
+                    stringResource(R.string.tunnel_kill_switch_info_1),
+                    stringResource(R.string.tunnel_kill_switch_info_2),
+                    stringResource(R.string.tunnel_kill_switch_info_3),
+                ),
             onDismiss = { showInfo = false },
         )
     }
 }
 
 /**
- * Anti-censorship status. Warren tunnels masquerade as ordinary HTTP/3 web
- * browsing; the mimicry is always-on and not togglable, so this is an
- * indicator rather than a picker (the legacy Mullvad obfuscation methods are
- * WireGuard-only and do not apply). The first line reports the LIVE state so
- * the user can verify it, as on desktop, rather than asserting it statically.
+ * Anti-censorship status. Warren tunnels masquerade as ordinary HTTP/3 web browsing; the mimicry is
+ * always-on and not togglable, so this is an indicator rather than a picker (the legacy Mullvad
+ * obfuscation methods are WireGuard-only and do not apply). The first line reports the LIVE state
+ * so the user can verify it, as on desktop, rather than asserting it statically.
  */
 @Composable
 private fun ObfuscationIndicator(info: WarrenConnectedInfo) {
@@ -515,17 +524,19 @@ private fun ObfuscationIndicator(info: WarrenConnectedInfo) {
     val active = info is WarrenConnectedInfo.Connected
     Column {
         Text(
-            text = if (active) {
-                stringResource(R.string.tunnel_obfuscation_active)
-            } else {
-                stringResource(R.string.tunnel_obfuscation_inactive)
-            },
+            text =
+                if (active) {
+                    stringResource(R.string.tunnel_obfuscation_active)
+                } else {
+                    stringResource(R.string.tunnel_obfuscation_inactive)
+                },
             style = MaterialTheme.typography.titleSmall,
-            color = if (active) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
+            color =
+                if (active) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
         )
         Text(
             text = stringResource(R.string.tunnel_obfuscation_desc),

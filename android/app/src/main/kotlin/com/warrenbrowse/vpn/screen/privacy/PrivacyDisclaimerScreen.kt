@@ -175,15 +175,15 @@ private fun Content(isPlayBuild: Boolean) {
 private fun buildPrivacyPolicyAnnotatedString(isPlayBuild: Boolean) = buildAnnotatedString {
     withLink(
         LinkAnnotation.Url(
-            stringResource(R.string.privacy_policy_url).appendHideNavOnPlayBuild(isPlayBuild)
-        )
+            stringResource(R.string.privacy_policy_url).appendHideNavOnPlayBuild(isPlayBuild),
+        ),
     ) {
         withStyle(
             style =
                 SpanStyle(
                     color = MaterialTheme.colorScheme.onSurface,
                     textDecoration = TextDecoration.Underline,
-                )
+                ),
         ) {
             append(stringResource(id = R.string.privacy_policy_label))
         }

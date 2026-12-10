@@ -2,13 +2,6 @@ package com.warrenbrowse.vpn.lib.repository
 
 import arrow.core.Either
 import arrow.core.right
-import java.net.InetSocketAddress
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.transformLatest
 import com.warrenbrowse.vpn.lib.model.ActionAfterDisconnect
 import com.warrenbrowse.vpn.lib.model.AuthFailedError
 import com.warrenbrowse.vpn.lib.model.ConnectError
@@ -20,6 +13,13 @@ import com.warrenbrowse.vpn.lib.model.FeatureIndicator
 import com.warrenbrowse.vpn.lib.model.TransportProtocol
 import com.warrenbrowse.vpn.lib.model.TunnelEndpoint
 import com.warrenbrowse.vpn.lib.model.TunnelState
+import java.net.InetSocketAddress
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.transformLatest
 
 // ConnectionProxy adapts the Warren-native tunnel state into the legacy
 // Mullvad-shaped Flow<TunnelState> consumed by the connection card, the
@@ -42,10 +42,11 @@ class ConnectionProxy(private val tunnelStateProvider: WarrenTunnelStateProvider
 
     // Fallback when an endpoint host cannot be parsed as an IP literal, so
     // TunnelState.Connected always has a non-null endpoint.
-    private val sentinelEndpoint: Endpoint = Endpoint(
-        address = InetSocketAddress("0.0.0.0", 0),
-        protocol = TransportProtocol.Udp,
-    )
+    private val sentinelEndpoint: Endpoint =
+        Endpoint(
+            address = InetSocketAddress("0.0.0.0", 0),
+            protocol = TransportProtocol.Udp,
+        )
 
     // A user request the engine has not acknowledged yet. The connect path runs
     // a signed round trip before the service is even started, so without an
@@ -73,9 +74,7 @@ class ConnectionProxy(private val tunnelStateProvider: WarrenTunnelStateProvider
         val redialSeen: Boolean = false,
     )
 
-    /**
-     * What the pending request wants done with the current engine state.
-     */
+    /** What the pending request wants done with the current engine state. */
     private sealed interface Frame {
         /** Present [state] instead of the engine state. */
         data class Show(val state: TunnelState) : Frame
@@ -108,12 +107,11 @@ class ConnectionProxy(private val tunnelStateProvider: WarrenTunnelStateProvider
     }
 
     /**
-     * A re-dial was dispatched (a location pick, a shuffle, a settings change
-     * applied to the live tunnel). The engine tears the old session down and
-     * passes through [WarrenConnectedInfo.Disconnected] before dialling the
-     * next one; that frame would flip the scenery to the exposed art and
-     * collapse the expanded card for the length of the gap, so it is bridged
-     * as the connection in progress it actually is.
+     * A re-dial was dispatched (a location pick, a shuffle, a settings change applied to the live
+     * tunnel). The engine tears the old session down and passes through
+     * [WarrenConnectedInfo.Disconnected] before dialling the next one; that frame would flip the
+     * scenery to the exposed art and collapse the expanded card for the length of the gap, so it is
+     * bridged as the connection in progress it actually is.
      */
     fun onReconnectRequested() {
         pendingRequest.value =
@@ -131,8 +129,8 @@ class ConnectionProxy(private val tunnelStateProvider: WarrenTunnelStateProvider
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val tunnelState: Flow<TunnelState> =
         combine(tunnelStateProvider.connectedInfo, pendingRequest) { info, pending ->
-            info to pending
-        }
+                info to pending
+            }
             .transformLatest { (info, pending) ->
                 when (val frame = pending?.let { frame(it, info) }) {
                     is Frame.Show -> {
@@ -220,8 +218,7 @@ class ConnectionProxy(private val tunnelStateProvider: WarrenTunnelStateProvider
                 TunnelState.Connecting(
                     endpoint = buildDiallingEndpoint(info),
                     location = null,
-                    featureIndicators =
-                        buildFeatureIndicators(info.multiHop, info.daita, null),
+                    featureIndicators = buildFeatureIndicators(info.multiHop, info.daita, null),
                 )
             is WarrenConnectedInfo.Disconnecting ->
                 TunnelState.Disconnecting(
@@ -335,22 +332,21 @@ class ConnectionProxy(private val tunnelStateProvider: WarrenTunnelStateProvider
         daita: Boolean,
         assignedNatPmpPort: Int?,
         postQuantum: Boolean = false,
-    ): List<FeatureIndicator> =
-        buildList {
-            if (postQuantum) add(FeatureIndicator.QUANTUM_RESISTANCE)
-            if (daita && multiHop) {
-                add(FeatureIndicator.DAITA_MULTIHOP)
-            } else {
-                if (daita) add(FeatureIndicator.DAITA)
-                if (multiHop) add(FeatureIndicator.MULTIHOP)
-            }
-            // Show the port-forwarding chip only when the gateway actually
-            // granted a mapping (desktop parity: the badge advertises a live
-            // forward, not merely that NAT-PMP is enabled in settings).
-            if (assignedNatPmpPort != null) add(FeatureIndicator.PORT_FORWARDING)
-            // Warren tunnels are always QUIC with always-on HTTP/3 mimicry.
-            add(FeatureIndicator.QUIC)
+    ): List<FeatureIndicator> = buildList {
+        if (postQuantum) add(FeatureIndicator.QUANTUM_RESISTANCE)
+        if (daita && multiHop) {
+            add(FeatureIndicator.DAITA_MULTIHOP)
+        } else {
+            if (daita) add(FeatureIndicator.DAITA)
+            if (multiHop) add(FeatureIndicator.MULTIHOP)
         }
+        // Show the port-forwarding chip only when the gateway actually
+        // granted a mapping (desktop parity: the badge advertises a live
+        // forward, not merely that NAT-PMP is enabled in settings).
+        if (assignedNatPmpPort != null) add(FeatureIndicator.PORT_FORWARDING)
+        // Warren tunnels are always QUIC with always-on HTTP/3 mimicry.
+        add(FeatureIndicator.QUIC)
+    }
 
     // Parse a "host:port" literal into a resolved Endpoint. Only IP literals
     // are accepted (no hostname DNS, which would block the collecting
@@ -401,10 +397,9 @@ class ConnectionProxy(private val tunnelStateProvider: WarrenTunnelStateProvider
 
     companion object {
         /**
-         * How long a presented frame may outlive the engine state it was
-         * dispatched against. Long enough for a signed connect round trip on a
-         * slow network, short enough that a dispatch nothing ever answers is
-         * corrected rather than left on screen.
+         * How long a presented frame may outlive the engine state it was dispatched against. Long
+         * enough for a signed connect round trip on a slow network, short enough that a dispatch
+         * nothing ever answers is corrected rather than left on screen.
          */
         internal const val OPTIMISTIC_FRAME_TIMEOUT_MILLIS = 10_000L
     }

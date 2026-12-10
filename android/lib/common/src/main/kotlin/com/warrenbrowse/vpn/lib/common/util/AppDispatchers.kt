@@ -27,5 +27,7 @@ data class AppDispatchers(
  */
 fun processScope(main: CoroutineDispatcher, onUncaught: (Throwable) -> Unit): CoroutineScope =
     CoroutineScope(
-        SupervisorJob() + main + CoroutineExceptionHandler { _, throwable -> onUncaught(throwable) }
+        SupervisorJob() +
+            main +
+            CoroutineExceptionHandler { _, throwable -> onUncaught(throwable) },
     )

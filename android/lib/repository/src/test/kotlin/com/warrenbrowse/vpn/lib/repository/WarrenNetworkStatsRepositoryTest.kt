@@ -197,7 +197,7 @@ class WarrenNetworkStatsRepositoryTest {
         val (wait, backoff) =
             NetworkStatsCadence.next(
                 NetworkStatsFetch.Snapshot(
-                    WarrenNetworkStatsParser.parse(snapshot(1_000, windowSecs = 120))!!
+                    WarrenNetworkStatsParser.parse(snapshot(1_000, windowSecs = 120))!!,
                 ),
                 backoff = 4.minutes,
             )

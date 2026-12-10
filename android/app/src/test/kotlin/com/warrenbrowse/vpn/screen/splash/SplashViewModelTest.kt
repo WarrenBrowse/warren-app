@@ -10,8 +10,8 @@ import com.warrenbrowse.vpn.lib.repository.WarrenLocalSettingsRepository
 import com.warrenbrowse.vpn.repository.UserPreferences
 import io.mockk.coEvery
 import io.mockk.coVerify
-import io.mockk.mockk
 import io.mockk.every
+import io.mockk.mockk
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -38,7 +38,8 @@ class SplashViewModelTest {
         }
         coEvery { mockPrefs.preferences() } returns prefs
         every { mockWalletRepository.state } returns MutableStateFlow(walletState)
-        every { mockLocalSettings.onboardingCompleted } returns MutableStateFlow(onboardingCompleted)
+        every { mockLocalSettings.onboardingCompleted } returns
+            MutableStateFlow(onboardingCompleted)
         return SplashViewModel(
             userPreferencesRepository = mockPrefs,
             splashCompleteRepository = mockSplashComplete,
@@ -78,7 +79,11 @@ class SplashViewModelTest {
         assertEquals(SplashUiSideEffect.NavigateToWallet, vm.uiSideEffect.first())
 
         assertNotEquals(caller, walletThread, "the wallet must not be constructed on the caller")
-        assertNotEquals(caller, settingsThread, "the settings must not be constructed on the caller")
+        assertNotEquals(
+            caller,
+            settingsThread,
+            "the settings must not be constructed on the caller",
+        )
     }
 
     @Test
@@ -90,47 +95,53 @@ class SplashViewModelTest {
 
     @Test
     fun `wallet Absent with onboarding done routes to Wallet`() = runTest {
-        val vm = makeVm(
-            privacyAccepted = true,
-            walletState = WalletState.Absent,
-            onboardingCompleted = true,
-        )
+        val vm =
+            makeVm(
+                privacyAccepted = true,
+                walletState = WalletState.Absent,
+                onboardingCompleted = true,
+            )
         val side = vm.uiSideEffect.first()
         assertEquals(SplashUiSideEffect.NavigateToWallet, side)
     }
 
     @Test
     fun `wallet Absent with onboarding not done routes to Onboarding`() = runTest {
-        val vm = makeVm(
-            privacyAccepted = true,
-            walletState = WalletState.Absent,
-            onboardingCompleted = false,
-        )
+        val vm =
+            makeVm(
+                privacyAccepted = true,
+                walletState = WalletState.Absent,
+                onboardingCompleted = false,
+            )
         val side = vm.uiSideEffect.first()
         assertEquals(SplashUiSideEffect.NavigateToOnboarding, side)
     }
 
     @Test
     fun `existing user (wallet Ready) never sees onboarding even if flag is false`() = runTest {
-        val vm = makeVm(
-            privacyAccepted = true,
-            walletState = WalletState.Ready(
-                WalletAddress("wb7kgy8FF4rx4tamkksPfoymeeeZVXLrnSjbBxCun3XhP9DnB"),
-            ),
-            onboardingCompleted = false,
-        )
+        val vm =
+            makeVm(
+                privacyAccepted = true,
+                walletState =
+                    WalletState.Ready(
+                        WalletAddress("wb7kgy8FF4rx4tamkksPfoymeeeZVXLrnSjbBxCun3XhP9DnB"),
+                    ),
+                onboardingCompleted = false,
+            )
         val side = vm.uiSideEffect.first()
         assertEquals(SplashUiSideEffect.NavigateToConnect, side)
     }
 
     @Test
     fun `wallet Ready routes to Connect`() = runTest {
-        val vm = makeVm(
-            privacyAccepted = true,
-            walletState = WalletState.Ready(
-                WalletAddress("wb7kgy8FF4rx4tamkksPfoymeeeZVXLrnSjbBxCun3XhP9DnB"),
-            ),
-        )
+        val vm =
+            makeVm(
+                privacyAccepted = true,
+                walletState =
+                    WalletState.Ready(
+                        WalletAddress("wb7kgy8FF4rx4tamkksPfoymeeeZVXLrnSjbBxCun3XhP9DnB"),
+                    ),
+            )
         val side = vm.uiSideEffect.first()
         assertEquals(SplashUiSideEffect.NavigateToConnect, side)
     }
@@ -140,12 +151,14 @@ class SplashViewModelTest {
         // Locked = wallet persisted but unlock not yet performed. The
         // splash decision tree routes to Connect; the Connect button
         // triggers the unlock when the user taps it.
-        val vm = makeVm(
-            privacyAccepted = true,
-            walletState = WalletState.Locked(
-                WalletAddress("wb7kgy8FF4rx4tamkksPfoymeeeZVXLrnSjbBxCun3XhP9DnB"),
-            ),
-        )
+        val vm =
+            makeVm(
+                privacyAccepted = true,
+                walletState =
+                    WalletState.Locked(
+                        WalletAddress("wb7kgy8FF4rx4tamkksPfoymeeeZVXLrnSjbBxCun3XhP9DnB"),
+                    ),
+            )
         val side = vm.uiSideEffect.first()
         assertEquals(SplashUiSideEffect.NavigateToConnect, side)
     }

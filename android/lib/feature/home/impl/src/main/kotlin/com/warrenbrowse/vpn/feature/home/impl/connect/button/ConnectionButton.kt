@@ -24,7 +24,7 @@ import com.warrenbrowse.vpn.lib.ui.theme.color.LocalWarrenSurfaces
 @Composable
 @Preview
 private fun PreviewConnectionButton(
-    @PreviewParameter(TunnelStatePreviewParameterProvider::class) tunnelState: TunnelState
+    @PreviewParameter(TunnelStatePreviewParameterProvider::class) tunnelState: TunnelState,
 ) {
     AppTheme {
         ConnectionButton(

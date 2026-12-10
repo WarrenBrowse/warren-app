@@ -55,9 +55,9 @@ private fun PreviewDeviceListItem() {
 }
 
 /**
- * One device of the account: its name, with a badge when it is this device,
- * its platform and version, and when it was last active. Tapping the row renames it; the trailing
- * action disconnects it, or logs this device out.
+ * One device of the account: its name, with a badge when it is this device, its platform and
+ * version, and when it was last active. Tapping the row renames it; the trailing action disconnects
+ * it, or logs this device out.
  */
 @Composable
 fun DeviceListItem(
@@ -109,14 +109,14 @@ fun DeviceListItem(
         trailingContent = {
             if (isLoading) {
                 WarrenCircularProgressIndicatorMedium(
-                    modifier = Modifier.padding(Dimens.smallPadding)
+                    modifier = Modifier.padding(Dimens.smallPadding),
                 )
             } else {
                 WarrenTextButton(
                     onClick = onAction,
                     colors =
                         ButtonDefaults.textButtonColors(
-                            contentColor = MaterialTheme.colorScheme.error
+                            contentColor = MaterialTheme.colorScheme.error,
                         ),
                 ) {
                     Text(text = actionLabel, style = MaterialTheme.typography.titleSmall)

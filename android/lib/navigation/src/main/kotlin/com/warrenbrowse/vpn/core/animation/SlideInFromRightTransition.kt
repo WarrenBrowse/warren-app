@@ -8,10 +8,9 @@ import androidx.navigation3.runtime.metadata
 import androidx.navigation3.ui.NavDisplay
 
 /**
- * The desktop push: the pushed screen arrives from the full width while the
- * one underneath recedes a third of the way out, so the stack reads as depth
- * rather than as a curtain sliding over a static page. No fade: the movement
- * carries the whole transition, as it does on desktop.
+ * The desktop push: the pushed screen arrives from the full width while the one underneath recedes
+ * a third of the way out, so the stack reads as depth rather than as a curtain sliding over a
+ * static page. No fade: the movement carries the whole transition, as it does on desktop.
  */
 fun AnimatedContentTransitionScope<*>.screenPushTransform(): ContentTransform =
     slideIntoContainer(
@@ -25,7 +24,9 @@ fun AnimatedContentTransitionScope<*>.screenPushTransform(): ContentTransform =
             targetOffset = { (it * RECEDE_SLIDE_FACTOR).toInt() },
         )
 
-/** Exact mirror of [screenPushTransform]: the revealed screen comes back from where it receded to. */
+/**
+ * Exact mirror of [screenPushTransform]: the revealed screen comes back from where it receded to.
+ */
 fun AnimatedContentTransitionScope<*>.screenPopTransform(): ContentTransform =
     slideIntoContainer(
         animationSpec = tween(TRANSITION_DEFAULT_DURATION_MS),

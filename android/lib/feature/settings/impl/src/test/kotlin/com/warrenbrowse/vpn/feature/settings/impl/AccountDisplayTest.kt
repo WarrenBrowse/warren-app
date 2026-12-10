@@ -193,9 +193,10 @@ class AccountDisplayTest {
 
     @Test
     fun `voucher grouping renders 4-4-4-4 and maps cursor offsets both ways`() {
-        val transformed = VoucherVisualTransformation.filter(
-            androidx.compose.ui.text.AnnotatedString("ABCD1234EFGH5678"),
-        )
+        val transformed =
+            VoucherVisualTransformation.filter(
+                androidx.compose.ui.text.AnnotatedString("ABCD1234EFGH5678"),
+            )
         assertEquals("ABCD-1234-EFGH-5678", transformed.text.text)
 
         val mapping = transformed.offsetMapping

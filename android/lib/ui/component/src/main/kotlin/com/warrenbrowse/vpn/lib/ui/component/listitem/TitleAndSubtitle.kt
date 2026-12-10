@@ -5,9 +5,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import com.warrenbrowse.vpn.lib.ui.theme.color.Alpha60
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextDirection
+import com.warrenbrowse.vpn.lib.ui.theme.color.Alpha60
 
 @Composable
 internal fun TitleAndSubtitle(

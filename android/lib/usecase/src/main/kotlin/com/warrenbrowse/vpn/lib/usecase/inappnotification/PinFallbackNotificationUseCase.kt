@@ -9,8 +9,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
- * Tells the user the location they chose is under maintenance while the session runs elsewhere:
- * the signed exit list withdrew every exit there, and the session goes back once one serves again.
+ * Tells the user the location they chose is under maintenance while the session runs elsewhere: the
+ * signed exit list withdrew every exit there, and the session goes back once one serves again.
  * Shown only over a connected tunnel, the one case where traffic leaves from another location.
  */
 class PinFallbackNotificationUseCase(

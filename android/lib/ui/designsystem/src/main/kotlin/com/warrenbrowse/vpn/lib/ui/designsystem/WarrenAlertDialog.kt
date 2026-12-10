@@ -4,7 +4,9 @@ import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.rememberTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -14,13 +16,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.Shape
-import com.warrenbrowse.vpn.lib.ui.theme.Dimens
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import com.warrenbrowse.vpn.lib.ui.theme.Dimens
 
 // Matches the desktop DialogPopup: 250ms, from 0.9 scale and full transparency,
 // with the scrim fading on the same clock.
@@ -30,13 +30,12 @@ private const val DIALOG_INITIAL_SCALE = 0.9f
 private const val DIALOG_SCRIM_DIM = 0.5f
 
 /**
- * The app's alert dialog: a Material3 [AlertDialog] that scales and fades in
- * instead of hard-cutting, with its scrim fading on the same clock.
+ * The app's alert dialog: a Material3 [AlertDialog] that scales and fades in instead of
+ * hard-cutting, with its scrim fading on the same clock.
  *
- * Same parameters as [AlertDialog], so migrating a call site is a rename. The
- * exit runs for a dismissal this dialog is asked to perform
- * ([onDismissRequest]); a caller that removes the dialog by flipping its own
- * state takes it out of composition directly, and nothing can animate a
+ * Same parameters as [AlertDialog], so migrating a call site is a rename. The exit runs for a
+ * dismissal this dialog is asked to perform ([onDismissRequest]); a caller that removes the dialog
+ * by flipping its own state takes it out of composition directly, and nothing can animate a
  * composable that is already gone.
  */
 @Composable
@@ -99,8 +98,8 @@ fun WarrenAlertDialog(
 }
 
 /**
- * Fades the platform-owned scrim with the card. Without it the dim appears in
- * one frame under a card that is still scaling in.
+ * Fades the platform-owned scrim with the card. Without it the dim appears in one frame under a
+ * card that is still scaling in.
  */
 @Composable
 private fun AnimatedScrim(alpha: Float) {

@@ -7,8 +7,8 @@ import kotlin.test.assertSame
 import org.junit.jupiter.api.Test
 
 /**
- * The per-radius effect cache the scenery draw lambdas read on every frame:
- * a frame that keeps the blur it had must not allocate a new effect.
+ * The per-radius effect cache the scenery draw lambdas read on every frame: a frame that keeps the
+ * blur it had must not allocate a new effect.
  */
 class RenderEffectCacheTest {
 
@@ -17,7 +17,10 @@ class RenderEffectCacheTest {
     @Test
     fun `frames with the same radius share one effect`() {
         var built = 0
-        val cache = RenderEffectCache { radius -> built++; Effect(radius) }
+        val cache = RenderEffectCache { radius ->
+            built++
+            Effect(radius)
+        }
 
         val first = cache.effect(12f)
         val second = cache.effect(12f)

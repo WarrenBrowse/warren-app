@@ -11,18 +11,16 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 /**
- * Default [WarrenJniBridge] implementation: delegates each method to
- * the global [WarrenJni] facade. Kept in the `:app` module because
- * [WarrenJni] (which holds the `System.loadLibrary("warren_jni")`
+ * Default [WarrenJniBridge] implementation: delegates each method to the global [WarrenJni] facade.
+ * Kept in the `:app` module because [WarrenJni] (which holds the `System.loadLibrary("warren_jni")`
  * static-init block) lives here too.
  *
- * Every call first waits at [WarrenNativeRuntime]: the native init runs on
- * its own thread at process start, and these calls are all made off the main
- * thread, so the wait is a no-op once the init has run and the only way a
- * call is served before it otherwise.
+ * Every call first waits at [WarrenNativeRuntime]: the native init runs on its own thread at
+ * process start, and these calls are all made off the main thread, so the wait is a no-op once the
+ * init has run and the only way a call is served before it otherwise.
  *
- * Lifecycle-coupled exports of [WarrenJni] (initLogger, connectTunnel,
- * etc.) intentionally do NOT appear here; they stay app-private.
+ * Lifecycle-coupled exports of [WarrenJni] (initLogger, connectTunnel, etc.) intentionally do NOT
+ * appear here; they stay app-private.
  */
 @Suppress("TooManyFunctions") // one delegation per JNI export: the count is the surface's size
 class WarrenJniBridgeImpl : WarrenJniBridge, WarrenStandingBridge, WarrenDeviceBridge {
@@ -108,7 +106,9 @@ class WarrenJniBridgeImpl : WarrenJniBridge, WarrenStandingBridge, WarrenDeviceB
     }
 
     override fun forumReport(mnemonic: String, reportJson: String, logGz: ByteArray?): String =
-        ready { WarrenJni.forumReport(mnemonic, reportJson, logGz) }
+        ready {
+            WarrenJni.forumReport(mnemonic, reportJson, logGz)
+        }
 
     override fun forumDigestFetch(): String = ready { WarrenJni.forumDigestFetch() }
 

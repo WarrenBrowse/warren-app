@@ -1,6 +1,5 @@
 package com.warrenbrowse.vpn.feature.home.impl.connect
 
-import com.warrenbrowse.vpn.lib.ui.theme.WarrenFonts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -20,34 +19,33 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.res.stringResource
 import com.warrenbrowse.vpn.lib.ui.component.ExpandChevron
 import com.warrenbrowse.vpn.lib.ui.designsystem.NegativeButton
-import com.warrenbrowse.vpn.lib.ui.designsystem.WarrenAlertDialog
 import com.warrenbrowse.vpn.lib.ui.designsystem.PrimaryButton
+import com.warrenbrowse.vpn.lib.ui.designsystem.WarrenAlertDialog
 import com.warrenbrowse.vpn.lib.ui.resource.R
 import com.warrenbrowse.vpn.lib.ui.theme.Dimens
+import com.warrenbrowse.vpn.lib.ui.theme.WarrenFonts
 import com.warrenbrowse.vpn.lib.ui.theme.color.Alpha20
 import com.warrenbrowse.vpn.lib.ui.theme.color.onSelected
 import com.warrenbrowse.vpn.lib.ui.theme.color.positive
 import com.warrenbrowse.vpn.lib.ui.theme.color.primaryDisabled
 
 /**
- * Trust-on-first-use exit-key mismatch warning, aligned with the desktop
- * `WarrenPubKeyWarning`: a title, two explanatory paragraphs, the cryptographic
- * detail rows (exit id, previously pinned key, newly observed key, location) and
- * the same three actions: trust the new key, report the change to Warren and stay
- * disconnected, or reject it and stay disconnected.
+ * Trust-on-first-use exit-key mismatch warning, aligned with the desktop `WarrenPubKeyWarning`: a
+ * title, two explanatory paragraphs, the cryptographic detail rows (exit id, previously pinned key,
+ * newly observed key, location) and the same three actions: trust the new key, report the change to
+ * Warren and stay disconnected, or reject it and stay disconnected.
  *
- * Reporting and rejecting both leave the tunnel down, so the report rides the
- * rejection rather than adding a fourth outcome: what it adds is a signed
- * `POST /v1/incidents/pubkey-mismatch` telling the operator which key was served
- * where a pinned one was expected.
+ * Reporting and rejecting both leave the tunnel down, so the report rides the rejection rather than
+ * adding a fourth outcome: what it adds is a signed `POST /v1/incidents/pubkey-mismatch` telling
+ * the operator which key was served where a pinned one was expected.
  */
 @Suppress("LongMethod")
 @Composable
@@ -101,9 +99,9 @@ fun WarrenPubKeyWarningDialog(
                 // them behind the same disclosure).
                 Row(
                     modifier =
-                        Modifier.fillMaxWidth()
-                            .padding(top = Dimens.smallPadding)
-                            .clickable { detailsShown = !detailsShown },
+                        Modifier.fillMaxWidth().padding(top = Dimens.smallPadding).clickable {
+                            detailsShown = !detailsShown
+                        },
                     horizontalArrangement = Arrangement.spacedBy(Dimens.smallPadding),
                 ) {
                     Text(

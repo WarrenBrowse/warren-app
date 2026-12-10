@@ -10,9 +10,9 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class ForumLoginLinkTest {
@@ -99,19 +99,37 @@ class ForumLoginLinkTest {
         // (a prod scheme reaching a beta install); the sid must never be in it.
         val sid = "0123456789abcdef0123456789abcdef"
         fun reason(url: String?) =
-            (classifyForumLoginLink(url, expectedScheme = "warren-beta") as ForumLinkVerdict.Rejected).reason
-        assertEquals("wrong-scheme:warren", reason("warren://forum-login?sid=$sid&host=connect.warrenbrowse.com"))
-        assertEquals("wrong-action", reason("warren-beta://attach-logs?sid=$sid&host=connect.warrenbrowse.com"))
-        assertEquals("missing-sid", reason("warren-beta://forum-login?host=connect.warrenbrowse.com"))
-        assertEquals("bad-sid-shape", reason("warren-beta://forum-login?sid=ABC&host=connect.warrenbrowse.com"))
-        assertEquals("host-not-allowlisted", reason("warren-beta://forum-login?sid=$sid&host=evil.example.com"))
+            (classifyForumLoginLink(url, expectedScheme = "warren-beta")
+                    as ForumLinkVerdict.Rejected)
+                .reason
+        assertEquals(
+            "wrong-scheme:warren",
+            reason("warren://forum-login?sid=$sid&host=connect.warrenbrowse.com"),
+        )
+        assertEquals(
+            "wrong-action",
+            reason("warren-beta://attach-logs?sid=$sid&host=connect.warrenbrowse.com"),
+        )
+        assertEquals(
+            "missing-sid",
+            reason("warren-beta://forum-login?host=connect.warrenbrowse.com"),
+        )
+        assertEquals(
+            "bad-sid-shape",
+            reason("warren-beta://forum-login?sid=ABC&host=connect.warrenbrowse.com"),
+        )
+        assertEquals(
+            "host-not-allowlisted",
+            reason("warren-beta://forum-login?sid=$sid&host=evil.example.com"),
+        )
         assertEquals("no-data", reason(null))
         assertEquals("not-a-uri", reason("::not a uri::"))
         val accepted =
             classifyForumLoginLink(
                 "warren-beta://forum-login?sid=$sid&host=connect.warrenbrowse.com",
                 expectedScheme = "warren-beta",
-            ) as ForumLinkVerdict.Accepted
+            )
+                as ForumLinkVerdict.Accepted
         assertEquals(ForumLoginLink(sid, "connect.warrenbrowse.com"), accepted.link)
     }
 
@@ -144,7 +162,10 @@ class ForumLoginLinkTest {
             ForumLoginApproach.CROSS_DEVICE_LINK,
             ForumLoginApproach.of(parseForumLoginLink("$good&xd=1", "warren")!!),
         )
-        assertEquals(ForumLoginApproach.TYPED_CODE, ForumLoginApproach.of(forumLoginLinkFromCode(sid)))
+        assertEquals(
+            ForumLoginApproach.TYPED_CODE,
+            ForumLoginApproach.of(forumLoginLinkFromCode(sid)),
+        )
     }
 
     // The cross-platform fixture (fixtures/client-rules/README.md), replayed
@@ -159,7 +180,10 @@ class ForumLoginLinkTest {
         for (case in cases) {
             val name = case.string("name")
             val verdict =
-                classifyForumLoginLink(case.stringOrNull("url"), expectedScheme = case.string("expected_scheme"))
+                classifyForumLoginLink(
+                    case.stringOrNull("url"),
+                    expectedScheme = case.string("expected_scheme"),
+                )
             val expect = case["expect"]!!.jsonObject
             val accepted = expect["accepted"]?.jsonObject
             val expected =
@@ -169,7 +193,7 @@ class ForumLoginLinkTest {
                             accepted.string("sid"),
                             accepted.string("host"),
                             crossDevice = accepted["cross_device"]!!.jsonPrimitive.boolean,
-                        )
+                        ),
                     )
                 } else {
                     ForumLinkVerdict.Rejected(expect.string("rejected"))
@@ -188,10 +212,15 @@ class ForumLoginLinkTest {
 
     @Test
     fun the_sign_in_code_cases_replay_through_the_normaliser() {
-        val cases = fixture.cases("sign_in_code_cases").filterNot(ClientRulesFixtures::skippedOnAndroid)
+        val cases =
+            fixture.cases("sign_in_code_cases").filterNot(ClientRulesFixtures::skippedOnAndroid)
         assertTrue(cases.isNotEmpty())
         for (case in cases) {
-            assertEquals(case.stringOrNull("expect"), normalizeForumSignInCode(case.string("typed")), case.string("name"))
+            assertEquals(
+                case.stringOrNull("expect"),
+                normalizeForumSignInCode(case.string("typed")),
+                case.string("name"),
+            )
         }
     }
 }

@@ -23,7 +23,7 @@ import com.warrenbrowse.vpn.lib.ui.theme.AppTheme
 @Preview
 private fun PreviewCheckableRelayListItem(
     @PreviewParameter(RelayItemCheckableCellPreviewParameterProvider::class)
-    relayItems: List<RelayItem.Location.Country>
+    relayItems: List<RelayItem.Location.Country>,
 ) {
     AppTheme {
         Column(Modifier.background(color = MaterialTheme.colorScheme.surface)) {

@@ -8,10 +8,10 @@ import kotlin.test.assertEquals
 import org.junit.jupiter.api.Test
 
 /**
- * The screen push against the desktop `transition-hooks.ts` shape (through
- * the generated tokens): full travel for the arriving screen, a third of the
- * width for the receding one. The duration is the one deliberate deviation,
- * pinned here next to the desktop value so neither side moves unnoticed.
+ * The screen push against the desktop `transition-hooks.ts` shape (through the generated tokens):
+ * full travel for the arriving screen, a third of the width for the receding one. The duration is
+ * the one deliberate deviation, pinned here next to the desktop value so neither side moves
+ * unnoticed.
  */
 class DesignMotionParityTest {
 

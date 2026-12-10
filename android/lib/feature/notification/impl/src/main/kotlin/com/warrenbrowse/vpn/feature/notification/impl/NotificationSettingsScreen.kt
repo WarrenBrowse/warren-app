@@ -3,10 +3,10 @@ package com.warrenbrowse.vpn.feature.notification.impl
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
@@ -38,8 +38,8 @@ import com.warrenbrowse.vpn.lib.ui.component.ScaffoldWithSmallTopBar
 import com.warrenbrowse.vpn.lib.ui.component.button.NavigateBackIconButton
 import com.warrenbrowse.vpn.lib.ui.component.drawVerticalScrollbar
 import com.warrenbrowse.vpn.lib.ui.component.listitem.SwitchListItem
-import com.warrenbrowse.vpn.lib.ui.designsystem.WarrenCircularProgressIndicatorLarge
 import com.warrenbrowse.vpn.lib.ui.designsystem.PrimaryButton
+import com.warrenbrowse.vpn.lib.ui.designsystem.WarrenCircularProgressIndicatorLarge
 import com.warrenbrowse.vpn.lib.ui.theme.AppTheme
 import com.warrenbrowse.vpn.lib.ui.theme.Dimens
 import com.warrenbrowse.vpn.lib.ui.theme.color.AlphaScrollbar
@@ -49,7 +49,7 @@ import org.koin.androidx.compose.koinViewModel
 @Composable
 private fun PreviewNotificationSettingsScreen(
     @PreviewParameter(NotificationSettingsUiStatePreviewParameterProvider::class)
-    state: Lc<Unit, NotificationSettingsUiState>
+    state: Lc<Unit, NotificationSettingsUiState>,
 ) {
     AppTheme {
         NotificationSettingsScreen(
@@ -104,7 +104,7 @@ fun NotificationSettingsScreen(
                 PrimaryButton(
                     modifier =
                         Modifier.windowInsetsPadding(
-                                WindowInsets.systemBars.only(WindowInsetsSides.Bottom)
+                                WindowInsets.systemBars.only(WindowInsetsSides.Bottom),
                             )
                             .padding(
                                 horizontal = Dimens.sideMargin,

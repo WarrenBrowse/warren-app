@@ -20,15 +20,14 @@ import com.warrenbrowse.vpn.lib.ui.component.ScaffoldWithTopBar
 import com.warrenbrowse.vpn.lib.ui.component.button.NavigateBackIconButton
 
 /**
- * Shared chrome for every step of the first-run wizard, mirroring the desktop
- * `OnboardingLayout`: the brand lockup stays in the top bar and a back chevron
- * appears on every step that has one behind it.
+ * Shared chrome for every step of the first-run wizard, mirroring the desktop `OnboardingLayout`:
+ * the brand lockup stays in the top bar and a back chevron appears on every step that has one
+ * behind it.
  *
- * The chevron is bound to the stack rather than to a per-screen flag so it can
- * never lie: the welcome step and the funding step are the roots of their stack
- * (the wallet backup gate clears it on purpose, so the cleartext phrase is not
- * kept alive behind the rest of the wizard), and a chevron there would be an
- * inert control.
+ * The chevron is bound to the stack rather than to a per-screen flag so it can never lie: the
+ * welcome step and the funding step are the roots of their stack (the wallet backup gate clears it
+ * on purpose, so the cleartext phrase is not kept alive behind the rest of the wizard), and a
+ * chevron there would be an inert control.
  */
 @Composable
 internal fun OnboardingStepScaffold(
@@ -47,12 +46,12 @@ internal fun OnboardingStepScaffold(
         },
     ) { pv ->
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.surface)
-                .padding(pv)
-                .verticalScroll(rememberScrollState())
-                .padding(ONBOARDING_STEP_PADDING),
+            modifier =
+                Modifier.fillMaxSize()
+                    .background(MaterialTheme.colorScheme.surface)
+                    .padding(pv)
+                    .verticalScroll(rememberScrollState())
+                    .padding(ONBOARDING_STEP_PADDING),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(verticalSpacing),
             content = content,

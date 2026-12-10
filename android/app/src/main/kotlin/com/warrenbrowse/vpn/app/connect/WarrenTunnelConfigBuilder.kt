@@ -1,30 +1,28 @@
 package com.warrenbrowse.vpn.app.connect
 
 import co.touchlab.kermit.Logger
+import com.warrenbrowse.vpn.app.service.WarrenTunnelConfig
 import com.warrenbrowse.vpn.jni.WarrenJni
 import com.warrenbrowse.vpn.jni.WarrenNativeRuntime
-import com.warrenbrowse.vpn.app.service.WarrenTunnelConfig
 import com.warrenbrowse.vpn.lib.model.wallet.WalletAddress
 import com.warrenbrowse.vpn.lib.repository.ExitChoice
 import com.warrenbrowse.vpn.lib.repository.ExitPin
 import com.warrenbrowse.vpn.lib.repository.ExitPinResolver
-import com.warrenbrowse.vpn.lib.repository.WarrenRelaySummary
-import com.warrenbrowse.vpn.lib.repository.relayOrNull
 import com.warrenbrowse.vpn.lib.repository.WarrenLocalSettingsRepository
 import com.warrenbrowse.vpn.lib.repository.WarrenProductFlags
+import com.warrenbrowse.vpn.lib.repository.WarrenRelaySummary
+import com.warrenbrowse.vpn.lib.repository.relayOrNull
 
 /**
  * Composes a [WarrenTunnelConfig] from in-memory state.
  *
- * Reads the user's toggles from [WarrenLocalSettingsRepository] and
- * resolves the actual exit / entry relays via [RelayCatalog] (which is
- * itself backed by `WarrenJni.listRelays()`, on the daemon's hourly
- * refresh cadence). The picker pin can name a country, a city or one exit,
- * so it is resolved through [exitPins] (the shared Rust rule, over the
- * snapshot) to the single concrete exit the engine dials; with nothing
- * pinned, or nothing active in the pinned scope, the unpinned arm of the
- * same rule runs, which prefers the exit country and otherwise picks the
- * heaviest exit anywhere.
+ * Reads the user's toggles from [WarrenLocalSettingsRepository] and resolves the actual exit /
+ * entry relays via [RelayCatalog] (which is itself backed by `WarrenJni.listRelays()`, on the
+ * daemon's hourly refresh cadence). The picker pin can name a country, a city or one exit, so it is
+ * resolved through [exitPins] (the shared Rust rule, over the snapshot) to the single concrete exit
+ * the engine dials; with nothing pinned, or nothing active in the pinned scope, the unpinned arm of
+ * the same rule runs, which prefers the exit country and otherwise picks the heaviest exit
+ * anywhere.
  */
 class WarrenTunnelConfigBuilder(
     private val localSettings: WarrenLocalSettingsRepository,
@@ -38,12 +36,16 @@ class WarrenTunnelConfigBuilder(
     // in Rust; a lambda, so constructing the builder in a JVM test loads no
     // native library.
     private val exitDialable: (relaysJson: String, exitPubkeyHex: String) -> Boolean =
-        { relays, exit -> WarrenJni.exitDialable(relays, exit) },
+        { relays, exit ->
+            WarrenJni.exitDialable(relays, exit)
+        },
     // Whether a pinned entry country has an entry a return may take, judged in Rust: not the exit
     // the return goes to (empty when unknown), a candidate in the list, routed by this network.
     private val entryCountryServable:
         (country: String, exitPubkeyHex: String, relaysJson: String) -> Boolean =
-        { country, exit, relays -> WarrenJni.entryCountryServable(country, exit, relays) },
+        { country, exit, relays ->
+            WarrenJni.entryCountryServable(country, exit, relays)
+        },
     // Injectable so the builder stays unit-testable without the native lib.
     // Production binds the JNI prefetch (signed multi-hop directory, fetched on
     // the physical network before the TUN is up); tests pass a stub. Wrapped in
@@ -56,9 +58,8 @@ class WarrenTunnelConfigBuilder(
 ) {
 
     /**
-     * Build a config or `null` if the relay catalogue is empty (no
-     * available exit). Callers should surface a "no exit reachable"
-     * message to the user when this happens.
+     * Build a config or `null` if the relay catalogue is empty (no available exit). Callers should
+     * surface a "no exit reachable" message to the user when this happens.
      */
     fun build(walletPubkey: WalletAddress): WarrenTunnelConfig? {
         val daitaEnabled = localSettings.daitaEnabled.value
@@ -80,20 +81,23 @@ class WarrenTunnelConfigBuilder(
         // way it is resolved to one concrete exit here, because the engine
         // only ever accepts a single exit.
         val pin = localSettings.exitPin.value
-        val exit = when (val choice = chooseExit(pin, exitCountry, relays)) {
-            is ExitChoice.Picked -> choice.relay
-            ExitChoice.NoneInScope -> {
-                Logger.e("WarrenTunnelConfigBuilder: no active relay in catalogue")
-                return null
+        val exit =
+            when (val choice = chooseExit(pin, exitCountry, relays)) {
+                is ExitChoice.Picked -> choice.relay
+                ExitChoice.NoneInScope -> {
+                    Logger.e("WarrenTunnelConfigBuilder: no active relay in catalogue")
+                    return null
+                }
+                // The rule never ran, so every wider scope is a guess: dialling one
+                // would put a user who pinned a country on an exit somewhere else
+                // with nothing said. Refuse instead and let the caller surface it.
+                ExitChoice.ResolverFailed -> {
+                    Logger.e(
+                        "WarrenTunnelConfigBuilder: the exit choice could not run, not dialling",
+                    )
+                    return null
+                }
             }
-            // The rule never ran, so every wider scope is a guess: dialling one
-            // would put a user who pinned a country on an exit somewhere else
-            // with nothing said. Refuse instead and let the caller surface it.
-            ExitChoice.ResolverFailed -> {
-                Logger.e("WarrenTunnelConfigBuilder: the exit choice could not run, not dialling")
-                return null
-            }
-        }
 
         // Always ride the multi-hop wire: the production exit fleet runs the
         // unified `:443` dispatcher (`warren-exit --multihop`), which ONLY
@@ -133,12 +137,13 @@ class WarrenTunnelConfigBuilder(
             entryCountry = localSettings.entryCountry.value,
             multihopTwoHop = multiHopEnabled,
             multihopDirectoryRaw = multihopDirectory,
-            daita = if (daitaEnabled) {
-                WarrenTunnelConfig.DaitaSpec(
-                    paddingMachine = DEFAULT_DAITA_MACHINE,
-                    normalizePackets = true,
-                )
-            } else null,
+            daita =
+                if (daitaEnabled) {
+                    WarrenTunnelConfig.DaitaSpec(
+                        paddingMachine = DEFAULT_DAITA_MACHINE,
+                        normalizePackets = true,
+                    )
+                } else null,
             natPmpEnabled = natPmpEnabled,
             natPmpProtocol = localSettings.natPmpProtocol.value,
             natPmpExternalPort = localSettings.natPmpExternalPort.value,
@@ -154,10 +159,9 @@ class WarrenTunnelConfigBuilder(
     }
 
     /**
-     * The one exit a dial goes to: the pinned scope first, and the unpinned
-     * rule when nothing is pinned or the pinned scope holds nothing active.
-     * A [ExitChoice.ResolverFailed] short-circuits: a scope the rule never
-     * evaluated must not be widened.
+     * The one exit a dial goes to: the pinned scope first, and the unpinned rule when nothing is
+     * pinned or the pinned scope holds nothing active. A [ExitChoice.ResolverFailed]
+     * short-circuits: a scope the rule never evaluated must not be widened.
      */
     private fun chooseExit(
         pin: ExitPin,
@@ -166,7 +170,8 @@ class WarrenTunnelConfigBuilder(
     ): ExitChoice {
         if (pin != ExitPin.Automatic) {
             when (val pinned = exitPins.resolve(pin, relays)) {
-                is ExitChoice.Picked, ExitChoice.ResolverFailed -> return pinned
+                is ExitChoice.Picked,
+                ExitChoice.ResolverFailed -> return pinned
                 ExitChoice.NoneInScope -> Unit
             }
         }
@@ -186,9 +191,9 @@ class WarrenTunnelConfigBuilder(
     /**
      * The pin key of the location [config]'s exit lies outside of, when the session runs there
      * because the signed list withdrew the pin; null when it is on the pin or nothing is pinned.
-     * The exit's place is read from the catalogue row, else from the config's own location (an
-     * exit the list stopped carrying is still where it was); a config that carries neither is
-     * taken as on the pin, so nothing is announced that cannot be told.
+     * The exit's place is read from the catalogue row, else from the config's own location (an exit
+     * the list stopped carrying is still where it was); a config that carries neither is taken as
+     * on the pin, so nothing is announced that cannot be told.
      */
     fun offPinKey(config: WarrenTunnelConfig): String? {
         val pin = localSettings.exitPin.value
@@ -223,15 +228,15 @@ class WarrenTunnelConfigBuilder(
                 ExitPin.Automatic -> null
                 else ->
                     (exitPins.resolveForReturn(pin, relayCatalog.list()) as? ExitChoice.Picked)
-                        ?.relay
-                        ?: return false
+                        ?.relay ?: return false
             }
         return entryServes(exit?.exitPubkeyHex.orEmpty())
     }
 
     /**
      * Whether the pinned entry country, on two hops, shows an entry the session may go back to in
-     * front of the exit [exitPubkeyHex] the return goes to (empty when the return does not know it).
+     * front of the exit [exitPubkeyHex] the return goes to (empty when the return does not know
+     * it).
      */
     private fun entryServes(exitPubkeyHex: String): Boolean {
         val country = localSettings.entryCountry.value?.takeIf { it.isNotBlank() }
@@ -268,18 +273,16 @@ class WarrenTunnelConfigBuilder(
     }
 
     /**
-     * The config a drop retry dials instead of [previous]: the same session
-     * moved to an alternative exit the pin admits, or `null` when the
-     * catalogue snapshot holds none (the retry then redials [previous]).
+     * The config a drop retry dials instead of [previous]: the same session moved to an alternative
+     * exit the pin admits, or `null` when the catalogue snapshot holds none (the retry then redials
+     * [previous]).
      *
-     * Resolved from memory alone, the way the desktop
-     * `assemble_failover_for_attempt` picks from the daemon's own list: the
-     * retry runs behind the kill-switch blackhole, where no unprotected socket
-     * leaves the device, so a fetch here could only wait out the transport's
-     * timeout before the redial starts. The snapshot is read whatever its age,
-     * and the directory blob travels with the session: `run_multi_hop_session`
-     * verifies its signature and its expiry at dial, so a stale one fails the
-     * dial exactly as the same-config redial does.
+     * Resolved from memory alone, the way the desktop `assemble_failover_for_attempt` picks from
+     * the daemon's own list: the retry runs behind the kill-switch blackhole, where no unprotected
+     * socket leaves the device, so a fetch here could only wait out the transport's timeout before
+     * the redial starts. The snapshot is read whatever its age, and the directory blob travels with
+     * the session: `run_multi_hop_session` verifies its signature and its expiry at dial, so a
+     * stale one fails the dial exactly as the same-config redial does.
      */
     fun buildFailover(previous: WarrenTunnelConfig): WarrenTunnelConfig? {
         // Both a refusal and a failure leave the retry on `previous`, which is
@@ -287,12 +290,14 @@ class WarrenTunnelConfigBuilder(
         val pin = localSettings.exitPin.value
         val relays = relayCatalog.list()
         val alternative =
-            exitPins.failover(pin, localSettings.exitCountry.value, relays, previous.exitPubkeyHex)
+            exitPins
+                .failover(pin, localSettings.exitCountry.value, relays, previous.exitPubkeyHex)
                 .relayOrNull()
                 // The pinned location yields to a withdrawal the signed list
                 // made of every exit it has, for as long as it lasts: the
                 // alternative is then any exit the list lets the session dial.
-                ?: exitPins.failover(ExitPin.Automatic, null, relays, previous.exitPubkeyHex)
+                ?: exitPins
+                    .failover(ExitPin.Automatic, null, relays, previous.exitPubkeyHex)
                     .relayOrNull()
                     ?.takeIf { pinWithdrawn(pin, relays) }
                 ?: return null
@@ -307,9 +312,9 @@ class WarrenTunnelConfigBuilder(
     }
 
     /**
-     * Compose the [WarrenTunnelConfig.DnsConfig] from the persisted DNS
-     * settings. Returns `null` when DNS is in default mode with no content
-     * blocking, so the tunnel uses the exit resolver with no extra payload.
+     * Compose the [WarrenTunnelConfig.DnsConfig] from the persisted DNS settings. Returns `null`
+     * when DNS is in default mode with no content blocking, so the tunnel uses the exit resolver
+     * with no extra payload.
      */
     private fun buildDnsConfig(): WarrenTunnelConfig.DnsConfig? {
         val state = localSettings.dnsState.value
@@ -328,11 +333,12 @@ class WarrenTunnelConfigBuilder(
         if (!isCustom && !anyBlocking) return null
 
         return WarrenTunnelConfig.DnsConfig(
-            state = if (isCustom) {
-                WarrenTunnelConfig.DnsConfig.STATE_CUSTOM
-            } else {
-                WarrenTunnelConfig.DnsConfig.STATE_DEFAULT
-            },
+            state =
+                if (isCustom) {
+                    WarrenTunnelConfig.DnsConfig.STATE_CUSTOM
+                } else {
+                    WarrenTunnelConfig.DnsConfig.STATE_DEFAULT
+                },
             customServers = if (isCustom) custom else emptyList(),
             blockAds = blockAds,
             blockTrackers = blockTrackers,

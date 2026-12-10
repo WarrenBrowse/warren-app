@@ -8,13 +8,12 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
- * Subscription expiry banner, fed by the cached expiry the subscription fetch
- * and the purchase poll both write.
+ * Subscription expiry banner, fed by the cached expiry the subscription fetch and the purchase poll
+ * both write.
  *
- * It is an ordinary in-app notification rather than a strip of its own, so it
- * competes for the single banner slot and loses to a tunnel error or an
- * unsupported version, exactly as on desktop. Before this it was drawn above
- * the banner, which let the connect screen show two cards at once.
+ * It is an ordinary in-app notification rather than a strip of its own, so it competes for the
+ * single banner slot and loses to a tunnel error or an unsupported version, exactly as on desktop.
+ * Before this it was drawn above the banner, which let the connect screen show two cards at once.
  */
 class AccountExpiryNotificationUseCase(
     private val localSettings: WarrenLocalSettingsRepository,
@@ -47,7 +46,7 @@ class AccountExpiryNotificationUseCase(
                     InAppNotification.CloseToExpiry(
                         // Rounded up: the last hours of a subscription still
                         // read as a day left rather than as zero.
-                        daysLeft = (expiryUnixSecs - nowSecs + DAY_SECS - 1) / DAY_SECS
+                        daysLeft = (expiryUnixSecs - nowSecs + DAY_SECS - 1) / DAY_SECS,
                     )
                 else -> null
             }

@@ -169,7 +169,7 @@ class WarrenNetworkStatsParserTest {
     fun `a missing required top-level figure makes the snapshot unreadable`() {
         assertNull(WarrenNetworkStatsParser.parse(fixtureObject().with("users", null).toString()))
         assertNull(
-            WarrenNetworkStatsParser.parse(fixtureObject().with("generated_at", null).toString())
+            WarrenNetworkStatsParser.parse(fixtureObject().with("generated_at", null).toString()),
         )
     }
 

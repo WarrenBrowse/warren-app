@@ -1,6 +1,5 @@
 package com.warrenbrowse.vpn.lib.ui.component.dialog
 
-import com.warrenbrowse.vpn.lib.ui.theme.WarrenFonts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -47,6 +46,7 @@ import com.warrenbrowse.vpn.lib.ui.designsystem.WarrenAlertDialog
 import com.warrenbrowse.vpn.lib.ui.resource.R
 import com.warrenbrowse.vpn.lib.ui.theme.AppTheme
 import com.warrenbrowse.vpn.lib.ui.theme.Dimens
+import com.warrenbrowse.vpn.lib.ui.theme.WarrenFonts
 import com.warrenbrowse.vpn.lib.ui.theme.color.Alpha20
 import com.warrenbrowse.vpn.lib.ui.theme.color.Alpha40
 import com.warrenbrowse.vpn.lib.ui.theme.color.Alpha60
@@ -54,28 +54,27 @@ import com.warrenbrowse.vpn.lib.ui.theme.color.AlphaScrollbar
 import kotlinx.coroutines.delay
 
 /**
- * How long the copy confirmation stays up: long enough to be read after the eye
- * has moved back to the code, short enough that it never looks stuck.
+ * How long the copy confirmation stays up: long enough to be read after the eye has moved back to
+ * the code, short enough that it never looks stuck.
  */
 private const val COPIED_FEEDBACK_MS = 2000L
 
 /**
- * The launch announcement in full: the operator's headline and body, the
- * voucher code drawn for this account, and the call to action.
+ * The launch announcement in full: the operator's headline and body, the voucher code drawn for
+ * this account, and the call to action.
  *
- * The banner slot holds one card with a two-line title and a clamped subtitle,
- * which a headline, a body, a 16 character code and a link cannot share. So the
- * banner carries the compact entry and this dialog carries the announcement,
- * the pattern the operator notice already uses for its own overflow. Giving the
- * announcement a permanent surface of its own on the connect screen was the
- * alternative, and it would push the connect card down for every user for as
- * long as the campaign runs, including those who have read it.
+ * The banner slot holds one card with a two-line title and a clamped subtitle, which a headline, a
+ * body, a 16 character code and a link cannot share. So the banner carries the compact entry and
+ * this dialog carries the announcement, the pattern the operator notice already uses for its own
+ * overflow. Giving the announcement a permanent surface of its own on the connect screen was the
+ * alternative, and it would push the connect card down for every user for as long as the campaign
+ * runs, including those who have read it.
  *
  * Every string that comes from the server ([WarrenAnnouncement.headline],
- * [WarrenAnnouncement.body], the call-to-action label) is rendered as plain
- * text. Never `formatWithHtml` and never `HtmlCompat`: the signed channel
- * exists so that what the operator wrote is what the user reads, and markup in
- * a broadcast document is a formatting surface nobody needs.
+ * [WarrenAnnouncement.body], the call-to-action label) is rendered as plain text. Never
+ * `formatWithHtml` and never `HtmlCompat`: the signed channel exists so that what the operator
+ * wrote is what the user reads, and markup in a broadcast document is a formatting surface nobody
+ * needs.
  */
 @Composable
 fun WarrenAnnouncementDialog(announcement: WarrenAnnouncement, onDismiss: () -> Unit) {
@@ -96,7 +95,7 @@ fun WarrenAnnouncementDialog(announcement: WarrenAnnouncement, onDismiss: () -> 
                         scrollState,
                         MaterialTheme.colorScheme.onPrimary.copy(alpha = AlphaScrollbar),
                     )
-                    .verticalScroll(scrollState)
+                    .verticalScroll(scrollState),
             ) {
                 Text(
                     text = announcement.body,
@@ -127,13 +126,12 @@ fun WarrenAnnouncementDialog(announcement: WarrenAnnouncement, onDismiss: () -> 
 }
 
 /**
- * The code this account was pre-assigned, in a well of its own so it reads as a
- * field to act on rather than as more prose.
+ * The code this account was pre-assigned, in a well of its own so it reads as a field to act on
+ * rather than as more prose.
  *
- * Selectable, and in a monospace face: a 16 character code has to be
- * transcribable by eye when the clipboard is not where the reader needs it. The
- * clipboard entry is marked sensitive, so the system preview does not put a
- * bearer token worth a month of service on a locked screen.
+ * Selectable, and in a monospace face: a 16 character code has to be transcribable by eye when the
+ * clipboard is not where the reader needs it. The clipboard entry is marked sensitive, so the
+ * system preview does not put a bearer token worth a month of service on a locked screen.
  */
 @Composable
 private fun VoucherWell(code: String) {
@@ -167,16 +165,14 @@ private fun VoucherWell(code: String) {
                 } else {
                     stringResource(R.string.announcement_voucher_label)
                 },
-            style =
-                MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = Alpha60),
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
             SelectionContainer(modifier = Modifier.weight(1f)) {
                 Text(
                     text = code,
-                    style =
-                        MaterialTheme.typography.labelLarge.copy(fontFamily = WarrenFonts.mono),
+                    style = MaterialTheme.typography.labelLarge.copy(fontFamily = WarrenFonts.mono),
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             }
@@ -184,7 +180,7 @@ private fun VoucherWell(code: String) {
                 onClick = {
                     copyToClipboard(code, null)
                     copied = true
-                }
+                },
             ) {
                 Icon(
                     imageVector = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
@@ -204,10 +200,9 @@ private fun VoucherWell(code: String) {
 }
 
 /**
- * The call to action, opened through the app's own external-link path. Rust has
- * already refused a URL that is not safe to render as a link, so what arrives
- * here is `https` with a plain host; the label is the operator's, rendered
- * verbatim.
+ * The call to action, opened through the app's own external-link path. Rust has already refused a
+ * URL that is not safe to render as a link, so what arrives here is `https` with a plain host; the
+ * label is the operator's, rendered verbatim.
  */
 @Composable
 private fun CallToAction(cta: WarrenAnnouncementCta, onClick: () -> Unit) {

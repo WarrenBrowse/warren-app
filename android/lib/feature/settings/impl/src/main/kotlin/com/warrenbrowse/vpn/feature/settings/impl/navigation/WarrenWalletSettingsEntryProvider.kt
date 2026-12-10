@@ -10,7 +10,7 @@ import com.warrenbrowse.vpn.feature.settings.impl.WarrenWalletSettings
 
 fun EntryProviderScope<NavKey2>.walletSettingsEntry(navigator: Navigator) {
     entry<WarrenWalletSettingsNavKey>(
-        metadata = ListDetailSceneStrategy.detailPane() + slideInHorizontalTransition()
+        metadata = ListDetailSceneStrategy.detailPane() + slideInHorizontalTransition(),
     ) {
         WarrenWalletSettings(navigator = navigator)
     }

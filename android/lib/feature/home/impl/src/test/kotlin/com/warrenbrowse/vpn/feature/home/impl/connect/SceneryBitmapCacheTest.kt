@@ -1,9 +1,9 @@
 package com.warrenbrowse.vpn.feature.home.impl.connect
 
-import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageBitmapConfig
 import androidx.compose.ui.graphics.colorspace.ColorSpace
+import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -15,10 +15,9 @@ import kotlin.test.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * The decode cache behind the scenery painters. The behaviours pinned here
- * are what turns three main-thread decodes per home frame into none: one
- * decode per master, a warm-up that a later frame finds, and a frame that
- * waits for a decode already running instead of starting its own.
+ * The decode cache behind the scenery painters. The behaviours pinned here are what turns three
+ * main-thread decodes per home frame into none: one decode per master, a warm-up that a later frame
+ * finds, and a frame that waits for a decode already running instead of starting its own.
  */
 class SceneryBitmapCacheTest {
 
@@ -46,7 +45,13 @@ class SceneryBitmapCacheTest {
     @Test
     fun `a master is decoded once and served from the cache after`() {
         val decodes = AtomicInteger()
-        val cache = SceneryBitmapCache(decode = { id -> decodes.incrementAndGet(); FakeBitmap(id) })
+        val cache =
+            SceneryBitmapCache(
+                decode = { id ->
+                    decodes.incrementAndGet()
+                    FakeBitmap(id)
+                },
+            )
 
         val first = cache.get(7)
         val second = cache.get(7)
@@ -58,7 +63,13 @@ class SceneryBitmapCacheTest {
     @Test
     fun `a warmed master is found by the frame that asks for it`() {
         val decodes = AtomicInteger()
-        val cache = SceneryBitmapCache(decode = { id -> decodes.incrementAndGet(); FakeBitmap(id) })
+        val cache =
+            SceneryBitmapCache(
+                decode = { id ->
+                    decodes.incrementAndGet()
+                    FakeBitmap(id)
+                },
+            )
         assertFalse(cache.isWarm(3))
 
         cache.warm(3)
@@ -80,7 +91,7 @@ class SceneryBitmapCacheTest {
                     decodeStarted.countDown()
                     release.await()
                     FakeBitmap(id)
-                }
+                },
             )
         val executor = Executors.newFixedThreadPool(2)
         try {
@@ -113,7 +124,7 @@ class SceneryBitmapCacheTest {
                         release.await()
                     }
                     FakeBitmap(id)
-                }
+                },
             )
         val executor = Executors.newFixedThreadPool(2)
         try {
@@ -122,7 +133,11 @@ class SceneryBitmapCacheTest {
 
             val other = executor.submit<ImageBitmap> { cache.get(6) }
 
-            assertEquals(6, (other.get(2, TimeUnit.SECONDS) as FakeBitmap).id, "served while 5 is still decoding")
+            assertEquals(
+                6,
+                (other.get(2, TimeUnit.SECONDS) as FakeBitmap).id,
+                "served while 5 is still decoding",
+            )
             release.countDown()
             slow.get(2, TimeUnit.SECONDS)
         } finally {
@@ -151,7 +166,12 @@ class SceneryBitmapCacheTest {
         // creation would evict the three after two exit switches and decode
         // them again, 7.8 MB each on the main thread, at the next composition
         // from scratch, while landscapes nobody draws stayed cached.
-        val cache = SceneryBitmapCache(decode = { id -> FakeBitmap(id) }, capacity = 2, pinned = setOf(1, 2))
+        val cache =
+            SceneryBitmapCache(
+                decode = { id -> FakeBitmap(id) },
+                capacity = 2,
+                pinned = setOf(1, 2),
+            )
 
         cache.get(1)
         cache.get(2)

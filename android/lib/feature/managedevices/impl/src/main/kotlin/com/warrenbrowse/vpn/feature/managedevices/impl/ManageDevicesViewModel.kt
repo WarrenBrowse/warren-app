@@ -29,8 +29,8 @@ import kotlinx.coroutines.launch
 private typealias ListState = Lce<Unit, AccountDeviceList, DeviceRegistryError>
 
 /**
- * The account's devices: another device is disconnected by revoking it, this
- * one is logged out the same way, and the registry keeps the names the account gives them.
+ * The account's devices: another device is disconnected by revoking it, this one is logged out the
+ * same way, and the registry keeps the names the account gives them.
  */
 class ManageDevicesViewModel(
     private val devices: DeviceRepository,
@@ -59,7 +59,7 @@ class ManageDevicesViewModel(
                                     },
                                 olderClientSeenOn = list.value.olderClientSeenOn,
                                 today = today(),
-                            )
+                            ),
                         )
                 }
             }
@@ -70,11 +70,10 @@ class ManageDevicesViewModel(
                 Lce.Loading(Unit),
             )
 
-    fun fetchDevices() =
-        viewModelScope.launch {
-            list.value = Lce.Loading(Unit)
-            reload()
-        }
+    fun fetchDevices() = viewModelScope.launch {
+        list.value = Lce.Loading(Unit)
+        reload()
+    }
 
     /** Disconnects another device of the account, after the confirmation. */
     fun removeDevice(deviceId: String) =
@@ -91,39 +90,37 @@ class ManageDevicesViewModel(
     }
 
     /** "Log out" on this device: revoked by the registry, then the wallet leaves the device. */
-    fun logOutThisDevice(deviceId: String) =
-        viewModelScope.launch {
-            setBusy(deviceId, true)
-            val loggedOut =
-                revocation.logOutThisDevice(deviceId).getOrNull() == WarrenLogoutOutcome.LoggedOut
-            setBusy(deviceId, false)
-            if (loggedOut) {
-                _uiSideEffect.send(ManageDevicesSideEffect.LoggedOut)
-            } else {
-                _uiSideEffect.send(ManageDevicesSideEffect.FailedToLogOut)
-                reload()
-            }
+    fun logOutThisDevice(deviceId: String) = viewModelScope.launch {
+        setBusy(deviceId, true)
+        val loggedOut =
+            revocation.logOutThisDevice(deviceId).getOrNull() == WarrenLogoutOutcome.LoggedOut
+        setBusy(deviceId, false)
+        if (loggedOut) {
+            _uiSideEffect.send(ManageDevicesSideEffect.LoggedOut)
+        } else {
+            _uiSideEffect.send(ManageDevicesSideEffect.FailedToLogOut)
+            reload()
         }
+    }
 
     // `NotFound` means the device is already gone: the list is read again either way.
     private fun act(
         deviceId: String,
         failure: ManageDevicesSideEffect,
         request: suspend () -> Either<DeviceRegistryError, *>,
-    ) =
-        viewModelScope.launch {
-            setBusy(deviceId, true)
-            val result = request()
-            setBusy(deviceId, false)
-            result.onLeft {
-                when (it) {
-                    DeviceRegistryError.NotFound -> Unit
-                    DeviceRegistryError.Revoked -> revocation.takeInRevocation()
-                    else -> _uiSideEffect.send(failure)
-                }
+    ) = viewModelScope.launch {
+        setBusy(deviceId, true)
+        val result = request()
+        setBusy(deviceId, false)
+        result.onLeft {
+            when (it) {
+                DeviceRegistryError.NotFound -> Unit
+                DeviceRegistryError.Revoked -> revocation.takeInRevocation()
+                else -> _uiSideEffect.send(failure)
             }
-            reload()
         }
+        reload()
+    }
 
     private suspend fun reload() {
         list.value =

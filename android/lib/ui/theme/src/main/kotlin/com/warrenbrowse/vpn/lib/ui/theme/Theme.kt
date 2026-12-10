@@ -153,7 +153,8 @@ fun AppTheme(surfaces: WarrenSurfaces = WarrenSurfaces.Dark, content: @Composabl
             typography = typography,
             content = {
                 CompositionLocalProvider(
-                    LocalRippleConfiguration provides RippleConfiguration(rippleAlpha = rippleAlpha),
+                    LocalRippleConfiguration provides
+                        RippleConfiguration(rippleAlpha = rippleAlpha),
                     LocalWarrenSurfaces provides surfaces,
                 ) {
                     content()

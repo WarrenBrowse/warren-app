@@ -32,10 +32,9 @@ sealed interface ForumActivityUiState {
 /**
  * Reads the user's own forum notifications once, when the panel opens.
  *
- * Deliberately not a subscription and not a poll: the header badge already
- * comes from the broadcast digest, which asks the server nothing about
- * anybody. This is the only request tied to the account, and it happens only
- * because the user asked to see the content.
+ * Deliberately not a subscription and not a poll: the header badge already comes from the broadcast
+ * digest, which asks the server nothing about anybody. This is the only request tied to the
+ * account, and it happens only because the user asked to see the content.
  */
 class ForumActivityViewModel(
     private val reader: ForumNotificationsReader,
@@ -65,16 +64,17 @@ class ForumActivityViewModel(
         viewModelScope.launch {
             _state.value =
                 when (val result = reader.list()) {
-                    is ForumNotificationsResult.Ok -> ForumActivityUiState.Ready(result.notifications)
+                    is ForumNotificationsResult.Ok ->
+                        ForumActivityUiState.Ready(result.notifications)
                     is ForumNotificationsResult.Error -> ForumActivityUiState.Error
                 }
         }
     }
 
     /**
-     * Repainted before the round trip: the forum is a network away and the
-     * user has already decided. A failure leaves the cards read here while
-     * the next digest puts them back, which is the harmless direction.
+     * Repainted before the round trip: the forum is a network away and the user has already
+     * decided. A failure leaves the cards read here while the next digest puts them back, which is
+     * the harmless direction.
      */
     fun markAllRead() {
         _state.update { current ->
@@ -88,15 +88,14 @@ class ForumActivityViewModel(
     }
 
     /**
-     * Opening the post is what marks it read on the forum, and that happens in
-     * the browser a moment later. This only stops the card from claiming
-     * otherwise in the meantime.
+     * Opening the post is what marks it read on the forum, and that happens in the browser a moment
+     * later. This only stops the card from claiming otherwise in the meantime.
      */
     fun markOneRead(id: Long) {
         _state.update { current ->
             if (current is ForumActivityUiState.Ready) {
                 ForumActivityUiState.Ready(
-                    current.notifications.map { if (it.id == id) it.copy(unread = false) else it }
+                    current.notifications.map { if (it.id == id) it.copy(unread = false) else it },
                 )
             } else {
                 current

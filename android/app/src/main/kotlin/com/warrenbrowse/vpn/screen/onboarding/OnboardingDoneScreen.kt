@@ -17,10 +17,9 @@ import com.warrenbrowse.vpn.lib.ui.resource.R
 import org.koin.compose.koinInject
 
 /**
- * Terminal onboarding step ("All set"), mirroring the desktop OnboardingDoneView.
- * Its CTA is one of the wizard's two real exits: it stamps the completed flag and
- * roots the connect screen. Desktop gives this step no skip link, and neither
- * does this one.
+ * Terminal onboarding step ("All set"), mirroring the desktop OnboardingDoneView. Its CTA is one of
+ * the wizard's two real exits: it stamps the completed flag and roots the connect screen. Desktop
+ * gives this step no skip link, and neither does this one.
  */
 @Composable
 fun OnboardingDoneScreen(navigator: Navigator) {

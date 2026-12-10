@@ -10,7 +10,8 @@ import org.junit.jupiter.api.Test
 
 class ForumLoginControllerTest {
 
-    private val link = ForumLoginLink(sid = "0123456789abcdef0123456789abcdef", host = "connect.warrenbrowse.com")
+    private val link =
+        ForumLoginLink(sid = "0123456789abcdef0123456789abcdef", host = "connect.warrenbrowse.com")
 
     // The JVM has no main looper: the scope a prompt would launch on is injected.
     private val scope = CoroutineScope(Dispatchers.Unconfined)

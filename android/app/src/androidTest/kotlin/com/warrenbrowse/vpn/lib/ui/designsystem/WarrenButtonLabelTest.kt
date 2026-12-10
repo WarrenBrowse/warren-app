@@ -28,40 +28,39 @@ class WarrenButtonLabelTest {
     @JvmField @RegisterExtension val composeExtension = createEdgeToEdgeComposeExtension()
 
     @Test
-    fun aLabelTooLongForOneLineWrapsOnEveryButton() =
-        composeExtension.use {
-            setContentWithTheme {
-                DeviceConfigurationOverride(
-                    DeviceConfigurationOverride.FontScale(LARGEST_FONT) then
-                        DeviceConfigurationOverride.ForcedSize(DpSize(360.dp, 1200.dp))
-                ) {
-                    Column {
-                        PrimaryButton(onClick = {}, text = LABEL)
-                        VariantButton(onClick = {}, text = LABEL)
-                        NegativeButton(onClick = {}, text = LABEL)
-                        PrimaryTextButton(onClick = {}, text = LABEL)
-                        NegativeOutlinedButton(onClick = {}, text = LABEL)
-                    }
+    fun aLabelTooLongForOneLineWrapsOnEveryButton() = composeExtension.use {
+        setContentWithTheme {
+            DeviceConfigurationOverride(
+                DeviceConfigurationOverride.FontScale(LARGEST_FONT) then
+                    DeviceConfigurationOverride.ForcedSize(DpSize(360.dp, 1200.dp)),
+            ) {
+                Column {
+                    PrimaryButton(onClick = {}, text = LABEL)
+                    VariantButton(onClick = {}, text = LABEL)
+                    NegativeButton(onClick = {}, text = LABEL)
+                    PrimaryTextButton(onClick = {}, text = LABEL)
+                    NegativeOutlinedButton(onClick = {}, text = LABEL)
                 }
             }
-
-            val labels =
-                onAllNodesWithText(LABEL, useUnmergedTree = true).fetchSemanticsNodes().map {
-                    requireNotNull(it.textLayout()) { "a label reports no text layout" }
-                }
-
-            assertEquals(BUTTONS, labels.size, "labels found")
-            assertEquals(
-                List(BUTTONS) { "wrapped whole" },
-                labels.map {
-                    when {
-                        (0 until it.lineCount).any(it::isLineEllipsized) -> "cut with an ellipsis"
-                        it.lineCount < 2 -> "fits one line, so proves nothing"
-                        else -> "wrapped whole"
-                    }
-                },
-            )
         }
+
+        val labels =
+            onAllNodesWithText(LABEL, useUnmergedTree = true).fetchSemanticsNodes().map {
+                requireNotNull(it.textLayout()) { "a label reports no text layout" }
+            }
+
+        assertEquals(BUTTONS, labels.size, "labels found")
+        assertEquals(
+            List(BUTTONS) { "wrapped whole" },
+            labels.map {
+                when {
+                    (0 until it.lineCount).any(it::isLineEllipsized) -> "cut with an ellipsis"
+                    it.lineCount < 2 -> "fits one line, so proves nothing"
+                    else -> "wrapped whole"
+                }
+            },
+        )
+    }
 
     private fun SemanticsNode.textLayout(): TextLayoutResult? {
         val results = mutableListOf<TextLayoutResult>()

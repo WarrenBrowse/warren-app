@@ -46,8 +46,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import com.warrenbrowse.vpn.feature.splittunneling.impl.countries.RouteTone
 import com.warrenbrowse.vpn.feature.splittunneling.impl.countries.exitLabel
 import com.warrenbrowse.vpn.feature.splittunneling.impl.countries.isolateLeftToRight
@@ -67,6 +65,8 @@ import com.warrenbrowse.vpn.lib.ui.theme.color.Alpha60
 import com.warrenbrowse.vpn.lib.ui.theme.color.positive
 import com.warrenbrowse.vpn.lib.ui.theme.color.positiveText
 import com.warrenbrowse.vpn.lib.ui.theme.color.warning
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * The pill on the right of a rule: a flag and a country, outside the VPN, or the VPN, closed by a
@@ -116,7 +116,8 @@ internal fun routeLabel(route: AppRoute): String =
 @Composable
 internal fun RouteGlyph(route: AppRoute, size: Dp, modifier: Modifier = Modifier) {
     when (route) {
-        is AppRoute.Country -> CountryFlag(countryCode = route.exit.country, size = size, modifier = modifier)
+        is AppRoute.Country ->
+            CountryFlag(countryCode = route.exit.country, size = size, modifier = modifier)
         AppRoute.Direct ->
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.OpenInNew,

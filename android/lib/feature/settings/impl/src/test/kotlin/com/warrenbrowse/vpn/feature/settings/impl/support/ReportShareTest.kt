@@ -11,12 +11,18 @@ class ReportShareTest {
 
     @Test
     fun `the provider authority follows the running package, never the prod id`() {
-        assertEquals("com.warrenbrowse.vpn.beta.reports", reportProviderAuthority("com.warrenbrowse.vpn.beta"))
+        assertEquals(
+            "com.warrenbrowse.vpn.beta.reports",
+            reportProviderAuthority("com.warrenbrowse.vpn.beta"),
+        )
         assertEquals(
             "com.warrenbrowse.vpn.staging.reports",
             reportProviderAuthority("com.warrenbrowse.vpn.staging"),
         )
-        assertEquals("com.warrenbrowse.vpn.reports", reportProviderAuthority("com.warrenbrowse.vpn"))
+        assertEquals(
+            "com.warrenbrowse.vpn.reports",
+            reportProviderAuthority("com.warrenbrowse.vpn"),
+        )
         assertNotEquals(
             reportProviderAuthority("com.warrenbrowse.vpn"),
             reportProviderAuthority("com.warrenbrowse.vpn.beta"),
@@ -26,7 +32,7 @@ class ReportShareTest {
 
     @Test
     fun `the share sheet is handed a copy that outlives the report the screen deletes`(
-        @TempDir dir: File
+        @TempDir dir: File,
     ) {
         val report = File(dir, "warren-report-1.log").apply { writeText("redacted report") }
 

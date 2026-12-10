@@ -71,8 +71,8 @@ class ManageDevicesViewModelTest {
             override val state: StateFlow<WalletState> =
                 MutableStateFlow(
                     WalletState.Locked(
-                        WalletAddress("wb7kgy8FF4rx4tamkksPfoymeeeZVXLrnSjbBxCun3XhP9DnB")
-                    )
+                        WalletAddress("wb7kgy8FF4rx4tamkksPfoymeeeZVXLrnSjbBxCun3XhP9DnB"),
+                    ),
                 )
 
             override suspend fun createWallet(authorizer: SensitiveOpAuthorizer?): Mnemonic =
@@ -123,7 +123,7 @@ class ManageDevicesViewModelTest {
                     row("recent-b", "beta", "2026-10-28"),
                     row("me", "my phone", "2026-09-01", thisDevice = true),
                     row("recent-a", "alpha", "2026-10-28"),
-                )
+                ),
             )
 
         val ids = viewModel().content().devices.map { it.device.id }
@@ -188,7 +188,10 @@ class ManageDevicesViewModelTest {
 
             viewModel.fetchDevices()
 
-            assertEquals("a", (expectMostRecentItem() as Lce.Content).value.devices.single().device.id)
+            assertEquals(
+                "a",
+                (expectMostRecentItem() as Lce.Content).value.devices.single().device.id,
+            )
         }
     }
 

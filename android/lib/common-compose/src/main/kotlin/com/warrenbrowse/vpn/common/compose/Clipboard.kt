@@ -78,14 +78,13 @@ internal enum class ClipboardWipe {
 }
 
 /**
- * Compare-and-clear rule for a scheduled clipboard wipe: the clip is only
- * dropped when it still holds exactly what was copied.
+ * Compare-and-clear rule for a scheduled clipboard wipe: the clip is only dropped when it still
+ * holds exactly what was copied.
  *
- * A clip that reads back as `null` is NOT proof the secret is gone: reading the
- * primary clip from the background answers `null` from Android 10 on, which is
- * where the user usually is a minute after copying (pasting the phrase
- * elsewhere). Clearing on that would throw away whatever another app has since
- * put there, so the wipe waits for the app to be in front again.
+ * A clip that reads back as `null` is NOT proof the secret is gone: reading the primary clip from
+ * the background answers `null` from Android 10 on, which is where the user usually is a minute
+ * after copying (pasting the phrase elsewhere). Clearing on that would throw away whatever another
+ * app has since put there, so the wipe waits for the app to be in front again.
  */
 internal fun clipboardWipeStep(currentClipText: String?, copiedText: String): ClipboardWipe =
     when (currentClipText) {
@@ -95,9 +94,8 @@ internal fun clipboardWipeStep(currentClipText: String?, copiedText: String): Cl
     }
 
 /**
- * Finishes a clipboard wipe that came due while the app was in the background.
- * Call it when a window of the app gains focus: from Android 10 the clipboard is
- * readable only then.
+ * Finishes a clipboard wipe that came due while the app was in the background. Call it when a
+ * window of the app gains focus: from Android 10 the clipboard is readable only then.
  */
 fun finishDueClipboardWipe(context: Context) {
     ClipboardAutoClear.retryDue(context)
@@ -106,11 +104,10 @@ fun finishDueClipboardWipe(context: Context) {
 /**
  * Process-scoped scheduler for the delayed clipboard wipe.
  *
- * The wipe deliberately does not hang off the copying screen's composition
- * scope: the user usually leaves the backup screen long before the minute is
- * up, and a cancelled timer would leave the recovery phrase on the clipboard,
- * which is the whole thing this exists to prevent. One pending wipe at a time
- * is enough, a second copy replaces the first.
+ * The wipe deliberately does not hang off the copying screen's composition scope: the user usually
+ * leaves the backup screen long before the minute is up, and a cancelled timer would leave the
+ * recovery phrase on the clipboard, which is the whole thing this exists to prevent. One pending
+ * wipe at a time is enough, a second copy replaces the first.
  */
 private object ClipboardAutoClear {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -123,11 +120,10 @@ private object ClipboardAutoClear {
     fun schedule(context: Context, copiedText: String, afterMs: Long) {
         pending?.cancel()
         due = null
-        pending =
-            scope.launch {
-                delay(afterMs)
-                attempt(context, copiedText)
-            }
+        pending = scope.launch {
+            delay(afterMs)
+            attempt(context, copiedText)
+        }
     }
 
     fun retryDue(context: Context) {

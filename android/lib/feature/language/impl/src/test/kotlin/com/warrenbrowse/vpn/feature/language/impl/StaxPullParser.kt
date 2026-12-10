@@ -13,11 +13,10 @@ import org.xmlpull.v1.XmlPullParserException
 /**
  * A real pull parser for the JVM test suite, over the JDK's own StAX reader.
  *
- * `org.xmlpull.v1` is part of the Android framework, so the unit-test classpath
- * carries only its stubs and `XmlPullParserFactory.newInstance()` throws. This
- * adapter implements exactly the surface `readLocaleConfigTags` uses, so the
- * reader is driven by real XML parsed by a real parser, and a malformed
- * document surfaces as the `XmlPullParserException` a device would raise.
+ * `org.xmlpull.v1` is part of the Android framework, so the unit-test classpath carries only its
+ * stubs and `XmlPullParserFactory.newInstance()` throws. This adapter implements exactly the
+ * surface `readLocaleConfigTags` uses, so the reader is driven by real XML parsed by a real parser,
+ * and a malformed document surfaces as the `XmlPullParserException` a device would raise.
  * Everything else is out of scope and says so.
  */
 internal class StaxPullParser(xml: String) : XmlPullParser {
@@ -41,9 +40,8 @@ internal class StaxPullParser(xml: String) : XmlPullParser {
         }
 
     /**
-     * Exact namespace match, the way a device's parser answers: StAX treats a
-     * null namespace as "do not check", which would hide the very mistake this
-     * test exists to catch.
+     * Exact namespace match, the way a device's parser answers: StAX treats a null namespace as "do
+     * not check", which would hide the very mistake this test exists to catch.
      */
     override fun getAttributeValue(namespace: String?, name: String?): String? {
         if (reader.eventType != XMLStreamConstants.START_ELEMENT) {

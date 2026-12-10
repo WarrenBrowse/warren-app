@@ -37,7 +37,7 @@ class DeviceRevocationUnconfirmedNotificationUseCaseTest {
 
     private val walletState =
         MutableStateFlow<WalletState>(
-            WalletState.Locked(WalletAddress("wb7kgy8FF4rx4tamkksPfoymeeeZVXLrnSjbBxCun3XhP9DnB"))
+            WalletState.Locked(WalletAddress("wb7kgy8FF4rx4tamkksPfoymeeeZVXLrnSjbBxCun3XhP9DnB")),
         )
 
     private val wallet =

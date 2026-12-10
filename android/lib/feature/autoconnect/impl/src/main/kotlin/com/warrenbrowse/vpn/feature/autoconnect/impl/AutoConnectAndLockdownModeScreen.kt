@@ -57,7 +57,6 @@ import androidx.constraintlayout.compose.ConstraintLayoutScope
 import androidx.core.text.HtmlCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.dropUnlessResumed
-import kotlinx.coroutines.launch
 import com.warrenbrowse.vpn.common.compose.unlessIsDetail
 import com.warrenbrowse.vpn.core.Navigator
 import com.warrenbrowse.vpn.feature.autoconnect.impl.PAGES.Companion.annotatedTopText
@@ -73,13 +72,14 @@ import com.warrenbrowse.vpn.lib.ui.theme.AppTheme
 import com.warrenbrowse.vpn.lib.ui.theme.Dimens
 import com.warrenbrowse.vpn.lib.ui.theme.color.AlphaScrollbar
 import com.warrenbrowse.vpn.lib.ui.util.visible
+import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 
 @Preview("OSS|Play")
 @Composable
 private fun PreviewAutoConnectAndLockdownModeScreen(
     @PreviewParameter(AutoConnectAndLockdownModeUiStatePreviewParameterProvider::class)
-    state: AutoConnectAndLockdownModeUiState
+    state: AutoConnectAndLockdownModeUiState,
 ) {
     AppTheme { AutoConnectAndLockdownModeScreen(state = state, onBackClick = {}) }
 }
@@ -113,7 +113,7 @@ fun AutoConnectAndLockdownModeScreen(
                 onClick = { context.openVpnSettings() },
                 modifier =
                     Modifier.windowInsetsPadding(
-                            WindowInsets.systemBars.only(WindowInsetsSides.Bottom)
+                            WindowInsets.systemBars.only(WindowInsetsSides.Bottom),
                         )
                         .padding(
                             horizontal = Dimens.sideMargin,
@@ -135,7 +135,8 @@ fun AutoConnectAndLockdownModeScreen(
                     modifier
                         .drawVerticalScrollbar(
                             state = scrollState,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = AlphaScrollbar),
+                            color =
+                                MaterialTheme.colorScheme.onSurface.copy(alpha = AlphaScrollbar),
                         )
                         .verticalScroll(state = scrollState),
                 verticalArrangement = Arrangement.Center,
@@ -227,7 +228,7 @@ private fun ConstraintLayoutScope.AutoConnectCarousel(
                 modifier = Modifier.padding(horizontal = Dimens.largePadding),
                 style =
                     MaterialTheme.typography.labelLarge.copy(
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     ),
                 text = annotatedTopText,
             )
@@ -251,7 +252,7 @@ private fun ConstraintLayoutScope.AutoConnectCarousel(
                                 SpanStyle(
                                     fontWeight = FontWeight.ExtraBold,
                                     color = MaterialTheme.colorScheme.onSurface,
-                                )
+                                ),
                         ),
             )
         }
@@ -282,7 +283,7 @@ private fun ConstraintLayoutScope.PageIndicator(
 ) {
     Row(
         Modifier.wrapContentHeight().fillMaxWidth().padding(top = Dimens.mediumSpacer).constrainAs(
-            pageIndicatorRef
+            pageIndicatorRef,
         ) {
             top.linkTo(pager.bottom)
             end.linkTo(parent.end)
@@ -300,7 +301,7 @@ private fun ConstraintLayoutScope.PageIndicator(
                     Modifier.padding(Dimens.indicatorPadding)
                         .clip(CircleShape)
                         .background(color)
-                        .size(Dimens.indicatorSize)
+                        .size(Dimens.indicatorSize),
             )
         }
     }
@@ -318,20 +319,20 @@ private fun buildLockdownTopText(isPlayBuild: Boolean) = buildAnnotatedString {
 
     withLink(
         LinkAnnotation.Url(
-            stringResource(id = R.string.lockdown_url).appendHideNavOnPlayBuild(isPlayBuild)
-        )
+            stringResource(id = R.string.lockdown_url).appendHideNavOnPlayBuild(isPlayBuild),
+        ),
     ) {
         withStyle(
             style =
                 SpanStyle(
                     color = MaterialTheme.colorScheme.onSurface,
                     textDecoration = TextDecoration.Underline,
-                )
+                ),
         ) {
             append(
                 stringResource(
-                    id = R.string.auto_connect_carousel_third_slide_top_text_website_link
-                )
+                    id = R.string.auto_connect_carousel_third_slide_top_text_website_link,
+                ),
             )
             append(".")
         }
@@ -340,8 +341,8 @@ private fun buildLockdownTopText(isPlayBuild: Boolean) = buildAnnotatedString {
 
 /**
  * The first slide walks the user through a list Android labels with the app's own name, which the
- * three product environments spell differently, so the caption takes it rather than spelling one
- * of them out. The slide images carry the same name and are regenerated per environment
+ * three product environments spell differently, so the caption takes it rather than spelling one of
+ * them out. The slide images carry the same name and are regenerated per environment
  * (`scripts/vpn-settings-guide/make.py`).
  */
 @Composable

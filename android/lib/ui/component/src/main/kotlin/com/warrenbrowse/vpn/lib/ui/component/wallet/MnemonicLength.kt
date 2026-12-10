@@ -16,9 +16,9 @@ fun mnemonicWordTarget(count: Int): Int =
     MNEMONIC_WORD_COUNTS.firstOrNull { count <= it } ?: MNEMONIC_WORD_COUNTS.last()
 
 /**
- * How many columns the grid of a shown phrase takes: as many as hold its widest word whole, side
- * by side. A 12-word phrase takes two at most, the look it has always had. A longer one takes up
- * to three, so twice the words do not make a screen twice as tall. Either gives up a column on a
+ * How many columns the grid of a shown phrase takes: as many as hold its widest word whole, side by
+ * side. A 12-word phrase takes two at most, the look it has always had. A longer one takes up to
+ * three, so twice the words do not make a screen twice as tall. Either gives up a column on a
  * narrow screen or a large font, down to one, where another column would break a word over two
  * lines.
  */

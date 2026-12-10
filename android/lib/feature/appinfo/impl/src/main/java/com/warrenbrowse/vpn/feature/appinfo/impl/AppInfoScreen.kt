@@ -36,9 +36,9 @@ import com.warrenbrowse.vpn.lib.ui.component.button.NavigateBackIconButton
 import com.warrenbrowse.vpn.lib.ui.component.drawVerticalScrollbar
 import com.warrenbrowse.vpn.lib.ui.component.listitem.ExternalLinkListItem
 import com.warrenbrowse.vpn.lib.ui.component.listitem.NavigationListItem
+import com.warrenbrowse.vpn.lib.ui.designsystem.Position
 import com.warrenbrowse.vpn.lib.ui.designsystem.PrimaryButton
 import com.warrenbrowse.vpn.lib.ui.designsystem.WarrenCircularProgressIndicatorLarge
-import com.warrenbrowse.vpn.lib.ui.designsystem.Position
 import com.warrenbrowse.vpn.lib.ui.resource.R
 import com.warrenbrowse.vpn.lib.ui.theme.AppTheme
 import com.warrenbrowse.vpn.lib.ui.theme.Dimens
@@ -49,7 +49,8 @@ import org.koin.androidx.compose.koinViewModel
 @Preview("Loading|Supported|Unsupported")
 @Composable
 private fun PreviewAppInfoScreen(
-    @PreviewParameter(AppInfoUiStatePreviewParameterProvider::class) state: Lc<Unit, AppInfoUiState>
+    @PreviewParameter(AppInfoUiStatePreviewParameterProvider::class)
+    state: Lc<Unit, AppInfoUiState>,
 ) {
     AppTheme {
         AppInfo(
@@ -175,13 +176,13 @@ private fun AppVersionRow(state: AppInfoUiState, openAppListing: () -> Unit) {
             upgrade != null -> {
                 VersionHint(stringResource(id = R.string.app_info_update_available, upgrade))
                 PrimaryButton(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(
-                            start = Dimens.cellStartPadding,
-                            end = Dimens.cellStartPadding,
-                            bottom = Dimens.mediumPadding,
-                        ),
+                    modifier =
+                        Modifier.fillMaxWidth()
+                            .padding(
+                                start = Dimens.cellStartPadding,
+                                end = Dimens.cellStartPadding,
+                                bottom = Dimens.mediumPadding,
+                            ),
                     onClick = openAppListing,
                     text = stringResource(id = R.string.update_now),
                 )

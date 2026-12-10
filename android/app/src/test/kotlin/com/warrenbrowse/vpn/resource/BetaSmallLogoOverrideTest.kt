@@ -7,33 +7,34 @@ import org.junit.jupiter.api.Test
 import org.w3c.dom.Element
 
 /**
- * Guards the beta marker on the status-bar surfaces: the ongoing tunnel
- * notification, the forum notification and the quick-settings tile all draw the
- * bare Warren mark, and a device carrying both installs would otherwise show two
- * identical icons with no way to tell which product is holding the tunnel.
+ * Guards the beta marker on the status-bar surfaces: the ongoing tunnel notification, the forum
+ * notification and the quick-settings tile all draw the bare Warren mark, and a device carrying
+ * both installs would otherwise show two identical icons with no way to tell which product is
+ * holding the tunnel.
  *
- * Android flattens a notification small icon to an alpha mask and tints it, so
- * the marker has to be a shape rather than a colour: the amber pip carries the
- * `B` as a knocked-out hole, the same way the desktop tray assets do.
+ * Android flattens a notification small icon to an alpha mask and tints it, so the marker has to be
+ * a shape rather than a colour: the amber pip carries the `B` as a knocked-out hole, the same way
+ * the desktop tray assets do.
  *
- * The marker is a resource overlay in the non-prod flavors, so no call site
- * names it and nothing selects it at runtime. That also means the beta flavor is
- * never compiled by CI (`testAllUnitTests` reaches `testProdDebugUnitTest`
- * only), which is why this test reads both trees off the filesystem instead of
- * resolving an `R.drawable` id.
+ * The marker is a resource overlay in the non-prod flavors, so no call site names it and nothing
+ * selects it at runtime. That also means the beta flavor is never compiled by CI
+ * (`testAllUnitTests` reaches `testProdDebugUnitTest` only), which is why this test reads both
+ * trees off the filesystem instead of resolving an `R.drawable` id.
  */
 class BetaSmallLogoOverrideTest {
 
     @Test
     fun `every status bar drawable is overridden in every non-prod flavor`() {
         val drawables = statusBarDrawables()
-        assertTrue(drawables.isNotEmpty(), "no status-bar drawable found, the source scan is broken")
-        val failures =
-            BADGED_FLAVORS.flatMap { flavor ->
-                drawables
-                    .filterNot { overlayFile(flavor, it).isFile }
-                    .map { "$flavor: no override for $it" }
-            }
+        assertTrue(
+            drawables.isNotEmpty(),
+            "no status-bar drawable found, the source scan is broken",
+        )
+        val failures = BADGED_FLAVORS.flatMap { flavor ->
+            drawables
+                .filterNot { overlayFile(flavor, it).isFile }
+                .map { "$flavor: no override for $it" }
+        }
         assertTrue(failures.isEmpty(), report("unbadged status-bar drawables", failures))
     }
 
@@ -41,18 +42,17 @@ class BetaSmallLogoOverrideTest {
     fun `an override renders at the size of the drawable it replaces`() {
         // A different viewport or intrinsic size would move the mark inside the
         // status bar rather than badge it.
-        val failures =
-            eachOverride { flavor, name, prod, override ->
-                SIZE_ATTRIBUTES.mapNotNull { attribute ->
-                    val expected = prod.getAttribute(attribute)
-                    val actual = override.getAttribute(attribute)
-                    if (expected == actual) {
-                        null
-                    } else {
-                        "$flavor/$name: $attribute is '$actual', prod has '$expected'"
-                    }
+        val failures = eachOverride { flavor, name, prod, override ->
+            SIZE_ATTRIBUTES.mapNotNull { attribute ->
+                val expected = prod.getAttribute(attribute)
+                val actual = override.getAttribute(attribute)
+                if (expected == actual) {
+                    null
+                } else {
+                    "$flavor/$name: $attribute is '$actual', prod has '$expected'"
                 }
             }
+        }
         assertTrue(failures.isEmpty(), report("resized overrides", failures))
     }
 
@@ -61,14 +61,13 @@ class BetaSmallLogoOverrideTest {
         // An overlay that merely duplicates the prod artwork ships a beta build
         // whose notification is indistinguishable from prod's, and nothing else
         // would notice: the resource resolves, the icon draws.
-        val failures =
-            eachOverride { flavor, name, prod, override ->
-                if (pathData(override) == pathData(prod)) {
-                    listOf("$flavor/$name: carries the prod path data unchanged")
-                } else {
-                    emptyList()
-                }
+        val failures = eachOverride { flavor, name, prod, override ->
+            if (pathData(override) == pathData(prod)) {
+                listOf("$flavor/$name: carries the prod path data unchanged")
+            } else {
+                emptyList()
             }
+        }
         assertTrue(failures.isEmpty(), report("unbadged copies", failures))
     }
 
@@ -77,13 +76,12 @@ class BetaSmallLogoOverrideTest {
         // The overlay is a copy of the mark plus a pip, so a redraw of the mark
         // in the library leaves the badged copies showing the old logo. Pinning
         // the mark path here turns that silent drift into a red test.
-        val failures =
-            eachOverride { flavor, name, prod, override ->
-                val badged = pathData(override)
-                pathData(prod)
-                    .filterNot { it in badged }
-                    .map { "$flavor/$name: the prod mark path is absent, regenerate the overlay" }
-            }
+        val failures = eachOverride { flavor, name, prod, override ->
+            val badged = pathData(override)
+            pathData(prod)
+                .filterNot { it in badged }
+                .map { "$flavor/$name: the prod mark path is absent, regenerate the overlay" }
+        }
         assertTrue(failures.isEmpty(), report("stale overrides", failures))
     }
 
@@ -105,13 +103,12 @@ class BetaSmallLogoOverrideTest {
     // Resource access.
 
     private fun eachOverride(
-        check: (flavor: String, name: String, prod: Element, override: Element) -> List<String>
-    ): List<String> =
-        BADGED_FLAVORS.flatMap { flavor ->
-            statusBarDrawables().flatMap { name ->
-                check(flavor, name, vector(prodFile(name)), vector(overlayFile(flavor, name)))
-            }
+        check: (flavor: String, name: String, prod: Element, override: Element) -> List<String>,
+    ): List<String> = BADGED_FLAVORS.flatMap { flavor ->
+        statusBarDrawables().flatMap { name ->
+            check(flavor, name, vector(prodFile(name)), vector(overlayFile(flavor, name)))
         }
+    }
 
     private fun androidRoot(): File {
         var dir: File? = File("").absoluteFile
@@ -138,9 +135,9 @@ class BetaSmallLogoOverrideTest {
                 TILE_ICON.findAll(it.readText()).map { match -> match.groupValues[1] }
             }
         val manifest =
-            MANIFEST_ICON
-                .findAll(File(androidRoot(), MANIFEST_PATH).readText())
-                .map { it.groupValues[1] }
+            MANIFEST_ICON.findAll(File(androidRoot(), MANIFEST_PATH).readText()).map {
+                it.groupValues[1]
+            }
         return (notification + tile + manifest).toSet()
     }
 

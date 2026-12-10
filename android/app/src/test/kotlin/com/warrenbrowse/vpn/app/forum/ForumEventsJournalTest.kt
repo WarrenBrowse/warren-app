@@ -43,7 +43,7 @@ class ForumEventsJournalTest {
 
     @Test
     fun lines_recorded_from_many_threads_at_once_carry_distinct_consecutive_sequence_numbers(
-        @TempDir dir: File
+        @TempDir dir: File,
     ) = runTest {
         // A submit on IO and a deep link on main journal at the same time; the
         // staff order the attempts by `seq`, so two lines must never share one.
@@ -55,7 +55,9 @@ class ForumEventsJournalTest {
             List(threads) {
                 thread {
                     start.await()
-                    repeat(perThread) { journal.record(ForumEvent.LINK_RECEIVED, JournalField.Verdict("ok")) }
+                    repeat(perThread) {
+                        journal.record(ForumEvent.LINK_RECEIVED, JournalField.Verdict("ok"))
+                    }
                 }
             }
         start.countDown()
@@ -89,52 +91,55 @@ class ForumEventsJournalTest {
                 ForumEvent.LOGIN_RESULT,
                 listOf(JournalField.Class("clock-skew")),
             )
-        File(dir, ForumEventsJournal.FILE_NAME).writeText(good + "\n{\"seq\":1,\"event\":\"login.res")
+        File(dir, ForumEventsJournal.FILE_NAME)
+            .writeText(good + "\n{\"seq\":1,\"event\":\"login.res")
 
         assertEquals("clock-skew", journal(dir).lastClassOf(ForumEvent.LOGIN_RESULT))
     }
 
     @Test
-    fun a_journal_past_its_cap_keeps_its_newest_half_and_the_new_line(@TempDir dir: File) = runTest {
-        val file = File(dir, ForumEventsJournal.FILE_NAME)
-        val old =
-            List(4000) { i ->
-                ForumEventsJournal.format(
-                    Instant.parse("2026-09-02T18:07:05Z"),
-                    i.toLong(),
-                    ForumEvent.LOGIN_RESULT,
-                    listOf(JournalField.Class("transport"), JournalField.ElapsedMs(5000L + i)),
-                )
-            }
-        file.writeText(old.joinToString("\n", postfix = "\n"))
-        assertTrue(file.length() > ForumEventsJournal.MAX_BYTES)
-        val journal = journal(dir)
+    fun a_journal_past_its_cap_keeps_its_newest_half_and_the_new_line(@TempDir dir: File) =
+        runTest {
+            val file = File(dir, ForumEventsJournal.FILE_NAME)
+            val old =
+                List(4000) { i ->
+                    ForumEventsJournal.format(
+                        Instant.parse("2026-09-02T18:07:05Z"),
+                        i.toLong(),
+                        ForumEvent.LOGIN_RESULT,
+                        listOf(JournalField.Class("transport"), JournalField.ElapsedMs(5000L + i)),
+                    )
+                }
+            file.writeText(old.joinToString("\n", postfix = "\n"))
+            assertTrue(file.length() > ForumEventsJournal.MAX_BYTES)
+            val journal = journal(dir)
 
-        journal.record(ForumEvent.LOGIN_RESULT, JournalField.Class("expired"))
+            journal.record(ForumEvent.LOGIN_RESULT, JournalField.Class("expired"))
 
-        // The readback is sequenced behind the write on the journal's thread.
-        assertEquals("expired", journal.lastClassOf(ForumEvent.LOGIN_RESULT))
-        val lines = file.readLines()
-        assertEquals(2001, lines.size)
-        assertEquals(old.drop(2000), lines.dropLast(1))
-        assertTrue(lines.last().contains("\"class\":\"expired\""))
-        assertTrue(file.length() < ForumEventsJournal.MAX_BYTES)
-    }
+            // The readback is sequenced behind the write on the journal's thread.
+            assertEquals("expired", journal.lastClassOf(ForumEvent.LOGIN_RESULT))
+            val lines = file.readLines()
+            assertEquals(2001, lines.size)
+            assertEquals(old.drop(2000), lines.dropLast(1))
+            assertTrue(lines.last().contains("\"class\":\"expired\""))
+            assertTrue(file.length() < ForumEventsJournal.MAX_BYTES)
+        }
 
     @Test
-    fun a_session_id_handed_to_a_class_field_is_journaled_as_malformed(@TempDir dir: File) = runTest {
-        val journal = journal(dir)
+    fun a_session_id_handed_to_a_class_field_is_journaled_as_malformed(@TempDir dir: File) =
+        runTest {
+            val journal = journal(dir)
 
-        journal.record(ForumEvent.LOGIN_RESULT, JournalField.Class(sid))
-        journal.record(ForumEvent.LINK_RECEIVED, JournalField.Verdict(sid))
-        journal.record(ForumEvent.REPORT_COLLECT, JournalField.Reason(TEST_ADDRESS))
+            journal.record(ForumEvent.LOGIN_RESULT, JournalField.Class(sid))
+            journal.record(ForumEvent.LINK_RECEIVED, JournalField.Verdict(sid))
+            journal.record(ForumEvent.REPORT_COLLECT, JournalField.Reason(TEST_ADDRESS))
 
-        assertEquals("malformed", journal.lastClassOf(ForumEvent.LOGIN_RESULT))
-        val text = File(dir, ForumEventsJournal.FILE_NAME).readText()
-        assertFalse(text.contains(sid), text)
-        assertFalse(text.contains(TEST_ADDRESS), text)
-        assertEquals(3, Regex("\"malformed\"").findAll(text).count())
-    }
+            assertEquals("malformed", journal.lastClassOf(ForumEvent.LOGIN_RESULT))
+            val text = File(dir, ForumEventsJournal.FILE_NAME).readText()
+            assertFalse(text.contains(sid), text)
+            assertFalse(text.contains(TEST_ADDRESS), text)
+            assertEquals(3, Regex("\"malformed\"").findAll(text).count())
+        }
 
     @Test
     fun a_referrer_is_journaled_as_its_kind_never_as_the_app_or_site_it_names() {
@@ -149,7 +154,8 @@ class ForumEventsJournalTest {
 
     @Test
     fun every_class_the_app_can_journal_fits_the_class_grammar() {
-        val tunnelClasses = listOf("connecting", "reconnecting", "disconnecting", "blocking", "failed")
+        val tunnelClasses =
+            listOf("connecting", "reconnecting", "disconnecting", "blocking", "failed")
         val loginOutcomes =
             listOf(
                 WarrenForumLoginOutcome.Approved(ForumIdentity("lusab-babad-dovok", 3)),
@@ -200,7 +206,10 @@ class ForumEventsJournalTest {
         for (token in tokens) {
             assertEquals(token, JournalField.Class(token).value, "class $token")
         }
-        assertEquals("write", JournalField.Reason(collectReasonToken("collect failed: write")).value)
+        assertEquals(
+            "write",
+            JournalField.Reason(collectReasonToken("collect failed: write")).value,
+        )
         assertEquals(
             "notfound",
             JournalField.Reason(collectReasonToken("report unreadable: NotFound")).value,

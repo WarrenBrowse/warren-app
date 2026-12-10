@@ -1,11 +1,10 @@
 package com.warrenbrowse.vpn.app.forum
 
 /**
- * A validated `warren://attach-logs` deep link: the forum's "attach your
- * logs" page asking the app to attach its redacted problem report to the
- * topic [topicId], or, when it is [PRE_TOPIC], to a report still being
- * composed (the forum binds the logs to the topic after creation). A session
- * id typed by hand carries the topic the broker's meta named for it.
+ * A validated `warren://attach-logs` deep link: the forum's "attach your logs" page asking the app
+ * to attach its redacted problem report to the topic [topicId], or, when it is [PRE_TOPIC], to a
+ * report still being composed (the forum binds the logs to the topic after creation). A session id
+ * typed by hand carries the topic the broker's meta named for it.
  */
 data class ForumAttachLink(val sid: String, val host: String, val topicId: Long) {
     val isPreTopic: Boolean
@@ -18,9 +17,9 @@ data class ForumAttachLink(val sid: String, val host: String, val topicId: Long)
 }
 
 /**
- * The largest topic id every platform accepts: a JavaScript safe integer,
- * because the desktop carries the value through a `number` and the rule is
- * the same on every client (`fixtures/client-rules/forum_link.json`).
+ * The largest topic id every platform accepts: a JavaScript safe integer, because the desktop
+ * carries the value through a `number` and the rule is the same on every client
+ * (`fixtures/client-rules/forum_link.json`).
  */
 const val MAX_FORUM_TOPIC_ID: Long = 9_007_199_254_740_991L
 
@@ -34,11 +33,10 @@ sealed interface ForumAttachVerdict {
 }
 
 /**
- * Parse and validate a `warren://attach-logs?sid=..&topic=..&host=..` URL.
- * Mirrors the desktop `parseForumAttachUrl`, with the login parser's
- * rejection classes plus `missing-topic` and `bad-topic`; the Rust layer
- * re-validates the sid and the host before signing, so this is a fail-fast
- * guard, not the security boundary.
+ * Parse and validate a `warren://attach-logs?sid=..&topic=..&host=..` URL. Mirrors the desktop
+ * `parseForumAttachUrl`, with the login parser's rejection classes plus `missing-topic` and
+ * `bad-topic`; the Rust layer re-validates the sid and the host before signing, so this is a
+ * fail-fast guard, not the security boundary.
  */
 fun classifyForumAttachLink(
     rawUrl: String?,
@@ -48,7 +46,8 @@ fun classifyForumAttachLink(
     return when {
         rawUrl == null -> ForumAttachVerdict.Rejected("no-data")
         uri == null -> ForumAttachVerdict.Rejected("not-a-uri")
-        uri.scheme != expectedScheme -> ForumAttachVerdict.Rejected("wrong-scheme:${uri.scheme ?: "none"}")
+        uri.scheme != expectedScheme ->
+            ForumAttachVerdict.Rejected("wrong-scheme:${uri.scheme ?: "none"}")
         forumUriAction(uri) != ATTACH_LOGS_ACTION -> ForumAttachVerdict.Rejected("wrong-action")
         else -> classifyAttachQuery(parseForumQuery(uri.rawQuery))
     }
@@ -71,8 +70,8 @@ private fun classifyAttachQuery(params: Map<String, String>): ForumAttachVerdict
 }
 
 /**
- * A topic id as the link spells it: decimal digits only (so no sign), within
- * [MAX_FORUM_TOPIC_ID]; null otherwise.
+ * A topic id as the link spells it: decimal digits only (so no sign), within [MAX_FORUM_TOPIC_ID];
+ * null otherwise.
  */
 fun parseForumTopicId(text: String): Long? {
     if (!TOPIC_REGEX.matches(text)) return null
@@ -81,11 +80,10 @@ fun parseForumTopicId(text: String): Long? {
 }
 
 /**
- * The attach request a session id typed by hand stands for, against the one
- * allowlisted host, with the topic the broker's meta (`GET
- * /v1/attach/<sid>/meta`) named for the session: the attach page prints its
- * session id in the same shape as the sign-in code, and the topic is the one
- * thing the code itself cannot carry.
+ * The attach request a session id typed by hand stands for, against the one allowlisted host, with
+ * the topic the broker's meta (`GET /v1/attach/<sid>/meta`) named for the session: the attach page
+ * prints its session id in the same shape as the sign-in code, and the topic is the one thing the
+ * code itself cannot carry.
  */
 fun forumAttachLinkFromCode(sid: String, topicId: Long): ForumAttachLink =
     ForumAttachLink(sid, ALLOWED_CONNECT_HOST, topicId)

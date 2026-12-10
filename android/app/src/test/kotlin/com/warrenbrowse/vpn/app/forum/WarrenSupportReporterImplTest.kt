@@ -70,17 +70,18 @@ class WarrenSupportReporterImplTest {
     }
 
     @Test
-    fun the_report_header_carries_the_class_of_the_last_sign_in_result(@TempDir dir: File) = runTest {
-        val journal = RecordingJournal()
-        journal.record(ForumEvent.LOGIN_RESULT, JournalField.Class("transport"))
-        journal.record(ForumEvent.LOGIN_DEFERRED, JournalField.Class("connecting"))
-        val jni = FakeJniBridge()
+    fun the_report_header_carries_the_class_of_the_last_sign_in_result(@TempDir dir: File) =
+        runTest {
+            val journal = RecordingJournal()
+            journal.record(ForumEvent.LOGIN_RESULT, JournalField.Class("transport"))
+            journal.record(ForumEvent.LOGIN_DEFERRED, JournalField.Class("connecting"))
+            val jni = FakeJniBridge()
 
-        reporter(dir, jni, journal).collect(forSend = false).getOrThrow()
+            reporter(dir, jni, journal).collect(forSend = false).getOrThrow()
 
-        val metadata = jni.collectedMetadata.single()
-        assertTrue(metadata.contains("\"last-forum-login\":\"transport\""), metadata)
-    }
+            val metadata = jni.collectedMetadata.single()
+            assertTrue(metadata.contains("\"last-forum-login\":\"transport\""), metadata)
+        }
 
     @Test
     fun the_report_header_says_none_before_any_sign_in(@TempDir dir: File) = runTest {
@@ -104,15 +105,18 @@ class WarrenSupportReporterImplTest {
 
     @Test
     fun a_collection_prunes_the_stale_files_of_the_report_directory_and_keeps_the_fresh_ones(
-        @TempDir dir: File
+        @TempDir dir: File,
     ) = runTest {
         val reports = File(dir, WarrenSupportReporterImpl.REPORT_DIR).apply { mkdirs() }
         val sharedLongAgo =
             File(reports, "shared-warren-report-old.log").apply {
                 writeText("shared")
-                setLastModified(System.currentTimeMillis() - 2 * WarrenSupportReporterImpl.STALE_REPORT_MILLIS)
+                setLastModified(
+                    System.currentTimeMillis() - 2 * WarrenSupportReporterImpl.STALE_REPORT_MILLIS,
+                )
             }
-        val sharedJustNow = File(reports, "shared-warren-report-new.log").apply { writeText("shared") }
+        val sharedJustNow =
+            File(reports, "shared-warren-report-new.log").apply { writeText("shared") }
 
         reporter(dir).collect(forSend = false).getOrThrow()
 
@@ -139,33 +143,34 @@ class WarrenSupportReporterImplTest {
         }
 
     @Test
-    fun the_report_header_never_carries_the_forwarded_port_of_a_connected_tunnel(@TempDir dir: File) =
-        runTest {
-            // The display string has no colon in its Connected shape, so a cut
-            // at the colon kept the whole "Connected (mimicry, port 41231)":
-            // the port the exit assigned, in a report the wallet signs.
-            val jni = FakeJniBridge()
+    fun the_report_header_never_carries_the_forwarded_port_of_a_connected_tunnel(
+        @TempDir dir: File,
+    ) = runTest {
+        // The display string has no colon in its Connected shape, so a cut
+        // at the colon kept the whole "Connected (mimicry, port 41231)":
+        // the port the exit assigned, in a report the wallet signs.
+        val jni = FakeJniBridge()
 
-            reporter(
-                    dir,
-                    jni,
-                    tunnel =
-                        WarrenConnectedInfo.Connected(
-                            exitEndpointHost = "203.0.113.7:443",
-                            entryEndpointHost = null,
-                            multiHop = false,
-                            daita = false,
-                            assignedNatPmpPort = 41231,
-                        ),
-                )
-                .collect(forSend = false)
-                .getOrThrow()
+        reporter(
+                dir,
+                jni,
+                tunnel =
+                    WarrenConnectedInfo.Connected(
+                        exitEndpointHost = "203.0.113.7:443",
+                        entryEndpointHost = null,
+                        multiHop = false,
+                        daita = false,
+                        assignedNatPmpPort = 41231,
+                    ),
+            )
+            .collect(forSend = false)
+            .getOrThrow()
 
-            val metadata = jni.collectedMetadata.single()
-            assertTrue(metadata.contains("\"tunnel-state\":\"Connected\""), metadata)
-            assertFalse(metadata.contains("41231"), metadata)
-            assertFalse(metadata.contains("mimicry"), metadata)
-        }
+        val metadata = jni.collectedMetadata.single()
+        assertTrue(metadata.contains("\"tunnel-state\":\"Connected\""), metadata)
+        assertFalse(metadata.contains("41231"), metadata)
+        assertFalse(metadata.contains("mimicry"), metadata)
+    }
 
     @Test
     fun every_tunnel_state_maps_to_one_capitalised_word() {
@@ -173,14 +178,23 @@ class WarrenSupportReporterImplTest {
         assertEquals("Disconnected", tunnelStateWord(WarrenConnectedInfo.Disconnected))
         assertEquals("Connecting", tunnelStateWord(connecting))
         assertEquals("Reconnecting", tunnelStateWord(WarrenConnectedInfo.Reconnecting()))
-        assertEquals("Disconnecting", tunnelStateWord(WarrenConnectedInfo.Disconnecting(reconnecting = true)))
-        assertEquals("Blocking", tunnelStateWord(WarrenConnectedInfo.Blocking("exit 203.0.113.7 refused")))
+        assertEquals(
+            "Disconnecting",
+            tunnelStateWord(WarrenConnectedInfo.Disconnecting(reconnecting = true)),
+        )
+        assertEquals(
+            "Blocking",
+            tunnelStateWord(WarrenConnectedInfo.Blocking("exit 203.0.113.7 refused")),
+        )
     }
 
     @Test
     fun a_collector_failure_journals_the_step_and_the_io_kind_only(@TempDir dir: File) = runTest {
         val journal = RecordingJournal()
-        val jni = FakeJniBridge(collectAnswer = { """{"ok":false,"error":"report unreadable: NotFound"}""" })
+        val jni =
+            FakeJniBridge(
+                collectAnswer = { """{"ok":false,"error":"report unreadable: NotFound"}""" },
+            )
 
         val result = reporter(dir, jni, journal).collect(forSend = false)
 
@@ -192,13 +206,15 @@ class WarrenSupportReporterImplTest {
     }
 
     @Test
-    fun a_report_while_the_kill_switch_holds_is_deferred_and_journaled(@TempDir dir: File) = runTest {
-        val journal = RecordingJournal()
-        val reporter = reporter(dir, journal = journal, tunnel = WarrenConnectedInfo.Blocking("held"))
+    fun a_report_while_the_kill_switch_holds_is_deferred_and_journaled(@TempDir dir: File) =
+        runTest {
+            val journal = RecordingJournal()
+            val reporter =
+                reporter(dir, journal = journal, tunnel = WarrenConnectedInfo.Blocking("held"))
 
-        assertEquals(ForumPreflight.Defer("blocking"), reporter.preflight())
-        assertEquals("blocking", journal.lastClassOf(ForumEvent.REPORT_DEFERRED))
-    }
+            assertEquals(ForumPreflight.Defer("blocking"), reporter.preflight())
+            assertEquals("blocking", journal.lastClassOf(ForumEvent.REPORT_DEFERRED))
+        }
 
     @Test
     fun a_settled_tunnel_journals_nothing_at_preflight(@TempDir dir: File) = runTest {
@@ -211,7 +227,7 @@ class WarrenSupportReporterImplTest {
 
     @Test
     fun a_gzip_one_byte_over_the_cap_is_refused_before_the_wallet_or_the_bridge_is_touched(
-        @TempDir dir: File
+        @TempDir dir: File,
     ) = runTest {
         val jni = FakeJniBridge()
         val wallet = FakeWalletRepository()
@@ -252,7 +268,9 @@ class WarrenSupportReporterImplTest {
         // whole and refused) and the next byte must not (or the cap is low).
         val brokerMaxB64Chars = 16_000_000
         assertTrue(Base64.getEncoder().encodeToString(ByteArray(cap)).length <= brokerMaxB64Chars)
-        assertTrue(Base64.getEncoder().encodeToString(ByteArray(cap + 1)).length > brokerMaxB64Chars)
+        assertTrue(
+            Base64.getEncoder().encodeToString(ByteArray(cap + 1)).length > brokerMaxB64Chars,
+        )
     }
 
     @Test

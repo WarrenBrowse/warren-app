@@ -6,10 +6,9 @@ import kotlin.test.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * The Android arm of the desktop `isMultihopTunnelState`: a circuit is
- * multi-hop when the tunnel is up or coming up through an entry relay that is
- * a different host from the exit. Only the host is compared: the entry and
- * exit legs of a one-hop circuit can differ by port alone.
+ * The Android arm of the desktop `isMultihopTunnelState`: a circuit is multi-hop when the tunnel is
+ * up or coming up through an entry relay that is a different host from the exit. Only the host is
+ * compared: the entry and exit legs of a one-hop circuit can differ by port alone.
  */
 class TunnelStateMultihopTest {
 
@@ -76,8 +75,12 @@ class TunnelStateMultihopTest {
     @Test
     fun `a dial with no endpoint yet, and every torn-down state, is not a circuit`() {
         assertFalse(
-            TunnelState.Connecting(endpoint = null, location = null, featureIndicators = emptyList())
-                .isMultihopCircuit()
+            TunnelState.Connecting(
+                    endpoint = null,
+                    location = null,
+                    featureIndicators = emptyList(),
+                )
+                .isMultihopCircuit(),
         )
         assertFalse(TunnelState.Disconnected().isMultihopCircuit())
         assertFalse(TunnelState.Disconnecting(ActionAfterDisconnect.Nothing).isMultihopCircuit())

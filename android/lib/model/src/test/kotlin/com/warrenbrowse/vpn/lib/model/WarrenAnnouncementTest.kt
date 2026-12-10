@@ -5,12 +5,11 @@ import kotlin.test.assertFalse
 import org.junit.jupiter.api.Test
 
 /**
- * The voucher code is a bearer token worth a month of service, and the Rust
- * twin (`warren_announcements_updater::DisplayAnnouncement`) hand-writes its
- * Debug rendering to keep it out of one. A data class renders every field it
- * holds, so one `Logger.d { "banner: $notification" }` anywhere on the way to
- * the card would put the code in logcat, and `collectProblemReport` pipes a
- * logcat dump straight into what the user uploads.
+ * The voucher code is a bearer token worth a month of service, and the Rust twin
+ * (`warren_announcements_updater::DisplayAnnouncement`) hand-writes its Debug rendering to keep it
+ * out of one. A data class renders every field it holds, so one `Logger.d { "banner: $notification"
+ * }` anywhere on the way to the card would put the code in logcat, and `collectProblemReport` pipes
+ * a logcat dump straight into what the user uploads.
  */
 class WarrenAnnouncementTest {
 

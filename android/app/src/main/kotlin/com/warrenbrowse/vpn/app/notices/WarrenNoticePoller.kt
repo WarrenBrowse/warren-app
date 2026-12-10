@@ -24,17 +24,15 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 /**
- * When the next notices fetch runs, from what the last one brought back: the
- * daemon's `warren_notices_updater` cadence, kept here because Kotlin owns the
- * loop on Android.
+ * When the next notices fetch runs, from what the last one brought back: the daemon's
+ * `warren_notices_updater` cadence, kept here because Kotlin owns the loop on Android.
  *
- * Five minutes between checks, which is the delay an operator waits for a
- * publication or an erasure to reach a running client. Not shorter: the poll
- * is traffic the API can see, and erasing within minutes is what the feature
- * needs, not within seconds. After a transport failure the retry doubles from
- * 20 s up to 240 s, so a client that just regained a network does not sit a
- * full interval showing nothing (or showing a notice whose envelope is about
- * to lapse); a server that answered, whatever it said, clears the fast retry.
+ * Five minutes between checks, which is the delay an operator waits for a publication or an erasure
+ * to reach a running client. Not shorter: the poll is traffic the API can see, and erasing within
+ * minutes is what the feature needs, not within seconds. After a transport failure the retry
+ * doubles from 20 s up to 240 s, so a client that just regained a network does not sit a full
+ * interval showing nothing (or showing a notice whose envelope is about to lapse); a server that
+ * answered, whatever it said, clears the fast retry.
  */
 object WarrenNoticeCadence {
     val CHECK_INTERVAL: Duration = 5.minutes
@@ -59,20 +57,18 @@ object WarrenNoticeCadence {
 }
 
 /**
- * The foreground poll of the operator broadcast notices: one fetch on every
- * resume, then one every five minutes while the app is visible.
+ * The foreground poll of the operator broadcast notices: one fetch on every resume, then one every
+ * five minutes while the app is visible.
  *
- * No WorkManager and no service wake-up carries it. A background cadence would
- * make the app a periodic beacon for a banner nobody is looking at, and the
- * fetch on resume already catches up on whatever the operator published
- * meanwhile. That is the one place this differs from the desktop, where the
- * daemon polls beside its own relay-list refresh on a channel its API traffic
- * already uses.
+ * No WorkManager and no service wake-up carries it. A background cadence would make the app a
+ * periodic beacon for a banner nobody is looking at, and the fetch on resume already catches up on
+ * whatever the operator published meanwhile. That is the one place this differs from the desktop,
+ * where the daemon polls beside its own relay-list refresh on a channel its API traffic already
+ * uses.
  *
- * The fetch rides the shared API transport, so it leaves through the tunnel
- * whenever one is up. The host name still goes through the system resolver, so
- * a tunnel between states ([ForumPreflight]) defers the fetch instead of
- * hanging it for the transport's full timeout.
+ * The fetch rides the shared API transport, so it leaves through the tunnel whenever one is up. The
+ * host name still goes through the system resolver, so a tunnel between states ([ForumPreflight])
+ * defers the fetch instead of hanging it for the transport's full timeout.
  */
 class WarrenNoticePoller(
     private val jni: WarrenJniBridge,
@@ -92,10 +88,9 @@ class WarrenNoticePoller(
     }
 
     /**
-     * [run] while [wanted] is true and nothing while it is false. The gate is
-     * the privacy disclosure: nothing leaves this device before the user has
-     * accepted it, and a notice is worth no exception. Accepting fetches at
-     * once, so the first banner is never five minutes late.
+     * [run] while [wanted] is true and nothing while it is false. The gate is the privacy
+     * disclosure: nothing leaves this device before the user has accepted it, and a notice is worth
+     * no exception. Accepting fetches at once, so the first banner is never five minutes late.
      */
     suspend fun runWhile(wanted: Flow<Boolean>) {
         wanted.distinctUntilChanged().collectLatest { if (it) run() }
@@ -135,14 +130,13 @@ class WarrenNoticePoller(
 }
 
 /**
- * The `{"notices":[..],"fetch":..}` JNI envelope: the notices to display and
- * the fetch class. Pure, unit-tested.
+ * The `{"notices":[..],"fetch":..}` JNI envelope: the notices to display and the fetch class. Pure,
+ * unit-tested.
  *
- * A null list means the envelope could not be read at all, which is a failed
- * fetch rather than an empty set: taking the banner down because the boundary
- * answered nonsense would let a parsing bug erase a live operator message. A
- * single unreadable ROW is dropped and the rest of the set still shows, for
- * the same reason in the other direction.
+ * A null list means the envelope could not be read at all, which is a failed fetch rather than an
+ * empty set: taking the banner down because the boundary answered nonsense would let a parsing bug
+ * erase a live operator message. A single unreadable ROW is dropped and the rest of the set still
+ * shows, for the same reason in the other direction.
  */
 internal fun parseNoticesEnvelope(rawJson: String): Pair<List<WarrenNotice>?, String> =
     try {
@@ -162,7 +156,7 @@ internal fun parseNoticesEnvelope(rawJson: String): Pair<List<WarrenNotice>?, St
                         message = message,
                         level =
                             WarrenNoticeLevel.of(
-                                row["level"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                                row["level"]?.jsonPrimitive?.contentOrNull.orEmpty(),
                             ),
                     )
                 }

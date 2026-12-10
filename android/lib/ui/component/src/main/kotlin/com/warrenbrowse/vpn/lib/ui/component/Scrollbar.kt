@@ -64,12 +64,12 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastSumBy
+import com.warrenbrowse.vpn.lib.ui.theme.AppTheme
+import com.warrenbrowse.vpn.lib.ui.theme.color.AlphaScrollbar
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.collectLatest
-import com.warrenbrowse.vpn.lib.ui.theme.AppTheme
-import com.warrenbrowse.vpn.lib.ui.theme.color.AlphaScrollbar
 
 fun Modifier.drawHorizontalScrollbar(
     state: ScrollState,
@@ -244,7 +244,10 @@ private fun Modifier.drawScrollbar(
     reverseScrolling: Boolean,
     onDraw:
         DrawScope.(
-            reverseDirection: Boolean, atEnd: Boolean, color: Color, alpha: () -> Float,
+            reverseDirection: Boolean,
+            atEnd: Boolean,
+            color: Color,
+            alpha: () -> Float,
         ) -> Unit,
 ): Modifier = composed {
     val scrolled = remember {
@@ -307,7 +310,7 @@ private fun PreviewScrollbar() {
                         state = state,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = AlphaScrollbar),
                     )
-                    .verticalScroll(state)
+                    .verticalScroll(state),
         ) {
             repeat(50) {
                 Text(text = "Item ${it + 1}", modifier = Modifier.fillMaxWidth().padding(16.dp))
@@ -344,7 +347,7 @@ private fun PreviewHorizontalScrollbar() {
                     state = state,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = AlphaScrollbar),
                 )
-                .horizontalScroll(state)
+                .horizontalScroll(state),
     ) {
         repeat(50) {
             Text(

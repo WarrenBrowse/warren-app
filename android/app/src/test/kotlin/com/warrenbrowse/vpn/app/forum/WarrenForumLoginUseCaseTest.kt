@@ -18,7 +18,7 @@ class WarrenForumLoginUseCaseTest {
 
     @Test
     fun approving_while_the_tunnel_comes_up_defers_without_reading_the_wallet_or_calling_rust(
-        @TempDir dir: File
+        @TempDir dir: File,
     ) = runTest {
         val wallet = FakeWalletRepository()
         val jni = FakeJniBridge()
@@ -46,7 +46,11 @@ class WarrenForumLoginUseCaseTest {
     fun approving_with_the_tunnel_up_signs_through_rust_and_keeps_the_identity(@TempDir dir: File) =
         runTest {
             val jni =
-                FakeJniBridge(loginAnswer = { """{"ok":true,"handle":"lusab-babad-dovok","notify_slot":3}""" })
+                FakeJniBridge(
+                    loginAnswer = {
+                        """{"ok":true,"handle":"lusab-babad-dovok","notify_slot":3}"""
+                    },
+                )
             val identities = FakeForumIdentityRepository()
             val journal = ForumEventsJournal(dir, CoroutineScope(SupervisorJob()))
             val useCase =
@@ -57,7 +61,13 @@ class WarrenForumLoginUseCaseTest {
                     jni = jni,
                     tunnelState =
                         FakeTunnelStateProvider(
-                            WarrenConnectedInfo.Connected("203.0.113.7:443", null, false, false, null)
+                            WarrenConnectedInfo.Connected(
+                                "203.0.113.7:443",
+                                null,
+                                false,
+                                false,
+                                null,
+                            ),
                         ),
                 )
 
@@ -77,7 +87,7 @@ class WarrenForumLoginUseCaseTest {
 
     @Test
     fun a_bound_approval_hands_the_completion_to_the_prompt_and_only_its_class_to_the_journal(
-        @TempDir dir: File
+        @TempDir dir: File,
     ) = runTest {
         val handoff =
             "https://connect.warrenbrowse.com/handoff#sid=0123456789abcdef0123456789abcdef&code=042917"
@@ -85,7 +95,7 @@ class WarrenForumLoginUseCaseTest {
             FakeJniBridge(
                 loginAnswer = {
                     """{"ok":true,"handle":"lusab-babad-dovok","completion":{"code":"042917","handoff_url":"$handoff"}}"""
-                }
+                },
             )
         val journal = ForumEventsJournal(dir, CoroutineScope(SupervisorJob()))
         val useCase =

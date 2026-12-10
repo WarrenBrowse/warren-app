@@ -38,12 +38,12 @@ import com.warrenbrowse.vpn.lib.ui.theme.Dimens
 import org.koin.androidx.compose.koinViewModel
 
 /**
- * Restore another wallet from its recovery phrase without erasing the current
- * one first (desktop `RestoreMnemonicView`, pushed from the keys view).
+ * Restore another wallet from its recovery phrase without erasing the current one first (desktop
+ * `RestoreMnemonicView`, pushed from the keys view).
  *
- * The import overwrites the persisted wallet, so it goes through an explicit
- * confirmation: unlike the login screen, the user reaching this screen already
- * holds an identity that only its own phrase can bring back.
+ * The import overwrites the persisted wallet, so it goes through an explicit confirmation: unlike
+ * the login screen, the user reaching this screen already holds an identity that only its own
+ * phrase can bring back.
  */
 @Composable
 fun WarrenRestoreMnemonicScreen(
@@ -104,8 +104,7 @@ fun WarrenRestoreMnemonicScreen(
 
 /**
  * The restore step without its wallet plumbing, so a device test can render it with a phrase of
- * either length. The import replaces the wallet in place, hence the confirmation before
- * [onImport].
+ * either length. The import replaces the wallet in place, hence the confirmation before [onImport].
  */
 @Composable
 fun WarrenRestoreMnemonicContent(
@@ -143,17 +142,17 @@ fun WarrenRestoreMnemonicContent(
             },
         ) { scaffoldModifier ->
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .then(scaffoldModifier)
-                    .background(MaterialTheme.colorScheme.surface)
-                    .verticalScroll(scrollState)
-                    .padding(
-                        start = Dimens.sideMargin,
-                        end = Dimens.sideMargin,
-                        top = Dimens.screenTopMargin,
-                        bottom = Dimens.screenBottomMargin,
-                    ),
+                modifier =
+                    Modifier.fillMaxSize()
+                        .then(scaffoldModifier)
+                        .background(MaterialTheme.colorScheme.surface)
+                        .verticalScroll(scrollState)
+                        .padding(
+                            start = Dimens.sideMargin,
+                            end = Dimens.sideMargin,
+                            top = Dimens.screenTopMargin,
+                            bottom = Dimens.screenBottomMargin,
+                        ),
                 verticalArrangement = Arrangement.spacedBy(Dimens.mediumPadding),
             ) {
                 RestoreForm(

@@ -11,11 +11,10 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Test
 
 /**
- * When Android reads the list again while no tunnel carries traffic. The
- * timings themselves are the shared Rust crate's (`warren-list-reads`, tested
- * there); [desktopRules] restates them so the JVM test needs no native library,
- * and these tests pin how the reads are driven: when they start, what skips
- * one, that one never holds a dial, and what is told when one is answered.
+ * When Android reads the list again while no tunnel carries traffic. The timings themselves are the
+ * shared Rust crate's (`warren-list-reads`, tested there); [desktopRules] restates them so the JVM
+ * test needs no native library, and these tests pin how the reads are driven: when they start, what
+ * skips one, that one never holds a dial, and what is told when one is answered.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ListReadsTest {

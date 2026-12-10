@@ -46,9 +46,9 @@ enum class LinkSource(val token: String) {
 }
 
 /**
- * One field of a journal line. The key set is closed and every value is a
- * number, a flag, or a token checked against a grammar shorter than a session
- * id, so no call site has a field to put a sid, an address or a handle in.
+ * One field of a journal line. The key set is closed and every value is a number, a flag, or a
+ * token checked against a grammar shorter than a session id, so no call site has a field to put a
+ * sid, an address or a handle in.
  */
 sealed interface JournalField {
     val key: String
@@ -140,10 +140,9 @@ sealed interface JournalField {
         const val MALFORMED = "malformed"
 
         /**
-         * A class token is lowercase words joined by hyphens or a colon, at most
-         * [MAX_TOKEN_CHARS] long: shorter than a session id (32 hex characters)
-         * and an SS58 address (49), so neither fits even through a wrong call
-         * site. Anything else is journaled as [MALFORMED].
+         * A class token is lowercase words joined by hyphens or a colon, at most [MAX_TOKEN_CHARS]
+         * long: shorter than a session id (32 hex characters) and an SS58 address (49), so neither
+         * fits even through a wrong call site. Anything else is journaled as [MALFORMED].
          */
         const val MAX_TOKEN_CHARS = 24
         private val CLASS_TOKEN = Regex("[a-z][a-z0-9]*(?:[-:][a-z0-9]+)*")
@@ -162,16 +161,14 @@ interface ForumJournal {
 }
 
 /**
- * The forum flows' event journal: one JSON line per step of every sign-in
- * attempt (link received and its verdict, prompt shown, approved, declined,
- * signed, the outcome class and how long it took), in the Kotlin log
- * directory so the problem-report collector carries it like any other log.
+ * The forum flows' event journal: one JSON line per step of every sign-in attempt (link received
+ * and its verdict, prompt shown, approved, declined, signed, the outcome class and how long it
+ * took), in the Kotlin log directory so the problem-report collector carries it like any other log.
  *
- * It exists because the app's rolling logs are filled by the tunnel first,
- * and the one thing a report about "the forum sign-in does not work" needs
- * is the history of the attempts. Nothing identifying is ever written: the
- * fields are [JournalField]s, whose types leave no room for a sid, an
- * address or a handle.
+ * It exists because the app's rolling logs are filled by the tunnel first, and the one thing a
+ * report about "the forum sign-in does not work" needs is the history of the attempts. Nothing
+ * identifying is ever written: the fields are [JournalField]s, whose types leave no room for a sid,
+ * an address or a handle.
  */
 class ForumEventsJournal(private val logDir: File, private val scope: CoroutineScope) :
     ForumJournal {
@@ -197,10 +194,10 @@ class ForumEventsJournal(private val logDir: File, private val scope: CoroutineS
     }
 
     /**
-     * Sequenced behind the pending writes on the journal's own thread, so a
-     * record followed by a readback sees the record. The report header reads
-     * the last `login.result` this way: the staff read the header before the
-     * logs, and what the last sign-in attempt said is its most useful line.
+     * Sequenced behind the pending writes on the journal's own thread, so a record followed by a
+     * readback sees the record. The report header reads the last `login.result` this way: the staff
+     * read the header before the logs, and what the last sign-in attempt said is its most useful
+     * line.
      */
     override suspend fun lastClassOf(event: ForumEvent): String? =
         withContext(dispatcher) {
@@ -242,9 +239,8 @@ class ForumEventsJournal(private val logDir: File, private val scope: CoroutineS
         }
 
         /**
-         * The `class` of one journal line when it is an [event] line, else
-         * null. A line that does not parse (a process killed mid-write) is
-         * skipped rather than failing the readback.
+         * The `class` of one journal line when it is an [event] line, else null. A line that does
+         * not parse (a process killed mid-write) is skipped rather than failing the readback.
          */
         fun classOf(line: String, event: ForumEvent): String? =
             try {

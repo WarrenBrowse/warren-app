@@ -8,7 +8,7 @@ class ExitLoadBadgeTest {
 
     private val stats: WarrenNetworkStats =
         WarrenNetworkStatsParser.parse(
-            requireNotNull(javaClass.getResource("/network-stats-v1.json")).readText()
+            requireNotNull(javaClass.getResource("/network-stats-v1.json")).readText(),
         )!!
 
     private val live = stats.exits[0]

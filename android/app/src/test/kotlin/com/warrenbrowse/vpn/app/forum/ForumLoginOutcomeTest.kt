@@ -57,31 +57,68 @@ class ForumLoginOutcomeTest {
 
     @Test
     fun malformed_json_is_a_failure_not_a_crash() {
-        assertTrue(parseForumLoginOutcome("not json", approvedSid) is WarrenForumLoginOutcome.Failure)
+        assertTrue(
+            parseForumLoginOutcome("not json", approvedSid) is WarrenForumLoginOutcome.Failure,
+        )
     }
 
     @Test
     fun the_prompt_picks_the_message_matching_the_outcome() {
         assertEquals(
             "fix-clock",
-            failureMessageFor(WarrenForumLoginOutcome.ClockSkew, "sub", "wallet", "fix-clock", "expired", "busy", "generic"),
+            failureMessageFor(
+                WarrenForumLoginOutcome.ClockSkew,
+                "sub",
+                "wallet",
+                "fix-clock",
+                "expired",
+                "busy",
+                "generic",
+            ),
         )
         assertEquals(
             "sub",
-            failureMessageFor(WarrenForumLoginOutcome.SubscriptionRequired, "sub", "wallet", "fix-clock", "expired", "busy", "generic"),
+            failureMessageFor(
+                WarrenForumLoginOutcome.SubscriptionRequired,
+                "sub",
+                "wallet",
+                "fix-clock",
+                "expired",
+                "busy",
+                "generic",
+            ),
         )
         assertEquals(
             "wallet",
-            failureMessageFor(WarrenForumLoginOutcome.WalletNotReady, "sub", "wallet", "fix-clock", "expired", "busy", "generic"),
+            failureMessageFor(
+                WarrenForumLoginOutcome.WalletNotReady,
+                "sub",
+                "wallet",
+                "fix-clock",
+                "expired",
+                "busy",
+                "generic",
+            ),
         )
         assertEquals(
             "generic",
-            failureMessageFor(WarrenForumLoginOutcome.Failure("x"), "sub", "wallet", "fix-clock", "expired", "busy", "generic"),
+            failureMessageFor(
+                WarrenForumLoginOutcome.Failure("x"),
+                "sub",
+                "wallet",
+                "fix-clock",
+                "expired",
+                "busy",
+                "generic",
+            ),
         )
         // A deferral is not a failure of the session: its own message, and
         // the prompt stays armed for the retry.
         val deferred = WarrenForumLoginOutcome.Deferred("connecting")
-        assertEquals("busy", failureMessageFor(deferred, "sub", "wallet", "fix-clock", "expired", "busy", "generic"))
+        assertEquals(
+            "busy",
+            failureMessageFor(deferred, "sub", "wallet", "fix-clock", "expired", "busy", "generic"),
+        )
         assertFalse(isTerminalOutcome(deferred))
         assertEquals("deferred-connecting", outcomeClass(deferred))
     }
@@ -105,13 +142,16 @@ class ForumLoginOutcomeTest {
         // name the same way. A slot is optional, a handle absent means unknown.
         assertEquals(
             WarrenForumLoginOutcome.Approved(
-                com.warrenbrowse.vpn.lib.model.forum.ForumIdentity("lusab-babad-dovok", 42)
+                com.warrenbrowse.vpn.lib.model.forum.ForumIdentity("lusab-babad-dovok", 42),
             ),
-            parseForumLoginOutcome("""{"ok":true,"handle":"lusab-babad-dovok","notify_slot":42}""", approvedSid),
+            parseForumLoginOutcome(
+                """{"ok":true,"handle":"lusab-babad-dovok","notify_slot":42}""",
+                approvedSid,
+            ),
         )
         assertEquals(
             WarrenForumLoginOutcome.Approved(
-                com.warrenbrowse.vpn.lib.model.forum.ForumIdentity("lusab-babad-dovok", null)
+                com.warrenbrowse.vpn.lib.model.forum.ForumIdentity("lusab-babad-dovok", null),
             ),
             parseForumLoginOutcome("""{"ok":true,"handle":"lusab-babad-dovok"}""", approvedSid),
         )
@@ -126,10 +166,16 @@ class ForumLoginOutcomeTest {
                 identity = null,
                 completion = ForumLoginCompletion("042917", handoff),
             ),
-            parseForumLoginOutcome("""{"ok":true,"completion":{"code":"042917","handoff_url":"$handoff"}}""", approvedSid),
+            parseForumLoginOutcome(
+                """{"ok":true,"completion":{"code":"042917","handoff_url":"$handoff"}}""",
+                approvedSid,
+            ),
         )
         assertEquals(
-            WarrenForumLoginOutcome.Approved(identity = null, completion = ForumLoginCompletion("042917", null)),
+            WarrenForumLoginOutcome.Approved(
+                identity = null,
+                completion = ForumLoginCompletion("042917", null),
+            ),
             parseForumLoginOutcome("""{"ok":true,"completion":{"code":"042917"}}""", approvedSid),
         )
     }
@@ -143,7 +189,10 @@ class ForumLoginOutcomeTest {
             parseForumLoginOutcome("""{"ok":true,"completion":{"code":"42917"}}""", approvedSid),
         )
         assertEquals(
-            WarrenForumLoginOutcome.Approved(identity = null, completion = ForumLoginCompletion("042917", null)),
+            WarrenForumLoginOutcome.Approved(
+                identity = null,
+                completion = ForumLoginCompletion("042917", null),
+            ),
             parseForumLoginOutcome(
                 """{"ok":true,"completion":{"code":"042917","handoff_url":"https://evil.example/handoff#sid=0123456789abcdef0123456789abcdef&code=042917"}}""",
                 approvedSid,
@@ -164,7 +213,10 @@ class ForumLoginOutcomeTest {
             )
 
         assertEquals(
-            WarrenForumLoginOutcome.Approved(identity = null, completion = ForumLoginCompletion("042917", null)),
+            WarrenForumLoginOutcome.Approved(
+                identity = null,
+                completion = ForumLoginCompletion("042917", null),
+            ),
             outcome,
         )
     }
@@ -176,10 +228,14 @@ class ForumLoginOutcomeTest {
                 "042917",
                 "https://connect.warrenbrowse.com/handoff#sid=0123456789abcdef0123456789abcdef&code=042917",
             )
-        val printed = WarrenForumLoginOutcome.Approved(identity = null, completion = completion).toString()
+        val printed =
+            WarrenForumLoginOutcome.Approved(identity = null, completion = completion).toString()
         assertFalse(printed.contains("042917"), printed)
         assertFalse(printed.contains("0123456789abcdef"), printed)
-        assertEquals("approved-bound", outcomeClass(WarrenForumLoginOutcome.Approved(null, completion)))
+        assertEquals(
+            "approved-bound",
+            outcomeClass(WarrenForumLoginOutcome.Approved(null, completion)),
+        )
     }
 
     @Test
@@ -191,13 +247,25 @@ class ForumLoginOutcomeTest {
         assertTrue(isTerminalOutcome(WarrenForumLoginOutcome.Expired))
         assertEquals(
             "expired",
-            failureMessageFor(WarrenForumLoginOutcome.Expired, "sub", "wallet", "fix-clock", "expired", "busy", "generic"),
+            failureMessageFor(
+                WarrenForumLoginOutcome.Expired,
+                "sub",
+                "wallet",
+                "fix-clock",
+                "expired",
+                "busy",
+                "generic",
+            ),
         )
     }
 
     @Test
     fun a_failure_keeps_its_reason_class_for_the_log_and_stays_generic_for_the_user() {
-        val outcome = parseForumLoginOutcome("""{"ok":false,"error":"error","reason":"transport"}""", approvedSid)
+        val outcome =
+            parseForumLoginOutcome(
+                """{"ok":false,"error":"error","reason":"transport"}""",
+                approvedSid,
+            )
         assertEquals(WarrenForumLoginOutcome.Failure("transport"), outcome)
         assertEquals("transport", outcomeClass(outcome))
         assertEquals(
@@ -229,11 +297,17 @@ class ForumLoginOutcomeTest {
                         WarrenForumLoginOutcome.Approved(
                             identity =
                                 expect.stringOrNull("handle")?.let {
-                                    ForumIdentity(it, expect["notify_slot"]?.jsonPrimitive?.intOrNull)
+                                    ForumIdentity(
+                                        it,
+                                        expect["notify_slot"]?.jsonPrimitive?.intOrNull,
+                                    )
                                 },
                             completion =
                                 expect["completion"]?.jsonObject?.let {
-                                    ForumLoginCompletion(it.string("code"), it.stringOrNull("handoff_url"))
+                                    ForumLoginCompletion(
+                                        it.string("code"),
+                                        it.stringOrNull("handoff_url"),
+                                    )
                                 },
                         )
                     "subscription-required" -> WarrenForumLoginOutcome.SubscriptionRequired

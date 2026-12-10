@@ -1,6 +1,5 @@
 package com.warrenbrowse.vpn.app.forum
 
-import com.warrenbrowse.vpn.lib.ui.theme.WarrenFonts
 import android.app.Activity
 import android.widget.Toast
 import androidx.compose.foundation.horizontalScroll
@@ -19,7 +18,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +31,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.warrenbrowse.vpn.lib.ui.component.ScaffoldWithSmallTopBar
 import com.warrenbrowse.vpn.lib.ui.component.button.NavigateBackIconButton
 import com.warrenbrowse.vpn.lib.ui.designsystem.PrimaryButton
@@ -40,6 +39,7 @@ import com.warrenbrowse.vpn.lib.ui.designsystem.WarrenCircularProgressIndicatorS
 import com.warrenbrowse.vpn.lib.ui.designsystem.WarrenTextButton
 import com.warrenbrowse.vpn.lib.ui.resource.R
 import com.warrenbrowse.vpn.lib.ui.theme.Dimens
+import com.warrenbrowse.vpn.lib.ui.theme.WarrenFonts
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -50,22 +50,20 @@ import org.koin.compose.koinInject
 private const val PREVIEW_MAX_BYTES = 400_000
 
 /**
- * Consent prompt for attaching the redacted problem report to a forum bug
- * report, the mirror of the desktop `ForumAttachPrompt`. The app
- * NEVER uploads silently: the report is collected and sent only after the
- * user approves here, and the exact report can be read first ("View the
- * logs"). Observes [ForumAttachController.pending]; a `warren://attach-logs`
- * link, or a session id typed by hand that the broker holds as an attach
- * session, shows the prompt. Declining tells the provider so the waiting
- * forum page shows "cancelled".
+ * Consent prompt for attaching the redacted problem report to a forum bug report, the mirror of the
+ * desktop `ForumAttachPrompt`. The app NEVER uploads silently: the report is collected and sent
+ * only after the user approves here, and the exact report can be read first ("View the logs").
+ * Observes [ForumAttachController.pending]; a `warren://attach-logs` link, or a session id typed by
+ * hand that the broker holds as an attach session, shows the prompt. Declining tells the provider
+ * so the waiting forum page shows "cancelled".
  *
- * The prompt state and the upload live on the controller, not here: a
- * rotation recreates this composable while the upload is out, and a host
- * that owned them would re-arm Approve over it and drop the outcome.
+ * The prompt state and the upload live on the controller, not here: a rotation recreates this
+ * composable while the upload is out, and a host that owned them would re-arm Approve over it and
+ * drop the outcome.
  *
- * A failure keeps the prompt open with the reason inline, as the login
- * prompt does: clearing it would discard the captured link and send the
- * person back through the browser for a transient failure.
+ * A failure keeps the prompt open with the reason inline, as the login prompt does: clearing it
+ * would discard the captured link and send the person back through the browser for a transient
+ * failure.
  */
 @Composable
 fun ForumAttachPromptHost() {
@@ -132,7 +130,8 @@ fun ForumAttachPromptHost() {
                         WarrenForumAttachOutcome.Attached -> state.markAttached(attempt)
                         else -> state.settle(attempt, outcome, messages.failureFor(outcome))
                     }
-                if (!applied) journal.record(ForumEvent.ATTACH_RESULT, JournalField.Class("superseded"))
+                if (!applied)
+                    journal.record(ForumEvent.ATTACH_RESULT, JournalField.Class("superseded"))
             }
         }
     }
@@ -191,7 +190,9 @@ fun ForumAttachPromptHost() {
         },
     )
 
-    state.previewPath?.let { path -> AttachReportPreview(path = path, onClose = state::closePreview) }
+    state.previewPath?.let { path ->
+        AttachReportPreview(path = path, onClose = state::closePreview)
+    }
 }
 
 /** What the request is, what leaves the device, the preview, the inline notices. */
@@ -207,7 +208,7 @@ private fun AttachPromptBody(
                 stringResource(R.string.forum_attach_body_pre_topic)
             } else {
                 stringResource(R.string.forum_attach_body_topic, link.topicId)
-            }
+            },
         )
         Text(stringResource(R.string.forum_attach_body_second))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -248,8 +249,8 @@ private fun AttachPromptBody(
 }
 
 /**
- * The first [PREVIEW_MAX_BYTES] of the report, read without loading the rest:
- * a report can run to tens of megabytes and the screen shows one slice of it.
+ * The first [PREVIEW_MAX_BYTES] of the report, read without loading the rest: a report can run to
+ * tens of megabytes and the screen shows one slice of it.
  */
 private fun readPreview(file: File): String {
     val buffer = ByteArray(PREVIEW_MAX_BYTES + 1)
@@ -266,20 +267,23 @@ private fun readPreview(file: File): String {
 }
 
 /**
- * The exact redacted report about to be sent, full screen over the prompt:
- * the Report-a-problem screen's preview, reachable from a dialog that has no
- * navigator of its own. Read-only; the approval stays on the prompt behind.
+ * The exact redacted report about to be sent, full screen over the prompt: the Report-a-problem
+ * screen's preview, reachable from a dialog that has no navigator of its own. Read-only; the
+ * approval stays on the prompt behind.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AttachReportPreview(path: String, onClose: () -> Unit) {
     var text by remember(path) { mutableStateOf<String?>(null) }
     LaunchedEffect(path) {
-        text = withContext(Dispatchers.IO) { runCatching { readPreview(File(path)) }.getOrNull() } ?: ""
+        text =
+            withContext(Dispatchers.IO) { runCatching { readPreview(File(path)) }.getOrNull() }
+                ?: ""
     }
     Dialog(
         onDismissRequest = onClose,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        properties =
+            DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         ScaffoldWithSmallTopBar(
             appBarTitle = stringResource(R.string.report_problem_preview_title),
@@ -291,7 +295,7 @@ private fun AttachReportPreview(path: String, onClose: () -> Unit) {
                         .then(modifier)
                         .verticalScroll(rememberScrollState())
                         .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = Dimens.sideMargin, vertical = Dimens.mediumPadding)
+                        .padding(horizontal = Dimens.sideMargin, vertical = Dimens.mediumPadding),
             ) {
                 Text(
                     text = text ?: stringResource(R.string.report_problem_collecting),
@@ -304,8 +308,8 @@ private fun AttachReportPreview(path: String, onClose: () -> Unit) {
 }
 
 /**
- * The prompt's copy, resolved in composition so the click handlers, which run
- * outside it, hold plain strings.
+ * The prompt's copy, resolved in composition so the click handlers, which run outside it, hold
+ * plain strings.
  */
 private class AttachMessages(
     private val attached: String,
@@ -320,9 +324,9 @@ private class AttachMessages(
     private val generic: String,
 ) {
     /**
-     * A pre-topic report is parked, not delivered: it reaches the support
-     * team once the forum tab posts the topic and binds it, so the toast
-     * sends the person back there rather than announcing a delivery.
+     * A pre-topic report is parked, not delivered: it reaches the support team once the forum tab
+     * posts the topic and binds it, so the toast sends the person back there rather than announcing
+     * a delivery.
      */
     fun attachedFor(link: ForumAttachLink): String = if (link.isPreTopic) received else attached
 

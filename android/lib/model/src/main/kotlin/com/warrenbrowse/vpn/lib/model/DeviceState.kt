@@ -7,8 +7,7 @@ import kotlinx.parcelize.Parcelize
 // (account/pubkey); there is no per-"device" abstraction. `LoggedIn`
 // carries the account identity; `Revoked` keeps the recovery-to-login path.
 sealed class DeviceState : Parcelable {
-    @Parcelize
-    data class LoggedIn(val accountNumber: AccountNumber) : DeviceState()
+    @Parcelize data class LoggedIn(val accountNumber: AccountNumber) : DeviceState()
 
     @Parcelize data object LoggedOut : DeviceState()
 

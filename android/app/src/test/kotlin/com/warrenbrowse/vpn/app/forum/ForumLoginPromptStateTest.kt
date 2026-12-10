@@ -50,7 +50,11 @@ class ForumLoginPromptStateTest {
         state.bind(first, token = 1L)
         val attempt = state.begin()
 
-        state.settle(attempt, WarrenForumLoginOutcome.Deferred("connecting"), message = "tunnel busy")
+        state.settle(
+            attempt,
+            WarrenForumLoginOutcome.Deferred("connecting"),
+            message = "tunnel busy",
+        )
 
         assertFalse(state.busy)
         assertFalse(state.terminal)
@@ -113,7 +117,9 @@ class ForumLoginPromptStateTest {
         state.bind(first, token = 1L)
         val attempt = state.begin()
 
-        assertTrue(state.complete(attempt, first, ForumLoginCompletion(code, handoff), nowMillis = 1_000L))
+        assertTrue(
+            state.complete(attempt, first, ForumLoginCompletion(code, handoff), nowMillis = 1_000L),
+        )
 
         assertFalse(state.approved)
         assertFalse(state.busy)
@@ -146,7 +152,12 @@ class ForumLoginPromptStateTest {
         val state = ForumLoginPromptState()
         state.bind(typed, token = 1L)
 
-        state.complete(state.begin(), typed, ForumLoginCompletion(code, handoff), nowMillis = 1_000L)
+        state.complete(
+            state.begin(),
+            typed,
+            ForumLoginCompletion(code, handoff),
+            nowMillis = 1_000L,
+        )
 
         assertEquals(ForumCompletionScreen.SHOW_CODE, state.completion!!.screen)
         assertTrue(state.codeRevealed)
@@ -208,7 +219,12 @@ class ForumLoginPromptStateTest {
 
         val typed = forumLoginLinkFromCode(first.sid)
         state.bind(typed, token = 2L)
-        state.complete(state.begin(), typed, ForumLoginCompletion(code, handoff), nowMillis = 1_000L)
+        state.complete(
+            state.begin(),
+            typed,
+            ForumLoginCompletion(code, handoff),
+            nowMillis = 1_000L,
+        )
         assertNull(state.takeFinishUrl(late))
     }
 
@@ -219,7 +235,9 @@ class ForumLoginPromptStateTest {
         val stale = state.begin()
         state.bind(second, token = 2L)
 
-        assertFalse(state.complete(stale, first, ForumLoginCompletion(code, handoff), nowMillis = 1_000L))
+        assertFalse(
+            state.complete(stale, first, ForumLoginCompletion(code, handoff), nowMillis = 1_000L),
+        )
         assertNull(state.completion)
         assertNull(state.takeHandoffToOpen(1_000L))
     }

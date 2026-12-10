@@ -1,16 +1,16 @@
 package com.warrenbrowse.vpn.lib.model
 
+import com.warrenbrowse.vpn.lib.model.Latitude.Companion.mean
 import kotlin.math.cos
 import kotlin.math.pow
 import kotlin.math.sqrt
-import com.warrenbrowse.vpn.lib.model.Latitude.Companion.mean
 
 data class LatLong(val latitude: Latitude, val longitude: Longitude) {
 
     fun degreeDistanceTo(other: LatLong): Float =
         sqrt(
             latitude.distanceTo(other.latitude).pow(2f) +
-                (longitude.distanceTo(other.longitude).pow(2f))
+                (longitude.distanceTo(other.longitude).pow(2f)),
         )
 
     operator fun plus(other: LatLong) =
@@ -34,7 +34,7 @@ data class LatLong(val latitude: Latitude, val longitude: Longitude) {
                 latitude.distanceTo(other.latitude).toRadians().pow(2) +
                     (cos(mean(latitude, other.latitude).value.toRadians()) *
                             longitude.distanceTo(other.longitude).toRadians())
-                        .pow(2)
+                        .pow(2),
             )
 
     companion object {

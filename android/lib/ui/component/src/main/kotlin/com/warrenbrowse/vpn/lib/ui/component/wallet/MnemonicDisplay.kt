@@ -41,21 +41,19 @@ import com.warrenbrowse.vpn.lib.ui.resource.R
  * Read-only display of a BIP39 mnemonic.
  *
  * By default the phrase is blurred and the user taps to reveal (defeats
- * clipboard-scraping/over-the-shoulder leaks). Pass [alwaysRevealed] = true to
- * show it unblurred from the start (the backup screen, which mirrors the
- * desktop where the phrase is always visible alongside a copy action).
+ * clipboard-scraping/over-the-shoulder leaks). Pass [alwaysRevealed] = true to show it unblurred
+ * from the start (the backup screen, which mirrors the desktop where the phrase is always visible
+ * alongside a copy action).
  *
- * The phrase is drawn as a grid of numbered word cards that serves both
- * lengths: two columns for 12 words, three tighter ones for 24, and fewer
- * where the screen or the font would break a word (see [mnemonicGridColumns]).
+ * The phrase is drawn as a grid of numbered word cards that serves both lengths: two columns for 12
+ * words, three tighter ones for 24, and fewer where the screen or the font would break a word (see
+ * [mnemonicGridColumns]).
  *
  * Caller responsibilities:
- *   - The `phrase` parameter is the cleartext mnemonic and must only be
- *     supplied just-in-time after `WalletRepository.unlock()`. Once this
- *     composable exits scope the reference goes away.
- *   - Wrap a navigation-onBack handler that re-locks the wallet (set
- *     `WalletState` back to `Locked`) so the mnemonic does not leak into
- *     a paused Activity.
+ * - The `phrase` parameter is the cleartext mnemonic and must only be supplied just-in-time after
+ *   `WalletRepository.unlock()`. Once this composable exits scope the reference goes away.
+ * - Wrap a navigation-onBack handler that re-locks the wallet (set `WalletState` back to `Locked`)
+ *   so the mnemonic does not leak into a paused Activity.
  */
 @Composable
 fun MnemonicDisplay(
@@ -74,35 +72,44 @@ fun MnemonicDisplay(
     ) {
         if (!alwaysRevealed) {
             Text(
-                text = stringResource(
-                    if (revealed) R.string.wallet_mnemonic_hide_hint
-                    else R.string.wallet_mnemonic_reveal_hint
-                ),
+                text =
+                    stringResource(
+                        if (revealed) R.string.wallet_mnemonic_hide_hint
+                        else R.string.wallet_mnemonic_reveal_hint,
+                    ),
                 style = MaterialTheme.typography.bodyMedium,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
         Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(if (alwaysRevealed) Modifier else Modifier.clickable { revealed = !revealed }),
+            modifier =
+                Modifier.fillMaxWidth()
+                    .then(
+                        if (alwaysRevealed) Modifier
+                        else Modifier.clickable { revealed = !revealed },
+                    ),
         ) {
             MnemonicGrid(
                 words = words,
                 sizedOn = sizedOn,
-                modifier = Modifier
-                    // Keep the recovery words out of the accessibility tree and
-                    // screenshots taken by services that honor sensitivity.
-                    .semantics { isSensitiveData = true }
-                    .then(if (revealed) Modifier else Modifier.blur(BLUR_RADIUS_DP.dp)),
+                modifier =
+                    Modifier
+                        // Keep the recovery words out of the accessibility tree and
+                        // screenshots taken by services that honor sensitivity.
+                        .semantics { isSensitiveData = true }
+                        .then(if (revealed) Modifier else Modifier.blur(BLUR_RADIUS_DP.dp)),
             )
         }
     }
 }
 
 @Composable
-private fun MnemonicGrid(words: List<String>, sizedOn: List<String>, modifier: Modifier = Modifier) {
+private fun MnemonicGrid(
+    words: List<String>,
+    sizedOn: List<String>,
+    modifier: Modifier = Modifier,
+) {
     val compact = words.size > MNEMONIC_WORD_COUNTS.first()
     val metrics = if (compact) GridMetrics.Compact else GridMetrics.Regular
     // A hyphen inside a word of the phrase would be copied onto the paper with it.
@@ -196,8 +203,8 @@ private fun MnemonicWord(
 /**
  * The spacing of the grid. The regular one is the spacing a 12-word phrase has always had. The
  * compact one, with [COMPACT_WORD_SP] and no letter spacing, is what lets three columns hold the
- * widest words of the list ("mushroom", "remember") side by side on a phone 360 dp wide, so that
- * a 24-word grid is no taller than the 12-word one.
+ * widest words of the list ("mushroom", "remember") side by side on a phone 360 dp wide, so that a
+ * 24-word grid is no taller than the 12-word one.
  */
 private enum class GridMetrics(
     val columnGap: Dp,
@@ -232,8 +239,8 @@ const val MNEMONIC_WORD_TEST_TAG = "mnemonic_word_test_tag"
 
 /**
  * The words the grid draws: the phrase once revealed, the same placeholder in every cell before.
- * The blur alone is not enough, since Compose ignores it before Android 12 and the words would
- * then be readable without a tap.
+ * The blur alone is not enough, since Compose ignores it before Android 12 and the words would then
+ * be readable without a tap.
  */
 internal fun mnemonicWordsShown(phrase: String, revealed: Boolean): List<String> {
     val words = phrase.trim().split(' ')

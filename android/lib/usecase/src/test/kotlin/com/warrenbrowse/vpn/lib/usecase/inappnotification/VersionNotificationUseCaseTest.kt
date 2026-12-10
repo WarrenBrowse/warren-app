@@ -1,6 +1,10 @@
 package com.warrenbrowse.vpn.lib.usecase.inappnotification
 
 import app.cash.turbine.test
+import com.warrenbrowse.vpn.lib.common.test.TestCoroutineRule
+import com.warrenbrowse.vpn.lib.model.InAppNotification
+import com.warrenbrowse.vpn.lib.model.VersionInfo
+import com.warrenbrowse.vpn.lib.repository.AppVersionInfoRepository
 import io.mockk.MockKAnnotations
 import io.mockk.every
 import io.mockk.mockk
@@ -8,10 +12,6 @@ import io.mockk.unmockkAll
 import kotlin.test.assertEquals
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
-import com.warrenbrowse.vpn.lib.common.test.TestCoroutineRule
-import com.warrenbrowse.vpn.lib.model.InAppNotification
-import com.warrenbrowse.vpn.lib.model.VersionInfo
-import com.warrenbrowse.vpn.lib.repository.AppVersionInfoRepository
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test

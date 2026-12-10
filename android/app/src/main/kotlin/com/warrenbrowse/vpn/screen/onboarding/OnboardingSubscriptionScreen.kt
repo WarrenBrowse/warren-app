@@ -24,6 +24,7 @@ import com.warrenbrowse.vpn.common.compose.safeOpenUri
 import com.warrenbrowse.vpn.core.Navigator
 import com.warrenbrowse.vpn.feature.home.api.ConnectNavKey
 import com.warrenbrowse.vpn.feature.settings.impl.RedeemVoucherDialog
+import com.warrenbrowse.vpn.lib.common.util.runCatchingCancellable
 import com.warrenbrowse.vpn.lib.model.wallet.WalletState
 import com.warrenbrowse.vpn.lib.model.wallet.shortWarrenAddress
 import com.warrenbrowse.vpn.lib.repository.PurchaseClaim
@@ -39,13 +40,11 @@ import com.warrenbrowse.vpn.lib.ui.resource.R
 import com.warrenbrowse.vpn.screen.navigation.OnboardingPreferencesNavKey
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
-import com.warrenbrowse.vpn.lib.common.util.runCatchingCancellable
 
 /**
- * First-run onboarding "Your subscription" step. Mirrors the desktop
- * OnboardingSubscriptionView: four converging ways forward (checkout, voucher,
- * restore of an existing subscription, skip), and the step advances by itself
- * the moment the account is funded, whatever credited it.
+ * First-run onboarding "Your subscription" step. Mirrors the desktop OnboardingSubscriptionView:
+ * four converging ways forward (checkout, voucher, restore of an existing subscription, skip), and
+ * the step advances by itself the moment the account is funded, whatever credited it.
  *
  * Reuses the same purchase plumbing as the account screen ([WarrenSubscriptionInvoker]
  * + the purchase-claim checkout poll) so there is no new backend.
@@ -64,11 +63,12 @@ fun OnboardingSubscriptionScreen(navigator: Navigator) {
 
     val cachedExpiry by settings.cachedSubscriptionExpiry.collectAsStateWithLifecycle()
     val walletState by walletRepository.state.collectAsStateWithLifecycle()
-    val pubkey = when (val s = walletState) {
-        is WalletState.Ready -> s.pubkey.value
-        is WalletState.Locked -> s.pubkey.value
-        WalletState.Absent -> null
-    }
+    val pubkey =
+        when (val s = walletState) {
+            is WalletState.Ready -> s.pubkey.value
+            is WalletState.Locked -> s.pubkey.value
+            WalletState.Absent -> null
+        }
     val isSubscribed = cachedExpiry > System.currentTimeMillis() / 1000
 
     var pendingPurchase by remember { mutableStateOf<PurchaseClaim?>(null) }
@@ -116,12 +116,13 @@ fun OnboardingSubscriptionScreen(navigator: Navigator) {
             val fetched = runCatchingCancellable { subscriptionInvoker.fetch() }
             val funded = settings.cachedSubscriptionExpiry.value > System.currentTimeMillis() / 1000
             checking = false
-            errorText = when {
-                fetched.isFailure ->
-                    context.getString(R.string.onboarding_subscription_check_failed)
-                funded -> null
-                else -> context.getString(R.string.onboarding_subscription_none_found)
-            }
+            errorText =
+                when {
+                    fetched.isFailure ->
+                        context.getString(R.string.onboarding_subscription_check_failed)
+                    funded -> null
+                    else -> context.getString(R.string.onboarding_subscription_none_found)
+                }
         }
         Unit
     }
@@ -134,13 +135,14 @@ fun OnboardingSubscriptionScreen(navigator: Navigator) {
             textAlign = TextAlign.Center,
         )
         Text(
-            text = stringResource(
-                if (isSubscribed) {
-                    R.string.onboarding_subscription_active
-                } else {
-                    R.string.onboarding_subscription_body
-                },
-            ),
+            text =
+                stringResource(
+                    if (isSubscribed) {
+                        R.string.onboarding_subscription_active
+                    } else {
+                        R.string.onboarding_subscription_body
+                    },
+                ),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -179,9 +181,12 @@ fun OnboardingSubscriptionScreen(navigator: Navigator) {
                 // redeem poll for the return.
                 val claim = PurchaseClaim.mint()
                 pendingPurchase = claim
-                val acct = pubkey?.let {
-                    java.net.URLEncoder.encode(it.shortWarrenAddress(), "UTF-8")
-                }.orEmpty()
+                val acct =
+                    pubkey
+                        ?.let {
+                            java.net.URLEncoder.encode(it.shortWarrenAddress(), "UTF-8")
+                        }
+                        .orEmpty()
                 uriHandler.safeOpenUri("${claim.checkoutUrl(checkoutUrl)}#acct=$acct")
             },
             text = stringResource(R.string.onboarding_subscription_view_plans),
@@ -198,13 +203,14 @@ fun OnboardingSubscriptionScreen(navigator: Navigator) {
         PrimaryButton(
             modifier = Modifier.fillMaxWidth(),
             onClick = verifySubscription,
-            text = stringResource(
-                if (errorText == null) {
-                    R.string.onboarding_subscription_restore
-                } else {
-                    R.string.onboarding_subscription_check_again
-                },
-            ),
+            text =
+                stringResource(
+                    if (errorText == null) {
+                        R.string.onboarding_subscription_restore
+                    } else {
+                        R.string.onboarding_subscription_check_again
+                    },
+                ),
             isLoading = checking,
         )
         PrimaryTextButton(
@@ -217,4 +223,3 @@ fun OnboardingSubscriptionScreen(navigator: Navigator) {
         RedeemVoucherDialog(onDismiss = { showVoucherDialog = false })
     }
 }
-

@@ -12,22 +12,22 @@ import com.warrenbrowse.vpn.lib.repository.WarrenLocalSettingsRepository
 import com.warrenbrowse.vpn.lib.repository.WarrenSubscriptionInvoker
 import com.warrenbrowse.vpn.lib.repository.WarrenSubscriptionOutcome
 import com.warrenbrowse.vpn.lib.repository.WarrenVoucherOutcome
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * Fetches the wallet's subscription status (signed `GET /v1/subscription`).
  *
  * Flow:
- *   1. Require a wallet on device (only Absent blocks).
- *   2. Read the mnemonic silently (routine signing, no prompt).
- *   3. Hand the mnemonic to `WarrenJni.getSubscription`, which signs the
- *      request with the wallet pubkey and GETs `/v1/subscription`.
- *   4. Parse the JSON response into [WarrenSubscriptionOutcome].
+ * 1. Require a wallet on device (only Absent blocks).
+ * 2. Read the mnemonic silently (routine signing, no prompt).
+ * 3. Hand the mnemonic to `WarrenJni.getSubscription`, which signs the request with the wallet
+ *    pubkey and GETs `/v1/subscription`.
+ * 4. Parse the JSON response into [WarrenSubscriptionOutcome].
  */
 class WarrenSubscriptionUseCase(
     private val walletRepository: WalletRepository,
@@ -51,24 +51,26 @@ class WarrenSubscriptionUseCase(
         }
 
         // Routine signing: read silently, no prompt (see WarrenConnectUseCase).
-        val mnemonic = try {
-            walletRepository.readMnemonic()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Logger.e(throwable = e) { "WarrenSubscriptionUseCase: mnemonic read failed" }
-            return WarrenSubscriptionOutcome.Failure(AccountRequestFailure.WalletRead)
-        }
+        val mnemonic =
+            try {
+                walletRepository.readMnemonic()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logger.e(throwable = e) { "WarrenSubscriptionUseCase: mnemonic read failed" }
+                return WarrenSubscriptionOutcome.Failure(AccountRequestFailure.WalletRead)
+            }
 
         return withContext(Dispatchers.IO) {
             WarrenNativeRuntime.awaitReadyBlocking()
             mnemonic.use { m ->
-                val rawJson = try {
-                    WarrenJni.getSubscription(m.phrase)
-                } catch (e: Exception) {
-                    Logger.e(throwable = e) { "WarrenJni.getSubscription threw" }
-                    return@use WarrenSubscriptionOutcome.Failure(AccountRequestFailure.Engine)
-                }
+                val rawJson =
+                    try {
+                        WarrenJni.getSubscription(m.phrase)
+                    } catch (e: Exception) {
+                        Logger.e(throwable = e) { "WarrenJni.getSubscription threw" }
+                        return@use WarrenSubscriptionOutcome.Failure(AccountRequestFailure.Engine)
+                    }
                 parseSubscriptionJson(rawJson).also { outcome ->
                     // Cache the freshly fetched expiry into the shared StateFlow so
                     // every observer (account "Paid until", home header "Time
@@ -91,32 +93,34 @@ class WarrenSubscriptionUseCase(
             Logger.w("WarrenSubscriptionUseCase.redeem: no wallet on device")
             return WarrenVoucherOutcome.WalletNotReady
         }
-        val mnemonic = try {
-            walletRepository.readMnemonic()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Logger.e(throwable = e) { "WarrenSubscriptionUseCase.redeem: mnemonic read failed" }
-            return WarrenVoucherOutcome.Failure(AccountRequestFailure.WalletRead)
-        }
+        val mnemonic =
+            try {
+                walletRepository.readMnemonic()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logger.e(throwable = e) { "WarrenSubscriptionUseCase.redeem: mnemonic read failed" }
+                return WarrenVoucherOutcome.Failure(AccountRequestFailure.WalletRead)
+            }
 
         return withContext(Dispatchers.IO) {
             WarrenNativeRuntime.awaitReadyBlocking()
             mnemonic.use { m ->
-                val rawJson = try {
-                    WarrenJni.redeemVoucher(m.phrase, voucher)
-                } catch (e: Exception) {
-                    Logger.e(throwable = e) { "WarrenJni.redeemVoucher threw" }
-                    return@use WarrenVoucherOutcome.Failure(AccountRequestFailure.Engine)
-                }
+                val rawJson =
+                    try {
+                        WarrenJni.redeemVoucher(m.phrase, voucher)
+                    } catch (e: Exception) {
+                        Logger.e(throwable = e) { "WarrenJni.redeemVoucher threw" }
+                        return@use WarrenVoucherOutcome.Failure(AccountRequestFailure.Engine)
+                    }
                 parseVoucherJson(rawJson).also(::showBan)
             }
         }
     }
 
     /**
-     * A redemption the ban refused shows the suspension at once, on the screens
-     * that render the standing, without waiting for the next standing poll.
+     * A redemption the ban refused shows the suspension at once, on the screens that render the
+     * standing, without waiting for the next standing poll.
      */
     private fun showBan(outcome: WarrenVoucherOutcome) {
         if (outcome is WarrenVoucherOutcome.Banned) {
@@ -125,17 +129,14 @@ class WarrenSubscriptionUseCase(
     }
 
     /**
-     * App-initiated purchase auto-credit, the Android
-     * counterpart of the desktop `buyCredit` poll. The caller opens the
-     * checkout bound to the [claim]'s wpid and pull-secret hash; here we read
-     * the mnemonic silently (no prompt) and poll the signed
-     * `redeemVoucher(claim.code)` every [intervalMs] until the payment webhook
-     * has queued the voucher under the wpid (Success) or [deadlineMs] elapses. The signed call is what binds
-     * the payment to this wallet; the daemon never learns the pubkey from the
-     * checkout URL.
+     * App-initiated purchase auto-credit, the Android counterpart of the desktop `buyCredit` poll.
+     * The caller opens the checkout bound to the [claim]'s wpid and pull-secret hash; here we read
+     * the mnemonic silently (no prompt) and poll the signed `redeemVoucher(claim.code)` every
+     * [intervalMs] until the payment webhook has queued the voucher under the wpid (Success) or
+     * [deadlineMs] elapses. The signed call is what binds the payment to this wallet; the daemon
+     * never learns the pubkey from the checkout URL.
      *
-     * The decrypted mnemonic is held for the poll window, then zeroed when the
-     * poll ends.
+     * The decrypted mnemonic is held for the poll window, then zeroed when the poll ends.
      */
     override fun startPurchasePoll(
         claim: PurchaseClaim,
@@ -145,29 +146,33 @@ class WarrenSubscriptionUseCase(
         pollScope.launch {
             if (walletRepository.state.value is WalletState.Absent) return@launch
             // Routine signing: read silently, no prompt (see WarrenConnectUseCase).
-            val mnemonic = try {
-                walletRepository.readMnemonic()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Logger.e(throwable = e) { "WarrenSubscriptionUseCase.poll: mnemonic read failed" }
-                return@launch
-            }
+            val mnemonic =
+                try {
+                    walletRepository.readMnemonic()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Logger.e(throwable = e) {
+                        "WarrenSubscriptionUseCase.poll: mnemonic read failed"
+                    }
+                    return@launch
+                }
 
             // try/finally (not use {}) so delay() can suspend between attempts
             // while still zeroing the mnemonic when the poll ends or is cancelled.
             try {
                 val deadline = System.currentTimeMillis() + deadlineMs
                 while (System.currentTimeMillis() < deadline) {
-                    val outcome = withContext(Dispatchers.IO) {
-                        WarrenNativeRuntime.awaitReadyBlocking()
-                        try {
-                            purchases.collect(claim.code, mnemonic.phrase)
-                        } catch (e: Exception) {
-                            Logger.e(throwable = e) { "purchase collect threw" }
-                            WarrenVoucherOutcome.Failure(AccountRequestFailure.Engine)
+                    val outcome =
+                        withContext(Dispatchers.IO) {
+                            WarrenNativeRuntime.awaitReadyBlocking()
+                            try {
+                                purchases.collect(claim.code, mnemonic.phrase)
+                            } catch (e: Exception) {
+                                Logger.e(throwable = e) { "purchase collect threw" }
+                                WarrenVoucherOutcome.Failure(AccountRequestFailure.Engine)
+                            }
                         }
-                    }
                     when (outcome) {
                         // The answer will not change within this poll. The
                         // pulled voucher waits, sealed, for the ban to end.
@@ -203,25 +208,27 @@ class WarrenSubscriptionUseCase(
     suspend fun redeemHeldVouchers() {
         val wallet = walletAddress()
         if (wallet == null || !withContext(Dispatchers.IO) { purchases.holds(wallet) }) return
-        val mnemonic = try {
-            walletRepository.readMnemonic()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Logger.w { "redeemHeldVouchers: wallet unreadable (${e::class.simpleName})" }
-            null
-        } ?: return
-        val outcomes = withContext(Dispatchers.IO) {
-            WarrenNativeRuntime.awaitReadyBlocking()
-            mnemonic.use { m ->
-                try {
-                    purchases.redeemHeld(m.phrase)
-                } catch (e: Exception) {
-                    Logger.w { "redeemHeldVouchers failed (${e::class.simpleName})" }
-                    emptyList()
+        val mnemonic =
+            try {
+                walletRepository.readMnemonic()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logger.w { "redeemHeldVouchers: wallet unreadable (${e::class.simpleName})" }
+                null
+            } ?: return
+        val outcomes =
+            withContext(Dispatchers.IO) {
+                WarrenNativeRuntime.awaitReadyBlocking()
+                mnemonic.use { m ->
+                    try {
+                        purchases.redeemHeld(m.phrase)
+                    } catch (e: Exception) {
+                        Logger.w { "redeemHeldVouchers failed (${e::class.simpleName})" }
+                        emptyList()
+                    }
                 }
             }
-        }
         outcomes.forEach { outcome ->
             when (outcome) {
                 is WarrenVoucherOutcome.Success ->

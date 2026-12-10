@@ -25,15 +25,14 @@ import com.warrenbrowse.vpn.screen.navigation.OnboardingDoneNavKey
 import org.koin.compose.koinInject
 
 /**
- * Onboarding "Privacy preferences" step (desktop `OnboardingPreferencesView`),
- * inserted between the funding step and Done so a first-run user meets multi-hop
- * and DAITA here rather than only by going hunting in Settings.
+ * Onboarding "Privacy preferences" step (desktop `OnboardingPreferencesView`), inserted between the
+ * funding step and Done so a first-run user meets multi-hop and DAITA here rather than only by
+ * going hunting in Settings.
  *
- * Where desktop still shows scaffold text, Android embeds the real switches: the
- * two settings pages already exist and write the same repository the tunnel
- * config builder reads, so a choice made here takes effect on the first connect.
- * Obfuscation has no switch because it cannot be turned off, so it is stated
- * rather than offered.
+ * Where desktop still shows scaffold text, Android embeds the real switches: the two settings pages
+ * already exist and write the same repository the tunnel config builder reads, so a choice made
+ * here takes effect on the first connect. Obfuscation has no switch because it cannot be turned
+ * off, so it is stated rather than offered.
  */
 @Composable
 fun OnboardingPreferencesScreen(navigator: Navigator) {

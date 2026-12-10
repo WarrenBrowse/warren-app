@@ -1,6 +1,5 @@
 package com.warrenbrowse.vpn.feature.settings.impl.support
 
-import com.warrenbrowse.vpn.lib.ui.theme.WarrenFonts
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,6 +30,7 @@ import com.warrenbrowse.vpn.lib.ui.component.ScaffoldWithSmallTopBar
 import com.warrenbrowse.vpn.lib.ui.component.button.NavigateBackIconButton
 import com.warrenbrowse.vpn.lib.ui.resource.R
 import com.warrenbrowse.vpn.lib.ui.theme.Dimens
+import com.warrenbrowse.vpn.lib.ui.theme.WarrenFonts
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -40,11 +40,10 @@ import kotlinx.coroutines.withContext
 private const val PREVIEW_MAX_CHARS = 400_000
 
 /**
- * The exact redacted report about to be sent, so the user can check what
- * leaves the device (the desktop "View the logs"). Read-only; the send stays
- * on the form behind it. The share action is the last resort when the broker
- * itself cannot be reached: the same file, handed to whatever app the user
- * picks.
+ * The exact redacted report about to be sent, so the user can check what leaves the device (the
+ * desktop "View the logs"). Read-only; the send stays on the form behind it. The share action is
+ * the last resort when the broker itself cannot be reached: the same file, handed to whatever app
+ * the user picks.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -65,8 +64,7 @@ fun ReportPreview(navigator: Navigator, path: String) {
                     }
                 }
                     .getOrNull()
-            }
-                ?: ""
+            } ?: ""
     }
 
     ScaffoldWithSmallTopBar(
@@ -83,7 +81,9 @@ fun ReportPreview(navigator: Navigator, path: String) {
                 onClick = {
                     scope.launch {
                         val intent =
-                            withContext(Dispatchers.IO) { reportShareIntent(context, path, shareTitle) }
+                            withContext(Dispatchers.IO) {
+                                reportShareIntent(context, path, shareTitle)
+                            }
                         context.startActivity(intent)
                     }
                 },
@@ -99,7 +99,7 @@ fun ReportPreview(navigator: Navigator, path: String) {
                     .then(modifier)
                     .verticalScroll(rememberScrollState())
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = Dimens.sideMargin, vertical = Dimens.mediumPadding)
+                    .padding(horizontal = Dimens.sideMargin, vertical = Dimens.mediumPadding),
         ) {
             Text(
                 text = text ?: stringResource(R.string.report_problem_collecting),

@@ -1,14 +1,12 @@
 package com.warrenbrowse.vpn.lib.model
 
 /**
- * The wallet's port-forward abuse standing, as the
- * Rust store answers it: the live strikes, the number that bans the account,
- * and the ban in force.
+ * The wallet's port-forward abuse standing, as the Rust store answers it: the live strikes, the
+ * number that bans the account, and the ban in force.
  *
- * A strike names the port that was closed and the case reference to quote
- * when contesting it. Both belong on the account's own screens and nowhere
- * else, so [AccountStrike.toString] renders neither: a log line that prints a
- * standing prints no case.
+ * A strike names the port that was closed and the case reference to quote when contesting it. Both
+ * belong on the account's own screens and nowhere else, so [AccountStrike.toString] renders
+ * neither: a log line that prints a standing prints no case.
  */
 data class AccountStanding(
     /** Strikes still inside the window, oldest first. */
@@ -21,7 +19,9 @@ data class AccountStanding(
 ) {
     /** The newest strike with its rank among the live ones, from 1. */
     fun latestStrike(): StrikeNotice? =
-        strikes.lastOrNull()?.let { StrikeNotice(it, ordinal = strikes.size, threshold = threshold) }
+        strikes.lastOrNull()?.let {
+            StrikeNotice(it, ordinal = strikes.size, threshold = threshold)
+        }
 }
 
 /** One strike on the account. */
@@ -37,8 +37,8 @@ data class AccountStrike(
     val caseReference: String,
 ) {
     /**
-     * A digest of the case reference, the key a dismissed banner is
-     * remembered by in the preferences, so the preferences name no case.
+     * A digest of the case reference, the key a dismissed banner is remembered by in the
+     * preferences, so the preferences name no case.
      */
     val dismissalKey: String
         get() = STRIKE_DISMISSAL_PREFIX + Integer.toHexString(caseReference.hashCode())
@@ -74,8 +74,8 @@ enum class AbuseCategory {
 
     companion object {
         /**
-         * The category the API names, `Other` for one this build does not
-         * know: a new category must never drop a warning.
+         * The category the API names, `Other` for one this build does not know: a new category must
+         * never drop a warning.
          */
         fun of(wire: String?): AbuseCategory =
             when (wire) {

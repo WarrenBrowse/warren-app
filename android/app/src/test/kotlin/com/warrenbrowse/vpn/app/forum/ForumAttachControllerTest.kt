@@ -10,7 +10,11 @@ import org.junit.jupiter.api.Test
 class ForumAttachControllerTest {
 
     private val link =
-        ForumAttachLink(sid = "0123456789abcdef0123456789abcdef", host = "connect.warrenbrowse.com", topicId = 0L)
+        ForumAttachLink(
+            sid = "0123456789abcdef0123456789abcdef",
+            host = "connect.warrenbrowse.com",
+            topicId = 0L,
+        )
 
     // The JVM has no main looper: the scope a prompt would launch on is injected.
     private val scope = CoroutineScope(Dispatchers.Unconfined)

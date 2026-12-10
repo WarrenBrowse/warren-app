@@ -2,12 +2,12 @@ package com.warrenbrowse.vpn.lib.repository
 
 import android.content.Context
 import android.content.SharedPreferences
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import com.warrenbrowse.vpn.lib.model.AppExit
 import com.warrenbrowse.vpn.lib.model.SplitTunnelMode
 import com.warrenbrowse.vpn.lib.model.ThemePreference
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /** Trust-on-first-use verdict for an exit's pinned public key. */
 sealed interface ExitKeyVerdict {
@@ -24,19 +24,15 @@ sealed interface ExitKeyVerdict {
 /**
  * Warren-side tunnel settings, persisted via [SharedPreferences].
  *
- * Kept separate from the legacy proto-backed [UserPreferencesRepository]
- * for two reasons:
- *   1. Mullvad's protobuf schema cannot grow without coordinated
- *      migration of the dead `mullvad-daemon` consumers.
- *   2. Warren's set of toggles (DAITA on/off, NAT-PMP on/off,
- *      multi-hop entry hop pubkey, obfuscation flag, bypass CIDRs)
- *      is orthogonal to the upstream Mullvad surface and lives in its
- *      own namespace so we can drop the legacy layer without touching
- *      these.
+ * Kept separate from the legacy proto-backed [UserPreferencesRepository] for two reasons:
+ * 1. Mullvad's protobuf schema cannot grow without coordinated migration of the dead
+ *    `mullvad-daemon` consumers.
+ * 2. Warren's set of toggles (DAITA on/off, NAT-PMP on/off, multi-hop entry hop pubkey, obfuscation
+ *    flag, bypass CIDRs) is orthogonal to the upstream Mullvad surface and lives in its own
+ *    namespace so we can drop the legacy layer without touching these.
  *
- * StateFlow values are seeded synchronously from disk on construction
- * so callers (e.g. [WarrenTunnelConfigBuilder]) can read them without
- * suspending.
+ * StateFlow values are seeded synchronously from disk on construction so callers (e.g.
+ * [WarrenTunnelConfigBuilder]) can read them without suspending.
  */
 class WarrenLocalSettingsRepository(context: Context) : WarrenEnvStandDownStore {
 
@@ -50,7 +46,10 @@ class WarrenLocalSettingsRepository(context: Context) : WarrenEnvStandDownStore 
     val natPmpEnabled: StateFlow<Boolean> = _natPmpEnabled.asStateFlow()
 
     /** "udp" or "tcp". */
-    private val _natPmpProtocol = MutableStateFlow(prefs.getString(KEY_NAT_PMP_PROTOCOL, NAT_PMP_PROTOCOL_UDP) ?: NAT_PMP_PROTOCOL_UDP)
+    private val _natPmpProtocol =
+        MutableStateFlow(
+            prefs.getString(KEY_NAT_PMP_PROTOCOL, NAT_PMP_PROTOCOL_UDP) ?: NAT_PMP_PROTOCOL_UDP,
+        )
     val natPmpProtocol: StateFlow<String> = _natPmpProtocol.asStateFlow()
 
     /** Requested external port; 0 = let the gateway pick. */
@@ -58,7 +57,8 @@ class WarrenLocalSettingsRepository(context: Context) : WarrenEnvStandDownStore 
     val natPmpExternalPort: StateFlow<Int> = _natPmpExternalPort.asStateFlow()
 
     /** Requested mapping lifetime in seconds. */
-    private val _natPmpLifetimeSecs = MutableStateFlow(prefs.getInt(KEY_NAT_PMP_LIFETIME_SECS, NAT_PMP_DEFAULT_LIFETIME_SECS))
+    private val _natPmpLifetimeSecs =
+        MutableStateFlow(prefs.getInt(KEY_NAT_PMP_LIFETIME_SECS, NAT_PMP_DEFAULT_LIFETIME_SECS))
     val natPmpLifetimeSecs: StateFlow<Int> = _natPmpLifetimeSecs.asStateFlow()
 
     // Multi-hop topology toggle. Default ON (2-hop): a distinct entry relay
@@ -97,25 +97,24 @@ class WarrenLocalSettingsRepository(context: Context) : WarrenEnvStandDownStore 
     val splitMode: StateFlow<SplitTunnelMode> = _splitMode.asStateFlow()
 
     /**
-     * Package names routed OUTSIDE the tunnel (VpnService.Builder
-     * `addDisallowedApplication`). Applied only in [SplitTunnelMode.Exclude].
+     * Package names routed OUTSIDE the tunnel (VpnService.Builder `addDisallowedApplication`).
+     * Applied only in [SplitTunnelMode.Exclude].
      */
     private val _excludedApps =
         MutableStateFlow(prefs.getStringSet(KEY_EXCLUDED_APPS, emptySet())?.toSet() ?: emptySet())
     val excludedApps: StateFlow<Set<String>> = _excludedApps.asStateFlow()
 
     /**
-     * The only package names routed INTO the tunnel (VpnService.Builder
-     * `addAllowedApplication`). Applied only in [SplitTunnelMode.IncludeOnly].
+     * The only package names routed INTO the tunnel (VpnService.Builder `addAllowedApplication`).
+     * Applied only in [SplitTunnelMode.IncludeOnly].
      */
     private val _includedApps =
         MutableStateFlow(prefs.getStringSet(KEY_INCLUDED_APPS, emptySet())?.toSet() ?: emptySet())
     val includedApps: StateFlow<Set<String>> = _includedApps.asStateFlow()
 
     /**
-     * Package names locked to the VPN: never outside the tunnel, and held by
-     * a blackhole of their own while it does not carry them
-     * (docs/app-routing.md section 8).
+     * Package names locked to the VPN: never outside the tunnel, and held by a blackhole of their
+     * own while it does not carry them (docs/app-routing.md section 8).
      */
     private val _lockedApps =
         MutableStateFlow(prefs.getStringSet(KEY_LOCKED_APPS, emptySet())?.toSet() ?: emptySet())
@@ -130,11 +129,11 @@ class WarrenLocalSettingsRepository(context: Context) : WarrenEnvStandDownStore 
     val appExits: StateFlow<Map<String, AppExit>> = _appExits.asStateFlow()
 
     /**
-     * Whether the first-launch onboarding wizard has been completed. Gates
-     * the welcome flow so it is shown once (to new users, before wallet
-     * creation). Defaults to false.
+     * Whether the first-launch onboarding wizard has been completed. Gates the welcome flow so it
+     * is shown once (to new users, before wallet creation). Defaults to false.
      */
-    private val _onboardingCompleted = MutableStateFlow(prefs.getBoolean(KEY_ONBOARDING_DONE, false))
+    private val _onboardingCompleted =
+        MutableStateFlow(prefs.getBoolean(KEY_ONBOARDING_DONE, false))
     val onboardingCompleted: StateFlow<Boolean> = _onboardingCompleted.asStateFlow()
 
     /** TUN interface MTU (clamped to [MTU_MIN]..[MTU_MAX]). */
@@ -142,10 +141,9 @@ class WarrenLocalSettingsRepository(context: Context) : WarrenEnvStandDownStore 
     val tunnelMtu: StateFlow<Int> = _tunnelMtu.asStateFlow()
 
     /**
-     * Client-side bandwidth ceiling in bits per second, enforced on both
-     * tunnel directions independently at the datapath. 0 = unlimited.
-     * Applied at tunnel start (a change takes effect on the next connect,
-     * like the MTU). Beta builds never expose the setter in the UI (the
+     * Client-side bandwidth ceiling in bits per second, enforced on both tunnel directions
+     * independently at the datapath. 0 = unlimited. Applied at tunnel start (a change takes effect
+     * on the next connect, like the MTU). Beta builds never expose the setter in the UI (the
      * network cap is server-enforced there).
      */
     private val _maxRateBps = MutableStateFlow(prefs.getLong(KEY_MAX_RATE_BPS, 0L))
@@ -153,44 +151,46 @@ class WarrenLocalSettingsRepository(context: Context) : WarrenEnvStandDownStore 
 
     /**
      * Last-known subscription expiry (Unix epoch seconds; 0 = unknown,
-     * [NEVER_ACTIVATED_EXPIRY_UNIX_SECS] = the API knows no subscription).
-     * Cached from the on-demand `/v1/subscription` fetch + voucher redeem so
-     * the UI can surface the subscription status (and a near-expiry warning)
-     * without a fresh biometric-gated request on every screen open.
+     * [NEVER_ACTIVATED_EXPIRY_UNIX_SECS] = the API knows no subscription). Cached from the
+     * on-demand `/v1/subscription` fetch + voucher redeem so the UI can surface the subscription
+     * status (and a near-expiry warning) without a fresh biometric-gated request on every screen
+     * open.
      */
-    private val _cachedSubscriptionExpiry = MutableStateFlow(prefs.getLong(KEY_SUBSCRIPTION_EXPIRY, 0L))
+    private val _cachedSubscriptionExpiry =
+        MutableStateFlow(prefs.getLong(KEY_SUBSCRIPTION_EXPIRY, 0L))
     val cachedSubscriptionExpiry: StateFlow<Long> = _cachedSubscriptionExpiry.asStateFlow()
 
     /**
-     * Last-known network bandwidth cap in bits per second, or `null` when the
-     * `/v1/network` feed has never answered on this install. `0` is a real
-     * answer meaning "no cap".
+     * Last-known network bandwidth cap in bits per second, or `null` when the `/v1/network` feed
+     * has never answered on this install. `0` is a real answer meaning "no cap".
      *
-     * Cached so a cold start renders the final beta-badge copy from the first
-     * frame: the live feed is a network round trip, and rendering the
-     * cap-unknown wording first swapped the line under the user's eyes.
+     * Cached so a cold start renders the final beta-badge copy from the first frame: the live feed
+     * is a network round trip, and rendering the cap-unknown wording first swapped the line under
+     * the user's eyes.
      */
     private val _cachedNetworkRateBps =
-        MutableStateFlow(prefs.getLong(KEY_CACHED_NETWORK_RATE_BPS, RATE_NEVER_FETCHED)
-            .takeIf { it != RATE_NEVER_FETCHED })
+        MutableStateFlow(
+            prefs.getLong(KEY_CACHED_NETWORK_RATE_BPS, RATE_NEVER_FETCHED).takeIf {
+                it != RATE_NEVER_FETCHED
+            },
+        )
     val cachedNetworkRateBps: StateFlow<Long?> = _cachedNetworkRateBps.asStateFlow()
 
     /**
-     * Display name last resolved for an [ExitPin.Exit] selection, or `null`
-     * when none is known.
+     * Display name last resolved for an [ExitPin.Exit] selection, or `null` when none is known.
      *
-     * The pin stores an exit id, and only the relay catalogue can turn that
-     * into a city; the catalogue is fetched over the network, so at cold start
-     * the switch-location button had nothing to show and named "Automatic",
-     * contradicting the user's own selection until the fetch landed. Carries
-     * the exit id it was resolved for, so the label of a previous selection is
+     * The pin stores an exit id, and only the relay catalogue can turn that into a city; the
+     * catalogue is fetched over the network, so at cold start the switch-location button had
+     * nothing to show and named "Automatic", contradicting the user's own selection until the fetch
+     * landed. Carries the exit id it was resolved for, so the label of a previous selection is
      * never shown for the current one.
      */
     private val _exitPinLabel = MutableStateFlow(readExitPinLabel())
     val exitPinLabel: StateFlow<ExitPinLabel?> = _exitPinLabel.asStateFlow()
 
     /** DNS mode: [DNS_STATE_DEFAULT] or [DNS_STATE_CUSTOM]. */
-    private val _dnsState = MutableStateFlow(prefs.getString(KEY_DNS_STATE, DNS_STATE_DEFAULT) ?: DNS_STATE_DEFAULT)
+    private val _dnsState =
+        MutableStateFlow(prefs.getString(KEY_DNS_STATE, DNS_STATE_DEFAULT) ?: DNS_STATE_DEFAULT)
     val dnsState: StateFlow<String> = _dnsState.asStateFlow()
 
     /** Custom DNS resolver addresses (only used in [DNS_STATE_CUSTOM]). */
@@ -216,48 +216,45 @@ class WarrenLocalSettingsRepository(context: Context) : WarrenEnvStandDownStore 
     val blockSocialMedia: StateFlow<Boolean> = _blockSocialMedia.asStateFlow()
 
     /**
-     * User-selected exit relay identifier (16-byte stable exit_id hex).
-     * `null` = picker has not been used yet; the builder falls back to
-     * the first active entry in [com.warrenbrowse.vpn.app.connect.RelayCatalog].
-     * Wired by the location picker UI.
+     * User-selected exit relay identifier (16-byte stable exit_id hex). `null` = picker has not
+     * been used yet; the builder falls back to the first active entry in
+     * [com.warrenbrowse.vpn.app.connect.RelayCatalog]. Wired by the location picker UI.
      */
     private val _selectedExitId = MutableStateFlow(prefs.getString(KEY_SELECTED_EXIT_ID, null))
     val selectedExitId: StateFlow<String?> = _selectedExitId.asStateFlow()
 
     /**
-     * The user's location-picker selection at whatever geographical depth they
-     * chose it (desktop parity: a country, a city or one exit). Resolved to a
-     * concrete exit at dial time by [resolveExitPin].
+     * The user's location-picker selection at whatever geographical depth they chose it (desktop
+     * parity: a country, a city or one exit). Resolved to a concrete exit at dial time by
+     * [resolveExitPin].
      *
-     * [selectedExitId] stays the single-exit projection of this, so a pin at a
-     * broader depth reads as `null` there and the existing fallback chain runs.
+     * [selectedExitId] stays the single-exit projection of this, so a pin at a broader depth reads
+     * as `null` there and the existing fallback chain runs.
      */
     private val _exitPin = MutableStateFlow(readExitPin())
     val exitPin: StateFlow<ExitPin> = _exitPin.asStateFlow()
 
     /**
-     * Recently selected locations at the depth they were picked (a country, a
-     * city or one exit), most-recent-first, capped at [MAX_RECENT_EXITS].
-     * Surfaced at the top of the location picker so frequently-used locations
-     * are one tap away. Desktop records the location constraint itself
-     * (`Recent::try_from(&RelaySettings)`), so a country pick is a recent in
-     * its own right, never flattened to the exit it resolved to.
+     * Recently selected locations at the depth they were picked (a country, a city or one exit),
+     * most-recent-first, capped at [MAX_RECENT_EXITS]. Surfaced at the top of the location picker
+     * so frequently-used locations are one tap away. Desktop records the location constraint itself
+     * (`Recent::try_from(&RelaySettings)`), so a country pick is a recent in its own right, never
+     * flattened to the exit it resolved to.
      */
     private val _recentPins = MutableStateFlow(readRecentPins())
     val recentPins: StateFlow<List<ExitPin>> = _recentPins.asStateFlow()
 
     /**
-     * Whether recently-used exits are remembered. When off, no new recents
-     * are recorded and the existing list is cleared (desktop "recents"
-     * privacy toggle parity). Defaults to on.
+     * Whether recently-used exits are remembered. When off, no new recents are recorded and the
+     * existing list is cleared (desktop "recents" privacy toggle parity). Defaults to on.
      */
     private val _recentsEnabled = MutableStateFlow(prefs.getBoolean(KEY_RECENTS_ENABLED, true))
     val recentsEnabled: StateFlow<Boolean> = _recentsEnabled.asStateFlow()
 
     /**
-     * The desktop `forumNotifications` GUI setting: whether community-forum
-     * activity is shown at all (the header bell, the local notification, the
-     * launcher badge). On for an install that never touched it.
+     * The desktop `forumNotifications` GUI setting: whether community-forum activity is shown at
+     * all (the header bell, the local notification, the launcher badge). On for an install that
+     * never touched it.
      */
     private val _forumNotificationsEnabled =
         MutableStateFlow(prefs.getBoolean(KEY_FORUM_NOTIFICATIONS_ENABLED, true))
@@ -269,10 +266,9 @@ class WarrenLocalSettingsRepository(context: Context) : WarrenEnvStandDownStore 
     val themePreference: StateFlow<ThemePreference> = _themePreference.asStateFlow()
 
     /**
-     * User-defined custom lists of exits (desktop "custom lists" parity):
-     * name -> ordered exit ids. Surfaced at the top of the location picker so
-     * users can group favourite exits. Persisted as a [String] set of names
-     * plus one delimited string per list, so no serialization plugin is
+     * User-defined custom lists of exits (desktop "custom lists" parity): name -> ordered exit ids.
+     * Surfaced at the top of the location picker so users can group favourite exits. Persisted as a
+     * [String] set of names plus one delimited string per list, so no serialization plugin is
      * needed in this module.
      */
     private val _customLists = MutableStateFlow(readCustomLists())
@@ -289,18 +285,20 @@ class WarrenLocalSettingsRepository(context: Context) : WarrenEnvStandDownStore 
     }
 
     fun setNatPmpProtocol(protocol: String) {
-        val normalized = if (protocol == NAT_PMP_PROTOCOL_TCP) NAT_PMP_PROTOCOL_TCP else NAT_PMP_PROTOCOL_UDP
+        val normalized =
+            if (protocol == NAT_PMP_PROTOCOL_TCP) NAT_PMP_PROTOCOL_TCP else NAT_PMP_PROTOCOL_UDP
         prefs.edit().putString(KEY_NAT_PMP_PROTOCOL, normalized).apply()
         _natPmpProtocol.value = normalized
     }
 
     /** Clamp to the dynamic/private port range, or 0 for "auto". */
     fun setNatPmpExternalPort(port: Int) {
-        val clamped = when {
-            port <= 0 -> 0
-            port in 49152..65535 -> port
-            else -> 0
-        }
+        val clamped =
+            when {
+                port <= 0 -> 0
+                port in 49152..65535 -> port
+                else -> 0
+            }
         prefs.edit().putInt(KEY_NAT_PMP_EXTERNAL_PORT, clamped).apply()
         _natPmpExternalPort.value = clamped
     }
@@ -357,9 +355,9 @@ class WarrenLocalSettingsRepository(context: Context) : WarrenEnvStandDownStore 
         updateAppSet(KEY_INCLUDED_APPS, _includedApps) { it - packageName }
 
     /**
-     * Locks [packageName] to the VPN. The lock is written before the exclusion
-     * goes: the tunnel follows each write, and a lock wins over an exclusion,
-     * so the app never leaves the tunnel in between.
+     * Locks [packageName] to the VPN. The lock is written before the exclusion goes: the tunnel
+     * follows each write, and a lock wins over an exclusion, so the app never leaves the tunnel in
+     * between.
      */
     fun lockApp(packageName: String) {
         updateAppSet(KEY_LOCKED_APPS, _lockedApps) { it + packageName }
@@ -375,7 +373,8 @@ class WarrenLocalSettingsRepository(context: Context) : WarrenEnvStandDownStore 
     }
 
     /** Chooses [exit] for [packageName], replacing any earlier choice. */
-    fun setAppExit(packageName: String, exit: AppExit) = writeAppExits(_appExits.value + (packageName to exit))
+    fun setAppExit(packageName: String, exit: AppExit) =
+        writeAppExits(_appExits.value + (packageName to exit))
 
     fun clearAppExit(packageName: String) = writeAppExits(_appExits.value - packageName)
 
@@ -391,11 +390,15 @@ class WarrenLocalSettingsRepository(context: Context) : WarrenEnvStandDownStore 
     // One entry per app: package, country and city (empty for any city),
     // tab-separated, since neither a package name nor a city name holds a tab.
     private fun readAppExits(): Map<String, AppExit> =
-        prefs.getStringSet(KEY_APP_EXITS, emptySet()).orEmpty().mapNotNull { entry ->
-            val parts = entry.split(APP_EXIT_DELIMITER)
-            if (parts.size != APP_EXIT_FIELDS || parts[0].isBlank()) return@mapNotNull null
-            AppExit.of(parts[1], parts[2])?.let { parts[0] to it }
-        }.toMap()
+        prefs
+            .getStringSet(KEY_APP_EXITS, emptySet())
+            .orEmpty()
+            .mapNotNull { entry ->
+                val parts = entry.split(APP_EXIT_DELIMITER)
+                if (parts.size != APP_EXIT_FIELDS || parts[0].isBlank()) return@mapNotNull null
+                AppExit.of(parts[1], parts[2])?.let { parts[0] to it }
+            }
+            .toMap()
 
     private fun updateAppSet(
         key: String,
@@ -415,7 +418,8 @@ class WarrenLocalSettingsRepository(context: Context) : WarrenEnvStandDownStore 
 
     /** Normalize an ISO alpha-2 code (uppercase, 2 letters) or clear it. */
     private fun setCountry(key: String, country: String?, flow: MutableStateFlow<String?>) {
-        val normalized = country?.trim()?.uppercase()?.takeIf { it.length == 2 && it.all(Char::isLetter) }
+        val normalized =
+            country?.trim()?.uppercase()?.takeIf { it.length == 2 && it.all(Char::isLetter) }
         val editor = prefs.edit()
         if (normalized == null) editor.remove(key) else editor.putString(key, normalized)
         editor.apply()
@@ -423,18 +427,17 @@ class WarrenLocalSettingsRepository(context: Context) : WarrenEnvStandDownStore 
     }
 
     /**
-     * Persist the user's exit selection. Pass `null` to clear it (the
-     * builder then falls back to the first active relay in the
-     * catalogue).
+     * Persist the user's exit selection. Pass `null` to clear it (the builder then falls back to
+     * the first active relay in the catalogue).
      */
     fun setSelectedExitId(exitId: String?) {
         setExitPin(if (exitId == null) ExitPin.Automatic else ExitPin.Exit(exitId))
     }
 
     /**
-     * Persist the user's location-picker selection at any depth. The two
-     * persisted keys are mutually exclusive by construction: writing one always
-     * removes the other, so a stored selection can never be ambiguous.
+     * Persist the user's location-picker selection at any depth. The two persisted keys are
+     * mutually exclusive by construction: writing one always removes the other, so a stored
+     * selection can never be ambiguous.
      */
     fun setExitPin(pin: ExitPin) {
         val editor = prefs.edit()
@@ -460,8 +463,8 @@ class WarrenLocalSettingsRepository(context: Context) : WarrenEnvStandDownStore 
     }
 
     /**
-     * Read the stored pin. The single-exit key is read first so a selection
-     * written by a build that predates the scoped pin keeps working untouched.
+     * Read the stored pin. The single-exit key is read first so a selection written by a build that
+     * predates the scoped pin keeps working untouched.
      */
     private fun readExitPin(): ExitPin {
         val exitId = prefs.getString(KEY_SELECTED_EXIT_ID, null)?.takeIf { it.isNotEmpty() }
@@ -482,8 +485,12 @@ class WarrenLocalSettingsRepository(context: Context) : WarrenEnvStandDownStore 
     fun recordRecentPin(pin: ExitPin) {
         if (!_recentsEnabled.value || pin == ExitPin.Automatic) return
         val updated = (listOf(pin) + _recentPins.value.filter { it != pin }).take(MAX_RECENT_EXITS)
-        prefs.edit()
-            .putString(KEY_RECENT_PINS, updated.joinToString(RECENT_DELIMITER) { encodeRecentPin(it) })
+        prefs
+            .edit()
+            .putString(
+                KEY_RECENT_PINS,
+                updated.joinToString(RECENT_DELIMITER) { encodeRecentPin(it) },
+            )
             .remove(KEY_RECENT_EXIT_IDS)
             .apply()
         _recentPins.value = updated
@@ -506,8 +513,8 @@ class WarrenLocalSettingsRepository(context: Context) : WarrenEnvStandDownStore 
     }
 
     /**
-     * Enable/disable remembering recently-used locations. Turning it off also
-     * forgets the current list so the privacy choice takes effect immediately.
+     * Enable/disable remembering recently-used locations. Turning it off also forgets the current
+     * list so the privacy choice takes effect immediately.
      */
     fun setRecentsEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_RECENTS_ENABLED, enabled).apply()
@@ -516,20 +523,20 @@ class WarrenLocalSettingsRepository(context: Context) : WarrenEnvStandDownStore 
     }
 
     /**
-     * The stored list, or the exit-id list an older build wrote (every entry
-     * of which was a single exit) when the scoped key is absent.
+     * The stored list, or the exit-id list an older build wrote (every entry of which was a single
+     * exit) when the scoped key is absent.
      */
     private fun readRecentPins(): List<ExitPin> {
         val scoped = prefs.getString(KEY_RECENT_PINS, null)
         if (scoped != null) {
             return scoped.split(RECENT_DELIMITER).mapNotNull { decodeRecentPin(it.trim()) }
         }
-        return prefs.getString(KEY_RECENT_EXIT_IDS, null)
+        return prefs
+            .getString(KEY_RECENT_EXIT_IDS, null)
             ?.split(RECENT_DELIMITER)
             ?.map { it.trim() }
             ?.filter { it.isNotEmpty() }
-            ?.map { ExitPin.Exit(it) }
-            ?: emptyList()
+            ?.map { ExitPin.Exit(it) } ?: emptyList()
     }
 
     /** `exit:<id>`, `country:<cc>` or `city:<cc>/<city>`; the depth travels with the entry. */
@@ -544,9 +551,15 @@ class WarrenLocalSettingsRepository(context: Context) : WarrenEnvStandDownStore 
     private fun decodeRecentPin(entry: String): ExitPin? =
         when {
             entry.startsWith(RECENT_EXIT_PREFIX) ->
-                entry.removePrefix(RECENT_EXIT_PREFIX).takeIf { it.isNotEmpty() }?.let { ExitPin.Exit(it) }
+                entry
+                    .removePrefix(RECENT_EXIT_PREFIX)
+                    .takeIf { it.isNotEmpty() }
+                    ?.let { ExitPin.Exit(it) }
             entry.startsWith(RECENT_COUNTRY_PREFIX) ->
-                entry.removePrefix(RECENT_COUNTRY_PREFIX).takeIf { it.isNotEmpty() }?.let { ExitPin.Country(it) }
+                entry
+                    .removePrefix(RECENT_COUNTRY_PREFIX)
+                    .takeIf { it.isNotEmpty() }
+                    ?.let { ExitPin.Country(it) }
             entry.startsWith(RECENT_CITY_PREFIX) -> {
                 val scope = entry.removePrefix(RECENT_CITY_PREFIX)
                 val country = scope.substringBefore(SCOPE_DELIMITER, "")
@@ -557,11 +570,10 @@ class WarrenLocalSettingsRepository(context: Context) : WarrenEnvStandDownStore 
         }
 
     /**
-     * Trust-on-first-use verdict for an exit's public key (desktop
-     * "pubkey pinning" parity). The first key seen for an [exitId] is the
-     * pin; a later connect with a different key for the same exit is a
-     * [ExitKeyVerdict.Mismatch] (operator key rotation or, defence-in-depth,
-     * a compromised directory). Callers fail closed on a mismatch.
+     * Trust-on-first-use verdict for an exit's public key (desktop "pubkey pinning" parity). The
+     * first key seen for an [exitId] is the pin; a later connect with a different key for the same
+     * exit is a [ExitKeyVerdict.Mismatch] (operator key rotation or, defence-in-depth, a
+     * compromised directory). Callers fail closed on a mismatch.
      */
     fun exitKeyVerdict(exitId: String, pubkeyHex: String): ExitKeyVerdict {
         if (exitId.isEmpty() || pubkeyHex.isEmpty()) return ExitKeyVerdict.Match
@@ -578,17 +590,18 @@ class WarrenLocalSettingsRepository(context: Context) : WarrenEnvStandDownStore 
         if (exitId.isEmpty() || pubkeyHex.isEmpty()) return
         val ids = pinnedExitIds()
         ids.add(exitId)
-        prefs.edit()
+        prefs
+            .edit()
             .putStringSet(KEY_PINNED_EXIT_IDS, ids)
             .putString(pinKey(exitId), pubkeyHex)
             .apply()
     }
 
     /**
-     * Forget every pinned exit key (desktop "Reset pinned exit keys") and
-     * return how many entries were dropped. The count is what the caller shows
-     * back to the user: this disarms exit-key substitution detection until
-     * every exit is re-pinned, so the action must not complete silently.
+     * Forget every pinned exit key (desktop "Reset pinned exit keys") and return how many entries
+     * were dropped. The count is what the caller shows back to the user: this disarms exit-key
+     * substitution detection until every exit is re-pinned, so the action must not complete
+     * silently.
      */
     fun resetExitKeyPins(): Int {
         val pinned = pinnedExitIds()
@@ -604,9 +617,9 @@ class WarrenLocalSettingsRepository(context: Context) : WarrenEnvStandDownStore 
     private fun pinKey(exitId: String): String = KEY_EXIT_PIN_PREFIX + exitId
 
     /**
-     * Rename a custom list, carrying its members. No-op if [oldName] is unknown,
-     * if the new name is blank or unchanged, or if a list already uses the new
-     * name (renaming never silently merges or overwrites another list).
+     * Rename a custom list, carrying its members. No-op if [oldName] is unknown, if the new name is
+     * blank or unchanged, or if a list already uses the new name (renaming never silently merges or
+     * overwrites another list).
      */
     fun renameCustomList(oldName: String, newName: String) {
         val trimmed = newName.trim()
@@ -617,9 +630,7 @@ class WarrenLocalSettingsRepository(context: Context) : WarrenEnvStandDownStore 
         names.remove(oldName)
         names.add(trimmed)
         val editor =
-            prefs.edit()
-                .putStringSet(KEY_CUSTOM_LIST_NAMES, names)
-                .remove(customListKey(oldName))
+            prefs.edit().putStringSet(KEY_CUSTOM_LIST_NAMES, names).remove(customListKey(oldName))
         if (members != null) editor.putString(customListKey(trimmed), members)
         editor.apply()
         _customLists.value = readCustomLists()
@@ -629,18 +640,14 @@ class WarrenLocalSettingsRepository(context: Context) : WarrenEnvStandDownStore 
     fun deleteCustomList(name: String) {
         val names = customListNames()
         if (!names.remove(name)) return
-        prefs.edit()
-            .putStringSet(KEY_CUSTOM_LIST_NAMES, names)
-            .remove(customListKey(name))
-            .apply()
+        prefs.edit().putStringSet(KEY_CUSTOM_LIST_NAMES, names).remove(customListKey(name)).apply()
         _customLists.value = readCustomLists()
     }
 
     /**
-     * Add a location (a country, a city or one exit) to a custom list, creating
-     * the list if needed, keeping insertion order and de-duplicating. A list is
-     * only ever created this way, so it is born holding a location.
-     * [ExitPin.Automatic] is not a location and is ignored.
+     * Add a location (a country, a city or one exit) to a custom list, creating the list if needed,
+     * keeping insertion order and de-duplicating. A list is only ever created this way, so it is
+     * born holding a location. [ExitPin.Automatic] is not a location and is ignored.
      */
     fun addLocationToCustomList(name: String, location: ExitPin) {
         val trimmed = name.trim()
@@ -649,7 +656,8 @@ class WarrenLocalSettingsRepository(context: Context) : WarrenEnvStandDownStore 
         names.add(trimmed)
         val current = _customLists.value[trimmed].orEmpty()
         if (location in current) return
-        prefs.edit()
+        prefs
+            .edit()
             .putStringSet(KEY_CUSTOM_LIST_NAMES, names)
             .putString(customListKey(trimmed), encodeCustomList(current + location))
             .apply()
@@ -657,15 +665,13 @@ class WarrenLocalSettingsRepository(context: Context) : WarrenEnvStandDownStore 
     }
 
     /**
-     * Remove a location from a custom list. No-op if absent. The list itself
-     * stays, empty, so a row menu can fill it again.
+     * Remove a location from a custom list. No-op if absent. The list itself stays, empty, so a row
+     * menu can fill it again.
      */
     fun removeLocationFromCustomList(name: String, location: ExitPin) {
         val current = _customLists.value[name] ?: return
         if (location !in current) return
-        prefs.edit()
-            .putString(customListKey(name), encodeCustomList(current - location))
-            .apply()
+        prefs.edit().putString(customListKey(name), encodeCustomList(current - location)).apply()
         _customLists.value = readCustomLists()
     }
 
@@ -679,19 +685,18 @@ class WarrenLocalSettingsRepository(context: Context) : WarrenEnvStandDownStore 
     private fun customListKey(name: String): String = KEY_CUSTOM_LIST_PREFIX + name
 
     /**
-     * Members are stored with the recents encoding, so a list holds a country,
-     * a city or one exit. An entry without a prefix is a bare exit id, the only
-     * member an older build could write.
+     * Members are stored with the recents encoding, so a list holds a country, a city or one exit.
+     * An entry without a prefix is a bare exit id, the only member an older build could write.
      */
     private fun readCustomLists(): Map<String, List<ExitPin>> =
         customListNames().sorted().associateWith { name ->
-            prefs.getString(customListKey(name), null)
+            prefs
+                .getString(customListKey(name), null)
                 ?.split(RECENT_DELIMITER)
                 ?.map { it.trim() }
                 ?.filter { it.isNotEmpty() }
                 ?.map { entry -> decodeRecentPin(entry) ?: ExitPin.Exit(entry) }
-                ?.distinct()
-                ?: emptyList()
+                ?.distinct() ?: emptyList()
         }
 
     fun setIpv6Enabled(enabled: Boolean) {
@@ -725,7 +730,8 @@ class WarrenLocalSettingsRepository(context: Context) : WarrenEnvStandDownStore 
         )
 
     override fun writeEnvStandDown(record: WarrenEnvStandDown) {
-        prefs.edit()
+        prefs
+            .edit()
             .putBoolean(KEY_ENV_STAND_DOWN_SEEN, record.higherEnvironmentSeen)
             .putBoolean(KEY_ENV_STAND_DOWN_RE_ENABLED, record.reEnabled)
             .putBoolean(KEY_ENV_STAND_DOWN_RESTORE_AUTO_CONNECT, record.restoreAutoConnect)
@@ -765,7 +771,9 @@ class WarrenLocalSettingsRepository(context: Context) : WarrenEnvStandDownStore 
         val cleanedId = exitId.trim()
         val cleaned = label.trim()
         if (cleanedId.isEmpty() || cleaned.isEmpty()) return
-        prefs.edit().putString(KEY_SELECTED_EXIT_LABEL, cleanedId + SCOPE_DELIMITER + cleaned)
+        prefs
+            .edit()
+            .putString(KEY_SELECTED_EXIT_LABEL, cleanedId + SCOPE_DELIMITER + cleaned)
             .apply()
         _exitPinLabel.value = ExitPinLabel(cleanedId, cleaned)
     }
@@ -791,7 +799,10 @@ class WarrenLocalSettingsRepository(context: Context) : WarrenEnvStandDownStore 
     /** Replace the custom DNS resolver list. Blank entries are dropped. */
     fun setCustomDnsServers(servers: List<String>) {
         val cleaned = servers.map { it.trim() }.filter { it.isNotEmpty() }
-        prefs.edit().putString(KEY_DNS_CUSTOM_SERVERS, cleaned.joinToString(DNS_SERVER_DELIMITER)).apply()
+        prefs
+            .edit()
+            .putString(KEY_DNS_CUSTOM_SERVERS, cleaned.joinToString(DNS_SERVER_DELIMITER))
+            .apply()
         _customDnsServers.value = cleaned
     }
 
@@ -826,11 +837,11 @@ class WarrenLocalSettingsRepository(context: Context) : WarrenEnvStandDownStore 
     }
 
     private fun readCustomDnsServers(): List<String> =
-        prefs.getString(KEY_DNS_CUSTOM_SERVERS, null)
+        prefs
+            .getString(KEY_DNS_CUSTOM_SERVERS, null)
             ?.split(DNS_SERVER_DELIMITER)
             ?.map { it.trim() }
-            ?.filter { it.isNotEmpty() }
-            ?: emptyList()
+            ?.filter { it.isNotEmpty() } ?: emptyList()
 
     companion object {
         const val DNS_STATE_DEFAULT = "default"
@@ -882,25 +893,25 @@ class WarrenLocalSettingsRepository(context: Context) : WarrenEnvStandDownStore 
             "env_stand_down_restore_auto_connect"
         private const val KEY_ENV_STAND_DOWN_RESTORE_BLOCKING_POLICY =
             "env_stand_down_restore_blocking_policy"
-    private const val KEY_ALLOW_LAN = "allow_lan"
-    private const val KEY_SPLIT_TUNNELING_ENABLED = "split_tunneling_enabled"
-    private const val KEY_EXCLUDED_APPS = "split_tunneling_excluded_apps"
-    private const val KEY_INCLUDED_APPS = "split_tunneling_included_apps"
-    private const val KEY_LOCKED_APPS = "split_tunneling_locked_apps"
-    private const val KEY_SPLIT_MODE = "split_tunneling_mode"
-    private const val KEY_APP_EXITS = "app_exits"
-    private const val KEY_APP_EXITS_ENABLED = "app_exits_enabled"
-    private const val APP_EXIT_DELIMITER = "\t"
-    private const val APP_EXIT_FIELDS = 3
-    private const val SPLIT_MODE_OFF = "off"
-    private const val SPLIT_MODE_EXCLUDE = "exclude"
-    private const val SPLIT_MODE_INCLUDE_ONLY = "include_only"
-    private const val KEY_ONBOARDING_DONE = "onboarding_completed"
-    private const val KEY_TUNNEL_MTU = "tunnel_mtu"
-    const val MTU_MIN = 576
-    const val MTU_MAX = 1280
-    private const val KEY_MAX_RATE_BPS = "max_rate_bps"
-    private const val KEY_SUBSCRIPTION_EXPIRY = "subscription_expiry_unix_secs"
+        private const val KEY_ALLOW_LAN = "allow_lan"
+        private const val KEY_SPLIT_TUNNELING_ENABLED = "split_tunneling_enabled"
+        private const val KEY_EXCLUDED_APPS = "split_tunneling_excluded_apps"
+        private const val KEY_INCLUDED_APPS = "split_tunneling_included_apps"
+        private const val KEY_LOCKED_APPS = "split_tunneling_locked_apps"
+        private const val KEY_SPLIT_MODE = "split_tunneling_mode"
+        private const val KEY_APP_EXITS = "app_exits"
+        private const val KEY_APP_EXITS_ENABLED = "app_exits_enabled"
+        private const val APP_EXIT_DELIMITER = "\t"
+        private const val APP_EXIT_FIELDS = 3
+        private const val SPLIT_MODE_OFF = "off"
+        private const val SPLIT_MODE_EXCLUDE = "exclude"
+        private const val SPLIT_MODE_INCLUDE_ONLY = "include_only"
+        private const val KEY_ONBOARDING_DONE = "onboarding_completed"
+        private const val KEY_TUNNEL_MTU = "tunnel_mtu"
+        const val MTU_MIN = 576
+        const val MTU_MAX = 1280
+        private const val KEY_MAX_RATE_BPS = "max_rate_bps"
+        private const val KEY_SUBSCRIPTION_EXPIRY = "subscription_expiry_unix_secs"
         private const val KEY_DNS_STATE = "dns_state"
         private const val KEY_DNS_CUSTOM_SERVERS = "dns_custom_servers"
         private const val KEY_DNS_BLOCK_ADS = "dns_block_ads"

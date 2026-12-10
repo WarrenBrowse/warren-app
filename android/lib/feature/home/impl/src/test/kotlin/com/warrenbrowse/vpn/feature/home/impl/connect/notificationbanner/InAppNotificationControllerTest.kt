@@ -1,6 +1,16 @@
 package com.warrenbrowse.vpn.feature.home.impl.connect.notificationbanner
 
 import app.cash.turbine.test
+import com.warrenbrowse.vpn.lib.common.test.TestCoroutineRule
+import com.warrenbrowse.vpn.lib.model.ErrorState
+import com.warrenbrowse.vpn.lib.model.InAppNotification
+import com.warrenbrowse.vpn.lib.model.WarrenAnnouncement
+import com.warrenbrowse.vpn.lib.model.WarrenNoticeLevel
+import com.warrenbrowse.vpn.lib.usecase.inappnotification.EnvStandDownUseCase
+import com.warrenbrowse.vpn.lib.usecase.inappnotification.LaunchAnnouncementNotificationUseCase
+import com.warrenbrowse.vpn.lib.usecase.inappnotification.NewChangelogNotificationUseCase
+import com.warrenbrowse.vpn.lib.usecase.inappnotification.TunnelStateNotificationUseCase
+import com.warrenbrowse.vpn.lib.usecase.inappnotification.VersionNotificationUseCase
 import io.mockk.MockKAnnotations
 import io.mockk.every
 import io.mockk.mockk
@@ -12,16 +22,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
-import com.warrenbrowse.vpn.lib.common.test.TestCoroutineRule
-import com.warrenbrowse.vpn.lib.model.ErrorState
-import com.warrenbrowse.vpn.lib.model.InAppNotification
-import com.warrenbrowse.vpn.lib.model.WarrenAnnouncement
-import com.warrenbrowse.vpn.lib.model.WarrenNoticeLevel
-import com.warrenbrowse.vpn.lib.usecase.inappnotification.EnvStandDownUseCase
-import com.warrenbrowse.vpn.lib.usecase.inappnotification.LaunchAnnouncementNotificationUseCase
-import com.warrenbrowse.vpn.lib.usecase.inappnotification.NewChangelogNotificationUseCase
-import com.warrenbrowse.vpn.lib.usecase.inappnotification.TunnelStateNotificationUseCase
-import com.warrenbrowse.vpn.lib.usecase.inappnotification.VersionNotificationUseCase
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -111,7 +111,7 @@ class InAppNotificationControllerTest {
                     headline = "Production is open",
                     body = "Your beta account gets a free month.",
                     level = WarrenNoticeLevel.WARNING,
-                )
+                ),
             )
         announcementNotifications.value = announcement
 

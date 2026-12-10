@@ -12,8 +12,8 @@ class InternalIntentTokenTest {
     }
 
     /**
-     * Another app can send the exported activity the same action, but not the
-     * secret: without it, or with a guess, the action is not honoured.
+     * Another app can send the exported activity the same action, but not the secret: without it,
+     * or with a guess, the action is not honoured.
      */
     @Test
     fun an_intent_without_the_secret_is_not() {

@@ -18,7 +18,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -29,20 +28,15 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.scene.DialogSceneStrategy
 import androidx.navigation3.scene.Scene
 import androidx.navigation3.scene.SinglePaneSceneStrategy
 import androidx.navigation3.ui.NavDisplay
-import co.touchlab.kermit.Logger
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.isGranted
 import com.google.accompanist.permissions.rememberPermissionState
-import kotlinx.coroutines.cancel
 import com.warrenbrowse.vpn.common.compose.LocalSharedTransitionScope
 import com.warrenbrowse.vpn.common.compose.accessibilityDataSensitive
 import com.warrenbrowse.vpn.core.LocalResultStore
@@ -58,36 +52,36 @@ import com.warrenbrowse.vpn.core.scene.rememberListDetailSceneStrategy
 import com.warrenbrowse.vpn.core.toEntries
 import com.warrenbrowse.vpn.feature.appinfo.impl.navigation.changelogEntry
 import com.warrenbrowse.vpn.feature.autoconnect.impl.navigation.autoConnectEntry
+import com.warrenbrowse.vpn.feature.home.api.ConnectNavKey
+import com.warrenbrowse.vpn.feature.home.api.DeviceRevokedNavKey
 import com.warrenbrowse.vpn.feature.home.impl.navigation.homeEntry
 import com.warrenbrowse.vpn.feature.language.impl.navigation.languageEntry
 import com.warrenbrowse.vpn.feature.login.impl.navigation.walletEntry
 import com.warrenbrowse.vpn.feature.managedevices.impl.navigation.manageDevicesEntry
+import com.warrenbrowse.vpn.feature.notification.impl.navigation.notificationEntry
+import com.warrenbrowse.vpn.feature.settings.api.ForumActivityNavKey
+import com.warrenbrowse.vpn.feature.settings.impl.navigation.settingsEntry
 import com.warrenbrowse.vpn.feature.settings.impl.navigation.walletSettingsEntry
 import com.warrenbrowse.vpn.feature.settings.impl.navigation.warrenDaitaSettingsEntry
 import com.warrenbrowse.vpn.feature.settings.impl.navigation.warrenLocationPickerEntry
 import com.warrenbrowse.vpn.feature.settings.impl.navigation.warrenMultihopSettingsEntry
 import com.warrenbrowse.vpn.feature.settings.impl.navigation.warrenPortForwardingSettingsEntry
-import com.warrenbrowse.vpn.feature.settings.impl.navigation.warrenTunnelSettingsEntry
-import com.warrenbrowse.vpn.feature.notification.impl.navigation.notificationEntry
-import com.warrenbrowse.vpn.feature.settings.impl.navigation.settingsEntry
 import com.warrenbrowse.vpn.feature.settings.impl.navigation.warrenSupportEntries
+import com.warrenbrowse.vpn.feature.settings.impl.navigation.warrenTunnelSettingsEntry
 import com.warrenbrowse.vpn.feature.splittunneling.impl.navigation.splitTunnelingEntry
-import com.warrenbrowse.vpn.feature.settings.api.ForumActivityNavKey
 import com.warrenbrowse.vpn.lib.repository.AppVersionInfoRepository
 import com.warrenbrowse.vpn.lib.repository.DeviceRepository
 import com.warrenbrowse.vpn.lib.repository.ForumActivityOpenRequests
 import com.warrenbrowse.vpn.lib.repository.WarrenLocalSettingsRepository
 import com.warrenbrowse.vpn.lib.repository.WarrenProductFlags
-import com.warrenbrowse.vpn.screen.navigation.SplashNavKey
-import com.warrenbrowse.vpn.feature.home.api.ConnectNavKey
-import com.warrenbrowse.vpn.feature.home.api.DeviceRevokedNavKey
 import com.warrenbrowse.vpn.screen.devicerevoked.showsRevokedScreen
 import com.warrenbrowse.vpn.screen.navigation.OnboardingBetaAccessNavKey
 import com.warrenbrowse.vpn.screen.navigation.OnboardingSubscriptionNavKey
 import com.warrenbrowse.vpn.screen.navigation.OutOfTimeNavKey
+import com.warrenbrowse.vpn.screen.navigation.SplashNavKey
+import com.warrenbrowse.vpn.screen.navigation.onboardingBetaAccessEntry
 import com.warrenbrowse.vpn.screen.navigation.onboardingDoneEntry
 import com.warrenbrowse.vpn.screen.navigation.onboardingEntry
-import com.warrenbrowse.vpn.screen.navigation.onboardingBetaAccessEntry
 import com.warrenbrowse.vpn.screen.navigation.onboardingPreferencesEntry
 import com.warrenbrowse.vpn.screen.navigation.onboardingSubscriptionEntry
 import com.warrenbrowse.vpn.screen.navigation.outOfTimeEntry
@@ -102,6 +96,7 @@ import com.warrenbrowse.vpn.screen.outoftime.outOfTimeGateActive
 import com.warrenbrowse.vpn.screen.unsupportedversion.UnsupportedVersionBlocked
 import com.warrenbrowse.vpn.serviceconnection.ServiceConnectionManager
 import com.warrenbrowse.vpn.serviceconnection.ServiceConnectionState
+import kotlinx.coroutines.cancel
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 
@@ -128,7 +123,6 @@ fun WarrenApp(serviceConnectionManager: ServiceConnectionManager) {
             screenIsListDetailTargetWidth = listDetailStrategy.isListDetailTargetWidth(),
         )
     }
-
 
     // Forced-update gate: when the signed update manifest reports the running
     // version is no longer supported, replace the whole UI with the blocking
@@ -191,49 +185,50 @@ fun WarrenApp(serviceConnectionManager: ServiceConnectionManager) {
     // verdict, and rebuilding 25 entry registrations each time was pure
     // allocation. Everything the entries capture is stable across the shell's
     // life (the navigator and the product flags).
-    val entryProvider = remember(nav3, productFlags, localSettings) {
-        entryProvider {
-        autoConnectEntry(nav3)
-        changelogEntry(nav3)
-        homeEntry(nav3)
-        languageEntry(nav3)
-        manageDevicesEntry(nav3)
-        // First-run onboarding continues a new wallet's backup into the
-        // subscription -> done wizard (beta flavor: the auto-granted beta
-        // access step, no payment surface). A phrase imported there ends the
-        // wizard, and every other wallet entry goes to Connect.
-        walletEntry(
-            navigator = nav3,
-            postWalletDestination = { onboarding ->
-                when {
-                    onboarding && productFlags.isBeta -> OnboardingBetaAccessNavKey
-                    onboarding -> OnboardingSubscriptionNavKey
-                    else -> ConnectNavKey
-                }
-            },
-            reachedByRootSwap = { nav3.reachedFromSplash() },
-            onPhraseImported = { leaveAfterImport(localSettings, nav3) },
-        )
-        walletSettingsEntry(nav3)
-        warrenTunnelSettingsEntry(nav3)
-        warrenDaitaSettingsEntry(nav3)
-        warrenMultihopSettingsEntry(nav3)
-        warrenPortForwardingSettingsEntry(nav3)
-        warrenLocationPickerEntry(nav3)
-        notificationEntry(nav3)
-        onboardingEntry(nav3)
-        onboardingSubscriptionEntry(nav3)
-        onboardingBetaAccessEntry(nav3)
-        onboardingPreferencesEntry(nav3)
-        onboardingDoneEntry(nav3)
-        outOfTimeEntry(nav3)
-        privacyDisclaimerEntry(nav3)
-        settingsEntry(nav3)
-        warrenSupportEntries(nav3)
-        splashEntry(nav3)
-        splitTunnelingEntry(nav3)
+    val entryProvider =
+        remember(nav3, productFlags, localSettings) {
+            entryProvider {
+                autoConnectEntry(nav3)
+                changelogEntry(nav3)
+                homeEntry(nav3)
+                languageEntry(nav3)
+                manageDevicesEntry(nav3)
+                // First-run onboarding continues a new wallet's backup into the
+                // subscription -> done wizard (beta flavor: the auto-granted beta
+                // access step, no payment surface). A phrase imported there ends the
+                // wizard, and every other wallet entry goes to Connect.
+                walletEntry(
+                    navigator = nav3,
+                    postWalletDestination = { onboarding ->
+                        when {
+                            onboarding && productFlags.isBeta -> OnboardingBetaAccessNavKey
+                            onboarding -> OnboardingSubscriptionNavKey
+                            else -> ConnectNavKey
+                        }
+                    },
+                    reachedByRootSwap = { nav3.reachedFromSplash() },
+                    onPhraseImported = { leaveAfterImport(localSettings, nav3) },
+                )
+                walletSettingsEntry(nav3)
+                warrenTunnelSettingsEntry(nav3)
+                warrenDaitaSettingsEntry(nav3)
+                warrenMultihopSettingsEntry(nav3)
+                warrenPortForwardingSettingsEntry(nav3)
+                warrenLocationPickerEntry(nav3)
+                notificationEntry(nav3)
+                onboardingEntry(nav3)
+                onboardingSubscriptionEntry(nav3)
+                onboardingBetaAccessEntry(nav3)
+                onboardingPreferencesEntry(nav3)
+                onboardingDoneEntry(nav3)
+                outOfTimeEntry(nav3)
+                privacyDisclaimerEntry(nav3)
+                settingsEntry(nav3)
+                warrenSupportEntries(nav3)
+                splashEntry(nav3)
+                splitTunnelingEntry(nav3)
+            }
         }
-    }
 
     val gate =
         when {
@@ -261,7 +256,7 @@ fun WarrenApp(serviceConnectionManager: ServiceConnectionManager) {
             AppGate.None ->
                 SharedTransitionLayout {
                     CompositionLocalProvider(
-                        LocalSharedTransitionScope provides this@SharedTransitionLayout
+                        LocalSharedTransitionScope provides this@SharedTransitionLayout,
                     ) {
                         CompositionLocalProvider(LocalResultStore provides resultStore) {
                             NavDisplay(
@@ -355,7 +350,7 @@ private fun CheckNotificationPermission(serviceConnectionManager: ServiceConnect
                     notificationPermission.launchPermissionRequest()
                     cancel(
                         message =
-                            "We should only show one notification permission dialog per app start"
+                            "We should only show one notification permission dialog per app start",
                     )
                 }
             }

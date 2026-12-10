@@ -235,7 +235,7 @@ private fun ExitRow(
                 .wrapContentHeight()
                 .clip(RoundedCornerShape(row.Radius))
                 .background(
-                    if (pressed || focused || hovered) surfaces.homeDetails else Color.Transparent
+                    if (pressed || focused || hovered) surfaces.homeDetails else Color.Transparent,
                 )
                 .padding(horizontal = row.Outset, vertical = row.PaddingVertical),
         verticalAlignment = Alignment.CenterVertically,
@@ -246,7 +246,7 @@ private fun ExitRow(
             // A host name reads left to right in every language.
             CompositionLocalProvider(
                 LocalLayoutDirection provides
-                    if (mono) LayoutDirection.Ltr else LocalLayoutDirection.current
+                    if (mono) LayoutDirection.Ltr else LocalLayoutDirection.current,
             ) {
                 Text(
                     text = it.text(),
@@ -272,8 +272,8 @@ private fun ExitRow(
 /**
  * Lays the row out [horizontal] wider than its slot on both sides, and at least [minHeight] tall
  * for the finger, while reporting the slot's own width and the row's drawn height to the column:
- * the well spills past the text as the mockup draws it, and the touch target grows without
- * pushing the title or the controls.
+ * the well spills past the text as the mockup draws it, and the touch target grows without pushing
+ * the title or the controls.
  */
 private fun Modifier.outsetTouch(horizontal: Dp, minHeight: Dp): Modifier = layout { m, c ->
     val outset = horizontal.roundToPx()
@@ -331,7 +331,7 @@ private fun StatusPill(phase: ConnectionPhase, label: String) {
         Icon(
             painter =
                 painterResource(
-                    if (phase.isEyeOpen()) R.drawable.ic_eye_show else R.drawable.ic_eye_hide
+                    if (phase.isEyeOpen()) R.drawable.ic_eye_show else R.drawable.ic_eye_hide,
                 ),
             contentDescription = null, // The label carries the meaning.
             tint = text,
@@ -400,9 +400,9 @@ internal fun AppRoutingLabels(state: ConnectUiState, onClick: () -> Unit) {
 }
 
 /**
- * A label under the connection state that opens App routing, so what App routing does to the
- * device is never a surprise whatever the tunnel is doing (desktop IncludeOnlyLabel and
- * LockedAppsLabel), in the pending colour of the home pill.
+ * A label under the connection state that opens App routing, so what App routing does to the device
+ * is never a surprise whatever the tunnel is doing (desktop IncludeOnlyLabel and LockedAppsLabel),
+ * in the pending colour of the home pill.
  */
 @Composable
 private fun AppRoutingLabel(text: String, icon: Painter, onClick: () -> Unit) {

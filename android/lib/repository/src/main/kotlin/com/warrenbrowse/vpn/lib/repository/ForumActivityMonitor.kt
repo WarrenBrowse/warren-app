@@ -3,29 +3,26 @@ package com.warrenbrowse.vpn.lib.repository
 import com.warrenbrowse.vpn.lib.model.forum.unreadForSlot
 
 /**
- * Turns the broadcast forum digest into a badge, a notification and an
- * indicator. The desktop `forum-activity-monitor.ts`, rule for rule.
+ * Turns the broadcast forum digest into a badge, a notification and an indicator. The desktop
+ * `forum-activity-monitor.ts`, rule for rule.
  *
- * Everything it needs is already here: the Rust side has checked the
- * document's signature and freshness, and only this process knows which slot
- * belongs to this installation. So the whole feature costs no request, and
- * the server is never told that this account is watching.
+ * Everything it needs is already here: the Rust side has checked the document's signature and
+ * freshness, and only this process knows which slot belongs to this installation. So the whole
+ * feature costs no request, and the server is never told that this account is watching.
  *
  * Two rules do most of the work.
  *
- * A notification is for activity that arrived while this run was watching.
- * The count already waiting when the app starts gets the badge but no
- * notification, otherwise every relaunch would re-announce the same
- * notifications.
+ * A notification is for activity that arrived while this run was watching. The count already
+ * waiting when the app starts gets the badge but no notification, otherwise every relaunch would
+ * re-announce the same notifications.
  *
- * An absent digest means unknown, never zero. The fetch drops the document
- * when it cannot refresh it, and reading that gap as "all read" would fire a
- * notification for what the user has already seen as soon as it came back.
+ * An absent digest means unknown, never zero. The fetch drops the document when it cannot refresh
+ * it, and reading that gap as "all read" would fire a notification for what the user has already
+ * seen as soon as it came back.
  *
- * Reading on the forum through any other channel needs no handling: it
- * advances the reader's own bookmark there, the next digest carries a lower
- * count, and the badge, the notification and the indicator follow the same
- * number.
+ * Reading on the forum through any other channel needs no handling: it advances the reader's own
+ * bookmark there, the next digest carries a lower count, and the badge, the notification and the
+ * indicator follow the same number.
  */
 class ForumActivityMonitor(private val delegate: Delegate) {
 

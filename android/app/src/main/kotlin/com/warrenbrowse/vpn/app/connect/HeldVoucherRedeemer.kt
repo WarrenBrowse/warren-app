@@ -10,8 +10,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
  * Redeems the vouchers a ban left waiting in the pending voucher store: once when it starts and no
- * ban is known (the app may have restarted during the
- * ban), again whenever a known ban stops holding, and for each wallet the device switches to.
+ * ban is known (the app may have restarted during the ban), again whenever a known ban stops
+ * holding, and for each wallet the device switches to.
  */
 class HeldVoucherRedeemer(
     private val standing: WarrenAccountStandingState,

@@ -14,7 +14,7 @@ fun EntryProviderScope<NavKey2>.changelogEntry(navigator: Navigator) {
     entry<ChangelogNavKey>(
         metadata = { navKey ->
             if (navKey.isModal) slideUpModalTransition() else slideInHorizontalTransition()
-        }
+        },
     ) { navKey ->
         Changelog(navArgs = navKey, navigator = navigator)
     }

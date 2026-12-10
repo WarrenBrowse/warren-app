@@ -2,8 +2,8 @@ package com.warrenbrowse.vpn.screen.unsupportedversion
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import androidx.annotation.StringRes
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,14 +33,13 @@ import com.warrenbrowse.vpn.screen.nodaemon.getActivity
 import org.koin.compose.koinInject
 
 /**
- * Forced-update gate. Shown (replacing the whole UI) when the daemon-less mobile
- * version check reports the running app is no longer supported. There is no way
- * back into the app: the only actions are "Update now" (opens the store / the
- * download page, resolved the same way as the unsupported-version banner) and
- * "Quit". Mirrors the desktop `BlockingUpdateGate`.
+ * Forced-update gate. Shown (replacing the whole UI) when the daemon-less mobile version check
+ * reports the running app is no longer supported. There is no way back into the app: the only
+ * actions are "Update now" (opens the store / the download page, resolved the same way as the
+ * unsupported-version banner) and "Quit". Mirrors the desktop `BlockingUpdateGate`.
  *
- * [accountUpdateRequired]: the API refused this build's sign-in because the
- * account now signs in with its post-quantum key, and the gate says so.
+ * [accountUpdateRequired]: the API refused this build's sign-in because the account now signs in
+ * with its post-quantum key, and the gate says so.
  */
 @Composable
 fun UnsupportedVersionBlocked(accountUpdateRequired: Boolean) {
@@ -83,7 +82,9 @@ private fun UnsupportedVersionContent(
     Box(
         contentAlignment = Alignment.Center,
         modifier =
-            Modifier.background(backgroundColor).fillMaxSize().padding(horizontal = Dimens.sideMargin),
+            Modifier.background(backgroundColor)
+                .fillMaxSize()
+                .padding(horizontal = Dimens.sideMargin),
     ) {
         Column(
             verticalArrangement = Arrangement.Center,

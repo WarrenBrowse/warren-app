@@ -72,7 +72,7 @@ import org.koin.compose.koinInject
 @Composable
 private fun PreviewSettingsScreen(
     @PreviewParameter(SettingsUiStatePreviewParameterProvider::class)
-    state: Lc<Unit, SettingsUiState>
+    state: Lc<Unit, SettingsUiState>,
 ) {
     AppTheme {
         SettingsScreen(
@@ -438,7 +438,7 @@ private fun PrivacyPolicy(state: SettingsUiState) {
 
     val openPrivacyPolicy =
         LocalUriHandler.current.createUriHook(
-            stringResource(R.string.privacy_policy_url).appendHideNavOnPlayBuild(state.isPlayBuild)
+            stringResource(R.string.privacy_policy_url).appendHideNavOnPlayBuild(state.isPlayBuild),
         )
 
     ExternalLinkListItem(

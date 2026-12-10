@@ -30,10 +30,9 @@ private fun PreviewChevron() {
 }
 
 /**
- * [isExpanded] is the semantic truth: it names what the tap will do, so it must
- * never be inverted to obtain a glyph direction. A surface that grows upwards
- * (the bottom-anchored connection card) sets [pointsUpWhenCollapsed] to flip the
- * arrow alone, leaving the announcement correct.
+ * [isExpanded] is the semantic truth: it names what the tap will do, so it must never be inverted
+ * to obtain a glyph direction. A surface that grows upwards (the bottom-anchored connection card)
+ * sets [pointsUpWhenCollapsed] to flip the arrow alone, leaving the announcement correct.
  */
 @Composable
 fun ExpandChevron(

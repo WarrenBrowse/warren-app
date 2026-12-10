@@ -7,4 +7,8 @@ import java.time.Instant
  * `VpnService`: whether this app is the always-on VPN, and whether connections without it are
  * blocked. [recordedAt] is when it was read; the user may have changed the setting since.
  */
-data class RecordedVpnProtection(val alwaysOnVpn: Boolean, val lockdown: Boolean, val recordedAt: Instant)
+data class RecordedVpnProtection(
+    val alwaysOnVpn: Boolean,
+    val lockdown: Boolean,
+    val recordedAt: Instant,
+)

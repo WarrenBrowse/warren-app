@@ -4,8 +4,8 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
 /**
- * The label an exit is shown by, the same rule as the desktop daemon's
- * `exit_label` (`mullvad-daemon/src/warren_relay_list_view.rs`).
+ * The label an exit is shown by, the same rule as the desktop daemon's `exit_label`
+ * (`mullvad-daemon/src/warren_relay_list_view.rs`).
  */
 class ExitLabelTest {
 

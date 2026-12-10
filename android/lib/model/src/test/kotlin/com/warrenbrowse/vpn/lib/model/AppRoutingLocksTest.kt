@@ -220,8 +220,7 @@ class AppRoutingLocksTest {
         fun `locking drops the exclusion, unlocking does not bring it back`() {
             val routing = settings(SplitTunnelMode.Exclude, excludedApps = setOf(firefox, steam))
 
-            val after =
-                routing.apply(listOf(RoutingOp.Lock(firefox), RoutingOp.Unlock(firefox)))
+            val after = routing.apply(listOf(RoutingOp.Lock(firefox), RoutingOp.Unlock(firefox)))
 
             assertEquals(setOf(steam), after.excludedApps)
             assertFalse(firefox in after.lockedApps)

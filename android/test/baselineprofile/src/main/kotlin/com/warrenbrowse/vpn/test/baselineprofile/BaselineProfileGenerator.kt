@@ -17,22 +17,19 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Generates the baseline profile for the Warren app, on Warren's own flow:
- * the cold start through the splash to the Connect screen, the location
- * picker, and the settings tree. Run it from gradle with
- * `./gradlew :app:generateProdReleaseBaselineProfile` (or the beta variant);
- * the profile lands in `app/src/main/baseline-prof.txt`, and every release
- * build checks it is there and names Warren classes.
+ * Generates the baseline profile for the Warren app, on Warren's own flow: the cold start through
+ * the splash to the Connect screen, the location picker, and the settings tree. Run it from gradle
+ * with `./gradlew :app:generateProdReleaseBaselineProfile` (or the beta variant); the profile lands
+ * in `app/src/main/baseline-prof.txt`, and every release build checks it is there and names Warren
+ * classes.
  *
- * The device needs a wallet set up first, so the splash routes to Connect:
- * the runner clears the package data, so the generator walks the privacy
- * disclosure and the onboarding wizard to a fresh wallet on its first
- * iteration and the existing one after. No tunnel is dialled: the profile is
- * about the classes the UI loads, and a real dial would need a subscription
- * and a network. Regenerate it whenever the startup path or the main
- * screens change substantially. The two flavors share every class, so run
- * the flavor whose application id the device can spare: the install replaces
- * and the data clear wipes whatever app carries it.
+ * The device needs a wallet set up first, so the splash routes to Connect: the runner clears the
+ * package data, so the generator walks the privacy disclosure and the onboarding wizard to a fresh
+ * wallet on its first iteration and the existing one after. No tunnel is dialled: the profile is
+ * about the classes the UI loads, and a real dial would need a subscription and a network.
+ * Regenerate it whenever the startup path or the main screens change substantially. The two flavors
+ * share every class, so run the flavor whose application id the device can spare: the install
+ * replaces and the data clear wipes whatever app carries it.
  *
  * NOTE: API 33+ or rooted API 28+ is required.
  */
@@ -58,7 +55,7 @@ class BaselineProfileGenerator {
             // The system dialog has no place in the app's profile and the walk
             // cannot see through it, so the permission is granted up front.
             device.executeShellCommand(
-                "pm grant $packageName android.permission.POST_NOTIFICATIONS"
+                "pm grant $packageName android.permission.POST_NOTIFICATIONS",
             )
             startActivityAndWait()
             device.reachConnectScreen()
@@ -83,9 +80,9 @@ class BaselineProfileGenerator {
     }
 
     /**
-     * Walk whatever the splash routed to until the Connect screen is up: the
-     * privacy disclosure and the onboarding wizard on a fresh install (the
-     * wizard creates the wallet), nothing when a wallet already exists.
+     * Walk whatever the splash routed to until the Connect screen is up: the privacy disclosure and
+     * the onboarding wizard on a fresh install (the wizard creates the wallet), nothing when a
+     * wallet already exists.
      */
     private fun UiDevice.reachConnectScreen() {
         repeat(WIZARD_STEPS_MAX) {
@@ -109,14 +106,12 @@ class BaselineProfileGenerator {
         const val WIZARD_STEPS_MAX = 12
 
         /**
-         * The forward controls of the privacy disclosure and the onboarding
-         * wizard (`strings.xml`: `agree_and_continue`, `onboarding_get_started`,
-         * `wallet_create_cta`, the backup step's `Continue`,
-         * `wallet_backup_confirm_cta`, `onboarding_skip`, `onboarding_done_cta`),
-         * in the order a step may show more than one of them. Only an enabled
-         * control counts: the backup step's button is disabled until its
-         * checkbox text has ticked the box, and the text toggles the box on
-         * every tap, so the button must win as soon as it can be pressed.
+         * The forward controls of the privacy disclosure and the onboarding wizard (`strings.xml`:
+         * `agree_and_continue`, `onboarding_get_started`, `wallet_create_cta`, the backup step's
+         * `Continue`, `wallet_backup_confirm_cta`, `onboarding_skip`, `onboarding_done_cta`), in
+         * the order a step may show more than one of them. Only an enabled control counts: the
+         * backup step's button is disabled until its checkbox text has ticked the box, and the text
+         * toggles the box on every tap, so the button must win as soon as it can be pressed.
          */
         val WIZARD_BUTTONS =
             listOf(

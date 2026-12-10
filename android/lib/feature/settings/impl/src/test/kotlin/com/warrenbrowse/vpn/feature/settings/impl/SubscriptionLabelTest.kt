@@ -32,16 +32,21 @@ class SubscriptionLabelTest {
         every { getString(R.string.subscription_voucher_redeem_failed) } returns
             "Couldn't redeem voucher. Check the code and try again."
         every { getString(eq(R.string.subscription_voucher_redeemed), any()) } answers
-            { "Voucher redeemed - subscription expires ${fmtArgs()[0]}" }
+            {
+                "Voucher redeemed - subscription expires ${fmtArgs()[0]}"
+            }
         every { getString(eq(R.string.account_ban_port_forwarding_until), any()) } answers
-            { "Access revoked for port-forwarding abuse until ${fmtArgs()[0]}." }
+            {
+                "Access revoked for port-forwarding abuse until ${fmtArgs()[0]}."
+            }
         every { getString(R.string.voucher_kept_while_banned) } returns
             "The voucher was not used: keep it and redeem it once the revocation ends."
     }
 
     @Test
     fun `a ban refusal names the ban with its end and keeps the voucher`() {
-        val ban = AccountBan(portForwarding = true, lapsesAtUnixSecs = 1_821_744_000, inForce = true)
+        val ban =
+            AccountBan(portForwarding = true, lapsesAtUnixSecs = 1_821_744_000, inForce = true)
 
         assertEquals(
             "Access revoked for port-forwarding abuse until September 24, 2027. " +
@@ -53,7 +58,8 @@ class SubscriptionLabelTest {
     @Test
     fun `voucher success renders the new expiry`() {
         assertTrue(
-            voucherLabel(context, WarrenVoucherOutcome.Success(2_000)).startsWith("Voucher redeemed"),
+            voucherLabel(context, WarrenVoucherOutcome.Success(2_000))
+                .startsWith("Voucher redeemed"),
         )
     }
 

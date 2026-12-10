@@ -3,9 +3,9 @@ package com.warrenbrowse.vpn.lib.ui.theme.color
 import com.warrenbrowse.vpn.lib.ui.theme.tokens.DesignTokens
 
 /**
- * The desktop neutral surface and text/icon ladders (`color-tokens.ts`
- * `blue10..80`, `whiteOnDarkBlue60`) under the Android names that predate the
- * generated tokens. Hueless, so the charcoal theme never casts a tint.
+ * The desktop neutral surface and text/icon ladders (`color-tokens.ts` `blue10..80`,
+ * `whiteOnDarkBlue60`) under the Android names that predate the generated tokens. Hueless, so the
+ * charcoal theme never casts a tint.
  */
 internal object OpacityTokens {
     // White-on-charcoal text/icon grey.

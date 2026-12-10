@@ -44,7 +44,10 @@ class ReportProblemViewModelTest {
             return Result.success(CollectedReport(File("report-$collects"), collects.toLong()))
         }
 
-        override suspend fun submit(form: ReportForm, report: CollectedReport?): ReportSubmitOutcome {
+        override suspend fun submit(
+            form: ReportForm,
+            report: CollectedReport?,
+        ): ReportSubmitOutcome {
             submits++
             submitted += report
             gate?.await()
@@ -162,9 +165,17 @@ class ReportProblemViewModelTest {
                 assertFalse(state.sending, "sending after $outcome")
                 // The collected report was sent and discarded; nothing lingers in the cache.
                 assertNull(state.collected, "collected after $outcome")
-                assertEquals(listOf(reporter.submitted.single()), reporter.discarded, "discard after $outcome")
+                assertEquals(
+                    listOf(reporter.submitted.single()),
+                    reporter.discarded,
+                    "discard after $outcome",
+                )
                 // Only a filed report disarms Send: every refusal is retried from the same form.
-                assertEquals(outcome !is ReportSubmitOutcome.Created, state.canSend, "canSend after $outcome")
+                assertEquals(
+                    outcome !is ReportSubmitOutcome.Created,
+                    state.canSend,
+                    "canSend after $outcome",
+                )
                 assertEquals(ReportArea.CONNECTION, state.area)
                 assertEquals("The tunnel drops every few minutes on wifi.", state.whatHappened)
             }

@@ -19,7 +19,9 @@ import com.warrenbrowse.vpn.lib.ui.designsystem.Position
 import com.warrenbrowse.vpn.lib.ui.resource.R
 import com.warrenbrowse.vpn.lib.ui.theme.Dimens
 
-/** The choices, in the desktop order: following the device first, it is right for almost everyone. */
+/**
+ * The choices, in the desktop order: following the device first, it is right for almost everyone.
+ */
 val themeOptions: List<ThemePreference> =
     listOf(ThemePreference.SYSTEM, ThemePreference.DARK, ThemePreference.LIGHT)
 
@@ -32,8 +34,8 @@ fun ThemePreference.labelRes(): Int =
     }
 
 /**
- * The theme row of the user interface group (desktop ThemeSetting): folded, with the current
- * choice in the header, since the three options only earn their space when overridden.
+ * The theme row of the user interface group (desktop ThemeSetting): folded, with the current choice
+ * in the header, since the three options only earn their space when overridden.
  */
 internal fun LazyListScope.themeSetting(
     preference: ThemePreference,

@@ -10,7 +10,7 @@ import com.warrenbrowse.vpn.feature.settings.impl.WarrenMultihopSettings
 
 fun EntryProviderScope<NavKey2>.warrenMultihopSettingsEntry(navigator: Navigator) {
     entry<WarrenMultihopSettingsNavKey>(
-        metadata = ListDetailSceneStrategy.detailPane() + slideInHorizontalTransition()
+        metadata = ListDetailSceneStrategy.detailPane() + slideInHorizontalTransition(),
     ) {
         WarrenMultihopSettings(navigator = navigator)
     }

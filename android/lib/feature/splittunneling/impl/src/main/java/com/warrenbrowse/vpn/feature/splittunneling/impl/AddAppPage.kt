@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.MaterialTheme
-import com.warrenbrowse.vpn.lib.ui.designsystem.WarrenSwitch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -30,13 +29,14 @@ import androidx.compose.ui.unit.dp
 import com.warrenbrowse.vpn.lib.model.PackageName
 import com.warrenbrowse.vpn.lib.ui.component.drawVerticalScrollbar
 import com.warrenbrowse.vpn.lib.ui.designsystem.PrimaryButton
+import com.warrenbrowse.vpn.lib.ui.designsystem.WarrenSwitch
 import com.warrenbrowse.vpn.lib.ui.resource.R
 import com.warrenbrowse.vpn.lib.ui.theme.Dimens
 import com.warrenbrowse.vpn.lib.ui.theme.color.AlphaScrollbar
 
 /**
- * The apps without a rule. Picking one opens its route, and no rule exists until a route other
- * than the default is chosen there.
+ * The apps without a rule. Picking one opens its route, and no rule exists until a route other than
+ * the default is chosen there.
  */
 @Composable
 internal fun AddAppPage(
@@ -74,7 +74,8 @@ internal fun AddAppPage(
                     Modifier.fillMaxSize()
                         .drawVerticalScrollbar(
                             state = listState,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = AlphaScrollbar),
+                            color =
+                                MaterialTheme.colorScheme.onSurface.copy(alpha = AlphaScrollbar),
                         ),
                 verticalArrangement = Arrangement.spacedBy(Dimens.smallPadding),
             ) {
@@ -87,9 +88,13 @@ internal fun AddAppPage(
                                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                                 .clickable { actions.onOpenApp(app) }
                                 .semantics(mergeDescendants = true) { role = Role.Button }
-                                .padding(horizontal = Dimens.cellStartPadding - 2.dp, vertical = 8.dp),
+                                .padding(
+                                    horizontal = Dimens.cellStartPadding - 2.dp,
+                                    vertical = 8.dp,
+                                ),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(Dimens.cellStartPadding - 4.dp),
+                        horizontalArrangement =
+                            Arrangement.spacedBy(Dimens.cellStartPadding - 4.dp),
                     ) {
                         AppIcon(app.packageName, onResolveIcon, AppIconSize)
                         Text(

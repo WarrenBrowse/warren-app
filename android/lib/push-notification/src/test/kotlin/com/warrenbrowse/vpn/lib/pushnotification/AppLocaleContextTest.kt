@@ -14,10 +14,9 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
 /**
- * The notification context. The branch that matters here is the default one:
- * every install that never touched the picker builds its notifications from
- * the context it always did, so the foreground service cannot be broken by a
- * configuration context nobody asked for.
+ * The notification context. The branch that matters here is the default one: every install that
+ * never touched the picker builds its notifications from the context it always did, so the
+ * foreground service cannot be broken by a configuration context nobody asked for.
  */
 class AppLocaleContextTest {
 

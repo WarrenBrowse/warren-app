@@ -6,8 +6,8 @@ import com.warrenbrowse.vpn.lib.model.AppRouteStatus
 import com.warrenbrowse.vpn.lib.model.AppRouteUnavailableReason
 
 /**
- * The "N apps in other countries" badge (desktop `AppCountriesIndicator`): how many apps leave
- * from a country of their own, and whether one of their routes cannot run.
+ * The "N apps in other countries" badge (desktop `AppCountriesIndicator`): how many apps leave from
+ * a country of their own, and whether one of their routes cannot run.
  */
 data class AppCountriesSummary(val count: Int, val anyRouteUnavailable: Boolean)
 

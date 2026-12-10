@@ -94,8 +94,8 @@ sealed interface AppRouteLine {
 }
 
 /**
- * The line under [app]. A country that is not in force says why before any route state, which
- * could be the last report of a route since stopped.
+ * The line under [app]. A country that is not in force says why before any route state, which could
+ * be the last report of a route since stopped.
  */
 @Suppress("LongParameterList")
 fun appRouteLine(
@@ -171,7 +171,7 @@ object AppRouteStatusParser {
                 AppRouteState.Unavailable(
                     AppRouteUnavailableReason.entries.firstOrNull {
                         it.wire == obj.string("reason")
-                    }
+                    },
                 )
             else -> null
         }

@@ -7,13 +7,12 @@ import org.junit.jupiter.api.Test
 import org.w3c.dom.Element
 
 /**
- * The cross-device consent prompt is raised for two inputs that share nothing
- * but their uncertainty: a deep link carrying `xd=1` (the QR on the approval
- * page) and a sign-in code typed under Settings, which arrives with no link
- * and no signal at all. So its copy must not tell the reader where the request
- * came from: a typed code has no QR anywhere in the flow, and a prompt that
- * names one reads as a confused app precisely when it is asking the reader to
- * weigh a relayed-approval attack.
+ * The cross-device consent prompt is raised for two inputs that share nothing but their
+ * uncertainty: a deep link carrying `xd=1` (the QR on the approval page) and a sign-in code typed
+ * under Settings, which arrives with no link and no signal at all. So its copy must not tell the
+ * reader where the request came from: a typed code has no QR anywhere in the flow, and a prompt
+ * that names one reads as a confused app precisely when it is asking the reader to weigh a
+ * relayed-approval attack.
  */
 class ForumLoginPromptCopyTest {
 
@@ -30,7 +29,8 @@ class ForumLoginPromptCopyTest {
             }
         assertTrue(
             failures.isEmpty(),
-            "${failures.size} cross-device strings claim a QR origin:\n" + failures.joinToString("\n"),
+            "${failures.size} cross-device strings claim a QR origin:\n" +
+                failures.joinToString("\n"),
         )
     }
 
@@ -75,9 +75,8 @@ class ForumLoginPromptCopyTest {
             )
 
         /**
-         * "QR" survives untranslated in most locales; Simplified Chinese and Thai
-         * spell it out, so both spellings are listed rather than assuming the
-         * Latin token covers every language.
+         * "QR" survives untranslated in most locales; Simplified Chinese and Thai spell it out, so
+         * both spellings are listed rather than assuming the Latin token covers every language.
          */
         val QR_TOKENS = listOf("QR", "二维码", "二維碼", "คิวอาร์")
     }

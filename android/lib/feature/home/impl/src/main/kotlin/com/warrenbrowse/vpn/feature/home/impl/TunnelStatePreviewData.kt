@@ -1,6 +1,5 @@
 package com.warrenbrowse.vpn.feature.home.impl
 
-import java.net.InetSocketAddress
 import com.warrenbrowse.vpn.lib.model.ActionAfterDisconnect
 import com.warrenbrowse.vpn.lib.model.Endpoint
 import com.warrenbrowse.vpn.lib.model.ErrorState
@@ -12,6 +11,7 @@ import com.warrenbrowse.vpn.lib.model.ObfuscationType
 import com.warrenbrowse.vpn.lib.model.TransportProtocol
 import com.warrenbrowse.vpn.lib.model.TunnelEndpoint
 import com.warrenbrowse.vpn.lib.model.TunnelState
+import java.net.InetSocketAddress
 
 object TunnelStatePreviewData {
     fun generateDisconnectedState() = TunnelState.Disconnected()
@@ -35,7 +35,7 @@ object TunnelStatePreviewData {
 
     fun generateErrorState(isBlocking: Boolean) =
         TunnelState.Error(
-            errorState = ErrorState(cause = ErrorStateCause.DnsError, isBlocking = isBlocking)
+            errorState = ErrorState(cause = ErrorStateCause.DnsError, isBlocking = isBlocking),
         )
 
     private fun generateTunnelEndpoint(quantumResistant: Boolean, daita: Boolean): TunnelEndpoint =

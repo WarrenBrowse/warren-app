@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -33,7 +34,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -331,9 +331,9 @@ internal fun SubPage(
             PageTitle(text = title, leading = titleLeading)
             Column(
                 modifier =
-                    Modifier.weight(1f)
-                        .fillMaxWidth()
-                        .let { if (scrolls) it.verticalScroll(rememberScrollState()) else it }
+                    Modifier.weight(1f).fillMaxWidth().let {
+                        if (scrolls) it.verticalScroll(rememberScrollState()) else it
+                    },
             ) {
                 body()
                 Spacer(Modifier.weight(1f, fill = false))

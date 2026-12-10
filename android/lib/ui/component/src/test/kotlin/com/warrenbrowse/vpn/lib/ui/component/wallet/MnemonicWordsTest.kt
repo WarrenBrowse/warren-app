@@ -5,7 +5,8 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class MnemonicWordsTest {
-    private val phrase = "abandon ability able about above absent absorb abstract absurd abuse access accident"
+    private val phrase =
+        "abandon ability able about above absent absorb abstract absurd abuse access accident"
 
     @Test
     fun `a revealed phrase shows its words in order`() {

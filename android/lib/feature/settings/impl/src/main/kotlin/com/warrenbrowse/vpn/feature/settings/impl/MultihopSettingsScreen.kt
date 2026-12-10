@@ -32,15 +32,13 @@ import com.warrenbrowse.vpn.lib.ui.theme.Dimens
 import org.koin.compose.koinInject
 
 /**
- * Dedicated Multihop settings page (desktop `WarrenMultiHopSettingsView`
- * parity). Multi-hop is a real on/off toggle: ON (the default) is a 2-hop
- * circuit through a distinct entry relay so no single node sees both the user
- * IP and the destination, with the entry/exit country pickers; OFF is the
- * single-hop 1-hop circuit collapsed onto one node (faster, but that node sees
- * both). Both ride the same unified `:443` multi-hop wire (see
- * `WarrenTunnelConfigBuilder` / warren-jni `run_multi_hop_session`); the toggle
- * only chooses whether warren-jni picks a distinct entry or collapses onto the
- * exit. The country pickers apply only to the 2-hop circuit, so they show only
+ * Dedicated Multihop settings page (desktop `WarrenMultiHopSettingsView` parity). Multi-hop is a
+ * real on/off toggle: ON (the default) is a 2-hop circuit through a distinct entry relay so no
+ * single node sees both the user IP and the destination, with the entry/exit country pickers; OFF
+ * is the single-hop 1-hop circuit collapsed onto one node (faster, but that node sees both). Both
+ * ride the same unified `:443` multi-hop wire (see `WarrenTunnelConfigBuilder` / warren-jni
+ * `run_multi_hop_session`); the toggle only chooses whether warren-jni picks a distinct entry or
+ * collapses onto the exit. The country pickers apply only to the 2-hop circuit, so they show only
  * while the toggle is ON.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -55,20 +53,22 @@ fun WarrenMultihopSettings(navigator: Navigator) {
     // signed relay catalogue the location picker uses. Seeded from the cached
     // snapshot then refreshed off the main thread: the fetch behind the
     // catalogue blocks on a network round trip.
-    val relays by produceState(initialValue = relayProvider.list()) {
-        value = relayProvider.refreshIfStale()
-    }
+    val relays by
+        produceState(initialValue = relayProvider.list()) {
+            value = relayProvider.refreshIfStale()
+        }
     // Code kept as the stored value, localized name shown and sorted on: the
     // rest of the app names countries, so a raw ISO code here reads as a
     // different catalogue.
-    val countryOptions = remember(relays) {
-        relays
-            .map { it.country }
-            .filter { it.isNotBlank() }
-            .distinct()
-            .map { it to countryDisplayName(it) }
-            .sortedBy { it.second }
-    }
+    val countryOptions =
+        remember(relays) {
+            relays
+                .map { it.country }
+                .filter { it.isNotBlank() }
+                .distinct()
+                .map { it to countryDisplayName(it) }
+                .sortedBy { it.second }
+        }
     val multiHopEnabled by repo.multiHopEnabled.collectAsStateWithLifecycle()
     val entryCountry by repo.entryCountry.collectAsStateWithLifecycle()
     val exitCountry by repo.exitCountry.collectAsStateWithLifecycle()
@@ -83,11 +83,11 @@ fun WarrenMultihopSettings(navigator: Navigator) {
         },
     ) { modifier ->
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .then(modifier)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = Dimens.sideMargin, vertical = Dimens.mediumPadding),
+            modifier =
+                Modifier.fillMaxSize()
+                    .then(modifier)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = Dimens.sideMargin, vertical = Dimens.mediumPadding),
             verticalArrangement = Arrangement.spacedBy(Dimens.mediumPadding),
         ) {
             TunnelChangesBanner(connectedInfo) { reconnectInvoker.reconnect() }

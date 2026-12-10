@@ -10,6 +10,7 @@ import com.warrenbrowse.vpn.lib.model.DeviceRegistryError
 import com.warrenbrowse.vpn.lib.model.DeviceState
 import java.time.LocalDate
 import java.time.format.DateTimeParseException
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,17 +24,15 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
-import kotlin.coroutines.cancellation.CancellationException
 
 /**
- * The native calls on the account's device registry (the
- * `warren-jni` `devices` module). Kept apart from [WarrenJniBridge] so a
- * consumer and its fakes carry only these.
+ * The native calls on the account's device registry (the `warren-jni` `devices` module). Kept apart
+ * from [WarrenJniBridge] so a consumer and its fakes carry only these.
  *
  * The list, rename and revoke calls answer JSON envelopes: `{"ok":true,..}` or
  * `{"ok":false,"error":"no_wallet|invalid_device|invalid_name|not_found|revoked|unavailable"}`.
- * They block on a network call: invoke them off the main thread. A listed device
- * names an install of the account and the days it was used: never log one.
+ * They block on a network call: invoke them off the main thread. A listed device names an install
+ * of the account and the days it was used: never log one.
  */
 interface WarrenDeviceBridge {
     /**
@@ -70,8 +69,8 @@ interface WarrenDeviceBridge {
 
     /**
      * Whether the API answered `account_closed` for the wallet at [walletAddress]: its account
-     * moved to another recovery phrase, and no client of the wallet logs in again. Reads the
-     * native record, which names a wallet by a digest of its key, and sends nothing.
+     * moved to another recovery phrase, and no client of the wallet logs in again. Reads the native
+     * record, which names a wallet by a digest of its key, and sends nothing.
      */
     fun accountClosed(walletAddress: String): Boolean = false
 }
@@ -82,7 +81,9 @@ interface WarrenDeviceBridge {
  * device of the account and the wallet has left it, which takes the app to its revoked screen.
  * Nothing (`null`) otherwise: the wallet login itself is the account repositories' to tell.
  */
-@Suppress("TooManyFunctions") // one function per registry call or login flag: the count is the surface
+@Suppress(
+    "TooManyFunctions",
+) // one function per registry call or login flag: the count is the surface
 class DeviceRepository(
     private val bridge: WarrenDeviceBridge? = null,
     private val wallet: WalletRepository? = null,
@@ -232,7 +233,6 @@ class DeviceRepository(
             Logger.w { "device registry answered a malformed envelope (${e::class.simpleName})" }
             null
         }
-
 }
 
 private fun deviceOf(row: JsonObject): AccountDevice? {
@@ -247,14 +247,13 @@ private fun deviceOf(row: JsonObject): AccountDevice? {
     )
 }
 
-private fun dayOf(day: String?): LocalDate? =
-    day?.let {
-        try {
-            LocalDate.parse(it)
-        } catch (e: DateTimeParseException) {
-            null
-        }
+private fun dayOf(day: String?): LocalDate? = day?.let {
+    try {
+        LocalDate.parse(it)
+    } catch (e: DateTimeParseException) {
+        null
     }
+}
 
 private fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
 

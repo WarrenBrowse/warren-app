@@ -109,7 +109,7 @@ class WarrenTileService : TileService() {
                     Intent().apply {
                         setClassName(applicationContext.packageName, VPN_SERVICE_CLASS)
                         action = KEY_CONNECT_ACTION
-                    }
+                    },
                 )
             }
             else -> {

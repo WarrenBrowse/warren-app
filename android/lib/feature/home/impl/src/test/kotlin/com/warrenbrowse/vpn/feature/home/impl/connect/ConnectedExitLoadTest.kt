@@ -82,7 +82,7 @@ class ConnectedExitLoadTest {
                 fixtures.endpoint("192.0.2.8"),
                 listOf(fixtures.relay),
                 fixtures.stats,
-            )
+            ),
         )
     }
 
@@ -94,7 +94,7 @@ class ConnectedExitLoadTest {
                 fixtures.endpoint("192.0.2.7"),
                 listOf(fixtures.relay),
                 fixtures.stats.copy(exits = emptyList()),
-            )
+            ),
         )
     }
 }

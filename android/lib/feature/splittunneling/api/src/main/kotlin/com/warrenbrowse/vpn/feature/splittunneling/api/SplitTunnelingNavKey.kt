@@ -1,7 +1,7 @@
 package com.warrenbrowse.vpn.feature.splittunneling.api
 
-import kotlinx.parcelize.Parcelize
 import com.warrenbrowse.vpn.core.NavKey2
+import kotlinx.parcelize.Parcelize
 
 /**
  * Opens App routing. [countryPerApp] says it was opened from the connect screen's "apps in other

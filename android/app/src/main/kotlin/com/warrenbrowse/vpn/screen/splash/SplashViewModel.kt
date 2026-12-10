@@ -1,16 +1,16 @@
 package com.warrenbrowse.vpn.screen.splash
 
 import androidx.lifecycle.ViewModel
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.withContext
 import com.warrenbrowse.vpn.lib.model.wallet.WalletState
 import com.warrenbrowse.vpn.lib.repository.SplashCompleteRepository
 import com.warrenbrowse.vpn.lib.repository.UserPreferencesRepository
 import com.warrenbrowse.vpn.lib.repository.WalletRepository
 import com.warrenbrowse.vpn.lib.repository.WarrenLocalSettingsRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.withContext
 
 data class SplashScreenState(val splashComplete: Boolean = false)
 
@@ -19,24 +19,22 @@ data class SplashScreenState(val splashComplete: Boolean = false)
  *
  * The tree is exhaustive:
  *
- *   1. Privacy disclosure not accepted → [PrivacyDisclaimer]
- *   2. Wallet absent & onboarding not done → [Onboarding] (welcome, once)
- *   3. Wallet absent                   → [Wallet]
- *   4. Wallet ready or locked          → [Connect]
+ * 1. Privacy disclosure not accepted → [PrivacyDisclaimer]
+ * 2. Wallet absent & onboarding not done → [Onboarding] (welcome, once)
+ * 3. Wallet absent → [Wallet]
+ * 4. Wallet ready or locked → [Connect]
  *
- * The onboarding welcome is gated on a wallet still being absent, so
- * existing users (who already have a wallet) never see it on update.
+ * The onboarding welcome is gated on a wallet still being absent, so existing users (who already
+ * have a wallet) never see it on update.
  *
- * The splash itself has no "out of time" branch: an expired subscription is
- * handled by the app-level gate in `WarrenApp` (`outOfTimeGateActive`), which
- * overlays the main flow after this routing settles. There is still no
- * "revoked device" branch: the BIP39 wallet identity model has no per-device
- * registry to revoke.
+ * The splash itself has no "out of time" branch: an expired subscription is handled by the
+ * app-level gate in `WarrenApp` (`outOfTimeGateActive`), which overlays the main flow after this
+ * routing settles. There is still no "revoked device" branch: the BIP39 wallet identity model has
+ * no per-device registry to revoke.
  *
- * The wallet and the local settings are [Lazy]: both read their preferences
- * file when constructed, and this view model is built on the main thread, so
- * they are resolved inside the decision, on IO, where a first construction
- * costs no frame.
+ * The wallet and the local settings are [Lazy]: both read their preferences file when constructed,
+ * and this view model is built on the main thread, so they are resolved inside the decision, on IO,
+ * where a first construction costs no frame.
  */
 class SplashViewModel(
     private val userPreferencesRepository: UserPreferencesRepository,

@@ -11,14 +11,13 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * The manifest is fetched and verified in Rust; what this side owns is how
- * many times per check it asks, and what the two answers default to when the
- * ask fails. Both used to be separate fetches of the same signed file.
+ * The manifest is fetched and verified in Rust; what this side owns is how many times per check it
+ * asks, and what the two answers default to when the ask fails. Both used to be separate fetches of
+ * the same signed file.
  */
 class AppVersionInfoRepositoryTest {
 
-    private class CountingBridge(private val answer: () -> WarrenVersionVerdict) :
-        WarrenJniBridge {
+    private class CountingBridge(private val answer: () -> WarrenVersionVerdict) : WarrenJniBridge {
         var calls = 0
         var updateRequired: () -> Boolean = { false }
 
@@ -66,8 +65,7 @@ class AppVersionInfoRepositoryTest {
 
         override fun announcementsFetch(currentVersion: String): String = error("unused")
 
-        override fun campaignVoucher(mnemonic: String, campaignId: String): String =
-            error("unused")
+        override fun campaignVoucher(mnemonic: String, campaignId: String): String = error("unused")
 
         override fun forumNotifications(mnemonic: String): String = error("unused")
 
@@ -166,8 +164,9 @@ class AppVersionInfoRepositoryTest {
 
     @Test
     fun `ensure one manifest read answers both the gate and the prompt`() = runTest {
-        val bridge =
-            CountingBridge { WarrenVersionVerdict(isSupported = false, latestAvailable = "1.2.0") }
+        val bridge = CountingBridge {
+            WarrenVersionVerdict(isSupported = false, latestAvailable = "1.2.0")
+        }
 
         val repository = repository(bridge)
 
@@ -180,8 +179,9 @@ class AppVersionInfoRepositoryTest {
 
     @Test
     fun `ensure an explicit refresh reads the manifest exactly once more`() = runTest {
-        val bridge =
-            CountingBridge { WarrenVersionVerdict(isSupported = true, latestAvailable = null) }
+        val bridge = CountingBridge {
+            WarrenVersionVerdict(isSupported = true, latestAvailable = null)
+        }
         val repository = repository(bridge)
 
         repository.refresh()

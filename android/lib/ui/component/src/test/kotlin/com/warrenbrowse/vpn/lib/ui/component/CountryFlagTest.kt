@@ -6,9 +6,9 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 
 /**
- * What a flag slot draws for a country code: the desktop
- * flag artwork when the shared set has it, the emoji glyph when it does not,
- * nothing when the code is not a code (desktop CurrentCountryFlag).
+ * What a flag slot draws for a country code: the desktop flag artwork when the shared set has it,
+ * the emoji glyph when it does not, nothing when the code is not a code (desktop
+ * CurrentCountryFlag).
  */
 class CountryFlagTest {
 

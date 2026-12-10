@@ -5,11 +5,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 
 /**
- * The pending attach-logs consent request (`warren://attach-logs`, or a
- * session id typed by hand that turned out to be one), kept for the connect
- * attach session's lifetime: 1800 s (warren-connect attach.rs, the `attach`
- * entry of the fixture's `pending_ttl_secs`), with the prompt state the host
- * reads.
+ * The pending attach-logs consent request (`warren://attach-logs`, or a session id typed by hand
+ * that turned out to be one), kept for the connect attach session's lifetime: 1800 s
+ * (warren-connect attach.rs, the `attach` entry of the fixture's `pending_ttl_secs`), with the
+ * prompt state the host reads.
  */
 class ForumAttachController(
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main),
@@ -20,8 +19,8 @@ class ForumAttachController(
     val prompt = ForumAttachPromptState()
 
     /**
-     * The state outlives the consent on purpose (a rotation), so it is
-     * reset here rather than left for the next request to inherit.
+     * The state outlives the consent on purpose (a rotation), so it is reset here rather than left
+     * for the next request to inherit.
      */
     override fun clear() {
         super.clear()

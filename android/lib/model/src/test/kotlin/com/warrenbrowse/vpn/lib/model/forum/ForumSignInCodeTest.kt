@@ -1,8 +1,8 @@
 package com.warrenbrowse.vpn.lib.model.forum
 
-import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import org.junit.jupiter.api.Test
 
 class ForumSignInCodeTest {
     private val sid = "0123456789abcdef0123456789abcdef"

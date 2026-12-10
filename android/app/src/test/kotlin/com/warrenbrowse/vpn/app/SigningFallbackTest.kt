@@ -6,14 +6,13 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * While no upload keystore exists, the beta ships as a direct APK signed with the
- * build machine's AGP debug key (`android/docs/BuildInstructions.md`, "Release build
- * without a keystore"). Three facts carry that arrangement and none of them exists
- * at runtime in a JVM test, so they are read as text: the release build type never
- * falls back to a null signing config (an unsigned APK installs nowhere), R8 keeps
- * the two classes the runtime reaches by name, and the signer fingerprint the
- * release workflow asserts is a well-formed digest. The class name carries no "Release":
- * the root build script reads any such token on the Gradle command line as a release
+ * While no upload keystore exists, the beta ships as a direct APK signed with the build machine's
+ * AGP debug key (`android/docs/BuildInstructions.md`, "Release build without a keystore"). Three
+ * facts carry that arrangement and none of them exists at runtime in a JVM test, so they are read
+ * as text: the release build type never falls back to a null signing config (an unsigned APK
+ * installs nowhere), R8 keeps the two classes the runtime reaches by name, and the signer
+ * fingerprint the release workflow asserts is a well-formed digest. The class name carries no
+ * "Release": the root build script reads any such token on the Gradle command line as a release
  * build and runs the dirty-tree preflight, which a `--tests` filter on this class would trip.
  */
 class SigningFallbackTest {
@@ -41,8 +40,7 @@ class SigningFallbackTest {
         assertTrue(guard.containsMatchIn(gradle), "no prod release signing guard task")
         assertTrue(
             Regex("""matching\s*\{\s*it\.name\s*==\s*"preProdReleaseBuild"\s*}""")
-                .containsMatchIn(gradle) &&
-                gradle.contains("dependsOn(checkProdReleaseSigning)"),
+                .containsMatchIn(gradle) && gradle.contains("dependsOn(checkProdReleaseSigning)"),
             "the guard must run before every prodRelease build, apk and bundle alike",
         )
         val workflow = File(repoRoot, ".github/workflows/release.yml").readText()
@@ -63,14 +61,18 @@ class SigningFallbackTest {
         // class (`WarrenJniBroken`) as if the rule still named the real one.
         assertTrue(
             rules.any {
-                Regex("""^-keepclasseswithmembernames\s+class\s+com\.warrenbrowse\.vpn\.jni\.WarrenJni\s*\{""")
+                Regex(
+                        """^-keepclasseswithmembernames\s+class\s+com\.warrenbrowse\.vpn\.jni\.WarrenJni\s*\{""",
+                    )
                     .containsMatchIn(it)
             },
             "warren-jni binds its natives by symbol name on WarrenJni; the class must keep its name",
         )
         assertTrue(
             rules.any {
-                Regex("""^-keep\s+class\s+com\.warrenbrowse\.vpn\.repository\.UserPreferences\s*\{""")
+                Regex(
+                        """^-keep\s+class\s+com\.warrenbrowse\.vpn\.repository\.UserPreferences\s*\{""",
+                    )
                     .containsMatchIn(it)
             },
             "protobuf lite resolves the datastore message fields by name",
@@ -80,7 +82,10 @@ class SigningFallbackTest {
     @Test
     fun the_fallback_signer_fingerprint_is_one_sha256_digest() {
         val file = File(repoRoot, "android/fallback-signer.sha256")
-        assertTrue(file.isFile, "${file.path} is missing: the release workflow asserts the signer against it")
+        assertTrue(
+            file.isFile,
+            "${file.path} is missing: the release workflow asserts the signer against it",
+        )
         val digest = file.readText().trim()
         assertTrue(
             Regex("^[0-9a-f]{64}$").matches(digest),

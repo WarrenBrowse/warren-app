@@ -6,12 +6,12 @@ import kotlin.test.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * Custom DNS entries are the resolvers the tunnel is built with, so a
- * half-typed address must never reach the repository. Each comma-separated
- * token has to parse as a numeric IP, and the list must not repeat one.
+ * Custom DNS entries are the resolvers the tunnel is built with, so a half-typed address must never
+ * reach the repository. Each comma-separated token has to parse as a numeric IP, and the list must
+ * not repeat one.
  *
- * Written as pure Kotlin rather than through `android.net.InetAddresses` so
- * the rule is exercised on the JVM, where the framework stub throws.
+ * Written as pure Kotlin rather than through `android.net.InetAddresses` so the rule is exercised
+ * on the JVM, where the framework stub throws.
  */
 class CustomDnsValidationTest {
 

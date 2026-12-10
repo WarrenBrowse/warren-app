@@ -2,19 +2,6 @@ package com.warrenbrowse.vpn.feature.home.impl.connect
 
 import androidx.lifecycle.viewModelScope
 import app.cash.turbine.test
-import arrow.core.right
-import io.mockk.coVerify
-import io.mockk.every
-import io.mockk.mockk
-import io.mockk.unmockkAll
-import kotlin.test.assertEquals
-import kotlin.test.assertIs
-import kotlin.test.assertNull
-import kotlinx.coroutines.async
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.test.runTest
 import com.warrenbrowse.vpn.feature.home.impl.connect.notificationbanner.InAppNotificationController
 import com.warrenbrowse.vpn.lib.common.test.TestCoroutineRule
 import com.warrenbrowse.vpn.lib.model.ErrorState
@@ -25,19 +12,28 @@ import com.warrenbrowse.vpn.lib.model.TunnelState
 import com.warrenbrowse.vpn.lib.repository.ChangelogRepository
 import com.warrenbrowse.vpn.lib.repository.ConnectionProxy
 import com.warrenbrowse.vpn.lib.repository.ExitPin
+import com.warrenbrowse.vpn.lib.repository.NetworkStatsAvailability
 import com.warrenbrowse.vpn.lib.repository.SplitTunnelingRepository
-import com.warrenbrowse.vpn.lib.repository.WarrenLocalSettingsRepository
-import com.warrenbrowse.vpn.lib.repository.WarrenLockGuardProvider
 import com.warrenbrowse.vpn.lib.repository.WarrenAutoRecoveryProvider
 import com.warrenbrowse.vpn.lib.repository.WarrenHostOfflineProvider
-import com.warrenbrowse.vpn.lib.repository.WarrenRelayProvider
-import com.warrenbrowse.vpn.lib.repository.NetworkStatsAvailability
+import com.warrenbrowse.vpn.lib.repository.WarrenLocalSettingsRepository
+import com.warrenbrowse.vpn.lib.repository.WarrenLockGuardProvider
 import com.warrenbrowse.vpn.lib.repository.WarrenNetworkStatsProvider
 import com.warrenbrowse.vpn.lib.repository.WarrenNetworkStatsState
-import com.warrenbrowse.vpn.lib.repository.WarrenRelaySummary
 import com.warrenbrowse.vpn.lib.repository.WarrenPathHealthProvider
+import com.warrenbrowse.vpn.lib.repository.WarrenRelayProvider
+import com.warrenbrowse.vpn.lib.repository.WarrenRelaySummary
 import com.warrenbrowse.vpn.lib.usecase.LastKnownLocationUseCase
 import com.warrenbrowse.vpn.lib.usecase.SystemVpnSettingsAvailableUseCase
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.unmockkAll
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -336,6 +332,7 @@ class ConnectViewModelTest {
             assertEquals(false, awaitItem().hostOffline)
         }
     }
+
     private fun connectedTo(host: String) =
         TunnelState.Connected(
             TunnelEndpoint(
@@ -352,7 +349,13 @@ class ConnectViewModelTest {
     @Test
     fun `a protected home names the exit by its fleet name under its place`() = runTest {
         catalogueFlow.value =
-            listOf(NetworkStatsFixtures.relay.copy(country = "FI", city = "Helsinki", name = "fi-hel-bveh1"))
+            listOf(
+                NetworkStatsFixtures.relay.copy(
+                    country = "FI",
+                    city = "Helsinki",
+                    name = "fi-hel-bveh1",
+                ),
+            )
 
         viewModel.uiState.test {
             awaitItem()
@@ -361,7 +364,12 @@ class ConnectViewModelTest {
 
             assertEquals(
                 HomeLine.Hostname("fi-hel-bveh1", entry = null),
-                homeStatus(state.tunnelState, hostOffline = false, state.location, includeOnly = false)
+                homeStatus(
+                        state.tunnelState,
+                        hostOffline = false,
+                        state.location,
+                        includeOnly = false,
+                    )
                     .subtitle,
             )
         }

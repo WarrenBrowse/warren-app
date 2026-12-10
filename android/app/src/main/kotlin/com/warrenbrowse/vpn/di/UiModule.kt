@@ -1,10 +1,5 @@
 package com.warrenbrowse.vpn.di
 
-import kotlinx.coroutines.flow.map
-import com.warrenbrowse.vpn.lib.common.util.AppDispatchers
-import com.warrenbrowse.vpn.lib.model.TunnelState
-import com.warrenbrowse.vpn.lib.repository.ConnectionProxy
-import com.warrenbrowse.vpn.lib.repository.UserPreferencesRepository
 import android.content.ComponentName
 import android.content.pm.PackageManager
 import android.os.Build
@@ -23,23 +18,27 @@ import com.warrenbrowse.vpn.feature.autoconnect.impl.AutoConnectAndLockdownModeV
 import com.warrenbrowse.vpn.feature.home.impl.connect.ConnectViewModel
 import com.warrenbrowse.vpn.feature.home.impl.connect.notificationbanner.InAppNotificationController
 import com.warrenbrowse.vpn.feature.home.impl.devicerevoked.DeviceRevokedViewModel
-import com.warrenbrowse.vpn.feature.managedevices.impl.ManageDevicesViewModel
 import com.warrenbrowse.vpn.feature.language.impl.LanguageViewModel
 import com.warrenbrowse.vpn.feature.login.impl.WarrenWalletBackupViewModel
 import com.warrenbrowse.vpn.feature.login.impl.WarrenWalletViewModel
+import com.warrenbrowse.vpn.feature.managedevices.impl.ManageDevicesViewModel
 import com.warrenbrowse.vpn.feature.notification.impl.NotificationSettingsViewModel
 import com.warrenbrowse.vpn.feature.settings.impl.SettingsViewModel
 import com.warrenbrowse.vpn.feature.settings.impl.support.ForumActivityViewModel
 import com.warrenbrowse.vpn.feature.settings.impl.support.ReportProblemViewModel
 import com.warrenbrowse.vpn.feature.splittunneling.impl.SplitTunnelingViewModel
 import com.warrenbrowse.vpn.feature.splittunneling.impl.applist.ApplicationsProvider
+import com.warrenbrowse.vpn.lib.common.util.AppDispatchers
 import com.warrenbrowse.vpn.lib.model.PackageName
+import com.warrenbrowse.vpn.lib.model.TunnelState
 import com.warrenbrowse.vpn.lib.repository.AppVersionInfoRepository
 import com.warrenbrowse.vpn.lib.repository.AutoStartAndConnectOnBootRepository
 import com.warrenbrowse.vpn.lib.repository.ChangelogDataProvider
 import com.warrenbrowse.vpn.lib.repository.ChangelogRepository
+import com.warrenbrowse.vpn.lib.repository.ConnectionProxy
 import com.warrenbrowse.vpn.lib.repository.SplashCompleteRepository
 import com.warrenbrowse.vpn.lib.repository.SplitTunnelingRepository
+import com.warrenbrowse.vpn.lib.repository.UserPreferencesRepository
 import com.warrenbrowse.vpn.lib.repository.WarrenConnectedInfo
 import com.warrenbrowse.vpn.lib.repository.WarrenLocalSettingsRepository
 import com.warrenbrowse.vpn.lib.repository.WarrenQuinnDisconnectInvoker
@@ -47,20 +46,20 @@ import com.warrenbrowse.vpn.lib.repository.WarrenTunnelStateProvider
 import com.warrenbrowse.vpn.lib.usecase.LastKnownLocationUseCase
 import com.warrenbrowse.vpn.lib.usecase.SystemVpnSettingsAvailableUseCase
 import com.warrenbrowse.vpn.lib.usecase.inappnotification.AccountExpiryNotificationUseCase
+import com.warrenbrowse.vpn.lib.usecase.inappnotification.AccountStrikeNotificationUseCase
+import com.warrenbrowse.vpn.lib.usecase.inappnotification.AlwaysOnVpnAdviceNotificationUseCase
 import com.warrenbrowse.vpn.lib.usecase.inappnotification.Android16UpdateWarningUseCase
 import com.warrenbrowse.vpn.lib.usecase.inappnotification.ConnectingStuckNotificationUseCase
-import com.warrenbrowse.vpn.lib.usecase.inappnotification.ExitEgressNotificationUseCase
-import com.warrenbrowse.vpn.lib.usecase.inappnotification.PinFallbackNotificationUseCase
-import com.warrenbrowse.vpn.lib.usecase.inappnotification.EnvStandDownUseCase
-import com.warrenbrowse.vpn.lib.usecase.inappnotification.ExitSwitchedNotificationUseCase
 import com.warrenbrowse.vpn.lib.usecase.inappnotification.DeviceRevocationUnconfirmedNotificationUseCase
+import com.warrenbrowse.vpn.lib.usecase.inappnotification.EnvStandDownUseCase
+import com.warrenbrowse.vpn.lib.usecase.inappnotification.ExitEgressNotificationUseCase
+import com.warrenbrowse.vpn.lib.usecase.inappnotification.ExitSwitchedNotificationUseCase
 import com.warrenbrowse.vpn.lib.usecase.inappnotification.HostOfflineNotificationUseCase
-import com.warrenbrowse.vpn.lib.usecase.inappnotification.AlwaysOnVpnAdviceNotificationUseCase
 import com.warrenbrowse.vpn.lib.usecase.inappnotification.InAppNotificationUseCase
 import com.warrenbrowse.vpn.lib.usecase.inappnotification.LaunchAnnouncementNotificationUseCase
 import com.warrenbrowse.vpn.lib.usecase.inappnotification.NewChangelogNotificationUseCase
 import com.warrenbrowse.vpn.lib.usecase.inappnotification.OperatorNoticeNotificationUseCase
-import com.warrenbrowse.vpn.lib.usecase.inappnotification.AccountStrikeNotificationUseCase
+import com.warrenbrowse.vpn.lib.usecase.inappnotification.PinFallbackNotificationUseCase
 import com.warrenbrowse.vpn.lib.usecase.inappnotification.StandDownSetting
 import com.warrenbrowse.vpn.lib.usecase.inappnotification.TunnelStateNotificationUseCase
 import com.warrenbrowse.vpn.lib.usecase.inappnotification.UpdateAvailableNotificationUseCase
@@ -70,6 +69,7 @@ import com.warrenbrowse.vpn.screen.outoftime.OutOfTimeGateViewModel
 import com.warrenbrowse.vpn.screen.privacy.PrivacyDisclaimerViewModel
 import com.warrenbrowse.vpn.screen.splash.SplashViewModel
 import com.warrenbrowse.vpn.serviceconnection.ServiceConnectionManager
+import kotlinx.coroutines.flow.map
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.module.dsl.viewModel
 import org.koin.core.qualifier.named
@@ -121,31 +121,27 @@ val uiModule = module {
         )
     }
 
-    single { TunnelStateNotificationUseCase(get()) } bind
-        InAppNotificationUseCase::class
+    single { TunnelStateNotificationUseCase(get()) } bind InAppNotificationUseCase::class
     single {
-        AlwaysOnVpnAdviceNotificationUseCase(get<UserPreferencesRepository>()::showAlwaysOnVpnAdvice)
+        AlwaysOnVpnAdviceNotificationUseCase(
+            get<UserPreferencesRepository>()::showAlwaysOnVpnAdvice,
+        )
     } bind InAppNotificationUseCase::class
-    single { HostOfflineNotificationUseCase(get()) } bind
-        InAppNotificationUseCase::class
+    single { HostOfflineNotificationUseCase(get()) } bind InAppNotificationUseCase::class
     single { DeviceRevocationUnconfirmedNotificationUseCase(get(), get()) } bind
         InAppNotificationUseCase::class
     // The connect card ORs the wedge verdict into its offline flag; only the
     // banner keeps the two causes apart.
-    single { ExitEgressNotificationUseCase(get(), get()) } bind
-        InAppNotificationUseCase::class
+    single { ExitEgressNotificationUseCase(get(), get()) } bind InAppNotificationUseCase::class
     // The pinned location is under maintenance and the session runs elsewhere.
-    single { PinFallbackNotificationUseCase(get(), get()) } bind
-        InAppNotificationUseCase::class
-    single { ConnectingStuckNotificationUseCase(get()) } bind
-        InAppNotificationUseCase::class
+    single { PinFallbackNotificationUseCase(get(), get()) } bind InAppNotificationUseCase::class
+    single { ConnectingStuckNotificationUseCase(get()) } bind InAppNotificationUseCase::class
     // Registered under its own type too: the connect screen acknowledges the
     // switch through it when the banner is dismissed.
     single { ExitSwitchedNotificationUseCase(get()) } bind InAppNotificationUseCase::class
     // Expiry competes for the single banner slot instead of drawing its own
     // strip above it.
-    single { AccountExpiryNotificationUseCase(get(), get()) } bind
-        InAppNotificationUseCase::class
+    single { AccountExpiryNotificationUseCase(get(), get()) } bind InAppNotificationUseCase::class
     single {
         VersionNotificationUseCase(get(), BuildConfig.ENABLE_IN_APP_VERSION_NOTIFICATIONS)
     } bind InAppNotificationUseCase::class
@@ -167,12 +163,10 @@ val uiModule = module {
     // Then the operator broadcast: when the operator has published a notice,
     // that message is the one thing the user must read, and the states it hides
     // are still legible in the connect card's own status.
-    single { OperatorNoticeNotificationUseCase(get(), get()) } bind
-        InAppNotificationUseCase::class
+    single { OperatorNoticeNotificationUseCase(get(), get()) } bind InAppNotificationUseCase::class
     // A port-forward strike on the account: three revoke
     // the account, so the newest one holds the slot until it is put away.
-    single { AccountStrikeNotificationUseCase(get(), get()) } bind
-        InAppNotificationUseCase::class
+    single { AccountStrikeNotificationUseCase(get(), get()) } bind InAppNotificationUseCase::class
     single { NewChangelogNotificationUseCase(get()) } bind InAppNotificationUseCase::class
     // Coexistence with a higher-priority product environment (prod over
     // staging over beta). Presence of the other install is the whole rule,

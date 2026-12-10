@@ -23,17 +23,15 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 
 /**
- * The two account-bound forum calls: the panel read and
- * the mark-seen. Both are made only because the user asked to see or clear
- * the content, never on a timer: the badge comes from the broadcast digest,
- * which asks the server nothing about anybody.
+ * The two account-bound forum calls: the panel read and the mark-seen. Both are made only because
+ * the user asked to see or clear the content, never on a timer: the badge comes from the broadcast
+ * digest, which asks the server nothing about anybody.
  *
- * Same shape as [WarrenForumLoginUseCase]: require a wallet, check the tunnel
- * is in a state the connect host can be resolved in ([ForumPreflight]), read
- * the mnemonic silently, and hand it to the JNI bridge, which signs AND sends
- * inside Rust. What the answer proves about the unread count is pushed into
- * the activity state at once, so the badge is right the moment the user acts
- * rather than at the next poll.
+ * Same shape as [WarrenForumLoginUseCase]: require a wallet, check the tunnel is in a state the
+ * connect host can be resolved in ([ForumPreflight]), read the mnemonic silently, and hand it to
+ * the JNI bridge, which signs AND sends inside Rust. What the answer proves about the unread count
+ * is pushed into the activity state at once, so the badge is right the moment the user acts rather
+ * than at the next poll.
  */
 class WarrenForumActivityUseCase(
     private val walletRepository: WalletRepository,
@@ -74,7 +72,9 @@ class WarrenForumActivityUseCase(
                 walletRepository.state.value is WalletState.Absent -> "wallet-absent"
                 forumIdentityRepository.identity.value == null -> "no-forum-account"
                 preflight is ForumPreflight.Defer -> {
-                    Logger.w("WarrenForumActivityUseCase: deferred, tunnel ${preflight.tunnelClass}")
+                    Logger.w(
+                        "WarrenForumActivityUseCase: deferred, tunnel ${preflight.tunnelClass}",
+                    )
                     "deferred-${preflight.tunnelClass}"
                 }
                 else -> null
@@ -83,10 +83,9 @@ class WarrenForumActivityUseCase(
     }
 
     /**
-     * The raw envelope of one signed call, or the class of what stopped it.
-     * The keystore read and the JNI call are system boundaries: whatever they
-     * throw is classed for the log and the journal, never propagated to a
-     * screen.
+     * The raw envelope of one signed call, or the class of what stopped it. The keystore read and
+     * the JNI call are system boundaries: whatever they throw is classed for the log and the
+     * journal, never propagated to a screen.
      */
     @Suppress("TooGenericExceptionCaught")
     private suspend fun signed(flow: String, call: (String) -> String): Result<String> {
@@ -114,10 +113,9 @@ class WarrenForumActivityUseCase(
 }
 
 /**
- * Map the `{"ok":..}` JNI envelope of the panel read to rows. The rows were
- * validated in the shared crate (kinds, pinned paths, bounded text), so this
- * only reads them back; a malformed envelope is an error, never a panel that
- * silently shows less than it could. Pure (no JNI, no I/O) so it is
+ * Map the `{"ok":..}` JNI envelope of the panel read to rows. The rows were validated in the shared
+ * crate (kinds, pinned paths, bounded text), so this only reads them back; a malformed envelope is
+ * an error, never a panel that silently shows less than it could. Pure (no JNI, no I/O) so it is
  * unit-testable off-device.
  */
 internal fun parseForumNotificationsEnvelope(rawJson: String): ForumNotificationsResult =
@@ -132,7 +130,10 @@ internal fun parseForumNotificationsEnvelope(rawJson: String): ForumNotification
                         row["created_at"]?.jsonPrimitive?.longOrNull ?: return@mapNotNull null
                     ForumNotification(
                         id = id,
-                        kind = ForumNotificationKind.fromToken(row["kind"]?.jsonPrimitive?.contentOrNull),
+                        kind =
+                            ForumNotificationKind.fromToken(
+                                row["kind"]?.jsonPrimitive?.contentOrNull,
+                            ),
                         unread = row["unread"]?.jsonPrimitive?.booleanOrNull == true,
                         createdAt = createdAt,
                         title = row["title"]?.jsonPrimitive?.contentOrNull,
@@ -144,7 +145,8 @@ internal fun parseForumNotificationsEnvelope(rawJson: String): ForumNotification
             ForumNotificationsResult.Ok(rows)
         } else {
             ForumNotificationsResult.Error(
-                root["reason"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: "unknown"
+                root["reason"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                    ?: "unknown",
             )
         }
     } catch (e: IllegalArgumentException) {

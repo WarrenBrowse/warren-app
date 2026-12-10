@@ -5,7 +5,7 @@ import com.warrenbrowse.vpn.lib.model.CustomListId
 import com.warrenbrowse.vpn.lib.model.RelayItem
 
 fun CustomList.toRelayItemCustomList(
-    relayCountries: List<RelayItem.Location.Country>
+    relayCountries: List<RelayItem.Location.Country>,
 ): RelayItem.CustomList =
     RelayItem.CustomList(
         customList = this,

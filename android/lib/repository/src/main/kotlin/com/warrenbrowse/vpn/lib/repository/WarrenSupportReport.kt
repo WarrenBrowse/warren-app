@@ -53,8 +53,8 @@ sealed interface ReportSubmitOutcome {
     data object TooLarge : ReportSubmitOutcome
 
     /**
-     * The upload of the logs ran past its body-sized deadline: this uplink is
-     * too slow for them. Send without them, or share the file another way.
+     * The upload of the logs ran past its body-sized deadline: this uplink is too slow for them.
+     * Send without them, or share the file another way.
      */
     data object UploadTimedOut : ReportSubmitOutcome
 
@@ -68,9 +68,9 @@ sealed interface ReportSubmitOutcome {
     data object WalletNotReady : ReportSubmitOutcome
 
     /**
-     * Not sent: the tunnel is between states ([ForumPreflight]), so the
-     * connect host could not be resolved. Nothing was collected; the form is
-     * intact and the user retries once the tunnel is connected or off.
+     * Not sent: the tunnel is between states ([ForumPreflight]), so the connect host could not be
+     * resolved. Nothing was collected; the form is intact and the user retries once the tunnel is
+     * connected or off.
      */
     data class Deferred(val tunnelClass: String) : ReportSubmitOutcome
 
@@ -79,23 +79,22 @@ sealed interface ReportSubmitOutcome {
 }
 
 /**
- * Collects the redacted problem report and files the in-app bug report. The
- * production impl lives in the app module (it needs the JNI bridge, the
- * wallet and the platform readers); the feature screens see only this seam.
+ * Collects the redacted problem report and files the in-app bug report. The production impl lives
+ * in the app module (it needs the JNI bridge, the wallet and the platform readers); the feature
+ * screens see only this seam.
  */
 interface WarrenSupportReporter {
     /**
-     * Whether a send may leave now, from the live tunnel state. Read before
-     * collecting: a deferred send must cost nothing and change nothing.
+     * Whether a send may leave now, from the live tunnel state. Read before collecting: a deferred
+     * send must cost nothing and change nothing.
      */
     fun preflight(): ForumPreflight
 
     /**
-     * Collects the redacted report into a temporary file the user may read.
-     * [forSend] says the report is about to be sent: only then are the live
-     * network probes taken, because one of them leaves the device on a socket
-     * that bypasses the TUN, and a report collected only to be read must reach
-     * no host.
+     * Collects the redacted report into a temporary file the user may read. [forSend] says the
+     * report is about to be sent: only then are the live network probes taken, because one of them
+     * leaves the device on a socket that bypasses the TUN, and a report collected only to be read
+     * must reach no host.
      */
     suspend fun collect(forSend: Boolean): Result<CollectedReport>
 
@@ -107,11 +106,10 @@ interface WarrenSupportReporter {
 }
 
 /**
- * Hands a session id typed by the user to the consent prompt it calls for:
- * the browser-independent path into the forum login, or into the attach-logs
- * flow when the broker holds the id as an attach session. Returns once the
- * prompt is raised (the placement reads the broker, bounded), so the screen
- * can show progress and leave afterwards.
+ * Hands a session id typed by the user to the consent prompt it calls for: the browser-independent
+ * path into the forum login, or into the attach-logs flow when the broker holds the id as an attach
+ * session. Returns once the prompt is raised (the placement reads the broker, bounded), so the
+ * screen can show progress and leave afterwards.
  */
 interface ForumSignInRequests {
     suspend fun requestSignIn(sid: String)

@@ -52,9 +52,9 @@ object WarrenJni {
     external fun mnemonicPubkeySs58(mnemonic: String): String
 
     /**
-     * Whether [word] is a word of any of the ten BIP-39 wordlists after NFKD, the rule the
-     * engine's phrase reader applies. An import screen asks it for each completed word, so a
-     * misspelling shows before the phrase is sent. Never log the word.
+     * Whether [word] is a word of any of the ten BIP-39 wordlists after NFKD, the rule the engine's
+     * phrase reader applies. An import screen asks it for each completed word, so a misspelling
+     * shows before the phrase is sent. Never log the word.
      */
     external fun isPhraseWord(word: String): Boolean
 
@@ -98,9 +98,9 @@ object WarrenJni {
     external fun forumLoginCancel(sid: String, host: String)
 
     /**
-     * Sign and submit the attach-logs upload (`POST /v1/forum/attach-logs`) for the forum's
-     * "attach your logs" page in Rust: `sid` and `host` from the deep link, `topicId` the topic the
-     * logs join (0 for a pre-topic session, where the report is still being composed), `logGz` the
+     * Sign and submit the attach-logs upload (`POST /v1/forum/attach-logs`) for the forum's "attach
+     * your logs" page in Rust: `sid` and `host` from the deep link, `topicId` the topic the logs
+     * join (0 for a pre-topic session, where the report is still being composed), `logGz` the
      * gzipped redacted problem report. The body is serialised once in Rust, signed, and sent under
      * the body-sized upload deadline; only the link and the gzip cross the boundary. Returns the
      * envelope of `warren_jni::forum::attach_envelope`: `{"ok":true}` when attached or parked,
@@ -125,9 +125,9 @@ object WarrenJni {
     external fun forumAttachCancel(sid: String, host: String)
 
     /**
-     * Places a session id typed by hand before any consent is raised: the login status read
-     * first, the attach status read only when the login one answers 404, the attach meta only
-     * when that one is pending (it names the topic the code cannot carry). Returns
+     * Places a session id typed by hand before any consent is raised: the login status read first,
+     * the attach status read only when the login one answers 404, the attach meta only when that
+     * one is pending (it names the topic the code cannot carry). Returns
      * `{"kind":"login"|"gone"|"unknown"}` or `{"kind":"attach","topic_id":N}` with 0 for a
      * pre-topic session. The reads share `budgetMillis`, each taking what is left of it, so the
      * call returns within it. Unsigned; blocks for at most the budget, so it must be invoked off
@@ -182,11 +182,11 @@ object WarrenJni {
     external fun announcementsFetch(currentVersion: String): String
 
     /**
-     * This account's code for the campaign an announcement offers
-     * (`GET /v1/campaign/{campaignId}/voucher`), signed with the wallet key and sent in Rust.
-     * Returns `{"ok":true,"code":".."}`, `{"ok":true,"code":null}` when the account is outside the
-     * cohort, or `{"ok":false,"code":null}` when the lookup failed. A per-account value cannot ride
-     * the broadcast document, which is byte-identical for every caller; this is the one request the
+     * This account's code for the campaign an announcement offers (`GET
+     * /v1/campaign/{campaignId}/voucher`), signed with the wallet key and sent in Rust. Returns
+     * `{"ok":true,"code":".."}`, `{"ok":true,"code":null}` when the account is outside the cohort,
+     * or `{"ok":false,"code":null}` when the lookup failed. A per-account value cannot ride the
+     * broadcast document, which is byte-identical for every caller; this is the one request the
      * offer makes that is tied to an account, and it is made only when an announcement carries a
      * campaign. Blocks on a network GET: invoke off the main thread. Never log the mnemonic, and
      * never log the code: it is a bearer token worth a month of service.
@@ -204,8 +204,8 @@ object WarrenJni {
 
     /**
      * Marks the wallet's forum notification list seen (`POST /v1/forum/notifications/seen`), what
-     * opening the forum bell does there; signed over its own path so the read's signature cannot
-     * be replayed as this write. Returns `{"ok":true}` or the classed failure. Blocks on a network
+     * opening the forum bell does there; signed over its own path so the read's signature cannot be
+     * replayed as this write. Returns `{"ok":true}` or the classed failure. Blocks on a network
      * POST: invoke off the main thread.
      */
     external fun forumNotificationsSeen(mnemonic: String): String
@@ -215,9 +215,9 @@ object WarrenJni {
      * this client can see reaches the operator's exit-health feed. Signed with the wallet key in
      * Rust; the server records the exit and the count, never the signer. Fire and forget, and
      * budgeted there (three back to back, then one per 20 minutes) so a client stuck in a failover
-     * loop cannot drown the feed. Returns `{"ok":true}` or
-     * `{"ok":false,"reason":"<class>"}`; nothing about the connection depends on the answer.
-     * Blocks on a network POST: invoke off the main thread. Never log the mnemonic.
+     * loop cannot drown the feed. Returns `{"ok":true}` or `{"ok":false,"reason":"<class>"}`;
+     * nothing about the connection depends on the answer. Blocks on a network POST: invoke off the
+     * main thread. Never log the mnemonic.
      */
     external fun reportExitDown(mnemonic: String, exitPubkeyHex: String): String
 
@@ -385,15 +385,15 @@ object WarrenJni {
     // -- Country per app (docs/app-routing.md section 3.5) --------------------
 
     /**
-     * Registers the platform lookup the engine attributes a flow to its app with, or clears it
-     * when null. Needs Android 10 (API 29); below that nothing is registered and no app is routed.
+     * Registers the platform lookup the engine attributes a flow to its app with, or clears it when
+     * null. Needs Android 10 (API 29); below that nothing is registered and no app is routed.
      */
     external fun setFlowOwnerResolver(resolver: Any?)
 
     /**
      * Hands the engine the countries in force, the JSON array
-     * `[{"app":..,"country":..,"city":..}]`. A running tunnel follows it without a reconnect of
-     * its main session.
+     * `[{"app":..,"country":..,"city":..}]`. A running tunnel follows it without a reconnect of its
+     * main session.
      */
     external fun setAppRoutes(json: String)
 
@@ -417,8 +417,8 @@ object WarrenJni {
      * key and sent in Rust over the VpnService-protected transport. Returns
      * `{"ok":..,"reported":..,"standing":..,"new_strikes":[..]}`: `reported` is false on an API
      * that does not serve the standing yet, and `new_strikes` lists each strike this device has not
-     * warned about, exactly once. Blocks on a network GET: invoke off the main thread. Never log the
-     * mnemonic, nor a case reference or port the answer carries.
+     * warned about, exactly once. Blocks on a network GET: invoke off the main thread. Never log
+     * the mnemonic, nor a case reference or port the answer carries.
      */
     external fun accountStanding(mnemonic: String): String
 
@@ -426,10 +426,10 @@ object WarrenJni {
     external fun forgetAccountStanding()
 
     /**
-     * The account's devices, this one marked, as the envelope
-     * `WarrenDeviceBridge.listDevices` documents. Signed with the wallet derived from [mnemonic]
-     * in Rust, over the VpnService-protected transport. Blocks on a network call: invoke off the
-     * main thread. Never log the mnemonic nor a listed device.
+     * The account's devices, this one marked, as the envelope `WarrenDeviceBridge.listDevices`
+     * documents. Signed with the wallet derived from [mnemonic] in Rust, over the
+     * VpnService-protected transport. Blocks on a network call: invoke off the main thread. Never
+     * log the mnemonic nor a listed device.
      */
     external fun listDevices(mnemonic: String): String
 
@@ -501,7 +501,12 @@ object WarrenJni {
      * [elapsedMs] ago (below zero: none yet), [answered] -1 while it runs, 0 failed, 1 answered,
      * after [failures] failed ones in a row, drawn [jitter] in `[0, 1)`. The desktop rule. Pure.
      */
-    external fun refusalReadDue(elapsedMs: Long, answered: Int, failures: Int, jitter: Double): Boolean
+    external fun refusalReadDue(
+        elapsedMs: Long,
+        answered: Int,
+        failures: Int,
+        jitter: Double,
+    ): Boolean
 
     /**
      * [listRelaysOutsideTunnel] on the app's ordinary socket, which a tunnel that is up carries:
@@ -528,21 +533,21 @@ object WarrenJni {
     external fun dialRefusals(): Long
 
     /**
-     * Whether the exit of [exitPubkeyHex] may still be dialled over [relaysJson] (the
-     * [listRelays] array), its stale marks judged now. Pure.
+     * Whether the exit of [exitPubkeyHex] may still be dialled over [relaysJson] (the [listRelays]
+     * array), its stale marks judged now. Pure.
      */
     external fun exitDialable(relaysJson: String, exitPubkeyHex: String): Boolean
 
     /**
-     * The exit a location pin dials, chosen in Rust over the relay list. `pinJson` is the
-     * `ExitPin` as `{"kind":"automatic"|"country"|"city"|"exit", ...}` and `relaysJson` the
-     * [listRelays] array (the same schema, re-encoded from the snapshot the dial reads). Returns
+     * The exit a location pin dials, chosen in Rust over the relay list. `pinJson` is the `ExitPin`
+     * as `{"kind":"automatic"|"country"|"city"|"exit", ...}` and `relaysJson` the [listRelays]
+     * array (the same schema, re-encoded from the snapshot the dial reads). Returns
      * `{"index":<position in relaysJson>}` or `{"index":null}` when the pin names nothing usable
      * (an empty scope, an inactive exit, an automatic pin, or an input Rust could not read).
      *
-     * The choice is the shared `warren_discovery_core::pick_exit` rule the desktop daemon dials
-     * by (highest weight, ties broken by the smallest exit id), so the same list resolves to the
-     * same node on every platform. Pure: needs neither [initLogger] nor the runtime.
+     * The choice is the shared `warren_discovery_core::pick_exit` rule the desktop daemon dials by
+     * (highest weight, ties broken by the smallest exit id), so the same list resolves to the same
+     * node on every platform. Pure: needs neither [initLogger] nor the runtime.
      */
     external fun resolveExitPin(pinJson: String, relaysJson: String): String
 
@@ -553,8 +558,8 @@ object WarrenJni {
     external fun resolveExitPinForReturn(pinJson: String, relaysJson: String): String
 
     /**
-     * Whether the running session's entry sits outside the entry country the user pinned: the
-     * list withdrew every entry there. Read with Connected. Pure.
+     * Whether the running session's entry sits outside the entry country the user pinned: the list
+     * withdrew every entry there. Read with Connected. Pure.
      */
     external fun entryOutsidePin(): Boolean
 
@@ -578,18 +583,18 @@ object WarrenJni {
     ): Boolean
 
     /**
-     * The exit an unpinned dial goes to, chosen in Rust: the shared pick among the active rows
-     * of `exitCountry`, and among every active row when that country has none (a preference is
-     * not a pin, so a country with nothing active still yields a circuit). An empty
-     * `exitCountry` means none preferred. Same answer shape as [resolveExitPin]. Pure.
+     * The exit an unpinned dial goes to, chosen in Rust: the shared pick among the active rows of
+     * `exitCountry`, and among every active row when that country has none (a preference is not a
+     * pin, so a country with nothing active still yields a circuit). An empty `exitCountry` means
+     * none preferred. Same answer shape as [resolveExitPin]. Pure.
      */
     external fun resolveAutomaticExit(exitCountry: String, relaysJson: String): String
 
     /**
      * The exit a drop retry moves to, chosen in Rust: an active alternative inside `pinJson`'s
-     * scope (an automatic pin narrowed to `exitCountry` when it is not empty), in the failed
-     * exit's own country first, then anywhere the pin allows, never `failedExitPubkeyHex` itself.
-     * Same JSON shapes and answer as [resolveExitPin]; `{"index":null}` when nothing fits. Pure.
+     * scope (an automatic pin narrowed to `exitCountry` when it is not empty), in the failed exit's
+     * own country first, then anywhere the pin allows, never `failedExitPubkeyHex` itself. Same
+     * JSON shapes and answer as [resolveExitPin]; `{"index":null}` when nothing fits. Pure.
      */
     external fun resolveFailoverExit(
         pinJson: String,
@@ -616,11 +621,11 @@ object WarrenJni {
      * dialable, does not verify, or does not list the exit.
      *
      * The candidates are the ones the dial chooses among: the nodes of [entryCountry] when it has
-     * any that can front the exit (every node distinct from the exit otherwise), [entryRelayPubkeyHex]
-     * first, or the exit itself when [twoHop] is false. The retry loop compares them with the
-     * families the device holds, so "this network cannot reach Warren" means no entry this
-     * circuit may use can be dialed, whatever the rest of the fleet publishes. Empty strings mean
-     * "none".
+     * any that can front the exit (every node distinct from the exit otherwise),
+     * [entryRelayPubkeyHex] first, or the exit itself when [twoHop] is false. The retry loop
+     * compares them with the families the device holds, so "this network cannot reach Warren" means
+     * no entry this circuit may use can be dialed, whatever the rest of the fleet publishes. Empty
+     * strings mean "none".
      */
     external fun circuitEntryFamilies(
         directoryRaw: String,

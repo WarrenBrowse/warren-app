@@ -213,6 +213,7 @@ object DesignTokens {
             val HomeLoadTrack = Color(0xFF3A352F)
             val HomeFlagLine = Color(0x1F000000)
         }
+
         object Light {
             val Card = Color(0xFFF7F1E3)
             val Line = Color(0xFFD9CDB2)
@@ -310,6 +311,7 @@ object DesignTokens {
             const val BulaMs = 550
             val BlurRadius = 14.dp
         }
+
         object Toolbar {
             val Height = 48.dp
             val Radius = 14.dp
@@ -321,6 +323,7 @@ object DesignTokens {
             val BadgeRing = 2.dp
             val Blur = 10.dp
         }
+
         object Notice {
             val MarginTop = 10.dp
             val MaxWidth = 250.dp
@@ -343,11 +346,13 @@ object DesignTokens {
             val ButtonTextSize = 12.sp
             const val ButtonTextWeight = 600
         }
+
         object Panel {
             val PaddingHorizontal = 22.dp
             val Overlap = 18.dp
             val Gap = 4.dp
         }
+
         object Pill {
             val PaddingVertical = 7.dp
             val PaddingStart = 10.dp
@@ -357,12 +362,14 @@ object DesignTokens {
             val TextSize = 13.sp
             const val TextWeight = 700
         }
+
         object Title {
             val MarginTop = 8.dp
             val TextSize = 26.sp
             const val TextWeight = 600
             const val LetterSpacingEm = -0.01f
         }
+
         object Subtitle {
             val MarginTop = 2.dp
             val PaddingVertical = 4.dp
@@ -370,6 +377,7 @@ object DesignTokens {
             val TextSize = 13.sp
             val MonoSize = 12.sp
         }
+
         object ExitRow {
             val MarginTop = 2.dp
             val Outset = 8.dp
@@ -384,6 +392,7 @@ object DesignTokens {
             val Chevron = 20.dp
             const val ChevronMs = 300
         }
+
         object Details {
             val MarginTop = 6.dp
             val Radius = 12.dp
@@ -400,6 +409,7 @@ object DesignTokens {
             val ChipPaddingVertical = 1.dp
             val ChipPaddingHorizontal = 6.dp
         }
+
         object Controls {
             val MarginTop = 16.dp
             val Gap = 8.dp
@@ -418,6 +428,7 @@ object DesignTokens {
             const val ButtonTextWeight = 600
             val OutlineWidth = 1.dp
         }
+
         object Chips {
             val MarginTop = 12.dp
             val Height = 23.dp
@@ -427,6 +438,7 @@ object DesignTokens {
             val PaddingHorizontal = 9.dp
             val BorderWidth = 1.dp
         }
+
         object Footer {
             val PaddingVertical = 12.dp
             val PaddingHorizontal = 22.dp

@@ -1,14 +1,14 @@
 // GENERATED FILE, DO NOT EDIT.
 //
 // scripts/flags/gen.mjs writes this lookup and the flag_*.xml drawables from the
-// desktop flag set in desktop/packages/mullvad-vpn/assets/images/flags (circle-flags, MIT). The desktop is the
+// desktop flag set in desktop/packages/mullvad-vpn/assets/images/flags (circle-flags, MIT). The
+// desktop is the
 // source of truth; test/unit/flag-assets.spec.ts fails when either is stale.
 package com.warrenbrowse.vpn.lib.ui.resource
 
 /**
- * The round country flags shared with the desktop client, by ISO 3166-1
- * alpha-2 code. Both clients draw the same artwork, so the flag in the
- * connection card is the same flag on every platform.
+ * The round country flags shared with the desktop client, by ISO 3166-1 alpha-2 code. Both clients
+ * draw the same artwork, so the flag in the connection card is the same flag on every platform.
  */
 object FlagAssets {
     /** The drawable for [countryCode] in any case, or null when the set has no flag for it. */

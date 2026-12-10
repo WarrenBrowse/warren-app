@@ -39,42 +39,40 @@ class BetaRefreshAccessTest {
     @JvmField @RegisterExtension val composeExtension = createEdgeToEdgeComposeExtension()
 
     @Test
-    fun theRefreshLabelWrapsInGermanAtTheLargestFontInsteadOfLosingItsEnd() =
-        composeExtension.use {
-            setContentWithTheme {
-                OnNarrowPhone(locale = "de", fontScale = LARGEST_FONT) {
-                    BetaRefreshAccess(refreshFailed = false, checking = false, onRefresh = {})
-                }
+    fun theRefreshLabelWrapsInGermanAtTheLargestFontInsteadOfLosingItsEnd() = composeExtension.use {
+        setContentWithTheme {
+            OnNarrowPhone(locale = "de", fontScale = LARGEST_FONT) {
+                BetaRefreshAccess(refreshFailed = false, checking = false, onRefresh = {})
             }
-
-            val label = onNodeWithText(GERMAN_REFRESH, useUnmergedTree = true).fetchSemanticsNode()
-            val layout = requireNotNull(label.textLayout()) { "the label reports no text layout" }
-
-            assertTrue(
-                (0 until layout.lineCount).none { layout.isLineEllipsized(it) },
-                "the label is cut with an ellipsis",
-            )
-            // The label does not fit one line here, so this is the case that used to cut it.
-            assertTrue(layout.lineCount > 1, "the label fits ${layout.lineCount} line here")
         }
+
+        val label = onNodeWithText(GERMAN_REFRESH, useUnmergedTree = true).fetchSemanticsNode()
+        val layout = requireNotNull(label.textLayout()) { "the label reports no text layout" }
+
+        assertTrue(
+            (0 until layout.lineCount).none { layout.isLineEllipsized(it) },
+            "the label is cut with an ellipsis",
+        )
+        // The label does not fit one line here, so this is the case that used to cut it.
+        assertTrue(layout.lineCount > 1, "the label fits ${layout.lineCount} line here")
+    }
 
     @Test
-    fun theRefreshTakesThePositiveButtonStyle() =
-        composeExtension.use {
-            var positive = Color.Unspecified
-            setContentWithTheme {
-                positive = MaterialTheme.colorScheme.positive
-                OnNarrowPhone(locale = "en", fontScale = 1f) {
-                    BetaRefreshAccess(refreshFailed = false, checking = false, onRefresh = {})
-                }
+    fun theRefreshTakesThePositiveButtonStyle() = composeExtension.use {
+        var positive = Color.Unspecified
+        setContentWithTheme {
+            positive = MaterialTheme.colorScheme.positive
+            OnNarrowPhone(locale = "en", fontScale = 1f) {
+                BetaRefreshAccess(refreshFailed = false, checking = false, onRefresh = {})
             }
-
-            val button = onNode(hasText(ENGLISH_REFRESH) and hasClickAction()).captureToImage()
-            // Inside the container, clear of the rounded corner and of the centred label.
-            val container = button.toPixelMap()[button.width / CONTAINER_SAMPLE, button.height / 2]
-
-            assertTrue(positive.closeTo(container), "container $container, positive $positive")
         }
+
+        val button = onNode(hasText(ENGLISH_REFRESH) and hasClickAction()).captureToImage()
+        // Inside the container, clear of the rounded corner and of the centred label.
+        val container = button.toPixelMap()[button.width / CONTAINER_SAMPLE, button.height / 2]
+
+        assertTrue(positive.closeTo(container), "container $container, positive $positive")
+    }
 
     private fun SemanticsNode.textLayout(): TextLayoutResult? {
         val results = mutableListOf<TextLayoutResult>()
@@ -103,7 +101,7 @@ private fun OnNarrowPhone(locale: String, fontScale: Float, content: @Composable
     DeviceConfigurationOverride(
         DeviceConfigurationOverride.Locales(LocaleList(locale)) then
             DeviceConfigurationOverride.FontScale(fontScale) then
-            DeviceConfigurationOverride.ForcedSize(DpSize(360.dp, 640.dp))
+            DeviceConfigurationOverride.ForcedSize(DpSize(360.dp, 640.dp)),
     ) {
         content()
     }

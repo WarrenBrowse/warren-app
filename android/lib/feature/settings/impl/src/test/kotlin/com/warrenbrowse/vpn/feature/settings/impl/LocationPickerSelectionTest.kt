@@ -9,37 +9,40 @@ import kotlin.test.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * The location picker's decision logic, kept out of the composable so the
- * desktop-parity rules (a pick is terminal, a pick connects, an entry pick
- * flips to the exit hop) are pinned by tests rather than by inspection.
+ * The location picker's decision logic, kept out of the composable so the desktop-parity rules (a
+ * pick is terminal, a pick connects, an entry pick flips to the exit hop) are pinned by tests
+ * rather than by inspection.
  */
 class LocationPickerSelectionTest {
 
-    private fun relay(exitId: String, country: String, city: String) = WarrenRelaySummary(
-        exitId = exitId,
-        exitPubkeyHex = "aa",
-        endpoint = "10.0.0.1:443",
-        country = country,
-        city = city,
-        active = true,
-        weight = 1,
-    )
+    private fun relay(exitId: String, country: String, city: String) =
+        WarrenRelaySummary(
+            exitId = exitId,
+            exitPubkeyHex = "aa",
+            endpoint = "10.0.0.1:443",
+            country = country,
+            city = city,
+            active = true,
+            weight = 1,
+        )
 
-    private val catalogue = listOf(
-        relay("de1", "DE", "Frankfurt"),
-        relay("de2", "DE", "Berlin"),
-        relay("fr1", "FR", "Paris"),
-    )
+    private val catalogue =
+        listOf(
+            relay("de1", "DE", "Frankfurt"),
+            relay("de2", "DE", "Berlin"),
+            relay("fr1", "FR", "Paris"),
+        )
 
     @Test
     fun `a pick reconnects the live tunnel`() {
-        val connected = WarrenConnectedInfo.Connected(
-            exitEndpointHost = "10.0.0.1:443",
-            entryEndpointHost = null,
-            multiHop = false,
-            daita = false,
-            assignedNatPmpPort = null,
-        )
+        val connected =
+            WarrenConnectedInfo.Connected(
+                exitEndpointHost = "10.0.0.1:443",
+                entryEndpointHost = null,
+                multiHop = false,
+                daita = false,
+                assignedNatPmpPort = null,
+            )
         assertEquals(PickFollowUp.Reconnect, pickFollowUp(connected))
     }
 
@@ -79,10 +82,11 @@ class LocationPickerSelectionTest {
         var written: String? = "SE"
         var wrote = false
 
-        val next = applyEntryPick("FR") { code ->
-            written = code
-            wrote = true
-        }
+        val next =
+            applyEntryPick("FR") { code ->
+                written = code
+                wrote = true
+            }
 
         assertTrue(wrote)
         assertEquals("FR", written)

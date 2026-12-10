@@ -29,7 +29,8 @@ class WarrenIncidentReportUseCaseTest {
         val wallet = FakeWalletRepository()
         val jni = FakeJniBridge()
 
-        val sent = report(wallet, jni).reportPubkeyMismatch(exitId, pinned, observed, "nl", "Amsterdam")
+        val sent =
+            report(wallet, jni).reportPubkeyMismatch(exitId, pinned, observed, "nl", "Amsterdam")
 
         assertTrue(sent, "a server that accepted the report is a report that left")
         assertEquals(
@@ -43,7 +44,10 @@ class WarrenIncidentReportUseCaseTest {
     @Test
     fun a_refused_report_is_answered_and_not_thrown() = runTest {
         val wallet = FakeWalletRepository()
-        val jni = FakeJniBridge().apply { pubkeyMismatchAnswer = { """{"ok":false,"reason":"transport"}""" } }
+        val jni =
+            FakeJniBridge().apply {
+                pubkeyMismatchAnswer = { """{"ok":false,"reason":"transport"}""" }
+            }
 
         assertFalse(report(wallet, jni).reportPubkeyMismatch(exitId, pinned, observed, "nl", ""))
     }

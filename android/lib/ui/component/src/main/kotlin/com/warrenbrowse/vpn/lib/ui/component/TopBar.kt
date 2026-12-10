@@ -2,54 +2,54 @@
 
 package com.warrenbrowse.vpn.lib.ui.component
 
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.text.modifiers.TextAutoSizeLayoutScope
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.text.modifiers.TextAutoSizeLayoutScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.warrenbrowse.vpn.lib.ui.tag.TOP_BAR_ACCOUNT_BUTTON_TEST_TAG
@@ -250,11 +250,10 @@ fun WarrenSmallTopBar(
     )
 }
 
-
 /**
- * Second header row for the home screen, reproducing the desktop AppMainHeader:
- * the short public key with a copy action on the left, and the remaining
- * subscription time on the right, both over the same header background.
+ * Second header row for the home screen, reproducing the desktop AppMainHeader: the short public
+ * key with a copy action on the left, and the remaining subscription time on the right, both over
+ * the same header background.
  */
 @Composable
 fun WarrenMainHeaderSubRow(
@@ -283,7 +282,10 @@ fun WarrenMainHeaderSubRow(
                 maxLines = 1,
             )
             if (onCopyPubkey != null) {
-                IconButton(onClick = onCopyPubkey, modifier = Modifier.size(Dimens.mediumPadding * 2)) {
+                IconButton(
+                    onClick = onCopyPubkey,
+                    modifier = Modifier.size(Dimens.mediumPadding * 2),
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.ContentCopy,
                         contentDescription = stringResource(R.string.copy),
@@ -306,10 +308,10 @@ fun WarrenMainHeaderSubRow(
 }
 
 /**
- * The small top bar for a screen whose title must read whole at every font size: it keeps one
- * line while the title fits on one at a size no smaller than [TITLE_MIN_SP], as the other bars do,
- * and past that wraps the title over as many lines as it takes and grows to hold them. At twice
- * the font, one line holds a few words of a German or Russian title, and the rest would be cut.
+ * The small top bar for a screen whose title must read whole at every font size: it keeps one line
+ * while the title fits on one at a size no smaller than [TITLE_MIN_SP], as the other bars do, and
+ * past that wraps the title over as many lines as it takes and grows to hold them. At twice the
+ * font, one line holds a few words of a German or Russian title, and the rest would be cut.
  */
 @Composable
 private fun WrappingTitleTopBar(
@@ -323,7 +325,8 @@ private fun WrappingTitleTopBar(
             containerColor = MaterialTheme.colorScheme.surface,
             actionIconContentColor = MaterialTheme.colorScheme.onSurface,
         )
-    val minHeightPx = with(LocalDensity.current) { TopAppBarDefaults.TopAppBarExpandedHeight.toPx() }
+    val minHeightPx =
+        with(LocalDensity.current) { TopAppBarDefaults.TopAppBarExpandedHeight.toPx() }
     // The state only reports content scrolled under the bar once it knows the bar's height.
     SideEffect {
         if (scrollBehavior != null && scrollBehavior.state.heightOffsetLimit != -minHeightPx) {

@@ -55,7 +55,7 @@ class BetaAccessOnCreateWalletRepositoryTest {
     private class FakeSubscriptions(
         private val redeem: suspend (String) -> WarrenVoucherOutcome = {
             WarrenVoucherOutcome.Success(EXPIRY)
-        }
+        },
     ) : WarrenSubscriptionInvoker {
         val redeemed = mutableListOf<String>()
         var fetches = 0
@@ -126,7 +126,9 @@ class BetaAccessOnCreateWalletRepositoryTest {
     @Test
     fun a_refused_grant_leaves_the_expiry_to_the_retry_surfaces() = runTest {
         val subscriptions =
-            FakeSubscriptions(redeem = { WarrenVoucherOutcome.Failure(AccountRequestFailure.Engine) })
+            FakeSubscriptions(
+                redeem = { WarrenVoucherOutcome.Failure(AccountRequestFailure.Engine) },
+            )
         val wallet = repository(isBeta = true, subscriptions, backgroundScope)
 
         wallet.createWallet()
@@ -171,7 +173,11 @@ class BetaAccessOnCreateWalletRepositoryTest {
     fun a_refused_grant_ends_the_pending_state() = runTest {
         val answer = CompletableDeferred<WarrenVoucherOutcome>()
         val wallet =
-            repository(isBeta = true, FakeSubscriptions(redeem = { answer.await() }), backgroundScope)
+            repository(
+                isBeta = true,
+                FakeSubscriptions(redeem = { answer.await() }),
+                backgroundScope,
+            )
 
         wallet.createWallet()
         runCurrent()
@@ -184,7 +190,11 @@ class BetaAccessOnCreateWalletRepositoryTest {
     @Test
     fun a_grant_that_never_answers_stops_being_pending_at_the_timeout() = runTest {
         val wallet =
-            repository(isBeta = true, FakeSubscriptions(redeem = { awaitCancellation() }), backgroundScope)
+            repository(
+                isBeta = true,
+                FakeSubscriptions(redeem = { awaitCancellation() }),
+                backgroundScope,
+            )
 
         wallet.createWallet()
         advanceTimeBy(BETA_GRANT_PENDING_TIMEOUT_MS - 1)
@@ -198,7 +208,11 @@ class BetaAccessOnCreateWalletRepositoryTest {
     fun a_prod_creation_and_a_beta_import_are_never_pending() = runTest {
         val prod = repository(isBeta = false, FakeSubscriptions(), backgroundScope)
         val beta =
-            repository(isBeta = true, FakeSubscriptions(redeem = { awaitCancellation() }), backgroundScope)
+            repository(
+                isBeta = true,
+                FakeSubscriptions(redeem = { awaitCancellation() }),
+                backgroundScope,
+            )
 
         prod.createWallet()
         beta.importWallet(Mnemonic(PHRASE))

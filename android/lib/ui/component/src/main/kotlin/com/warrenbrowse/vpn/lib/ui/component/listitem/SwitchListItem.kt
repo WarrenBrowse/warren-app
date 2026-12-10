@@ -18,9 +18,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.warrenbrowse.vpn.lib.ui.component.R
 import com.warrenbrowse.vpn.lib.ui.designsystem.Hierarchy
+import com.warrenbrowse.vpn.lib.ui.designsystem.Position
 import com.warrenbrowse.vpn.lib.ui.designsystem.WarrenListItem
 import com.warrenbrowse.vpn.lib.ui.designsystem.WarrenSwitch
-import com.warrenbrowse.vpn.lib.ui.designsystem.Position
 import com.warrenbrowse.vpn.lib.ui.theme.AppTheme
 import com.warrenbrowse.vpn.lib.ui.theme.Dimens
 import com.warrenbrowse.vpn.lib.ui.util.applyIfNotNull

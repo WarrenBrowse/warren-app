@@ -11,10 +11,9 @@ import com.warrenbrowse.vpn.lib.model.Notification
 import com.warrenbrowse.vpn.lib.ui.resource.R
 
 /**
- * The desktop strike notification as an Android one: "Warning 1 of 3: port N
- * was closed on DAY after an abuse report", with the case reference to quote
- * when contesting it. Secret on the lock screen, like the tunnel notification:
- * the port and the case are the account's business only.
+ * The desktop strike notification as an Android one: "Warning 1 of 3: port N was closed on DAY
+ * after an abuse report", with the case reference to quote when contesting it. Secret on the lock
+ * screen, like the tunnel notification: the port and the case are the account's business only.
  */
 fun Notification.AccountStrike.toNotification(context: Context): android.app.Notification {
     val locale = context.resources.configuration.locales[0]

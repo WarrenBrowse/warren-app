@@ -21,8 +21,8 @@ import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -37,15 +37,14 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * The network-handover path of [WarrenQuinnAdapter], driven through the
- * [WarrenTunnelPlatform] seam.
+ * The network-handover path of [WarrenQuinnAdapter], driven through the [WarrenTunnelPlatform]
+ * seam.
  *
- * Two properties are pinned here, and only the second one is about the user's
- * connection: the first is about a leak. A handover must reach the native
- * migration watchdog without tearing anything down, and the fallback that runs
- * when the watchdog gives up must establish the blocking TUN BEFORE it drops
- * the live one. Inverting that order hands traffic back to the physical
- * network with no interface capturing it.
+ * Two properties are pinned here, and only the second one is about the user's connection: the first
+ * is about a leak. A handover must reach the native migration watchdog without tearing anything
+ * down, and the fallback that runs when the watchdog gives up must establish the blocking TUN
+ * BEFORE it drops the live one. Inverting that order hands traffic back to the physical network
+ * with no interface capturing it.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class WarrenQuinnAdapterTest {
@@ -87,15 +86,13 @@ class WarrenQuinnAdapterTest {
     }
 
     /**
-     * Records every platform call in order and lets a test drive the native
-     * status the adapter watches. The file descriptors are mocks that record
-     * their own `close()`, which is how the ordering assertion sees the live
-     * TUN being dropped.
+     * Records every platform call in order and lets a test drive the native status the adapter
+     * watches. The file descriptors are mocks that record their own `close()`, which is how the
+     * ordering assertion sees the live TUN being dropped.
      *
-     * The status generation mirrors the engine's: every published change
-     * advances it and wakes a parked `awaitStatusChange`, and the native
-     * connect and teardown publish too. [wakeOnChange] off models a wake that
-     * was never delivered, so only the caller's timeout can return.
+     * The status generation mirrors the engine's: every published change advances it and wakes a
+     * parked `awaitStatusChange`, and the native connect and teardown publish too. [wakeOnChange]
+     * off models a wake that was never delivered, so only the caller's timeout can return.
      */
     private class RecordingPlatform : WarrenTunnelPlatform {
         val calls = mutableListOf<String>()
@@ -106,8 +103,7 @@ class WarrenQuinnAdapterTest {
         /** How many times the adapter read the native status. */
         val statusReads = AtomicInteger()
 
-        @Volatile
-        var wakeOnChange = true
+        @Volatile var wakeOnChange = true
 
         private val lock = ReentrantLock()
         private val changed = lock.newCondition()
@@ -122,23 +118,22 @@ class WarrenQuinnAdapterTest {
 
         var callback: ConnectivityManager.NetworkCallback? = null
 
-        private fun publish() =
-            lock.withLock {
-                generation++
-                if (wakeOnChange) changed.signalAll()
-            }
+        private fun publish() = lock.withLock {
+            generation++
+            if (wakeOnChange) changed.signalAll()
+        }
 
         /**
-         * One interface of this app, kept up by every handle open on it: the adapter's, their
-         * dups, and the one handed to the native session until that session stops. Android keeps
-         * an interface for as long as one handle is open, and drops it with the last.
+         * One interface of this app, kept up by every handle open on it: the adapter's, their dups,
+         * and the one handed to the native session until that session stops. Android keeps an
+         * interface for as long as one handle is open, and drops it with the last.
          */
         private inner class Interface(val kind: String) {
             var open = 0
 
             /**
-             * Another interface of this app was established over this one: Android moved the
-             * routes to it, so this one protects nothing any more, whatever handle stays open.
+             * Another interface of this app was established over this one: Android moved the routes
+             * to it, so this one protects nothing any more, whatever handle stays open.
              */
             var replaced = false
         }
@@ -177,27 +172,30 @@ class WarrenQuinnAdapterTest {
             iface.open++
             var owned = true
             val descriptor = mockk<ParcelFileDescriptor>(relaxed = true)
-            every { descriptor.close() } answers {
-                if (owned) {
+            every { descriptor.close() } answers
+                {
+                    if (owned) {
+                        owned = false
+                        calls += "close($tag)"
+                        iface.open--
+                        noteOpen()
+                    }
+                }
+            every { descriptor.dup() } answers
+                {
+                    if (dupFailures.getAndUpdate { if (it > 0) it - 1 else 0 } > 0) {
+                        throw java.io.IOException("dup failed")
+                    }
+                    handle(iface, if (iface.kind == "live") "activeTun" else tag)
+                }
+            every { descriptor.detachFd() } answers
+                {
+                    // The number now owns the handle: the native session closes it at its stop.
                     owned = false
-                    calls += "close($tag)"
-                    iface.open--
-                    noteOpen()
+                    val number = nextFd++
+                    detached[number] = iface
+                    number
                 }
-            }
-            every { descriptor.dup() } answers {
-                if (dupFailures.getAndUpdate { if (it > 0) it - 1 else 0 } > 0) {
-                    throw java.io.IOException("dup failed")
-                }
-                handle(iface, if (iface.kind == "live") "activeTun" else tag)
-            }
-            every { descriptor.detachFd() } answers {
-                // The number now owns the handle: the native session closes it at its stop.
-                owned = false
-                val number = nextFd++
-                detached[number] = iface
-                number
-            }
             return descriptor
         }
 
@@ -213,15 +211,13 @@ class WarrenQuinnAdapterTest {
         }
 
         /** When set, the blocking interface cannot be established. */
-        @Volatile
-        var blackholeFails = false
+        @Volatile var blackholeFails = false
 
         /** Every plan the adapter asked the platform to establish, in order. */
         val plans = java.util.Collections.synchronizedList(mutableListOf<WarrenTunInterfacePlan>())
 
         /** The packages the device reports as installed. */
-        @Volatile
-        var installed: Set<String> = emptySet()
+        @Volatile var installed: Set<String> = emptySet()
 
         override val selfPackage: String = SELF_PACKAGE
 
@@ -261,16 +257,13 @@ class WarrenQuinnAdapterTest {
         val configs = mutableListOf<String>()
 
         /** A status the native side reports as soon as a dial is issued, when set. */
-        @Volatile
-        var statusOnConnect: Int? = null
+        @Volatile var statusOnConnect: Int? = null
 
         /** When set, the dial parks in the native connect until it is opened. */
-        @Volatile
-        var connectGate: CountDownLatch? = null
+        @Volatile var connectGate: CountDownLatch? = null
 
         /** Runs inside each dial with its 1-based count, before its status lands. */
-        @Volatile
-        var beforeConnect: ((Int) -> Unit)? = null
+        @Volatile var beforeConnect: ((Int) -> Unit)? = null
 
         override fun connectTunnel(tunFd: Int, mnemonic: String, configJson: String): Int {
             nativeInterface = detached.remove(tunFd)
@@ -285,8 +278,7 @@ class WarrenQuinnAdapterTest {
         }
 
         /** Whether the engine placed the entry outside the pinned entry country. */
-        @Volatile
-        var entryOutsidePinned = false
+        @Volatile var entryOutsidePinned = false
 
         override fun entryOutsidePin(): Boolean = entryOutsidePinned
 
@@ -302,8 +294,7 @@ class WarrenQuinnAdapterTest {
         }
 
         /** When set, the close wait parks until it is opened. */
-        @Volatile
-        var closeGate: CountDownLatch? = null
+        @Volatile var closeGate: CountDownLatch? = null
 
         override fun retireApiPool() {
             calls += RETIRE_API_POOL
@@ -319,14 +310,13 @@ class WarrenQuinnAdapterTest {
             calls += NOTIFY_NETWORK_CHANGED
         }
 
-        override fun awaitStatusChange(lastSeen: Long, timeoutMs: Long): Long =
-            lock.withLock {
-                var remainingNanos = timeoutMs * NANOS_PER_MILLI
-                while (generation == lastSeen && remainingNanos > 0) {
-                    remainingNanos = changed.awaitNanos(remainingNanos)
-                }
-                generation
+        override fun awaitStatusChange(lastSeen: Long, timeoutMs: Long): Long = lock.withLock {
+            var remainingNanos = timeoutMs * NANOS_PER_MILLI
+            while (generation == lastSeen && remainingNanos > 0) {
+                remainingNanos = changed.awaitNanos(remainingNanos)
             }
+            generation
+        }
 
         // Read on every wake: recording them would drown the sequence.
         override fun tunnelStatus(): Int {
@@ -411,7 +401,7 @@ class WarrenQuinnAdapterTest {
         }
 
         override fun registerNetworkCallback(
-            callback: ConnectivityManager.NetworkCallback
+            callback: ConnectivityManager.NetworkCallback,
         ): Boolean {
             this.callback = callback
             return true
@@ -427,18 +417,18 @@ class WarrenQuinnAdapterTest {
         override fun relayFamilies(config: WarrenTunnelConfig): RelayFamilies = families
 
         /** What `getBanVerdict` answers after a `Banned` edge. */
-        @Volatile
-        var banVerdict: String = "{}"
+        @Volatile var banVerdict: String = "{}"
 
         override fun banVerdict(): String = banVerdict
     }
 
-    private fun config() = WarrenTunnelConfig(
-        exitPubkeyHex = "ab".repeat(32),
-        exitEndpoint = "exit.example:443",
-        walletPubkeyHex = "cd".repeat(32),
-        lockdownMode = true,
-    )
+    private fun config() =
+        WarrenTunnelConfig(
+            exitPubkeyHex = "ab".repeat(32),
+            exitEndpoint = "exit.example:443",
+            walletPubkeyHex = "cd".repeat(32),
+            lockdownMode = true,
+        )
 
     private fun adapterWith(
         platform: RecordingPlatform,
@@ -491,8 +481,8 @@ class WarrenQuinnAdapterTest {
     }
 
     /**
-     * The shared way back on a test clock: the list read every 50 ms off the pin, and a return
-     * once the pin stayed servable for [holdMs], confirmed by a read.
+     * The shared way back on a test clock: the list read every 50 ms off the pin, and a return once
+     * the pin stayed servable for [holdMs], confirmed by a read.
      */
     private class HoldRule(private val holdMs: Long) : PinReturnRule {
         val left = mutableListOf<String>()
@@ -565,9 +555,8 @@ class WarrenQuinnAdapterTest {
             .asCoroutineDispatcher()
 
     /**
-     * Connect, then hand back the callback the adapter registered and a
-     * recorder cleared of the connect sequence, so an assertion only sees what
-     * the handover itself did.
+     * Connect, then hand back the callback the adapter registered and a recorder cleared of the
+     * connect sequence, so an assertion only sees what the handover itself did.
      */
     private suspend fun connectedAdapter(
         platform: RecordingPlatform,
@@ -591,15 +580,13 @@ class WarrenQuinnAdapterTest {
     }
 
     /**
-     * Await [predicate] in REAL time, or fail with what was recorded. The
-     * adapter watches the native status on `Dispatchers.IO`, which
-     * `runTest`'s virtual clock does not drive.
+     * Await [predicate] in REAL time, or fail with what was recorded. The adapter watches the
+     * native status on `Dispatchers.IO`, which `runTest`'s virtual clock does not drive.
      *
-     * The bound is wall-clock on a shared machine (the self-hosted runner can
-     * be building four platforms of a release alongside this suite), and a
-     * behaviour that is actually broken never satisfies the predicate at all,
-     * so a generous bound costs nothing but the time of a genuine failure.
-     * [detail] is read at that moment, to say what was observed instead.
+     * The bound is wall-clock on a shared machine (the self-hosted runner can be building four
+     * platforms of a release alongside this suite), and a behaviour that is actually broken never
+     * satisfies the predicate at all, so a generous bound costs nothing but the time of a genuine
+     * failure. [detail] is read at that moment, to say what was observed instead.
      */
     private suspend fun awaitReal(
         what: String,
@@ -619,10 +606,9 @@ class WarrenQuinnAdapterTest {
     }
 
     /**
-     * The nominal handover: the adapter tells the native migration watchdog and
-     * stops there. The live TUN keeps holding the routes and the session keeps
-     * running, so a teardown here would be a 15 s outage the watchdog exists to
-     * remove (and a blackhole nobody needs).
+     * The nominal handover: the adapter tells the native migration watchdog and stops there. The
+     * live TUN keeps holding the routes and the session keeps running, so a teardown here would be
+     * a 15 s outage the watchdog exists to remove (and a blackhole nobody needs).
      */
     @Test
     fun `handover notifies native and does not tear down`() = runTest {
@@ -634,27 +620,27 @@ class WarrenQuinnAdapterTest {
         val calls = platform.calls.toList()
         assertTrue(
             NOTIFY_NETWORK_CHANGED in calls,
-            "a handover must reach the native migration watchdog, got: $calls"
+            "a handover must reach the native migration watchdog, got: $calls",
         )
         assertFalse(
             DISCONNECT_TUNNEL in calls,
-            "the nominal handover must not tear the session down, got: $calls"
+            "the nominal handover must not tear the session down, got: $calls",
         )
         assertFalse(
             ESTABLISH_BLACKHOLE in calls,
-            "the live TUN still holds the routes, so no blackhole is needed, got: $calls"
+            "the live TUN still holds the routes, so no blackhole is needed, got: $calls",
         )
         assertFalse(
             CLOSE_ACTIVE in calls,
-            "the live TUN must survive the migration, got: $calls"
+            "the live TUN must survive the migration, got: $calls",
         )
         adapter.disconnect()
     }
 
     /**
-     * A handover reaches the app as two independent system events, and
-     * `ConnectivityManager` does not order them. This is the gentle order, the
-     * replacement is up before the old network goes away.
+     * A handover reaches the app as two independent system events, and `ConnectivityManager` does
+     * not order them. This is the gentle order, the replacement is up before the old network goes
+     * away.
      */
     @Test
     fun `handover notifies native when the new network arrives before the old one is lost`() =
@@ -670,22 +656,21 @@ class WarrenQuinnAdapterTest {
             val calls = platform.calls.toList()
             assertTrue(
                 NOTIFY_NETWORK_CHANGED in calls,
-                "a handover must reach the native migration watchdog, got: $calls"
+                "a handover must reach the native migration watchdog, got: $calls",
             )
             assertFalse(
                 DISCONNECT_TUNNEL in calls,
                 "losing the network the datapath already left must not tear the session down, " +
-                    "got: $calls"
+                    "got: $calls",
             )
             adapter.disconnect()
         }
 
     /**
-     * The abrupt order, which is what walking out of Wi-Fi range looks like:
-     * the network carrying the datapath dies before its replacement is up.
-     * Reading that replacement as a fresh session baseline skips the migration
-     * silently, leaving the user on the slow teardown-and-redial fallback, so
-     * losing the carrying network is itself a change event.
+     * The abrupt order, which is what walking out of Wi-Fi range looks like: the network carrying
+     * the datapath dies before its replacement is up. Reading that replacement as a fresh session
+     * baseline skips the migration silently, leaving the user on the slow teardown-and-redial
+     * fallback, so losing the carrying network is itself a change event.
      */
     @Test
     fun `handover notifies native when the old network is lost before the new one arrives`() =
@@ -702,20 +687,20 @@ class WarrenQuinnAdapterTest {
             assertTrue(
                 NOTIFY_NETWORK_CHANGED in calls,
                 "the watchdog must be told whichever way the system orders the two events, " +
-                    "got: $calls"
+                    "got: $calls",
             )
             assertFalse(
                 DISCONNECT_TUNNEL in calls,
-                "the migration must still be tried before any teardown, got: $calls"
+                "the migration must still be tried before any teardown, got: $calls",
             )
             adapter.disconnect()
         }
 
     /**
-     * The fallback, taken when the watchdog escalated and the native status went disconnected:
-     * the session's interface holds the routes until the next session is dialled on it. A closed
-     * TUN with no successor hands every packet straight back to the physical network, and an
-     * interface established over it opens the moment of a swap.
+     * The fallback, taken when the watchdog escalated and the native status went disconnected: the
+     * session's interface holds the routes until the next session is dialled on it. A closed TUN
+     * with no successor hands every packet straight back to the physical network, and an interface
+     * established over it opens the moment of a swap.
      */
     @Test
     fun `fallback keeps the session's interface until the next session holds it`() = runTest {
@@ -734,18 +719,18 @@ class WarrenQuinnAdapterTest {
         assertNoInterfaceSwap(platform.calls.toList().dropWhile { it != RETIRE_API_POOL })
         adapter.disconnect()
     }
+
     /**
-     * The same device, the same IPv6-only network, and a fleet that now
-     * publishes an IPv6 entry: the retry must NOT park, because the dial can
-     * succeed. This is what makes the gate a measurement rather than the
-     * standing assumption that entry hops are IPv4 (topic 210, 2026-09-20).
+     * The same device, the same IPv6-only network, and a fleet that now publishes an IPv6 entry:
+     * the retry must NOT park, because the dial can succeed. This is what makes the gate a
+     * measurement rather than the standing assumption that entry hops are IPv4 (topic 210,
+     * 2026-09-20).
      */
     @Test
     fun `ensure an ipv6 only network is dialed when the fleet publishes ipv6`() = runTest {
         val platform = RecordingPlatform()
         platform.families = RelayFamilies(RelayFamilies.IPV4 or RelayFamilies.IPV6)
-        val connectivity =
-            MutableStateFlow<Connectivity>(Connectivity.Online(IpAvailability.Ipv6))
+        val connectivity = MutableStateFlow<Connectivity>(Connectivity.Online(IpAvailability.Ipv6))
         val adapter = adapterWith(platform, dropRetryGraceMs = 0L, connectivity = connectivity)
         adapter.connect(config(), Mnemonic(PHRASE))
         awaitReal("the session must reach Connected on a v6-only network") {
@@ -761,16 +746,15 @@ class WarrenQuinnAdapterTest {
             adapter.state.value.let {
                 it is WarrenTunnelState.Blocking && it.noDialableNetwork
             },
-            "a network the fleet can be dialed from must never read as undialable"
+            "a network the fleet can be dialed from must never read as undialable",
         )
         adapter.disconnect()
     }
 
     /**
-     * The engine's own verdict (topic 210): the kernel routes none of the
-     * entries this circuit may use. The phone browses fine, so the block must
-     * say the network is the cause, and a redial on the same network would
-     * only meet the same verdict: the retry waits for the network to change,
+     * The engine's own verdict (topic 210): the kernel routes none of the entries this circuit may
+     * use. The phone browses fine, so the block must say the network is the cause, and a redial on
+     * the same network would only meet the same verdict: the retry waits for the network to change,
      * then dials again.
      */
     @Test
@@ -780,8 +764,7 @@ class WarrenQuinnAdapterTest {
             val connectivity =
                 MutableStateFlow<Connectivity>(Connectivity.Online(IpAvailability.Ipv6))
             platform.families = RelayFamilies(RelayFamilies.IPV4 or RelayFamilies.IPV6)
-            val adapter =
-                adapterWith(platform, dropRetryGraceMs = 0L, connectivity = connectivity)
+            val adapter = adapterWith(platform, dropRetryGraceMs = 0L, connectivity = connectivity)
             platform.statusOnConnect = STATUS_NO_REACHABLE_ENTRY
             adapter.connect(config(), Mnemonic(PHRASE))
 
@@ -801,67 +784,60 @@ class WarrenQuinnAdapterTest {
         }
 
     /**
-     * The network changed while the dial that met the verdict was in flight:
-     * the verdict is about the network the dial left from, so the retry must
-     * not wait for yet another change.
+     * The network changed while the dial that met the verdict was in flight: the verdict is about
+     * the network the dial left from, so the retry must not wait for yet another change.
      */
     @Test
-    fun `ensure a network that changed during the unroutable dial is dialed at once`() =
-        runTest {
-            val platform = RecordingPlatform()
-            val connectivity =
-                MutableStateFlow<Connectivity>(Connectivity.Online(IpAvailability.Ipv6))
-            platform.families = RelayFamilies(RelayFamilies.IPV4 or RelayFamilies.IPV6)
-            platform.beforeConnect = { dial ->
-                if (dial == 1) {
-                    connectivity.value = Connectivity.Online(IpAvailability.Ipv4AndIpv6)
-                    platform.statusOnConnect = STATUS_NO_REACHABLE_ENTRY
-                } else {
-                    platform.statusOnConnect = STATUS_CONNECTED
-                }
+    fun `ensure a network that changed during the unroutable dial is dialed at once`() = runTest {
+        val platform = RecordingPlatform()
+        val connectivity = MutableStateFlow<Connectivity>(Connectivity.Online(IpAvailability.Ipv6))
+        platform.families = RelayFamilies(RelayFamilies.IPV4 or RelayFamilies.IPV6)
+        platform.beforeConnect = { dial ->
+            if (dial == 1) {
+                connectivity.value = Connectivity.Online(IpAvailability.Ipv4AndIpv6)
+                platform.statusOnConnect = STATUS_NO_REACHABLE_ENTRY
+            } else {
+                platform.statusOnConnect = STATUS_CONNECTED
             }
-            val adapter =
-                adapterWith(platform, dropRetryGraceMs = 0L, connectivity = connectivity)
-            adapter.connect(config(), Mnemonic(PHRASE))
-
-            awaitReal("the retry must dial on the network the phone moved to") {
-                adapter.state.value is WarrenTunnelState.Connected && platform.configs.size == 2
-            }
-            adapter.disconnect()
         }
+        val adapter = adapterWith(platform, dropRetryGraceMs = 0L, connectivity = connectivity)
+        adapter.connect(config(), Mnemonic(PHRASE))
+
+        awaitReal("the retry must dial on the network the phone moved to") {
+            adapter.state.value is WarrenTunnelState.Connected && platform.configs.size == 2
+        }
+        adapter.disconnect()
+    }
 
     /**
-     * The other park, and the one topic 210 actually hit first: the handover
-     * fallback blacks traffic out and resets the state to Disconnected before
-     * waiting, so a phone that walked onto an IPv6-only network sits blocked
-     * with nothing on screen to explain it. The park raises the blocked state
-     * itself here, and drops it again when a dialable network returns, since
-     * the reconnect behind it needs Disconnected to pass its guard.
+     * The other park, and the one topic 210 actually hit first: the handover fallback blacks
+     * traffic out and resets the state to Disconnected before waiting, so a phone that walked onto
+     * an IPv6-only network sits blocked with nothing on screen to explain it. The park raises the
+     * blocked state itself here, and drops it again when a dialable network returns, since the
+     * reconnect behind it needs Disconnected to pass its guard.
      */
     @Test
-    fun `ensure a handover park on an ipv6 only network is named and then handed back`() =
-        runTest {
-            val platform = RecordingPlatform()
-            val connectivity =
-                MutableStateFlow<Connectivity>(Connectivity.Online(IpAvailability.Ipv4))
-            val (adapter, callback) = connectedAdapter(platform, connectivity = connectivity)
+    fun `ensure a handover park on an ipv6 only network is named and then handed back`() = runTest {
+        val platform = RecordingPlatform()
+        val connectivity = MutableStateFlow<Connectivity>(Connectivity.Online(IpAvailability.Ipv4))
+        val (adapter, callback) = connectedAdapter(platform, connectivity = connectivity)
 
-            connectivity.value = Connectivity.Online(IpAvailability.Ipv6)
-            callback.onAvailable(mockk<Network>())
-            platform.statusOnConnect = STATUS_CONNECTED
-            platform.status = STATUS_DISCONNECTED
+        connectivity.value = Connectivity.Online(IpAvailability.Ipv6)
+        callback.onAvailable(mockk<Network>())
+        platform.statusOnConnect = STATUS_CONNECTED
+        platform.status = STATUS_DISCONNECTED
 
-            awaitReal("the handover park must name the network") {
-                val state = adapter.state.value
-                state is WarrenTunnelState.Blocking && state.noDialableNetwork
-            }
-
-            connectivity.value = Connectivity.Online(IpAvailability.Ipv4)
-            awaitReal("the handover must resume once IPv4 is back") {
-                adapter.state.value is WarrenTunnelState.Connected
-            }
-            adapter.disconnect()
+        awaitReal("the handover park must name the network") {
+            val state = adapter.state.value
+            state is WarrenTunnelState.Blocking && state.noDialableNetwork
         }
+
+        connectivity.value = Connectivity.Online(IpAvailability.Ipv4)
+        awaitReal("the handover must resume once IPv4 is back") {
+            adapter.state.value is WarrenTunnelState.Connected
+        }
+        adapter.disconnect()
+    }
 
     @Test
     fun `ensure a wedged datapath is exposed while the session stays connected`() = runTest {
@@ -1142,7 +1118,10 @@ class WarrenQuinnAdapterTest {
 
         val closed = platform.calls.indexOf(AWAIT_CLOSED)
         val dialled = platform.calls.indexOf(CONNECT_TUNNEL)
-        assertTrue(closed >= 0, "the reconnect must await the old session's close: ${platform.calls}")
+        assertTrue(
+            closed >= 0,
+            "the reconnect must await the old session's close: ${platform.calls}",
+        )
         assertTrue(
             closed < dialled,
             "must await the close BEFORE dialling, got ${platform.calls}",
@@ -1176,9 +1155,9 @@ class WarrenQuinnAdapterTest {
     }
 
     /**
-     * The app's own API pool closes before the blackhole goes up and before the session stops:
-     * its connections' close goes through the tunnel that still carries them, never out on the
-     * physical network with the tunnel's address once the interface is gone.
+     * The app's own API pool closes before the blackhole goes up and before the session stops: its
+     * connections' close goes through the tunnel that still carries them, never out on the physical
+     * network with the tunnel's address once the interface is gone.
      */
     @Test
     fun `ensure a reconnect closes the app's api pool while the session still carries it`() =
@@ -1198,42 +1177,42 @@ class WarrenQuinnAdapterTest {
 
     /** A user reconnect keeps the session's traffic captured from the old tunnel to the new one. */
     @Test
-    fun `ensure a reconnect dials on the session's own interface and swaps none`() =
-        runTest {
-            val platform = RecordingPlatform()
-            val (adapter, _) = connectedAdapter(platform)
-
-            adapter.reconnect()
-
-            assertNoInterfaceSwap(platform.calls.toList())
-            awaitReal("the reconnect must come back up") {
-                adapter.state.value is WarrenTunnelState.Connected
-            }
-            adapter.disconnect()
-        }
-
-    /**
-     * A location pick, a shuffle, a settings change or the notification's Reconnect: each
-     * rebuilds the config and reconnects with it, behind the blackhole of the new one.
-     */
-    @Test
-    fun `ensure a reconnect with a rebuilt config dials on the session's own interface`() = runTest {
+    fun `ensure a reconnect dials on the session's own interface and swaps none`() = runTest {
         val platform = RecordingPlatform()
         val (adapter, _) = connectedAdapter(platform)
-        val elsewhere =
-            config().copy(exitPubkeyHex = "ef".repeat(32), exitEndpoint = "exit2.example:443")
 
-        adapter.reconnectWith(elsewhere)
+        adapter.reconnect()
 
         assertNoInterfaceSwap(platform.calls.toList())
-        assertTrue(platform.configs.last().contains("ef".repeat(32)))
+        awaitReal("the reconnect must come back up") {
+            adapter.state.value is WarrenTunnelState.Connected
+        }
         adapter.disconnect()
     }
 
     /**
-     * A reconnect asked while the kill switch blocks (port forwarding's "assign a free
-     * port" reconnects in any state) keeps the kill switch's blackhole until the next
-     * tunnel is up; it used to close it at the teardown.
+     * A location pick, a shuffle, a settings change or the notification's Reconnect: each rebuilds
+     * the config and reconnects with it, behind the blackhole of the new one.
+     */
+    @Test
+    fun `ensure a reconnect with a rebuilt config dials on the session's own interface`() =
+        runTest {
+            val platform = RecordingPlatform()
+            val (adapter, _) = connectedAdapter(platform)
+            val elsewhere =
+                config().copy(exitPubkeyHex = "ef".repeat(32), exitEndpoint = "exit2.example:443")
+
+            adapter.reconnectWith(elsewhere)
+
+            assertNoInterfaceSwap(platform.calls.toList())
+            assertTrue(platform.configs.last().contains("ef".repeat(32)))
+            adapter.disconnect()
+        }
+
+    /**
+     * A reconnect asked while the kill switch blocks (port forwarding's "assign a free port"
+     * reconnects in any state) keeps the kill switch's blackhole until the next tunnel is up; it
+     * used to close it at the teardown.
      */
     @Test
     fun `ensure a reconnect while the kill switch blocks keeps the interface throughout`() =
@@ -1261,10 +1240,9 @@ class WarrenQuinnAdapterTest {
         }
 
     /**
-     * A reconnect whose interface changes (local network sharing the user just allowed, say)
-     * needs a new one: it is established once the session stopped, and the old interface closes
-     * only after the new one replaced it, so some interface of this app holds the routes
-     * throughout.
+     * A reconnect whose interface changes (local network sharing the user just allowed, say) needs
+     * a new one: it is established once the session stopped, and the old interface closes only
+     * after the new one replaced it, so some interface of this app holds the routes throughout.
      */
     @Test
     fun `ensure a reconnect whose interface changes establishes the new one before the old goes`() =
@@ -1287,10 +1265,11 @@ class WarrenQuinnAdapterTest {
             )
             adapter.disconnect()
         }
+
     /**
-     * A user who disconnects while a reconnect waits for the old session to close ends
-     * disconnected with the network free: the queued dial never runs, and nothing it would have
-     * left behind (its blackhole, a kill switch for its failure) stays up.
+     * A user who disconnects while a reconnect waits for the old session to close ends disconnected
+     * with the network free: the queued dial never runs, and nothing it would have left behind (its
+     * blackhole, a kill switch for its failure) stays up.
      */
     @Test
     fun `ensure a disconnect during a reconnect's close wait drops the queued dial`() = runTest {
@@ -1383,9 +1362,9 @@ class WarrenQuinnAdapterTest {
     }
 
     /**
-     * With local network sharing on, the session's interface lets that network through, so the
-     * kill switch is a blackhole; when that blackhole cannot be established, the session's
-     * interface stays rather than nothing: blocked, its handle kept.
+     * With local network sharing on, the session's interface lets that network through, so the kill
+     * switch is a blackhole; when that blackhole cannot be established, the session's interface
+     * stays rather than nothing: blocked, its handle kept.
      */
     @Test
     fun `ensure a kill switch whose blackhole fails keeps the session's interface`() = runTest {
@@ -1436,16 +1415,18 @@ class WarrenQuinnAdapterTest {
         val calls = platform.calls.toList()
         val live = calls.indexOf(ESTABLISH_LIVE)
         val released = calls.indexOf("close(blackhole)")
-        assertTrue(live >= 0 && released > live, "the blackhole goes after the new interface: $calls")
+        assertTrue(
+            live >= 0 && released > live,
+            "the blackhole goes after the new interface: $calls",
+        )
         assertFalse(NO_INTERFACE in calls.subList(0, released), "an interface stays open: $calls")
         adapter.disconnect()
     }
 
     /**
-     * The status used to be polled four times a second for the life of the
-     * session, which is a permanent wake source on a phone that is otherwise
-     * idle. The engine now wakes the watch on every change, so with nothing
-     * changing the adapter must read nothing.
+     * The status used to be polled four times a second for the life of the session, which is a
+     * permanent wake source on a phone that is otherwise idle. The engine now wakes the watch on
+     * every change, so with nothing changing the adapter must read nothing.
      */
     @Test
     fun `ensure an idle session reads the native status only on a wake`() = runTest {
@@ -1461,9 +1442,8 @@ class WarrenQuinnAdapterTest {
     }
 
     /**
-     * A transition the engine publishes must land on its wake, not on the
-     * bounded fallback wait that only exists for a wake that was never
-     * delivered.
+     * A transition the engine publishes must land on its wake, not on the bounded fallback wait
+     * that only exists for a wake that was never delivered.
      */
     @Test
     fun `ensure a native transition reaches the adapter on its wake`() = runTest {
@@ -1501,8 +1481,8 @@ class WarrenQuinnAdapterTest {
     }
 
     /**
-     * The fallback is the whole safety net: a wake that never arrives must
-     * still leave the card telling the truth within a bounded time.
+     * The fallback is the whole safety net: a wake that never arrives must still leave the card
+     * telling the truth within a bounded time.
      */
     @Test
     fun `ensure a lost wake is covered by the fallback read`() = runTest {
@@ -1519,12 +1499,11 @@ class WarrenQuinnAdapterTest {
     }
 
     /**
-     * `VpnService.Builder.establish()` is a Binder round trip into
-     * `system_server` and `connectTunnel` parses the config, derives the
-     * wallet key (PBKDF2) and registers the TUN with the engine. The service
-     * calls the adapter from its lifecycle scope, which is the main thread,
-     * so unless the adapter leaves that thread itself the connect animation
-     * stalls for the whole sequence on every tap.
+     * `VpnService.Builder.establish()` is a Binder round trip into `system_server` and
+     * `connectTunnel` parses the config, derives the wallet key (PBKDF2) and registers the TUN with
+     * the engine. The service calls the adapter from its lifecycle scope, which is the main thread,
+     * so unless the adapter leaves that thread itself the connect animation stalls for the whole
+     * sequence on every tap.
      */
     @Test
     fun `ensure connect establishes and dials on the adapter dispatcher`() = runTest {
@@ -1549,9 +1528,8 @@ class WarrenQuinnAdapterTest {
     }
 
     /**
-     * The teardown is the other stall: the native session abort plus the fd
-     * juggling, reached from the same main-thread lifecycle scope on every
-     * Disconnect tap and on every revoke.
+     * The teardown is the other stall: the native session abort plus the fd juggling, reached from
+     * the same main-thread lifecycle scope on every Disconnect tap and on every revoke.
      */
     @Test
     fun `ensure disconnect tears the session down on the adapter dispatcher`() = runTest {
@@ -1573,10 +1551,9 @@ class WarrenQuinnAdapterTest {
     }
 
     /**
-     * Desktop parity (`assemble_failover_for_attempt`): the retry after an
-     * unexpected drop dials the alternative the failover rule hands back, and
-     * the switch is reported once that dial lands, never before, because the
-     * banner promises a working alternative.
+     * Desktop parity (`assemble_failover_for_attempt`): the retry after an unexpected drop dials
+     * the alternative the failover rule hands back, and the switch is reported once that dial
+     * lands, never before, because the banner promises a working alternative.
      */
     @Test
     fun `ensure a drop retry dials the failover exit and reports the switch once it lands`() =
@@ -1606,10 +1583,9 @@ class WarrenQuinnAdapterTest {
         }
 
     /**
-     * An exit that is leaving (a maintenance drain it announced, or a one-hop
-     * node refusing the dial) is left at once for another exit: no drop
-     * grace, no exit-down report (the operator drained it), and the blocking
-     * TUN is up before the live one goes.
+     * An exit that is leaving (a maintenance drain it announced, or a one-hop node refusing the
+     * dial) is left at once for another exit: no drop grace, no exit-down report (the operator
+     * drained it), and the blocking TUN is up before the live one goes.
      */
     @Test
     fun `ensure a leaving exit is left at once for an alternative exit`() = runTest {
@@ -1641,11 +1617,10 @@ class WarrenQuinnAdapterTest {
     }
 
     /**
-     * An exit below the seal floor (its signed descriptor offers no
-     * post-quantum key) stops the session with a status of its own. When the
-     * choice was automatic, another exit takes the session at once, as off a
-     * leaving exit: no drop grace, and no exit-down report, since the exit is
-     * up and only has to be updated.
+     * An exit below the seal floor (its signed descriptor offers no post-quantum key) stops the
+     * session with a status of its own. When the choice was automatic, another exit takes the
+     * session at once, as off a leaving exit: no drop grace, and no exit-down report, since the
+     * exit is up and only has to be updated.
      */
     @Test
     fun `a session stopped on a floor refusal reconnects through another exit when the choice was automatic`() =
@@ -1683,9 +1658,9 @@ class WarrenQuinnAdapterTest {
         }
 
     /**
-     * A pinned exit is never replaced: with no other exit to go to, a redial
-     * would meet the same refusal forever, so the session ends on the reason
-     * the card names (this exit must be updated) and is not dialled again.
+     * A pinned exit is never replaced: with no other exit to go to, a redial would meet the same
+     * refusal forever, so the session ends on the reason the card names (this exit must be updated)
+     * and is not dialled again.
      */
     @Test
     fun `a pinned exit below the floor ends with a named reason and is not replaced`() = runTest {
@@ -1720,10 +1695,9 @@ class WarrenQuinnAdapterTest {
     }
 
     /**
-     * The failover is taken once per connection: an alternative refused for
-     * the same reason before any connection landed ends the session on the
-     * named reason, where a second failover could cycle between exits the
-     * list held on the device does not know to be below the floor.
+     * The failover is taken once per connection: an alternative refused for the same reason before
+     * any connection landed ends the session on the named reason, where a second failover could
+     * cycle between exits the list held on the device does not know to be below the floor.
      */
     @Test
     fun `ensure a second floor refusal before a connection ends on the named reason`() = runTest {
@@ -1746,17 +1720,18 @@ class WarrenQuinnAdapterTest {
         platform.status = STATUS_EXIT_BELOW_FLOOR
         awaitReal("the second refusal must end the session", { adapter.state.value.toString() }) {
             val state = adapter.state.value
-            state is WarrenTunnelState.Blocking && state.reason.startsWith("[EXIT_BELOW_SEAL_FLOOR] ")
+            state is WarrenTunnelState.Blocking &&
+                state.reason.startsWith("[EXIT_BELOW_SEAL_FLOOR] ")
         }
         assertEquals(2, platform.configs.size, "one failover, then no more dials")
         adapter.disconnect()
     }
 
     /**
-     * Leaving is a failover, never a drop: the flap guard would release the
-     * traffic to the bare network with lockdown off. An exit leaving again
-     * before any connection landed is an ordinary drop, though, so a fleet
-     * that refuses everywhere still reaches the flap guard instead of looping.
+     * Leaving is a failover, never a drop: the flap guard would release the traffic to the bare
+     * network with lockdown off. An exit leaving again before any connection landed is an ordinary
+     * drop, though, so a fleet that refuses everywhere still reaches the flap guard instead of
+     * looping.
      */
     @Test
     fun `ensure a leaving exit is not counted as a drop until it repeats without a connection`() =
@@ -1793,10 +1768,9 @@ class WarrenQuinnAdapterTest {
         }
 
     /**
-     * A drain on an exit with no other exit to fail over to (a location pinned
-     * to a country with one node) must not end the session: ending it would
-     * only redial the draining exit, which refuses until it restarts. The
-     * native session learns it from its config.
+     * A drain on an exit with no other exit to fail over to (a location pinned to a country with
+     * one node) must not end the session: ending it would only redial the draining exit, which
+     * refuses until it restarts. The native session learns it from its config.
      */
     @Test
     fun `ensure a session with nowhere to fail over to stays on a draining exit`() = runTest {
@@ -1926,32 +1900,33 @@ class WarrenQuinnAdapterTest {
      * user and starts the way back; a session on its pin ends it.
      */
     @Test
-    fun `ensure a session outside its withdrawn location is named and one on it is not`() = runTest {
-        val platform = RecordingPlatform()
-        // The pin is never servable here, so the hold rule keeps the session where it is.
-        val rule = HoldRule(holdMs = 600_000L)
-        val elsewhere =
-            config().copy(exitPubkeyHex = "ef".repeat(32), exitEndpoint = "exit2.example:443")
-        val adapter =
-            adapterWith(
-                platform,
-                pinReturnRule = rule,
-                offPinKey = { if (it.exitPubkeyHex == elsewhere.exitPubkeyHex) "EE" else null },
-            )
+    fun `ensure a session outside its withdrawn location is named and one on it is not`() =
+        runTest {
+            val platform = RecordingPlatform()
+            // The pin is never servable here, so the hold rule keeps the session where it is.
+            val rule = HoldRule(holdMs = 600_000L)
+            val elsewhere =
+                config().copy(exitPubkeyHex = "ef".repeat(32), exitEndpoint = "exit2.example:443")
+            val adapter =
+                adapterWith(
+                    platform,
+                    pinReturnRule = rule,
+                    offPinKey = { if (it.exitPubkeyHex == elsewhere.exitPubkeyHex) "EE" else null },
+                )
 
-        adapter.connect(elsewhere, Mnemonic(PHRASE))
-        awaitReal("the session elsewhere must be named") { adapter.pinFallbackActive.value }
-        assertEquals(listOf("EE"), rule.left)
-        platform.calls.clear()
+            adapter.connect(elsewhere, Mnemonic(PHRASE))
+            awaitReal("the session elsewhere must be named") { adapter.pinFallbackActive.value }
+            assertEquals(listOf("EE"), rule.left)
+            platform.calls.clear()
 
-        adapter.reconnectWith(config())
-        assertNoInterfaceSwap(platform.calls.toList())
-        awaitReal("the session back on its pin must clear the notice") {
-            !adapter.pinFallbackActive.value
+            adapter.reconnectWith(config())
+            assertNoInterfaceSwap(platform.calls.toList())
+            awaitReal("the session back on its pin must clear the notice") {
+                !adapter.pinFallbackActive.value
+            }
+            assertEquals(1, rule.returns)
+            adapter.disconnect()
         }
-        assertEquals(1, rule.returns)
-        adapter.disconnect()
-    }
 
     /**
      * A two-hop session whose entry the engine placed outside the pinned entry country (the list
@@ -1972,7 +1947,11 @@ class WarrenQuinnAdapterTest {
         assertEquals(listOf("""{"kind":"entry","country":"SE"}"""), rule.left)
         adapter.disconnect()
 
-        val oneHop = adapterWith(RecordingPlatform().also { it.entryOutsidePinned = true }, pinReturnRule = HoldRule(600_000L))
+        val oneHop =
+            adapterWith(
+                RecordingPlatform().also { it.entryOutsidePinned = true },
+                pinReturnRule = HoldRule(600_000L),
+            )
         oneHop.connect(config().copy(entryCountry = "se", multihopTwoHop = false), Mnemonic(PHRASE))
         awaitReal("the one-hop session must connect") {
             oneHop.state.value is WarrenTunnelState.Connected
@@ -2000,7 +1979,9 @@ class WarrenQuinnAdapterTest {
             val inTunnelReads = AtomicInteger()
             val rule = HoldRule(holdMs = 300L)
             val drained = { c: WarrenTunnelConfig ->
-                list.answeredWithdrawal && !undrained.get() && c.exitPubkeyHex == pinned.exitPubkeyHex
+                list.answeredWithdrawal &&
+                    !undrained.get() &&
+                    c.exitPubkeyHex == pinned.exitPubkeyHex
             }
             val adapter =
                 adapterWith(
@@ -2197,20 +2178,17 @@ class WarrenQuinnAdapterTest {
     }
 
     /**
-     * Topic 210 (2026-09-20): a phone that walks off its Wi-Fi onto an
-     * IPv6-only mobile network dials nothing (every entry endpoint is an IPv4
-     * literal), the kill switch holds its traffic, and the retry parks. The
-     * blocked state must say WHICH network condition is holding it, because
-     * waiting cannot end this one, and it must hand the state back when a
-     * dialable network returns: `connectLocked`'s guard only passes on
-     * Disconnected, so a decoration that outlived the park would strand the
-     * tunnel down for good.
+     * Topic 210 (2026-09-20): a phone that walks off its Wi-Fi onto an IPv6-only mobile network
+     * dials nothing (every entry endpoint is an IPv4 literal), the kill switch holds its traffic,
+     * and the retry parks. The blocked state must say WHICH network condition is holding it,
+     * because waiting cannot end this one, and it must hand the state back when a dialable network
+     * returns: `connectLocked`'s guard only passes on Disconnected, so a decoration that outlived
+     * the park would strand the tunnel down for good.
      */
     @Test
     fun `ensure a park on an ipv6 only network is named and then handed back`() = runTest {
         val platform = RecordingPlatform()
-        val connectivity =
-            MutableStateFlow<Connectivity>(Connectivity.Online(IpAvailability.Ipv4))
+        val connectivity = MutableStateFlow<Connectivity>(Connectivity.Online(IpAvailability.Ipv4))
         val adapter = adapterWith(platform, dropRetryGraceMs = 0L, connectivity = connectivity)
         adapter.connect(config(), Mnemonic(PHRASE))
         awaitReal("the session must reach Connected") {
@@ -2239,27 +2217,25 @@ class WarrenQuinnAdapterTest {
     }
 
     /**
-     * Desktop parity (`record_failover` in the daemon's tunnel state machine):
-     * the retry that follows an unexpected drop tells the operator which exit
-     * this client could not reach, so an Android-only outage shows up in the
-     * exit-health feed instead of dying on the device. The report names the
-     * exit that dropped, never the alternative being dialled: the alternative
-     * is the one exit this client has no complaint about.
+     * Desktop parity (`record_failover` in the daemon's tunnel state machine): the retry that
+     * follows an unexpected drop tells the operator which exit this client could not reach, so an
+     * Android-only outage shows up in the exit-health feed instead of dying on the device. The
+     * report names the exit that dropped, never the alternative being dialled: the alternative is
+     * the one exit this client has no complaint about.
      */
     @Test
     fun `ensure a drop retry reports the exit it gave up on`() = runTest {
         val platform = RecordingPlatform()
         val alternative =
             config().copy(exitPubkeyHex = "ef".repeat(32), exitEndpoint = "exit2.example:443")
-        val adapter =
-            adapterWith(platform, failoverConfig = { alternative }, dropRetryGraceMs = 0L)
+        val adapter = adapterWith(platform, failoverConfig = { alternative }, dropRetryGraceMs = 0L)
         adapter.connect(config(), Mnemonic(PHRASE))
         awaitReal("the session must reach Connected") {
             adapter.state.value is WarrenTunnelState.Connected
         }
         assertTrue(
             platform.exitDownReports.isEmpty(),
-            "a session that came up reports nothing"
+            "a session that came up reports nothing",
         )
 
         platform.statusOnConnect = STATUS_CONNECTED
@@ -2272,10 +2248,10 @@ class WarrenQuinnAdapterTest {
     }
 
     /**
-     * A handover is the phone changing network, not the exit failing, and the
-     * daemon reports nothing on that edge either. Reporting here would file an
-     * incident against a healthy exit every time a user walks out of Wi-Fi
-     * range, which is exactly the noise the operator feed must not carry.
+     * A handover is the phone changing network, not the exit failing, and the daemon reports
+     * nothing on that edge either. Reporting here would file an incident against a healthy exit
+     * every time a user walks out of Wi-Fi range, which is exactly the noise the operator feed must
+     * not carry.
      */
     @Test
     fun `ensure the handover fallback reports no exit as down`() = runTest {
@@ -2308,9 +2284,9 @@ class WarrenQuinnAdapterTest {
     }
 
     /**
-     * The engine's "Reduced MTU" verdict rides the status wake like the other
-     * datapath facts, and a torn-down session takes its verdict with it: the
-     * chip describes the live path, never the previous one.
+     * The engine's "Reduced MTU" verdict rides the status wake like the other datapath facts, and a
+     * torn-down session takes its verdict with it: the chip describes the live path, never the
+     * previous one.
      */
     @Test
     fun `ensure the reduced MTU verdict reaches the adapter and clears with the session`() =
@@ -2329,53 +2305,49 @@ class WarrenQuinnAdapterTest {
         }
 
     /**
-     * The seal the engine dialled with rides the status wake, and a torn-down
-     * session takes it along: the chip says what protects the live session,
-     * never the previous one.
+     * The seal the engine dialled with rides the status wake, and a torn-down session takes it
+     * along: the chip says what protects the live session, never the previous one.
      */
     @Test
-    fun `ensure the post-quantum seal reaches the adapter and clears with the session`() =
-        runTest {
-            val platform = RecordingPlatform()
-            val (adapter, _) = connectedAdapter(platform)
-            assertEquals(false, adapter.postQuantumSealed.value)
+    fun `ensure the post-quantum seal reaches the adapter and clears with the session`() = runTest {
+        val platform = RecordingPlatform()
+        val (adapter, _) = connectedAdapter(platform)
+        assertEquals(false, adapter.postQuantumSealed.value)
 
-            platform.sealedPostQuantum = true
-            awaitReal("the seal must reach the adapter") { adapter.postQuantumSealed.value }
+        platform.sealedPostQuantum = true
+        awaitReal("the seal must reach the adapter") { adapter.postQuantumSealed.value }
 
-            adapter.disconnect()
-            awaitReal("a torn-down session must clear the seal") {
-                !adapter.postQuantumSealed.value
-            }
+        adapter.disconnect()
+        awaitReal("a torn-down session must clear the seal") {
+            !adapter.postQuantumSealed.value
         }
+    }
 
     /**
-     * A session that a network dropping UDP put on the TLS-over-TCP carrier says so on the
-     * status wake, and a torn-down session takes the reading along: the In row names the
-     * transport of the live session, never the previous one.
+     * A session that a network dropping UDP put on the TLS-over-TCP carrier says so on the status
+     * wake, and a torn-down session takes the reading along: the In row names the transport of the
+     * live session, never the previous one.
      */
     @Test
-    fun `ensure the carrier transport reaches the adapter and clears with the session`() =
-        runTest {
-            val platform = RecordingPlatform()
-            val (adapter, _) = connectedAdapter(platform)
-            assertEquals(false, adapter.overCarrier.value)
+    fun `ensure the carrier transport reaches the adapter and clears with the session`() = runTest {
+        val platform = RecordingPlatform()
+        val (adapter, _) = connectedAdapter(platform)
+        assertEquals(false, adapter.overCarrier.value)
 
-            platform.carrier = true
-            awaitReal("the carrier reading must reach the adapter") { adapter.overCarrier.value }
+        platform.carrier = true
+        awaitReal("the carrier reading must reach the adapter") { adapter.overCarrier.value }
 
-            adapter.disconnect()
-            awaitReal("a torn-down session must clear the carrier reading") {
-                !adapter.overCarrier.value
-            }
+        adapter.disconnect()
+        awaitReal("a torn-down session must clear the carrier reading") {
+            !adapter.overCarrier.value
         }
+    }
 
     /**
-     * Releasing traffic is the one drop path that hands the device back to the
-     * bare network: a flapping tunnel with lockdown off. The native session
-     * must be retired there like on every other teardown: its API connection
-     * pool was opened through the interface that just went away, and a pool
-     * left standing serves those dead sockets to the next request.
+     * Releasing traffic is the one drop path that hands the device back to the bare network: a
+     * flapping tunnel with lockdown off. The native session must be retired there like on every
+     * other teardown: its API connection pool was opened through the interface that just went away,
+     * and a pool left standing serves those dead sockets to the next request.
      */
     @Test
     fun `ensure a flapping tunnel without lockdown retires the native session before releasing`() =
@@ -2407,9 +2379,8 @@ class WarrenQuinnAdapterTest {
         }
 
     /**
-     * The release after flapping is the one state where traffic leaves the
-     * VPN without the user asking, so it has to reach the UI as such rather
-     * than as a generic failure.
+     * The release after flapping is the one state where traffic leaves the VPN without the user
+     * asking, so it has to reach the UI as such rather than as a generic failure.
      */
     @Test
     fun `ensure a flapping tunnel without lockdown reports that it released the traffic`() =
@@ -2590,9 +2561,9 @@ class WarrenQuinnAdapterTest {
     }
 
     /**
-     * Include-only hands Android an allow list, and the blackhole a drop brings
-     * up captures exactly that list: an included app stays off the bare network
-     * while the tunnel is down, and every other app stays online.
+     * Include-only hands Android an allow list, and the blackhole a drop brings up captures exactly
+     * that list: an included app stays off the bare network while the tunnel is down, and every
+     * other app stays online.
      */
     @Test
     fun `ensure include-only tunnels the included apps and blackholes the same apps on a drop`() =
@@ -2618,25 +2589,28 @@ class WarrenQuinnAdapterTest {
         }
 
     /**
-     * An include-only list with nothing installed must not reach the builder as
-     * an allow list: Android would capture every app while the settings claim
-     * only some are protected. The tunnel is a full tunnel instead.
+     * An include-only list with nothing installed must not reach the builder as an allow list:
+     * Android would capture every app while the settings claim only some are protected. The tunnel
+     * is a full tunnel instead.
      */
     @Test
     fun `ensure include-only with no installed app dials a full tunnel`() = runTest {
         val platform = RecordingPlatform()
         val adapter =
-            includeOnlyAdapter(platform, MutableStateFlow(setOf("org.gone")), installed = emptySet())
+            includeOnlyAdapter(
+                platform,
+                MutableStateFlow(setOf("org.gone")),
+                installed = emptySet(),
+            )
 
         assertEquals(AppRouting.AllApps, platform.plans.toList().single().appRouting)
         adapter.disconnect()
     }
 
     /**
-     * Without lockdown a flapping tunnel hands the whole device back to the
-     * bare network. In include-only the blackhole only holds the included
-     * apps, so there is nobody to strand and an included app would leak: it
-     * stays blocked instead.
+     * Without lockdown a flapping tunnel hands the whole device back to the bare network. In
+     * include-only the blackhole only holds the included apps, so there is nobody to strand and an
+     * included app would leak: it stays blocked instead.
      */
     @Test
     fun `ensure a flapping include-only tunnel stays blocked without lockdown`() = runTest {
@@ -2681,9 +2655,9 @@ class WarrenQuinnAdapterTest {
     }
 
     /**
-     * An app added to the list while the blackhole is up is an included app
-     * the old blackhole does not hold: the blackhole is replaced with the new
-     * list before the old one goes, so no interface gap opens either.
+     * An app added to the list while the blackhole is up is an included app the old blackhole does
+     * not hold: the blackhole is replaced with the new list before the old one goes, so no
+     * interface gap opens either.
      */
     @Test
     fun `ensure a list change while blocked replaces the blackhole with the new list`() = runTest {
@@ -2715,10 +2689,9 @@ class WarrenQuinnAdapterTest {
     }
 
     /**
-     * The system revoke has to return promptly, so its teardown wait is
-     * bounded. A dial holding the lock past the bound (a cold native runtime,
-     * the key derivation) must not turn the bound into an abandoned session:
-     * the teardown, and the wipe of the recovery phrase with it, runs the
+     * The system revoke has to return promptly, so its teardown wait is bounded. A dial holding the
+     * lock past the bound (a cold native runtime, the key derivation) must not turn the bound into
+     * an abandoned session: the teardown, and the wipe of the recovery phrase with it, runs the
      * moment the lock frees.
      */
     @Test
@@ -2756,12 +2729,13 @@ class WarrenQuinnAdapterTest {
     @Test
     fun `ensure a landed recovery stamps the time of the last recovery`() = runTest {
         val platform = RecordingPlatform()
-        val adapter = adapterWith(
-            platform,
-            failoverConfig = { null },
-            dropRetryGraceMs = 0L,
-            elapsedRealtimeMs = { 12_345L },
-        )
+        val adapter =
+            adapterWith(
+                platform,
+                failoverConfig = { null },
+                dropRetryGraceMs = 0L,
+                elapsedRealtimeMs = { 12_345L },
+            )
         adapter.connect(config(), Mnemonic(PHRASE))
         awaitReal("the session must reach Connected") {
             adapter.state.value is WarrenTunnelState.Connected
@@ -2780,9 +2754,9 @@ class WarrenQuinnAdapterTest {
     }
 
     /**
-     * "Country per app": the dial carries the countries in force, and a
-     * change while connected reaches the engine live, without a reconnect of
-     * the main session (docs/app-routing.md section 2.2).
+     * "Country per app": the dial carries the countries in force, and a change while connected
+     * reaches the engine live, without a reconnect of the main session (docs/app-routing.md section
+     * 2.2).
      */
     @Test
     fun `ensure the countries in force ride the dial and follow a change without a reconnect`() =
@@ -2795,7 +2769,8 @@ class WarrenQuinnAdapterTest {
                 adapter.state.value is WarrenTunnelState.Connected
             }
 
-            exits.value = mapOf("org.browser" to AppExit("de"), "org.chat" to AppExit("fi", "Helsinki"))
+            exits.value =
+                mapOf("org.browser" to AppExit("de"), "org.chat" to AppExit("fi", "Helsinki"))
             awaitReal("the new list must reach the engine") {
                 platform.appRoutes.toList().lastOrNull()?.contains("org.chat") == true
             }
@@ -2841,7 +2816,8 @@ class WarrenQuinnAdapterTest {
         awaitReal("the session must reach Connected") {
             adapter.state.value is WarrenTunnelState.Connected
         }
-        val reported = """{"routes":[{"country":"de","state":"connected","apps":["org.browser"]}]}"""
+        val reported =
+            """{"routes":[{"country":"de","state":"connected","apps":["org.browser"]}]}"""
 
         platform.appRoutesStatus = reported
         awaitReal("the status must be mirrored") { adapter.appRoutesStatus.value == reported }
@@ -2851,11 +2827,10 @@ class WarrenQuinnAdapterTest {
     }
 
     /**
-     * "Never without the VPN" (docs/app-routing.md section 8): a user disconnect
-     * hands the device back to the bare network, except the locked apps, which a
-     * blackhole of their own holds. It is up before the live TUN closes, so no
-     * gap opens, and it carries only the locked apps: this app's own API calls,
-     * and every other app, stay online.
+     * "Never without the VPN" (docs/app-routing.md section 8): a user disconnect hands the device
+     * back to the bare network, except the locked apps, which a blackhole of their own holds. It is
+     * up before the live TUN closes, so no gap opens, and it carries only the locked apps: this
+     * app's own API calls, and every other app, stay online.
      */
     @Test
     fun `ensure a disconnect holds the locked apps behind a blackhole of their own`() = runTest {
@@ -2914,8 +2889,8 @@ class WarrenQuinnAdapterTest {
     }
 
     /**
-     * Another VPN took the slot, or the system is destroying the service: an
-     * interface established then would take the slot back or outlive its owner.
+     * Another VPN took the slot, or the system is destroying the service: an interface established
+     * then would take the slot back or outlive its owner.
      */
     @Test
     fun `ensure a teardown that must not hold the locked apps leaves no guard`() = runTest {

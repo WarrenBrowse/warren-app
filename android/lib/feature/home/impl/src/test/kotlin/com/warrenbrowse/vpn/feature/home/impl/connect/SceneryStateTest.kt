@@ -7,9 +7,9 @@ import kotlin.test.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * The backdrop each connection phase paints. This is the Android arm of the
- * desktop `connection-scenery.spec.ts` contract: the three clients tell the
- * same visual story, so the mapping is pinned on every platform.
+ * The backdrop each connection phase paints. This is the Android arm of the desktop
+ * `connection-scenery.spec.ts` contract: the three clients tell the same visual story, so the
+ * mapping is pinned on every platform.
  */
 class SceneryStateTest {
 

@@ -3,22 +3,6 @@ package com.warrenbrowse.vpn.feature.splittunneling.impl
 import androidx.lifecycle.viewModelScope
 import app.cash.turbine.ReceiveTurbine
 import app.cash.turbine.test
-import io.mockk.coVerify
-import io.mockk.every
-import io.mockk.mockk
-import io.mockk.slot
-import io.mockk.unmockkAll
-import java.util.concurrent.TimeUnit
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertIs
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.runTest
 import com.warrenbrowse.vpn.feature.splittunneling.impl.applist.AppData
 import com.warrenbrowse.vpn.feature.splittunneling.impl.applist.ApplicationsProvider
 import com.warrenbrowse.vpn.lib.common.Lc
@@ -40,6 +24,22 @@ import com.warrenbrowse.vpn.lib.repository.UserPreferencesRepository
 import com.warrenbrowse.vpn.lib.repository.WarrenAppRoutesStatusProvider
 import com.warrenbrowse.vpn.lib.repository.WarrenRelayProvider
 import com.warrenbrowse.vpn.lib.repository.WarrenRelaySummary
+import io.mockk.coVerify
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.slot
+import io.mockk.unmockkAll
+import java.util.concurrent.TimeUnit
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -104,7 +104,8 @@ class SplitTunnelingViewModelTest {
             (next.tunnelRouting(::installed) as? AppRouting.OnlyFor)?.packages?.size
     }
 
-    private fun installed(app: String) = app in setOf(bank, chat, maps, clock).map { it.packageName.value }
+    private fun installed(app: String) =
+        app in setOf(bank, chat, maps, clock).map { it.packageName.value }
 
     @BeforeEach
     fun setup() {
@@ -166,17 +167,28 @@ class SplitTunnelingViewModelTest {
                     excludedApps = setOf("org.maps", "org.gone"),
                     appExitsEnabled = true,
                     appExits = mapOf("org.chat" to AppExit("ro"), "org.maps" to AppExit("nl")),
-                )
+                ),
             )
             appRoutes.value =
-                listOf(AppRouteStatus(AppExit("ro"), AppRouteState.Connected, "192.0.2.4", listOf("org.chat")))
+                listOf(
+                    AppRouteStatus(
+                        AppExit("ro"),
+                        AppRouteState.Connected,
+                        "192.0.2.4",
+                        listOf("org.chat"),
+                    ),
+                )
             initTestSubject()
 
             testSubject.uiState.test {
                 val state = awaitContent()
                 assertEquals(
                     listOf(
-                        AppRuleItem(chat, AppRoute.Country(AppExit("ro")), AppRouteLine.Connected("192.0.2.4")),
+                        AppRuleItem(
+                            chat,
+                            AppRoute.Country(AppExit("ro")),
+                            AppRouteLine.Connected("192.0.2.4"),
+                        ),
                         AppRuleItem(maps, AppRoute.Direct, null),
                     ),
                     state.rules,
@@ -186,28 +198,29 @@ class SplitTunnelingViewModelTest {
         }
 
     @Test
-    fun `an app sent outside the VPN turns bypass on, and back on the VPN turns it off`() = runTest {
-        initTestSubject()
+    fun `an app sent outside the VPN turns bypass on, and back on the VPN turns it off`() =
+        runTest {
+            initTestSubject()
 
-        testSubject.uiState.test {
-            awaitContent()
-            testSubject.onOpenApp(chat)
-            val route = awaitPage<AppRoutingPage.Route>()
-            assertEquals(AppRoute.Vpn, route.route)
-            assertFalse(route.hasRule)
+            testSubject.uiState.test {
+                awaitContent()
+                testSubject.onOpenApp(chat)
+                val route = awaitPage<AppRoutingPage.Route>()
+                assertEquals(AppRoute.Vpn, route.route)
+                assertFalse(route.hasRule)
 
-            testSubject.onChooseRoute(AppRoute.Direct)
-            assertTrue(awaitPage<AppRoutingPage.Route>().hasRule)
-            assertEquals(SplitTunnelMode.Exclude, splitMode.value)
-            assertEquals(setOf(chat.packageName), excludedApps.value)
+                testSubject.onChooseRoute(AppRoute.Direct)
+                assertTrue(awaitPage<AppRoutingPage.Route>().hasRule)
+                assertEquals(SplitTunnelMode.Exclude, splitMode.value)
+                assertEquals(setOf(chat.packageName), excludedApps.value)
 
-            testSubject.onRemoveRule()
-            assertEquals(AppRoutingPage.Rules, awaitContent().page)
-            assertEquals(SplitTunnelMode.Off, splitMode.value)
-            assertEquals(emptySet(), excludedApps.value)
-            cancelAndIgnoreRemainingEvents()
+                testSubject.onRemoveRule()
+                assertEquals(AppRoutingPage.Rules, awaitContent().page)
+                assertEquals(SplitTunnelMode.Off, splitMode.value)
+                assertEquals(emptySet(), excludedApps.value)
+                cancelAndIgnoreRemainingEvents()
+            }
         }
-    }
 
     @Test
     fun `a country is chosen on its page, and the route page shows it`() = runTest {
@@ -254,7 +267,7 @@ class SplitTunnelingViewModelTest {
                 AppRoutingSettings(
                     SplitTunnelMode.Exclude,
                     excludedApps = setOf("org.bank"),
-                )
+                ),
             )
             initTestSubject()
 
@@ -302,7 +315,10 @@ class SplitTunnelingViewModelTest {
     @Test
     fun `outside the VPN as the default over apps with a country asks first`() = runTest {
         store(
-            AppRoutingSettings(appExitsEnabled = true, appExits = mapOf("org.chat" to AppExit("nl")))
+            AppRoutingSettings(
+                appExitsEnabled = true,
+                appExits = mapOf("org.chat" to AppExit("nl")),
+            ),
         )
         initTestSubject()
 
@@ -410,7 +426,7 @@ class SplitTunnelingViewModelTest {
     }
 
     private suspend fun ReceiveTurbine<Lc<Loading, AppRoutingUiState>>.awaitContentMatching(
-        predicate: (AppRoutingUiState) -> Boolean
+        predicate: (AppRoutingUiState) -> Boolean,
     ): AppRoutingUiState {
         var state = awaitContent()
         while (!predicate(state)) state = awaitContent()
@@ -418,7 +434,7 @@ class SplitTunnelingViewModelTest {
     }
 
     private suspend inline fun <reified P : AppRoutingPage> ReceiveTurbine<
-        Lc<Loading, AppRoutingUiState>
+        Lc<Loading, AppRoutingUiState>,
     >
         .awaitPage(): P {
         var page = awaitContent().page
@@ -481,7 +497,7 @@ class SplitTunnelingViewModelTest {
     }
 
     private inline fun <reified P : AppRoutingPage> ReceiveTurbine<
-        Lc<Loading, AppRoutingUiState>
+        Lc<Loading, AppRoutingUiState>,
     >
         .expectMostRecentPage(): P = assertIs<P>(expectMostRecentContent().page)
 

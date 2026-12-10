@@ -13,9 +13,9 @@ import com.warrenbrowse.vpn.lib.model.forum.forumActivityWording
 import com.warrenbrowse.vpn.lib.ui.resource.R
 
 /**
- * The desktop forum-activity banner as an Android notification: the count in
- * the desktop's wording, a tap opening the activity panel. Secret on the lock
- * screen like the tunnel notification: a forum name is nobody else's business.
+ * The desktop forum-activity banner as an Android notification: the count in the desktop's wording,
+ * a tap opening the activity panel. Secret on the lock screen like the tunnel notification: a forum
+ * name is nobody else's business.
  */
 fun Notification.Forum.toNotification(context: Context): android.app.Notification =
     NotificationCompat.Builder(context, channelId.value)

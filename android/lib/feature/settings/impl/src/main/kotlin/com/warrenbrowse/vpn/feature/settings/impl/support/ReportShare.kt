@@ -13,11 +13,10 @@ private const val REPORT_PROVIDER_SUFFIX = ".reports"
 internal const val REPORT_MIME_TYPE = "text/plain"
 
 /**
- * The authority of the report `FileProvider`, derived from the package the
- * app actually runs as. Each product environment ships its own application id
- * (`com.warrenbrowse.vpn`, `.beta`, `.staging`), and the manifest declares the
- * provider with the `applicationId` placeholder, so a hardcoded prod authority
- * would resolve to nothing on the beta build the users have.
+ * The authority of the report `FileProvider`, derived from the package the app actually runs as.
+ * Each product environment ships its own application id (`com.warrenbrowse.vpn`, `.beta`,
+ * `.staging`), and the manifest declares the provider with the `applicationId` placeholder, so a
+ * hardcoded prod authority would resolve to nothing on the beta build the users have.
  */
 internal fun reportProviderAuthority(packageName: String): String =
     packageName + REPORT_PROVIDER_SUFFIX
@@ -26,13 +25,12 @@ internal fun reportProviderAuthority(packageName: String): String =
 internal const val SHARED_REPORT_PREFIX = "shared-"
 
 /**
- * The file the share sheet is actually handed: a copy of the report next to
- * it, named `shared-<report>`. The report itself belongs to the screen, which
- * deletes it when the logs are toggled off, when a send collects afresh or
- * when the screen goes away, while a receiver that resolves the content URI
- * lazily (a messenger, a file manager) may read it well after any of those.
- * The copy is nobody's to delete on the spot; the reporter prunes the report
- * directory of hour-old files at its next collection.
+ * The file the share sheet is actually handed: a copy of the report next to it, named
+ * `shared-<report>`. The report itself belongs to the screen, which deletes it when the logs are
+ * toggled off, when a send collects afresh or when the screen goes away, while a receiver that
+ * resolves the content URI lazily (a messenger, a file manager) may read it well after any of
+ * those. The copy is nobody's to delete on the spot; the reporter prunes the report directory of
+ * hour-old files at its next collection.
  */
 internal fun sharedCopyOf(path: String): File {
     val report = File(path)
@@ -42,10 +40,9 @@ internal fun sharedCopyOf(path: String): File {
 }
 
 /**
- * The share sheet for a collected report: the last-resort way for the logs to
- * leave the device when the connect broker itself is unreachable. The receiver
- * gets a read grant on this one file and nothing else; the file is the same
- * redacted report the preview shows.
+ * The share sheet for a collected report: the last-resort way for the logs to leave the device when
+ * the connect broker itself is unreachable. The receiver gets a read grant on this one file and
+ * nothing else; the file is the same redacted report the preview shows.
  */
 internal fun reportShareIntent(context: Context, path: String, chooserTitle: String): Intent {
     val uri =

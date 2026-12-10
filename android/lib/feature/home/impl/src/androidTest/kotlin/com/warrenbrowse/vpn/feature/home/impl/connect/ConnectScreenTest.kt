@@ -11,12 +11,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.test.platform.app.InstrumentationRegistry
-import de.mannodermaus.junit5.compose.ComposeContext
-import io.mockk.MockKAnnotations
-import io.mockk.every
-import io.mockk.mockk
-import io.mockk.unmockkAll
-import io.mockk.verify
 import com.warrenbrowse.vpn.lib.model.ActionAfterDisconnect
 import com.warrenbrowse.vpn.lib.model.AuthFailedError
 import com.warrenbrowse.vpn.lib.model.ErrorState
@@ -37,6 +31,12 @@ import com.warrenbrowse.vpn.lib.ui.tag.SHUFFLE_BUTTON_TEST_TAG
 import com.warrenbrowse.vpn.lib.ui.tag.TOP_BAR_ACCOUNT_BUTTON_TEST_TAG
 import com.warrenbrowse.vpn.screen.test.createEdgeToEdgeComposeExtension
 import com.warrenbrowse.vpn.screen.test.setContentWithTheme
+import de.mannodermaus.junit5.compose.ComposeContext
+import io.mockk.MockKAnnotations
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.unmockkAll
+import io.mockk.verify
 import java.io.File
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -125,7 +125,7 @@ class ConnectScreenTest {
                         tunnelState = TunnelState.Connecting(null, null, emptyList()),
                         inAppNotification = InAppNotification.TunnelStateBlocked,
                         isPlayBuild = false,
-                    )
+                    ),
             )
 
             // Assert: with no target yet the title is the progress itself.
@@ -150,7 +150,7 @@ class ConnectScreenTest {
                         tunnelState = TunnelState.Connected(mockTunnelEndpoint, null, emptyList()),
                         inAppNotification = null,
                         isPlayBuild = false,
-                    )
+                    ),
             )
 
             // Assert
@@ -173,7 +173,7 @@ class ConnectScreenTest {
                         tunnelState = TunnelState.Disconnecting(ActionAfterDisconnect.Nothing),
                         inAppNotification = null,
                         isPlayBuild = false,
-                    )
+                    ),
             )
 
             // Assert
@@ -198,7 +198,7 @@ class ConnectScreenTest {
                         tunnelState = TunnelState.Disconnected(),
                         inAppNotification = null,
                         isPlayBuild = false,
-                    )
+                    ),
             )
 
             // Assert
@@ -221,10 +221,10 @@ class ConnectScreenTest {
                             TunnelState.Error(ErrorState(ErrorStateCause.StartTunnelError, true)),
                         inAppNotification =
                             InAppNotification.TunnelStateError(
-                                ErrorState(ErrorStateCause.StartTunnelError, true)
+                                ErrorState(ErrorStateCause.StartTunnelError, true),
                             ),
                         isPlayBuild = false,
-                    )
+                    ),
             )
 
             // Assert
@@ -254,13 +254,13 @@ class ConnectScreenTest {
                         tunnelState = TunnelState.Error(blocked),
                         inAppNotification = InAppNotification.TunnelStateError(blocked),
                         isPlayBuild = false,
-                    )
+                    ),
             )
 
             onNodeWithText("BLOCKING INTERNET").assertExists()
             onNodeWithText(
                     "This server must be updated before you can connect to it: it does not " +
-                        "offer quantum-resistant encryption."
+                        "offer quantum-resistant encryption.",
                 )
                 .assertExists()
             screenshot("exit-below-seal-floor")
@@ -273,7 +273,9 @@ class ConnectScreenTest {
         waitForIdle()
         val dir =
             File(
-                InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir(null),
+                InstrumentationRegistry.getInstrumentation()
+                    .targetContext
+                    .getExternalFilesDir(null),
                 "screenshots",
             )
         dir.mkdirs()
@@ -295,10 +297,10 @@ class ConnectScreenTest {
                             TunnelState.Error(ErrorState(ErrorStateCause.StartTunnelError, false)),
                         inAppNotification =
                             InAppNotification.TunnelStateError(
-                                ErrorState(ErrorStateCause.StartTunnelError, false)
+                                ErrorState(ErrorStateCause.StartTunnelError, false),
                             ),
                         isPlayBuild = false,
-                    )
+                    ),
             )
 
             // Assert
@@ -324,7 +326,7 @@ class ConnectScreenTest {
                         tunnelState = TunnelState.Disconnecting(ActionAfterDisconnect.Reconnect),
                         inAppNotification = InAppNotification.TunnelStateBlocked,
                         isPlayBuild = false,
-                    )
+                    ),
             )
 
             // Assert
@@ -349,7 +351,7 @@ class ConnectScreenTest {
                         tunnelState = TunnelState.Disconnecting(ActionAfterDisconnect.Block),
                         inAppNotification = InAppNotification.TunnelStateBlocked,
                         isPlayBuild = false,
-                    )
+                    ),
             )
 
             // Assert
@@ -526,7 +528,7 @@ class ConnectScreenTest {
                             TunnelState.Connected(mockTunnelEndpoint, mockLocation, emptyList()),
                         inAppNotification = null,
                         isPlayBuild = false,
-                    )
+                    ),
             )
 
             // Act
@@ -560,13 +562,13 @@ class ConnectScreenTest {
                         tunnelState = TunnelState.Connecting(null, null, emptyList()),
                         inAppNotification = InAppNotification.UnsupportedVersion(versionInfo),
                         isPlayBuild = false,
-                    )
+                    ),
             )
 
             // Assert
             onNodeWithText("UNSUPPORTED VERSION").assertExists()
             onNodeWithText(
-                    "Your privacy might be at risk with this unsupported app version. Please update now."
+                    "Your privacy might be at risk with this unsupported app version. Please update now.",
                 )
                 .assertExists()
         }
@@ -674,7 +676,7 @@ class ConnectScreenTest {
                             TunnelState.Connected(mockTunnelEndpoint, mockLocation, emptyList()),
                         inAppNotification = null,
                         isPlayBuild = false,
-                    )
+                    ),
             )
 
             // Act
@@ -729,7 +731,7 @@ class ConnectScreenTest {
                             TunnelState.Connected(mockTunnelEndpoint, mockLocation, emptyList()),
                         inAppNotification = null,
                         isPlayBuild = false,
-                    )
+                    ),
             )
 
             // Act

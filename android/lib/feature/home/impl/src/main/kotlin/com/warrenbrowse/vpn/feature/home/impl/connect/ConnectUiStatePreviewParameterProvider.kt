@@ -1,11 +1,11 @@
 package com.warrenbrowse.vpn.feature.home.impl.connect
 
 import androidx.compose.ui.tooling.preview.PreviewParameterProvider
-import java.net.InetAddress
 import com.warrenbrowse.vpn.feature.home.impl.TunnelStatePreviewData
 import com.warrenbrowse.vpn.lib.model.ActionAfterDisconnect
 import com.warrenbrowse.vpn.lib.model.GeoIpLocation
 import com.warrenbrowse.vpn.lib.model.InAppNotification
+import java.net.InetAddress
 
 class ConnectUiStatePreviewParameterProvider : PreviewParameterProvider<ConnectUiState> {
     override val values = sequenceOf(ConnectUiState.INITIAL) + otherStates
@@ -23,10 +23,10 @@ private val otherStates =
                 quantumResistant = false,
             ),
             TunnelStatePreviewData.generateDisconnectingState(
-                actionAfterDisconnect = ActionAfterDisconnect.Reconnect
+                actionAfterDisconnect = ActionAfterDisconnect.Reconnect,
             ),
             TunnelStatePreviewData.generateDisconnectingState(
-                actionAfterDisconnect = ActionAfterDisconnect.Block
+                actionAfterDisconnect = ActionAfterDisconnect.Block,
             ),
             TunnelStatePreviewData.generateErrorState(isBlocking = true),
         )
@@ -45,8 +45,7 @@ private val otherStates =
                     ),
                 selectedRelayItemTitle = "Relay Title",
                 tunnelState = state,
-                inAppNotification =
-                    if (index == 0) InAppNotification.NewVersionChangelog else null,
+                inAppNotification = if (index == 0) InAppNotification.NewVersionChangelog else null,
                 isPlayBuild = true,
             )
         }

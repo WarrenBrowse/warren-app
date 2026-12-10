@@ -11,7 +11,9 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 
-/** The two `WarrenJni` calls a purchase is collected with. Blocking: call them off the main thread. */
+/**
+ * The two `WarrenJni` calls a purchase is collected with. Blocking: call them off the main thread.
+ */
 interface PurchaseVoucherBridge {
     /** `WarrenJni.pullPurchaseVoucher`: the voucher a purchase paid for, unredeemed. */
     fun pullPurchaseVoucher(claimCode: String): String
@@ -67,20 +69,20 @@ internal fun parsePullJson(rawJson: String): PurchasePull =
     }
 
 /**
- * Collects the vouchers app-initiated purchases paid for so that none is
- * ever lost: the server hands a voucher out once, and a ban refuses its redemption for up to a
- * year while leaving it unspent. Each pulled voucher is sealed in [store]
- * before its first redemption, and leaves it only once redeemed or refused for good.
+ * Collects the vouchers app-initiated purchases paid for so that none is ever lost: the server
+ * hands a voucher out once, and a ban refuses its redemption for up to a year while leaving it
+ * unspent. Each pulled voucher is sealed in [store] before its first redemption, and leaves it only
+ * once redeemed or refused for good.
  */
 class PurchaseVoucherKeeper(
     private val bridge: PurchaseVoucherBridge,
     private val store: PendingVoucherStore,
 ) {
     /**
-     * One step of a purchase poll: pulls the voucher [claimCode] paid for, holds it for the
-     * wallet [phrase] signs for, then redeems it. `null` while the payment has queued nothing, or
-     * the pull failed: the poll asks again. A voucher the store could not seal is not redeemed:
-     * the hold throws, and the engine's copy serves the next attempt.
+     * One step of a purchase poll: pulls the voucher [claimCode] paid for, holds it for the wallet
+     * [phrase] signs for, then redeems it. `null` while the payment has queued nothing, or the pull
+     * failed: the poll asks again. A voucher the store could not seal is not redeemed: the hold
+     * throws, and the engine's copy serves the next attempt.
      */
     fun collect(claimCode: String, phrase: String): WarrenVoucherOutcome? {
         val pulled = parsePullJson(bridge.pullPurchaseVoucher(claimCode))
@@ -91,8 +93,8 @@ class PurchaseVoucherKeeper(
     }
 
     /**
-     * Redeems every voucher held for the wallet [phrase] signs for, and stops at the first ban:
-     * the others would be refused the same way. Vouchers held for another wallet wait for it.
+     * Redeems every voucher held for the wallet [phrase] signs for, and stops at the first ban: the
+     * others would be refused the same way. Vouchers held for another wallet wait for it.
      */
     fun redeemHeld(phrase: String): List<WarrenVoucherOutcome> {
         val wallet = bridge.walletOf(phrase)

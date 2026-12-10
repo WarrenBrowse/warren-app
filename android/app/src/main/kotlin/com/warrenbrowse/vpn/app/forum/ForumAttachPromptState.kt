@@ -6,17 +6,14 @@ import androidx.compose.runtime.setValue
 import com.warrenbrowse.vpn.lib.repository.CollectedReport
 
 /**
- * The attach consent's state for one pending link. Owned by
- * [ForumAttachController], never by the composable: a rotation recreates the
- * Activity and every `remember` with it, while the upload it launched is
- * still out, so the state it reports to has to outlive the host. Keyed on
- * the link's sid and the request's token: a link that replaces another while
- * the prompt is open gets a clean prompt, a recomposition binding the same
- * request changes nothing, and a new request naming the sid of a finished
- * attempt (the broker hands the same sid back for a pending topic, and a
- * pre-topic session stays alive once its report is parked) starts clean
- * too. Plain Kotlin over snapshot state so the transitions are unit-tested
- * off-device.
+ * The attach consent's state for one pending link. Owned by [ForumAttachController], never by the
+ * composable: a rotation recreates the Activity and every `remember` with it, while the upload it
+ * launched is still out, so the state it reports to has to outlive the host. Keyed on the link's
+ * sid and the request's token: a link that replaces another while the prompt is open gets a clean
+ * prompt, a recomposition binding the same request changes nothing, and a new request naming the
+ * sid of a finished attempt (the broker hands the same sid back for a pending topic, and a
+ * pre-topic session stays alive once its report is parked) starts clean too. Plain Kotlin over
+ * snapshot state so the transitions are unit-tested off-device.
  */
 class ForumAttachPromptState {
     /** The sid of the link the state belongs to; null before the first bind. */
@@ -26,8 +23,8 @@ class ForumAttachPromptState {
     private var boundToken: Long? = null
 
     /**
-     * The attempt in flight, as [begin] numbered it. A result names the
-     * attempt it belongs to and is dropped when a rebind superseded it.
+     * The attempt in flight, as [begin] numbered it. A result names the attempt it belongs to and
+     * is dropped when a rebind superseded it.
      */
     private var attempt: Long = 0L
 
@@ -40,17 +37,16 @@ class ForumAttachPromptState {
         private set
 
     /**
-     * No retry can change the outcome (not the author, a dead session, a
-     * report over the cap), so Approve is disarmed.
+     * No retry can change the outcome (not the author, a dead session, a report over the cap), so
+     * Approve is disarmed.
      */
     var terminal by mutableStateOf(false)
         private set
 
     /**
-     * Leaving the prompt tells the provider the user declined, so the forum
-     * page stops waiting. False only once the provider reported the session
-     * gone: a refusal as author or a report over the cap leaves the session
-     * pending on the provider, and the page polling it.
+     * Leaving the prompt tells the provider the user declined, so the forum page stops waiting.
+     * False only once the provider reported the session gone: a refusal as author or a report over
+     * the cap leaves the session pending on the provider, and the page polling it.
      */
     var cancelsOnDecline by mutableStateOf(true)
         private set
@@ -67,8 +63,8 @@ class ForumAttachPromptState {
         private set
 
     /**
-     * The report collected for the preview, kept until [takePreview] hands
-     * it out for deletion, so a rotation cannot leak the file.
+     * The report collected for the preview, kept until [takePreview] hands it out for deletion, so
+     * a rotation cannot leak the file.
      */
     var preview by mutableStateOf<CollectedReport?>(null)
         private set
@@ -86,9 +82,8 @@ class ForumAttachPromptState {
     }
 
     /**
-     * Back to the state before any bind: what the controller does when the
-     * consent ends. The preview file, if any, is the caller's to delete
-     * through [takePreview] first.
+     * Back to the state before any bind: what the controller does when the consent ends. The
+     * preview file, if any, is the caller's to delete through [takePreview] first.
      */
     fun reset() {
         sid = null
@@ -117,8 +112,8 @@ class ForumAttachPromptState {
     }
 
     /**
-     * A non-attached [outcome] of [attempt] came back, rendered as [message].
-     * False when a rebind superseded the attempt: nothing is applied.
+     * A non-attached [outcome] of [attempt] came back, rendered as [message]. False when a rebind
+     * superseded the attempt: nothing is applied.
      */
     fun settle(attempt: Long, outcome: WarrenForumAttachOutcome, message: String): Boolean {
         if (attempt != this.attempt) return false
@@ -164,9 +159,8 @@ class ForumAttachPromptState {
     }
 
     /**
-     * Hands the collected report out, once, for deletion, and forgets it:
-     * the screen over a deleted file closes with it, and the next "View the
-     * logs" collects afresh.
+     * Hands the collected report out, once, for deletion, and forgets it: the screen over a deleted
+     * file closes with it, and the next "View the logs" collects afresh.
      */
     fun takePreview(): CollectedReport? {
         val report = preview
@@ -177,10 +171,9 @@ class ForumAttachPromptState {
 }
 
 /**
- * True when no retry from this device can change the outcome: the provider
- * refused the signer as author, the session is gone, or the report is over
- * the cap. A clock fix, a settled tunnel or a recovered provider are retries
- * worth offering.
+ * True when no retry from this device can change the outcome: the provider refused the signer as
+ * author, the session is gone, or the report is over the cap. A clock fix, a settled tunnel or a
+ * recovered provider are retries worth offering.
  */
 internal fun isTerminalAttachOutcome(outcome: WarrenForumAttachOutcome): Boolean =
     outcome is WarrenForumAttachOutcome.NotAuthor ||

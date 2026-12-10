@@ -29,9 +29,8 @@ sealed interface WarrenForumAttachOutcome {
     data object NotAuthor : WarrenForumAttachOutcome
 
     /**
-     * The attach session is gone: expired, cancelled, already served, or
-     * bound to another topic than the one sent (the provider answers the
-     * same 404 for all four).
+     * The attach session is gone: expired, cancelled, already served, or bound to another topic
+     * than the one sent (the provider answers the same 404 for all four).
      */
     data object Expired : WarrenForumAttachOutcome
 
@@ -48,29 +47,27 @@ sealed interface WarrenForumAttachOutcome {
     data object WalletNotReady : WarrenForumAttachOutcome
 
     /**
-     * Not attempted: the tunnel is between states ([ForumPreflight]), so the
-     * connect host could not be resolved. Nothing was collected and the
-     * session is untouched; the prompt stays open for a retry.
+     * Not attempted: the tunnel is between states ([ForumPreflight]), so the connect host could not
+     * be resolved. Nothing was collected and the session is untouched; the prompt stays open for a
+     * retry.
      */
     data class Deferred(val tunnelClass: String) : WarrenForumAttachOutcome
 
     /**
-     * Any other failure, with its class (`collect-failed`, `gzip`,
-     * `wallet-read`, `jni`, `transport`, `upload-timeout`, `http-<status>`).
-     * Rendered generically; the class goes to the log and the journal.
+     * Any other failure, with its class (`collect-failed`, `gzip`, `wallet-read`, `jni`,
+     * `transport`, `upload-timeout`, `http-<status>`). Rendered generically; the class goes to the
+     * log and the journal.
      */
     data class Failure(val reason: String) : WarrenForumAttachOutcome
 }
 
 /**
- * Attaches the redacted problem report to a forum bug report, on
- * the user's approval of the consent prompt and never before: collects the
- * report for the send (the live probes run, like the in-app report's own
- * send), gzips it, sizes it against the broker's cap, reads the mnemonic
- * silently, and hands everything to [WarrenJniBridge.forumAttachLogs], which
- * preflights the session, signs AND POSTs `/v1/forum/attach-logs` inside
- * Rust. Only the link, the topic and the gzip cross the boundary. The
- * collected file is deleted whatever the outcome.
+ * Attaches the redacted problem report to a forum bug report, on the user's approval of the consent
+ * prompt and never before: collects the report for the send (the live probes run, like the in-app
+ * report's own send), gzips it, sizes it against the broker's cap, reads the mnemonic silently, and
+ * hands everything to [WarrenJniBridge.forumAttachLogs], which preflights the session, signs AND
+ * POSTs `/v1/forum/attach-logs` inside Rust. Only the link, the topic and the gzip cross the
+ * boundary. The collected file is deleted whatever the outcome.
  */
 class WarrenForumAttachUseCase(
     private val walletRepository: WalletRepository,
@@ -85,10 +82,9 @@ class WarrenForumAttachUseCase(
 ) {
 
     /**
-     * Attach the logs to [topicId] ([ForumAttachLink.PRE_TOPIC] for a report
-     * still being composed) for the session [link] names. [topicId] is passed
-     * apart from the link because a typed code carries none and the prompt
-     * asks for it.
+     * Attach the logs to [topicId] ([ForumAttachLink.PRE_TOPIC] for a report still being composed)
+     * for the session [link] names. [topicId] is passed apart from the link because a typed code
+     * carries none and the prompt asks for it.
      */
     suspend fun attach(link: ForumAttachLink, topicId: Long): WarrenForumAttachOutcome {
         refusedBeforeCollecting()?.let {
@@ -182,19 +178,21 @@ class WarrenForumAttachUseCase(
                 return WarrenForumAttachOutcome.Failure("wallet-read")
             }
         val started = System.currentTimeMillis()
-        journal.record(ForumEvent.ATTACH_SIGNING, JournalField.PreTopic(topicId == ForumAttachLink.PRE_TOPIC))
+        journal.record(
+            ForumEvent.ATTACH_SIGNING,
+            JournalField.PreTopic(topicId == ForumAttachLink.PRE_TOPIC),
+        )
         return withContext(Dispatchers.IO) {
-            val outcome =
-                mnemonic.use { m ->
-                    val raw =
-                        try {
-                            jni.forumAttachLogs(m.phrase, link.sid, topicId, link.host, gz)
-                        } catch (e: Exception) {
-                            Logger.e(throwable = e) { "WarrenJniBridge.forumAttachLogs threw" }
-                            return@use WarrenForumAttachOutcome.Failure("jni")
-                        }
-                    parseForumAttachOutcome(raw)
-                }
+            val outcome = mnemonic.use { m ->
+                val raw =
+                    try {
+                        jni.forumAttachLogs(m.phrase, link.sid, topicId, link.host, gz)
+                    } catch (e: Exception) {
+                        Logger.e(throwable = e) { "WarrenJniBridge.forumAttachLogs threw" }
+                        return@use WarrenForumAttachOutcome.Failure("jni")
+                    }
+                parseForumAttachOutcome(raw)
+            }
             journal.record(
                 ForumEvent.ATTACH_RESULT,
                 JournalField.Class(attachOutcomeClass(outcome)),
@@ -209,9 +207,9 @@ class WarrenForumAttachUseCase(
     }
 
     /**
-     * Best-effort: notify the provider the user declined so the waiting forum
-     * page shows "cancelled". Fire-and-forget on [cancelScope] so it is not
-     * cancelled when the consent prompt leaves composition.
+     * Best-effort: notify the provider the user declined so the waiting forum page shows
+     * "cancelled". Fire-and-forget on [cancelScope] so it is not cancelled when the consent prompt
+     * leaves composition.
      */
     // The bridge's failure classes are the same open set as in signAndSend, and
     // a decline that cannot be relayed is not the user's problem.
@@ -243,9 +241,8 @@ internal fun attachOutcomeClass(outcome: WarrenForumAttachOutcome): String =
     }
 
 /**
- * Map the `{"ok":..}` JNI envelope (`warren_jni::forum::attach_envelope`) to
- * an outcome. Pure, so it is unit-testable off-device; never surfaces the raw
- * error string to the user.
+ * Map the `{"ok":..}` JNI envelope (`warren_jni::forum::attach_envelope`) to an outcome. Pure, so
+ * it is unit-testable off-device; never surfaces the raw error string to the user.
  */
 internal fun parseForumAttachOutcome(rawJson: String): WarrenForumAttachOutcome =
     try {
@@ -261,7 +258,8 @@ internal fun parseForumAttachOutcome(rawJson: String): WarrenForumAttachOutcome 
                 "server-error" -> WarrenForumAttachOutcome.ServerError
                 else ->
                     WarrenForumAttachOutcome.Failure(
-                        root["reason"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() } ?: "unknown"
+                        root["reason"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
+                            ?: "unknown",
                     )
             }
         }

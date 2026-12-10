@@ -4,11 +4,10 @@ import kotlin.test.assertEquals
 import org.junit.jupiter.api.Test
 
 /**
- * The split mode and the two app lists resolve to what the TUN captures
- * (docs/app-routing.md, sections 1 and 3). The include-only guard is the part
- * that matters for privacy: Android answers an allow list that ends up empty by
- * capturing nothing of it, so a list with no installed app must fall back to a
- * full tunnel rather than reach the platform.
+ * The split mode and the two app lists resolve to what the TUN captures (docs/app-routing.md,
+ * sections 1 and 3). The include-only guard is the part that matters for privacy: Android answers
+ * an allow list that ends up empty by capturing nothing of it, so a list with no installed app must
+ * fall back to a full tunnel rather than reach the platform.
  */
 class AppRoutingTest {
 
@@ -24,7 +23,11 @@ class AppRoutingTest {
     fun `off tunnels every app whatever the lists hold`() {
         assertEquals(
             AppRouting.AllApps,
-            resolve(SplitTunnelMode.Off, excluded = setOf("org.chat"), included = setOf("org.bank")),
+            resolve(
+                SplitTunnelMode.Off,
+                excluded = setOf("org.chat"),
+                included = setOf("org.bank"),
+            ),
         )
     }
 

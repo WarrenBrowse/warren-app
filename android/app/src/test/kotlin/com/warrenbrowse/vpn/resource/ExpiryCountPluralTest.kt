@@ -6,10 +6,10 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * The expiry banner counts days, and a count only agrees with its noun in every language through
- * a `<plurals>` resource: a singular/plural pair picked in code is wrong for 2 and 3 days in
- * Polish, Romanian and Arabic. [StringResourceCoverageTest] then holds each locale to the
- * quantities its language needs.
+ * The expiry banner counts days, and a count only agrees with its noun in every language through a
+ * `<plurals>` resource: a singular/plural pair picked in code is wrong for 2 and 3 days in Polish,
+ * Romanian and Arabic. [StringResourceCoverageTest] then holds each locale to the quantities its
+ * language needs.
  */
 class ExpiryCountPluralTest {
     @Test

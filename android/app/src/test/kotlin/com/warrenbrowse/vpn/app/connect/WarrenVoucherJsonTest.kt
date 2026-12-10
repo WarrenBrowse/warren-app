@@ -24,12 +24,12 @@ class WarrenVoucherJsonTest {
         val outcome =
             parseVoucherJson(
                 """{"ok":false,"error":"banned",""" +
-                    """"ban":{"reason":"port_forwarding_abuse","lapses_at_unix_secs":1821536000}}"""
+                    """"ban":{"reason":"port_forwarding_abuse","lapses_at_unix_secs":1821536000}}""",
             )
 
         assertEquals(
             WarrenVoucherOutcome.Banned(
-                AccountBan(portForwarding = true, lapsesAtUnixSecs = 1_821_536_000, inForce = true)
+                AccountBan(portForwarding = true, lapsesAtUnixSecs = 1_821_536_000, inForce = true),
             ),
             outcome,
         )
@@ -39,12 +39,12 @@ class WarrenVoucherJsonTest {
     fun `a ban refusal without a lapse is a ban with no known end`() {
         val outcome =
             parseVoucherJson(
-                """{"ok":false,"error":"banned","ban":{"reason":"other","lapses_at_unix_secs":null}}"""
+                """{"ok":false,"error":"banned","ban":{"reason":"other","lapses_at_unix_secs":null}}""",
             )
 
         assertEquals(
             WarrenVoucherOutcome.Banned(
-                AccountBan(portForwarding = false, lapsesAtUnixSecs = null, inForce = true)
+                AccountBan(portForwarding = false, lapsesAtUnixSecs = null, inForce = true),
             ),
             outcome,
         )
@@ -76,7 +76,10 @@ class WarrenVoucherJsonTest {
 
     @Test
     fun `a failed or malformed pull is a failure, never a voucher`() {
-        assertEquals(PurchasePull.Failed, parsePullJson("""{"ok":false,"error":"not a purchase"}"""))
+        assertEquals(
+            PurchasePull.Failed,
+            parsePullJson("""{"ok":false,"error":"not a purchase"}"""),
+        )
         assertEquals(PurchasePull.Failed, parsePullJson("""{"ok":true,"voucher":""}"""))
         assertEquals(PurchasePull.Failed, parsePullJson("not json"))
     }
@@ -86,7 +89,7 @@ class WarrenVoucherJsonTest {
         assertEquals(
             WarrenVoucherOutcome.Failure(AccountRequestFailure.Refused),
             parseVoucherJson(
-                """{"ok":false,"error":"register failed: server returned status 409"}"""
+                """{"ok":false,"error":"register failed: server returned status 409"}""",
             ),
         )
     }
@@ -141,7 +144,8 @@ class WarrenVoucherJsonTest {
 
     @Test
     fun `a ban refusal leaves the ban the standing answered, which knows its lapse`() {
-        val known = AccountBan(portForwarding = true, lapsesAtUnixSecs = 1_821_536_000, inForce = true)
+        val known =
+            AccountBan(portForwarding = true, lapsesAtUnixSecs = 1_821_536_000, inForce = true)
         val standing = AccountStanding(emptyList(), 3, 90, known)
 
         val merged =

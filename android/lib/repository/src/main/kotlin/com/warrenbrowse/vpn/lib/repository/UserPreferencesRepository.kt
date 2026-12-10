@@ -1,12 +1,12 @@
 package com.warrenbrowse.vpn.lib.repository
 
 import androidx.datastore.core.DataStore
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import com.warrenbrowse.vpn.lib.model.BuildVersion
 import com.warrenbrowse.vpn.repository.UserPreferences
 import java.time.Instant
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 
 class UserPreferencesRepository(
     private val userPreferencesStore: DataStore<UserPreferences>,
@@ -37,27 +37,32 @@ class UserPreferencesRepository(
         }
     }
 
-    /** Whether the advice to turn on the system's own block is shown; see [alwaysOnVpnAdviceDue]. */
+    /**
+     * Whether the advice to turn on the system's own block is shown; see [alwaysOnVpnAdviceDue].
+     */
     fun showAlwaysOnVpnAdvice(): Flow<Boolean> =
         userPreferencesStore.data.map { it.showAlwaysOnVpnAdvice }
 
     /**
      * Records how the OS runs the connected tunnel, read by the service once it is up: whether it
-     * is the always-on VPN, and whether connections without it are blocked. The update restore reads
-     * the first; the advice follows both.
+     * is the always-on VPN, and whether connections without it are blocked. The update restore
+     * reads the first; the advice follows both.
      */
-    suspend fun recordSystemVpnProtection(alwaysOnVpn: Boolean, lockdown: Boolean, recordedAt: Instant) =
-        userPreferencesStore.updateData { prefs ->
-            prefs
-                .toBuilder()
-                .setAlwaysOnVpn(alwaysOnVpn)
-                .setAlwaysOnVpnLockdown(lockdown)
-                .setSystemVpnProtectionRecordedAtMs(recordedAt.toEpochMilli())
-                .setShowAlwaysOnVpnAdvice(
-                    alwaysOnVpnAdviceDue(alwaysOnVpn, lockdown, prefs.alwaysOnVpnAdviceDismissed)
-                )
-                .build()
-        }
+    suspend fun recordSystemVpnProtection(
+        alwaysOnVpn: Boolean,
+        lockdown: Boolean,
+        recordedAt: Instant,
+    ) = userPreferencesStore.updateData { prefs ->
+        prefs
+            .toBuilder()
+            .setAlwaysOnVpn(alwaysOnVpn)
+            .setAlwaysOnVpnLockdown(lockdown)
+            .setSystemVpnProtectionRecordedAtMs(recordedAt.toEpochMilli())
+            .setShowAlwaysOnVpnAdvice(
+                alwaysOnVpnAdviceDue(alwaysOnVpn, lockdown, prefs.alwaysOnVpnAdviceDismissed),
+            )
+            .build()
+    }
 
     /** What [recordSystemVpnProtection] last recorded, or null when it never ran. */
     suspend fun recordedSystemVpnProtection(): RecordedVpnProtection? {
@@ -70,19 +75,17 @@ class UserPreferencesRepository(
         )
     }
 
-    suspend fun dismissAlwaysOnVpnAdvice() =
-        userPreferencesStore.updateData { prefs ->
-            prefs
-                .toBuilder()
-                .setShowAlwaysOnVpnAdvice(false)
-                .setAlwaysOnVpnAdviceDismissed(true)
-                .build()
-        }
+    suspend fun dismissAlwaysOnVpnAdvice() = userPreferencesStore.updateData { prefs ->
+        prefs
+            .toBuilder()
+            .setShowAlwaysOnVpnAdvice(false)
+            .setAlwaysOnVpnAdviceDismissed(true)
+            .build()
+    }
 
-    suspend fun setTunnelRequested(requested: Boolean) =
-        userPreferencesStore.updateData { prefs ->
-            prefs.toBuilder().setTunnelRequested(requested).build()
-        }
+    suspend fun setTunnelRequested(requested: Boolean) = userPreferencesStore.updateData { prefs ->
+        prefs.toBuilder().setTunnelRequested(requested).build()
+    }
 
     suspend fun setShowAndroid16ConnectWarning(show: Boolean) =
         userPreferencesStore.updateData { prefs ->
@@ -90,9 +93,9 @@ class UserPreferencesRepository(
         }
 
     /**
-     * Version of the update prompt the user dismissed, empty when none. Gating
-     * on the version rather than a boolean is what makes the dismissal apply to
-     * that release only: the next upgrade raises the banner again.
+     * Version of the update prompt the user dismissed, empty when none. Gating on the version
+     * rather than a boolean is what makes the dismissal apply to that release only: the next
+     * upgrade raises the banner again.
      */
     fun dismissedUpgradeVersion(): Flow<String> =
         userPreferencesStore.data.map { it.dismissedUpgradeVersion }
@@ -108,8 +111,8 @@ class UserPreferencesRepository(
         userPreferencesStore.data.map { it.dismissedNoticesList }
 
     /**
-     * Puts one notice away for good. Append-only and de-duplicated: the same
-     * notice dismissed on two runs must not grow the file forever.
+     * Puts one notice away for good. Append-only and de-duplicated: the same notice dismissed on
+     * two runs must not grow the file forever.
      */
     suspend fun dismissNotice(key: String) {
         userPreferencesStore.updateData { prefs ->
@@ -122,10 +125,9 @@ class UserPreferencesRepository(
     }
 
     /**
-     * Drops every dismissal whose key starts with [prefix]. A wallet leaving
-     * the device takes its port-forward strike dismissals with it
-     * (`strike:` keys): they are digests of its case references, and the
-     * device keeps no trace of the account's cases once it is gone.
+     * Drops every dismissal whose key starts with [prefix]. A wallet leaving the device takes its
+     * port-forward strike dismissals with it (`strike:` keys): they are digests of its case
+     * references, and the device keeps no trace of the account's cases once it is gone.
      */
     suspend fun forgetDismissedNotices(prefix: String) {
         userPreferencesStore.updateData { prefs ->
@@ -143,9 +145,8 @@ class UserPreferencesRepository(
         userPreferencesStore.data.map { it.dismissedAnnouncementsList }
 
     /**
-     * Puts one announcement away for good. Append-only and de-duplicated, like
-     * the notices: the same announcement dismissed on two runs must not grow
-     * the file forever.
+     * Puts one announcement away for good. Append-only and de-duplicated, like the notices: the
+     * same announcement dismissed on two runs must not grow the file forever.
      */
     suspend fun dismissAnnouncement(id: String) {
         userPreferencesStore.updateData { prefs ->

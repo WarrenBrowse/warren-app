@@ -12,21 +12,20 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.flow.MutableStateFlow
 
-/**
- * The catalogue rows, settings, scripted exit rule and builder the config builder tests share.
- */
+/** The catalogue rows, settings, scripted exit rule and builder the config builder tests share. */
 abstract class WarrenTunnelConfigBuilderFixtures {
     protected val pubkey = WalletAddress("wb7kgy8FF4rx4tamkksPfoymeeeZVXLrnSjbBxCun3XhP9DnB")
 
-    protected val sampleRelay = RelayInfo(
-        exitId = "2921abad869e94064b56cf48c8da3631",
-        exitPubkeyHex = "2921abad869e94064b56cf48c8da3631",
-        endpoint = "warren-exit-1.warren.brown:443",
-        country = "DE",
-        city = "Falkenstein",
-        active = true,
-        weight = 100,
-    )
+    protected val sampleRelay =
+        RelayInfo(
+            exitId = "2921abad869e94064b56cf48c8da3631",
+            exitPubkeyHex = "2921abad869e94064b56cf48c8da3631",
+            endpoint = "warren-exit-1.warren.brown:443",
+            country = "DE",
+            city = "Falkenstein",
+            active = true,
+            weight = 100,
+        )
 
     protected fun mockRepo(
         daita: Boolean = false,
@@ -61,11 +60,10 @@ abstract class WarrenTunnelConfigBuilderFixtures {
         every { repo.natPmpLifetimeSecs } returns MutableStateFlow(natPmpLifetimeSecs)
         every { repo.multiHopEnabled } returns MutableStateFlow(multiHop)
         every { repo.selectedExitId } returns MutableStateFlow(selectedExitId)
-        every { repo.exitPin } returns MutableStateFlow(
-            exitPin
-                ?: selectedExitId?.let { ExitPin.Exit(it) }
-                ?: ExitPin.Automatic
-        )
+        every { repo.exitPin } returns
+            MutableStateFlow(
+                exitPin ?: selectedExitId?.let { ExitPin.Exit(it) } ?: ExitPin.Automatic,
+            )
         every { repo.entryCountry } returns MutableStateFlow(entryCountry)
         every { repo.exitCountry } returns MutableStateFlow(exitCountry)
         every { repo.ipv6Enabled } returns MutableStateFlow(ipv6)
@@ -91,9 +89,9 @@ abstract class WarrenTunnelConfigBuilderFixtures {
     }
 
     /**
-     * The exit choice is the Rust rule behind the JNI (`warren-jni/src/exit_pin.rs`,
-     * tested there); the builder only has to dial what it names and fall back when
-     * it names nothing, so the tests script the answer and record the question.
+     * The exit choice is the Rust rule behind the JNI (`warren-jni/src/exit_pin.rs`, tested there);
+     * the builder only has to dial what it names and fall back when it names nothing, so the tests
+     * script the answer and record the question.
      */
     protected class ScriptedExitPins(
         private val resolveAnswer: String? = null,
@@ -117,20 +115,21 @@ abstract class WarrenTunnelConfigBuilderFixtures {
         }
 
         /**
-         * The unpinned rule as Rust runs it: the preferred country when it has
-         * an active exit, and the heaviest exit anywhere when it does not.
+         * The unpinned rule as Rust runs it: the preferred country when it has an active exit, and
+         * the heaviest exit anywhere when it does not.
          */
         override fun automatic(exitCountry: String?, relays: List<WarrenRelaySummary>): ExitChoice {
             automaticAsked = exitCountry to relays
             if (automaticFails) return ExitChoice.ResolverFailed
             val active = relays.filter { it.active }
-            val preferred =
-                exitCountry?.let { c -> active.filter { it.country.equals(c, ignoreCase = true) } }
+            val preferred = exitCountry?.let { c ->
+                active.filter { it.country.equals(c, ignoreCase = true) }
+            }
             val scope = preferred?.takeIf { it.isNotEmpty() } ?: active
             // The shared rule: heaviest first, ties broken by the smallest exit id.
             return scope
                 .minWithOrNull(
-                    compareByDescending<WarrenRelaySummary> { it.weight }.thenBy { it.exitId }
+                    compareByDescending<WarrenRelaySummary> { it.weight }.thenBy { it.exitId },
                 )
                 ?.let(ExitChoice::Picked) ?: ExitChoice.NoneInScope
         }
@@ -176,22 +175,24 @@ abstract class WarrenTunnelConfigBuilderFixtures {
     // pin admits, resolved from the catalogue snapshot already in memory, and
     // redials the same exit when nothing else fits the pin.
 
-    protected val secondGermanRelay = sampleRelay.copy(
-        exitId = "11111111111111111111111111111111",
-        exitPubkeyHex = "1111111111111111111111111111111111111111111111111111111111111111",
-        endpoint = "warren-exit-de-2.warren.brown:443",
-        city = "Berlin",
-        weight = 50,
-    )
+    protected val secondGermanRelay =
+        sampleRelay.copy(
+            exitId = "11111111111111111111111111111111",
+            exitPubkeyHex = "1111111111111111111111111111111111111111111111111111111111111111",
+            endpoint = "warren-exit-de-2.warren.brown:443",
+            city = "Berlin",
+            weight = 50,
+        )
 
-    protected val frenchRelay = sampleRelay.copy(
-        exitId = "22222222222222222222222222222222",
-        exitPubkeyHex = "2222222222222222222222222222222222222222222222222222222222222222",
-        endpoint = "warren-exit-fr.warren.brown:443",
-        country = "FR",
-        city = "Paris",
-        weight = 80,
-    )
+    protected val frenchRelay =
+        sampleRelay.copy(
+            exitId = "22222222222222222222222222222222",
+            exitPubkeyHex = "2222222222222222222222222222222222222222222222222222222222222222",
+            endpoint = "warren-exit-fr.warren.brown:443",
+            country = "FR",
+            city = "Paris",
+            weight = 80,
+        )
 
     /** The session that dropped, as the adapter dialled it. */
     protected val previous =
@@ -202,7 +203,8 @@ abstract class WarrenTunnelConfigBuilderFixtures {
             walletPubkeyHex = pubkey.value,
             entryHop = WarrenTunnelConfig.EntryHop(),
             multihopDirectoryRaw = "the-directory-the-session-was-dialled-with",
-            daita = WarrenTunnelConfig.DaitaSpec(paddingMachine = "tamaraw", normalizePackets = true),
+            daita =
+                WarrenTunnelConfig.DaitaSpec(paddingMachine = "tamaraw", normalizePackets = true),
         )
 
     protected fun relaysJson(relays: List<RelayInfo>): String =

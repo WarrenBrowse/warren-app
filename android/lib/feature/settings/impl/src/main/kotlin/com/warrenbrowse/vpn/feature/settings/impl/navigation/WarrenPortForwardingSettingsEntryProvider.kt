@@ -10,7 +10,7 @@ import com.warrenbrowse.vpn.feature.settings.impl.WarrenPortForwardingSettings
 
 fun EntryProviderScope<NavKey2>.warrenPortForwardingSettingsEntry(navigator: Navigator) {
     entry<WarrenPortForwardingSettingsNavKey>(
-        metadata = ListDetailSceneStrategy.detailPane() + slideInHorizontalTransition()
+        metadata = ListDetailSceneStrategy.detailPane() + slideInHorizontalTransition(),
     ) {
         WarrenPortForwardingSettings(navigator = navigator)
     }

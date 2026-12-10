@@ -4,9 +4,9 @@ import kotlin.test.assertEquals
 import org.junit.jupiter.api.Test
 
 /**
- * Which colour token each phase fills and writes with, from scenery.json: the
- * same assignment desktop reads in `connection-phase.ts` and the browser
- * extension reads in its home model. The theme maps each token once.
+ * Which colour token each phase fills and writes with, from scenery.json: the same assignment
+ * desktop reads in `connection-phase.ts` and the browser extension reads in its home model. The
+ * theme maps each token once.
  */
 class PhaseToneTest {
 

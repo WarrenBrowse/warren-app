@@ -3,9 +3,9 @@ package com.warrenbrowse.vpn.lib.repository
 import androidx.datastore.core.CorruptionException
 import androidx.datastore.core.Serializer
 import com.google.protobuf.InvalidProtocolBufferException
+import com.warrenbrowse.vpn.repository.UserPreferences
 import java.io.InputStream
 import java.io.OutputStream
-import com.warrenbrowse.vpn.repository.UserPreferences
 
 object UserPreferencesSerializer : Serializer<UserPreferences> {
     override val defaultValue: UserPreferences = UserPreferences.getDefaultInstance()

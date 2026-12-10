@@ -21,33 +21,52 @@ class NatPmpStatusLabelTest {
     // pure JSON-parsing test stays JVM-only while still asserting the composed
     // label per state.
     private val context: Context = mockk {
-        every { getString(R.string.tunnel_natpmp_status_idle) } returns "Status: idle (no active mapping)"
+        every { getString(R.string.tunnel_natpmp_status_idle) } returns
+            "Status: idle (no active mapping)"
         every { getString(R.string.tunnel_natpmp_status_waiting_tunnel) } returns
             "Status: waiting for an active tunnel connection to set up the port mappings."
-        every { getString(R.string.tunnel_natpmp_status_requesting) } returns "Status: requesting a port…"
+        every { getString(R.string.tunnel_natpmp_status_requesting) } returns
+            "Status: requesting a port…"
         every { getString(R.string.tunnel_natpmp_status_mapped) } returns "Status: mapped"
-        every { getString(R.string.tunnel_natpmp_status_rate_limited) } returns "Status: rate-limited"
+        every { getString(R.string.tunnel_natpmp_status_rate_limited) } returns
+            "Status: rate-limited"
         every { getString(R.string.tunnel_natpmp_status_failed) } returns "Status: failed"
         every { getString(R.string.tunnel_natpmp_status_failed_port_in_use) } returns
             " - this public port is already in use on this exit. Switch exit or change the port."
         every { getString(eq(R.string.tunnel_natpmp_status_mapped_port), any()) } answers
-            { " - external port ${fmtArgs()[0]}" }
+            {
+                " - external port ${fmtArgs()[0]}"
+            }
         every { getString(eq(R.string.tunnel_natpmp_status_mapped_lifetime), any()) } answers
-            { " (lifetime ${fmtArgs()[0]}s)" }
+            {
+                " (lifetime ${fmtArgs()[0]}s)"
+            }
         every { getString(eq(R.string.tunnel_natpmp_status_rate_limited_retry), any()) } answers
-            { " - retry in ${fmtArgs()[0]}s" }
+            {
+                " - retry in ${fmtArgs()[0]}s"
+            }
         every { getString(eq(R.string.tunnel_natpmp_status_failed_reason), any()) } answers
-            { " - ${fmtArgs()[0]}" }
+            {
+                " - ${fmtArgs()[0]}"
+            }
         every { getString(eq(R.string.tunnel_natpmp_status_refused_no_entitlement), any()) } answers
-            { "Status: port entitlement unavailable, retrying in ${fmtArgs()[0]}s" }
+            {
+                "Status: port entitlement unavailable, retrying in ${fmtArgs()[0]}s"
+            }
         every { getString(R.string.tunnel_natpmp_status_refused_clock_off) } returns
             "Status: the clock of this device is off, turn on automatic time"
         every { getString(eq(R.string.tunnel_natpmp_status_refused_clock_ahead), any()) } answers
-            { "Status: the clock of this device is ${fmtArgs()[0]} s ahead, turn on automatic time" }
+            {
+                "Status: the clock of this device is ${fmtArgs()[0]} s ahead, turn on automatic time"
+            }
         every { getString(eq(R.string.tunnel_natpmp_status_refused_clock_behind), any()) } answers
-            { "Status: the clock of this device is ${fmtArgs()[0]} s behind, turn on automatic time" }
+            {
+                "Status: the clock of this device is ${fmtArgs()[0]} s behind, turn on automatic time"
+            }
         every { getString(eq(R.string.tunnel_natpmp_status_refused_entitlement), any()) } answers
-            { "Status: refused, retrying in ${fmtArgs()[0]}s" }
+            {
+                "Status: refused, retrying in ${fmtArgs()[0]}s"
+            }
     }
 
     @Test
@@ -116,8 +135,14 @@ class NatPmpStatusLabelTest {
 
     @Test
     fun `idle and empty render the idle label`() {
-        assertEquals("Status: idle (no active mapping)", natPmpStatusLabel(context, tunnelConnected = true, json = """{"state":"idle"}"""))
-        assertEquals("Status: idle (no active mapping)", natPmpStatusLabel(context, tunnelConnected = true, json = "{}"))
+        assertEquals(
+            "Status: idle (no active mapping)",
+            natPmpStatusLabel(context, tunnelConnected = true, json = """{"state":"idle"}"""),
+        )
+        assertEquals(
+            "Status: idle (no active mapping)",
+            natPmpStatusLabel(context, tunnelConnected = true, json = "{}"),
+        )
     }
 
     @Test
@@ -144,20 +169,30 @@ class NatPmpStatusLabelTest {
 
     @Test
     fun `requesting renders progress`() {
-        assertEquals("Status: requesting a port…", natPmpStatusLabel(context, tunnelConnected = true, json = """{"state":"requesting"}"""))
+        assertEquals(
+            "Status: requesting a port…",
+            natPmpStatusLabel(context, tunnelConnected = true, json = """{"state":"requesting"}"""),
+        )
     }
 
     @Test
     fun `mapped renders port and lifetime`() {
         val json = """{"state":"mapped","external_port":51820,"lifetime_secs":3600}"""
-        assertEquals("Status: mapped - external port 51820 (lifetime 3600s)", natPmpStatusLabel(context, tunnelConnected = true, json = json))
+        assertEquals(
+            "Status: mapped - external port 51820 (lifetime 3600s)",
+            natPmpStatusLabel(context, tunnelConnected = true, json = json),
+        )
     }
 
     @Test
     fun `rate limited renders retry countdown`() {
         assertEquals(
             "Status: rate-limited - retry in 30s",
-            natPmpStatusLabel(context, tunnelConnected = true, json = """{"state":"rate_limited","retry_after_secs":30}"""),
+            natPmpStatusLabel(
+                context,
+                tunnelConnected = true,
+                json = """{"state":"rate_limited","retry_after_secs":30}""",
+            ),
         )
     }
 
@@ -165,7 +200,11 @@ class NatPmpStatusLabelTest {
     fun `failed renders the reason category`() {
         assertEquals(
             "Status: failed - Unreachable",
-            natPmpStatusLabel(context, tunnelConnected = true, json = """{"state":"failed","reason":"Unreachable"}"""),
+            natPmpStatusLabel(
+                context,
+                tunnelConnected = true,
+                json = """{"state":"failed","reason":"Unreachable"}""",
+            ),
         )
     }
 
@@ -176,7 +215,11 @@ class NatPmpStatusLabelTest {
         assertEquals(
             "Status: failed - this public port is already in use on this exit. " +
                 "Switch exit or change the port.",
-            natPmpStatusLabel(context, tunnelConnected = true, json = """{"state":"failed","reason":"SuggestedPortInUse"}"""),
+            natPmpStatusLabel(
+                context,
+                tunnelConnected = true,
+                json = """{"state":"failed","reason":"SuggestedPortInUse"}""",
+            ),
         )
     }
 

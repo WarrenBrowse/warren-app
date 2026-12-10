@@ -7,14 +7,14 @@ import org.junit.jupiter.api.Test
 import org.w3c.dom.Element
 
 /**
- * Guards the translated string resources against the ways they silently rot: a
- * key added to the default locale and never translated (57 of them had piled up
- * before this gate existed), a translation left behind when its English source
- * was reworded, and a translation whose placeholders no longer match the format
- * call, which throws at runtime rather than failing the build.
+ * Guards the translated string resources against the ways they silently rot: a key added to the
+ * default locale and never translated (57 of them had piled up before this gate existed), a
+ * translation left behind when its English source was reworded, and a translation whose
+ * placeholders no longer match the format call, which throws at runtime rather than failing the
+ * build.
  *
- * It reads the resource files straight off the filesystem, so it stays a plain
- * JVM test in the `testAllUnitTests` set that CI runs.
+ * It reads the resource files straight off the filesystem, so it stays a plain JVM test in the
+ * `testAllUnitTests` set that CI runs.
  */
 class StringResourceCoverageTest {
 
@@ -46,9 +46,13 @@ class StringResourceCoverageTest {
         val failures =
             (listOf("values" to defaultFile()) + locales() + nonTranslatableFiles()).flatMap {
                 (locale, file) ->
-                file.readLines().withIndex().filter { (_, line) ->
-                    line.contains(EM_DASH) || line.contains(EN_DASH)
-                }.map { (index, _) -> "$locale: line ${index + 1}" }
+                file
+                    .readLines()
+                    .withIndex()
+                    .filter { (_, line) ->
+                        line.contains(EM_DASH) || line.contains(EN_DASH)
+                    }
+                    .map { (index, _) -> "$locale: line ${index + 1}" }
             }
         assertTrue(failures.isEmpty(), report("banned dashes", failures))
     }
@@ -143,9 +147,8 @@ class StringResourceCoverageTest {
     // Rules.
 
     /**
-     * A bare `%s` addresses argument 1 exactly like `%1$s`, so both forms have to
-     * normalize to the same token or every single-argument string would read as a
-     * mismatch.
+     * A bare `%s` addresses argument 1 exactly like `%1$s`, so both forms have to normalize to the
+     * same token or every single-argument string would read as a mismatch.
      */
     private fun placeholders(body: String): Set<String> =
         PLACEHOLDER.findAll(body)
@@ -155,11 +158,17 @@ class StringResourceCoverageTest {
     private fun requiredQuantities(locale: String): Set<String> =
         when (locale.substringBefore('-')) {
             "ar" -> setOf("zero", "one", "two", "few", "many", "other")
-            "pl", "ru", "uk" -> setOf("one", "few", "many", "other")
+            "pl",
+            "ru",
+            "uk" -> setOf("one", "few", "many", "other")
             "ro" -> setOf("one", "few", "other")
             // CLDR gives these languages a single form; Android still requires
             // "other" and ignores anything else.
-            "ja", "ko", "my", "th", "zh" -> setOf("other")
+            "ja",
+            "ko",
+            "my",
+            "th",
+            "zh" -> setOf("other")
             else -> setOf("one", "other")
         }
 

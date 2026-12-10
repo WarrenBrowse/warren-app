@@ -88,33 +88,30 @@ private val ExpandedKeySaver: Saver<Set<String>, Any> =
     listSaver(save = { it.toList() }, restore = { it.toSet() })
 
 /**
- * Warren exit picker. Lists the available Warren exits read from
- * [WarrenRelayProvider] as a three-level accordion (country > city > relay,
- * matching the desktop SelectLocation). Every level is selectable: the label
- * area pins that scope, the trailing chevron expands, and an explicit
- * Automatic row heads the list, so a tap is always a selection and never a
- * hidden toggle back to auto-pick.
+ * Warren exit picker. Lists the available Warren exits read from [WarrenRelayProvider] as a
+ * three-level accordion (country > city > relay, matching the desktop SelectLocation). Every level
+ * is selectable: the label area pins that scope, the trailing chevron expands, and an explicit
+ * Automatic row heads the list, so a tap is always a selection and never a hidden toggle back to
+ * auto-pick.
  *
- * A pick is terminal (it pops back to whichever screen pushed the picker) and
- * it applies immediately: it reconnects a live tunnel, and when [connectOnPick]
- * is set it hands a [ConnectAfterLocationPick] result back so the caller starts
- * the tunnel through its own VPN-consent gate.
+ * A pick is terminal (it pops back to whichever screen pushed the picker) and it applies
+ * immediately: it reconnects a live tunnel, and when [connectOnPick] is set it hands a
+ * [ConnectAfterLocationPick] result back so the caller starts the tunnel through its own
+ * VPN-consent gate.
  *
- * With multi-hop on, the scope bar chooses which hop the list is picking.
- * The entry hop is a country constraint, so its tab lists countries only and
- * a pick auto-advances to the exit tab rather than popping.
+ * With multi-hop on, the scope bar chooses which hop the list is picking. The entry hop is a
+ * country constraint, so its tab lists countries only and a pick auto-advances to the exit tab
+ * rather than popping.
  *
- * Rows are labelled geographically, and several exits in one city are told
- * apart by their fleet names (`fi-hel-bveh1`); the endpoint address is never
- * rendered and never searched.
+ * Rows are labelled geographically, and several exits in one city are told apart by their fleet
+ * names (`fi-hel-bveh1`); the endpoint address is never rendered and never searched.
  *
- * Every location row has one anatomy wherever it appears (recents, custom
- * lists, the tree): its round flag (ringed in green while it holds the
- * selection), its name over an optional muted subtitle, the load badge when it
- * stands for one exit, then a quiet "more" button, also reached by a long
- * press, opening the lists menu: every list, checked when it holds the
- * location, a tap toggling membership, and "New list…" to start a list around
- * it. Recents can be disabled from the top-bar overflow menu.
+ * Every location row has one anatomy wherever it appears (recents, custom lists, the tree): its
+ * round flag (ringed in green while it holds the selection), its name over an optional muted
+ * subtitle, the load badge when it stands for one exit, then a quiet "more" button, also reached by
+ * a long press, opening the lists menu: every list, checked when it holds the location, a tap
+ * toggling membership, and "New list…" to start a list around it. Recents can be disabled from the
+ * top-bar overflow menu.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -131,10 +128,12 @@ fun WarrenLocationPicker(navigator: Navigator, connectOnPick: Boolean = false) {
     // at tap time instead.
     val inFlight by
         remember(tunnelStateProvider) {
-                tunnelStateProvider.connectedInfo.map { transitionInFlight(it) }.distinctUntilChanged()
+                tunnelStateProvider.connectedInfo
+                    .map { transitionInFlight(it) }
+                    .distinctUntilChanged()
             }
             .collectAsStateWithLifecycle(
-                initialValue = transitionInFlight(tunnelStateProvider.connectedInfo.value)
+                initialValue = transitionInFlight(tunnelStateProvider.connectedInfo.value),
             )
     val exitPin by settings.exitPin.collectAsStateWithLifecycle()
     val recentPins by settings.recentPins.collectAsStateWithLifecycle()
@@ -145,7 +144,8 @@ fun WarrenLocationPicker(navigator: Navigator, connectOnPick: Boolean = false) {
 
     // Dialog and menu holders keep only saveable identifiers, so a rotation
     // mid-decision reopens on the same list or location instead of dropping it.
-    var newListFor by rememberSaveable(stateSaver = LocationSaver) { mutableStateOf<ExitPin?>(null) }
+    var newListFor by
+        rememberSaveable(stateSaver = LocationSaver) { mutableStateOf<ExitPin?>(null) }
     var renameListFor by rememberSaveable { mutableStateOf<String?>(null) }
     var deleteListFor by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmClearRecents by rememberSaveable { mutableStateOf(false) }
@@ -185,8 +185,7 @@ fun WarrenLocationPicker(navigator: Navigator, connectOnPick: Boolean = false) {
     // Collected with the lifecycle: the feed polls only while this list is on screen and the app
     // is in the foreground, and shows nothing at all while no snapshot is held (the endpoint not
     // deployed yet included).
-    val networkStats by
-        koinInject<WarrenNetworkStatsProvider>().state.collectAsStateWithLifecycle()
+    val networkStats by koinInject<WarrenNetworkStatsProvider>().state.collectAsStateWithLifecycle()
     val statsSnapshot = networkStats.snapshot
     val statsStale = statsSnapshot?.let { rememberSnapshotStale(it) } ?: false
     var refreshTick by rememberSaveable { mutableStateOf(0) }
@@ -242,8 +241,8 @@ fun WarrenLocationPicker(navigator: Navigator, connectOnPick: Boolean = false) {
         )
     val rows = remember(pickerInputs) { pickerRows(pickerInputs) }
 
-    val noSearchResult = searching &&
-        rows.none { it is PickerRow.ExitRow || it is PickerRow.EntryCountryRow }
+    val noSearchResult =
+        searching && rows.none { it is PickerRow.ExitRow || it is PickerRow.EntryCountryRow }
 
     // Applying a search restarts the list at the top: results below the old
     // scroll offset would otherwise open off screen.
@@ -265,7 +264,9 @@ fun WarrenLocationPicker(navigator: Navigator, connectOnPick: Boolean = false) {
         if (didScroll || searching || scrollTarget < 0) return@LaunchedEffect
         // Wait for the first layout: before it there is no viewport to compare
         // the target against, and every row would read as off screen.
-        val layout = snapshotFlow { listState.layoutInfo }
+        val layout = snapshotFlow {
+            listState.layoutInfo
+        }
             .first { it.visibleItemsInfo.isNotEmpty() }
         val visible = layout.visibleItemsInfo
         if (shouldScrollTo(scrollTarget, visible.first().index, visible.last().index)) {
@@ -288,13 +289,14 @@ fun WarrenLocationPicker(navigator: Navigator, connectOnPick: Boolean = false) {
     // Membership changes answer with a short snackbar naming the list, and a
     // removal offers its undo, so a toggle made from a folded list is never silent.
     val toggleList: (String, ExitPin) -> Unit = { listName, location ->
-        val outcome = toggleListMembership(
-            name = listName,
-            location = location,
-            customLists = customLists,
-            add = settings::addLocationToCustomList,
-            remove = settings::removeLocationFromCustomList,
-        )
+        val outcome =
+            toggleListMembership(
+                name = listName,
+                location = location,
+                customLists = customLists,
+                add = settings::addLocationToCustomList,
+                remove = settings::removeLocationFromCustomList,
+            )
         scope.launch {
             snackbarHostState.currentSnackbarData?.dismiss()
             if (outcome == ListToggle.Added) {
@@ -305,7 +307,8 @@ fun WarrenLocationPicker(navigator: Navigator, connectOnPick: Boolean = false) {
             } else {
                 showRemovalUndo(
                     snackbarHostState = snackbarHostState,
-                    message = context.getString(R.string.location_removed_from_named_list, listName),
+                    message =
+                        context.getString(R.string.location_removed_from_named_list, listName),
                     undoLabel = undoLabel,
                     onUndo = { settings.addLocationToCustomList(listName, location) },
                 )
@@ -318,50 +321,60 @@ fun WarrenLocationPicker(navigator: Navigator, connectOnPick: Boolean = false) {
     val currentApplyPin by rememberUpdatedState(applyPin)
     val currentToggleList by rememberUpdatedState(toggleList)
     val currentCustomLists by rememberUpdatedState(customLists)
-    val actions = remember { PickerActions(
-        onApplyPin = { pin -> currentApplyPin(pin) },
-        onEntryPick = { country ->
-            pickerScope = applyEntryPick(country, settings::setEntryCountry)
-        },
-        onClearRecents = { confirmClearRecents = true },
-        onRowMenu = { rowMenuFor = it },
-        expand = ExpandActions(
-            onToggleCountry = { country ->
-                val open = country in expandedCountries
-                expandedCountries = if (open) {
-                    expandedCountries - country
-                } else {
-                    revealCountry = country
-                    expandedCountries + country
-                }
+    val actions = remember {
+        PickerActions(
+            onApplyPin = { pin -> currentApplyPin(pin) },
+            onEntryPick = { country ->
+                pickerScope = applyEntryPick(country, settings::setEntryCountry)
             },
-            onToggleCity = { key ->
-                expandedCities = if (key in expandedCities) expandedCities - key else expandedCities + key
-            },
-            onToggleList = { name ->
-                expandedLists = if (name in expandedLists) expandedLists - name else expandedLists + name
-            },
-        ),
-        lists = ListActions(
-            memberships = { location -> listMemberships(location, currentCustomLists) },
-            onToggleMembership = { listName, location ->
-                rowMenuFor = null
-                currentToggleList(listName, location)
-            },
-            onNewList = { location ->
-                rowMenuFor = null
-                newListFor = location
-            },
-            onRenameList = { renameListFor = it },
-            onDeleteList = { deleteListFor = it },
-        ),
-    ) }
-
-    val catalogueState = when {
-        relays.isNotEmpty() -> CatalogueState.Content
-        refreshing -> CatalogueState.Loading
-        else -> CatalogueState.Empty
+            onClearRecents = { confirmClearRecents = true },
+            onRowMenu = { rowMenuFor = it },
+            expand =
+                ExpandActions(
+                    onToggleCountry = { country ->
+                        val open = country in expandedCountries
+                        expandedCountries =
+                            if (open) {
+                                expandedCountries - country
+                            } else {
+                                revealCountry = country
+                                expandedCountries + country
+                            }
+                    },
+                    onToggleCity = { key ->
+                        expandedCities =
+                            if (key in expandedCities) expandedCities - key
+                            else expandedCities + key
+                    },
+                    onToggleList = { name ->
+                        expandedLists =
+                            if (name in expandedLists) expandedLists - name
+                            else expandedLists + name
+                    },
+                ),
+            lists =
+                ListActions(
+                    memberships = { location -> listMemberships(location, currentCustomLists) },
+                    onToggleMembership = { listName, location ->
+                        rowMenuFor = null
+                        currentToggleList(listName, location)
+                    },
+                    onNewList = { location ->
+                        rowMenuFor = null
+                        newListFor = location
+                    },
+                    onRenameList = { renameListFor = it },
+                    onDeleteList = { deleteListFor = it },
+                ),
+        )
     }
+
+    val catalogueState =
+        when {
+            relays.isNotEmpty() -> CatalogueState.Content
+            refreshing -> CatalogueState.Loading
+            else -> CatalogueState.Empty
+        }
 
     ScaffoldWithSmallTopBar(
         appBarTitle = stringResource(R.string.location_exit_relay_title),
@@ -390,8 +403,8 @@ fun WarrenLocationPicker(navigator: Navigator, connectOnPick: Boolean = false) {
                                         R.string.location_disable_recents
                                     } else {
                                         R.string.location_enable_recents
-                                    }
-                                )
+                                    },
+                                ),
                             )
                         },
                         onClick = {
@@ -410,10 +423,8 @@ fun WarrenLocationPicker(navigator: Navigator, connectOnPick: Boolean = false) {
         snackbarHostState = snackbarHostState,
     ) { modifier ->
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .then(modifier)
-                .padding(horizontal = Dimens.sideMargin),
+            modifier =
+                Modifier.fillMaxSize().then(modifier).padding(horizontal = Dimens.sideMargin),
         ) {
             AnimatedContent(
                 targetState = catalogueState,
@@ -427,7 +438,9 @@ fun WarrenLocationPicker(navigator: Navigator, connectOnPick: Boolean = false) {
                         Box(
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center,
-                        ) { WarrenCircularProgressIndicatorLarge() }
+                        ) {
+                            WarrenCircularProgressIndicatorLarge()
+                        }
 
                     CatalogueState.Empty -> EmptyCatalogue(onRetry = { refreshTick++ })
 
@@ -543,11 +556,12 @@ private suspend fun showRemovalUndo(
     undoLabel: String,
     onUndo: () -> Unit,
 ) {
-    val result = snackbarHostState.showSnackbar(
-        message = message,
-        actionLabel = undoLabel,
-        duration = SnackbarDuration.Short,
-    )
+    val result =
+        snackbarHostState.showSnackbar(
+            message = message,
+            actionLabel = undoLabel,
+            duration = SnackbarDuration.Short,
+        )
     if (result == SnackbarResult.ActionPerformed) onUndo()
 }
 
@@ -594,8 +608,8 @@ private fun NoSearchResult(term: String, onClear: () -> Unit) {
 }
 
 /**
- * Search field. No autofocus on purpose: raising the IME on entry would cover
- * the list the user came to browse.
+ * Search field. No autofocus on purpose: raising the IME on entry would cover the list the user
+ * came to browse.
  */
 @Composable
 private fun SearchField(query: String, onQueryChange: (String) -> Unit, onSearch: () -> Unit) {
@@ -622,9 +636,9 @@ private fun SearchField(query: String, onQueryChange: (String) -> Unit, onSearch
 }
 
 /**
- * Name a new list, which is created holding the location its menu was opened
- * on: a list exists to hold locations, so it is never created empty. A name
- * already in use is refused rather than merged.
+ * Name a new list, which is created holding the location its menu was opened on: a list exists to
+ * hold locations, so it is never created empty. A name already in use is refused rather than
+ * merged.
  */
 @Composable
 private fun NewListDialog(
@@ -650,7 +664,9 @@ private fun NewListDialog(
             WarrenTextButton(
                 enabled = trimmed.isNotEmpty() && trimmed !in takenNames,
                 onClick = { onCreate(trimmed) },
-            ) { Text(stringResource(R.string.location_create_and_add)) }
+            ) {
+                Text(stringResource(R.string.location_create_and_add))
+            }
         },
         dismissButton = {
             WarrenTextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
@@ -682,7 +698,9 @@ private fun RenameListDialog(
             WarrenTextButton(
                 enabled = name.isNotBlank() && name.trim() != currentName,
                 onClick = { onRename(name.trim()) },
-            ) { Text(stringResource(R.string.location_rename_save)) }
+            ) {
+                Text(stringResource(R.string.location_rename_save))
+            }
         },
         dismissButton = {
             WarrenTextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }

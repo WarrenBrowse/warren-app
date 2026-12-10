@@ -4,9 +4,6 @@ import android.app.Service
 import android.content.pm.ServiceInfo
 import android.os.Build
 import co.touchlab.kermit.Logger
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.launch
 import com.warrenbrowse.vpn.app.service.WarrenQuinnAdapter
 import com.warrenbrowse.vpn.app.service.WarrenVpnService
 import com.warrenbrowse.vpn.lib.common.util.prepareVpnSafe
@@ -15,8 +12,11 @@ import com.warrenbrowse.vpn.lib.model.NotificationChannel
 import com.warrenbrowse.vpn.lib.model.NotificationTunnelState
 import com.warrenbrowse.vpn.lib.model.NotificationUpdate
 import com.warrenbrowse.vpn.lib.pushnotification.tunnelstate.TunnelStateNotificationProvider
-import com.warrenbrowse.vpn.lib.pushnotification.withAppLocale
 import com.warrenbrowse.vpn.lib.pushnotification.tunnelstate.toNotification
+import com.warrenbrowse.vpn.lib.pushnotification.withAppLocale
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 
 class ForegroundNotificationManager(
     private val vpnService: WarrenVpnService,
@@ -33,9 +33,9 @@ class ForegroundNotificationManager(
     }
 
     /**
-     * The blackhole holding the apps locked to the VPN lives as long as the
-     * service does: in the foreground while [adapter] holds it, and out of it
-     * with the blackhole when [idle] says nothing else needs it there.
+     * The blackhole holding the apps locked to the VPN lives as long as the service does: in the
+     * foreground while [adapter] holds it, and out of it with the blackhole when [idle] says
+     * nothing else needs it there.
      */
     fun followLockGuard(scope: CoroutineScope, adapter: WarrenQuinnAdapter, idle: () -> Boolean) {
         lockGuardActive = adapter.lockGuardActive

@@ -6,13 +6,13 @@ import java.net.URISyntaxException
 /**
  * A validated `warren://forum-login` deep link.
  *
- * [crossDevice] means the link came from the QR on the approval page, so the
- * browser signing in is on another device. That is also exactly what a relayed
- * (phished) approval looks like, and nothing on the wire tells the two apart,
- * so the consent prompt says which one it is and lets the person decide.
+ * [crossDevice] means the link came from the QR on the approval page, so the browser signing in is
+ * on another device. That is also exactly what a relayed (phished) approval looks like, and nothing
+ * on the wire tells the two apart, so the consent prompt says which one it is and lets the person
+ * decide.
  *
- * [typedCode] means the sid was typed under Settings rather than delivered by
- * a link: the same-device id, read off a page that may be on another device.
+ * [typedCode] means the sid was typed under Settings rather than delivered by a link: the
+ * same-device id, read off a page that may be on another device.
  */
 data class ForumLoginLink(
     val sid: String,
@@ -22,8 +22,8 @@ data class ForumLoginLink(
 )
 
 /**
- * How the sid reached the app, which decides what a bound approval shows
- * ([forumCompletionPlan]). [token] is the spelling of the shared fixture.
+ * How the sid reached the app, which decides what a bound approval shows ([forumCompletionPlan]).
+ * [token] is the spelling of the shared fixture.
  */
 enum class ForumLoginApproach(val token: String) {
     SAME_DEVICE_LINK("same-device-link"),
@@ -53,35 +53,34 @@ internal const val FORUM_LOGIN_ACTION = "forum-login"
 internal const val ATTACH_LOGS_ACTION = "attach-logs"
 
 /**
- * The action of a forum deep link (`forum-login`, `attach-logs`), or null
- * when the data is not a URI at all. Read before either parser: one intent
- * filter serves both flows, and a link handed to the wrong parser would be
- * refused as `wrong-action` and dropped.
+ * The action of a forum deep link (`forum-login`, `attach-logs`), or null when the data is not a
+ * URI at all. Read before either parser: one intent filter serves both flows, and a link handed to
+ * the wrong parser would be refused as `wrong-action` and dropped.
  */
-fun forumDeepLinkAction(rawUrl: String?): String? = rawUrl?.let(::parseForumUri)?.let(::forumUriAction)
+fun forumDeepLinkAction(rawUrl: String?): String? =
+    rawUrl?.let(::parseForumUri)?.let(::forumUriAction)
 
 // `warren://forum-login?..` parses with authority = "forum-login".
 internal fun forumUriAction(uri: URI): String? = uri.authority ?: uri.path?.trimStart('/')
 
 /**
- * Parse and validate a `warren://forum-login?sid=..&host=..` URL. Returns null
- * for anything that is not a well-formed, allowlisted forum-login link (wrong
- * scheme or action, malformed sid, non-allowlisted host). Mirrors the desktop
- * `parseForumLoginUrl`; the Rust layer re-validates before signing, so this is a
- * fail-fast guard, not the security boundary.
+ * Parse and validate a `warren://forum-login?sid=..&host=..` URL. Returns null for anything that is
+ * not a well-formed, allowlisted forum-login link (wrong scheme or action, malformed sid,
+ * non-allowlisted host). Mirrors the desktop `parseForumLoginUrl`; the Rust layer re-validates
+ * before signing, so this is a fail-fast guard, not the security boundary.
  */
 fun parseForumLoginLink(
     rawUrl: String?,
     // Per-flavor scheme (warren / warren-beta) so the beta app only answers
     // its own registered deep links. Parameterized for the JVM tests.
     expectedScheme: String = com.warrenbrowse.vpn.BuildConfig.DEEP_LINK_SCHEME,
-): ForumLoginLink? = (classifyForumLoginLink(rawUrl, expectedScheme) as? ForumLinkVerdict.Accepted)?.link
+): ForumLoginLink? =
+    (classifyForumLoginLink(rawUrl, expectedScheme) as? ForumLinkVerdict.Accepted)?.link
 
 /**
- * A deep link's verdict. A rejection names its class only (never the values):
- * a scheme or host drift between the broker and the app is exactly what a
- * report has to be able to show, and it was invisible while a rejected link
- * was dropped in silence.
+ * A deep link's verdict. A rejection names its class only (never the values): a scheme or host
+ * drift between the broker and the app is exactly what a report has to be able to show, and it was
+ * invisible while a rejected link was dropped in silence.
  */
 sealed interface ForumLinkVerdict {
     data class Accepted(val link: ForumLoginLink) : ForumLinkVerdict
@@ -100,7 +99,8 @@ fun classifyForumLoginLink(
         uri == null -> ForumLinkVerdict.Rejected("not-a-uri")
         // The received scheme is a product-environment name, not identity
         // material: it is the one fact that tells a prod/beta mismatch apart.
-        uri.scheme != expectedScheme -> ForumLinkVerdict.Rejected("wrong-scheme:${uri.scheme ?: "none"}")
+        uri.scheme != expectedScheme ->
+            ForumLinkVerdict.Rejected("wrong-scheme:${uri.scheme ?: "none"}")
         forumUriAction(uri) != FORUM_LOGIN_ACTION -> ForumLinkVerdict.Rejected("wrong-action")
         else -> classifyQuery(parseForumQuery(uri.rawQuery))
     }
@@ -124,19 +124,19 @@ private fun classifyQuery(params: Map<String, String>): ForumLinkVerdict {
         // The provider sets `xd=1` on the QR link only. Anything else, an older
         // provider included, is the same-device button and gets the ordinary
         // prompt rather than a warning nobody can act on.
-        else -> ForumLinkVerdict.Accepted(ForumLoginLink(sid, host, crossDevice = params["xd"] == "1"))
+        else ->
+            ForumLinkVerdict.Accepted(ForumLoginLink(sid, host, crossDevice = params["xd"] == "1"))
     }
 }
 
 /**
- * The link a sign-in code typed by hand stands for: the same request a deep
- * link would carry, against the one allowlisted host. Browser-independent.
+ * The link a sign-in code typed by hand stands for: the same request a deep link would carry,
+ * against the one allowlisted host. Browser-independent.
  *
- * Marked cross-device, which is the honest reading: there is no link and no
- * `xd` signal, so the app cannot tell a code the user read off this screen
- * from one an attacker sent them ("paste this in Settings to finish your
- * sign-in"). Only the cross-device prompt says that approving hands the forum
- * identity to whoever sent the code, and that is exactly this case.
+ * Marked cross-device, which is the honest reading: there is no link and no `xd` signal, so the app
+ * cannot tell a code the user read off this screen from one an attacker sent them ("paste this in
+ * Settings to finish your sign-in"). Only the cross-device prompt says that approving hands the
+ * forum identity to whoever sent the code, and that is exactly this case.
  */
 fun forumLoginLinkFromCode(sid: String): ForumLoginLink =
     ForumLoginLink(sid, ALLOWED_CONNECT_HOST, crossDevice = true, typedCode = true)

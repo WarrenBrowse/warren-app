@@ -20,9 +20,13 @@ class AccountStandingTextTest {
             "Access revoked for port-forwarding abuse."
         every { getString(R.string.account_ban) } returns "Access revoked."
         every { getString(eq(R.string.account_ban_port_forwarding_until), any()) } answers
-            { "Access revoked for port-forwarding abuse until ${args(this)[0]}." }
+            {
+                "Access revoked for port-forwarding abuse until ${args(this)[0]}."
+            }
         every { getString(eq(R.string.account_ban_until), any()) } answers
-            { "Access revoked until ${args(this)[0]}." }
+            {
+                "Access revoked until ${args(this)[0]}."
+            }
         every { getString(eq(R.string.account_strike_warning), *anyVararg()) } answers
             {
                 val a = args(this)
@@ -36,8 +40,7 @@ class AccountStandingTextTest {
     }
 
     private fun args(scope: io.mockk.MockKAnswerScope<String, *>): List<Any?> =
-        (scope.invocation.args.getOrNull(1) as? Array<*>)?.toList()
-            ?: scope.invocation.args.drop(1)
+        (scope.invocation.args.getOrNull(1) as? Array<*>)?.toList() ?: scope.invocation.args.drop(1)
 
     private val strike =
         AccountStrike(
@@ -78,7 +81,8 @@ class AccountStandingTextTest {
 
     @Test
     fun `a port-forwarding ban is dated by its lapse when it is known`() {
-        val ban = AccountBan(portForwarding = true, lapsesAtUnixSecs = 1_821_744_000, inForce = true)
+        val ban =
+            AccountBan(portForwarding = true, lapsesAtUnixSecs = 1_821_744_000, inForce = true)
 
         assertEquals(
             "Access revoked for port-forwarding abuse until September 24, 2027.",

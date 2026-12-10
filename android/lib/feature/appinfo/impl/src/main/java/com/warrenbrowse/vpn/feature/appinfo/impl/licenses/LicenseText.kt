@@ -33,7 +33,11 @@ fun formatLicenseText(markdown: String): String =
             for (raw in block.split("\n")) {
                 val line = raw.trim()
                 if (line.isEmpty()) continue
-                if (HEADING.containsMatchIn(line) || LIST_ITEM.containsMatchIn(line) || lines.isEmpty()) {
+                if (
+                    HEADING.containsMatchIn(line) ||
+                        LIST_ITEM.containsMatchIn(line) ||
+                        lines.isEmpty()
+                ) {
                     lines.add(line.replace(HEADING, "").replace(LIST_ITEM, ""))
                 } else {
                     lines[lines.lastIndex] = "${lines.last()} $line"

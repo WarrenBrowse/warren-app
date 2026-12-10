@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -104,7 +103,8 @@ fun AnimatedNotificationBanner(
     AnimatedVisibility(
         // clipToBounds guarantees the slide never draws outside the banner's
         // own slot: it can never ride over the transparent header above it.
-        modifier = modifier.clipToBounds().onFocusChanged { notificationHasFocus.value = it.hasFocus },
+        modifier =
+            modifier.clipToBounds().onFocusChanged { notificationHasFocus.value = it.hasFocus },
         visible = isVisible,
         // Desktop NotificationBanner: a 250 ms translate, not a spring.
         enter = slideInVertically(tween(NOTIFICATION_MOTION_MILLIS), initialOffsetY = { -it }),
@@ -114,24 +114,30 @@ fun AnimatedNotificationBanner(
         if (visibleNotification != null)
             Notification(
                 modifier = notificationModifier,
-                lead = notificationLead(visibleNotification.bannerKind(), visibleNotification.statusLevel),
-                notificationBannerData = visibleNotification.toNotificationData(
-                    isPlayBuild = isPlayBuild,
-                    openAppListing = openAppListing,
-                    onClickShowAccount = onClickShowAccount,
-                    onClickShowChangelog = onClickShowChangelog,
-                    onClickShowAndroid16UpgradeInfo = onClickShowAndroid16UpgradeInfo,
-                    onClickDismissChangelog = onClickDismissChangelog,
-                    onClickDismissAndroid16UpgradeWarning = onClickDismissAndroid16UpgradeWarning,
-                    onClickDismissUpdateAvailable = onClickDismissUpdateAvailable,
-                    onClickDismissExitSwitched = onClickDismissExitSwitched,
-                    onClickDismissNotice = onClickDismissNotice,
-                    onClickDismissAnnouncement = onClickDismissAnnouncement,
-                    onClickReEnableAfterStandDown = onClickReEnableAfterStandDown,
-                    onClickManageDevices = onClickManageDevices,
-                    onClickShowAlwaysOnVpnGuide = onClickShowAlwaysOnVpnGuide,
-                    onClickDismissAlwaysOnVpnAdvice = onClickDismissAlwaysOnVpnAdvice,
-                ),
+                lead =
+                    notificationLead(
+                        visibleNotification.bannerKind(),
+                        visibleNotification.statusLevel,
+                    ),
+                notificationBannerData =
+                    visibleNotification.toNotificationData(
+                        isPlayBuild = isPlayBuild,
+                        openAppListing = openAppListing,
+                        onClickShowAccount = onClickShowAccount,
+                        onClickShowChangelog = onClickShowChangelog,
+                        onClickShowAndroid16UpgradeInfo = onClickShowAndroid16UpgradeInfo,
+                        onClickDismissChangelog = onClickDismissChangelog,
+                        onClickDismissAndroid16UpgradeWarning =
+                            onClickDismissAndroid16UpgradeWarning,
+                        onClickDismissUpdateAvailable = onClickDismissUpdateAvailable,
+                        onClickDismissExitSwitched = onClickDismissExitSwitched,
+                        onClickDismissNotice = onClickDismissNotice,
+                        onClickDismissAnnouncement = onClickDismissAnnouncement,
+                        onClickReEnableAfterStandDown = onClickReEnableAfterStandDown,
+                        onClickManageDevices = onClickManageDevices,
+                        onClickShowAlwaysOnVpnGuide = onClickShowAlwaysOnVpnGuide,
+                        onClickDismissAlwaysOnVpnAdvice = onClickDismissAlwaysOnVpnAdvice,
+                    ),
             )
     }
 }
@@ -240,7 +246,7 @@ private fun Notification(
                 modifier =
                     Modifier.align(
                         if (lead.glyph == NotificationGlyph.Megaphone) Alignment.Top
-                        else Alignment.CenterVertically
+                        else Alignment.CenterVertically,
                     ),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(BANNER_TRAILING_GAP),
@@ -291,8 +297,8 @@ private fun BannerButton(button: NotificationButton, surfaces: WarrenSurfaces) {
 }
 
 /**
- * A bare glyph, as the mockup puts a banner away: the cross at its 18 size, which the pointer
- * input still answers on the 48 dp touch floor around it.
+ * A bare glyph, as the mockup puts a banner away: the cross at its 18 size, which the pointer input
+ * still answers on the 48 dp touch floor around it.
  */
 @Composable
 private fun BannerAction(action: NotificationAction, tint: Color) {

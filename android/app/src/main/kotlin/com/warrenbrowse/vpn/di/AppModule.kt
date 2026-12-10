@@ -86,7 +86,6 @@ import com.warrenbrowse.vpn.lib.repository.WarrenIncidentReporter
 import com.warrenbrowse.vpn.lib.repository.WarrenJniBridge
 import com.warrenbrowse.vpn.lib.repository.WarrenLocalSettingsRepository
 import com.warrenbrowse.vpn.lib.repository.WarrenLockGuardProvider
-import com.warrenbrowse.vpn.lib.repository.WarrenPinFallbackProvider
 import com.warrenbrowse.vpn.lib.repository.WarrenNatPmpStatusProvider
 import com.warrenbrowse.vpn.lib.repository.WarrenNetworkInfoProvider
 import com.warrenbrowse.vpn.lib.repository.WarrenNetworkStatsProvider
@@ -95,6 +94,7 @@ import com.warrenbrowse.vpn.lib.repository.WarrenNoticeRepository
 import com.warrenbrowse.vpn.lib.repository.WarrenNoticeState
 import com.warrenbrowse.vpn.lib.repository.WarrenPathHealthProvider
 import com.warrenbrowse.vpn.lib.repository.WarrenPathMetricsProvider
+import com.warrenbrowse.vpn.lib.repository.WarrenPinFallbackProvider
 import com.warrenbrowse.vpn.lib.repository.WarrenProductFlags
 import com.warrenbrowse.vpn.lib.repository.WarrenQuinnConnectInvoker
 import com.warrenbrowse.vpn.lib.repository.WarrenQuinnDisconnectInvoker
@@ -185,7 +185,8 @@ val appModule = module {
             connectivityManager =
                 androidContext().getSystemService(Context.CONNECTIVITY_SERVICE)
                     as android.net.ConnectivityManager,
-            scope = CoroutineScope(get<ApplicationScope>().coroutineContext + get<AppDispatchers>().io),
+            scope =
+                CoroutineScope(get<ApplicationScope>().coroutineContext + get<AppDispatchers>().io),
         )
     } bind WarrenHostOfflineProvider::class
 
@@ -222,7 +223,10 @@ val appModule = module {
     // A pulled purchase voucher is sealed with a Keystore key before its redemption, so a
     // restart during a ban that refuses it cannot lose a paid secret.
     single<PendingVoucherStore> {
-        SealedPendingVoucherStore(AndroidKeystoreBlobSealer(), SharedPreferencesBlobShelf(androidContext()))
+        SealedPendingVoucherStore(
+            AndroidKeystoreBlobSealer(),
+            SharedPreferencesBlobShelf(androidContext()),
+        )
     }
     single { PurchaseVoucherKeeper(WarrenJniPurchaseVoucherBridge, get()) }
     single {
@@ -233,8 +237,7 @@ val appModule = module {
             purchases = get(),
             pollScope = get<ApplicationScope>(),
         )
-    } bind
-        WarrenSubscriptionInvoker::class
+    } bind WarrenSubscriptionInvoker::class
     single {
         val subscriptions = get<WarrenSubscriptionUseCase>()
         HeldVoucherRedeemer(standing = get(), wallet = get()) { subscriptions.redeemHeldVouchers() }
@@ -412,8 +415,9 @@ val appModule = module {
     } bind NotificationProvider::class
     single { ForumActivityNotificationProvider(get<NotificationChannel.ForumActivity>().id) } binds
         arrayOf(NotificationProvider::class, ForumActivityAlerts::class)
-    single { AccountStrikeNotificationProvider(get<NotificationChannel.AccountStanding>().id) } binds
-        arrayOf(NotificationProvider::class, AccountStrikeAlerts::class)
+    single {
+        AccountStrikeNotificationProvider(get<NotificationChannel.AccountStanding>().id)
+    } binds arrayOf(NotificationProvider::class, AccountStrikeAlerts::class)
     // Compile-time product facts for lib modules (they cannot read the
     // app BuildConfig): the beta flavor drives the BETA banner and the
     // payment-surface masking.
@@ -451,7 +455,7 @@ class ApplicationScope private constructor(private val cs: CoroutineScope) : Cor
             ApplicationScope(
                 processScope(dispatchers.main) { throwable ->
                     Logger.e(throwable) { "Uncaught exception in an application-scoped job" }
-                }
+                },
             )
     }
 }

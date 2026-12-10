@@ -2,6 +2,9 @@ package com.warrenbrowse.vpn.feature.language.impl
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.warrenbrowse.vpn.lib.common.Lc
+import com.warrenbrowse.vpn.lib.common.constant.VIEW_MODEL_STOP_TIMEOUT
+import com.warrenbrowse.vpn.lib.common.toLc
 import java.util.Locale
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -9,9 +12,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.WhileSubscribed
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import com.warrenbrowse.vpn.lib.common.Lc
-import com.warrenbrowse.vpn.lib.common.constant.VIEW_MODEL_STOP_TIMEOUT
-import com.warrenbrowse.vpn.lib.common.toLc
 
 class LanguageViewModel(private val languageRepository: LanguageRepository) : ViewModel() {
 
@@ -38,10 +38,10 @@ class LanguageViewModel(private val languageRepository: LanguageRepository) : Vi
                                                 selected != null &&
                                                     locale.toLanguageTag() ==
                                                         selected.toLanguageTag(),
-                                        )
+                                        ),
                                     )
                                 }
-                            }
+                            },
                     )
                     .toLc<Unit, LanguageUiState>()
             }

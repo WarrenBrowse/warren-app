@@ -7,15 +7,13 @@ import java.time.format.FormatStyle
 import java.util.Locale
 
 /**
- * How the account "Paid until" row renders, mirroring the desktop
- * `FormattedAccountExpiry`: a known-past expiry is the red OUT OF TIME state,
- * a known-future expiry shows the date, and an unknown expiry (never fetched,
- * cached as 0) reads as "Currently unavailable" rather than a bogus 1970 date.
- * An account with no subscription at all is cached as a past instant, so it
- * reads OUT OF TIME like the desktop never-activated epoch, except while the
- * beta grant of a wallet just created is pending: the out-of-time gate holds
- * that read back, and the row says the access is being activated, without the
- * "Paid until" label.
+ * How the account "Paid until" row renders, mirroring the desktop `FormattedAccountExpiry`: a
+ * known-past expiry is the red OUT OF TIME state, a known-future expiry shows the date, and an
+ * unknown expiry (never fetched, cached as 0) reads as "Currently unavailable" rather than a bogus
+ * 1970 date. An account with no subscription at all is cached as a past instant, so it reads OUT OF
+ * TIME like the desktop never-activated epoch, except while the beta grant of a wallet just created
+ * is pending: the out-of-time gate holds that read back, and the row says the access is being
+ * activated, without the "Paid until" label.
  */
 sealed interface PaidUntilDisplay {
     val showsPaidUntilLabel: Boolean
@@ -38,17 +36,18 @@ internal fun paidUntilDisplay(
     expiryUnixSecs: Long,
     nowSecs: Long,
     betaGrantPending: Boolean = false,
-): PaidUntilDisplay = when {
-    expiryUnixSecs <= 0L -> PaidUntilDisplay.Unavailable
-    expiryUnixSecs <= nowSecs && betaGrantPending -> PaidUntilDisplay.BetaAccessPending
-    expiryUnixSecs <= nowSecs -> PaidUntilDisplay.OutOfTime
-    else -> PaidUntilDisplay.Date(expiryUnixSecs)
-}
+): PaidUntilDisplay =
+    when {
+        expiryUnixSecs <= 0L -> PaidUntilDisplay.Unavailable
+        expiryUnixSecs <= nowSecs && betaGrantPending -> PaidUntilDisplay.BetaAccessPending
+        expiryUnixSecs <= nowSecs -> PaidUntilDisplay.OutOfTime
+        else -> PaidUntilDisplay.Date(expiryUnixSecs)
+    }
 
 /**
- * What the account screen offers on this build, the same on the three clients. Payments are
- * closed on beta, where access comes from the server-side auto-voucher: a beta build offers
- * neither purchase nor voucher and names the free capped network under its BETA chip instead.
+ * What the account screen offers on this build, the same on the three clients. Payments are closed
+ * on beta, where access comes from the server-side auto-voucher: a beta build offers neither
+ * purchase nor voucher and names the free capped network under its BETA chip instead.
  */
 internal data class AccountOffer(val offersPayment: Boolean, val showsBetaNotice: Boolean)
 
@@ -56,11 +55,10 @@ internal fun accountOffer(isBeta: Boolean): AccountOffer =
     AccountOffer(offersPayment = !isBeta, showsBetaNotice = isBeta)
 
 /**
- * The big remaining-time headline on the subscription card: whole days
- * (floored), "less than a day" under 24 h, and the coarser unit above a month
- * and above a year. Only rendered while the subscription is active ([None]
- * otherwise). The home header names the same unit for the same expiry
- * (`accountTimeLeftLabel`), so the two thresholds must stay in step.
+ * The big remaining-time headline on the subscription card: whole days (floored), "less than a day"
+ * under 24 h, and the coarser unit above a month and above a year. Only rendered while the
+ * subscription is active ([None] otherwise). The home header names the same unit for the same
+ * expiry (`accountTimeLeftLabel`), so the two thresholds must stay in step.
  */
 sealed interface RemainingTime {
     data object None : RemainingTime
@@ -86,14 +84,13 @@ internal fun remainingTime(expiryUnixSecs: Long, nowSecs: Long): RemainingTime {
 }
 
 /**
- * How much time a voucher just credited, for the success line "%1$s was added,
- * account paid until %2$s." The JNI voucher result carries the new expiry only,
- * so the duration is the distance the expiry moved from where it would have
- * lapsed: the previous expiry when the account was still paid, now when it had
- * already lapsed (the server credits from the same boundary).
+ * How much time a voucher just credited, for the success line "%1$s was added, account paid until
+ * %2$s." The JNI voucher result carries the new expiry only, so the duration is the distance the
+ * expiry moved from where it would have lapsed: the previous expiry when the account was still
+ * paid, now when it had already lapsed (the server credits from the same boundary).
  *
- * [RemainingTime.None] when the expiry did not move, in which case the caller
- * falls back to the expiry-only line rather than claiming a zero credit.
+ * [RemainingTime.None] when the expiry did not move, in which case the caller falls back to the
+ * expiry-only line rather than claiming a zero credit.
  */
 internal fun creditedTime(
     previousExpiryUnixSecs: Long,
@@ -102,9 +99,9 @@ internal fun creditedTime(
 ): RemainingTime = remainingTime(newExpiryUnixSecs, maxOf(previousExpiryUnixSecs, nowSecs))
 
 /**
- * Expiry rendering for the paid-until row and the voucher success line:
- * medium date + short time, like the desktop `formatDate`
- * (`Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' })`).
+ * Expiry rendering for the paid-until row and the voucher success line: medium date + short time,
+ * like the desktop `formatDate` (`Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle:
+ * 'short' })`).
  */
 internal fun formatExpiryDateTime(
     expiryUnixSecs: Long,
@@ -126,10 +123,10 @@ private val CROCKFORD_32: Set<Char> =
     (('0'..'9') + ('A'..'H') + 'J' + 'K' + ('M'..'N') + ('P'..'T') + ('V'..'Z')).toSet()
 
 /**
- * Live input filter for the voucher field: uppercase, drop every char outside
- * the Crockford-32 alphabet (separators, spaces, ambiguous letters), cap at
- * [VOUCHER_RAW_LENGTH]. The stored value is always the raw 16-char secret; the
- * 4-4-4-4 dashes are display-only (see the dialog's visual transformation).
+ * Live input filter for the voucher field: uppercase, drop every char outside the Crockford-32
+ * alphabet (separators, spaces, ambiguous letters), cap at [VOUCHER_RAW_LENGTH]. The stored value
+ * is always the raw 16-char secret; the 4-4-4-4 dashes are display-only (see the dialog's visual
+ * transformation).
  */
 internal fun filterVoucherInput(raw: String): String =
     raw.uppercase(Locale.ROOT).filter { it in CROCKFORD_32 }.take(VOUCHER_RAW_LENGTH)

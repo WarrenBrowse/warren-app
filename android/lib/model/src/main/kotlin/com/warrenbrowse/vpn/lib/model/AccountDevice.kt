@@ -3,15 +3,16 @@ package com.warrenbrowse.vpn.lib.model
 import java.time.LocalDate
 
 /**
- * One device of the logged-in account, as the registry lists it. It names an
- * install of the account and the days it was used: it belongs on the account's own screens and
- * never in a log.
+ * One device of the logged-in account, as the registry lists it. It names an install of the account
+ * and the days it was used: it belongs on the account's own screens and never in a log.
  */
 data class AccountDevice(
     val id: String,
     /** As the registry keeps it; shown through [displayedName]. */
     val name: String,
-    /** The registry's spelling (`android`, `ios`, `macos`, `windows`, `linux`, `cli`, `browser`). */
+    /**
+     * The registry's spelling (`android`, `ios`, `macos`, `windows`, `linux`, `cli`, `browser`).
+     */
     val platform: String,
     val appVersion: String,
     /** The last UTC day it was seen, `null` when the registry wrote one this client cannot read. */
@@ -26,8 +27,8 @@ data class AccountDevice(
 data class AccountDeviceList(
     val devices: List<AccountDevice>,
     /**
-     * The last day a device of this account took the place of a Warren client too old to
-     * register; `null` when that never happened.
+     * The last day a device of this account took the place of a Warren client too old to register;
+     * `null` when that never happened.
      */
     val olderClientSeenOn: LocalDate?,
 )
@@ -86,5 +87,5 @@ fun List<AccountDevice>.inDisplayOrder(): List<AccountDevice> =
     sortedWith(
         compareByDescending<AccountDevice> { it.thisDevice }
             .thenByDescending { it.lastSeenOn }
-            .thenBy { it.displayedName }
+            .thenBy { it.displayedName },
     )

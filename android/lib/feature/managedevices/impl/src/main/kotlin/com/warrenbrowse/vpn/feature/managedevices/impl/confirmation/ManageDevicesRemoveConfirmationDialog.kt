@@ -16,8 +16,8 @@ private fun PreviewManageDevicesRemoveConfirmationDialog() {
 }
 
 /**
- * Confirms disconnecting another device of the account: it is revoked, and only the recovery
- * phrase brings it back, which is also why a lost or stolen device calls for a new account.
+ * Confirms disconnecting another device of the account: it is revoked, and only the recovery phrase
+ * brings it back, which is also why a lost or stolen device calls for a new account.
  */
 @Composable
 fun ManageDevicesRemoveConfirmation(name: String, onConfirm: () -> Unit, onBack: () -> Unit) {

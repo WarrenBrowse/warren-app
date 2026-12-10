@@ -6,9 +6,9 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 
 /**
- * The sentence after "You have no more VPN time left on this account." A beta build sells
- * nothing and offers its refresh under the body, so the body must not send the user to the
- * checkout or to a voucher (desktop `outOfTimeRecoveryHint`).
+ * The sentence after "You have no more VPN time left on this account." A beta build sells nothing
+ * and offers its refresh under the body, so the body must not send the user to the checkout or to a
+ * voucher (desktop `outOfTimeRecoveryHint`).
  */
 class OutOfTimeCopyTest {
 

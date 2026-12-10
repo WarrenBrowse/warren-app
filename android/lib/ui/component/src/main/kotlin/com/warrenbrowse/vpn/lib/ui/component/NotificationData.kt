@@ -9,30 +9,26 @@ import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material3.Text
-import com.warrenbrowse.vpn.lib.ui.designsystem.WarrenTextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.text.LinkInteractionListener
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.core.text.HtmlCompat
-import java.net.InetAddress
 import com.warrenbrowse.vpn.common.compose.createUriHook
+import com.warrenbrowse.vpn.lib.common.util.AccountStandingText
 import com.warrenbrowse.vpn.lib.model.AuthFailedError
 import com.warrenbrowse.vpn.lib.model.ErrorState
 import com.warrenbrowse.vpn.lib.model.ErrorStateCause
@@ -40,14 +36,15 @@ import com.warrenbrowse.vpn.lib.model.InAppNotification
 import com.warrenbrowse.vpn.lib.model.ParameterGenerationError
 import com.warrenbrowse.vpn.lib.model.StatusLevel
 import com.warrenbrowse.vpn.lib.model.StrikeNotice
-import com.warrenbrowse.vpn.lib.common.util.AccountStandingText
 import com.warrenbrowse.vpn.lib.model.WarrenAnnouncement
 import com.warrenbrowse.vpn.lib.model.WarrenNotice
 import com.warrenbrowse.vpn.lib.model.WarrenNoticeLevel
 import com.warrenbrowse.vpn.lib.ui.component.NotificationMessage.ClickableText
 import com.warrenbrowse.vpn.lib.ui.component.dialog.InfoDialog
 import com.warrenbrowse.vpn.lib.ui.component.dialog.WarrenAnnouncementDialog
+import com.warrenbrowse.vpn.lib.ui.designsystem.WarrenTextButton
 import com.warrenbrowse.vpn.lib.ui.theme.color.LocalWarrenSurfaces
+import java.net.InetAddress
 
 data class NotificationData(
     val title: AnnotatedString,
@@ -55,10 +52,9 @@ data class NotificationData(
     val statusLevel: StatusLevel,
     val action: NotificationAction? = null,
     /**
-     * Lines the message may take before it is ellipsised. Unbounded by
-     * default: every banner this app authors is written to fit. Only the
-     * operator notice sets it, because its text is not ours and the
-     * publication cap allows far more than a banner can hold.
+     * Lines the message may take before it is ellipsised. Unbounded by default: every banner this
+     * app authors is written to fit. Only the operator notice sets it, because its text is not ours
+     * and the publication cap allows far more than a banner can hold.
      */
     val messageMaxLines: Int = Int.MAX_VALUE,
     /** A labelled button the banner ends with, before its [action] (mockup 8d's "Install"). */
@@ -155,15 +151,14 @@ fun InAppNotification.toNotificationData(
                                     SpanStyle(
                                         textDecoration = TextDecoration.Underline,
                                         color = LocalWarrenSurfaces.current.homeText,
-                                    )
+                                    ),
                                 ) {
                                     append(stringResource(id = R.string.env_stand_down_re_enable))
                                 }
                                 append(DOT_CHAR)
                             },
                         onClick = onClickReEnableAfterStandDown,
-                        contentDescription =
-                            stringResource(id = R.string.env_stand_down_re_enable),
+                        contentDescription = stringResource(id = R.string.env_stand_down_re_enable),
                     ),
                 statusLevel = statusLevel,
             )
@@ -207,8 +202,7 @@ fun InAppNotification.toNotificationData(
                 title = stringResource(id = R.string.exit_switched_title),
                 message = stringResource(id = R.string.exit_switched_message),
                 statusLevel = statusLevel,
-                action =
-                    dismissAction(onClickDismissExitSwitched),
+                action = dismissAction(onClickDismissExitSwitched),
             )
         InAppNotification.TunnelStateBlocked ->
             NotificationData(
@@ -260,13 +254,14 @@ fun InAppNotification.toNotificationData(
                 title = AnnotatedString(stringResource(id = R.string.update_banner_title)),
                 message =
                     NotificationMessage.Text(
-                        AnnotatedString(stringResource(id = R.string.update_banner_version, version))
+                        AnnotatedString(
+                            stringResource(id = R.string.update_banner_version, version),
+                        ),
                     ),
                 statusLevel = statusLevel,
                 // The dismiss keeps the action slot: a banner the user cannot put away also
                 // hides whatever ranks below it.
-                action =
-                    dismissAction(onClickDismissUpdateAvailable),
+                action = dismissAction(onClickDismissUpdateAvailable),
                 button =
                     NotificationButton(
                         label = stringResource(id = R.string.update_banner_install),
@@ -283,8 +278,8 @@ fun InAppNotification.toNotificationData(
                                 withStyle(SpanStyle(textDecoration = TextDecoration.Underline)) {
                                     append(
                                         stringResource(
-                                            id = R.string.new_changelog_notification_message
-                                        )
+                                            id = R.string.new_changelog_notification_message,
+                                        ),
                                     )
                                 }
                             },
@@ -293,8 +288,7 @@ fun InAppNotification.toNotificationData(
                             stringResource(id = R.string.new_changelog_notification_message),
                     ),
                 statusLevel = statusLevel,
-                action =
-                    dismissAction(onClickDismissChangelog),
+                action = dismissAction(onClickDismissChangelog),
             )
 
         InAppNotification.AlwaysOnVpnAdvice ->
@@ -310,7 +304,7 @@ fun InAppNotification.toNotificationData(
                                     SpanStyle(
                                         textDecoration = TextDecoration.Underline,
                                         color = LocalWarrenSurfaces.current.homeText,
-                                    )
+                                    ),
                                 ) {
                                     append(stringResource(R.string.click_here))
                                 }
@@ -331,14 +325,16 @@ fun InAppNotification.toNotificationData(
                         text =
                             buildAnnotatedString {
                                 append(
-                                    stringResource(id = R.string.android_16_upgrade_warning_message)
+                                    stringResource(
+                                        id = R.string.android_16_upgrade_warning_message,
+                                    ),
                                 )
                                 append(SPACE_CHAR)
                                 withStyle(
                                     SpanStyle(
                                         textDecoration = TextDecoration.Underline,
                                         color = LocalWarrenSurfaces.current.homeText,
-                                    )
+                                    ),
                                 ) {
                                     append(stringResource(R.string.click_here))
                                 }
@@ -349,24 +345,21 @@ fun InAppNotification.toNotificationData(
                             stringResource(id = R.string.new_changelog_notification_message),
                     ),
                 statusLevel = statusLevel,
-                action =
-                    dismissAction(onClickDismissAndroid16UpgradeWarning),
+                action = dismissAction(onClickDismissAndroid16UpgradeWarning),
             )
     }
 
 /**
- * The compact entry of a launch announcement: the operator's headline as the
- * title, the body clamped under it, and the whole announcement one tap away.
+ * The compact entry of a launch announcement: the operator's headline as the title, the body
+ * clamped under it, and the whole announcement one tap away.
  *
- * The banner holds a two-line title and a clamped subtitle, which a headline, a
- * body, a code and a link cannot share, so the card's substance lives in
- * [WarrenAnnouncementDialog] and the single action slot is spent on the
- * dismissal: of the two controls it could carry, only the dismissal frees the
- * banner for the notice and the tunnel banners ranked under the announcement.
+ * The banner holds a two-line title and a clamped subtitle, which a headline, a body, a code and a
+ * link cannot share, so the card's substance lives in [WarrenAnnouncementDialog] and the single
+ * action slot is spent on the dismissal: of the two controls it could carry, only the dismissal
+ * frees the banner for the notice and the tunnel banners ranked under the announcement.
  *
- * Both strings are the operator's own, rendered as plain text and never through
- * HtmlCompat: the signed channel exists so that what the operator wrote is what
- * the user reads.
+ * Both strings are the operator's own, rendered as plain text and never through HtmlCompat: the
+ * signed channel exists so that what the operator wrote is what the user reads.
  */
 @Composable
 private fun launchAnnouncementBannerData(
@@ -391,35 +384,31 @@ private fun launchAnnouncementBannerData(
                 contentDescription = stringResource(R.string.announcement_read_in_full),
             ),
         statusLevel = statusLevel,
-        action =
-            dismissAction(onDismiss),
+        action = dismissAction(onDismiss),
         messageMaxLines = ANNOUNCEMENT_BANNER_MAX_LINES,
     )
 }
 
 /**
- * Lines the banner gives an announcement body before the dialog carries the
- * rest. Two: the headline already takes up to two of its own, and the connect
- * card has to stay on screen under both.
+ * Lines the banner gives an announcement body before the dialog carries the rest. Two: the headline
+ * already takes up to two of its own, and the connect card has to stay on screen under both.
  */
 private const val ANNOUNCEMENT_BANNER_MAX_LINES = 2
 
 /**
- * The operator's own words, shown as authored. Only the severity label is
- * translated: the message is rendered as plain text, never through HtmlCompat
- * and never through a resource, because the signed channel exists precisely so
- * that what the operator wrote is what the user reads.
+ * The operator's own words, shown as authored. Only the severity label is translated: the message
+ * is rendered as plain text, never through HtmlCompat and never through a resource, because the
+ * signed channel exists precisely so that what the operator wrote is what the user reads.
  *
- * The banner clamps it and the action opens the full text in a dialog (the
- * desktop's expand-text action): the publication cap is 500 characters, which
- * no banner can hold without pushing the connect card off the screen.
+ * The banner clamps it and the action opens the full text in a dialog (the desktop's expand-text
+ * action): the publication cap is 500 characters, which no banner can hold without pushing the
+ * connect card off the screen.
  */
 /**
- * A port-forward strike (desktop `WarrenAccountStrikeNotificationProvider`):
- * the warning with its case reference, the text opening the page that says how
- * to contest it, and the single action slot putting the banner away. The
- * warning stays listed in the port-forwarding screen, and the next strike
- * raises the banner again.
+ * A port-forward strike (desktop `WarrenAccountStrikeNotificationProvider`): the warning with its
+ * case reference, the text opening the page that says how to contest it, and the single action slot
+ * putting the banner away. The warning stays listed in the port-forwarding screen, and the next
+ * strike raises the banner again.
  */
 @Composable
 private fun accountStrikeBannerData(
@@ -443,8 +432,7 @@ private fun accountStrikeBannerData(
                 contentDescription = stringResource(R.string.account_strike_contest_link),
             ),
         statusLevel = statusLevel,
-        action =
-            dismissAction(onDismiss),
+        action = dismissAction(onDismiss),
     )
 }
 
@@ -503,9 +491,9 @@ private fun operatorNoticeBannerData(
 }
 
 /**
- * Lines the banner gives an operator notice before the expand action carries
- * the rest. Three: enough for a sentence the operator can rely on being read
- * at a glance, short enough to leave the connect card on screen.
+ * Lines the banner gives an operator notice before the expand action carries the rest. Three:
+ * enough for a sentence the operator can rely on being read at a glance, short enough to leave the
+ * connect card on screen.
  */
 private const val NOTICE_BANNER_MAX_LINES = 3
 
@@ -531,7 +519,7 @@ private fun errorMessageBannerData(
                                 SpanStyle(
                                     textDecoration = TextDecoration.Underline,
                                     color = LocalWarrenSurfaces.current.homeText,
-                                )
+                                ),
                             ) {
                                 append(stringResource(id = R.string.manage_devices))
                             }
@@ -601,7 +589,7 @@ private fun ErrorState.errorLinkAction(onClickManageDevices: () -> Unit): Notifi
                         onClick = {
                             troubleshootShown = false
                             openForum()
-                        }
+                        },
                     ) {
                         Text(text = stringResource(R.string.troubleshoot_report_forum))
                     }
@@ -615,11 +603,12 @@ private fun ErrorState.errorLinkAction(onClickManageDevices: () -> Unit): Notifi
         )
     }
 
-    val onClick = when {
-        isPortForwardingBan() -> openReports
-        isReportWorthy() -> openForum
-        else -> return null
-    }
+    val onClick =
+        when {
+            isPortForwardingBan() -> openReports
+            isReportWorthy() -> openForum
+            else -> return null
+        }
     return NotificationAction(
         icon = Icons.AutoMirrored.Rounded.OpenInNew,
         onClick = onClick,
@@ -628,10 +617,9 @@ private fun ErrorState.errorLinkAction(onClickManageDevices: () -> Unit): Notifi
 }
 
 /**
- * The self-service steps for the causes an Android user can actually act on.
- * Null means there is nothing to try, so the banner keeps the direct forum link.
- * The leak state is excluded on purpose: its copy is the generic
- * "unable to block all traffic" line, whose only remedy is a report.
+ * The self-service steps for the causes an Android user can actually act on. Null means there is
+ * nothing to try, so the banner keeps the direct forum link. The leak state is excluded on purpose:
+ * its copy is the generic "unable to block all traffic" line, whose only remedy is a report.
  */
 @Composable
 private fun ErrorState.troubleshootSteps(): String? {
@@ -683,7 +671,7 @@ private fun String.formatWithHtml(): AnnotatedString =
                 SpanStyle(
                     color = LocalWarrenSurfaces.current.homeText,
                     fontWeight = FontWeight.ExtraBold,
-                )
+                ),
         )
 
 // The banner titles are the uppercase-authored banner_* resources, not the
@@ -695,8 +683,7 @@ private fun ErrorState.title(): String {
     return when {
         cause is ErrorStateCause.InvalidDnsServers ->
             stringResource(R.string.banner_blocking_internet)
-        cause is ErrorStateCause.NotPrepared ->
-            stringResource(R.string.banner_vpn_permission_error)
+        cause is ErrorStateCause.NotPrepared -> stringResource(R.string.banner_vpn_permission_error)
         cause is ErrorStateCause.OtherAlwaysOnApp ->
             stringResource(R.string.banner_always_on_vpn_error, cause.appName)
         cause is ErrorStateCause.OtherLegacyAlwaysOnApp ->
@@ -723,8 +710,7 @@ private fun ErrorState.message(): AnnotatedString {
         isBlocking ||
             cause is ErrorStateCause.WarrenTrafficReleased ||
             cause.isBan() ||
-            isCausedByAnotherDevice ->
-            cause.errorMessageId().formatWithHtml()
+            isCausedByAnotherDevice -> cause.errorMessageId().formatWithHtml()
         else -> stringResource(R.string.failed_to_block_internet).formatWithHtml()
     }
 }
@@ -737,8 +723,7 @@ private fun ErrorStateCause.errorMessageId(): String =
         is ErrorStateCause.FirewallPolicyError -> stringResource(R.string.set_firewall_policy_error)
         is ErrorStateCause.DnsError -> stringResource(R.string.set_dns_error)
         is ErrorStateCause.StartTunnelError -> stringResource(R.string.start_tunnel_error)
-        is ErrorStateCause.WarrenTunnelFlapping ->
-            stringResource(R.string.warren_tunnel_flapping)
+        is ErrorStateCause.WarrenTunnelFlapping -> stringResource(R.string.warren_tunnel_flapping)
         is ErrorStateCause.WarrenNoDialableNetwork ->
             stringResource(R.string.warren_no_dialable_network)
         is ErrorStateCause.WarrenTrafficReleased -> stringResource(R.string.warren_traffic_released)
@@ -757,17 +742,15 @@ private fun ErrorStateCause.errorMessageId(): String =
                 R.string.invalid_dns_servers,
                 addresses.joinToString { address -> address.addressString() },
             )
-        is ErrorStateCause.NoRelaysMatchSelectedPort ->
-            stringResource(R.string.no_matching_relay)
+        is ErrorStateCause.NoRelaysMatchSelectedPort -> stringResource(R.string.no_matching_relay)
         is ErrorStateCause.InvalidIpv6Config -> stringResource(R.string.invalid_ipv6_config)
     }
 
 /**
- * The suspension copy for a forwarded-port ban names the appeal page, so the
- * URL is interpolated: telling the user to contact support with no channel is
- * the dead end this replaces. A ban whose lapse is known says until when, in
- * the UTC day the API writes it in. Every other auth failure is a plain
- * resource.
+ * The suspension copy for a forwarded-port ban names the appeal page, so the URL is interpolated:
+ * telling the user to contact support with no channel is the dead end this replaces. A ban whose
+ * lapse is known says until when, in the UTC day the API writes it in. Every other auth failure is
+ * a plain resource.
  */
 @Composable
 private fun AuthFailedError.authFailedMessage(): String {
@@ -787,7 +770,10 @@ private fun AuthFailedError.authFailedMessage(): String {
                 )
         is AuthFailedError.Banned ->
             lapsesAtUnixSecs?.let {
-                stringResource(R.string.auth_failed_banned_until, AccountStandingText.day(it, locale))
+                stringResource(
+                    R.string.auth_failed_banned_until,
+                    AccountStandingText.day(it, locale),
+                )
             } ?: stringResource(R.string.auth_failed_banned)
         else -> stringResource(errorMessageId())
     }
@@ -835,4 +821,3 @@ private fun InetAddress.addressString(): String {
 
     return address
 }
-

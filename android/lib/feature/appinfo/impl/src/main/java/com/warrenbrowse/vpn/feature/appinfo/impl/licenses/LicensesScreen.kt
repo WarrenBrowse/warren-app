@@ -38,7 +38,7 @@ fun Licenses(navArgs: LicensesNavKey, navigator: Navigator) {
     val resources = LocalResources.current
     val licenseText = remember {
         formatLicenseText(
-            resources.openRawResource(R.raw.gpl_3_0).bufferedReader().use { it.readText() }
+            resources.openRawResource(R.raw.gpl_3_0).bufferedReader().use { it.readText() },
         )
     }
     val appSource = appSourceUrl(navArgs.version, productFlags.isBeta)

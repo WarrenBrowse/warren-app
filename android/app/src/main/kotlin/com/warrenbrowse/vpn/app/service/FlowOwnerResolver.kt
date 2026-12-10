@@ -10,10 +10,10 @@ import java.net.InetSocketAddress
 import java.net.UnknownHostException
 
 /**
- * The platform calls behind "Country per app" (docs/app-routing.md section 3.5): which uid owns
- * the socket of a flow seen on the TUN, and which packages that uid carries. The engine calls both
- * by name from `warren-jni/src/android_app_routes.rs`, once per new flow and once per uid, never
- * per packet; `proguard-rules.pro` keeps their names.
+ * The platform calls behind "Country per app" (docs/app-routing.md section 3.5): which uid owns the
+ * socket of a flow seen on the TUN, and which packages that uid carries. The engine calls both by
+ * name from `warren-jni/src/android_app_routes.rs`, once per new flow and once per uid, never per
+ * packet; `proguard-rules.pro` keeps their names.
  *
  * Neither the addresses nor the answers are logged: which app talks to which host is the user's.
  */

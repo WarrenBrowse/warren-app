@@ -1,6 +1,5 @@
 package com.warrenbrowse.vpn.feature.settings.impl.support
 
-import com.warrenbrowse.vpn.lib.ui.theme.WarrenFonts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -41,18 +40,17 @@ import com.warrenbrowse.vpn.lib.ui.designsystem.PrimaryButton
 import com.warrenbrowse.vpn.lib.ui.designsystem.WarrenCircularProgressIndicatorSmall
 import com.warrenbrowse.vpn.lib.ui.resource.R
 import com.warrenbrowse.vpn.lib.ui.theme.Dimens
+import com.warrenbrowse.vpn.lib.ui.theme.WarrenFonts
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
 /**
- * The forum sign-in finished by hand: the approval page shows its session id
- * as a code when tapping its button did not open the app (a browser that
- * asks first, no handler, an old install). Typing it here raises the very same
- * consent prompt a deep link would, so the browser stops being a single point
- * of failure between the forum and the wallet. The forum's attach page prints
- * its session id the same way, and a code from there raises the attach
- * consent instead: the broker is asked which one it holds, with the screen
- * saying so meanwhile.
+ * The forum sign-in finished by hand: the approval page shows its session id as a code when tapping
+ * its button did not open the app (a browser that asks first, no handler, an old install). Typing
+ * it here raises the very same consent prompt a deep link would, so the browser stops being a
+ * single point of failure between the forum and the wallet. The forum's attach page prints its
+ * session id the same way, and a code from there raises the attach consent instead: the broker is
+ * asked which one it holds, with the screen saying so meanwhile.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

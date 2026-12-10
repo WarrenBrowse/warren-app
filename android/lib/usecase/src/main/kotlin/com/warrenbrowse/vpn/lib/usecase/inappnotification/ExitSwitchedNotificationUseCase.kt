@@ -8,11 +8,10 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
- * "EXIT SWITCHED": an automatic retry landed on another exit than the one that
- * dropped (desktop WarrenFailoverNotificationProvider). The banner shows while
- * the failover count is ahead of what the user acknowledged, so dismissing it
- * keeps it down until the next switch, and a switch that happened while the
- * screen was away is still read.
+ * "EXIT SWITCHED": an automatic retry landed on another exit than the one that dropped (desktop
+ * WarrenFailoverNotificationProvider). The banner shows while the failover count is ahead of what
+ * the user acknowledged, so dismissing it keeps it down until the next switch, and a switch that
+ * happened while the screen was away is still read.
  */
 class ExitSwitchedNotificationUseCase(private val failoverProvider: WarrenFailoverProvider) :
     InAppNotificationUseCase {

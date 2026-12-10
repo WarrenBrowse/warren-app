@@ -1,5 +1,8 @@
 package com.warrenbrowse.vpn.lib.repository
 
+import com.warrenbrowse.vpn.lib.model.AppExit
+import com.warrenbrowse.vpn.lib.model.RoutingOp
+import com.warrenbrowse.vpn.lib.model.SplitTunnelMode
 import io.mockk.every
 import io.mockk.mockk
 import kotlin.test.assertEquals
@@ -9,16 +12,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
-import com.warrenbrowse.vpn.lib.model.AppExit
-import com.warrenbrowse.vpn.lib.model.RoutingOp
-import com.warrenbrowse.vpn.lib.model.SplitTunnelMode
 import org.junit.jupiter.api.Test
 
 /**
- * The count the connect screen shows under the connection state. It follows
- * what the tunnel carries, not what the list holds: an uninstalled app is not
- * protected, and a list with nothing installed leaves a full tunnel, which is
- * not "VPN only for" anything.
+ * The count the connect screen shows under the connection state. It follows what the tunnel
+ * carries, not what the list holds: an uninstalled app is not protected, and a list with nothing
+ * installed leaves a full tunnel, which is not "VPN only for" anything.
  */
 class SplitTunnelingRepositoryTest {
 
@@ -38,10 +37,13 @@ class SplitTunnelingRepositoryTest {
         }
     private val installed = setOf("org.bank", "org.mail", "org.chat")
 
-    private fun repository() = SplitTunnelingRepository(settings, isAppInstalled = { it in installed })
+    private fun repository() =
+        SplitTunnelingRepository(settings, isAppInstalled = { it in installed })
 
     private fun SplitTunnelingRepository.awaitCount(predicate: (Int?) -> Boolean): Int? =
-        runBlocking { withTimeout(TIMEOUT_MS) { vpnOnlyForCount.first(predicate) } }
+        runBlocking {
+            withTimeout(TIMEOUT_MS) { vpnOnlyForCount.first(predicate) }
+        }
 
     @Test
     fun `vpn only for counts the included apps on the device`() {
@@ -124,13 +126,28 @@ class SplitTunnelingRepositoryTest {
                 every { lockApp(any()) } answers { written += "lock ${firstArg<Any>()}" }
                 every { unlockApp(any()) } answers { written += "unlock ${firstArg<Any>()}" }
                 every { setSplitMode(any()) } answers { written += "mode ${firstArg<Any>()}" }
-                every { addExcludedApp(any()) } answers { written += "+excluded ${firstArg<Any>()}" }
-                every { removeExcludedApp(any()) } answers { written += "-excluded ${firstArg<Any>()}" }
-                every { addIncludedApp(any()) } answers { written += "+included ${firstArg<Any>()}" }
-                every { removeIncludedApp(any()) } answers { written += "-included ${firstArg<Any>()}" }
+                every { addExcludedApp(any()) } answers
+                    {
+                        written += "+excluded ${firstArg<Any>()}"
+                    }
+                every { removeExcludedApp(any()) } answers
+                    {
+                        written += "-excluded ${firstArg<Any>()}"
+                    }
+                every { addIncludedApp(any()) } answers
+                    {
+                        written += "+included ${firstArg<Any>()}"
+                    }
+                every { removeIncludedApp(any()) } answers
+                    {
+                        written += "-included ${firstArg<Any>()}"
+                    }
                 every { setAppExit(any(), any()) } answers { written += "exit ${firstArg<Any>()}" }
                 every { clearAppExit(any()) } answers { written += "-exit ${firstArg<Any>()}" }
-                every { setAppExitsEnabled(any()) } answers { written += "exits ${firstArg<Any>()}" }
+                every { setAppExitsEnabled(any()) } answers
+                    {
+                        written += "exits ${firstArg<Any>()}"
+                    }
             }
         val repository = SplitTunnelingRepository(recording, isAppInstalled = { true })
 
@@ -146,7 +163,7 @@ class SplitTunnelingRepositoryTest {
                 RoutingOp.SetSplitMode(SplitTunnelMode.Exclude),
                 RoutingOp.Lock("org.bank"),
                 RoutingOp.Unlock("org.mail"),
-            )
+            ),
         )
 
         assertEquals(
@@ -168,14 +185,15 @@ class SplitTunnelingRepositoryTest {
 
     @Test
     fun `a lock brings the service up to hold the app, and nothing else does`() {
-        val relaxed = mockk<WarrenLocalSettingsRepository>(relaxed = true) {
-            every { splitMode } returns this@SplitTunnelingRepositoryTest.splitMode
-            every { includedApps } returns included
-            every { excludedApps } returns MutableStateFlow(emptySet())
-            every { appExits } returns this@SplitTunnelingRepositoryTest.appExits
-            every { appExitsEnabled } returns this@SplitTunnelingRepositoryTest.appExitsEnabled
-            every { lockedApps } returns locked
-        }
+        val relaxed =
+            mockk<WarrenLocalSettingsRepository>(relaxed = true) {
+                every { splitMode } returns this@SplitTunnelingRepositoryTest.splitMode
+                every { includedApps } returns included
+                every { excludedApps } returns MutableStateFlow(emptySet())
+                every { appExits } returns this@SplitTunnelingRepositoryTest.appExits
+                every { appExitsEnabled } returns this@SplitTunnelingRepositoryTest.appExitsEnabled
+                every { lockedApps } returns locked
+            }
         var holds = 0
         val repository = SplitTunnelingRepository(relaxed, { true }) { holds++ }
 

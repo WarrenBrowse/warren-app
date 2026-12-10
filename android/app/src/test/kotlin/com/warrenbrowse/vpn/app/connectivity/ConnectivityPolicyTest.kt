@@ -35,7 +35,7 @@ class ConnectivityPolicyTest {
         val dualStackFleet = RelayFamilies(RelayFamilies.IPV4 or RelayFamilies.IPV6)
         assertTrue(Connectivity.Online(IpAvailability.Ipv6).canDialRelay(dualStackFleet))
         assertFalse(
-            Connectivity.Online(IpAvailability.Ipv6).isOnlineWithNoDialableFamily(dualStackFleet)
+            Connectivity.Online(IpAvailability.Ipv6).isOnlineWithNoDialableFamily(dualStackFleet),
         )
     }
 
@@ -52,7 +52,7 @@ class ConnectivityPolicyTest {
     fun `a dual stack device dials whatever the fleet publishes`() {
         for (mask in listOf(RelayFamilies.IPV4, RelayFamilies.IPV6)) {
             assertTrue(
-                Connectivity.Online(IpAvailability.Ipv4AndIpv6).canDialRelay(RelayFamilies(mask))
+                Connectivity.Online(IpAvailability.Ipv4AndIpv6).canDialRelay(RelayFamilies(mask)),
             )
         }
     }
@@ -89,7 +89,7 @@ class ConnectivityPolicyTest {
         assertFalse(Connectivity.Offline.isOnlineWithNoDialableFamily())
         assertFalse(Connectivity.Online(IpAvailability.Ipv4).isOnlineWithNoDialableFamily())
         assertFalse(
-            Connectivity.Online(IpAvailability.Ipv4AndIpv6).isOnlineWithNoDialableFamily()
+            Connectivity.Online(IpAvailability.Ipv4AndIpv6).isOnlineWithNoDialableFamily(),
         )
         // PresumeOnline means the platform could not resolve the state: it is
         // dialed rather than named as a dead network.

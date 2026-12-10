@@ -9,10 +9,9 @@ import kotlin.test.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * The one system-boundary adapter of the Android stand-down. It exists because
- * `getPackageInfo` answers "absent" by throwing, and a thrown lookup left
- * uncaught would take the whole app start down instead of reporting that
- * nothing outranks this install.
+ * The one system-boundary adapter of the Android stand-down. It exists because `getPackageInfo`
+ * answers "absent" by throwing, and a thrown lookup left uncaught would take the whole app start
+ * down instead of reporting that nothing outranks this install.
  */
 class ProductPackageLookupTest {
 

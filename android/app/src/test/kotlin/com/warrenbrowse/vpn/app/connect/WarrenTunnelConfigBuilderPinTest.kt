@@ -28,7 +28,9 @@ class WarrenTunnelConfigBuilderPinTest : WarrenTunnelConfigBuilderFixtures() {
                     asked += relays
                     exit != sampleRelay.exitPubkeyHex
                 },
-            ) { stubDirectory }
+            ) {
+                stubDirectory
+            }
 
         assertTrue(builder.exitWithdrawn(sampleRelay.exitPubkeyHex))
         assertFalse(builder.exitWithdrawn("ef".repeat(32)))
@@ -44,7 +46,9 @@ class WarrenTunnelConfigBuilderPinTest : WarrenTunnelConfigBuilderFixtures() {
                 mockCatalog(emptyList()),
                 ScriptedExitPins(),
                 { _, _ -> error("nothing to judge") },
-            ) { stubDirectory }
+            ) {
+                stubDirectory
+            }
 
         assertFalse(builder.exitWithdrawn(sampleRelay.exitPubkeyHex))
     }
@@ -150,10 +154,10 @@ class WarrenTunnelConfigBuilderPinTest : WarrenTunnelConfigBuilderFixtures() {
     }
 
     /**
-     * Process start, nothing in memory, a pinned country whose only exit the signed list
-     * withdraws: the fresh connect widens to an exit elsewhere (the pin's own rule answers
-     * nothing, the unpinned rule runs), and the session it dials is named as off the pin, which
-     * is what raises the notice once it connects.
+     * Process start, nothing in memory, a pinned country whose only exit the signed list withdraws:
+     * the fresh connect widens to an exit elsewhere (the pin's own rule answers nothing, the
+     * unpinned rule runs), and the session it dials is named as off the pin, which is what raises
+     * the notice once it connects.
      */
     @Test
     fun `a fresh connect to a pin the list withdraws dials elsewhere and is named off the pin`() {
@@ -191,7 +195,9 @@ class WarrenTunnelConfigBuilderPinTest : WarrenTunnelConfigBuilderFixtures() {
                     asked += country to exit
                     entryServes
                 },
-            ) { stubDirectory }
+            ) {
+                stubDirectory
+            }
 
         assertFalse(builder.pinServable())
         entryServes = true
@@ -206,7 +212,9 @@ class WarrenTunnelConfigBuilderPinTest : WarrenTunnelConfigBuilderFixtures() {
                 ScriptedExitPins(resolveAnswer = sampleRelay.exitId),
                 { _, _ -> true },
                 { _, _, _ -> error("one hop has no entry country to judge") },
-            ) { stubDirectory }
+            ) {
+                stubDirectory
+            }
         assertTrue(oneHop.pinServable())
     }
 

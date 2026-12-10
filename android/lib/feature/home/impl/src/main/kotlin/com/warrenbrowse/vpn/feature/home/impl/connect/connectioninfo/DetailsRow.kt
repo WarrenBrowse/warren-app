@@ -35,8 +35,8 @@ internal fun detailsRows(details: ConnectionDetails?, autoRecoveryCount: Int): L
                     details?.outIpv4Address,
                     details?.outIpv6Address,
                     details?.outFallback,
-                )
-            )
+                ),
+            ),
         )
         add(DetailsRow.Divider)
         add(DetailsRow.Reconnects(autoRecoveryCount))

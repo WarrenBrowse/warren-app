@@ -14,7 +14,10 @@ class ForumActivityNotificationProviderTest {
     fun nothing_is_posted_until_a_rise_is_announced() {
         val provider = ForumActivityNotificationProvider(channel)
 
-        assertEquals(NotificationUpdate.Cancel(provider.notificationId), provider.notifications.value)
+        assertEquals(
+            NotificationUpdate.Cancel(provider.notificationId),
+            provider.notifications.value,
+        )
     }
 
     @Test
@@ -41,6 +44,9 @@ class ForumActivityNotificationProviderTest {
 
         provider.clear()
 
-        assertEquals(NotificationUpdate.Cancel(provider.notificationId), provider.notifications.value)
+        assertEquals(
+            NotificationUpdate.Cancel(provider.notificationId),
+            provider.notifications.value,
+        )
     }
 }

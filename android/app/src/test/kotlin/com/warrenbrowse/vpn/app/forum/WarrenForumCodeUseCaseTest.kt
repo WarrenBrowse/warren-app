@@ -10,11 +10,10 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * A session id typed under "Sign in to the forum with a code" is placed by
- * two unsigned reads before any consent is raised: the forum's attach page
- * prints its session id in the same shape as the sign-in code, and the
- * reporter of 2026-09-07 typed one into this screen four times and was told
- * four times that a sign-in had expired.
+ * A session id typed under "Sign in to the forum with a code" is placed by two unsigned reads
+ * before any consent is raised: the forum's attach page prints its session id in the same shape as
+ * the sign-in code, and the reporter of 2026-09-07 typed one into this screen four times and was
+ * told four times that a sign-in had expired.
  */
 class WarrenForumCodeUseCaseTest {
 
@@ -45,32 +44,39 @@ class WarrenForumCodeUseCaseTest {
     }
 
     @Test
-    fun a_code_the_broker_holds_as_an_attach_session_opens_the_attach_consent_with_its_topic() = runTest {
-        val h = Harness(FakeJniBridge(codeProbeAnswer = { """{"kind":"attach","topic_id":199}""" }))
+    fun a_code_the_broker_holds_as_an_attach_session_opens_the_attach_consent_with_its_topic() =
+        runTest {
+            val h =
+                Harness(FakeJniBridge(codeProbeAnswer = { """{"kind":"attach","topic_id":199}""" }))
 
-        h.useCase.requestSignIn(sid)
+            h.useCase.requestSignIn(sid)
 
-        assertEquals(forumAttachLinkFromCode(sid, topicId = 199L), h.attachController.pending.value)
-        assertNull(h.loginController.pending.value)
-        val fields = h.linkReceived()
-        assertTrue(fields.contains(JournalField.Source(LinkSource.TYPED_CODE)))
-        assertTrue(fields.contains(JournalField.Kind(ForumLinkKind.ATTACH)))
-        assertTrue(fields.contains(JournalField.Verdict("accepted")))
-        assertTrue(fields.contains(JournalField.PreTopic(false)))
-    }
+            assertEquals(
+                forumAttachLinkFromCode(sid, topicId = 199L),
+                h.attachController.pending.value,
+            )
+            assertNull(h.loginController.pending.value)
+            val fields = h.linkReceived()
+            assertTrue(fields.contains(JournalField.Source(LinkSource.TYPED_CODE)))
+            assertTrue(fields.contains(JournalField.Kind(ForumLinkKind.ATTACH)))
+            assertTrue(fields.contains(JournalField.Verdict("accepted")))
+            assertTrue(fields.contains(JournalField.PreTopic(false)))
+        }
 
     @Test
-    fun a_pre_topic_attach_session_opens_the_attach_consent_for_the_report_being_composed() = runTest {
-        val h = Harness(FakeJniBridge(codeProbeAnswer = { """{"kind":"attach","topic_id":0}""" }))
+    fun a_pre_topic_attach_session_opens_the_attach_consent_for_the_report_being_composed() =
+        runTest {
+            val h =
+                Harness(FakeJniBridge(codeProbeAnswer = { """{"kind":"attach","topic_id":0}""" }))
 
-        h.useCase.requestSignIn(sid)
+            h.useCase.requestSignIn(sid)
 
-        assertEquals(
-            forumAttachLinkFromCode(sid, topicId = ForumAttachLink.PRE_TOPIC),
-            h.attachController.pending.value,
-        )
-        assertTrue(h.linkReceived().contains(JournalField.PreTopic(true)))
-    }
+            assertEquals(
+                forumAttachLinkFromCode(sid, topicId = ForumAttachLink.PRE_TOPIC),
+                h.attachController.pending.value,
+            )
+            assertTrue(h.linkReceived().contains(JournalField.PreTopic(true)))
+        }
 
     @Test
     fun an_attach_placement_without_a_topic_falls_back_to_the_login_consent() = runTest {
@@ -97,17 +103,18 @@ class WarrenForumCodeUseCaseTest {
     }
 
     @Test
-    fun a_code_the_probe_cannot_place_falls_back_to_the_login_consent_which_preflights_again() = runTest {
-        // The login flow re-reads the session status before signing, so an
-        // unplaced code costs nothing it did not cost before the probe existed.
-        val h = Harness(FakeJniBridge(codeProbeAnswer = { """{"kind":"unknown"}""" }))
+    fun a_code_the_probe_cannot_place_falls_back_to_the_login_consent_which_preflights_again() =
+        runTest {
+            // The login flow re-reads the session status before signing, so an
+            // unplaced code costs nothing it did not cost before the probe existed.
+            val h = Harness(FakeJniBridge(codeProbeAnswer = { """{"kind":"unknown"}""" }))
 
-        h.useCase.requestSignIn(sid)
+            h.useCase.requestSignIn(sid)
 
-        assertEquals(forumLoginLinkFromCode(sid), h.loginController.pending.value)
-        assertNull(h.attachController.pending.value)
-        assertTrue(h.linkReceived().contains(JournalField.Class("unknown")))
-    }
+            assertEquals(forumLoginLinkFromCode(sid), h.loginController.pending.value)
+            assertNull(h.attachController.pending.value)
+            assertTrue(h.linkReceived().contains(JournalField.Class("unknown")))
+        }
 
     @Test
     fun a_probe_that_throws_is_journaled_as_such_and_still_raises_the_login_consent() = runTest {
@@ -134,7 +141,11 @@ class WarrenForumCodeUseCaseTest {
         // `withTimeoutOrNull` cannot interrupt a blocking native call, so the
         // reads themselves are bounded in Rust with the budget the use case
         // holds, and the Kotlin bound is only the belt over it.
-        val h = Harness(FakeJniBridge(codeProbeAnswer = { """{"kind":"login"}""" }), probeTimeoutMillis = 7_000L)
+        val h =
+            Harness(
+                FakeJniBridge(codeProbeAnswer = { """{"kind":"login"}""" }),
+                probeTimeoutMillis = 7_000L,
+            )
 
         h.useCase.requestSignIn(sid)
 
@@ -151,7 +162,7 @@ class WarrenForumCodeUseCaseTest {
                 codeProbeAnswer = {
                     Thread.sleep(2_000)
                     """{"kind":"attach","topic_id":199}"""
-                }
+                },
             )
         val h = Harness(jni, ioDispatcher = Dispatchers.IO, probeTimeoutMillis = 100L)
 

@@ -4,13 +4,13 @@ import com.warrenbrowse.vpn.fixtures.ClientRulesFixtures
 import com.warrenbrowse.vpn.fixtures.ClientRulesFixtures.cases
 import com.warrenbrowse.vpn.fixtures.ClientRulesFixtures.string
 import com.warrenbrowse.vpn.fixtures.ClientRulesFixtures.stringOrNull
+import com.warrenbrowse.vpn.lib.model.forum.ForumIdentity
+import com.warrenbrowse.vpn.lib.repository.ReportSubmitOutcome
+import java.time.Instant
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
-import com.warrenbrowse.vpn.lib.model.forum.ForumIdentity
-import com.warrenbrowse.vpn.lib.repository.ReportSubmitOutcome
-import java.time.Instant
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -20,7 +20,7 @@ class ReportOutcomeTest {
     fun a_created_envelope_carries_the_topic_the_logs_status_and_the_identity() {
         val outcome =
             parseReportOutcome(
-                """{"handle":"lusab-babad-dovok","logs":"attached","notify_slot":7,"ok":true,"topic_id":142,"topic_url":"https://forum.warrenbrowse.com/t/142"}"""
+                """{"handle":"lusab-babad-dovok","logs":"attached","notify_slot":7,"ok":true,"topic_id":142,"topic_url":"https://forum.warrenbrowse.com/t/142"}""",
             )
         assertEquals(
             ReportSubmitOutcome.Created(
@@ -48,7 +48,8 @@ class ReportOutcomeTest {
             parseReportOutcome("""{"ok":false,"error":"error","reason":"http-418"}"""),
         )
         // The one `reason` with its own screen: the resend-without-logs offer.
-        val timedOut = parseReportOutcome("""{"ok":false,"error":"error","reason":"upload-timeout"}""")
+        val timedOut =
+            parseReportOutcome("""{"ok":false,"error":"error","reason":"upload-timeout"}""")
         assertEquals(ReportSubmitOutcome.UploadTimedOut, timedOut)
         assertEquals("upload-timeout", reportOutcomeClass(timedOut))
         assertTrue(parseReportOutcome("nope") is ReportSubmitOutcome.Failure)
@@ -57,10 +58,15 @@ class ReportOutcomeTest {
     @Test
     fun a_topic_url_off_the_forum_host_is_dropped_and_the_topic_shown_without_a_link() {
         fun urlOf(topicUrl: String) =
-            (parseReportOutcome("""{"ok":true,"topic_id":1,"topic_url":"$topicUrl","logs":"none"}""")
+            (parseReportOutcome(
+                    """{"ok":true,"topic_id":1,"topic_url":"$topicUrl","logs":"none"}""",
+                )
                     as ReportSubmitOutcome.Created)
                 .topicUrl
-        assertEquals("https://forum.warrenbrowse.com/t/1", urlOf("https://forum.warrenbrowse.com/t/1"))
+        assertEquals(
+            "https://forum.warrenbrowse.com/t/1",
+            urlOf("https://forum.warrenbrowse.com/t/1"),
+        )
         // The screen opens the value in the browser on one tap, as a link the
         // app vouched for: a broker answer must not be able to steer it.
         assertEquals("", urlOf("https://evil.example/t/1"))
@@ -108,7 +114,10 @@ class ReportOutcomeTest {
                             topicUrl = expect.stringOrNull("topic_url") ?: "",
                             identity =
                                 expect.stringOrNull("handle")?.let {
-                                    ForumIdentity(it, expect["notify_slot"]?.jsonPrimitive?.intOrNull)
+                                    ForumIdentity(
+                                        it,
+                                        expect["notify_slot"]?.jsonPrimitive?.intOrNull,
+                                    )
                                 },
                             logs = expect.string("logs"),
                         )

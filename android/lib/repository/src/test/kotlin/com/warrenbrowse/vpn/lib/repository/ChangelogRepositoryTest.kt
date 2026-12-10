@@ -1,10 +1,10 @@
 package com.warrenbrowse.vpn.lib.repository
 
+import com.warrenbrowse.vpn.lib.common.test.assertLists
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import com.warrenbrowse.vpn.lib.common.test.assertLists
 import org.junit.jupiter.api.Test
 
 @ExperimentalCoroutinesApi

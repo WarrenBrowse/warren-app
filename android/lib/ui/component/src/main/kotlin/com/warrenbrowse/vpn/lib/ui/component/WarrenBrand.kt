@@ -16,10 +16,9 @@ import androidx.compose.ui.unit.dp
 private const val WORDMARK_LOCKUP_ASPECT = 17355f / 5720f
 
 /**
- * The one Warren brand primitive, kept in lockstep with the desktop
- * `warren-wordmark.svg`: the ears mark fused with the wordmark, the W being the
- * ears. Never split into a mark and a text; the desktop deleted that pair and
- * so did Android.
+ * The one Warren brand primitive, kept in lockstep with the desktop `warren-wordmark.svg`: the ears
+ * mark fused with the wordmark, the W being the ears. Never split into a mark and a text; the
+ * desktop deleted that pair and so did Android.
  */
 @Composable
 fun WarrenWordmarkLockup(

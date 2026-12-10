@@ -1,11 +1,11 @@
 package com.warrenbrowse.vpn.app.service
 
+import com.warrenbrowse.vpn.lib.model.AppExit
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import com.warrenbrowse.vpn.lib.model.AppExit
 
 // JSON payload handed to `WarrenJni.connectTunnel`. Lives in this module
 // rather than `lib/model` because the Rust side reads it via `serde_json`
@@ -134,13 +134,12 @@ data class WarrenTunnelConfig(
     )
 
     /**
-     * DNS options handed to the tunnel. Mirrors the desktop `IDnsOptions`
-     * split between a `default` mode (exit resolver + optional content
-     * blocking) and a `custom` mode (explicit resolver addresses).
+     * DNS options handed to the tunnel. Mirrors the desktop `IDnsOptions` split between a `default`
+     * mode (exit resolver + optional content blocking) and a `custom` mode (explicit resolver
+     * addresses).
      *
-     * Content-blocking flags are honoured exit-side by the Warren DNS
-     * resolver; the client only routes DNS into the tunnel so the
-     * queries never leak to the LAN resolver.
+     * Content-blocking flags are honoured exit-side by the Warren DNS resolver; the client only
+     * routes DNS into the tunnel so the queries never leak to the LAN resolver.
      */
     @Serializable
     data class DnsConfig(
@@ -162,17 +161,15 @@ data class WarrenTunnelConfig(
 }
 
 /**
- * Serialise to the JSON wire form handed to `WarrenJni.connectTunnel` and
- * read by the Rust `parse_config`. Defined here (in the main source set,
- * where the kotlinx-serialization compiler plugin is applied) so callers and
- * tests share one encode path; the generated serializer is not resolvable
- * from the unit-test source set.
+ * Serialise to the JSON wire form handed to `WarrenJni.connectTunnel` and read by the Rust
+ * `parse_config`. Defined here (in the main source set, where the kotlinx-serialization compiler
+ * plugin is applied) so callers and tests share one encode path; the generated serializer is not
+ * resolvable from the unit-test source set.
  */
 fun WarrenTunnelConfig.toWireJson(): String = Json.encodeToString(this)
 
 /** Inverse of [toWireJson]; parses the wire form back into a config. */
-fun warrenTunnelConfigFromWireJson(json: String): WarrenTunnelConfig =
-    Json.decodeFromString(json)
+fun warrenTunnelConfigFromWireJson(json: String): WarrenTunnelConfig = Json.decodeFromString(json)
 
 /** One app's country as the engine reads it (`AppExitSpec` in warren-jni). */
 @Serializable
@@ -190,4 +187,3 @@ fun appExitsWire(exits: Map<String, AppExit>): List<AppExitWire> =
 
 /** The JSON array `WarrenJni.setAppRoutes` takes. */
 fun appExitsWireJson(exits: Map<String, AppExit>): String = Json.encodeToString(appExitsWire(exits))
-

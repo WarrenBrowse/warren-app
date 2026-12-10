@@ -9,9 +9,9 @@ data class SettingsUiState(
     val isPortForwardingEnabled: Boolean,
     val isPlayBuild: Boolean,
     /**
-     * Newest version the signed update manifest offers, or null when the app is
-     * current. Carried at the root so the App info row can say an update is
-     * waiting without the user having to open the page.
+     * Newest version the signed update manifest offers, or null when the app is current. Carried at
+     * the root so the App info row can say an update is waiting without the user having to open the
+     * page.
      */
     val availableUpgrade: String? = null,
 )

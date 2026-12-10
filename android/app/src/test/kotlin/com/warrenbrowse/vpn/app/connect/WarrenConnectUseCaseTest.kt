@@ -16,9 +16,8 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 
 /**
- * The failover config the drop retry dials: the desktop
- * `assemble_failover_for_attempt` behaviour with the exit-key pin enforced
- * the way a fresh connect enforces it.
+ * The failover config the drop retry dials: the desktop `assemble_failover_for_attempt` behaviour
+ * with the exit-key pin enforced the way a fresh connect enforces it.
  */
 class WarrenConnectUseCaseTest {
 
@@ -52,7 +51,13 @@ class WarrenConnectUseCaseTest {
         every { localSettings.exitKeyVerdict(any(), any()) } returns verdict
         every { localSettings.allowLan } returns MutableStateFlow(true)
         every { localSettings.tunnelMtu } returns MutableStateFlow(1400)
-        return WarrenConnectUseCase(mockk(), walletRepository, builder, localSettings, mockk<ConnectionProxy>())
+        return WarrenConnectUseCase(
+            mockk(),
+            walletRepository,
+            builder,
+            localSettings,
+            mockk<ConnectionProxy>(),
+        )
     }
 
     @Test
@@ -74,7 +79,7 @@ class WarrenConnectUseCaseTest {
     fun `an alternative whose key changed since it was pinned is refused`() {
         assertNull(
             useCase(alternative, verdict = ExitKeyVerdict.Mismatch("ee".repeat(32)))
-                .buildFailoverConfig(previous)
+                .buildFailoverConfig(previous),
         )
     }
 

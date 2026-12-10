@@ -16,7 +16,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldColors
-import com.warrenbrowse.vpn.lib.ui.designsystem.WarrenTextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -39,17 +38,16 @@ import com.warrenbrowse.vpn.lib.ui.designsystem.PrimaryButton
 import com.warrenbrowse.vpn.lib.ui.designsystem.WarrenCircularProgressIndicatorSmall
 import com.warrenbrowse.vpn.lib.ui.designsystem.WarrenExposedDropdownMenuBox
 import com.warrenbrowse.vpn.lib.ui.designsystem.WarrenSwitch
+import com.warrenbrowse.vpn.lib.ui.designsystem.WarrenTextButton
 import com.warrenbrowse.vpn.lib.ui.resource.R
 import com.warrenbrowse.vpn.lib.ui.theme.Dimens
 import org.koin.androidx.compose.koinViewModel
 
 /**
- * The in-app bug report: the forum's "Report a bug" form, filed with the
- * wallet signature and the redacted logs through the connect broker, so a user
- * who cannot complete the browser sign-in can still be heard. The description
- * is public under the forum pseudonym; the logs go privately to the
- * support team, and can be read here before they leave the device (the
- * desktop's "View the logs").
+ * The in-app bug report: the forum's "Report a bug" form, filed with the wallet signature and the
+ * redacted logs through the connect broker, so a user who cannot complete the browser sign-in can
+ * still be heard. The description is public under the forum pseudonym; the logs go privately to the
+ * support team, and can be read here before they leave the device (the desktop's "View the logs").
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -158,7 +156,10 @@ private fun <T> ReportPicker(
 }
 
 @Composable
-private fun ReportDescriptionFields(state: ReportProblemUiState, viewModel: ReportProblemViewModel) {
+private fun ReportDescriptionFields(
+    state: ReportProblemUiState,
+    viewModel: ReportProblemViewModel,
+) {
     OutlinedTextField(
         value = state.whatHappened,
         onValueChange = viewModel::setWhatHappened,
@@ -172,7 +173,7 @@ private fun ReportDescriptionFields(state: ReportProblemUiState, viewModel: Repo
                         R.string.report_problem_chars,
                         state.descriptionChars,
                         REPORT_MIN_DESCRIPTION_CHARS,
-                    )
+                    ),
             )
         },
         minLines = 4,
@@ -268,7 +269,8 @@ private fun ReportOutcomeNotice(
                     Text(stringResource(R.string.report_problem_open_help_form))
                 }
             }
-        ReportSubmitOutcome.ClockSkew -> ErrorNotice(stringResource(R.string.report_problem_error_clock))
+        ReportSubmitOutcome.ClockSkew ->
+            ErrorNotice(stringResource(R.string.report_problem_error_clock))
         ReportSubmitOutcome.RateLimited ->
             ErrorNotice(stringResource(R.string.report_problem_error_rate_limited))
         ReportSubmitOutcome.TooLarge ->
@@ -283,12 +285,15 @@ private fun ReportOutcomeNotice(
                     Text(stringResource(R.string.report_problem_send_without_logs))
                 }
             }
-        ReportSubmitOutcome.Invalid -> ErrorNotice(stringResource(R.string.report_problem_error_invalid))
-        ReportSubmitOutcome.ServerError -> ErrorNotice(stringResource(R.string.report_problem_error_server))
+        ReportSubmitOutcome.Invalid ->
+            ErrorNotice(stringResource(R.string.report_problem_error_invalid))
+        ReportSubmitOutcome.ServerError ->
+            ErrorNotice(stringResource(R.string.report_problem_error_server))
         ReportSubmitOutcome.WalletNotReady ->
             ErrorNotice(stringResource(R.string.forum_login_result_wallet_not_ready))
         is ReportSubmitOutcome.Deferred -> ErrorNotice(stringResource(R.string.forum_tunnel_busy))
-        is ReportSubmitOutcome.Failure -> ErrorNotice(stringResource(R.string.report_problem_error_generic))
+        is ReportSubmitOutcome.Failure ->
+            ErrorNotice(stringResource(R.string.report_problem_error_generic))
     }
 }
 

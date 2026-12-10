@@ -1,12 +1,12 @@
 package com.warrenbrowse.vpn.lib.navigation
 
 import androidx.compose.runtime.toMutableStateList
-import kotlin.test.assertEquals
-import kotlinx.parcelize.Parcelize
 import com.warrenbrowse.vpn.core.NavKey2
 import com.warrenbrowse.vpn.core.NavigationState
 import com.warrenbrowse.vpn.core.Navigator
 import com.warrenbrowse.vpn.core.ResultStore
+import kotlin.test.assertEquals
+import kotlinx.parcelize.Parcelize
 import org.junit.jupiter.api.Test
 
 @Parcelize object Key1 : NavKey2

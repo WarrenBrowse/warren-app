@@ -14,13 +14,12 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.transformLatest
 
 /**
- * Upgrades the neutral "blocking internet" banner to a help hint once a connect
- * attempt has been running longer than a user is willing to wait. A stalled
- * attempt is almost always a real obstacle (captive portal, blocked UDP, a dead
- * exit), and the previous banner offered no door out of it.
+ * Upgrades the neutral "blocking internet" banner to a help hint once a connect attempt has been
+ * running longer than a user is willing to wait. A stalled attempt is almost always a real obstacle
+ * (captive portal, blocked UDP, a dead exit), and the previous banner offered no door out of it.
  *
- * Pure UI timing: nothing here asks the engine anything, and the engine keeps
- * retrying underneath for as long as the banner is up.
+ * Pure UI timing: nothing here asks the engine anything, and the engine keeps retrying underneath
+ * for as long as the banner is up.
  */
 class ConnectingStuckNotificationUseCase(
     private val connectionProxy: ConnectionProxy,
@@ -47,8 +46,7 @@ class ConnectingStuckNotificationUseCase(
     private fun TunnelState.isConnectingPhase(): Boolean =
         when (this) {
             is TunnelState.Connecting -> true
-            is TunnelState.Disconnecting ->
-                actionAfterDisconnect == ActionAfterDisconnect.Reconnect
+            is TunnelState.Disconnecting -> actionAfterDisconnect == ActionAfterDisconnect.Reconnect
             else -> false
         }
 

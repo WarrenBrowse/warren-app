@@ -16,8 +16,7 @@ enum class ThemePreference(val storageValue: String) {
     LIGHT("light");
 
     /**
-     * Dark is the house palette, so a device that states no theme ([systemTheme] null) paints
-     * dark.
+     * Dark is the house palette, so a device that states no theme ([systemTheme] null) paints dark.
      */
     fun resolve(systemTheme: ColorTheme?): ColorTheme =
         when (this) {

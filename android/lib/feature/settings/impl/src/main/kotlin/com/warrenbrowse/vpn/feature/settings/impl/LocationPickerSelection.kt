@@ -31,31 +31,32 @@ internal enum class PickFollowUp {
 internal fun cityKey(country: String, city: String): String = "$country $city"
 
 /**
- * What a pick does to the tunnel. Desktop connects on every pick whatever the
- * state; the only case Android must hold back on is a transition that is
- * already running, because a second dial would tear down the one in progress.
+ * What a pick does to the tunnel. Desktop connects on every pick whatever the state; the only case
+ * Android must hold back on is a transition that is already running, because a second dial would
+ * tear down the one in progress.
  */
-internal fun pickFollowUp(tunnel: WarrenConnectedInfo): PickFollowUp = when (tunnel) {
-    is WarrenConnectedInfo.Connected -> PickFollowUp.Reconnect
-    is WarrenConnectedInfo.Dialling,
-    is WarrenConnectedInfo.Disconnecting -> PickFollowUp.None
-    is WarrenConnectedInfo.Disconnected,
-    is WarrenConnectedInfo.Failed,
-    is WarrenConnectedInfo.Blocking -> PickFollowUp.Connect
-}
+internal fun pickFollowUp(tunnel: WarrenConnectedInfo): PickFollowUp =
+    when (tunnel) {
+        is WarrenConnectedInfo.Connected -> PickFollowUp.Reconnect
+        is WarrenConnectedInfo.Dialling,
+        is WarrenConnectedInfo.Disconnecting -> PickFollowUp.None
+        is WarrenConnectedInfo.Disconnected,
+        is WarrenConnectedInfo.Failed,
+        is WarrenConnectedInfo.Blocking -> PickFollowUp.Connect
+    }
 
 /**
- * True while the tunnel is mid-transition. The picker greys its rows out then:
- * the pick pops the screen, but the user can re-open it during the transition
- * and a second tap would queue another dial behind the first.
+ * True while the tunnel is mid-transition. The picker greys its rows out then: the pick pops the
+ * screen, but the user can re-open it during the transition and a second tap would queue another
+ * dial behind the first.
  */
 internal fun transitionInFlight(tunnel: WarrenConnectedInfo): Boolean =
     tunnel is WarrenConnectedInfo.Dialling || tunnel is WarrenConnectedInfo.Disconnecting
 
 /**
- * Apply an entry-hop pick ([country] `null` = automatic) and return the hop the
- * picker must show next. Desktop auto-advances to the exit hop so the pair is
- * chosen in one visit instead of two trips into the picker.
+ * Apply an entry-hop pick ([country] `null` = automatic) and return the hop the picker must show
+ * next. Desktop auto-advances to the exit hop so the pair is chosen in one visit instead of two
+ * trips into the picker.
  */
 internal fun applyEntryPick(country: String?, setEntryCountry: (String?) -> Unit): PickerScope {
     setEntryCountry(country)
@@ -70,26 +71,26 @@ internal data class ExpandedKeys(
 )
 
 /**
- * Which branches to expand when the picker opens on [pin]. A pin deeper than a
- * country needs its ancestors open too, otherwise the scroll-to-selected has no
- * row to land on.
+ * Which branches to expand when the picker opens on [pin]. A pin deeper than a country needs its
+ * ancestors open too, otherwise the scroll-to-selected has no row to land on.
  */
 internal fun expandedKeysFor(pin: ExitPin, relays: List<WarrenRelaySummary>): ExpandedKeys =
     when (pin) {
         ExitPin.Automatic -> ExpandedKeys(emptySet(), emptySet())
         is ExitPin.Country -> ExpandedKeys(setOf(pin.country), emptySet())
-        is ExitPin.City ->
-            ExpandedKeys(setOf(pin.country), setOf(cityKey(pin.country, pin.city)))
+        is ExitPin.City -> ExpandedKeys(setOf(pin.country), setOf(cityKey(pin.country, pin.city)))
         is ExitPin.Exit ->
-            relays.firstOrNull { it.exitId == pin.exitId }?.let {
-                ExpandedKeys(setOf(it.country), setOf(cityKey(it.country, it.city)))
-            } ?: ExpandedKeys(emptySet(), emptySet())
+            relays
+                .firstOrNull { it.exitId == pin.exitId }
+                ?.let {
+                    ExpandedKeys(setOf(it.country), setOf(cityKey(it.country, it.city)))
+                } ?: ExpandedKeys(emptySet(), emptySet())
     }
 
 /**
- * Characters typed before the list starts filtering. One character matches
- * almost everything, and because a search force-expands every branch, it is
- * also the query that builds the largest row list the screen can produce.
+ * Characters typed before the list starts filtering. One character matches almost everything, and
+ * because a search force-expands every branch, it is also the query that builds the largest row
+ * list the screen can produce.
  */
 private const val MIN_SEARCH_LENGTH = 2
 
@@ -98,10 +99,9 @@ internal fun appliedQuery(raw: String): String =
     raw.trim().let { if (it.length >= MIN_SEARCH_LENGTH) it else "" }
 
 /**
- * Search predicate: the place and the fleet name. Neither the endpoint
- * address, which is never shown, nor the key-based label of an unnamed exit,
- * whose `warren-` prefix would answer "war" with every unnamed exit, is
- * matched.
+ * Search predicate: the place and the fleet name. Neither the endpoint address, which is never
+ * shown, nor the key-based label of an unnamed exit, whose `warren-` prefix would answer "war" with
+ * every unnamed exit, is matched.
  */
 internal fun relayMatches(relay: WarrenRelaySummary, query: String): Boolean =
     query.isEmpty() ||
@@ -114,10 +114,14 @@ internal fun relayMatches(relay: WarrenRelaySummary, query: String): Boolean =
 internal data class CustomListSection(val name: String, val places: List<Place>)
 
 /** The catalogue exits a location stands for. */
-internal fun relaysIn(location: ExitPin, relays: List<WarrenRelaySummary>): List<WarrenRelaySummary> =
+internal fun relaysIn(
+    location: ExitPin,
+    relays: List<WarrenRelaySummary>,
+): List<WarrenRelaySummary> =
     when (location) {
         ExitPin.Automatic -> emptyList()
-        is ExitPin.Country -> relays.filter { it.country.equals(location.country, ignoreCase = true) }
+        is ExitPin.Country ->
+            relays.filter { it.country.equals(location.country, ignoreCase = true) }
         is ExitPin.City ->
             relays.filter {
                 it.country.equals(location.country, ignoreCase = true) &&
@@ -127,12 +131,11 @@ internal fun relaysIn(location: ExitPin, relays: List<WarrenRelaySummary>): List
     }
 
 /**
- * Custom lists worth a row. A list exists to hold locations, so one holding
- * none the catalogue still serves is left out (it stays reachable from every
- * row's lists menu, to be filled again). Under a [query], a list whose name
- * matches keeps all its members; otherwise only the matching members are kept
- * and a list left with nothing drops out, so the user's own grouping stays
- * usable exactly when they are searching for something inside it.
+ * Custom lists worth a row. A list exists to hold locations, so one holding none the catalogue
+ * still serves is left out (it stays reachable from every row's lists menu, to be filled again).
+ * Under a [query], a list whose name matches keeps all its members; otherwise only the matching
+ * members are kept and a list left with nothing drops out, so the user's own grouping stays usable
+ * exactly when they are searching for something inside it.
  */
 internal fun visibleCustomLists(
     customLists: Map<String, List<ExitPin>>,
@@ -140,11 +143,15 @@ internal fun visibleCustomLists(
     query: String,
 ): List<CustomListSection> = customLists.mapNotNull { (name, members) ->
     val places = members.mapNotNull { resolvePlace(it, relays) }
-    val kept = when {
-        query.isEmpty() -> places
-        name.contains(query, ignoreCase = true) -> places
-        else -> places.filter { place -> relaysIn(place.location, relays).any { relayMatches(it, query) } }
-    }
+    val kept =
+        when {
+            query.isEmpty() -> places
+            name.contains(query, ignoreCase = true) -> places
+            else ->
+                places.filter { place ->
+                    relaysIn(place.location, relays).any { relayMatches(it, query) }
+                }
+        }
     kept.takeIf { it.isNotEmpty() }?.let { CustomListSection(name, it) }
 }
 
@@ -162,11 +169,10 @@ internal sealed interface ExitSection {
 }
 
 /**
- * A location resolved against the catalogue into what its row shows. Every
- * row standing for a place outside the tree (recents, list members) is drawn
- * from one of these, so they all share the tree's anatomy: the country flag,
- * the name, the parent country (or, for a country served by one exit, its
- * city) as a muted subtitle, and the load badge when the place is one exit.
+ * A location resolved against the catalogue into what its row shows. Every row standing for a place
+ * outside the tree (recents, list members) is drawn from one of these, so they all share the tree's
+ * anatomy: the country flag, the name, the parent country (or, for a country served by one exit,
+ * its city) as a muted subtitle, and the load badge when the place is one exit.
  */
 internal data class Place(
     val location: ExitPin,
@@ -183,16 +189,17 @@ internal fun locationKey(location: ExitPin): String =
     when (location) {
         ExitPin.Automatic -> "automatic"
         is ExitPin.Country -> "country-" + location.country.lowercase()
-        is ExitPin.City -> "city-" + cityKey(location.country.lowercase(), location.city.lowercase())
+        is ExitPin.City ->
+            "city-" + cityKey(location.country.lowercase(), location.city.lowercase())
         is ExitPin.Exit -> "exit-" + location.exitId
     }
 
 /**
  * Flat rows the picker renders, so the pinned row has a stable scroll index.
  *
- * A row that rounds into a block with its neighbours carries a [position];
- * [assignPositions] fills it in from the runs the builder produced, so section
- * headers and gaps are what break a block rather than a per-row guess.
+ * A row that rounds into a block with its neighbours carries a [position]; [assignPositions] fills
+ * it in from the runs the builder produced, so section headers and gaps are what break a block
+ * rather than a per-row guess.
  */
 internal sealed interface PickerRow {
     val key: String
@@ -226,8 +233,8 @@ internal sealed interface PickerRow {
     }
 
     /**
-     * A custom list: a list glyph in the flag slot, its name over its location
-     * count, and a chevron folding its members. It never holds the selection.
+     * A custom list: a list glyph in the flag slot, its name over its location count, and a chevron
+     * folding its members. It never holds the selection.
      */
     data class CustomListRow(
         val name: String,
@@ -313,10 +320,9 @@ internal sealed interface PickerRow {
     }
 
     /**
-     * A location of the country tree standing for exactly one exit: a lone
-     * exit in its city, one of several named by its fleet name, or a whole
-     * country served by a single exit (then at depth 0, with its flag and its
-     * city as [subtitle]).
+     * A location of the country tree standing for exactly one exit: a lone exit in its city, one of
+     * several named by its fleet name, or a whole country served by a single exit (then at depth 0,
+     * with its flag and its city as [subtitle]).
      */
     data class ExitRow(
         val relay: WarrenRelaySummary,
@@ -341,8 +347,8 @@ internal sealed interface PickerRow {
     }
 
     /**
-     * A location saved outside the tree: a recent (depth 0) or a custom list
-     * member (depth 1, under its list). Tapping it applies [Place.location].
+     * A location saved outside the tree: a recent (depth 0) or a custom list member (depth 1, under
+     * its list). Tapping it applies [Place.location].
      */
     data class SavedRow(
         val place: Place,
@@ -358,17 +364,18 @@ internal sealed interface PickerRow {
 }
 
 /** Position of an item within a block so its corners round into that block. */
-internal fun positionOf(index: Int, count: Int): Position = when {
-    count <= 1 -> Position.Single
-    index == 0 -> Position.Top
-    index == count - 1 -> Position.Bottom
-    else -> Position.Middle
-}
+internal fun positionOf(index: Int, count: Int): Position =
+    when {
+        count <= 1 -> Position.Single
+        index == 0 -> Position.Top
+        index == count - 1 -> Position.Bottom
+        else -> Position.Middle
+    }
 
 /**
- * Round every run of consecutive positionable rows into one block. Countries
- * that are merely collapsed then read as a single list the way desktop lays
- * them out, instead of one isolated pill each.
+ * Round every run of consecutive positionable rows into one block. Countries that are merely
+ * collapsed then read as a single list the way desktop lays them out, instead of one isolated pill
+ * each.
  */
 internal fun assignPositions(rows: List<PickerRow>): List<PickerRow> {
     val out = ArrayList<PickerRow>(rows.size)
@@ -389,9 +396,9 @@ internal fun assignPositions(rows: List<PickerRow>): List<PickerRow> {
 }
 
 /**
- * Everything the row list is computed from, held by value so the composable
- * recomputes the rows only when one of them changes, never on a recomposition
- * caused by something else (a tunnel edge, a snackbar).
+ * Everything the row list is computed from, held by value so the composable recomputes the rows
+ * only when one of them changes, never on a recomposition caused by something else (a tunnel edge,
+ * a snackbar).
  */
 internal data class PickerInputs(
     val relays: List<WarrenRelaySummary>,
@@ -416,7 +423,7 @@ internal fun pickerRows(inputs: PickerInputs): List<PickerRow> =
                     countries = entryCountriesOf(relays, query),
                     entryCountry = entryCountry,
                     notSearching = !searching,
-                )
+                ),
             )
         } else {
             val filtered = relays.filter { relayMatches(it, query) }
@@ -436,7 +443,7 @@ internal fun pickerRows(inputs: PickerInputs): List<PickerRow> =
                     byCountry = byCountry,
                     exitPin = exitPin,
                     expanded = expanded,
-                )
+                ),
             )
         }
     }
@@ -470,7 +477,7 @@ internal fun buildEntryRows(
                 country = country,
                 display = countryDisplayName(country),
                 isPinned = country.equals(entryCountry, ignoreCase = true),
-            )
+            ),
         )
     }
 }
@@ -479,9 +486,8 @@ internal fun exitTitle(relay: WarrenRelaySummary): String =
     relay.city.ifBlank { countryDisplayName(relay.country) }
 
 /**
- * [location] as its row shows it, or `null` when the catalogue no longer
- * serves it. A place whose exits are all down stays (inactive), as its tree
- * row does.
+ * [location] as its row shows it, or `null` when the catalogue no longer serves it. A place whose
+ * exits are all down stays (inactive), as its tree row does.
  */
 internal fun resolvePlace(location: ExitPin, relays: List<WarrenRelaySummary>): Place? {
     val inScope = relaysIn(location, relays)
@@ -516,26 +522,33 @@ internal fun resolvePlace(location: ExitPin, relays: List<WarrenRelaySummary>): 
 }
 
 /**
- * An exit named as the tree names it: its country when alone there, its fleet
- * name over its city when its city holds several exits, else its city.
+ * An exit named as the tree names it: its country when alone there, its fleet name over its city
+ * when its city holds several exits, else its city.
  */
-private fun exitPlace(location: ExitPin.Exit, relay: WarrenRelaySummary, relays: List<WarrenRelaySummary>): Place {
+private fun exitPlace(
+    location: ExitPin.Exit,
+    relay: WarrenRelaySummary,
+    relays: List<WarrenRelaySummary>,
+): Place {
     val countryName = countryDisplayName(relay.country)
     val aloneInCountry = relays.count { it.country.equals(relay.country, ignoreCase = true) } == 1
-    val sharesCity = !aloneInCountry && relaysIn(ExitPin.City(relay.country, relay.city), relays).size > 1
+    val sharesCity =
+        !aloneInCountry && relaysIn(ExitPin.City(relay.country, relay.city), relays).size > 1
     return Place(
         location = location,
-        title = when {
-            aloneInCountry -> countryName
-            sharesCity -> relay.label
-            else -> exitTitle(relay)
-        },
-        subtitle = when {
-            aloneInCountry -> relay.city.ifBlank { null }
-            sharesCity -> exitTitle(relay)
-            relay.city.isBlank() -> null
-            else -> countryName
-        },
+        title =
+            when {
+                aloneInCountry -> countryName
+                sharesCity -> relay.label
+                else -> exitTitle(relay)
+            },
+        subtitle =
+            when {
+                aloneInCountry -> relay.city.ifBlank { null }
+                sharesCity -> exitTitle(relay)
+                relay.city.isBlank() -> null
+                else -> countryName
+            },
         flagCountry = relay.country,
         loadExitId = relay.exitId,
         hasActive = relay.active,
@@ -543,16 +556,18 @@ private fun exitPlace(location: ExitPin.Exit, relay: WarrenRelaySummary, relays:
 }
 
 /**
- * The recents worth a row, in the order they were used. A location the
- * catalogue dropped is skipped.
+ * The recents worth a row, in the order they were used. A location the catalogue dropped is
+ * skipped.
  */
 internal fun recentPlaces(pins: List<ExitPin>, relays: List<WarrenRelaySummary>): List<Place> =
-    pins.mapNotNull { resolvePlace(it, relays) }
+    pins.mapNotNull {
+        resolvePlace(it, relays)
+    }
 
 /**
- * The whole exit-hop list, in render order. [byCountry] is the already filtered
- * and sorted catalogue; a non-empty [query] force-expands every branch so a
- * match is never hidden behind a collapsed parent.
+ * The whole exit-hop list, in render order. [byCountry] is the already filtered and sorted
+ * catalogue; a non-empty [query] force-expands every branch so a match is never hidden behind a
+ * collapsed parent.
  */
 internal fun buildPickerRows(
     query: String,
@@ -576,7 +591,9 @@ internal fun buildPickerRows(
     // not listed, so the section appears only while a list holds something.
     if (customLists.isNotEmpty()) {
         add(PickerRow.CustomListsHeader)
-        customLists.forEach { section -> addCustomListRows(section, searching, expanded.lists, exitPin) }
+        customLists.forEach { section ->
+            addCustomListRows(section, searching, expanded.lists, exitPin)
+        }
         add(PickerRow.Gap("gap-custom-lists"))
     }
 
@@ -603,7 +620,7 @@ internal fun buildPickerRows(
                 expanded = countryExpanded,
                 hasActive = cityMap.values.any { rs -> rs.any { it.active } },
                 isPinned = exitPin.pinsCountry(country),
-            )
+            ),
         )
         if (countryExpanded) {
             cityMap.forEach { (city, cityRelays) ->
@@ -648,9 +665,10 @@ private fun singleExitCountryRow(
         relay = relay,
         title = countryDisplayName(country),
         depth = 0,
-        isPinned = exitPin == ExitPin.Exit(relay.exitId) ||
-            exitPin.pinsCountry(country) ||
-            exitPin.pinsCity(country, relay.city),
+        isPinned =
+            exitPin == ExitPin.Exit(relay.exitId) ||
+                exitPin.pinsCountry(country) ||
+                exitPin.pinsCity(country, relay.city),
         subtitle = relay.city.ifBlank { null },
     )
 
@@ -670,9 +688,8 @@ private fun MutableList<PickerRow>.addCityRows(
                 relay = relay,
                 title = label,
                 depth = 1,
-                isPinned = exitPin == ExitPin.Exit(relay.exitId) ||
-                    exitPin.pinsCity(country, city),
-            )
+                isPinned = exitPin == ExitPin.Exit(relay.exitId) || exitPin.pinsCity(country, city),
+            ),
         )
         return
     }
@@ -685,7 +702,7 @@ private fun MutableList<PickerRow>.addCityRows(
             expanded = cityExpanded,
             hasActive = cityRelays.any { it.active },
             isPinned = exitPin.pinsCity(country, city),
-        )
+        ),
     )
     if (!cityExpanded) return
 
@@ -698,20 +715,19 @@ private fun MutableList<PickerRow>.addCityRows(
                 title = relay.label,
                 depth = 2,
                 isPinned = exitPin == ExitPin.Exit(relay.exitId),
-            )
+            ),
         )
     }
 }
 
 /**
- * Row to scroll to when the picker opens, or -1 when the selection is not on
- * screen yet. The enclosing country header is preferred over the pinned row
- * itself so the selection lands with its parent context visible rather than
- * flush against the top edge.
+ * Row to scroll to when the picker opens, or -1 when the selection is not on screen yet. The
+ * enclosing country header is preferred over the pinned row itself so the selection lands with its
+ * parent context visible rather than flush against the top edge.
  *
- * Recents and custom lists ([PickerRow.SavedRow]) are never a target: they duplicate the
- * pinned exit above the tree, and landing on the duplicate would burn the
- * one-shot scroll before the tree branch has even been expanded.
+ * Recents and custom lists ([PickerRow.SavedRow]) are never a target: they duplicate the pinned
+ * exit above the tree, and landing on the duplicate would burn the one-shot scroll before the tree
+ * branch has even been expanded.
  */
 internal fun scrollTargetIndex(rows: List<PickerRow>): Int {
     val pinned = rows.indexOfFirst { row ->
@@ -725,11 +741,9 @@ internal fun scrollTargetIndex(rows: List<PickerRow>): Int {
     if (pinned < 0) {
         return rows.indexOfFirst {
             it.isPinned &&
-                (
-                    it is PickerRow.ExitAutomaticRow ||
-                        it is PickerRow.EntryAutomaticRow ||
-                        it is PickerRow.EntryCountryRow
-                    )
+                (it is PickerRow.ExitAutomaticRow ||
+                    it is PickerRow.EntryAutomaticRow ||
+                    it is PickerRow.EntryCountryRow)
         }
     }
     // A country holding a single exit is its own row, with no header above it.
@@ -739,11 +753,10 @@ internal fun scrollTargetIndex(rows: List<PickerRow>): Int {
 }
 
 /**
- * Whether the one-shot scroll-to-selection is worth performing. A selection
- * already on screen is left alone: scrolling to it anyway pushes the sections
- * above it (recents, custom lists) out of the viewport for no gain, and on a
- * list barely taller than the screen it clamps to the end and hides them for
- * good.
+ * Whether the one-shot scroll-to-selection is worth performing. A selection already on screen is
+ * left alone: scrolling to it anyway pushes the sections above it (recents, custom lists) out of
+ * the viewport for no gain, and on a list barely taller than the screen it clamps to the end and
+ * hides them for good.
  */
 internal fun shouldScrollTo(target: Int, firstVisible: Int, lastVisible: Int): Boolean =
     target >= 0 && (target < firstVisible || target > lastVisible)

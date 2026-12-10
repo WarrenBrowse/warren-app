@@ -3,12 +3,12 @@ package com.warrenbrowse.vpn.feature.settings.impl
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithText
-import de.mannodermaus.junit5.compose.ComposeContext
-import io.mockk.MockKAnnotations
 import com.warrenbrowse.vpn.lib.common.Lc
 import com.warrenbrowse.vpn.lib.common.toLc
 import com.warrenbrowse.vpn.screen.test.createEdgeToEdgeComposeExtension
 import com.warrenbrowse.vpn.screen.test.setContentWithTheme
+import de.mannodermaus.junit5.compose.ComposeContext
+import io.mockk.MockKAnnotations
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
@@ -63,7 +63,7 @@ class SettingsScreenTest {
                         isMultiHopEnabled = true,
                         isPortForwardingEnabled = false,
                     )
-                    .toLc()
+                    .toLc(),
         )
         // Assert
         onNodeWithText("DAITA").assertExists()
@@ -89,7 +89,7 @@ class SettingsScreenTest {
                         isMultiHopEnabled = true,
                         isPortForwardingEnabled = false,
                     )
-                    .toLc()
+                    .toLc(),
         )
         // Assert
         onNodeWithText("VPN settings").assertDoesNotExist()

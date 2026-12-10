@@ -63,7 +63,9 @@ class ForumDiagnosticsTest {
     fun a_throwing_read_costs_only_its_key() {
         // Usage stats are the read a locked-down ROM refuses first.
         val reads =
-            FakePlatformReads().apply { failing["standbyBucket"] = SecurityException("usage stats") }
+            FakePlatformReads().apply {
+                failing["standbyBucket"] = SecurityException("usage stats")
+            }
 
         val facts = collect(reads)
 
@@ -77,7 +79,13 @@ class ForumDiagnosticsTest {
     @Test
     fun no_value_carries_an_address_a_resolver_an_ssid_or_a_private_dns_name() {
         val markers =
-            listOf("192.0.2.77", "2001:db8::77", "198.51.100.53", "SSID-MARKER", "PRIVATE-DNS-MARKER")
+            listOf(
+                "192.0.2.77",
+                "2001:db8::77",
+                "198.51.100.53",
+                "SSID-MARKER",
+                "PRIVATE-DNS-MARKER",
+            )
         val reads =
             FakePlatformReads().apply {
                 network =
@@ -122,7 +130,10 @@ class ForumDiagnosticsTest {
 
         val facts = collect(reads)
 
-        assertEquals("ours=true count=2 com.warrenbrowse.vpn.beta,org.mozilla.firefox", facts["deep-link-handlers"])
+        assertEquals(
+            "ours=true count=2 com.warrenbrowse.vpn.beta,org.mozilla.firefox",
+            facts["deep-link-handlers"],
+        )
         assertEquals("chooser", facts["deep-link-resolved"])
         assertEquals("org.mozilla.firefox 154.0.1", facts["default-browser"])
     }
@@ -181,7 +192,10 @@ class ForumDiagnosticsTest {
                 failing["secureSettingString"] = SecurityException("always_on_vpn_app")
             }
 
-        assertEquals("app=this lockdown=0 recorded=2026-09-02T20:00:00Z", collect(reads)["always-on"])
+        assertEquals(
+            "app=this lockdown=0 recorded=2026-09-02T20:00:00Z",
+            collect(reads)["always-on"],
+        )
     }
 
     @Test
@@ -196,17 +210,26 @@ class ForumDiagnosticsTest {
                     )
             }
 
-        assertEquals("app=not-this lockdown=0 recorded=2026-09-02T20:00:00Z", collect(reads)["always-on"])
+        assertEquals(
+            "app=not-this lockdown=0 recorded=2026-09-02T20:00:00Z",
+            collect(reads)["always-on"],
+        )
     }
 
     @Test
     fun without_a_record_always_on_falls_back_on_the_setting_naming_this_app_by_role() {
         val ours = FakePlatformReads()
-        val other = FakePlatformReads().apply { secureStrings["always_on_vpn_app"] = "com.example.othervpn" }
+        val other =
+            FakePlatformReads().apply {
+                secureStrings["always_on_vpn_app"] = "com.example.othervpn"
+            }
         val none = FakePlatformReads().apply { secureStrings.remove("always_on_vpn_app") }
 
         assertEquals("app=this lockdown=1 recorded=none source=setting", collect(ours)["always-on"])
-        assertEquals("app=other lockdown=1 recorded=none source=setting", collect(other)["always-on"])
+        assertEquals(
+            "app=other lockdown=1 recorded=none source=setting",
+            collect(other)["always-on"],
+        )
         assertEquals("app=none lockdown=1 recorded=none source=setting", collect(none)["always-on"])
     }
 
@@ -217,12 +240,16 @@ class ForumDiagnosticsTest {
                 failing["secureSettingString"] = SecurityException("always_on_vpn_app")
             }
 
-        assertEquals("recorded=none setting=unreadable:SecurityException", collect(reads)["always-on"])
+        assertEquals(
+            "recorded=none setting=unreadable:SecurityException",
+            collect(reads)["always-on"],
+        )
     }
 
     @Test
     fun the_inputs_land_in_their_keys() {
-        val facts = ForumDiagnostics(FakePlatformReads()).collect("Reconnecting", "absent", "expired")
+        val facts =
+            ForumDiagnostics(FakePlatformReads()).collect("Reconnecting", "absent", "expired")
 
         assertEquals("Reconnecting", facts["tunnel-state"])
         assertEquals("absent", facts["wallet"])

@@ -27,9 +27,9 @@ sealed interface CountryFlagSource {
 }
 
 /**
- * The flag artwork for an ISO 3166-1 alpha-2 [countryCode], the emoji glyph
- * when the shared set lacks it, and nothing when the code is not a code. Pure,
- * so the decision is unit-testable off-device.
+ * The flag artwork for an ISO 3166-1 alpha-2 [countryCode], the emoji glyph when the shared set
+ * lacks it, and nothing when the code is not a code. Pure, so the decision is unit-testable
+ * off-device.
  */
 fun countryFlagSource(countryCode: String?): CountryFlagSource? {
     val code = countryCode?.trim()?.lowercase() ?: return null
@@ -47,11 +47,10 @@ fun countryFlagSource(countryCode: String?): CountryFlagSource? {
 private const val REGIONAL_INDICATOR_A = 0x1F1E6
 
 /**
- * Round country flag (desktop CurrentCountryFlag): the desktop's own flag
- * artwork in a circle with a hairline ring, so every surface shows the same
- * flag on every client. The ring defaults to the white hairline of the charcoal
- * screens; the connection card passes its own line. Decorative: the text beside
- * it names the country.
+ * Round country flag (desktop CurrentCountryFlag): the desktop's own flag artwork in a circle with
+ * a hairline ring, so every surface shows the same flag on every client. The ring defaults to the
+ * white hairline of the charcoal screens; the connection card passes its own line. Decorative: the
+ * text beside it names the country.
  */
 @Composable
 fun CountryFlag(
@@ -67,10 +66,7 @@ fun CountryFlag(
                 painter = painterResource(source.drawable),
                 contentDescription = null, // The location line names the country.
                 modifier =
-                    modifier
-                        .size(size)
-                        .clip(CircleShape)
-                        .border(ringWidth, ringColor, CircleShape),
+                    modifier.size(size).clip(CircleShape).border(ringWidth, ringColor, CircleShape),
             )
         is CountryFlagSource.Emoji ->
             Text(text = source.glyph, fontSize = size.value.sp, modifier = modifier)

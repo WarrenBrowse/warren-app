@@ -8,12 +8,11 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 
 /**
- * The Kotlin half of the exit-choice JNI contract: the exact bytes the resolver
- * hands `WarrenJni.resolveExitPin` / `resolveAutomaticExit` /
- * `resolveFailoverExit` and how it reads the answer. The Rust half (`warren-jni/src/exit_pin.rs`, `the_json_contract_*`)
- * pins the same request literals to the same answers, and the instrumented
- * `ExitPinJniTest` replays the shared `exit_pick.json` vector through the real
- * library on a device.
+ * The Kotlin half of the exit-choice JNI contract: the exact bytes the resolver hands
+ * `WarrenJni.resolveExitPin` / `resolveAutomaticExit` / `resolveFailoverExit` and how it reads the
+ * answer. The Rust half (`warren-jni/src/exit_pin.rs`, `the_json_contract_*`) pins the same request
+ * literals to the same answers, and the instrumented `ExitPinJniTest` replays the shared
+ * `exit_pick.json` vector through the real library on a device.
  */
 class JniExitPinResolverTest {
     private val frankfurt =
@@ -129,7 +128,7 @@ class JniExitPinResolverTest {
                 resolveJson = { pin, relays ->
                     sent = pin to relays
                     """{"index":1}"""
-                }
+                },
             )
         assertEquals(ExitChoice.Picked(berlin), resolver.resolve(ExitPin.Country("DE"), rows))
         assertEquals("""{"kind":"country","country":"DE"}""" to twoGermanRows, sent)
@@ -143,7 +142,7 @@ class JniExitPinResolverTest {
                 automaticJson = { exitCountry, relays ->
                     sent = exitCountry to relays
                     """{"index":1}"""
-                }
+                },
             )
         assertEquals(ExitChoice.Picked(berlin), resolver.automatic("DE", rows))
         assertEquals("DE" to twoGermanRows, sent)
@@ -159,9 +158,12 @@ class JniExitPinResolverTest {
                 failoverJson = { pin, exitCountry, relays, failed ->
                     sent = listOf(pin, exitCountry, relays, failed)
                     """{"index":0}"""
-                }
+                },
             )
-        assertEquals(ExitChoice.Picked(frankfurt), resolver.failover(ExitPin.Automatic, null, rows, "bb"))
+        assertEquals(
+            ExitChoice.Picked(frankfurt),
+            resolver.failover(ExitPin.Automatic, null, rows, "bb"),
+        )
         assertEquals(listOf("""{"kind":"automatic"}""", "", twoGermanRows, "bb"), sent)
         resolver.failover(ExitPin.Automatic, "FR", rows, "bb")
         assertEquals("FR", sent?.get(1), "a preferred exit country travels as itself")
@@ -177,7 +179,10 @@ class JniExitPinResolverTest {
             )
         assertEquals(ExitChoice.ResolverFailed, resolver.resolve(ExitPin.Country("DE"), rows))
         assertEquals(ExitChoice.ResolverFailed, resolver.automatic("DE", rows))
-        assertEquals(ExitChoice.ResolverFailed, resolver.failover(ExitPin.Automatic, null, rows, "bb"))
+        assertEquals(
+            ExitChoice.ResolverFailed,
+            resolver.failover(ExitPin.Automatic, null, rows, "bb"),
+        )
     }
 
     @Test
@@ -189,7 +194,8 @@ class JniExitPinResolverTest {
             """[{"exit_id":"00000000000000000000000000000002","exit_pubkey_hex":"bb","endpoint":"10.0.0.2:443",""" +
                 """"country":"DE","city":"Berlin","active":true,"weight":30,"name":null,"stale":true,""" +
                 """"read_at_unix":1700000100,"expires_at_unix":1700003700}]"""
-        val snapshot = listRelaysJson.decodeFromString<List<RelayInfo>>(listed).map { it.toSummary() }
+        val snapshot =
+            listRelaysJson.decodeFromString<List<RelayInfo>>(listed).map { it.toSummary() }
 
         val sent = JniExitPinResolver.encodeRelays(snapshot)
 

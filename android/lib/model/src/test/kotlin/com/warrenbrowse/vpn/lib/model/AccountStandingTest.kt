@@ -61,7 +61,7 @@ class AccountStandingTest {
         assertFalse(authFailed(AuthFailedError.Banned(null)).isCausedByAnotherDevice)
         assertFalse(
             ErrorState(ErrorStateCause.WarrenKillSwitchActive, isBlocking = true)
-                .isCausedByAnotherDevice
+                .isCausedByAnotherDevice,
         )
     }
 
@@ -82,7 +82,10 @@ class AccountStandingTest {
                 ban = null,
             )
 
-        assertEquals(StrikeNotice(strike("PF-2"), ordinal = 2, threshold = 3), standing.latestStrike())
+        assertEquals(
+            StrikeNotice(strike("PF-2"), ordinal = 2, threshold = 3),
+            standing.latestStrike(),
+        )
         assertNull(standing.copy(strikes = emptyList()).latestStrike())
     }
 

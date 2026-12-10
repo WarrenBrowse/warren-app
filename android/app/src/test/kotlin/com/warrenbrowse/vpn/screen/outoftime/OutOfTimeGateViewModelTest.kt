@@ -34,15 +34,16 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 
 /**
- * The lapsed verdict the app shell collects instead of the expiry, the
- * tunnel state and a clock of its own.
+ * The lapsed verdict the app shell collects instead of the expiry, the tunnel state and a clock of
+ * its own.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @ExtendWith(TestCoroutineRule::class)
 class OutOfTimeGateViewModelTest {
 
     private val expiry = MutableStateFlow(0L)
-    private val connectedInfo = MutableStateFlow<WarrenConnectedInfo>(WarrenConnectedInfo.Disconnected)
+    private val connectedInfo =
+        MutableStateFlow<WarrenConnectedInfo>(WarrenConnectedInfo.Disconnected)
     private var now = 1_000_000L
 
     private val noGrant =

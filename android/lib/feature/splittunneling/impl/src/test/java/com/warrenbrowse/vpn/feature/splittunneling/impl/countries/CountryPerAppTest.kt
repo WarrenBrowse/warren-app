@@ -1,12 +1,12 @@
 package com.warrenbrowse.vpn.feature.splittunneling.impl.countries
 
-import kotlin.test.assertEquals
 import com.warrenbrowse.vpn.feature.splittunneling.impl.applist.AppData
 import com.warrenbrowse.vpn.lib.model.AppExit
 import com.warrenbrowse.vpn.lib.model.AppRouteLine
 import com.warrenbrowse.vpn.lib.model.AppRouteUnavailableReason
 import com.warrenbrowse.vpn.lib.model.PackageName
 import com.warrenbrowse.vpn.lib.repository.WarrenRelaySummary
+import kotlin.test.assertEquals
 import org.junit.jupiter.api.Test
 
 class CountryPerAppTest {
@@ -68,7 +68,14 @@ class CountryPerAppTest {
         val exits = mapOf("org.chat" to AppExit("se"), "org.maps" to AppExit("de", "Berlin"))
 
         val picker =
-            countryPicker(app, exits, listOf(relay("se", "Stockholm")), "", setOf("se"), countryName)
+            countryPicker(
+                app,
+                exits,
+                listOf(relay("se", "Stockholm")),
+                "",
+                setOf("se"),
+                countryName,
+            )
 
         assertEquals(AppExit("se"), picker.current)
         assertEquals(setOf(AppExit("se"), AppExit("de", "Berlin")), picker.exitsInUse)

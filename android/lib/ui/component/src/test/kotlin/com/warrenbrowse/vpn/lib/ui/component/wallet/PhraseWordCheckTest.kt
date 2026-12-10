@@ -36,7 +36,10 @@ class PhraseWordCheckTest {
 
     @Test
     fun `any whitespace ends a word and runs of it count as one separator`() {
-        assertEquals(3, firstInvalidPhraseWord(" abandon\n\tabout  nope\n", fieldFocused = true, isWord))
+        assertEquals(
+            3,
+            firstInvalidPhraseWord(" abandon\n\tabout  nope\n", fieldFocused = true, isWord),
+        )
     }
 
     @Test
@@ -50,7 +53,10 @@ class PhraseWordCheckTest {
         // The Spanish "abaco" with its accent typed as one precomposed letter: the wordlists are
         // compared after NFKD, which splits it into the letter and the combining accent.
         val asked = mutableListOf<String>()
-        firstInvalidPhraseWord("\u00e1baco ", fieldFocused = true) { asked += it; true }
+        firstInvalidPhraseWord("\u00e1baco ", fieldFocused = true) {
+            asked += it
+            true
+        }
 
         assertEquals(listOf("a\u0301baco"), asked)
     }

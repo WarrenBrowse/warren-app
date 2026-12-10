@@ -29,7 +29,8 @@ class ForumActivityRepositoryTest {
 
     @Test
     fun the_wallet_slot_indexes_the_digest_and_erasing_the_identity_drops_the_badge() = runTest {
-        val repository = ForumActivityRepository(identity, enabled, alerts, backgroundScope).also { it.start() }
+        val repository =
+            ForumActivityRepository(identity, enabled, alerts, backgroundScope).also { it.start() }
         runCurrent()
 
         repository.setDigest("002000")
@@ -47,7 +48,8 @@ class ForumActivityRepositoryTest {
 
     @Test
     fun the_setting_off_removes_the_whole_header_slot() = runTest {
-        val repository = ForumActivityRepository(identity, enabled, alerts, backgroundScope).also { it.start() }
+        val repository =
+            ForumActivityRepository(identity, enabled, alerts, backgroundScope).also { it.start() }
         runCurrent()
 
         enabled.value = false
@@ -61,7 +63,8 @@ class ForumActivityRepositoryTest {
 
     @Test
     fun a_rise_while_watching_is_announced_and_a_read_in_the_panel_clears_it() = runTest {
-        val repository = ForumActivityRepository(identity, enabled, alerts, backgroundScope).also { it.start() }
+        val repository =
+            ForumActivityRepository(identity, enabled, alerts, backgroundScope).also { it.start() }
         runCurrent()
         repository.setDigest("000000")
 
@@ -78,7 +81,8 @@ class ForumActivityRepositoryTest {
         // A login before slots existed, or one the allocator had no room for:
         // the forum name is known, the badge simply cannot be computed.
         identity.value = ForumIdentity("lusab-babad-dovok", null)
-        val repository = ForumActivityRepository(identity, enabled, alerts, backgroundScope).also { it.start() }
+        val repository =
+            ForumActivityRepository(identity, enabled, alerts, backgroundScope).also { it.start() }
         runCurrent()
 
         repository.setDigest("fff")

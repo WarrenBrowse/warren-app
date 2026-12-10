@@ -20,29 +20,25 @@ import com.warrenbrowse.vpn.lib.repository.MnemonicCache
  * NavGraph entries for the wallet onboarding flow.
  *
  * Routing contract:
- *   - [WarrenWalletNavKey] hosts the Generate/Restore branching screen.
- *     On generate, stashes the freshly-generated [com.warrenbrowse.vpn.lib.model.wallet.Mnemonic]
- *     in [MnemonicCache] (process-internal, NOT persisted to the
- *     saved-state Bundle) and pushes the [WarrenWalletBackupNavKey]
- *     sentinel. On restore (or any other transition into
- *     `WalletState.Ready`), pops to [ConnectNavKey] clearing the stack.
- *   - [WarrenWalletBackupNavKey] hosts the cleartext phrase + the backup
- *     confirmation. On confirm, clears the back stack and pushes
- *     [ConnectNavKey]. Leaving it is possible but confirmed, since the wallet
- *     is already persisted and its phrase is not shown again: it returns to
- *     [WarrenWalletNavKey] so the user can pick the restore branch instead.
- *   - [WarrenKeysNavKey] hosts the same phrase read back later from the account
- *     page, and [WarrenRestoreMnemonicNavKey] the non-destructive switch to
- *     another wallet, both mirroring the desktop keys / restore-keys routes.
+ * - [WarrenWalletNavKey] hosts the Generate/Restore branching screen. On generate, stashes the
+ *   freshly-generated [com.warrenbrowse.vpn.lib.model.wallet.Mnemonic] in [MnemonicCache]
+ *   (process-internal, NOT persisted to the saved-state Bundle) and pushes the
+ *   [WarrenWalletBackupNavKey] sentinel. On restore (or any other transition into
+ *   `WalletState.Ready`), pops to [ConnectNavKey] clearing the stack.
+ * - [WarrenWalletBackupNavKey] hosts the cleartext phrase + the backup confirmation. On confirm,
+ *   clears the back stack and pushes [ConnectNavKey]. Leaving it is possible but confirmed, since
+ *   the wallet is already persisted and its phrase is not shown again: it returns to
+ *   [WarrenWalletNavKey] so the user can pick the restore branch instead.
+ * - [WarrenKeysNavKey] hosts the same phrase read back later from the account page, and
+ *   [WarrenRestoreMnemonicNavKey] the non-destructive switch to another wallet, both mirroring the
+ *   desktop keys / restore-keys routes.
  *
- * Audit follow-up: the previous implementation passed the phrase by
- * value through the NavKey parcelable, which Compose Navigation
- * persists in the saved-state Bundle - defeating the [Mnemonic]
- * zero-on-close lifecycle. The handoff now goes through the
- * [MnemonicCache] process-internal slot. A process kill empties the
- * cache, in which case [WarrenWalletBackupScreen] navigates back to
- * the login screen (the user has to re-trigger create-or-import
- * after a process death anyway).
+ * Audit follow-up: the previous implementation passed the phrase by value through the NavKey
+ * parcelable, which Compose Navigation persists in the saved-state Bundle - defeating the
+ * [Mnemonic] zero-on-close lifecycle. The handoff now goes through the [MnemonicCache]
+ * process-internal slot. A process kill empties the cache, in which case [WarrenWalletBackupScreen]
+ * navigates back to the login screen (the user has to re-trigger create-or-import after a process
+ * death anyway).
  */
 fun EntryProviderScope<NavKey2>.walletEntry(
     navigator: Navigator,

@@ -12,9 +12,9 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 /**
- * The forum activity badge as every surface reads it: the unread count and
- * the header slot's verdict, computed once so the bell, the notification and
- * the panel cannot drift apart, and corrected the instant the user acts.
+ * The forum activity badge as every surface reads it: the unread count and the header slot's
+ * verdict, computed once so the bell, the notification and the panel cannot drift apart, and
+ * corrected the instant the user acts.
  */
 interface ForumActivityState {
     /** Unread forum notifications for this installation; zero whenever there is nothing to show. */
@@ -48,10 +48,9 @@ sealed interface ForumNotificationsResult {
 }
 
 /**
- * The account-bound forum calls, made only when the user asks for the
- * content: the panel read, and marking the list seen. The production impl
- * lives in the app module (it needs the JNI bridge and the wallet); the
- * feature screens see only this seam.
+ * The account-bound forum calls, made only when the user asks for the content: the panel read, and
+ * marking the list seen. The production impl lives in the app module (it needs the JNI bridge and
+ * the wallet); the feature screens see only this seam.
  */
 interface ForumNotificationsReader {
     suspend fun list(): ForumNotificationsResult
@@ -60,9 +59,9 @@ interface ForumNotificationsReader {
 }
 
 /**
- * Wires the monitor to what the rest of the app already holds: the slot and
- * the account from the forum identity (cleared with the wallet, so erasing it
- * drops the badge), the setting, and the digest the poller fetches.
+ * Wires the monitor to what the rest of the app already holds: the slot and the account from the
+ * forum identity (cleared with the wallet, so erasing it drops the badge), the setting, and the
+ * digest the poller fetches.
  */
 class ForumActivityRepository(
     private val identity: StateFlow<ForumIdentity?>,
@@ -88,7 +87,7 @@ class ForumActivityRepository(
                 override fun publishUnread(count: Int) {
                     _unread.value = count
                 }
-            }
+            },
         )
 
     fun start() {

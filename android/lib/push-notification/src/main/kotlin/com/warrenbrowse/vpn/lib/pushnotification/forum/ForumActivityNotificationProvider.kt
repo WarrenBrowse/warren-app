@@ -10,21 +10,23 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * One notification slot for forum activity: a rise replaces what is posted,
- * and the slot comes down as soon as nothing is waiting (the panel was read,
- * the list marked seen, or the forum's own count fell), so a stale invitation
- * never lingers in the shade.
+ * One notification slot for forum activity: a rise replaces what is posted, and the slot comes down
+ * as soon as nothing is waiting (the panel was read, the list marked seen, or the forum's own count
+ * fell), so a stale invitation never lingers in the shade.
  */
 class ForumActivityNotificationProvider(private val channelId: NotificationChannelId) :
     NotificationProvider<Notification.Forum>, ForumActivityAlerts {
     val notificationId = NotificationId(3)
 
     private val _notifications =
-        MutableStateFlow<NotificationUpdate<Notification.Forum>>(NotificationUpdate.Cancel(notificationId))
+        MutableStateFlow<NotificationUpdate<Notification.Forum>>(
+            NotificationUpdate.Cancel(notificationId),
+        )
     override val notifications: StateFlow<NotificationUpdate<Notification.Forum>> = _notifications
 
     override fun announce(unread: Int) {
-        _notifications.value = NotificationUpdate.Notify(notificationId, Notification.Forum(channelId, unread))
+        _notifications.value =
+            NotificationUpdate.Notify(notificationId, Notification.Forum(channelId, unread))
     }
 
     override fun clear() {

@@ -10,10 +10,9 @@ import kotlin.test.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * The gate that moves the native init off the main thread: a caller that
- * needs the runtime proceeds only once the init has run, the init runs once
- * however often the application asks, and an init that throws still lets the
- * callers through.
+ * The gate that moves the native init off the main thread: a caller that needs the runtime proceeds
+ * only once the init has run, the init runs once however often the application asks, and an init
+ * that throws still lets the callers through.
  */
 class NativeRuntimeGateTest {
 

@@ -1,11 +1,11 @@
 package com.warrenbrowse.vpn.feature.applisting.impl
 
 import android.content.res.Resources
+import com.warrenbrowse.vpn.lib.model.PackageName
+import com.warrenbrowse.vpn.lib.ui.resource.R
 import io.mockk.every
 import io.mockk.mockk
 import kotlin.test.assertEquals
-import com.warrenbrowse.vpn.lib.model.PackageName
-import com.warrenbrowse.vpn.lib.ui.resource.R
 import org.junit.jupiter.api.Test
 
 class ResolveAppListingUseCaseImplTest {

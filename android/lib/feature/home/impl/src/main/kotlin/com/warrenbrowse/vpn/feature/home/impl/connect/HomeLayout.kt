@@ -25,8 +25,7 @@ internal object HomeLayout {
     const val SPLIT_BELOW_HEIGHT = 560f
 
     /** Whether a [width] x [height] screen lays the hero and the panel side by side. */
-    fun splits(width: Float, height: Float): Boolean =
-        width > height && height < SPLIT_BELOW_HEIGHT
+    fun splits(width: Float, height: Float): Boolean = width > height && height < SPLIT_BELOW_HEIGHT
 
     data class Plan(
         /** The width of the header, panel and footer column. */
@@ -46,9 +45,9 @@ internal object HomeLayout {
     /**
      * The plan for a screen [width] wide whose [viewport] is its height above the footer, with the
      * [statusBar] over the hero, the panel riding [overlap] up over the hero's fade, a [panel] of
-     * its natural height without the details card, the [card] at its current height and
-     * [cardFull] once open. The hero is [progress] of the way to its height with the card open,
-     * which [compact] says it is heading to.
+     * its natural height without the details card, the [card] at its current height and [cardFull]
+     * once open. The hero is [progress] of the way to its height with the card open, which
+     * [compact] says it is heading to.
      */
     @Suppress("LongParameterList")
     fun plan(

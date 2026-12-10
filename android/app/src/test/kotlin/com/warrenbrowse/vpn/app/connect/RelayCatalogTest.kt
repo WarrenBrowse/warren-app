@@ -15,42 +15,45 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * The catalogue fetch is a blocking, signed `GET /v1/exits` behind the JNI
- * boundary, so the contract these tests pin is a threading one: `list()` is
- * the snapshot composition reads and must never reach the network, while
- * `refresh()` is the only path that does and must leave the caller's thread.
- * The fetch is injected so the real JNI symbol (absent on the JVM) is never
- * loaded.
+ * The catalogue fetch is a blocking, signed `GET /v1/exits` behind the JNI boundary, so the
+ * contract these tests pin is a threading one: `list()` is the snapshot composition reads and must
+ * never reach the network, while `refresh()` is the only path that does and must leave the caller's
+ * thread. The fetch is injected so the real JNI symbol (absent on the JVM) is never loaded.
  *
- * The second contract is the daemon's refresh cadence: the desktop relay-list
- * updater refetches a list only once it is an hour old
- * (`mullvad-daemon/src/warren_relay_list_updater.rs`, `UPDATE_INTERVAL`), and
- * every Android reader (home screen, picker, the dial itself) follows the same
- * rule instead of refetching on every navigation.
+ * The second contract is the daemon's refresh cadence: the desktop relay-list updater refetches a
+ * list only once it is an hour old (`mullvad-daemon/src/warren_relay_list_updater.rs`,
+ * `UPDATE_INTERVAL`), and every Android reader (home screen, picker, the dial itself) follows the
+ * same rule instead of refetching on every navigation.
  */
 class RelayCatalogTest {
 
-    private val sample = RelayInfo(
-        exitId = "2921abad869e94064b56cf48c8da3631",
-        exitPubkeyHex = "2921abad869e94064b56cf48c8da3631",
-        endpoint = "warren-exit-1.warren.brown:443",
-        country = "DE",
-        city = "Falkenstein",
-        active = true,
-        weight = 100,
-    )
+    private val sample =
+        RelayInfo(
+            exitId = "2921abad869e94064b56cf48c8da3631",
+            exitPubkeyHex = "2921abad869e94064b56cf48c8da3631",
+            endpoint = "warren-exit-1.warren.brown:443",
+            country = "DE",
+            city = "Falkenstein",
+            active = true,
+            weight = 100,
+        )
 
-    private val sampleJson = """
+    private val sampleJson =
+        """
         [{"exit_id":"2921abad869e94064b56cf48c8da3631",
           "exit_pubkey_hex":"2921abad869e94064b56cf48c8da3631",
           "endpoint":"warren-exit-1.warren.brown:443",
           "country":"DE","city":"Falkenstein","active":true,"weight":100}]
-    """.trimIndent()
+        """
+            .trimIndent()
 
     @Test
     fun `ensure list does not fetch before a refresh`() {
         val calls = AtomicInteger(0)
-        val catalog = RelayCatalog { calls.incrementAndGet(); sampleJson }
+        val catalog = RelayCatalog {
+            calls.incrementAndGet()
+            sampleJson
+        }
 
         val snapshot = catalog.list()
 
@@ -74,7 +77,10 @@ class RelayCatalogTest {
     @Test
     fun `ensure list still does not fetch once the cache is warm`() = runTest {
         val calls = AtomicInteger(0)
-        val catalog = RelayCatalog { calls.incrementAndGet(); sampleJson }
+        val catalog = RelayCatalog {
+            calls.incrementAndGet()
+            sampleJson
+        }
 
         catalog.refresh()
         repeat(5) { catalog.list() }
@@ -174,7 +180,13 @@ class RelayCatalogTest {
         // first launch); treating that as a fresh snapshot would leave the app
         // with no exits for an hour.
         val calls = AtomicInteger(0)
-        val catalog = RelayCatalog(fetchRelaysJson = { calls.incrementAndGet(); "[]" })
+        val catalog =
+            RelayCatalog(
+                fetchRelaysJson = {
+                    calls.incrementAndGet()
+                    "[]"
+                },
+            )
 
         catalog.refreshIfStale()
         catalog.refreshIfStale()
@@ -185,7 +197,13 @@ class RelayCatalogTest {
     @Test
     fun `ensure the dial takes a fresh snapshot without a fetch`() = runTest {
         val calls = AtomicInteger(0)
-        val catalog = RelayCatalog(fetchRelaysJson = { calls.incrementAndGet(); sampleJson })
+        val catalog =
+            RelayCatalog(
+                fetchRelaysJson = {
+                    calls.incrementAndGet()
+                    sampleJson
+                },
+            )
 
         val shown = catalog.refresh()
         val dialled = catalog.relaysForDial()
@@ -253,7 +271,9 @@ class RelayCatalogTest {
         }
 
         assertTrue(captured.lines.any { it.contains("${body.length}") }, "${captured.lines}")
-        captured.lines.forEach { assertFalse(it.contains("sentinel"), "the body reached the log: $it") }
+        captured.lines.forEach {
+            assertFalse(it.contains("sentinel"), "the body reached the log: $it")
+        }
     }
 
     @Test
@@ -277,7 +297,7 @@ class RelayCatalogTest {
                     """{"answered":true,"relays":$sampleJson}""",
                     """{"answered":false,"relays":[]}""",
                     "not json",
-                )
+                ),
             )
         val catalog =
             RelayCatalog(

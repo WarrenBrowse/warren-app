@@ -18,22 +18,19 @@ import kotlinx.serialization.json.Json
 /**
  * Single point of access to the Warren relay catalogue.
  *
- * [WarrenJni.listRelays] performs a signed `GET /v1/exits` and blocks the
- * calling thread for the whole round trip, so the read path and the fetch
- * path are deliberately separate here: [list] serves an in-memory snapshot
- * and never touches the network, [refresh] and [refreshIfStale] are the
- * entry points that fetch and they move to [Dispatchers.IO] first. Calling
- * the fetch during composition froze the UI for over a second per navigation.
+ * [WarrenJni.listRelays] performs a signed `GET /v1/exits` and blocks the calling thread for the
+ * whole round trip, so the read path and the fetch path are deliberately separate here: [list]
+ * serves an in-memory snapshot and never touches the network, [refresh] and [refreshIfStale] are
+ * the entry points that fetch and they move to [Dispatchers.IO] first. Calling the fetch during
+ * composition froze the UI for over a second per navigation.
  *
- * The snapshot ages the way the desktop daemon's does: its relay-list
- * updater refetches only once the list is an hour old
- * (`mullvad-daemon/src/warren_relay_list_updater.rs`, `UPDATE_INTERVAL`) and
- * serves the last good copy in between. Every reader here follows that rule,
- * the dial included, so an exit switch no longer refetches the list it was
- * picked from.
+ * The snapshot ages the way the desktop daemon's does: its relay-list updater refetches only once
+ * the list is an hour old (`mullvad-daemon/src/warren_relay_list_updater.rs`, `UPDATE_INTERVAL`)
+ * and serves the last good copy in between. Every reader here follows that rule, the dial included,
+ * so an exit switch no longer refetches the list it was picked from.
  *
- * Held as a Koin `single` so every consumer (home screen, location picker,
- * multi-hop settings, connect flow) shares one cache.
+ * Held as a Koin `single` so every consumer (home screen, location picker, multi-hop settings,
+ * connect flow) shares one cache.
  */
 class RelayCatalog(
     // Injectable so a test can age the snapshot without waiting an hour.
@@ -68,9 +65,8 @@ class RelayCatalog(
     override val catalogue: StateFlow<List<WarrenRelaySummary>> = cache.asStateFlow()
 
     /**
-     * Snapshot of the last fetched catalogue. Safe to read during composition
-     * and from any thread; an empty list means "not loaded yet", not "no
-     * relays". Never fetches.
+     * Snapshot of the last fetched catalogue. Safe to read during composition and from any thread;
+     * an empty list means "not loaded yet", not "no relays". Never fetches.
      */
     override fun list(): List<WarrenRelaySummary> = cache.value
 
@@ -79,12 +75,12 @@ class RelayCatalog(
         get() = fetchedAt?.let { it.elapsedNow() < STALE_AFTER } == true
 
     /**
-     * Fetch the catalogue off the main thread and publish it to the cache,
-     * whatever its age (the user's explicit retry).
+     * Fetch the catalogue off the main thread and publish it to the cache, whatever its age (the
+     * user's explicit retry).
      *
-     * The native side already falls back to its own last-good list on a
-     * network or signature failure, so whatever comes back is published as
-     * is rather than being merged with the previous snapshot.
+     * The native side already falls back to its own last-good list on a network or signature
+     * failure, so whatever comes back is published as is rather than being merged with the previous
+     * snapshot.
      */
     override suspend fun refresh(): List<WarrenRelaySummary> =
         withContext(Dispatchers.IO) { fetchAndPublish() }
@@ -94,9 +90,9 @@ class RelayCatalog(
         if (isFresh) list() else refresh()
 
     /**
-     * The catalogue a dial resolves its exit from: the fresh snapshot, or a
-     * blocking fetch that also feeds every other reader. Blocks on a signed
-     * round trip when it fetches, so call it off the main thread.
+     * The catalogue a dial resolves its exit from: the fresh snapshot, or a blocking fetch that
+     * also feeds every other reader. Blocks on a signed round trip when it fetches, so call it off
+     * the main thread.
      */
     fun relaysForDial(): List<WarrenRelaySummary> = if (isFresh) list() else fetchAndPublish()
 
@@ -158,7 +154,9 @@ class RelayCatalog(
         } catch (e: Exception) {
             // The size and the error class only: the body is the whole exit list, and the
             // decoder's message quotes the input it choked on.
-            Logger.e { "Failed to parse listRelays() JSON (${raw.length} chars): ${e::class.simpleName}" }
+            Logger.e {
+                "Failed to parse listRelays() JSON (${raw.length} chars): ${e::class.simpleName}"
+            }
             emptyList()
         }
     }

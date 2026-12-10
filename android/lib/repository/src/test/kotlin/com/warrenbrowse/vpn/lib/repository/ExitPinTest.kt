@@ -5,9 +5,9 @@ import kotlin.test.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * The picker-row markers of a pin. Resolving a pin to the exit the engine dials
- * is the Rust rule behind [ExitPinResolver] (`warren-jni/src/exit_pin.rs`), tested
- * there and through the JNI contract in `JniExitPinResolverTest`.
+ * The picker-row markers of a pin. Resolving a pin to the exit the engine dials is the Rust rule
+ * behind [ExitPinResolver] (`warren-jni/src/exit_pin.rs`), tested there and through the JNI
+ * contract in `JniExitPinResolverTest`.
  */
 class ExitPinTest {
     @Test

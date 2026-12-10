@@ -14,7 +14,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.dropUnlessResumed
-import java.util.Locale
 import com.warrenbrowse.vpn.common.compose.itemsIndexedWithDivider
 import com.warrenbrowse.vpn.common.compose.unlessIsDetail
 import com.warrenbrowse.vpn.core.Navigator
@@ -23,11 +22,12 @@ import com.warrenbrowse.vpn.lib.common.toLc
 import com.warrenbrowse.vpn.lib.ui.component.ScaffoldWithSmallTopBar
 import com.warrenbrowse.vpn.lib.ui.component.button.NavigateBackIconButton
 import com.warrenbrowse.vpn.lib.ui.component.listitem.SelectableListItem
-import com.warrenbrowse.vpn.lib.ui.designsystem.WarrenCircularProgressIndicatorLarge
 import com.warrenbrowse.vpn.lib.ui.designsystem.Position
+import com.warrenbrowse.vpn.lib.ui.designsystem.WarrenCircularProgressIndicatorLarge
 import com.warrenbrowse.vpn.lib.ui.resource.R
 import com.warrenbrowse.vpn.lib.ui.theme.AppTheme
 import com.warrenbrowse.vpn.lib.ui.theme.Dimens
+import java.util.Locale
 import org.koin.androidx.compose.koinViewModel
 
 @Preview
@@ -50,7 +50,7 @@ private fun PreviewLanguageScreen() {
                                     displayName = "Svenska",
                                     isSelected = false,
                                 ),
-                            )
+                            ),
                     )
                     .toLc(),
             onLanguageSelected = {},
@@ -79,7 +79,9 @@ fun LanguageScreen(
 ) {
     ScaffoldWithSmallTopBar(
         appBarTitle = stringResource(id = R.string.language),
-        navigationIcon = { unlessIsDetail { NavigateBackIconButton(onNavigateBack = onBackClick) } },
+        navigationIcon = {
+            unlessIsDetail { NavigateBackIconButton(onNavigateBack = onBackClick) }
+        },
     ) { modifier ->
         val lazyListState: LazyListState = rememberLazyListState()
         // With 23 locales the active one is usually below the fold, so opening

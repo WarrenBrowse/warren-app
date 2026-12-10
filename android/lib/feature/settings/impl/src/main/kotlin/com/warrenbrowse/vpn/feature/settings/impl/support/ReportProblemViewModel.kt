@@ -21,8 +21,8 @@ const val REPORT_MIN_DESCRIPTION_CHARS = 20
 const val REPORT_MAX_DESCRIPTION_CHARS = 4_000
 
 /**
- * How far past the cap the fields still take keys: the counter then shows the
- * overrun to trim instead of the field silently refusing to type.
+ * How far past the cap the fields still take keys: the counter then shows the overrun to trim
+ * instead of the field silently refusing to type.
  */
 private const val REPORT_OVERRUN_CHARS = 200
 
@@ -80,18 +80,23 @@ class ReportProblemViewModel(private val reporter: WarrenSupportReporter) : View
 
     fun setArea(area: ReportArea) = _state.update { it.copy(area = area, outcome = null) }
 
-    fun setFrequency(frequency: ReportFrequency) =
-        _state.update { it.copy(frequency = frequency, outcome = null) }
+    fun setFrequency(frequency: ReportFrequency) = _state.update {
+        it.copy(frequency = frequency, outcome = null)
+    }
 
-    fun setWhatHappened(text: String) =
-        _state.update {
-            it.copy(whatHappened = text.take(REPORT_MAX_DESCRIPTION_CHARS + REPORT_OVERRUN_CHARS), outcome = null)
-        }
+    fun setWhatHappened(text: String) = _state.update {
+        it.copy(
+            whatHappened = text.take(REPORT_MAX_DESCRIPTION_CHARS + REPORT_OVERRUN_CHARS),
+            outcome = null,
+        )
+    }
 
-    fun setSteps(text: String) =
-        _state.update {
-            it.copy(steps = text.take(REPORT_MAX_DESCRIPTION_CHARS + REPORT_OVERRUN_CHARS), outcome = null)
-        }
+    fun setSteps(text: String) = _state.update {
+        it.copy(
+            steps = text.take(REPORT_MAX_DESCRIPTION_CHARS + REPORT_OVERRUN_CHARS),
+            outcome = null,
+        )
+    }
 
     fun setIncludeLogs(include: Boolean) {
         val collected = _state.value.collected
@@ -99,15 +104,18 @@ class ReportProblemViewModel(private val reporter: WarrenSupportReporter) : View
             reporter.discard(collected)
         }
         _state.update {
-            it.copy(includeLogs = include, collected = if (include) it.collected else null, outcome = null)
+            it.copy(
+                includeLogs = include,
+                collected = if (include) it.collected else null,
+                outcome = null,
+            )
         }
     }
 
     /**
-     * Collects the report so the user can read it (the desktop "View the
-     * logs"). Returns through [onReady] with the file to show. Nothing leaves
-     * the device for it: the live probes are taken by the send's own
-     * collection, not here.
+     * Collects the report so the user can read it (the desktop "View the logs"). Returns through
+     * [onReady] with the file to show. Nothing leaves the device for it: the live probes are taken
+     * by the send's own collection, not here.
      */
     fun collect(onReady: (CollectedReport) -> Unit = {}) {
         if (_state.value.collecting) return

@@ -225,7 +225,7 @@ class WarrenAccountStandingPollerTest {
         val poller =
             WarrenAccountStandingPoller(
                 FakeStandingBridge(
-                    """{"ok":true,"reported":true,"standing":null,"new_strikes":[$many]}"""
+                    """{"ok":true,"reported":true,"standing":null,"new_strikes":[$many]}""",
                 ),
                 WarrenAccountStandingRepository(),
                 alerts,

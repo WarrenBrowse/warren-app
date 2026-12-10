@@ -23,8 +23,9 @@ class LaunchAnnouncementNotificationUseCaseTest {
 
     private val state = WarrenAnnouncementRepository()
     private val dismissed = MutableStateFlow<List<String>>(emptyList())
-    private val userPreferencesRepository: UserPreferencesRepository =
-        mockk { every { dismissedAnnouncements() } returns dismissed }
+    private val userPreferencesRepository: UserPreferencesRepository = mockk {
+        every { dismissedAnnouncements() } returns dismissed
+    }
     private val useCase = LaunchAnnouncementNotificationUseCase(state, userPreferencesRepository)
 
     private fun announcement(
@@ -75,7 +76,7 @@ class LaunchAnnouncementNotificationUseCaseTest {
             listOf(
                 announcement("first", WarrenNoticeLevel.INFO),
                 announcement("second", WarrenNoticeLevel.ERROR),
-            )
+            ),
         )
 
         useCase().test {
@@ -155,7 +156,7 @@ class LaunchAnnouncementNotificationUseCaseTest {
         val card = InAppNotification.LaunchAnnouncement(announcement("a1"))
         val notice =
             InAppNotification.OperatorNotice(
-                WarrenNotice("n1", "exit outage in NL", WarrenNoticeLevel.ERROR)
+                WarrenNotice("n1", "exit outage in NL", WarrenNoticeLevel.ERROR),
             )
         assertEquals(
             card,

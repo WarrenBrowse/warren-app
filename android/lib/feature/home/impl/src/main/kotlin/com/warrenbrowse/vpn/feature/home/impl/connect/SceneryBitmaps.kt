@@ -7,26 +7,21 @@ import androidx.compose.ui.res.imageResource
 import java.util.concurrent.CountDownLatch
 
 /**
- * Decoded scenery masters, one per drawable id, shared by every backdrop in
- * the process.
+ * Decoded scenery masters, one per drawable id, shared by every backdrop in the process.
  *
- * `painterResource` decodes a bitmap drawable inside composition, on the main
- * thread, the first time each composable instance draws it: the first home
- * frame paid three 7.8 MB decodes, and every country change two more (the
- * incoming landscape, and the outgoing one again as the cross-fade's back
- * layer). Here a master is decoded once, and the splash and the backdrop warm
- * the ones the next frames will need on IO before any frame asks; a master
- * asked for cold is decoded on the spot, so an empty cache costs exactly what
- * `painterResource` cost and never more.
+ * `painterResource` decodes a bitmap drawable inside composition, on the main thread, the first
+ * time each composable instance draws it: the first home frame paid three 7.8 MB decodes, and every
+ * country change two more (the incoming landscape, and the outgoing one again as the cross-fade's
+ * back layer). Here a master is decoded once, and the splash and the backdrop warm the ones the
+ * next frames will need on IO before any frame asks; a master asked for cold is decoded on the
+ * spot, so an empty cache costs exactly what `painterResource` cost and never more.
  *
- * Bounded to the masters one screen can show at once: the [pinned] ones every
- * frame draws (the plain, the burrow, Bula) are kept for the life of the
- * cache, and the landscapes, which come and go with the exit, cycle through
- * [capacity] slots (the current one and the one it cross-fades from). The
- * seven masters together are 55 MB of ARGB, more than a 2 GB phone should
- * keep for art it is not drawing; an LRU over all seven would instead let two
- * exit switches evict the three always drawn while landscapes nobody draws
- * stayed.
+ * Bounded to the masters one screen can show at once: the [pinned] ones every frame draws (the
+ * plain, the burrow, Bula) are kept for the life of the cache, and the landscapes, which come and
+ * go with the exit, cycle through [capacity] slots (the current one and the one it cross-fades
+ * from). The seven masters together are 55 MB of ARGB, more than a 2 GB phone should keep for art
+ * it is not drawing; an LRU over all seven would instead let two exit switches evict the three
+ * always drawn while landscapes nobody draws stayed.
  */
 internal class SceneryBitmapCache(
     private val decode: (Int) -> ImageBitmap,
@@ -60,9 +55,10 @@ internal class SceneryBitmapCache(
         if (own != null) return decodeAndStore(id, own)
         pending?.await()
         // The other decode failed if this is still empty; try it here.
-        synchronized(lock) { cached(id) }?.let {
-            return it
-        }
+        synchronized(lock) { cached(id) }
+            ?.let {
+                return it
+            }
         return get(id)
     }
 
@@ -120,9 +116,9 @@ object SceneryBitmaps {
             }
 
     /**
-     * Decode the masters the first home frame draws (the watched plain, the
-     * burrow and Bula). Blocking: call it from IO, before the Connect screen is
-     * reached, so that frame pays no decode on the main thread.
+     * Decode the masters the first home frame draws (the watched plain, the burrow and Bula).
+     * Blocking: call it from IO, before the Connect screen is reached, so that frame pays no decode
+     * on the main thread.
      */
     fun warmFirstFrame(context: Context) {
         val cache = of(context)

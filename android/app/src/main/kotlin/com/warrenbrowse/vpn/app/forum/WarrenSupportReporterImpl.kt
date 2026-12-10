@@ -35,17 +35,20 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 
 /**
- * The platform facts of the report header, keyed as the header renders them.
- * [ForumDiagnostics] is the production reader; a test supplies the map, since
- * the readers need a device.
+ * The platform facts of the report header, keyed as the header renders them. [ForumDiagnostics] is
+ * the production reader; a test supplies the map, since the readers need a device.
  */
 fun interface ForumFacts {
-    fun collect(tunnelState: String, walletState: String, lastLoginClass: String?): Map<String, String>
+    fun collect(
+        tunnelState: String,
+        walletState: String,
+        lastLoginClass: String?,
+    ): Map<String, String>
 }
 
 /**
- * Compresses the collected report for the wire. Gzip in production; a test
- * supplies the size it wants to see refused or accepted at the cap.
+ * Compresses the collected report for the wire. Gzip in production; a test supplies the size it
+ * wants to see refused or accepted at the cap.
  */
 fun interface LogCompressor {
     fun compress(file: File): ByteArray
@@ -61,10 +64,10 @@ object GzipLogCompressor : LogCompressor {
 }
 
 /**
- * The production [WarrenSupportReporter]: collects the redacted report through
- * the shared Rust collector (platform facts read here, everything else read
- * and redacted in Rust), then signs and sends it through `WarrenJni.forumReport`
- * with the wallet mnemonic read silently, the way the forum login signs.
+ * The production [WarrenSupportReporter]: collects the redacted report through the shared Rust
+ * collector (platform facts read here, everything else read and redacted in Rust), then signs and
+ * sends it through `WarrenJni.forumReport` with the wallet mnemonic read silently, the way the
+ * forum login signs.
  */
 class WarrenSupportReporterImpl(
     private val context: Context,
@@ -135,7 +138,11 @@ class WarrenSupportReporterImpl(
                     error("collect failed: $reason")
                 }
                 val bytes = root["bytes"]?.jsonPrimitive?.long ?: output.length()
-                journal.record(ForumEvent.REPORT_COLLECT, JournalField.Class("ok"), JournalField.Bytes(bytes))
+                journal.record(
+                    ForumEvent.REPORT_COLLECT,
+                    JournalField.Class("ok"),
+                    JournalField.Bytes(bytes),
+                )
                 CollectedReport(file = output, bytes = bytes)
             }
         }
@@ -197,18 +204,17 @@ class WarrenSupportReporterImpl(
             }
         return withContext(Dispatchers.IO) {
             val started = System.currentTimeMillis()
-            val outcome =
-                mnemonic.use { m ->
-                    val raw =
-                        try {
-                            jni.forumReport(m.phrase, reportJson(form), logGz)
-                        } catch (e: Exception) {
-                            Logger.e(throwable = e) { "WarrenJni.forumReport threw" }
-                            journal.record(ForumEvent.REPORT_SUBMIT, JournalField.Class("jni"))
-                            return@use ReportSubmitOutcome.Failure("jni")
-                        }
-                    parseReportOutcome(raw)
-                }
+            val outcome = mnemonic.use { m ->
+                val raw =
+                    try {
+                        jni.forumReport(m.phrase, reportJson(form), logGz)
+                    } catch (e: Exception) {
+                        Logger.e(throwable = e) { "WarrenJni.forumReport threw" }
+                        journal.record(ForumEvent.REPORT_SUBMIT, JournalField.Class("jni"))
+                        return@use ReportSubmitOutcome.Failure("jni")
+                    }
+                parseReportOutcome(raw)
+            }
             journal.record(
                 ForumEvent.REPORT_SUBMIT,
                 JournalField.Class(reportOutcomeClass(outcome)),
@@ -229,19 +235,21 @@ class WarrenSupportReporterImpl(
     }
 
     /**
-     * Deletes what an earlier run left in the report directory: the copies the
-     * share sheet was handed (which a receiver may read long after the screen
-     * is gone, so they are never deleted with the report they came from) and
-     * the reports of a process killed before its screen discarded them. An
-     * hour is long enough for any share target to have read its copy.
+     * Deletes what an earlier run left in the report directory: the copies the share sheet was
+     * handed (which a receiver may read long after the screen is gone, so they are never deleted
+     * with the report they came from) and the reports of a process killed before its screen
+     * discarded them. An hour is long enough for any share target to have read its copy.
      */
     private fun pruneStaleReports(reports: File) {
         val cutoff = System.currentTimeMillis() - STALE_REPORT_MILLIS
-        reports.listFiles()?.filter { it.isFile && it.lastModified() < cutoff }?.forEach { stale ->
-            if (!stale.delete()) {
-                Logger.w("WarrenSupportReporter: could not delete a stale report")
+        reports
+            .listFiles()
+            ?.filter { it.isFile && it.lastModified() < cutoff }
+            ?.forEach { stale ->
+                if (!stale.delete()) {
+                    Logger.w("WarrenSupportReporter: could not delete a stale report")
+                }
             }
-        }
     }
 
     /** The connect contract's body, without the log field Rust adds. */
@@ -270,10 +278,9 @@ class WarrenSupportReporterImpl(
 
     companion object {
         /**
-         * Largest gzip the app agrees to send: the broker's cap on the base64
-         * field (warren-connect `MAX_LOG_GZ_B64_CHARS`, 16,000,000 characters)
-         * translated to gzip bytes at 3 bytes per 4 characters, the same
-         * derivation as `warren_forum::MAX_LOG_GZ_BYTES` and the desktop's.
+         * Largest gzip the app agrees to send: the broker's cap on the base64 field (warren-connect
+         * `MAX_LOG_GZ_B64_CHARS`, 16,000,000 characters) translated to gzip bytes at 3 bytes per 4
+         * characters, the same derivation as `warren_forum::MAX_LOG_GZ_BYTES` and the desktop's.
          */
         const val MAX_LOG_GZ_BYTES = 16_000_000 / 4 * 3
 
@@ -281,8 +288,8 @@ class WarrenSupportReporterImpl(
         const val STALE_REPORT_MILLIS = 60L * 60L * 1000L
 
         /**
-         * The cache subdirectory the collected reports live in:
-         * `res/xml/report_paths.xml` exposes it and nothing else.
+         * The cache subdirectory the collected reports live in: `res/xml/report_paths.xml` exposes
+         * it and nothing else.
          */
         const val REPORT_DIR = "reports"
 
@@ -292,9 +299,9 @@ class WarrenSupportReporterImpl(
 }
 
 /**
- * The header's `tunnel-state` word, from the typed projection: the state's name
- * and nothing it carries, so neither the NAT-PMP port the exit assigned, which a
- * wallet-signed report must never pair with the wallet, nor the engine reason.
+ * The header's `tunnel-state` word, from the typed projection: the state's name and nothing it
+ * carries, so neither the NAT-PMP port the exit assigned, which a wallet-signed report must never
+ * pair with the wallet, nor the engine reason.
  */
 internal fun tunnelStateWord(info: WarrenConnectedInfo): String =
     when (info) {
@@ -308,8 +315,8 @@ internal fun tunnelStateWord(info: WarrenConnectedInfo): String =
     }
 
 /**
- * The io error kind of a collector failure as a journal token: the Rust
- * envelope says `<step>: <Kind>`, and the step is already the class.
+ * The io error kind of a collector failure as a journal token: the Rust envelope says `<step>:
+ * <Kind>`, and the step is already the class.
  */
 internal fun collectReasonToken(reason: String): String =
     reason.substringAfterLast(':').trim().lowercase().ifEmpty { "unknown" }
@@ -331,13 +338,14 @@ internal fun reportOutcomeClass(outcome: ReportSubmitOutcome): String =
     }
 
 /**
- * Map the `warren_forum::report_envelope` JSON to an outcome. Pure, so it is
- * unit-testable off-device; the tokens are the frozen contract with Rust.
+ * Map the `warren_forum::report_envelope` JSON to an outcome. Pure, so it is unit-testable
+ * off-device; the tokens are the frozen contract with Rust.
  */
 internal fun parseReportOutcome(rawJson: String): ReportSubmitOutcome =
     try {
         val root = Json.parseToJsonElement(rawJson).jsonObject
-        if (root["ok"]?.jsonPrimitive?.boolean == true) createdOutcome(root) else refusedOutcome(root)
+        if (root["ok"]?.jsonPrimitive?.boolean == true) createdOutcome(root)
+        else refusedOutcome(root)
     } catch (e: SerializationException) {
         ReportSubmitOutcome.Failure("invalid-envelope")
     } catch (e: IllegalArgumentException) {
@@ -380,14 +388,17 @@ private fun refusedOutcome(root: JsonObject): ReportSubmitOutcome =
 internal const val FORUM_HOST = "forum.warrenbrowse.com"
 
 /**
- * The topic URL the broker returned, kept only when it points at the forum
- * over https; anything else becomes the empty string and the screen shows the
- * topic without a link. The value comes off the wire, and the screen opens it
- * in the browser on one tap as a link the app vouched for.
+ * The topic URL the broker returned, kept only when it points at the forum over https; anything
+ * else becomes the empty string and the screen shows the topic without a link. The value comes off
+ * the wire, and the screen opens it in the browser on one tap as a link the app vouched for.
  */
 internal fun forumTopicUrlOrEmpty(url: String?): String {
-    val parsed = url?.takeIf { it.isNotEmpty() }?.let { runCatching { java.net.URI(it) }.getOrNull() }
+    val parsed =
+        url?.takeIf { it.isNotEmpty() }?.let { runCatching { java.net.URI(it) }.getOrNull() }
     val onForum =
-        parsed != null && parsed.scheme == "https" && parsed.host == FORUM_HOST && parsed.userInfo == null
+        parsed != null &&
+            parsed.scheme == "https" &&
+            parsed.host == FORUM_HOST &&
+            parsed.userInfo == null
     return if (onForum) url.orEmpty() else ""
 }

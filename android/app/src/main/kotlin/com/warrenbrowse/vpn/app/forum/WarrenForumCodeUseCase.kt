@@ -14,18 +14,16 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 
 /**
- * Places a session id typed under "Sign in to the forum with a code" and
- * raises the consent it calls for. The forum's attach page prints its
- * session id in the same shape as the sign-in page's code, and a reader
- * whose "Open the app" button did nothing types whichever they see; before
- * the probe existed such a code was preflighted as a login and answered
- * "expired" (topic 199, 2026-09-07). The probe reads the unsigned status
- * endpoints in Rust ([WarrenJniBridge.forumCodeProbe]), the attach meta
- * included, which names the topic the code cannot carry: an attach session
- * opens the attach consent with its topic, anything else the login consent,
- * which preflights again before signing, so an unplaced code costs nothing
- * it did not cost before. The reads are bounded: the screen shows progress
- * meanwhile, and a broker that does not answer falls back to the login flow.
+ * Places a session id typed under "Sign in to the forum with a code" and raises the consent it
+ * calls for. The forum's attach page prints its session id in the same shape as the sign-in page's
+ * code, and a reader whose "Open the app" button did nothing types whichever they see; before the
+ * probe existed such a code was preflighted as a login and answered "expired" (topic 199,
+ * 2026-09-07). The probe reads the unsigned status endpoints in Rust
+ * ([WarrenJniBridge.forumCodeProbe]), the attach meta included, which names the topic the code
+ * cannot carry: an attach session opens the attach consent with its topic, anything else the login
+ * consent, which preflights again before signing, so an unplaced code costs nothing it did not cost
+ * before. The reads are bounded: the screen shows progress meanwhile, and a broker that does not
+ * answer falls back to the login flow.
  */
 class WarrenForumCodeUseCase(
     private val jni: WarrenJniBridge,
@@ -43,8 +41,7 @@ class WarrenForumCodeUseCase(
         val placement =
             withTimeoutOrNull(probeTimeoutMillis + PROBE_GRACE_MILLIS) {
                 withContext(ioDispatcher) { probe(sid) }
-            }
-                ?: Placement.Login("timeout")
+            } ?: Placement.Login("timeout")
         when (placement) {
             is Placement.Attach -> {
                 journal.record(
@@ -95,9 +92,9 @@ class WarrenForumCodeUseCase(
         }
 
     /**
-     * The probe envelope: `kind` and, for an attach session, `topic_id` (0 for
-     * a pre-topic session). An attach kind without a usable topic is not
-     * offered: the upload could only ever be refused as a dead session.
+     * The probe envelope: `kind` and, for an attach session, `topic_id` (0 for a pre-topic
+     * session). An attach kind without a usable topic is not offered: the upload could only ever be
+     * refused as a dead session.
      */
     private fun parsePlacement(rawJson: String): Placement =
         try {
@@ -121,9 +118,9 @@ class WarrenForumCodeUseCase(
 
     companion object {
         /**
-         * The budget of the placement, shared by its up to three broker
-         * reads, each taking what is left of it in Rust. Past it the login
-         * consent is raised, which preflights again before signing.
+         * The budget of the placement, shared by its up to three broker reads, each taking what is
+         * left of it in Rust. Past it the login consent is raised, which preflights again before
+         * signing.
          */
         const val PROBE_TIMEOUT_MILLIS: Long = 20_000L
 

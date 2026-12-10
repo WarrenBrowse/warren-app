@@ -4,13 +4,12 @@ import com.warrenbrowse.vpn.core.NavKey2
 import kotlinx.parcelize.Parcelize
 
 /**
- * Navigation key for the wallet entry screen (Generate / Restore branches).
- * Hosts `WarrenWalletLoginScreen` from `lib/feature/login/impl`.
+ * Navigation key for the wallet entry screen (Generate / Restore branches). Hosts
+ * `WarrenWalletLoginScreen` from `lib/feature/login/impl`.
  *
- * Replaces the legacy [LoginNavKey] flow for first-launch onboarding when
- * no wallet has been persisted (Warren has no account-number model;
- * identity = BIP39 mnemonic). Existing [LoginNavKey] entries remain
- * routed for backward-compat.
+ * Replaces the legacy [LoginNavKey] flow for first-launch onboarding when no wallet has been
+ * persisted (Warren has no account-number model; identity = BIP39 mnemonic). Existing [LoginNavKey]
+ * entries remain routed for backward-compat.
  */
 @Parcelize
 data class WarrenWalletNavKey(

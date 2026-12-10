@@ -32,13 +32,13 @@ import com.warrenbrowse.vpn.lib.ui.theme.Dimens
 import com.warrenbrowse.vpn.lib.ui.theme.color.brand
 
 /**
- * What the header's forum slot carries (desktop `AppMainHeaderForumButton`):
- * the activity bell with its unread count, or the lifebuoy into the forum for
- * a wallet with no forum account yet. Absent when the setting is off.
+ * What the header's forum slot carries (desktop `AppMainHeaderForumButton`): the activity bell with
+ * its unread count, or the lifebuoy into the forum for a wallet with no forum account yet. Absent
+ * when the setting is off.
  *
- * Immutable so the header compares slots by value: the Connect screen builds
- * one on every recomposition, and an unstable parameter would recompose the
- * whole top bar on every tunnel edge although nothing in it changed.
+ * Immutable so the header compares slots by value: the Connect screen builds one on every
+ * recomposition, and an unstable parameter would recompose the whole top bar on every tunnel edge
+ * although nothing in it changed.
  */
 @Immutable
 sealed interface ForumHeaderSlot {
@@ -48,9 +48,8 @@ sealed interface ForumHeaderSlot {
 }
 
 /**
- * The bell with its count badge, or the lifebuoy. Same outline weight as the
- * account and settings glyphs beside it, so the header keeps one stroke across
- * its three buttons.
+ * The bell with its count badge, or the lifebuoy. Same outline weight as the account and settings
+ * glyphs beside it, so the header keeps one stroke across its three buttons.
  */
 @Composable
 fun ForumHeaderButton(
@@ -64,7 +63,9 @@ fun ForumHeaderButton(
     val label = forumHeaderLabel(slot)
     IconButton(
         modifier =
-            modifier.testTag(TOP_BAR_FORUM_BUTTON_TEST_TAG).semantics { contentDescription = label },
+            modifier.testTag(TOP_BAR_FORUM_BUTTON_TEST_TAG).semantics {
+                contentDescription = label
+            },
         enabled = enabled,
         onClick = onClick,
     ) {
@@ -83,12 +84,18 @@ fun forumHeaderLabel(slot: ForumHeaderSlot): String =
                 stringResource(R.string.forum_activity_title)
             }
         ForumHeaderSlot.Community ->
-            stringResource(R.string.community_forum) + ". " + stringResource(R.string.opens_externally)
+            stringResource(R.string.community_forum) +
+                ". " +
+                stringResource(R.string.opens_externally)
     }
 
 /** The slot's glyph and its unread badge, for a host that draws its own button around them. */
 @Composable
-fun ForumHeaderIcon(slot: ForumHeaderSlot, tint: Color, iconSize: Dp = Dimens.topBarActionIconSize) {
+fun ForumHeaderIcon(
+    slot: ForumHeaderSlot,
+    tint: Color,
+    iconSize: Dp = Dimens.topBarActionIconSize,
+) {
     Box {
         Icon(
             painter =
@@ -97,7 +104,7 @@ fun ForumHeaderIcon(slot: ForumHeaderSlot, tint: Color, iconSize: Dp = Dimens.to
                         when (slot) {
                             is ForumHeaderSlot.Activity -> R.drawable.ic_bell_outline
                             ForumHeaderSlot.Community -> R.drawable.ic_lifebuoy_outline
-                        }
+                        },
                 ),
             tint = tint,
             contentDescription = null,
@@ -110,10 +117,9 @@ fun ForumHeaderIcon(slot: ForumHeaderSlot, tint: Color, iconSize: Dp = Dimens.to
 }
 
 /**
- * The brand ocre on purpose, none of the three state accents: red is
- * disconnected, green is connected and orange is connecting, so any of them
- * here would read as a change in the tunnel rather than as forum activity.
- * Dark text on it, since ocre is a mid-light tone.
+ * The brand ocre on purpose, none of the three state accents: red is disconnected, green is
+ * connected and orange is connecting, so any of them here would read as a change in the tunnel
+ * rather than as forum activity. Dark text on it, since ocre is a mid-light tone.
  */
 @Composable
 private fun UnreadCountBadge(unread: Int, modifier: Modifier = Modifier) {

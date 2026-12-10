@@ -4,9 +4,9 @@ import kotlin.test.assertEquals
 import org.junit.jupiter.api.Test
 
 /**
- * The credited duration shown in the voucher success dialog is derived from the
- * expiry the account carried before the redeem, so the dialog can say how much
- * time the voucher added and not only when the account now lapses.
+ * The credited duration shown in the voucher success dialog is derived from the expiry the account
+ * carried before the redeem, so the dialog can say how much time the voucher added and not only
+ * when the account now lapses.
  */
 class VoucherCreditTest {
 

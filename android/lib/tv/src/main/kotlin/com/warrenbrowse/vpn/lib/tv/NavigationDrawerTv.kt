@@ -4,16 +4,14 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
@@ -33,8 +31,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -60,7 +58,7 @@ private class DrawerValueProvider : PreviewParameterProvider<DrawerValue> {
 @Preview("Closed|Open")
 @Composable
 fun PreviewNavigationDrawerTvClosed(
-    @PreviewParameter(DrawerValueProvider::class) drawerValue: DrawerValue
+    @PreviewParameter(DrawerValueProvider::class) drawerValue: DrawerValue,
 ) {
     AppTheme {
         NavigationDrawerTv(
@@ -94,7 +92,7 @@ fun NavigationDrawerTv(
             onBack = {
                 drawerState.setValue(DrawerValue.Closed)
                 focusManager.moveFocus(FocusDirection.Right)
-            }
+            },
         )
     }
 
@@ -112,12 +110,12 @@ fun NavigationDrawerTv(
                         end = Dimens.tvDrawerHorizontalPadding,
                     )
                     .focusRestorer()
-                    .focusGroup()
+                    .focusGroup(),
             ) {
                 val animatedPadding =
                     animateDpAsState(
                         if (hasFocus) Dimens.tvDrawerHeaderWithFocusStartPadding
-                        else Dimens.tvDrawerHeaderStartPadding
+                        else Dimens.tvDrawerHeaderStartPadding,
                     )
 
                 NavigationDrawerTvHeader(
@@ -133,12 +131,14 @@ fun NavigationDrawerTv(
                                     when (forumItem) {
                                         TvForumItem.ACTIVITY -> R.drawable.ic_bell_outline
                                         TvForumItem.COMMUNITY -> R.drawable.ic_lifebuoy_outline
-                                    }
+                                    },
                                 ),
                             text =
                                 when (forumItem) {
-                                    TvForumItem.ACTIVITY -> stringResource(R.string.forum_activity_title)
-                                    TvForumItem.COMMUNITY -> stringResource(R.string.community_forum)
+                                    TvForumItem.ACTIVITY ->
+                                        stringResource(R.string.forum_activity_title)
+                                    TvForumItem.COMMUNITY ->
+                                        stringResource(R.string.community_forum)
                                 },
                             onClick = onForumClick,
                         )
@@ -213,8 +213,8 @@ private fun NavigationDrawerTvHeader(
         modifier =
             modifier.width(
                 if (isExpanded) NavigationDrawerItemDefaults.ExpandedDrawerItemWidth
-                else NavigationDrawerItemDefaults.CollapsedDrawerItemWidth
-            )
+                else NavigationDrawerItemDefaults.CollapsedDrawerItemWidth,
+            ),
     ) {
         // The full lockup once there is room for the word; the ears mark alone
         // (the same glyph the tile and the notification carry) while collapsed.

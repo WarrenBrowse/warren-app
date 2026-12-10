@@ -1,5 +1,10 @@
 package com.warrenbrowse.vpn.lib.usecase.inappnotification
 
+import com.warrenbrowse.vpn.lib.model.ActionAfterDisconnect
+import com.warrenbrowse.vpn.lib.model.InAppNotification
+import com.warrenbrowse.vpn.lib.model.TunnelState
+import com.warrenbrowse.vpn.lib.repository.ConnectionProxy
+import com.warrenbrowse.vpn.lib.repository.UserPreferencesRepository
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -8,11 +13,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.transformLatest
-import com.warrenbrowse.vpn.lib.model.ActionAfterDisconnect
-import com.warrenbrowse.vpn.lib.model.InAppNotification
-import com.warrenbrowse.vpn.lib.model.TunnelState
-import com.warrenbrowse.vpn.lib.repository.ConnectionProxy
-import com.warrenbrowse.vpn.lib.repository.UserPreferencesRepository
 
 // Reads the tunnel state from ConnectionProxy. While ConnectionProxy emits a
 // constant `Disconnected` state, the warning never fires in practice; kept

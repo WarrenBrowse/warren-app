@@ -63,11 +63,10 @@ internal fun leaveWizard(
 }
 
 /**
- * Where a phrase imported from the login screen leads. The wizard walks a new identity through
- * its funding and its preferences; an identity restored from its phrase already has both, so the
- * wizard is done and Connect opens, where an account with no time meets the out-of-time screen.
- * Desktop owes the wizard to a created account only (`app.tsx`, the `creating account` login
- * state).
+ * Where a phrase imported from the login screen leads. The wizard walks a new identity through its
+ * funding and its preferences; an identity restored from its phrase already has both, so the wizard
+ * is done and Connect opens, where an account with no time meets the out-of-time screen. Desktop
+ * owes the wizard to a created account only (`app.tsx`, the `creating account` login state).
  */
 internal fun leaveAfterImport(settings: WarrenLocalSettingsRepository, navigator: Navigator) =
     leaveWizard(settings, navigator, ConnectNavKey)

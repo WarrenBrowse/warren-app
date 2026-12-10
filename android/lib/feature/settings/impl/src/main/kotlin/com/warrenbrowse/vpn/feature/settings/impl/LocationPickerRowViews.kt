@@ -72,21 +72,23 @@ private val SelectionRingGap = 2.dp
 private val MoreIconSize = 20.dp
 
 /** Depth of a row in the accordion, expressed as the design-system hierarchy. */
-private fun hierarchyOf(depth: Int): Hierarchy = when (depth) {
-    0 -> Hierarchy.Parent
-    1 -> Hierarchy.Child1
-    else -> Hierarchy.Child2
-}
+private fun hierarchyOf(depth: Int): Hierarchy =
+    when (depth) {
+        0 -> Hierarchy.Parent
+        1 -> Hierarchy.Child1
+        else -> Hierarchy.Child2
+    }
 
 /**
- * Keeps the location a dialog was opened on across a rotation. Saved as its
- * kind and fields, the only form a bundle takes.
+ * Keeps the location a dialog was opened on across a rotation. Saved as its kind and fields, the
+ * only form a bundle takes.
  */
 internal val LocationSaver: Saver<ExitPin?, Any> =
     listSaver(
         save = { pin ->
             when (pin) {
-                null, ExitPin.Automatic -> emptyList()
+                null,
+                ExitPin.Automatic -> emptyList()
                 is ExitPin.Country -> listOf("country", pin.country)
                 is ExitPin.City -> listOf("city", pin.country, pin.city)
                 is ExitPin.Exit -> listOf("exit", pin.exitId)
@@ -140,18 +142,23 @@ internal fun LazyItemScope.PickerRowContent(
 ) {
     // Rows enter, leave and slide on one clock, so expanding a country unfolds
     // its children instead of snapping them in.
-    val itemModifier = Modifier.animateItem(
-        fadeInSpec = tween(PICKER_FADE_MS),
-        placementSpec = tween(PICKER_FADE_MS),
-        fadeOutSpec = tween(PICKER_FADE_MS),
-    )
+    val itemModifier =
+        Modifier.animateItem(
+            fadeInSpec = tween(PICKER_FADE_MS),
+            placementSpec = tween(PICKER_FADE_MS),
+            fadeOutSpec = tween(PICKER_FADE_MS),
+        )
     when (row) {
         is PickerRow.Gap -> Spacer(modifier = itemModifier.height(Dimens.mediumPadding))
 
         is PickerRow.RecentsHeader,
         is PickerRow.CustomListsHeader,
         is PickerRow.AllLocationsHeader ->
-            PickerSectionHeader(row = row, modifier = itemModifier, onClearRecents = actions.onClearRecents)
+            PickerSectionHeader(
+                row = row,
+                modifier = itemModifier,
+                onClearRecents = actions.onClearRecents,
+            )
 
         is PickerRow.ExitAutomaticRow,
         is PickerRow.EntryAutomaticRow,
@@ -190,7 +197,12 @@ private class LoadBadgeSource(val stats: WarrenNetworkStats?, val stale: Boolean
 
 /** The rows choosing a scope rather than a place: Automatic on either hop, and an entry country. */
 @Composable
-private fun ScopeRowCell(row: PickerRow, modifier: Modifier, inFlight: Boolean, actions: PickerActions) {
+private fun ScopeRowCell(
+    row: PickerRow,
+    modifier: Modifier,
+    inFlight: Boolean,
+    actions: PickerActions,
+) {
     when (row) {
         is PickerRow.ExitAutomaticRow ->
             LocationCell(
@@ -229,9 +241,8 @@ private fun ScopeRowCell(row: PickerRow, modifier: Modifier, inFlight: Boolean, 
 }
 
 /**
- * Every geographical row, wherever it sits: tapping selects it, and its
- * "more" button or a long press opens its lists menu. Countries and cities
- * also carry their expand chevron.
+ * Every geographical row, wherever it sits: tapping selects it, and its "more" button or a long
+ * press opens its lists menu. Countries and cities also carry their expand chevron.
  */
 @Composable
 @Suppress("LongParameterList")
@@ -318,7 +329,12 @@ private fun LocationRowCell(
 
 /** The lists menu of the row keyed [rowKey], standing for [location]. */
 @Composable
-private fun RowListsMenu(location: ExitPin, rowKey: String, menuOpen: Boolean, actions: PickerActions) {
+private fun RowListsMenu(
+    location: ExitPin,
+    rowKey: String,
+    menuOpen: Boolean,
+    actions: PickerActions,
+) {
     ListsMenuButton(
         expanded = menuOpen,
         memberships = if (menuOpen) actions.lists.memberships(location) else emptyList(),
@@ -394,8 +410,7 @@ private fun PickerSectionHeader(row: PickerRow, modifier: Modifier, onClearRecen
                 )
             is PickerRow.CustomListsHeader ->
                 ListHeader(content = { Text(stringResource(R.string.location_custom_lists)) })
-            else ->
-                ListHeader(content = { Text(stringResource(R.string.location_all_locations)) })
+            else -> ListHeader(content = { Text(stringResource(R.string.location_all_locations)) })
         }
     }
 }
@@ -414,9 +429,8 @@ private fun MoreButton(onClick: () -> Unit) {
 }
 
 /**
- * A location's lists menu: every list, checked when it holds the location, a
- * tap adding or removing it at once; then "New list…", which starts a list
- * around the location.
+ * A location's lists menu: every list, checked when it holds the location, a tap adding or removing
+ * it at once; then "New list…", which starts a list around the location.
  */
 @Composable
 @Suppress("LongParameterList")
@@ -498,12 +512,16 @@ internal fun HopScopeBar(scope: PickerScope, onScopeChange: (PickerScope) -> Uni
             selected = scope == PickerScope.Entry,
             onClick = { onScopeChange(PickerScope.Entry) },
             shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-        ) { Text(stringResource(R.string.location_scope_entry)) }
+        ) {
+            Text(stringResource(R.string.location_scope_entry))
+        }
         SegmentedButton(
             selected = scope == PickerScope.Exit,
             onClick = { onScopeChange(PickerScope.Exit) },
             shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-        ) { Text(stringResource(R.string.location_scope_exit)) }
+        ) {
+            Text(stringResource(R.string.location_scope_exit))
+        }
     }
 }
 
@@ -517,25 +535,25 @@ private sealed interface LeadingSlot {
 }
 
 /**
- * The round flag leading a row. Selected, it is circled by a thin ring in the
- * accent, drawn outside its bounds so a selected row keeps every edge of an
- * unselected one.
+ * The round flag leading a row. Selected, it is circled by a thin ring in the accent, drawn outside
+ * its bounds so a selected row keeps every edge of an unselected one.
  */
 @Composable
 private fun RowFlag(countryCode: String, selected: Boolean) {
     val ring = MaterialTheme.colorScheme.positive
-    val modifier = if (selected) {
-        Modifier.drawBehind {
-            val stroke = SelectionRingWidth.toPx()
-            drawCircle(
-                color = ring,
-                radius = size.minDimension / 2 + SelectionRingGap.toPx() + stroke / 2,
-                style = Stroke(width = stroke),
-            )
+    val modifier =
+        if (selected) {
+            Modifier.drawBehind {
+                val stroke = SelectionRingWidth.toPx()
+                drawCircle(
+                    color = ring,
+                    radius = size.minDimension / 2 + SelectionRingGap.toPx() + stroke / 2,
+                    style = Stroke(width = stroke),
+                )
+            }
+        } else {
+            Modifier
         }
-    } else {
-        Modifier
-    }
     CountryFlag(countryCode = countryCode, size = Dimens.countryFlagSize, modifier = modifier)
 }
 
@@ -568,15 +586,14 @@ private fun ExpandButton(expanded: Boolean, onToggle: () -> Unit) {
 }
 
 /**
- * Every picker row: `[flag] name / muted subtitle ...... [load badge] [more]`.
- * The selection shows as a green name and, on a row led by a flag, a green
- * ring around it; a row without a flag gets a small check after its name
- * instead. Depth comes from the design-system [Hierarchy], so every row keeps
- * the same edges whatever its level. With a [trailing] control the label area
- * alone selects, so the control never doubles as a hidden selection.
+ * Every picker row: `[flag] name / muted subtitle ...... [load badge] [more]`. The selection shows
+ * as a green name and, on a row led by a flag, a green ring around it; a row without a flag gets a
+ * small check after its name instead. Depth comes from the design-system [Hierarchy], so every row
+ * keeps the same edges whatever its level. With a [trailing] control the label area alone selects,
+ * so the control never doubles as a hidden selection.
  *
- * An [inactive] row keeps a red dot that explains why it takes no tap, so a
- * node that is down cannot become the selection.
+ * An [inactive] row keeps a red dot that explains why it takes no tap, so a node that is down
+ * cannot become the selection.
  */
 /** The flag slot, followed by the gap to the name when it holds anything. */
 @Composable
@@ -591,7 +608,12 @@ private fun LeadingContent(leading: LeadingSlot?, selected: Boolean) {
 
 /** The name, with the selection check when [check] gives its tint, over a muted subtitle. */
 @Composable
-private fun RowScope.LocationLabel(title: String, subtitle: String?, labelColor: Color, check: Color?) {
+private fun RowScope.LocationLabel(
+    title: String,
+    subtitle: String?,
+    labelColor: Color,
+    check: Color?,
+) {
     Column(modifier = Modifier.weight(1f)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -607,7 +629,8 @@ private fun RowScope.LocationLabel(title: String, subtitle: String?, labelColor:
                     imageVector = Icons.Rounded.Check,
                     contentDescription = null,
                     tint = check,
-                    modifier = Modifier.padding(start = Dimens.tinyPadding).size(Dimens.smallIconSize),
+                    modifier =
+                        Modifier.padding(start = Dimens.tinyPadding).size(Dimens.smallIconSize),
                 )
             }
         }
@@ -648,20 +671,21 @@ private fun LocationCell(
         hierarchy = hierarchy,
         isSelected = selected,
         isEnabled = isEnabled,
-        mainClickArea = if (trailing == null) {
-            ListItemClickArea.All
-        } else {
-            ListItemClickArea.LeadingAndMain
-        },
+        mainClickArea =
+            if (trailing == null) {
+                ListItemClickArea.All
+            } else {
+                ListItemClickArea.LeadingAndMain
+            },
         onClick = if (isEnabled) onClick else null,
         onLongClick = if (isEnabled) onLongClick else null,
         colors = colors,
         content = {
             Row(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .fillMaxWidth()
-                    .padding(vertical = Dimens.smallPadding),
+                modifier =
+                    Modifier.align(Alignment.CenterStart)
+                        .fillMaxWidth()
+                        .padding(vertical = Dimens.smallPadding),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 LeadingContent(leading, selected)
@@ -670,11 +694,12 @@ private fun LocationCell(
                     subtitle = subtitle,
                     labelColor = labelColor,
                     // A flag carries the selection as its ring; anything else gets the check.
-                    check = when {
-                        !selected || leading is LeadingSlot.Flag -> null
-                        inactive -> MaterialTheme.colorScheme.error
-                        else -> labelColor
-                    },
+                    check =
+                        when {
+                            !selected || leading is LeadingSlot.Flag -> null
+                            inactive -> MaterialTheme.colorScheme.error
+                            else -> labelColor
+                        },
                 )
                 if (inactive && !selected) {
                     InactiveRelayIndicator(
@@ -689,13 +714,16 @@ private fun LocationCell(
                 if (trailing == null) Spacer(Modifier.width(Dimens.mediumPadding))
             }
         },
-        trailingContent = trailing?.let { controls ->
-            {
-                Row(
-                    modifier = Modifier.align(Alignment.Center),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) { controls() }
-            }
-        },
+        trailingContent =
+            trailing?.let { controls ->
+                {
+                    Row(
+                        modifier = Modifier.align(Alignment.Center),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        controls()
+                    }
+                }
+            },
     )
 }

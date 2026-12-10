@@ -112,8 +112,8 @@ sealed interface WarrenConnectedInfo {
      * `WarrenTunnelConfig` ([entryEndpointHost] is null for single-hop), [exitPubkeyHex] the key of
      * the exit it runs on, multi-hop or not. [postQuantum] is the seal the session dialled with:
      * true on X-Wing, false when the exit publishes no signed ML-KEM key and the session fell back
-     * to X25519. [overCarrier] is set while the session reaches its first hop over the
-     * TLS-over-TCP carrier instead of UDP.
+     * to X25519. [overCarrier] is set while the session reaches its first hop over the TLS-over-TCP
+     * carrier instead of UDP.
      */
     data class Connected(
         val exitEndpointHost: String,
@@ -134,8 +134,8 @@ sealed interface WarrenConnectedInfo {
      * [flapping] is set when the tunnel dropped too many times in a short window with lockdown mode
      * off: the retry loop stopped and traffic went back to the regular network, outside the VPN.
      *
-     * A [reason] opening on a `[BANNED*]` token is a suspension, which ends
-     * on its own at [banLapsesAtUnixSecs] when that is known.
+     * A [reason] opening on a `[BANNED*]` token is a suspension, which ends on its own at
+     * [banLapsesAtUnixSecs] when that is known.
      */
     data class Failed(
         val reason: String,
@@ -312,14 +312,16 @@ data class WarrenRelaySummary(
     /** The fleet name (`fi-hel-bveh1`), null for a node that has not reported every component. */
     val name: String? = null,
     /**
-     * The list's mark that the API stopped hearing the exit. Not a verdict: the dial judges it
-     * with [readAtUnix] at its own time, so a mark the list can no longer be believed on
-     * withdraws nothing.
+     * The list's mark that the API stopped hearing the exit. Not a verdict: the dial judges it with
+     * [readAtUnix] at its own time, so a mark the list can no longer be believed on withdraws
+     * nothing.
      */
     val stale: Boolean = false,
     /** When the list this row came from was read from the API, unix seconds. */
     val readAtUnix: Long? = null,
-    /** The signed expiry of that list, unix seconds: past it, the list withdraws nothing it lists. */
+    /**
+     * The signed expiry of that list, unix seconds: past it, the list withdraws nothing it lists.
+     */
     val expiresAtUnix: Long? = null,
 )
 
@@ -419,9 +421,8 @@ sealed interface WarrenVoucherOutcome {
     data object WalletNotReady : WarrenVoucherOutcome
 
     /**
-     * The wallet is banned. The server refused before
-     * consuming anything: the voucher is still worth its time once the ban ends,
-     * and a purchase stays claimable.
+     * The wallet is banned. The server refused before consuming anything: the voucher is still
+     * worth its time once the ban ends, and a purchase stays claimable.
      */
     data class Banned(val ban: AccountBan) : WarrenVoucherOutcome
 
@@ -438,9 +439,9 @@ interface WarrenSubscriptionInvoker {
     suspend fun redeemVoucher(voucher: String): WarrenVoucherOutcome
 
     /**
-     * Auto-credit an app-initiated purchase: unlock once, then poll the signed
-     * redeem of the purchase [claim] (its wpid and pull secret) until the payment is credited or
-     * [deadlineMs] elapses. Fire-and-forget: it runs in an app-scoped coroutine that survives the browser
+     * Auto-credit an app-initiated purchase: unlock once, then poll the signed redeem of the
+     * purchase [claim] (its wpid and pull secret) until the payment is credited or [deadlineMs]
+     * elapses. Fire-and-forget: it runs in an app-scoped coroutine that survives the browser
      * round-trip and screen navigation, and on success writes the credited expiry to
      * [WarrenLocalSettingsRepository.cachedSubscriptionExpiry] so the whole app refreshes
      * reactively.

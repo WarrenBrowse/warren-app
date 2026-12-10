@@ -8,8 +8,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * When the list is read again, from the crate the desktop daemon reads it on
- * (`warren-list-reads`, across JNI): the outage schedule and the refusal floors.
+ * When the list is read again, from the crate the desktop daemon reads it on (`warren-list-reads`,
+ * across JNI): the outage schedule and the refusal floors.
  */
 interface ListReadSchedule {
     /** Milliseconds from the start of an outage to the read numbered [read]. */
@@ -43,28 +43,25 @@ object JniListReadSchedule : ListReadSchedule {
 }
 
 /**
- * The reads of the signed exit list Android takes while no tunnel carries
- * traffic, on the desktop daemon's rules. The catalogue the dials pick from is
- * otherwise an hour old, while a stale mark is believed for only 600 s after
- * its read and a drain shows only in a list read since it started.
+ * The reads of the signed exit list Android takes while no tunnel carries traffic, on the desktop
+ * daemon's rules. The catalogue the dials pick from is otherwise an hour old, while a stale mark is
+ * believed for only 600 s after its read and a drain shows only in a list read since it started.
  *
- * - A dial refusal (a maintenance drain closing the setup) reads the list at
- *   once, then no sooner than 30 s after an answered read, or after 2, 4, 8, 16
- *   then 30 s with jitter while the reads fail.
- * - An outage (the tunnel the user wants went down) reads it 15 s and 45 s in,
- *   every 15 s from 60 s to 105 s, every 30 s to about 5 min, then every 2 min,
- *   each moved by up to a fifth of its gap; a read is skipped when a refusal's
- *   read was answered within that gap. A tunnel that stays up 15 s ends it; one
- *   that goes down again sooner keeps its schedule, the reads it spanned taken
- *   as one read when it goes down.
+ * - A dial refusal (a maintenance drain closing the setup) reads the list at once, then no sooner
+ *   than 30 s after an answered read, or after 2, 4, 8, 16 then 30 s with jitter while the reads
+ *   fail.
+ * - An outage (the tunnel the user wants went down) reads it 15 s and 45 s in, every 15 s from 60 s
+ *   to 105 s, every 30 s to about 5 min, then every 2 min, each moved by up to a fifth of its gap;
+ *   a read is skipped when a refusal's read was answered within that gap. A tunnel that stays up 15
+ *   s ends it; one that goes down again sooner keeps its schedule, the reads it spanned taken as
+ *   one read when it goes down.
  *
- * A read never gates a dial: it runs in its own coroutine, the dial goes on
- * with the list held, and [onRead] is told once a read is answered so the
- * caller can move a session off an exit the list now withdraws. [read] goes
- * out on a socket that leaves on the physical network, so none starts while a
- * tunnel is up, and the native side refuses the connect of one under way once
- * the engine has published Connected; a read that connected first may finish
- * beside it, for at most the transport's 15 s.
+ * A read never gates a dial: it runs in its own coroutine, the dial goes on with the list held, and
+ * [onRead] is told once a read is answered so the caller can move a session off an exit the list
+ * now withdraws. [read] goes out on a socket that leaves on the physical network, so none starts
+ * while a tunnel is up, and the native side refuses the connect of one under way once the engine
+ * has published Connected; a read that connected first may finish beside it, for at most the
+ * transport's 15 s.
  */
 class ListReads(
     private val scope: CoroutineScope,

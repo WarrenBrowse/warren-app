@@ -23,10 +23,9 @@ import kotlinx.serialization.json.jsonPrimitive
 /** The result of a forum-login attempt, mirroring the desktop's outcomes. */
 sealed interface WarrenForumLoginOutcome {
     /**
-     * The provider accepted the signature. Carries the forum identity when the
-     * provider handed one back, and the completion of a bound approval (the
-     * code the browser must present); without one the browser completes the
-     * login on its own.
+     * The provider accepted the signature. Carries the forum identity when the provider handed one
+     * back, and the completion of a bound approval (the code the browser must present); without one
+     * the browser completes the login on its own.
      */
     data class Approved(
         val identity: ForumIdentity?,
@@ -37,9 +36,9 @@ sealed interface WarrenForumLoginOutcome {
     data object SubscriptionRequired : WarrenForumLoginOutcome
 
     /**
-     * The provider refused the signature because this device's clock is off by
-     * more than its accepted window. The one failure the user repairs
-     * themselves, so it must not collapse into the generic message.
+     * The provider refused the signature because this device's clock is off by more than its
+     * accepted window. The one failure the user repairs themselves, so it must not collapse into
+     * the generic message.
      */
     data object ClockSkew : WarrenForumLoginOutcome
 
@@ -50,17 +49,16 @@ sealed interface WarrenForumLoginOutcome {
     data object WalletNotReady : WarrenForumLoginOutcome
 
     /**
-     * Not attempted: the tunnel is between states ([ForumPreflight]), so the
-     * connect host could not be resolved. Nothing was signed and the session
-     * is untouched; the prompt stays open for a retry once the tunnel is
-     * connected or off.
+     * Not attempted: the tunnel is between states ([ForumPreflight]), so the connect host could not
+     * be resolved. Nothing was signed and the session is untouched; the prompt stays open for a
+     * retry once the tunnel is connected or off.
      */
     data class Deferred(val tunnelClass: String) : WarrenForumLoginOutcome
 
     /**
-     * Any other failure, with its class (`transport`, `build`, `runtime`,
-     * `http-<status>`, `wallet-read`, `jni`). Rendered generically; the class
-     * goes to the log and the events journal, where a report can carry it.
+     * Any other failure, with its class (`transport`, `build`, `runtime`, `http-<status>`,
+     * `wallet-read`, `jni`). Rendered generically; the class goes to the log and the events
+     * journal, where a report can carry it.
      */
     data class Failure(val reason: String) : WarrenForumLoginOutcome
 }
@@ -68,15 +66,13 @@ sealed interface WarrenForumLoginOutcome {
 /**
  * Signs a community-forum login challenge and submits it.
  *
- * Mirrors [WarrenSubscriptionUseCase]: require a wallet, check the tunnel is
- * in a state the connect host can be resolved in ([ForumPreflight]), read the
- * mnemonic silently (routine signing, no prompt), then hand it to
- * [WarrenJniBridge.forumLogin], which preflights the session, signs AND POSTs
- * `/v1/forum/login` inside Rust (the wallet signature never surfaces here).
- * Only the opaque `sid` and the allowlisted `host` are passed across. Must be
- * called only after the user approves the consent prompt. An approved login
- * records the identity the provider returned, which is what the account page
- * and the activity badge read.
+ * Mirrors [WarrenSubscriptionUseCase]: require a wallet, check the tunnel is in a state the connect
+ * host can be resolved in ([ForumPreflight]), read the mnemonic silently (routine signing, no
+ * prompt), then hand it to [WarrenJniBridge.forumLogin], which preflights the session, signs AND
+ * POSTs `/v1/forum/login` inside Rust (the wallet signature never surfaces here). Only the opaque
+ * `sid` and the allowlisted `host` are passed across. Must be called only after the user approves
+ * the consent prompt. An approved login records the identity the provider returned, which is what
+ * the account page and the activity badge read.
  */
 class WarrenForumLoginUseCase(
     private val walletRepository: WalletRepository,
@@ -130,13 +126,14 @@ class WarrenForumLoginUseCase(
         journal.record(ForumEvent.LOGIN_SIGNING, JournalField.CrossDevice(link.crossDevice))
         return withContext(Dispatchers.IO) {
             mnemonic.use { m ->
-                val rawJson = try {
-                    jni.forumLogin(m.phrase, link.sid, link.host)
-                } catch (e: Exception) {
-                    Logger.e(throwable = e) { "WarrenJniBridge.forumLogin threw" }
-                    journal.record(ForumEvent.LOGIN_RESULT, JournalField.Class("jni"))
-                    return@use WarrenForumLoginOutcome.Failure("jni")
-                }
+                val rawJson =
+                    try {
+                        jni.forumLogin(m.phrase, link.sid, link.host)
+                    } catch (e: Exception) {
+                        Logger.e(throwable = e) { "WarrenJniBridge.forumLogin threw" }
+                        journal.record(ForumEvent.LOGIN_RESULT, JournalField.Class("jni"))
+                        return@use WarrenForumLoginOutcome.Failure("jni")
+                    }
                 val outcome = parseForumLoginOutcome(rawJson, link.sid)
                 journal.record(
                     ForumEvent.LOGIN_RESULT,
@@ -146,7 +143,9 @@ class WarrenForumLoginUseCase(
                 if (outcome is WarrenForumLoginOutcome.Approved) {
                     outcome.identity?.let(forumIdentityRepository::save)
                 } else {
-                    Logger.w("WarrenForumLoginUseCase: sign-in not approved: ${outcomeClass(outcome)}")
+                    Logger.w(
+                        "WarrenForumLoginUseCase: sign-in not approved: ${outcomeClass(outcome)}",
+                    )
                 }
                 outcome
             }
@@ -154,9 +153,9 @@ class WarrenForumLoginUseCase(
     }
 
     /**
-     * Best-effort: notify the provider the user declined so the waiting browser
-     * page unblocks. Fire-and-forget on [cancelScope] so it is not cancelled
-     * when the consent prompt leaves composition; nothing to report back.
+     * Best-effort: notify the provider the user declined so the waiting browser page unblocks.
+     * Fire-and-forget on [cancelScope] so it is not cancelled when the consent prompt leaves
+     * composition; nothing to report back.
      */
     // The bridge's failure classes are the same open set as in signAndPost, and
     // a decline that cannot be relayed is not the user's problem.
@@ -194,10 +193,9 @@ internal fun outcomeClass(outcome: WarrenForumLoginOutcome): String =
     }
 
 /**
- * Map the `{"ok":..}` JNI envelope of the login of [sid] to an outcome. Pure (no
- * JNI, no I/O) so it is unit-testable off-device. Never surfaces the raw error
- * string to the user: the `reason` of a failure is a fixed class token, kept
- * for the log only.
+ * Map the `{"ok":..}` JNI envelope of the login of [sid] to an outcome. Pure (no JNI, no I/O) so it
+ * is unit-testable off-device. Never surfaces the raw error string to the user: the `reason` of a
+ * failure is a fixed class token, kept for the log only.
  */
 internal fun parseForumLoginOutcome(rawJson: String, sid: String): WarrenForumLoginOutcome =
     try {
@@ -225,7 +223,7 @@ internal fun parseForumLoginOutcome(rawJson: String, sid: String): WarrenForumLo
                 else ->
                     WarrenForumLoginOutcome.Failure(
                         root["reason"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
-                            ?: "unknown"
+                            ?: "unknown",
                     )
             }
         }

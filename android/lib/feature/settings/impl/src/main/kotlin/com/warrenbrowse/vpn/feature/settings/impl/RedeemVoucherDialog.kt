@@ -1,6 +1,5 @@
 package com.warrenbrowse.vpn.feature.settings.impl
 
-import com.warrenbrowse.vpn.lib.ui.theme.WarrenFonts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,7 +15,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import com.warrenbrowse.vpn.lib.ui.designsystem.WarrenTextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,22 +39,23 @@ import com.warrenbrowse.vpn.lib.repository.WarrenLocalSettingsRepository
 import com.warrenbrowse.vpn.lib.repository.WarrenSubscriptionInvoker
 import com.warrenbrowse.vpn.lib.repository.WarrenVoucherOutcome
 import com.warrenbrowse.vpn.lib.ui.designsystem.WarrenCircularProgressIndicatorSmall
+import com.warrenbrowse.vpn.lib.ui.designsystem.WarrenTextButton
 import com.warrenbrowse.vpn.lib.ui.resource.R
 import com.warrenbrowse.vpn.lib.ui.theme.Dimens
+import com.warrenbrowse.vpn.lib.ui.theme.WarrenFonts
 import com.warrenbrowse.vpn.lib.ui.theme.color.positive
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
 /**
- * Voucher redemption dialog, mirroring the desktop `RedeemVoucherAlert`: a
- * Crockford-32 input filtered live and displayed in 4-4-4-4 groups, a Redeem
- * action enabled only on a complete code, and a success state naming both the
- * credited duration and the new expiry. Shared by the account screen and the
- * out-of-time screen.
+ * Voucher redemption dialog, mirroring the desktop `RedeemVoucherAlert`: a Crockford-32 input
+ * filtered live and displayed in 4-4-4-4 groups, a Redeem action enabled only on a complete code,
+ * and a success state naming both the credited duration and the new expiry. Shared by the account
+ * screen and the out-of-time screen.
  *
- * The failure message is a single generic line: the JNI voucher result carries
- * only a loggable error string, not the desktop's typed invalid / already-used
- * / expired verdicts, so pretending to distinguish them would be guesswork.
+ * The failure message is a single generic line: the JNI voucher result carries only a loggable
+ * error string, not the desktop's typed invalid / already-used / expired verdicts, so pretending to
+ * distinguish them would be guesswork.
  */
 @Composable
 fun RedeemVoucherDialog(onDismiss: () -> Unit) {
@@ -98,7 +97,7 @@ fun RedeemVoucherDialog(onDismiss: () -> Unit) {
                                 remainingTimeText(credited),
                                 expiry,
                             )
-                    }
+                    },
                 )
             },
             confirmButton = {
@@ -151,24 +150,27 @@ fun RedeemVoucherDialog(onDismiss: () -> Unit) {
                     },
                     modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
                     placeholder = { Text("XXXX-XXXX-XXXX-XXXX") },
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(
-                        fontFamily = WarrenFonts.mono,
-                    ),
+                    textStyle =
+                        MaterialTheme.typography.bodyLarge.copy(
+                            fontFamily = WarrenFonts.mono,
+                        ),
                     visualTransformation = VoucherVisualTransformation,
                     singleLine = true,
                     enabled = !submitting,
                     // A voucher is uppercase Crockford-32: suggestions and
                     // sentence capitalization only get in the way of a code the
                     // dictionary will never contain.
-                    keyboardOptions = KeyboardOptions(
-                        capitalization = KeyboardCapitalization.Characters,
-                        autoCorrectEnabled = false,
-                        keyboardType = KeyboardType.Ascii,
-                        imeAction = ImeAction.Done,
-                    ),
-                    keyboardActions = KeyboardActions(
-                        onDone = { if (isCompleteVoucher(input) && !submitting) submit() },
-                    ),
+                    keyboardOptions =
+                        KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Characters,
+                            autoCorrectEnabled = false,
+                            keyboardType = KeyboardType.Ascii,
+                            imeAction = ImeAction.Done,
+                        ),
+                    keyboardActions =
+                        KeyboardActions(
+                            onDone = { if (isCompleteVoucher(input) && !submitting) submit() },
+                        ),
                 )
                 if (submitting) {
                     Row(
@@ -196,7 +198,9 @@ fun RedeemVoucherDialog(onDismiss: () -> Unit) {
             WarrenTextButton(
                 enabled = isCompleteVoucher(input) && !submitting,
                 onClick = submit,
-            ) { Text(stringResource(R.string.voucher_redeem)) }
+            ) {
+                Text(stringResource(R.string.voucher_redeem))
+            }
         },
         dismissButton = {
             WarrenTextButton(enabled = !submitting, onClick = onDismiss) {
@@ -207,9 +211,9 @@ fun RedeemVoucherDialog(onDismiss: () -> Unit) {
 }
 
 /**
- * Display-only 4-4-4-4 grouping of the raw 16-char voucher: a dash is drawn
- * after every full group that has a following character, so the stored value
- * stays the raw secret and the cursor math survives paste and mid-edit.
+ * Display-only 4-4-4-4 grouping of the raw 16-char voucher: a dash is drawn after every full group
+ * that has a following character, so the stored value stays the raw secret and the cursor math
+ * survives paste and mid-edit.
  */
 internal object VoucherVisualTransformation : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText {
@@ -227,8 +231,7 @@ internal object VoucherVisualTransformation : VisualTransformation {
                 override fun originalToTransformed(offset: Int): Int =
                     if (offset <= 0) 0 else offset + (offset - 1) / 4
 
-                override fun transformedToOriginal(offset: Int): Int =
-                    offset - offset / 5
+                override fun transformedToOriginal(offset: Int): Int = offset - offset / 5
             },
         )
     }

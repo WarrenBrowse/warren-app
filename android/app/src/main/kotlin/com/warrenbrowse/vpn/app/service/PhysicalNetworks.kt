@@ -69,7 +69,9 @@ class PhysicalNetworks(
         return try {
             network.getAllByName(host).mapNotNull { it.hostAddress }.joinToString("\n")
         } catch (e: UnknownHostException) {
-            Logger.w { "the API host did not resolve on the physical network (${e::class.simpleName})" }
+            Logger.w {
+                "the API host did not resolve on the physical network (${e::class.simpleName})"
+            }
             ""
         } catch (e: SecurityException) {
             Logger.w { "resolving on the physical network was refused (${e::class.simpleName})" }
@@ -85,7 +87,11 @@ class PhysicalNetworks(
      */
     private fun current(): Network? {
         val physical = physical()
-        systemDefault?.let { known -> physical.firstOrNull { it == known } }?.let { return it }
+        systemDefault
+            ?.let { known -> physical.firstOrNull { it == known } }
+            ?.let {
+                return it
+            }
         return physical.firstOrNull {
             connectivityManager
                 .getNetworkCapabilities(it)
@@ -116,7 +122,9 @@ class PhysicalNetworks(
                 )
                 true
             } catch (e: SecurityException) {
-                Logger.w { "the system default network cannot be followed (${e::class.simpleName})" }
+                Logger.w {
+                    "the system default network cannot be followed (${e::class.simpleName})"
+                }
                 false
             }
         }

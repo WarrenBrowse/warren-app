@@ -58,7 +58,8 @@ data class AppRoutingSettings(
     val lockedApps: Set<String> = emptySet(),
 ) {
     val defaultRoute: DefaultRoute
-        get() = if (splitMode == SplitTunnelMode.IncludeOnly) DefaultRoute.Direct else DefaultRoute.Vpn
+        get() =
+            if (splitMode == SplitTunnelMode.IncludeOnly) DefaultRoute.Direct else DefaultRoute.Vpn
 
     /** The countries in force after the precedence rules. */
     val effectiveAppExits: Map<String, AppExit>
@@ -95,8 +96,8 @@ data class AppRoutingSettings(
 
     /**
      * The writes that give [app] the route [next], in an order where every state in between routes
-     * the app the old way or the new way, never a third, and no other app moves: the tunnel
-     * follows each write on its own, so each state carries traffic.
+     * the app the old way or the new way, never a third, and no other app moves: the tunnel follows
+     * each write on its own, so each state carries traffic.
      */
     @Suppress("CyclomaticComplexMethod", "NestedBlockDepth")
     fun planAppRoute(app: String, next: AppRoute): List<RoutingOp> {
@@ -196,15 +197,15 @@ data class AppRoutingSettings(
 
     /**
      * The writes that switch what the apps without a rule do. The countries and the locks stay;
-     * both lists are
-     * emptied, since a list kept from an earlier choice would come back as rules nobody just made.
-     * Toward the VPN the mode goes first and toward direct it goes last, so every app is in the
-     * VPN while the lists are emptied.
+     * both lists are emptied, since a list kept from an earlier choice would come back as rules
+     * nobody just made. Toward the VPN the mode goes first and toward direct it goes last, so every
+     * app is in the VPN while the lists are emptied.
      */
     fun planDefaultRoute(next: DefaultRoute): List<RoutingOp> {
         if (defaultRoute == next) return emptyList()
         val clearLists =
-            excludedApps.map(RoutingOp::RemoveExcluded) + includedApps.map(RoutingOp::RemoveIncluded)
+            excludedApps.map(RoutingOp::RemoveExcluded) +
+                includedApps.map(RoutingOp::RemoveIncluded)
         return when (next) {
             DefaultRoute.Vpn -> listOf(RoutingOp.SetSplitMode(SplitTunnelMode.Off)) + clearLists
             DefaultRoute.Direct -> clearLists + RoutingOp.SetSplitMode(SplitTunnelMode.IncludeOnly)
@@ -217,9 +218,11 @@ data class AppRoutingSettings(
             when (op) {
                 is RoutingOp.SetSplitMode -> state.copy(splitMode = op.mode)
                 is RoutingOp.AddExcluded -> state.copy(excludedApps = state.excludedApps + op.app)
-                is RoutingOp.RemoveExcluded -> state.copy(excludedApps = state.excludedApps - op.app)
+                is RoutingOp.RemoveExcluded ->
+                    state.copy(excludedApps = state.excludedApps - op.app)
                 is RoutingOp.AddIncluded -> state.copy(includedApps = state.includedApps + op.app)
-                is RoutingOp.RemoveIncluded -> state.copy(includedApps = state.includedApps - op.app)
+                is RoutingOp.RemoveIncluded ->
+                    state.copy(includedApps = state.includedApps - op.app)
                 is RoutingOp.SetExit -> state.copy(appExits = state.appExits + (op.app to op.exit))
                 is RoutingOp.ClearExit -> state.copy(appExits = state.appExits - op.app)
                 is RoutingOp.SetExitsEnabled -> state.copy(appExitsEnabled = op.enabled)

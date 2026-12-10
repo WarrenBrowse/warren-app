@@ -6,10 +6,9 @@ import com.warrenbrowse.vpn.lib.repository.WarrenRelaySummary
 /**
  * The exits a "surprise me" shuffle may land on.
  *
- * The exit currently in use is excluded, so the shuffle always changes
- * something: picking the location the user is already on reads as a broken
- * button. It comes back into the candidates only when it is the sole active
- * exit, where re-dialling it is the honest answer.
+ * The exit currently in use is excluded, so the shuffle always changes something: picking the
+ * location the user is already on reads as a broken button. It comes back into the candidates only
+ * when it is the sole active exit, where re-dialling it is the honest answer.
  */
 internal fun shuffleCandidates(
     relays: List<WarrenRelaySummary>,
@@ -20,9 +19,9 @@ internal fun shuffleCandidates(
 }
 
 /**
- * The exit in use right now: the one the tunnel is dialling or running on when
- * there is a tunnel, otherwise the pinned one. A pin coarser than an exit
- * (a country, a city, or Automatic) names no single exit to exclude.
+ * The exit in use right now: the one the tunnel is dialling or running on when there is a tunnel,
+ * otherwise the pinned one. A pin coarser than an exit (a country, a city, or Automatic) names no
+ * single exit to exclude.
  */
 internal fun currentExitId(
     relays: List<WarrenRelaySummary>,

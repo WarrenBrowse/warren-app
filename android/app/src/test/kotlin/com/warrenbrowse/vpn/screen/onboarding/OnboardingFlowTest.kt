@@ -134,11 +134,11 @@ class OnboardingFlowTest {
     @Test
     fun `the funding step holds while a modal the user is reading is up`() {
         assertFalse(
-            shouldAdvanceFromFundingStep(alreadyAdvanced = false, funded = true, held = true)
+            shouldAdvanceFromFundingStep(alreadyAdvanced = false, funded = true, held = true),
         )
         // Holding must not burn the one-shot: the advance still happens on close.
         assertTrue(
-            shouldAdvanceFromFundingStep(alreadyAdvanced = false, funded = true, held = false)
+            shouldAdvanceFromFundingStep(alreadyAdvanced = false, funded = true, held = false),
         )
     }
 }

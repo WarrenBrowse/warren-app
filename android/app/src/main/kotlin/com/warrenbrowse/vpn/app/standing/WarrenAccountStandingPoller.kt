@@ -39,15 +39,13 @@ import kotlinx.serialization.json.longOrNull
 
 /**
  * Keeps the wallet's port-forward abuse standing current: the Android twin of the desktop daemon's
- * standing monitor, on the
- * same ten minute cadence as the token refresh, so the request pattern the
+ * standing monitor, on the same ten minute cadence as the token refresh, so the request pattern the
  * API sees stays the one it already sees.
  *
- * It runs for as long as the VPN service lives, which is while the app is on
- * screen and while a tunnel is up: a strike lands on a forwarded port, and a
- * forwarded port only exists while the tunnel does. Each strike raises one
- * system notification, because Rust hands each one over exactly once and
- * remembers across process deaths which it already did.
+ * It runs for as long as the VPN service lives, which is while the app is on screen and while a
+ * tunnel is up: a strike lands on a forwarded port, and a forwarded port only exists while the
+ * tunnel does. Each strike raises one system notification, because Rust hands each one over exactly
+ * once and remembers across process deaths which it already did.
  */
 class WarrenAccountStandingPoller(
     private val jni: WarrenStandingBridge,
@@ -71,9 +69,9 @@ class WarrenAccountStandingPoller(
     }
 
     /**
-     * [run] while [wanted] is true (the privacy disclosure accepted: nothing
-     * leaves the device before it), and forgets the standing of a wallet that
-     * leaves the device, whatever [wanted] says.
+     * [run] while [wanted] is true (the privacy disclosure accepted: nothing leaves the device
+     * before it), and forgets the standing of a wallet that leaves the device, whatever [wanted]
+     * says.
      */
     suspend fun runWhile(wanted: Flow<Boolean>) = coroutineScope {
         launch { forgetTheStandingOfADepartedWallet() }
@@ -81,22 +79,21 @@ class WarrenAccountStandingPoller(
     }
 
     /**
-     * Polls unless an attempt is younger than the cadence, so two owners of the
-     * loop (a service that restarts, a resume) cost one request, not two, and
-     * an API that keeps failing is asked no more often than one that answers.
+     * Polls unless an attempt is younger than the cadence, so two owners of the loop (a service
+     * that restarts, a resume) cost one request, not two, and an API that keeps failing is asked no
+     * more often than one that answers.
      */
-    suspend fun pollIfDue() =
-        polling.withLock {
-            val due = lastAttemptAt?.let { it.elapsedNow() >= INTERVAL } ?: true
-            if (due && identityOf(wallet.state.value) != null) {
-                lastAttemptAt = clock.markNow()
-                pollOnce()
-            }
+    suspend fun pollIfDue() = polling.withLock {
+        val due = lastAttemptAt?.let { it.elapsedNow() >= INTERVAL } ?: true
+        if (due && identityOf(wallet.state.value) != null) {
+            lastAttemptAt = clock.markNow()
+            pollOnce()
         }
+    }
 
     /**
-     * One poll published to the state; true when the API answered (a `404`
-     * included: it will say the same thing for the next ten minutes).
+     * One poll published to the state; true when the API answered (a `404` included: it will say
+     * the same thing for the next ten minutes).
      */
     suspend fun pollOnce(): Boolean {
         val poll =
@@ -121,7 +118,9 @@ class WarrenAccountStandingPoller(
             try {
                 wallet.readMnemonic()
             } catch (e: Exception) {
-                Logger.w { "WarrenAccountStandingPoller: wallet unreadable (${e::class.simpleName})" }
+                Logger.w {
+                    "WarrenAccountStandingPoller: wallet unreadable (${e::class.simpleName})"
+                }
                 null
             }
         return mnemonic?.use { m -> fetch(m.phrase) }
@@ -178,8 +177,8 @@ class WarrenAccountStandingPoller(
         val RETRY: Duration = 1.minutes
 
         /**
-         * Strikes the app shows and announces from one answer, at most. Three
-         * ban the account, so a longer list is a broken or hostile answer.
+         * Strikes the app shows and announces from one answer, at most. Three ban the account, so a
+         * longer list is a broken or hostile answer.
          */
         const val MAX_STRIKES = 10
     }
@@ -196,10 +195,9 @@ internal data class StandingPoll(
 )
 
 /**
- * Reads the `{"ok","reported","standing","new_strikes"}` envelope, `null` when
- * it is not one. A malformed strike is dropped rather than failing the whole
- * standing. The decoder's message is never logged: it quotes the input, which
- * carries case references.
+ * Reads the `{"ok","reported","standing","new_strikes"}` envelope, `null` when it is not one. A
+ * malformed strike is dropped rather than failing the whole standing. The decoder's message is
+ * never logged: it quotes the input, which carries case references.
  */
 internal fun parseStandingEnvelope(rawJson: String): StandingPoll? =
     try {
@@ -210,18 +208,16 @@ internal fun parseStandingEnvelope(rawJson: String): StandingPoll? =
                 reported = it.bool("reported") ?: true,
                 standing = (it["standing"] as? JsonObject)?.let(::standingOf),
                 newStrikes =
-                    (it["new_strikes"] as? JsonArray)
-                        .orEmpty()
-                        .mapNotNull { element ->
-                            val row = element as? JsonObject ?: return@mapNotNull null
-                            val strike = (row["strike"] as? JsonObject)?.let(::strikeOf)
-                            val ordinal = row.int("ordinal")
-                            if (strike == null || ordinal == null) {
-                                null
-                            } else {
-                                StrikeNotice(strike, ordinal, row.int("threshold") ?: 0)
-                            }
-                        },
+                    (it["new_strikes"] as? JsonArray).orEmpty().mapNotNull { element ->
+                        val row = element as? JsonObject ?: return@mapNotNull null
+                        val strike = (row["strike"] as? JsonObject)?.let(::strikeOf)
+                        val ordinal = row.int("ordinal")
+                        if (strike == null || ordinal == null) {
+                            null
+                        } else {
+                            StrikeNotice(strike, ordinal, row.int("threshold") ?: 0)
+                        }
+                    },
             )
         }
     } catch (e: IllegalArgumentException) {
@@ -238,14 +234,13 @@ private fun standingOf(obj: JsonObject): AccountStanding =
                 .take(WarrenAccountStandingPoller.MAX_STRIKES),
         threshold = obj.int("threshold") ?: 0,
         windowDays = obj.int("window_days") ?: 0,
-        ban =
-            (obj["ban"] as? JsonObject)?.let(::accountBanOf),
+        ban = (obj["ban"] as? JsonObject)?.let(::accountBanOf),
     )
 
 /**
- * A ban as Rust writes it, in the standing envelope and in the refusal of a
- * voucher redemption (`warren_standing::ban_refusal_envelope`), which carries
- * no `in_force`: a refusal is a ban that holds.
+ * A ban as Rust writes it, in the standing envelope and in the refusal of a voucher redemption
+ * (`warren_standing::ban_refusal_envelope`), which carries no `in_force`: a refusal is a ban that
+ * holds.
  */
 internal fun accountBanOf(ban: JsonObject): AccountBan =
     AccountBan(

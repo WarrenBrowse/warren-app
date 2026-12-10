@@ -67,8 +67,8 @@ class DeviceRevocationUseCaseTest {
             val flow =
                 MutableStateFlow<WalletState>(
                     WalletState.Locked(
-                        WalletAddress("wb7kgy8FF4rx4tamkksPfoymeeeZVXLrnSjbBxCun3XhP9DnB")
-                    )
+                        WalletAddress("wb7kgy8FF4rx4tamkksPfoymeeeZVXLrnSjbBxCun3XhP9DnB"),
+                    ),
                 )
             override val state: StateFlow<WalletState> = flow
 
@@ -88,7 +88,7 @@ class DeviceRevocationUseCaseTest {
             override suspend fun readMnemonic(): Mnemonic =
                 Mnemonic(
                     "abandon abandon abandon abandon abandon abandon " +
-                        "abandon abandon abandon abandon abandon about"
+                        "abandon abandon abandon abandon abandon about",
                 )
 
             override suspend fun erase() = error("unused")
@@ -204,22 +204,21 @@ class DeviceRevocationUseCaseTest {
     }
 
     @Test
-    fun `a revocation is taken in on the tunnel's wake without waiting for the period`() =
-        runTest {
-            val wakes = MutableSharedFlow<Any?>()
-            val watching = launch { useCase.watch(wakes) }
-            runCurrent()
+    fun `a revocation is taken in on the tunnel's wake without waiting for the period`() = runTest {
+        val wakes = MutableSharedFlow<Any?>()
+        val watching = launch { useCase.watch(wakes) }
+        runCurrent()
 
-            // The native side ended the session on the revocation: the tunnel
-            // state moves, which is the wake.
-            bridge.revoked = true
-            advanceTimeBy(1.seconds)
-            wakes.emit(Unit)
-            runCurrent()
+        // The native side ended the session on the revocation: the tunnel
+        // state moves, which is the wake.
+        bridge.revoked = true
+        advanceTimeBy(1.seconds)
+        wakes.emit(Unit)
+        runCurrent()
 
-            assertEquals(DeviceState.Revoked, devices.deviceState.value)
-            watching.cancel()
-        }
+        assertEquals(DeviceState.Revoked, devices.deviceState.value)
+        watching.cancel()
+    }
 
     @Test
     fun `a revocation learned with no tunnel is taken in within the period`() = runTest {

@@ -68,7 +68,7 @@ internal fun HomeDetailsCard(
             .background(surfaces.homeDetails)
             .border(1.dp, surfaces.homeDetailsLine, shape)
             .padding(horizontal = details.PaddingHorizontal, vertical = details.PaddingVertical)
-            .testTag(HOME_DETAILS_CARD_TEST_TAG)
+            .testTag(HOME_DETAILS_CARD_TEST_TAG),
     ) {
         DetailsGrid(
             labels = { cells.forEach { DetailsLabel(it.label()) } },
@@ -78,7 +78,7 @@ internal fun HomeDetailsCard(
                     Modifier.fillMaxWidth()
                         .padding(vertical = details.DividerMargin)
                         .height(1.dp)
-                        .background(surfaces.homeDetailsLine)
+                        .background(surfaces.homeDetailsLine),
                 )
             },
             dividerAfter = rows.indexOf(DetailsRow.Divider),
@@ -195,9 +195,9 @@ private fun ObfuscationValue() {
 /**
  * The age of the last recovery, re-read once a second while the screen is started so it does not
  * freeze on the value it had when the card opened, and not at all while it is stopped. The tick is
- * read here and nowhere above, so each second recomposes this value and not the card around it.
- * The adapter stamps the moment on the elapsed-realtime clock, so a suspended device does not
- * shrink the age.
+ * read here and nowhere above, so each second recomposes this value and not the card around it. The
+ * adapter stamps the moment on the elapsed-realtime clock, so a suspended device does not shrink
+ * the age.
  */
 @Composable
 private fun LastReconnectValue() {
@@ -214,8 +214,9 @@ private fun LastReconnectValue() {
             }
         }
     val value =
-        lastAt?.let { stringResource(R.string.connection_details_age, formatReconnectAge(now - it)) }
-            ?: stringResource(R.string.connection_details_never)
+        lastAt?.let {
+            stringResource(R.string.connection_details_age, formatReconnectAge(now - it))
+        } ?: stringResource(R.string.connection_details_never)
     ValueText(value, HomeTypography.detailsValue)
 }
 
@@ -292,14 +293,14 @@ fun Endpoint.toOutAddress(): String {
             when (protocol) {
                 TransportProtocol.Tcp -> stringResource(id = R.string.tcp)
                 TransportProtocol.Udp -> stringResource(id = R.string.udp)
-            }
+            },
         )
     }
 }
 
 /**
- * The engine's "no address to give" sentinel, which must never be printed at
- * the user (desktop `isUnspecifiedSocketAddress`).
+ * The engine's "no address to give" sentinel, which must never be printed at the user (desktop
+ * `isUnspecifiedSocketAddress`).
  */
 fun Endpoint.isUnspecified(): Boolean =
     address.address?.isAnyLocalAddress == true || address.port == 0

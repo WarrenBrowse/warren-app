@@ -25,7 +25,10 @@ internal object SceneryFraming {
     /** The hero while the connection details are open (176 on the 380 width). */
     const val COMPACT_HEIGHT_RATIO = 176f / 380f
 
-    /** The hero's resize when the details open or close, on the desktop easing cubic-bezier(0.3, 0.7, 0.2, 1). */
+    /**
+     * The hero's resize when the details open or close, on the desktop easing cubic-bezier(0.3,
+     * 0.7, 0.2, 1).
+     */
     const val COMPACT_TRANSITION_MS = 400
 
     /**
@@ -83,9 +86,9 @@ internal object SceneryFraming {
 
     /**
      * Where the canvas sits in a [width] x [height] hero. A [compact] hero (the details are open)
-     * keeps the scale the same hero has at its [fullHeight] and pins the span top under the
-     * header, its bottom going into the fade: opening the details slides the art up and never
-     * zooms into it.
+     * keeps the scale the same hero has at its [fullHeight] and pins the span top under the header,
+     * its bottom going into the fade: opening the details slides the art up and never zooms into
+     * it.
      */
     @Suppress("LongParameterList")
     fun frame(

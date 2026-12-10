@@ -18,7 +18,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import com.warrenbrowse.vpn.lib.ui.designsystem.WarrenTextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -28,7 +27,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -40,6 +38,7 @@ import com.warrenbrowse.vpn.core.Navigator
 import com.warrenbrowse.vpn.feature.settings.api.SettingsNavKey
 import com.warrenbrowse.vpn.feature.settings.api.WarrenWalletSettingsNavKey
 import com.warrenbrowse.vpn.feature.settings.impl.RedeemVoucherDialog
+import com.warrenbrowse.vpn.lib.common.util.runCatchingCancellable
 import com.warrenbrowse.vpn.lib.model.wallet.WalletState
 import com.warrenbrowse.vpn.lib.model.wallet.shortWarrenAddress
 import com.warrenbrowse.vpn.lib.repository.PurchaseClaim
@@ -54,28 +53,26 @@ import com.warrenbrowse.vpn.lib.ui.component.ScaffoldWithTopBar
 import com.warrenbrowse.vpn.lib.ui.designsystem.NegativeButton
 import com.warrenbrowse.vpn.lib.ui.designsystem.PrimaryButton
 import com.warrenbrowse.vpn.lib.ui.designsystem.VariantButton
+import com.warrenbrowse.vpn.lib.ui.designsystem.WarrenTextButton
 import com.warrenbrowse.vpn.lib.ui.resource.R
 import com.warrenbrowse.vpn.lib.ui.theme.Dimens
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
-import com.warrenbrowse.vpn.lib.common.util.runCatchingCancellable
 
 /**
- * Full-screen out-of-time gate, mirroring the desktop
- * `ExpiredAccountErrorView`: the negative badge, the "Out of time" message
- * with a recovery hint, then Disconnect (only while the kill switch blocks),
- * Buy more credit, a manual "I've completed payment" re-check, and Redeem
- * voucher; a beta build replaces the buying paths and their hint with the
- * beta refresh ([outOfTimeRecoveryHint]). Shown by
- * [com.warrenbrowse.vpn.app.WarrenApp] when [outOfTimeGateActive] raises; it
- * dismisses itself reactively because every refresh path writes the shared
- * cached expiry.
+ * Full-screen out-of-time gate, mirroring the desktop `ExpiredAccountErrorView`: the negative
+ * badge, the "Out of time" message with a recovery hint, then Disconnect (only while the kill
+ * switch blocks), Buy more credit, a manual "I've completed payment" re-check, and Redeem voucher;
+ * a beta build replaces the buying paths and their hint with the beta refresh
+ * ([outOfTimeRecoveryHint]). Shown by [com.warrenbrowse.vpn.app.WarrenApp] when
+ * [outOfTimeGateActive] raises; it dismisses itself reactively because every refresh path writes
+ * the shared cached expiry.
  *
- * The gate is a navigation destination rather than a branch that swaps the whole
- * UI out, so it keeps the main header with both actions: a user whose credit
- * lapsed can still reach the account page (to restore the wallet that actually
- * holds the subscription) and Settings, exactly as on desktop.
+ * The gate is a navigation destination rather than a branch that swaps the whole UI out, so it
+ * keeps the main header with both actions: a user whose credit lapsed can still reach the account
+ * page (to restore the wallet that actually holds the subscription) and Settings, exactly as on
+ * desktop.
  */
 @Composable
 fun OutOfTimeScreen(navigator: Navigator) {
@@ -102,11 +99,12 @@ fun OutOfTimeScreen(navigator: Navigator) {
     var showDisconnectAndBuy by remember { mutableStateOf(false) }
     var pendingPurchase by remember { mutableStateOf<PurchaseClaim?>(null) }
 
-    val pubkey = when (val s = walletRepository.state.value) {
-        is WalletState.Ready -> s.pubkey.value
-        is WalletState.Locked -> s.pubkey.value
-        WalletState.Absent -> null
-    }
+    val pubkey =
+        when (val s = walletRepository.state.value) {
+            is WalletState.Ready -> s.pubkey.value
+            is WalletState.Locked -> s.pubkey.value
+            WalletState.Absent -> null
+        }
 
     val openCheckout = {
         // App-initiated purchase, same plumbing as the account screen:
@@ -114,9 +112,12 @@ fun OutOfTimeScreen(navigator: Navigator) {
         // pull-secret hash, and arm the signed redeem poll for the return to
         // the app.
         val claim = PurchaseClaim.mint()
-        val acct = pubkey?.let {
-            java.net.URLEncoder.encode(it.shortWarrenAddress(), "UTF-8")
-        }.orEmpty()
+        val acct =
+            pubkey
+                ?.let {
+                    java.net.URLEncoder.encode(it.shortWarrenAddress(), "UTF-8")
+                }
+                .orEmpty()
         pendingPurchase = claim
         uriHandler.safeOpenUri("${claim.checkoutUrl(checkoutUrl)}#acct=$acct")
     }
@@ -148,12 +149,12 @@ fun OutOfTimeScreen(navigator: Navigator) {
         onAccountClicked = { navigator.navigate(WarrenWalletSettingsNavKey) },
     ) { pv ->
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.surface)
-                .padding(pv)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = Dimens.sideMargin, vertical = Dimens.screenTopMargin),
+            modifier =
+                Modifier.fillMaxSize()
+                    .background(MaterialTheme.colorScheme.surface)
+                    .padding(pv)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = Dimens.sideMargin, vertical = Dimens.screenTopMargin),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Spacer(modifier = Modifier.height(Dimens.largePadding))
@@ -172,10 +173,12 @@ fun OutOfTimeScreen(navigator: Navigator) {
             )
             val recoveryHint = outOfTimeRecoveryHint(productFlags.isBeta, isBlocked)
             Text(
-                text = listOfNotNull(
-                    stringResource(R.string.account_credit_has_expired),
-                    recoveryHint?.let { stringResource(it) },
-                ).joinToString(" "),
+                text =
+                    listOfNotNull(
+                            stringResource(R.string.account_credit_has_expired),
+                            recoveryHint?.let { stringResource(it) },
+                        )
+                        .joinToString(" "),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -207,10 +210,10 @@ fun OutOfTimeScreen(navigator: Navigator) {
                                 // auto-voucher, idempotent for an already
                                 // active wallet; then refresh the cached
                                 // expiry the gate observes.
-                                val redeemed =
-                                    runCatchingCancellable {
-                                        subscriptionInvoker.redeemVoucher("")
-                                    }.getOrNull()
+                                val redeemed = runCatchingCancellable {
+                                    subscriptionInvoker.redeemVoucher("")
+                                }
+                                    .getOrNull()
                                 runCatchingCancellable { subscriptionInvoker.fetch() }
                                 refreshFailed = redeemed !is WarrenVoucherOutcome.Success
                                 checking = false
@@ -281,7 +284,9 @@ fun OutOfTimeScreen(navigator: Navigator) {
                             openCheckout()
                         }
                     },
-                ) { Text(stringResource(R.string.out_of_time_disconnect_dialog_confirm)) }
+                ) {
+                    Text(stringResource(R.string.out_of_time_disconnect_dialog_confirm))
+                }
             },
             dismissButton = {
                 WarrenTextButton(onClick = { showDisconnectAndBuy = false }) {

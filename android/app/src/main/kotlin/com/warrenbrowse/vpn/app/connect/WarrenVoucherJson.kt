@@ -17,10 +17,9 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 
 /**
- * The outcome of `WarrenJni.redeemVoucher`: `{"ok":true,"expires_at":N}`, the
- * ban refusal `{"ok":false,"error":"banned","ban":{..}}`, the verdict on the
- * voucher `{"ok":false,"error":"voucher rejected"}`, or
- * `{"ok":false,"error":"<class>"}`.
+ * The outcome of `WarrenJni.redeemVoucher`: `{"ok":true,"expires_at":N}`, the ban refusal
+ * `{"ok":false,"error":"banned","ban":{..}}`, the verdict on the voucher
+ * `{"ok":false,"error":"voucher rejected"}`, or `{"ok":false,"error":"<class>"}`.
  */
 @Suppress("TooGenericExceptionCaught")
 internal fun parseVoucherJson(rawJson: String): WarrenVoucherOutcome =
@@ -42,10 +41,9 @@ internal fun parseVoucherJson(rawJson: String): WarrenVoucherOutcome =
 
 /**
  * The outcome of `WarrenJni.getSubscription`: `{"ok":true,"expires_at":N}`, or
- * `{"ok":false,"status":N,"error":"<class>"}`. A 404 means no subscription is
- * bound to the wallet, which resolves to [NEVER_ACTIVATED_EXPIRY_UNIX_SECS], a
- * past instant like the epoch iOS and desktop use, so the account reads out of
- * time rather than as a fetch error or as unknown.
+ * `{"ok":false,"status":N,"error":"<class>"}`. A 404 means no subscription is bound to the wallet,
+ * which resolves to [NEVER_ACTIVATED_EXPIRY_UNIX_SECS], a past instant like the epoch iOS and
+ * desktop use, so the account reads out of time rather than as a fetch error or as unknown.
  */
 @Suppress("TooGenericExceptionCaught")
 internal fun parseSubscriptionJson(rawJson: String): WarrenSubscriptionOutcome =
@@ -53,8 +51,9 @@ internal fun parseSubscriptionJson(rawJson: String): WarrenSubscriptionOutcome =
         val root = Json.parseToJsonElement(rawJson).jsonObject
         when {
             root["ok"]?.jsonPrimitive?.boolean == true ->
-                root["expires_at"]?.jsonPrimitive?.long?.let { WarrenSubscriptionOutcome.Success(it) }
-                    ?: WarrenSubscriptionOutcome.Failure(AccountRequestFailure.MalformedResponse)
+                root["expires_at"]?.jsonPrimitive?.long?.let {
+                    WarrenSubscriptionOutcome.Success(it)
+                } ?: WarrenSubscriptionOutcome.Failure(AccountRequestFailure.MalformedResponse)
             root["status"]?.jsonPrimitive?.intOrNull == HTTP_NOT_FOUND ->
                 WarrenSubscriptionOutcome.Success(NEVER_ACTIVATED_EXPIRY_UNIX_SECS)
             else -> WarrenSubscriptionOutcome.Failure(AccountRequestFailure.Refused)
@@ -66,10 +65,9 @@ internal fun parseSubscriptionJson(rawJson: String): WarrenSubscriptionOutcome =
 private const val HTTP_NOT_FOUND = 404
 
 /**
- * The standing to show once a redemption was refused for [ban], the Kotlin twin
- * of `StandingTracker::on_issuance_ban`: a ban the standing already answered and
- * that still holds stays, since it knows when it lapses, and the unsigned
- * refusal may not.
+ * The standing to show once a redemption was refused for [ban], the Kotlin twin of
+ * `StandingTracker::on_issuance_ban`: a ban the standing already answered and that still holds
+ * stays, since it knows when it lapses, and the unsigned refusal may not.
  */
 internal fun withRefusalBan(standing: AccountStanding?, ban: AccountBan): AccountStanding =
     when {

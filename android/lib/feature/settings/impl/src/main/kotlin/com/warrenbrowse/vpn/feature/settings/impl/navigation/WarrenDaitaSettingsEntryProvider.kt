@@ -10,7 +10,7 @@ import com.warrenbrowse.vpn.feature.settings.impl.WarrenDaitaSettings
 
 fun EntryProviderScope<NavKey2>.warrenDaitaSettingsEntry(navigator: Navigator) {
     entry<WarrenDaitaSettingsNavKey>(
-        metadata = ListDetailSceneStrategy.detailPane() + slideInHorizontalTransition()
+        metadata = ListDetailSceneStrategy.detailPane() + slideInHorizontalTransition(),
     ) {
         WarrenDaitaSettings(navigator = navigator)
     }

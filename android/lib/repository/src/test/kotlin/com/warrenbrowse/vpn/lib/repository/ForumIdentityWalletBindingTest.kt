@@ -25,7 +25,8 @@ class ForumIdentityWalletBindingTest {
         val flow = MutableStateFlow(initial)
         override val state: StateFlow<WalletState> = flow.asStateFlow()
 
-        override suspend fun createWallet(authorizer: SensitiveOpAuthorizer?): Mnemonic = error("unused")
+        override suspend fun createWallet(authorizer: SensitiveOpAuthorizer?): Mnemonic =
+            error("unused")
 
         override suspend fun importWallet(mnemonic: Mnemonic, authorizer: SensitiveOpAuthorizer?) =
             error("unused")

@@ -86,13 +86,12 @@ fun NegativeConfirmationDialog(
 }
 
 /**
- * Destructive confirmation: error icon, the consequence as the message, and a
- * red confirm that is never the safe default (Cancel takes the initial focus).
+ * Destructive confirmation: error icon, the consequence as the message, and a red confirm that is
+ * never the safe default (Cancel takes the initial focus).
  *
- * [body] carries whatever the caller must show under the message, typically an
- * acknowledgement checkbox gating [isConfirmEnabled]. [secondaryAction] is an
- * escape hatch button that belongs with the other actions rather than buried in
- * the message, mirroring the desktop modal button group.
+ * [body] carries whatever the caller must show under the message, typically an acknowledgement
+ * checkbox gating [isConfirmEnabled]. [secondaryAction] is an escape hatch button that belongs with
+ * the other actions rather than buried in the message, mirroring the desktop modal button group.
  */
 @Composable
 fun NegativeConfirmationDialog(

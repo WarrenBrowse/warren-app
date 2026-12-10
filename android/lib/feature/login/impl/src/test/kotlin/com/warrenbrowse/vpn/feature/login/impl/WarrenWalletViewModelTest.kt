@@ -95,8 +95,7 @@ class WarrenWalletViewModelTest {
 
         viewModel.setImportPhrase("  Abandon   ABANDON abandon abandon abandon abandon ")
         viewModel.setImportPhrase(
-            viewModel.importPhrase.value +
-                "abandon abandon abandon abandon abandon About  ",
+            viewModel.importPhrase.value + "abandon abandon abandon abandon abandon About  ",
         )
         viewModel.importWallet()
 

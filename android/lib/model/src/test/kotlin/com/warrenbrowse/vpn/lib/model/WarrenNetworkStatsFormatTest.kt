@@ -60,7 +60,7 @@ class WarrenNetworkStatsFormatTest {
 
     private val stats =
         WarrenNetworkStatsParser.parse(
-                requireNotNull(javaClass.getResource("/network-stats-v1.json")).readText()
+                requireNotNull(javaClass.getResource("/network-stats-v1.json")).readText(),
             )!!
             .copy(generatedAt = 1_000, windowSecs = 60)
 

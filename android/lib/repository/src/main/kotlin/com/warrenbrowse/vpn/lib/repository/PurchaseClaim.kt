@@ -5,10 +5,9 @@ import java.security.SecureRandom
 
 /**
  * What the app keeps to collect a purchase it opened in the browser. The [wpid] names the purchase
- * and rides in the checkout URL, so it proves
- * nothing on its own. The pull secret is what warren-api asks for before it hands out the
- * voucher: only its SHA-256 goes to the checkout (the `ph` parameter), and the secret itself
- * leaves the app only inside the pull, through [code].
+ * and rides in the checkout URL, so it proves nothing on its own. The pull secret is what
+ * warren-api asks for before it hands out the voucher: only its SHA-256 goes to the checkout (the
+ * `ph` parameter), and the secret itself leaves the app only inside the pull, through [code].
  */
 class PurchaseClaim internal constructor(val wpid: String, private val pullSecret: String) {
     /** SHA-256 of the raw secret bytes, the digest warren-api stores. */

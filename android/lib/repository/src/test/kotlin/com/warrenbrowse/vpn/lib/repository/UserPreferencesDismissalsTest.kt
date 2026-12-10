@@ -16,7 +16,7 @@ private class InMemoryStore(initial: UserPreferences) : DataStore<UserPreference
     override val data: Flow<UserPreferences> = state
 
     override suspend fun updateData(
-        transform: suspend (t: UserPreferences) -> UserPreferences
+        transform: suspend (t: UserPreferences) -> UserPreferences,
     ): UserPreferences = transform(state.value).also { state.value = it }
 }
 
@@ -30,7 +30,7 @@ class UserPreferencesDismissalsTest {
                         .addDismissedNotices("notice-1")
                         .addDismissedNotices("strike:1a2b")
                         .addDismissedNotices("strike:3c4d")
-                        .build()
+                        .build(),
                 ),
                 BuildVersion("1.0", 1),
             )

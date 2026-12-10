@@ -79,7 +79,7 @@ private typealias StateLce = Lce<Unit, ManageDevicesUiState, DeviceRegistryError
 @Composable
 @Preview("Content|Loading|Error")
 private fun PreviewManageDevicesScreen(
-    @PreviewParameter(ManageDevicesUiStatePreviewParameterProvider::class) state: StateLce
+    @PreviewParameter(ManageDevicesUiStatePreviewParameterProvider::class) state: StateLce,
 ) {
     AppTheme {
         ManageDevicesScreen(
@@ -230,7 +230,7 @@ private fun Content(
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = AlphaScrollbar),
             )
             .verticalScroll(state = scrollState)
-            .padding(horizontal = Dimens.sideMarginNew)
+            .padding(horizontal = Dimens.sideMarginNew),
     ) {
         Text(
             text = stringResource(id = R.string.devices_description),
@@ -250,7 +250,7 @@ private fun Content(
                 actionLabel =
                     stringResource(
                         if (device.thisDevice) R.string.wallet_settings_erase
-                        else R.string.device_disconnect
+                        else R.string.device_disconnect,
                     ),
                 isLoading = isLoading,
                 onRename = { onRename(device) },

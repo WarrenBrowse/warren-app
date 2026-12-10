@@ -52,12 +52,13 @@ internal data class Case(val locale: String, val phrase: String) {
     val name: String = "$locale-$length"
 }
 
-internal fun casesOf(locales: List<String>): List<Case> =
-    locales.flatMap { locale -> PHRASES.map { Case(locale, it) } }
+internal fun casesOf(locales: List<String>): List<Case> = locales.flatMap { locale ->
+    PHRASES.map { Case(locale, it) }
+}
 
 /**
- * A screen that shows or takes a phrase: what draws it, how to reach the step under test from
- * where it opens, its title, and the action that leads on from it.
+ * A screen that shows or takes a phrase: what draws it, how to reach the step under test from where
+ * it opens, its title, and the action that leads on from it.
  */
 internal class PhraseSurface(
     val name: String,
@@ -80,7 +81,7 @@ internal fun OnPhone(
     DeviceConfigurationOverride(
         DeviceConfigurationOverride.Locales(LocaleList(locale)) then
             DeviceConfigurationOverride.FontScale(fontScale) then
-            DeviceConfigurationOverride.ForcedSize(size)
+            DeviceConfigurationOverride.ForcedSize(size),
     ) {
         Box(Modifier.testTag(SCREEN_TAG)) { content() }
     }
@@ -151,8 +152,7 @@ internal fun SemanticsNode.textLayout(): TextLayoutResult? {
 
 /** Clipping shortens `boundsInRoot`, so a node whose bounds match its size is all in view. */
 internal fun SemanticsNode.isWholeOnScreen(): Boolean =
-    boundsInRoot.width.roundToInt() == size.width &&
-        boundsInRoot.height.roundToInt() == size.height
+    boundsInRoot.width.roundToInt() == size.width && boundsInRoot.height.roundToInt() == size.height
 
 // `hasVisualOverflow` is no witness here: the layout a plain text reports through semantics
 // is as wide as the room it was offered, which reads as an overflow whenever room is left.
@@ -195,8 +195,30 @@ internal val HYPHENATED_LOCALES =
 internal val DEFAULT_LOCALES = listOf("en", "de", "ru", "fi", "ar", "my")
 internal val ALL_LOCALES =
     listOf(
-        "en", "ar", "da", "de", "es", "fa", "fi", "fr", "it", "ja", "ko", "my", "nb", "nl",
-        "pl", "pt", "ro", "ru", "sv", "th", "tr", "uk", "zh-CN", "zh-TW",
+        "en",
+        "ar",
+        "da",
+        "de",
+        "es",
+        "fa",
+        "fi",
+        "fr",
+        "it",
+        "ja",
+        "ko",
+        "my",
+        "nb",
+        "nl",
+        "pl",
+        "pt",
+        "ro",
+        "ru",
+        "sv",
+        "th",
+        "tr",
+        "uk",
+        "zh-CN",
+        "zh-TW",
     )
 
 // The 24 widest words of the list in the app's typeface, widest first: a grid that holds

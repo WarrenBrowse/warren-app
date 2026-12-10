@@ -28,7 +28,7 @@ class ForumPreflightTest {
                     multiHop = false,
                     daita = false,
                     assignedNatPmpPort = null,
-                )
+                ),
             ),
         )
     }
@@ -38,7 +38,10 @@ class ForumPreflightTest {
         // While the TUN comes up the resolver points at the tunnel DNS and
         // times out; while the kill switch holds there is no DNS server at
         // all. Both leave the forum POST hanging or failing on the host name.
-        assertEquals(ForumPreflight.Defer("connecting"), ForumPreflight.of(WarrenConnectedInfo.Connecting()))
+        assertEquals(
+            ForumPreflight.Defer("connecting"),
+            ForumPreflight.of(WarrenConnectedInfo.Connecting()),
+        )
         assertEquals(
             ForumPreflight.Defer("reconnecting"),
             ForumPreflight.of(WarrenConnectedInfo.Reconnecting()),
@@ -51,18 +54,25 @@ class ForumPreflightTest {
             ForumPreflight.Defer("reconnecting"),
             ForumPreflight.of(WarrenConnectedInfo.Disconnecting(reconnecting = true)),
         )
-        assertEquals(ForumPreflight.Defer("blocking"), ForumPreflight.of(WarrenConnectedInfo.Blocking("x")))
+        assertEquals(
+            ForumPreflight.Defer("blocking"),
+            ForumPreflight.of(WarrenConnectedInfo.Blocking("x")),
+        )
     }
 
     @Test
     fun the_deferral_class_never_carries_the_endpoint_or_the_reason() {
         val verdict =
             ForumPreflight.of(
-                WarrenConnectedInfo.Connecting(exitEndpointHost = "203.0.113.7:443", multiHop = true)
+                WarrenConnectedInfo.Connecting(
+                    exitEndpointHost = "203.0.113.7:443",
+                    multiHop = true,
+                ),
             ) as ForumPreflight.Defer
         assertFalse(verdict.tunnelClass.contains("203"))
         val blocked =
-            ForumPreflight.of(WarrenConnectedInfo.Blocking("exit 203.0.113.7 refused")) as ForumPreflight.Defer
+            ForumPreflight.of(WarrenConnectedInfo.Blocking("exit 203.0.113.7 refused"))
+                as ForumPreflight.Defer
         assertEquals("blocking", blocked.tunnelClass)
     }
 }

@@ -15,9 +15,9 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * A voucher an app-initiated purchase paid for, pulled from the server and not redeemed yet,
- * with the [wallet] (its SS58 address) it was bought for. A redemption credits whichever wallet
- * signs it, so a held voucher is only ever redeemed for its own.
+ * A voucher an app-initiated purchase paid for, pulled from the server and not redeemed yet, with
+ * the [wallet] (its SS58 address) it was bought for. A redemption credits whichever wallet signs
+ * it, so a held voucher is only ever redeemed for its own.
  */
 data class PendingVoucher(val wallet: String, val voucher: String) {
     // The voucher is a bearer secret: it must never reach a log line through interpolation.
@@ -25,10 +25,10 @@ data class PendingVoucher(val wallet: String, val voucher: String) {
 }
 
 /**
- * Where a pulled voucher waits for its redemption. The server
- * hands a voucher out once, and a ban refuses its redemption for up to a year while leaving it
- * unspent, so this is the only lasting copy of a paid secret: it is sealed at rest, and a voucher
- * leaves it only once redeemed or refused for good.
+ * Where a pulled voucher waits for its redemption. The server hands a voucher out once, and a ban
+ * refuses its redemption for up to a year while leaving it unspent, so this is the only lasting
+ * copy of a paid secret: it is sealed at rest, and a voucher leaves it only once redeemed or
+ * refused for good.
  */
 interface PendingVoucherStore {
     fun all(): List<PendingVoucher>
@@ -57,9 +57,9 @@ interface BlobShelf {
 }
 
 /**
- * The pending vouchers, each sealed on its own under a random name. A blob this run cannot open
- * (a Keystore that failed once, a key dropped for good) is left exactly where it is: it is not
- * listed, and no other voucher's write or removal touches it.
+ * The pending vouchers, each sealed on its own under a random name. A blob this run cannot open (a
+ * Keystore that failed once, a key dropped for good) is left exactly where it is: it is not listed,
+ * and no other voucher's write or removal touches it.
  */
 class SealedPendingVoucherStore(private val sealer: BlobSealer, private val shelf: BlobShelf) :
     PendingVoucherStore {
@@ -122,8 +122,8 @@ class SealedPendingVoucherStore(private val sealer: BlobSealer, private val shel
 }
 
 /**
- * The sealer of the wallet's mnemonic ([AndroidKeystoreWalletRepository]): AES-256-GCM under a
- * key generated inside the Android Keystore that never leaves it, a fresh nonce ahead of every
+ * The sealer of the wallet's mnemonic ([AndroidKeystoreWalletRepository]): AES-256-GCM under a key
+ * generated inside the Android Keystore that never leaves it, a fresh nonce ahead of every
  * ciphertext. Its own alias, so erasing the wallet (which deletes the wallet's key) cannot make a
  * paid voucher unreadable: the same wallet imported again still redeems it.
  */
@@ -146,7 +146,9 @@ class AndroidKeystoreBlobSealer(private val alias: String = KEY_ALIAS) : BlobSea
 
     private fun key(): SecretKey {
         val keyStore = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
-        keyStore.getKey(alias, null)?.let { return it as SecretKey }
+        keyStore.getKey(alias, null)?.let {
+            return it as SecretKey
+        }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE_PROVIDER)
         generator.init(
             KeyGenParameterSpec.Builder(
@@ -156,7 +158,7 @@ class AndroidKeystoreBlobSealer(private val alias: String = KEY_ALIAS) : BlobSea
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
                 .setKeySize(KEY_SIZE_BITS)
-                .build()
+                .build(),
         )
         return generator.generateKey()
     }
@@ -172,26 +174,32 @@ class AndroidKeystoreBlobSealer(private val alias: String = KEY_ALIAS) : BlobSea
 }
 
 /**
- * The blobs in the app's own private preferences file, beside the wallet's ciphertext. The app
- * sets `allowBackup=false` and excludes its preferences from device transfers, so they stay on
- * the device.
+ * The blobs in the app's own private preferences file, beside the wallet's ciphertext. The app sets
+ * `allowBackup=false` and excludes its preferences from device transfers, so they stay on the
+ * device.
  */
 class SharedPreferencesBlobShelf(private val prefs: SharedPreferences) : BlobShelf {
-    constructor(context: Context) : this(context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE))
+    constructor(
+        context: Context,
+    ) : this(context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE))
 
     override fun all(): Map<String, ByteArray> =
-        prefs.all.mapNotNull { (name, value) ->
-            val blob =
-                (value as? String)?.let {
-                    try {
-                        Base64.decode(it, Base64.NO_WRAP)
-                    } catch (e: IllegalArgumentException) {
-                        Logger.w { "A pending voucher blob is malformed (${e::class.simpleName})" }
-                        null
+        prefs.all
+            .mapNotNull { (name, value) ->
+                val blob =
+                    (value as? String)?.let {
+                        try {
+                            Base64.decode(it, Base64.NO_WRAP)
+                        } catch (e: IllegalArgumentException) {
+                            Logger.w {
+                                "A pending voucher blob is malformed (${e::class.simpleName})"
+                            }
+                            null
+                        }
                     }
-                }
-            blob?.let { name to it }
-        }.toMap()
+                blob?.let { name to it }
+            }
+            .toMap()
 
     // commit, not apply: a voucher held for a redemption about to be sent must be on disk before
     // the request leaves.

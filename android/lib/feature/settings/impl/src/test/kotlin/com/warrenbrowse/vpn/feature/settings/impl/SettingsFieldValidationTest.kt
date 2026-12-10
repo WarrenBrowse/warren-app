@@ -6,9 +6,9 @@ import kotlin.test.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * Commit rules for the numeric settings fields (desktop parity): a field is
- * only persisted when the typed value is inside the range the hint states, and
- * a blank field means the documented "no override" value rather than zero.
+ * Commit rules for the numeric settings fields (desktop parity): a field is only persisted when the
+ * typed value is inside the range the hint states, and a blank field means the documented "no
+ * override" value rather than zero.
  */
 class SettingsFieldValidationTest {
 

@@ -14,14 +14,12 @@ import androidx.lifecycle.lifecycleScope
 import arrow.atomic.AtomicInt
 import co.touchlab.kermit.Logger
 import com.warrenbrowse.talpid.LifecycleVpnService
+import com.warrenbrowse.vpn.app.connect.HeldVoucherRedeemer
 import com.warrenbrowse.vpn.app.connect.RelayCatalog
 import com.warrenbrowse.vpn.app.connect.WarrenConnectUseCase
 import com.warrenbrowse.vpn.app.connectivity.WarrenConnectivityMonitor
-import com.warrenbrowse.vpn.app.standing.WarrenAccountStandingPoller
-import com.warrenbrowse.vpn.lib.repository.WarrenTunnelStateProvider
-import com.warrenbrowse.vpn.lib.usecase.DeviceRevocationUseCase
-import com.warrenbrowse.vpn.app.connect.HeldVoucherRedeemer
 import com.warrenbrowse.vpn.app.service.notifications.ForegroundNotificationManager
+import com.warrenbrowse.vpn.app.standing.WarrenAccountStandingPoller
 import com.warrenbrowse.vpn.di.vpnServiceModule
 import com.warrenbrowse.vpn.jni.WarrenJni
 import com.warrenbrowse.vpn.lib.common.constant.KEY_CONNECT_ACTION
@@ -31,13 +29,15 @@ import com.warrenbrowse.vpn.lib.common.constant.KEY_RECONNECT_ACTION
 import com.warrenbrowse.vpn.lib.common.constant.KEY_WARREN_CONNECT_QUINN_ACTION
 import com.warrenbrowse.vpn.lib.common.constant.KEY_WARREN_TUNNEL_CONFIG_JSON
 import com.warrenbrowse.vpn.lib.common.util.prepareVpnSafe
-import com.warrenbrowse.vpn.receiver.util.shouldRestoreTunnelAfterUpdate
 import com.warrenbrowse.vpn.lib.model.AppRouteStatusParser
 import com.warrenbrowse.vpn.lib.pushnotification.NotificationChannelFactory
 import com.warrenbrowse.vpn.lib.pushnotification.NotificationManager
 import com.warrenbrowse.vpn.lib.repository.MnemonicCache
 import com.warrenbrowse.vpn.lib.repository.UserPreferencesRepository
 import com.warrenbrowse.vpn.lib.repository.WarrenLocalSettingsRepository
+import com.warrenbrowse.vpn.lib.repository.WarrenTunnelStateProvider
+import com.warrenbrowse.vpn.lib.usecase.DeviceRevocationUseCase
+import com.warrenbrowse.vpn.receiver.util.shouldRestoreTunnelAfterUpdate
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.map
@@ -54,7 +54,6 @@ import org.koin.core.context.loadKoinModules
 class WarrenVpnService : LifecycleVpnService() {
 
     private lateinit var warrenConnectUseCase: WarrenConnectUseCase
-
 
     private lateinit var foregroundNotificationHandler: ForegroundNotificationManager
 
@@ -92,8 +91,10 @@ class WarrenVpnService : LifecycleVpnService() {
             }
         }
 
-    /** The always-on and lockdown state last written to the preferences, so a connected state
-     * re-emitted with new figures does not write it again. */
+    /**
+     * The always-on and lockdown state last written to the preferences, so a connected state
+     * re-emitted with new figures does not write it again.
+     */
     private var recordedProtection: Pair<Boolean, Boolean>? = null
 
     private val physicalNetworks by lazy {
@@ -101,8 +102,8 @@ class WarrenVpnService : LifecycleVpnService() {
     }
 
     /**
-     * The physical network the native side resolves the API host on for its protected sockets
-     * (see [PhysicalNetworks]); called by name from warren-jni, kept by the R8 rules.
+     * The physical network the native side resolves the API host on for its protected sockets (see
+     * [PhysicalNetworks]); called by name from warren-jni, kept by the R8 rules.
      */
     fun physicalNetworkHandle(): Long = physicalNetworks.handle()
 
@@ -232,7 +233,9 @@ class WarrenVpnService : LifecycleVpnService() {
             }
         }
         lifecycleScope.launch {
-            quinnAdapter.overCarrier.collect { carrier -> quinnStateProxy.updateOverCarrier(carrier) }
+            quinnAdapter.overCarrier.collect { carrier ->
+                quinnStateProxy.updateOverCarrier(carrier)
+            }
         }
         lifecycleScope.launch {
             quinnAdapter.lastAutoRecoveryAtMs.collect { at ->
@@ -280,7 +283,7 @@ class WarrenVpnService : LifecycleVpnService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         Logger.i(
-            "onStartCommand (intent=$intent, action=${intent?.action}, flags=$flags, startId=$startId)"
+            "onStartCommand (intent=$intent, action=${intent?.action}, flags=$flags, startId=$startId)",
         )
 
         val startResult = super.onStartCommand(intent, flags, startId)
@@ -323,7 +326,7 @@ class WarrenVpnService : LifecycleVpnService() {
                                 else -> {
                                     Logger.w(
                                         "Reconnect: config rebuild unavailable ($result), " +
-                                            "reusing the cached config"
+                                            "reusing the cached config",
                                     )
                                     null
                                 }
@@ -352,7 +355,7 @@ class WarrenVpnService : LifecycleVpnService() {
                     mnemonic == null -> {
                         Logger.e(
                             "$KEY_WARREN_CONNECT_QUINN_ACTION fired without a staged mnemonic " +
-                                "(UI must call MnemonicCache.put() before startService)"
+                                "(UI must call MnemonicCache.put() before startService)",
                         )
                     }
                     else -> {
@@ -420,7 +423,9 @@ class WarrenVpnService : LifecycleVpnService() {
                             alwaysOnVpn = prefs.alwaysOnVpn,
                             hasVpnPermission = prepareVpnSafe().isRight(),
                         )
-                    Logger.i("Service restarted after its process died; restoring the tunnel: $restore")
+                    Logger.i(
+                        "Service restarted after its process died; restoring the tunnel: $restore",
+                    )
                     if (restore) {
                         foregroundNotificationHandler.startForeground()
                         val outcome = warrenConnectUseCase.invoke(applicationContext)
@@ -479,12 +484,17 @@ class WarrenVpnService : LifecycleVpnService() {
             Binder()
         }
 
-    /** What an update needs to know to bring the tunnel back; see `TunnelRestoreAfterUpdateReceiver`. */
+    /**
+     * What an update needs to know to bring the tunnel back; see
+     * `TunnelRestoreAfterUpdateReceiver`.
+     */
     private suspend fun recordTunnelRequested(requested: Boolean) =
         getKoin().get<UserPreferencesRepository>().setTunnelRequested(requested)
 
-    /** Read once the tunnel is up: while it is still being set up, even an always-on start
-     * answers false. */
+    /**
+     * Read once the tunnel is up: while it is still being set up, even an always-on start answers
+     * false.
+     */
     private suspend fun recordAlwaysOnVpn() {
         val sdkQ = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
         val protection = (sdkQ && isAlwaysOn) to (sdkQ && isLockdownEnabled)
@@ -511,10 +521,12 @@ class WarrenVpnService : LifecycleVpnService() {
             withTimeoutOrNull(REVOKE_TEARDOWN_TIMEOUT_MS) { recordTunnelRequested(false) }
             // The VPN slot is another app's now: an interface established here
             // would take it back, so the locked apps are not held.
-            if (!quinnAdapter.disconnectWithin(REVOKE_TEARDOWN_TIMEOUT_MS, holdLockedApps = false)) {
+            if (
+                !quinnAdapter.disconnectWithin(REVOKE_TEARDOWN_TIMEOUT_MS, holdLockedApps = false)
+            ) {
                 Logger.w(
                     "onRevoke: teardown still pending after $REVOKE_TEARDOWN_TIMEOUT_MS ms; " +
-                        "it finishes in the background"
+                        "it finishes in the background",
                 )
             }
         }
@@ -582,8 +594,8 @@ class WarrenVpnService : LifecycleVpnService() {
     }
 
     /**
-     * Whether nothing needs the foreground: no tunnel interface of the tunnel's
-     * own, no blackhole holding locked apps, and nobody bound to the service.
+     * Whether nothing needs the foreground: no tunnel interface of the tunnel's own, no blackhole
+     * holding locked apps, and nobody bound to the service.
      */
     private val isIdle: () -> Boolean = {
         val state = quinnAdapter.state.value

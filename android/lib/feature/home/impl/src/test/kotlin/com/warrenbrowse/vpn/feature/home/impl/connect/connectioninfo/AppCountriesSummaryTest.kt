@@ -1,11 +1,11 @@
 package com.warrenbrowse.vpn.feature.home.impl.connect.connectioninfo
 
-import kotlin.test.assertEquals
-import kotlin.test.assertNull
 import com.warrenbrowse.vpn.lib.model.AppExit
 import com.warrenbrowse.vpn.lib.model.AppRouteState
 import com.warrenbrowse.vpn.lib.model.AppRouteStatus
 import com.warrenbrowse.vpn.lib.model.AppRouteUnavailableReason
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import org.junit.jupiter.api.Test
 
 class AppCountriesSummaryTest {

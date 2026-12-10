@@ -5,9 +5,9 @@ import kotlin.test.assertNull
 import org.junit.jupiter.api.Test
 
 /**
- * The folding of JankStats frames into logcat lines: one summary per second
- * at most, only for seconds that dropped frames, so a device that misses
- * most deadlines does not drown logcat and a smooth session logs nothing.
+ * The folding of JankStats frames into logcat lines: one summary per second at most, only for
+ * seconds that dropped frames, so a device that misses most deadlines does not drown logcat and a
+ * smooth session logs nothing.
  */
 class JankLoggerTest {
 
@@ -22,7 +22,8 @@ class JankLoggerTest {
         assertNull(logger.onFrame(frameEndNanos = 300 * ms, durationNanos = 40 * ms, isJank = true))
         assertNull(logger.onFrame(frameEndNanos = 600 * ms, durationNanos = 25 * ms, isJank = true))
 
-        val line = logger.onFrame(frameEndNanos = second + 10 * ms, durationNanos = 8 * ms, isJank = false)
+        val line =
+            logger.onFrame(frameEndNanos = second + 10 * ms, durationNanos = 8 * ms, isJank = false)
 
         assertEquals("2 of 3 frames missed their deadline in the last second (worst 40 ms)", line)
     }

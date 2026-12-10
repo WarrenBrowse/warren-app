@@ -335,7 +335,8 @@ private fun RowScope.BaseButtonContent(
         trailingIcon != null ->
             // Used to center the text
             Box(
-                modifier = Modifier.padding(horizontal = Dimens.mediumPadding).alpha(AlphaInvisible)
+                modifier =
+                    Modifier.padding(horizontal = Dimens.mediumPadding).alpha(AlphaInvisible),
             ) {
                 trailingIcon()
             }
@@ -363,7 +364,8 @@ private fun RowScope.BaseButtonContent(
         leadingIcon != null ->
             // Used to center the text
             Box(
-                modifier = Modifier.padding(horizontal = Dimens.mediumPadding).alpha(AlphaInvisible)
+                modifier =
+                    Modifier.padding(horizontal = Dimens.mediumPadding).alpha(AlphaInvisible),
             ) {
                 leadingIcon()
             }
@@ -371,11 +373,10 @@ private fun RowScope.BaseButtonContent(
 }
 
 /**
- * A text button readable on this palette. Material's `TextButton` colours its
- * label with `colorScheme.primary`, which here is the charcoal of the raised
- * cells (`#4A4846`): on a dialog or a card it is one shade off the surface and
- * the label vanishes (the forum consent prompt's Cancel did, literally). Every
- * text action uses this instead, with the surface's own foreground.
+ * A text button readable on this palette. Material's `TextButton` colours its label with
+ * `colorScheme.primary`, which here is the charcoal of the raised cells (`#4A4846`): on a dialog or
+ * a card it is one shade off the surface and the label vanishes (the forum consent prompt's Cancel
+ * did, literally). Every text action uses this instead, with the surface's own foreground.
  */
 @Composable
 fun WarrenTextButton(

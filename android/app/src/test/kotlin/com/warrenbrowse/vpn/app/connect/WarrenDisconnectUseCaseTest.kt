@@ -25,15 +25,16 @@ import org.junit.jupiter.api.Test
 class WarrenDisconnectUseCaseTest {
 
     private val mockContext: Context = mockk(relaxed = true)
-    private val engineState = MutableStateFlow<WarrenConnectedInfo>(
-        WarrenConnectedInfo.Connected(
-            exitEndpointHost = "185.65.135.10:443",
-            entryEndpointHost = null,
-            multiHop = false,
-            daita = false,
-            assignedNatPmpPort = null,
-        ),
-    )
+    private val engineState =
+        MutableStateFlow<WarrenConnectedInfo>(
+            WarrenConnectedInfo.Connected(
+                exitEndpointHost = "185.65.135.10:443",
+                entryEndpointHost = null,
+                multiHop = false,
+                daita = false,
+                assignedNatPmpPort = null,
+            ),
+        )
     private val connectionProxy = ConnectionProxy(FakeTunnelStateProvider(engineState))
 
     @BeforeEach
@@ -50,8 +51,7 @@ class WarrenDisconnectUseCaseTest {
         every { anyConstructed<Intent>().setAction(any()) } answers { self as Intent }
     }
 
-    @AfterEach
-    fun tearDown() = unmockkAll()
+    @AfterEach fun tearDown() = unmockkAll()
 
     @Test
     fun `disconnect dispatches a foreground-service intent with the disconnect action`() {

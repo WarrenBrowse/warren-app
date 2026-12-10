@@ -4,21 +4,6 @@ import android.content.Context
 import app.cash.turbine.test
 import arrow.core.left
 import arrow.core.right
-import io.mockk.every
-import io.mockk.mockk
-import io.mockk.mockkStatic
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import java.util.concurrent.Executors
-import kotlinx.coroutines.asCoroutineDispatcher
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.runTest
 import com.warrenbrowse.vpn.lib.common.util.prepareVpnSafe
 import com.warrenbrowse.vpn.lib.model.AccountNumber
 import com.warrenbrowse.vpn.lib.model.DeviceState
@@ -26,9 +11,9 @@ import com.warrenbrowse.vpn.lib.model.ErrorState
 import com.warrenbrowse.vpn.lib.model.ErrorStateCause
 import com.warrenbrowse.vpn.lib.model.GeoIpLocation
 import com.warrenbrowse.vpn.lib.model.Notification
+import com.warrenbrowse.vpn.lib.model.NotificationAction
 import com.warrenbrowse.vpn.lib.model.NotificationChannelId
 import com.warrenbrowse.vpn.lib.model.NotificationId
-import com.warrenbrowse.vpn.lib.model.NotificationAction
 import com.warrenbrowse.vpn.lib.model.NotificationTunnelState
 import com.warrenbrowse.vpn.lib.model.NotificationUpdate
 import com.warrenbrowse.vpn.lib.model.PrepareError
@@ -38,6 +23,21 @@ import com.warrenbrowse.vpn.lib.repository.ConnectionProxy
 import com.warrenbrowse.vpn.lib.repository.DeviceRepository
 import com.warrenbrowse.vpn.lib.repository.UserPreferencesRepository
 import com.warrenbrowse.vpn.repository.UserPreferences
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.mockkStatic
+import java.util.concurrent.Executors
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
@@ -173,7 +173,7 @@ class TunnelStateNotificationProviderTest {
 
             tunnelStateFlow.value =
                 TunnelState.Error(
-                    ErrorState(ErrorStateCause.WarrenTrafficReleased, isBlocking = false)
+                    ErrorState(ErrorStateCause.WarrenTrafficReleased, isBlocking = false),
                 )
 
             val update = awaitItem()
@@ -183,25 +183,24 @@ class TunnelStateNotificationProviderTest {
     }
 
     @Test
-    fun `a block on a network that reaches no entry is notified under its own cause`() =
-        runTest {
-            provider.notifications.test {
-                awaitItem() // Skip initial emission
+    fun `a block on a network that reaches no entry is notified under its own cause`() = runTest {
+        provider.notifications.test {
+            awaitItem() // Skip initial emission
 
-                tunnelStateFlow.value =
-                    TunnelState.Error(
-                        ErrorState(ErrorStateCause.WarrenNoDialableNetwork, isBlocking = true)
-                    )
-
-                val update = awaitItem()
-                assertTrue(update is NotificationUpdate.Notify)
-                assertEquals(NotificationTunnelState.Error.NoDialableNetwork, update.value.state)
-                assertEquals(
-                    listOf(NotificationAction.Tunnel.Reconnect, NotificationAction.Tunnel.Disconnect),
-                    update.value.actions,
+            tunnelStateFlow.value =
+                TunnelState.Error(
+                    ErrorState(ErrorStateCause.WarrenNoDialableNetwork, isBlocking = true),
                 )
-            }
+
+            val update = awaitItem()
+            assertTrue(update is NotificationUpdate.Notify)
+            assertEquals(NotificationTunnelState.Error.NoDialableNetwork, update.value.state)
+            assertEquals(
+                listOf(NotificationAction.Tunnel.Reconnect, NotificationAction.Tunnel.Disconnect),
+                update.value.actions,
+            )
         }
+    }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test

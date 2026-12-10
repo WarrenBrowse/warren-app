@@ -22,10 +22,9 @@ import com.warrenbrowse.vpn.lib.ui.resource.R
 import com.warrenbrowse.vpn.lib.ui.theme.Dimens
 
 /**
- * Link to the public help page, shown under every login and onboarding error
- * (desktop `OnboardingForumHint`). The page is the triage door for a user who
- * has no account yet: forum login is gated on having paid, so an error at this
- * stage would otherwise be a dead end.
+ * Link to the public help page, shown under every login and onboarding error (desktop
+ * `OnboardingForumHint`). The page is the triage door for a user who has no account yet: forum
+ * login is gated on having paid, so an error at this stage would otherwise be a dead end.
  */
 @Composable
 fun WarrenHelpLink(modifier: Modifier = Modifier) {
@@ -40,7 +39,7 @@ fun WarrenHelpLink(modifier: Modifier = Modifier) {
                                 SpanStyle(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     textDecoration = TextDecoration.Underline,
-                                )
+                                ),
                         ) {
                             append(stringResource(R.string.help_page_link))
                         }

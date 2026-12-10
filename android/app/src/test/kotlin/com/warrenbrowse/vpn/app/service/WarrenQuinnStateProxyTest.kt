@@ -61,7 +61,7 @@ class WarrenQuinnStateProxyTest {
                 entryEndpointHost = "146.70.1.2:443",
                 multiHop = true,
                 daita = true,
-            )
+            ),
         )
         val info = proxy.connectedInfo.value as WarrenConnectedInfo.Connecting
         assertEquals("185.65.135.10:443", info.exitEndpointHost)
@@ -85,7 +85,7 @@ class WarrenQuinnStateProxyTest {
                 assignedNatPmpPort = null,
                 multiHop = true,
                 daita = false,
-            )
+            ),
         )
         val live = proxy.connectedInfo.value as WarrenConnectedInfo.Connected
 

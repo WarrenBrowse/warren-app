@@ -1,9 +1,8 @@
 package com.warrenbrowse.vpn.lib.model.forum
 
 /**
- * What happened, as far as the panel needs to distinguish it. The tokens are
- * the shared crate's (`warren_forum::ForumNotificationKind`), which validated
- * the row before it crossed the FFI.
+ * What happened, as far as the panel needs to distinguish it. The tokens are the shared crate's
+ * (`warren_forum::ForumNotificationKind`), which validated the row before it crossed the FFI.
  */
 enum class ForumNotificationKind(val token: String) {
     MENTIONED("mentioned"),
@@ -26,9 +25,9 @@ enum class ForumNotificationKind(val token: String) {
 }
 
 /**
- * One row of the forum activity panel, as the shared crate handed it over:
- * every field already validated, the path pinned to the shapes the forum
- * produces (absent when the notification points at nothing openable).
+ * One row of the forum activity panel, as the shared crate handed it over: every field already
+ * validated, the path pinned to the shapes the forum produces (absent when the notification points
+ * at nothing openable).
  */
 data class ForumNotification(
     val id: Long,

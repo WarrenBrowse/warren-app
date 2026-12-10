@@ -23,7 +23,8 @@ class WarrenForumAttachUseCaseTest {
 
     private val sid = "0123456789abcdef0123456789abcdef"
     private val link = ForumAttachLink(sid = sid, host = "connect.warrenbrowse.com", topicId = 42L)
-    private val connected = WarrenConnectedInfo.Connected("203.0.113.7:443", null, false, false, null)
+    private val connected =
+        WarrenConnectedInfo.Connected("203.0.113.7:443", null, false, false, null)
 
     /** The fakes one attach runs against, each readable after the fact. */
     private class Harness(
@@ -49,37 +50,49 @@ class WarrenForumAttachUseCaseTest {
     }
 
     @Test
-    fun approving_with_the_tunnel_up_collects_for_the_send_gzips_and_signs_through_rust(@TempDir dir: File) =
-        runTest {
-            val h = Harness(dir, connected)
+    fun approving_with_the_tunnel_up_collects_for_the_send_gzips_and_signs_through_rust(
+        @TempDir dir: File,
+    ) = runTest {
+        val h = Harness(dir, connected)
 
-            val outcome = h.useCase.attach(link, topicId = 42L)
+        val outcome = h.useCase.attach(link, topicId = 42L)
 
-            assertEquals(WarrenForumAttachOutcome.Attached, outcome)
-            assertEquals(1, h.jni.attachCalls)
-            assertEquals(listOf(42L), h.jni.attachedTopics)
-            assertTrue(h.jni.attachedGzBytes.single() > 0, "the gzip crossed into Rust")
-            // The report describes the moment of the send, probes included.
-            assertEquals(listOf(true), h.reporter.collectedForSend)
-            assertEquals(1, h.reporter.discarded.size, "the collected file is deleted after the send")
-            assertEquals("attached", h.journal.lastClassOf(ForumEvent.ATTACH_RESULT))
-            assertTrue(h.journal.fieldsOf(ForumEvent.ATTACH_SIGNING).single().contains(JournalField.PreTopic(false)))
-        }
+        assertEquals(WarrenForumAttachOutcome.Attached, outcome)
+        assertEquals(1, h.jni.attachCalls)
+        assertEquals(listOf(42L), h.jni.attachedTopics)
+        assertTrue(h.jni.attachedGzBytes.single() > 0, "the gzip crossed into Rust")
+        // The report describes the moment of the send, probes included.
+        assertEquals(listOf(true), h.reporter.collectedForSend)
+        assertEquals(1, h.reporter.discarded.size, "the collected file is deleted after the send")
+        assertEquals("attached", h.journal.lastClassOf(ForumEvent.ATTACH_RESULT))
+        assertTrue(
+            h.journal
+                .fieldsOf(ForumEvent.ATTACH_SIGNING)
+                .single()
+                .contains(JournalField.PreTopic(false)),
+        )
+    }
 
     @Test
-    fun a_pre_topic_approval_crosses_with_topic_zero_and_says_so_in_the_journal(@TempDir dir: File) =
-        runTest {
-            val h = Harness(dir, connected)
+    fun a_pre_topic_approval_crosses_with_topic_zero_and_says_so_in_the_journal(
+        @TempDir dir: File,
+    ) = runTest {
+        val h = Harness(dir, connected)
 
-            h.useCase.attach(link.copy(topicId = 0L), topicId = 0L)
+        h.useCase.attach(link.copy(topicId = 0L), topicId = 0L)
 
-            assertEquals(listOf(0L), h.jni.attachedTopics)
-            assertTrue(h.journal.fieldsOf(ForumEvent.ATTACH_SIGNING).single().contains(JournalField.PreTopic(true)))
-        }
+        assertEquals(listOf(0L), h.jni.attachedTopics)
+        assertTrue(
+            h.journal
+                .fieldsOf(ForumEvent.ATTACH_SIGNING)
+                .single()
+                .contains(JournalField.PreTopic(true)),
+        )
+    }
 
     @Test
     fun approving_while_the_tunnel_comes_up_defers_without_collecting_or_reading_the_wallet(
-        @TempDir dir: File
+        @TempDir dir: File,
     ) = runTest {
         val h = Harness(dir, WarrenConnectedInfo.Connecting())
 
@@ -113,7 +126,8 @@ class WarrenForumAttachUseCaseTest {
             Harness(
                 dir,
                 connected,
-                compressor = LogCompressor { ByteArray(WarrenSupportReporterImpl.MAX_LOG_GZ_BYTES + 1) },
+                compressor =
+                    LogCompressor { ByteArray(WarrenSupportReporterImpl.MAX_LOG_GZ_BYTES + 1) },
             )
 
         val outcome = h.useCase.attach(link, topicId = 42L)
@@ -130,7 +144,9 @@ class WarrenForumAttachUseCaseTest {
     @Test
     fun a_failed_collection_is_its_own_class_and_reaches_no_host(@TempDir dir: File) = runTest {
         val h = Harness(dir, connected)
-        h.reporter.collectAnswer = { Result.failure(IllegalStateException("collect failed: write")) }
+        h.reporter.collectAnswer = {
+            Result.failure(IllegalStateException("collect failed: write"))
+        }
 
         val outcome = h.useCase.attach(link, topicId = 42L)
 
@@ -152,16 +168,26 @@ class WarrenForumAttachUseCaseTest {
     }
 
     @Test
-    fun a_refusal_through_attach_discards_the_file_and_journals_its_class(@TempDir dir: File) = runTest {
-        val h = Harness(dir, connected, jni = FakeJniBridge(attachAnswer = { """{"ok":false,"error":"not-author"}""" }))
+    fun a_refusal_through_attach_discards_the_file_and_journals_its_class(@TempDir dir: File) =
+        runTest {
+            val h =
+                Harness(
+                    dir,
+                    connected,
+                    jni = FakeJniBridge(attachAnswer = { """{"ok":false,"error":"not-author"}""" }),
+                )
 
-        val outcome = h.useCase.attach(link, topicId = 42L)
+            val outcome = h.useCase.attach(link, topicId = 42L)
 
-        assertEquals(WarrenForumAttachOutcome.NotAuthor, outcome)
-        assertEquals(1, h.jni.attachCalls)
-        assertEquals(1, h.reporter.discarded.size, "the collected file never outlives the attempt")
-        assertEquals("not-author", h.journal.lastClassOf(ForumEvent.ATTACH_RESULT))
-    }
+            assertEquals(WarrenForumAttachOutcome.NotAuthor, outcome)
+            assertEquals(1, h.jni.attachCalls)
+            assertEquals(
+                1,
+                h.reporter.discarded.size,
+                "the collected file never outlives the attempt",
+            )
+            assertEquals("not-author", h.journal.lastClassOf(ForumEvent.ATTACH_RESULT))
+        }
 
     // The cross-platform fixture (fixtures/client-rules/README.md): the
     // envelope the shared crate hands this decoder for every provider answer,
@@ -179,7 +205,11 @@ class WarrenForumAttachUseCaseTest {
 
     @Test
     fun the_shared_attach_outcome_fixture_replays_case_for_case() {
-        val cases = fixture["attach"]!!.jsonObject.cases("cases").filterNot(ClientRulesFixtures::skippedOnAndroid)
+        val cases =
+            fixture["attach"]!!
+                .jsonObject
+                .cases("cases")
+                .filterNot(ClientRulesFixtures::skippedOnAndroid)
         assertTrue(cases.size >= 8, "only ${cases.size} attach cases reached this reader")
         for (case in cases) {
             val expect = case["expect"]!!.jsonObject
@@ -194,9 +224,14 @@ class WarrenForumAttachUseCaseTest {
                     "failed" -> WarrenForumAttachOutcome.Failure(expect.string("reason"))
                     else -> error("${case.string("name")}: unknown attach kind $kind")
                 }
-            assertEquals(expected, parseForumAttachOutcome(case.string("envelope")), case.string("name"))
+            assertEquals(
+                expected,
+                parseForumAttachOutcome(case.string("envelope")),
+                case.string("name"),
+            )
         }
-        val clientSide = fixture["attach"]!!.jsonObject["client_side_failures"]!!.jsonObject.cases("cases")
+        val clientSide =
+            fixture["attach"]!!.jsonObject["client_side_failures"]!!.jsonObject.cases("cases")
         assertTrue(clientSide.isNotEmpty())
         for (case in clientSide) {
             assertEquals(
@@ -206,10 +241,19 @@ class WarrenForumAttachUseCaseTest {
             )
         }
         // What no envelope can be is still a classed failure, never a crash.
-        assertEquals(WarrenForumAttachOutcome.Failure("invalid-envelope"), parseForumAttachOutcome("not json"))
-        assertEquals(WarrenForumAttachOutcome.Failure("unknown"), parseForumAttachOutcome("""{"ok":false}"""))
+        assertEquals(
+            WarrenForumAttachOutcome.Failure("invalid-envelope"),
+            parseForumAttachOutcome("not json"),
+        )
+        assertEquals(
+            WarrenForumAttachOutcome.Failure("unknown"),
+            parseForumAttachOutcome("""{"ok":false}"""),
+        )
         // Approve is disarmed after exactly the kinds the fixture names.
-        val terminal = fixture["attach"]!!.jsonObject["terminal_kinds"]!!.jsonArray.map { it.jsonPrimitive.content }
+        val terminal =
+            fixture["attach"]!!.jsonObject["terminal_kinds"]!!.jsonArray.map {
+                it.jsonPrimitive.content
+            }
         val byKind =
             mapOf(
                 "attached" to WarrenForumAttachOutcome.Attached,

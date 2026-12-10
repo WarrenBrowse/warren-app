@@ -9,10 +9,10 @@ import org.koin.core.annotation.KoinInternalApi
 import org.koin.dsl.koinApplication
 
 /**
- * The settings offer the language row on every supported release (AppCompat
- * carries the per-app language below API 33), so the screen behind it must
- * resolve on every release too. The JVM test runtime reports an SDK level below
- * every Android release, which is the oldest device this graph can meet.
+ * The settings offer the language row on every supported release (AppCompat carries the per-app
+ * language below API 33), so the screen behind it must resolve on every release too. The JVM test
+ * runtime reports an SDK level below every Android release, which is the oldest device this graph
+ * can meet.
  */
 @OptIn(KoinInternalApi::class)
 class LanguageGraphTest {

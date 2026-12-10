@@ -5,10 +5,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 
 /**
- * The pending forum-login consent request (`warren://forum-login`), kept for
- * the connect login session's lifetime: 300 s (warren-connect sessions.rs,
- * the `login` entry of the fixture's `pending_ttl_secs`), with the prompt
- * state the host reads.
+ * The pending forum-login consent request (`warren://forum-login`), kept for the connect login
+ * session's lifetime: 300 s (warren-connect sessions.rs, the `login` entry of the fixture's
+ * `pending_ttl_secs`), with the prompt state the host reads.
  */
 class ForumLoginController(
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main),
@@ -19,8 +18,8 @@ class ForumLoginController(
     val prompt = ForumLoginPromptState()
 
     /**
-     * The state outlives the consent on purpose (a rotation), so it is
-     * reset here rather than left for the next request to inherit.
+     * The state outlives the consent on purpose (a rotation), so it is reset here rather than left
+     * for the next request to inherit.
      */
     override fun clear() {
         super.clear()

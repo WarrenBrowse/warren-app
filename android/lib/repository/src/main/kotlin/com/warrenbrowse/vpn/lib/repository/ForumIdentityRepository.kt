@@ -8,11 +8,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * Holds the forum identity learnt at the last approved sign-in or report, so
- * the account page can show the forum name and a later activity badge knows
- * its digest slot. The handle is public on the forum; what is private is its
- * link to this wallet, which is why it lives in app-private storage (never
- * backed up: `allowBackup=false`) and is erased with the wallet.
+ * Holds the forum identity learnt at the last approved sign-in or report, so the account page can
+ * show the forum name and a later activity badge knows its digest slot. The handle is public on the
+ * forum; what is private is its link to this wallet, which is why it lives in app-private storage
+ * (never backed up: `allowBackup=false`) and is erased with the wallet.
  */
 interface ForumIdentityRepository {
     val identity: StateFlow<ForumIdentity?>

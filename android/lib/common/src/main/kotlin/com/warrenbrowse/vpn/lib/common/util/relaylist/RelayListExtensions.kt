@@ -9,7 +9,7 @@ fun List<RelayItem.Location.Country>.search(searchTerm: String): List<GeoLocatio
 fun List<GeoLocationId>.expansionSet() = flatMap { it.ancestors() }.toSet()
 
 fun List<RelayItem.Location.Country>.newFilterOnSearch(
-    searchTerm: String
+    searchTerm: String,
 ): Pair<Set<GeoLocationId>, List<RelayItem.Location.Country>> {
     val matchesIds = search(searchTerm)
     val expansionSet = matchesIds.expansionSet()
@@ -25,10 +25,10 @@ fun List<RelayItem.Location.Country>.newFilterOnSearch(
                             city
                         } else if (city.id in expansionSet) {
                             city.copy(
-                                relays = city.relays.filter { relay -> relay.id in matchesIds }
+                                relays = city.relays.filter { relay -> relay.id in matchesIds },
                             )
                         } else null
-                    }
+                    },
             )
         } else {
             null
@@ -45,7 +45,7 @@ fun GeoLocationId.ancestors(): List<GeoLocationId> =
     }
 
 fun List<RelayItem.Location.Country>.getRelayItemsByCodes(
-    codes: List<GeoLocationId>
+    codes: List<GeoLocationId>,
 ): List<RelayItem.Location> =
     this.filter { codes.contains(it.id) } +
         this.flatMap { it.descendants() }.filter { codes.contains(it.id) }

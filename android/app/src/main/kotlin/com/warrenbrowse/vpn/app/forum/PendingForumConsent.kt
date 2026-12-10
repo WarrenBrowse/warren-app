@@ -8,21 +8,19 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * Holds one pending consent request so the deep-link handler (`MainActivity`)
- * and the Compose prompt that answers it are decoupled: a link that
- * cold-starts the app arrives before the prompt exists, so the handler
- * stashes it here and the prompt reads it when it composes. Only the latest
- * unanswered request is kept. The login and the attach-logs flows each keep
- * one, with their own broker session lifetime as [ttlMillis].
+ * Holds one pending consent request so the deep-link handler (`MainActivity`) and the Compose
+ * prompt that answers it are decoupled: a link that cold-starts the app arrives before the prompt
+ * exists, so the handler stashes it here and the prompt reads it when it composes. Only the latest
+ * unanswered request is kept. The login and the attach-logs flows each keep one, with their own
+ * broker session lifetime as [ttlMillis].
  *
- * [scope] is where a prompt runs the signature or the upload it launches: a
- * composition scope dies with the Activity on a rotation, taking the outcome
- * with it and leaving Approve re-armed over a request still in flight.
+ * [scope] is where a prompt runs the signature or the upload it launches: a composition scope dies
+ * with the Activity on a rotation, taking the outcome with it and leaving Approve re-armed over a
+ * request still in flight.
  *
- * Every request carries a fresh [requestToken]. The broker hands the same
- * sid back for a pending topic and keeps a pre-topic session alive once its
- * report is parked, so a second request can name the sid of a finished
- * attempt: the prompt keys its state on the token beside the sid, and the
+ * Every request carries a fresh [requestToken]. The broker hands the same sid back for a pending
+ * topic and keeps a pre-topic session alive once its report is parked, so a second request can name
+ * the sid of a finished attempt: the prompt keys its state on the token beside the sid, and the
  * subclass resets that state when the consent ends ([clear]).
  */
 open class PendingForumConsent<T : Any>(
@@ -55,9 +53,8 @@ open class PendingForumConsent<T : Any>(
     fun hasSeenAnyLink(): Boolean = seenAny
 
     /**
-     * True when the pending link outlived its broker session, so approving it
-     * can only produce a dead-session failure. Mirrors the desktop's pending
-     * request max age.
+     * True when the pending link outlived its broker session, so approving it can only produce a
+     * dead-session failure. Mirrors the desktop's pending request max age.
      */
     fun isStale(): Boolean {
         if (_pending.value == null) return false

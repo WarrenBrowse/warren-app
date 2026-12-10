@@ -5,10 +5,9 @@ import kotlin.test.assertEquals
 import org.junit.jupiter.api.Test
 
 /**
- * Pure logic behind the MTU field's "Default" placeholder semantics (desktop
- * parity): the field is empty at the default so the placeholder shows, and
- * clearing it resets to the default (VpnService always needs a concrete MTU,
- * so there is no true "unset").
+ * Pure logic behind the MTU field's "Default" placeholder semantics (desktop parity): the field is
+ * empty at the default so the placeholder shows, and clearing it resets to the default (VpnService
+ * always needs a concrete MTU, so there is no true "unset").
  */
 class MtuFieldLogicTest {
 

@@ -3,12 +3,12 @@ package com.warrenbrowse.vpn.feature.home.impl.devicerevoked
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.warrenbrowse.vpn.screen.test.createEdgeToEdgeComposeExtension
+import com.warrenbrowse.vpn.screen.test.setContentWithTheme
 import de.mannodermaus.junit5.compose.ComposeContext
 import io.mockk.MockKAnnotations
 import io.mockk.mockk
 import io.mockk.verify
-import com.warrenbrowse.vpn.screen.test.createEdgeToEdgeComposeExtension
-import com.warrenbrowse.vpn.screen.test.setContentWithTheme
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension

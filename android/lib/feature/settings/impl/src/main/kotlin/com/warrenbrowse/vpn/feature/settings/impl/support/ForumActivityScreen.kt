@@ -55,10 +55,9 @@ import com.warrenbrowse.vpn.lib.ui.theme.color.brand
 import org.koin.androidx.compose.koinViewModel
 
 /**
- * Community-forum activity, opened from the header bell (desktop
- * `ForumActivityView`). A full screen rather than a popover: Account and
- * Settings both open this way, and a dropdown over the connect screen exists
- * nowhere else in this app.
+ * Community-forum activity, opened from the header bell (desktop `ForumActivityView`). A full
+ * screen rather than a popover: Account and Settings both open this way, and a dropdown over the
+ * connect screen exists nowhere else in this app.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -153,7 +152,8 @@ private fun Centered(modifier: Modifier, content: @Composable () -> Unit) {
     Column(
         modifier = modifier.fillMaxSize().padding(Dimens.sideMargin),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(Dimens.mediumPadding, Alignment.CenterVertically),
+        verticalArrangement =
+            Arrangement.spacedBy(Dimens.mediumPadding, Alignment.CenterVertically),
     ) {
         content()
     }
@@ -187,10 +187,9 @@ private fun Message(text: String) {
 }
 
 /**
- * One notification: the kind glyph in its own disc so the eye can sort a reply
- * from a like without reading a word, the headline and age, the title and
- * excerpt clamped to two lines each. A row pointing at no post (a badge award)
- * is not clickable.
+ * One notification: the kind glyph in its own disc so the eye can sort a reply from a like without
+ * reading a word, the headline and age, the title and excerpt clamped to two lines each. A row
+ * pointing at no post (a badge award) is not clickable.
  */
 @Composable
 private fun ForumNotificationCard(notification: ForumNotification, onOpen: (String) -> Unit) {
@@ -202,7 +201,9 @@ private fun ForumNotificationCard(notification: ForumNotification, onOpen: (Stri
         modifier =
             Modifier.fillMaxWidth()
                 .background(
-                    MaterialTheme.colorScheme.primary.copy(alpha = if (notification.unread) 1f else 0.5f),
+                    MaterialTheme.colorScheme.primary.copy(
+                        alpha = if (notification.unread) 1f else 0.5f,
+                    ),
                     RoundedCornerShape(Dimens.dialogCornerRadius),
                 )
                 .then(
@@ -211,7 +212,7 @@ private fun ForumNotificationCard(notification: ForumNotification, onOpen: (Stri
                             .semantics { contentDescription = "$headline. $opensExternally" }
                     } else {
                         Modifier.semantics { contentDescription = headline }
-                    }
+                    },
                 )
                 .padding(
                     start = Dimens.smallPadding,
@@ -242,9 +243,15 @@ private fun ForumNotificationCard(notification: ForumNotification, onOpen: (Stri
     }
 }
 
-/** The headline row with the unread dot and the age, then the title and the excerpt, each clamped. */
+/**
+ * The headline row with the unread dot and the age, then the title and the excerpt, each clamped.
+ */
 @Composable
-private fun RowScope.NotificationBody(notification: ForumNotification, headline: String, age: String) {
+private fun RowScope.NotificationBody(
+    notification: ForumNotification,
+    headline: String,
+    age: String,
+) {
     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -268,7 +275,12 @@ private fun RowScope.NotificationBody(notification: ForumNotification, headline:
             )
         }
         notification.title?.let {
-            Text(text = it, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(
+                text = it,
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
         notification.excerpt?.let {
             Text(
@@ -308,10 +320,12 @@ private fun headlineFor(notification: ForumNotification): String {
         ForumNotificationKind.LIKED -> stringResource(R.string.forum_activity_liked, actor)
         ForumNotificationKind.MENTIONED -> stringResource(R.string.forum_activity_mentioned, actor)
         ForumNotificationKind.QUOTED -> stringResource(R.string.forum_activity_quoted, actor)
-        ForumNotificationKind.PRIVATE_MESSAGE -> stringResource(R.string.forum_activity_message, actor)
+        ForumNotificationKind.PRIVATE_MESSAGE ->
+            stringResource(R.string.forum_activity_message, actor)
         ForumNotificationKind.LINKED -> stringResource(R.string.forum_activity_linked, actor)
         ForumNotificationKind.GRANTED_BADGE -> stringResource(R.string.forum_activity_badge)
-        ForumNotificationKind.WATCHING_FIRST_POST -> stringResource(R.string.forum_activity_new_topic, actor)
+        ForumNotificationKind.WATCHING_FIRST_POST ->
+            stringResource(R.string.forum_activity_new_topic, actor)
         ForumNotificationKind.ANNOUNCEMENT -> stringResource(R.string.forum_activity_forum_updated)
         ForumNotificationKind.OTHER -> stringResource(R.string.forum_activity_generic)
     }
@@ -320,10 +334,9 @@ private fun headlineFor(notification: ForumNotification): String {
 private const val MILLIS_PER_SECOND = 1000L
 
 /**
- * Compact relative age ("2 h ago", "yesterday") while that is the useful thing
- * to say, an absolute date past a week. The platform formatter rather than
- * translated strings: it knows every locale's plural forms and wording, and it
- * never renders the past with a leading minus sign.
+ * Compact relative age ("2 h ago", "yesterday") while that is the useful thing to say, an absolute
+ * date past a week. The platform formatter rather than translated strings: it knows every locale's
+ * plural forms and wording, and it never renders the past with a leading minus sign.
  */
 private fun relativeAge(context: Context, createdAtSecs: Long): String {
     val now = System.currentTimeMillis()
@@ -342,7 +355,9 @@ private fun relativeAge(context: Context, createdAtSecs: Long): String {
         DateUtils.formatDateTime(
             context,
             time,
-            DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_ABBREV_MONTH,
+            DateUtils.FORMAT_SHOW_DATE or
+                DateUtils.FORMAT_SHOW_YEAR or
+                DateUtils.FORMAT_ABBREV_MONTH,
         )
     }
 }

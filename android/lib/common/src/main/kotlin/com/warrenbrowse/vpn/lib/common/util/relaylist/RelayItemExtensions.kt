@@ -83,11 +83,11 @@ private fun RelayItem.Location.City.filter(validHostnames: List<String>): RelayI
 }
 
 private fun RelayItem.Location.Relay.filter(
-    validHostnames: List<String>
+    validHostnames: List<String>,
 ): RelayItem.Location.Relay? = if (validHostnames.contains(id.code)) this else null
 
 fun List<RelayItem.Location.Country>.findByGeoLocationId(
-    geoLocationId: GeoLocationId
+    geoLocationId: GeoLocationId,
 ): RelayItem.Location? =
     when (geoLocationId) {
         is GeoLocationId.Country -> find { country -> country.id == geoLocationId }
@@ -96,20 +96,22 @@ fun List<RelayItem.Location.Country>.findByGeoLocationId(
     }
 
 fun List<RelayItem.Location.Country>.findCity(
-    geoLocationId: GeoLocationId.City
-): RelayItem.Location.City? =
-    find { country -> country.id == geoLocationId.country }
-        ?.cities
-        ?.find { city -> city.id == geoLocationId }
+    geoLocationId: GeoLocationId.City,
+): RelayItem.Location.City? = find { country ->
+    country.id == geoLocationId.country
+}
+    ?.cities
+    ?.find { city -> city.id == geoLocationId }
 
 fun List<RelayItem.Location.Country>.findRelay(
-    geoLocationId: GeoLocationId.Hostname
-): RelayItem.Location.Relay? =
-    find { country -> country.id == geoLocationId.country }
-        ?.cities
-        ?.find { city -> city.id == geoLocationId.city }
-        ?.relays
-        ?.find { relay -> relay.id == geoLocationId }
+    geoLocationId: GeoLocationId.Hostname,
+): RelayItem.Location.Relay? = find { country ->
+    country.id == geoLocationId.country
+}
+    ?.cities
+    ?.find { city -> city.id == geoLocationId.city }
+    ?.relays
+    ?.find { relay -> relay.id == geoLocationId }
 
 /**
  * Checks if two RelayItems are the same for the purpose of blocking selection. Only relays are

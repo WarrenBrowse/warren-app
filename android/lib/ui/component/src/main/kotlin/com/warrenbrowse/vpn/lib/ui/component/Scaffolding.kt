@@ -16,8 +16,8 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import com.warrenbrowse.vpn.lib.ui.designsystem.WarrenSnackbar
 
 @Composable
@@ -98,10 +98,7 @@ fun ScaffoldWithSmallTopBar(
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     Scaffold(
         modifier =
-            modifier
-                .fillMaxSize()
-                .imePadding()
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
+            modifier.fillMaxSize().imePadding().nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             WarrenSmallTopBar(
                 title = appBarTitle,
@@ -137,10 +134,7 @@ fun ScaffoldWithSmallTopBar(
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     Scaffold(
         modifier =
-            modifier
-                .fillMaxSize()
-                .imePadding()
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
+            modifier.fillMaxSize().imePadding().nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             WarrenSmallTopBar(
                 title = appBarTitle,

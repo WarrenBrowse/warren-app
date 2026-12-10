@@ -19,9 +19,10 @@ class MnemonicCacheTest {
         MnemonicCache.put(null)
     }
 
-    private val sample = Mnemonic(
-        "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
-    )
+    private val sample =
+        Mnemonic(
+            "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
+        )
 
     @Test
     fun `put then consume returns the staged mnemonic`() {
@@ -44,7 +45,8 @@ class MnemonicCacheTest {
 
     @Test
     fun `put overwrites previous stash without consume`() {
-        val a = Mnemonic("legal winner thank year wave sausage worth useful legal winner thank yellow")
+        val a =
+            Mnemonic("legal winner thank year wave sausage worth useful legal winner thank yellow")
         val b = sample
         MnemonicCache.put(a)
         MnemonicCache.put(b)
@@ -72,9 +74,10 @@ class MnemonicCacheTest {
     fun `put overwrites and closes the previously staged mnemonic`() {
         // Invariant: the previous stash must be zeroed when
         // overwritten so its CharArray does not linger on the heap.
-        val orphan = Mnemonic(
-            "legal winner thank year wave sausage worth useful legal winner thank yellow"
-        )
+        val orphan =
+            Mnemonic(
+                "legal winner thank year wave sausage worth useful legal winner thank yellow",
+            )
         MnemonicCache.put(orphan)
         MnemonicCache.put(sample)
         // After the overwrite, the orphan must be in the closed state:
@@ -84,9 +87,10 @@ class MnemonicCacheTest {
 
     @Test
     fun `put null closes the previously staged mnemonic`() {
-        val orphan = Mnemonic(
-            "legal winner thank year wave sausage worth useful legal winner thank yellow"
-        )
+        val orphan =
+            Mnemonic(
+                "legal winner thank year wave sausage worth useful legal winner thank yellow",
+            )
         MnemonicCache.put(orphan)
         MnemonicCache.put(null)
         assertThrows(IllegalStateException::class.java) { orphan.phrase }

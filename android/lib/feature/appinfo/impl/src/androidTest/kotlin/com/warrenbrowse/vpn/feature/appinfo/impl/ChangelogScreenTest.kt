@@ -2,12 +2,12 @@ package com.warrenbrowse.vpn.feature.appinfo.impl
 
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithText
-import de.mannodermaus.junit5.compose.ComposeContext
-import io.mockk.MockKAnnotations
 import com.warrenbrowse.vpn.feature.appinfo.impl.changelog.ChangelogScreen
 import com.warrenbrowse.vpn.feature.appinfo.impl.changelog.ChangelogUiState
 import com.warrenbrowse.vpn.screen.test.createEdgeToEdgeComposeExtension
 import com.warrenbrowse.vpn.screen.test.setContentWithTheme
+import de.mannodermaus.junit5.compose.ComposeContext
+import io.mockk.MockKAnnotations
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension

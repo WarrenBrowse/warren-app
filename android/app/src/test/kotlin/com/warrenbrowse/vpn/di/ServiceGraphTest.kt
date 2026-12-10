@@ -9,10 +9,9 @@ import org.koin.core.annotation.KoinInternalApi
 import org.koin.dsl.koinApplication
 
 /**
- * The VPN service runs without the activity whenever Android starts it alone:
- * after an update while connected, or at boot under always-on. It then has
- * only `appModule` and `vpnServiceModule`, never the activity's `uiModule`, so
- * everything it resolves must be declared in those two.
+ * The VPN service runs without the activity whenever Android starts it alone: after an update while
+ * connected, or at boot under always-on. It then has only `appModule` and `vpnServiceModule`, never
+ * the activity's `uiModule`, so everything it resolves must be declared in those two.
  */
 @OptIn(KoinInternalApi::class)
 class ServiceGraphTest {

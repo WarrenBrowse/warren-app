@@ -104,7 +104,7 @@ android {
                     appVersion.isStable -> "production"
                     appVersion.isBeta -> "beta"
                     else -> "internal"
-                }
+                },
             )
         }
     }
@@ -219,7 +219,7 @@ android {
             assets.directories.add(
                 rootProject
                     .file("../../warren-contract/warren-discovery/tests/fixtures")
-                    .absolutePath
+                    .absolutePath,
             )
         }
     }
@@ -420,7 +420,7 @@ kotlin {
         freeCompilerArgs =
             listOf(
                 // Opt-in option for Koin annotation of KoinComponent.
-                "-opt-in=kotlin.RequiresOptIn"
+                "-opt-in=kotlin.RequiresOptIn",
             )
     }
 }

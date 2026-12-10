@@ -32,7 +32,7 @@ class LoginBlockNoticeTest {
     fun `a released error state raises nothing`() {
         val released =
             TunnelState.Error(
-                ErrorState(ErrorStateCause.WarrenKillSwitchActive, isBlocking = false)
+                ErrorState(ErrorStateCause.WarrenKillSwitchActive, isBlocking = false),
             )
         assertNull(loginBlockNotice(released, lockdownMode = true))
     }
@@ -48,7 +48,7 @@ class LoginBlockNoticeTest {
                     featureIndicators = emptyList(),
                 ),
                 lockdownMode = true,
-            )
+            ),
         )
     }
 }

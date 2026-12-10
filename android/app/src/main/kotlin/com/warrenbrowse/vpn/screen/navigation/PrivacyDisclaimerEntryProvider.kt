@@ -8,7 +8,7 @@ import com.warrenbrowse.vpn.screen.privacy.PrivacyDisclaimer
 
 fun EntryProviderScope<NavKey2>.privacyDisclaimerEntry(navigator: Navigator) {
     entry<PrivacyDisclaimerNavKey>(
-        metadata = wizardForwardTransition { navigator.reachedFromSplash() }
+        metadata = wizardForwardTransition { navigator.reachedFromSplash() },
     ) {
         PrivacyDisclaimer(navigator = navigator)
     }

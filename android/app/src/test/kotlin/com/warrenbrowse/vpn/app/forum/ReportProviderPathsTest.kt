@@ -7,10 +7,10 @@ import org.junit.jupiter.api.Test
 import org.w3c.dom.Element
 
 /**
- * The share sheet's `FileProvider` serves the directory `res/xml/report_paths.xml`
- * names, and the reporter writes to `REPORT_DIR`. They are two spellings of one
- * contract with no compile-time link: a rename of either leaves every other test
- * green and makes `FileProvider.getUriForFile` throw inside the share tap.
+ * The share sheet's `FileProvider` serves the directory `res/xml/report_paths.xml` names, and the
+ * reporter writes to `REPORT_DIR`. They are two spellings of one contract with no compile-time
+ * link: a rename of either leaves every other test green and makes `FileProvider.getUriForFile`
+ * throw inside the share tap.
  */
 class ReportProviderPathsTest {
 

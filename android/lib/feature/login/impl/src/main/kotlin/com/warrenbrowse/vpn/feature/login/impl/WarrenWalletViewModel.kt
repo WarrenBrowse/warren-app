@@ -21,26 +21,23 @@ import kotlinx.coroutines.launch
 
 /**
  * Orchestrates the wallet onboarding flow:
- *   - [createWallet]: generate a fresh mnemonic and emit a
- *     [WarrenWalletEvent.BackupGeneratedMnemonic] so the host
- *     NavController can route to [WarrenWalletBackupScreen].
- *   - [importWallet]: parse the phrase held in [importPhrase], persist, and
- *     emit [WarrenWalletEvent.WalletReady].
+ * - [createWallet]: generate a fresh mnemonic and emit a
+ *   [WarrenWalletEvent.BackupGeneratedMnemonic] so the host NavController can route to
+ *   [WarrenWalletBackupScreen].
+ * - [importWallet]: parse the phrase held in [importPhrase], persist, and emit
+ *   [WarrenWalletEvent.WalletReady].
  *
- * The repository's `state: StateFlow<WalletState>` is re-exposed so the
- * Login screen can observe `WalletState.Ready` and route forward (the
- * post-Ready destination is owned by the app NavGraph, not the
- * ViewModel).
+ * The repository's `state: StateFlow<WalletState>` is re-exposed so the Login screen can observe
+ * `WalletState.Ready` and route forward (the post-Ready destination is owned by the app NavGraph,
+ * not the ViewModel).
  *
- * The phrase being typed lives here rather than in composable state because a
- * rotation or a trip to a password manager recreates the Activity and would
- * otherwise wipe twelve hand-typed words. It deliberately stays out of
- * `rememberSaveable`: the saved-state Bundle is system-managed storage, which
- * is exactly what the MnemonicCache handoff exists to keep secrets out of.
+ * The phrase being typed lives here rather than in composable state because a rotation or a trip to
+ * a password manager recreates the Activity and would otherwise wipe twelve hand-typed words. It
+ * deliberately stays out of `rememberSaveable`: the saved-state Bundle is system-managed storage,
+ * which is exactly what the MnemonicCache handoff exists to keep secrets out of.
  *
- * Events use a [Channel] rather than a [StateFlow] because the routing
- * triggers should fire exactly once (a re-emission on configuration
- * change would re-navigate). Compose collects with
+ * Events use a [Channel] rather than a [StateFlow] because the routing triggers should fire exactly
+ * once (a re-emission on configuration change would re-navigate). Compose collects with
  * `events.receiveAsFlow().collect { ... }` inside `LaunchedEffect(Unit)`.
  */
 class WarrenWalletViewModel(
@@ -151,9 +148,8 @@ class WarrenWalletViewModel(
     }
 
     /**
-     * Confirms the user has backed up the mnemonic; emits
-     * [WarrenWalletEvent.WalletReady]. Called from
-     * [WarrenWalletBackupScreen] when the user confirms the backup.
+     * Confirms the user has backed up the mnemonic; emits [WarrenWalletEvent.WalletReady]. Called
+     * from [WarrenWalletBackupScreen] when the user confirms the backup.
      */
     fun confirmBackup() {
         viewModelScope.launch { _events.send(WarrenWalletEvent.WalletReady) }
@@ -161,9 +157,9 @@ class WarrenWalletViewModel(
 }
 
 /**
- * Why a wallet operation failed, as a typed value the screen resolves to a
- * localized string. The engine's own message never reaches the user: it is not
- * translated and can carry paths or key material.
+ * Why a wallet operation failed, as a typed value the screen resolves to a localized string. The
+ * engine's own message never reaches the user: it is not translated and can carry paths or key
+ * material.
  */
 enum class WalletErrorReason {
     /** Not 12 or 24 words. */
@@ -175,8 +171,10 @@ enum class WalletErrorReason {
     /** Generation or Keystore persistence failed. */
     CreateFailed,
 
-    /** A valid phrase could not be stored: the Keystore or the
-     * authentication prompt failed, or the user declined it. */
+    /**
+     * A valid phrase could not be stored: the Keystore or the authentication prompt failed, or the
+     * user declined it.
+     */
     ImportFailed,
 }
 

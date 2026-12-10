@@ -6,11 +6,10 @@ import kotlin.test.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * The exit rate-limits port allocations per source, so the client must stop
- * issuing requests while a window is open instead of walking itself into a
- * ban. The block is derived purely from the status snapshot plus how long ago
- * it arrived, so it clears on the clock alone: a stale snapshot never strands
- * the controls.
+ * The exit rate-limits port allocations per source, so the client must stop issuing requests while
+ * a window is open instead of walking itself into a ban. The block is derived purely from the
+ * status snapshot plus how long ago it arrived, so it clears on the clock alone: a stale snapshot
+ * never strands the controls.
  */
 class NatPmpPortBlockTest {
 

@@ -75,8 +75,8 @@ fun loadLevelColor(level: LoadLevel, muted: Boolean = false): Color =
 
 /**
  * A 12 dp load gauge: an arc of [arcFraction] of a turn in the band colour over a neutral track,
- * starting at 12 o'clock and gliding to each new value. Decorative: the badge around it carries
- * the text and the spoken description.
+ * starting at 12 o'clock and gliding to each new value. Decorative: the badge around it carries the
+ * text and the spoken description.
  */
 @Composable
 fun LoadRing(

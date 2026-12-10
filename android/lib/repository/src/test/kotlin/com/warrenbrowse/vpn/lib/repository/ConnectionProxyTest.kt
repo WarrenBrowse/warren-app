@@ -56,12 +56,14 @@ class ConnectionProxyTest {
 
     @Test
     fun `Connecting carries the dialled exit endpoint so the In row is populated`() = runTest {
-        val state = mapped(
-            WarrenConnectedInfo.Connecting(
-                exitEndpointHost = "185.65.135.10:443",
-                entryEndpointHost = "146.70.1.2:51820",
-            ),
-        ) as TunnelState.Connecting
+        val state =
+            mapped(
+                WarrenConnectedInfo.Connecting(
+                    exitEndpointHost = "185.65.135.10:443",
+                    entryEndpointHost = "146.70.1.2:51820",
+                ),
+            )
+                as TunnelState.Connecting
 
         assertEquals("185.65.135.10", state.endpoint?.endpoint?.address?.address?.hostAddress)
         assertEquals("146.70.1.2", state.endpoint?.entryEndpoint?.address?.address?.hostAddress)
@@ -69,12 +71,14 @@ class ConnectionProxyTest {
 
     @Test
     fun `a dial and a live tunnel both name the exit key they run on`() = runTest {
-        val dialling = mapped(
-            WarrenConnectedInfo.Connecting(
-                exitEndpointHost = "185.65.135.10:443",
-                exitPubkeyHex = "3cb7",
-            ),
-        ) as TunnelState.Connecting
+        val dialling =
+            mapped(
+                WarrenConnectedInfo.Connecting(
+                    exitEndpointHost = "185.65.135.10:443",
+                    exitPubkeyHex = "3cb7",
+                ),
+            )
+                as TunnelState.Connecting
         val live = mapped(connectedInfo().copy(exitPubkeyHex = "3cb7")) as TunnelState.Connected
 
         assertEquals("3cb7", dialling.endpoint?.exitPubkeyHex)
@@ -89,9 +93,11 @@ class ConnectionProxyTest {
 
     @Test
     fun `Connecting raises the feature chips before the tunnel is up`() = runTest {
-        val state = mapped(
-            WarrenConnectedInfo.Connecting(multiHop = true, daita = true),
-        ) as TunnelState.Connecting
+        val state =
+            mapped(
+                WarrenConnectedInfo.Connecting(multiHop = true, daita = true),
+            )
+                as TunnelState.Connecting
 
         assertTrue(state.featureIndicators.contains(FeatureIndicator.DAITA_MULTIHOP))
         assertTrue(state.featureIndicators.contains(FeatureIndicator.QUIC))
@@ -156,13 +162,14 @@ class ConnectionProxyTest {
         assertTrue(proxy.tunnelState.first() is TunnelState.Disconnected)
     }
 
-    private fun connectedInfo() = WarrenConnectedInfo.Connected(
-        exitEndpointHost = "185.65.135.10:443",
-        entryEndpointHost = null,
-        multiHop = false,
-        daita = false,
-        assignedNatPmpPort = null,
-    )
+    private fun connectedInfo() =
+        WarrenConnectedInfo.Connected(
+            exitEndpointHost = "185.65.135.10:443",
+            entryEndpointHost = null,
+            multiHop = false,
+            daita = false,
+            assignedNatPmpPort = null,
+        )
 
     @Test
     fun `a reconnect bridges the teardown gap so Disconnected never reaches the card`() = runTest {
@@ -302,8 +309,9 @@ class ConnectionProxyTest {
                 WarrenConnectedInfo.Blocking(
                     "[BANNED_PORT_FORWARDING] access suspended for port-forwarding abuse",
                     banLapsesAtUnixSecs = 1_821_536_000,
-                )
-            ) as TunnelState.Error
+                ),
+            )
+                as TunnelState.Error
 
         assertTrue(state.errorState.isBlocking)
         assertEquals(
@@ -325,22 +333,22 @@ class ConnectionProxyTest {
     }
 
     @Test
-    fun `a blocked device limit carries the too-many-connections cause, not an expiry`() =
-        runTest {
-            val state =
-                mapped(
-                    WarrenConnectedInfo.Blocking(
-                        "[TOO_MANY_CONNECTIONS] the account already uses its maximum number " +
-                            "of simultaneous devices"
-                    )
-                ) as TunnelState.Error
-
-            assertTrue(state.errorState.isBlocking)
-            assertEquals(
-                AuthFailedError.TooManyConnections,
-                (state.errorState.cause as ErrorStateCause.AuthFailed).error,
+    fun `a blocked device limit carries the too-many-connections cause, not an expiry`() = runTest {
+        val state =
+            mapped(
+                WarrenConnectedInfo.Blocking(
+                    "[TOO_MANY_CONNECTIONS] the account already uses its maximum number " +
+                        "of simultaneous devices",
+                ),
             )
-        }
+                as TunnelState.Error
+
+        assertTrue(state.errorState.isBlocking)
+        assertEquals(
+            AuthFailedError.TooManyConnections,
+            (state.errorState.cause as ErrorStateCause.AuthFailed).error,
+        )
+    }
 
     @Test
     fun `a session no token admitted blocks under the no-session-token cause`() = runTest {
@@ -348,9 +356,10 @@ class ConnectionProxyTest {
             mapped(
                 WarrenConnectedInfo.Blocking(
                     "[NO_SESSION_TOKEN] no session token the exit admits; other devices of the " +
-                        "account hold them"
-                )
-            ) as TunnelState.Error
+                        "account hold them",
+                ),
+            )
+                as TunnelState.Error
 
         assertTrue(state.errorState.isBlocking)
         assertEquals(
@@ -365,9 +374,10 @@ class ConnectionProxyTest {
             mapped(
                 WarrenConnectedInfo.Blocking(
                     "[CLOCK_SKEW] two exits refused this device's time; set the date and " +
-                        "time to automatic"
-                )
-            ) as TunnelState.Error
+                        "time to automatic",
+                ),
+            )
+                as TunnelState.Error
 
         assertTrue(state.errorState.isBlocking)
         assertEquals(
@@ -382,9 +392,10 @@ class ConnectionProxyTest {
             mapped(
                 WarrenConnectedInfo.Blocking(
                     "[EXIT_BELOW_SEAL_FLOOR] the exit offers no post-quantum seal and no other " +
-                        "exit can serve; this exit must be updated"
-                )
-            ) as TunnelState.Error
+                        "exit can serve; this exit must be updated",
+                ),
+            )
+                as TunnelState.Error
 
         assertTrue(state.errorState.isBlocking)
         assertEquals(
@@ -428,15 +439,17 @@ class ConnectionProxyTest {
 
     @Test
     fun `Connected single-hop with DAITA exposes real endpoint and DAITA + QUIC chips`() = runTest {
-        val state = mapped(
-            WarrenConnectedInfo.Connected(
-                exitEndpointHost = "185.65.135.10:443",
-                entryEndpointHost = null,
-                multiHop = false,
-                daita = true,
-                assignedNatPmpPort = null,
-            ),
-        ) as TunnelState.Connected
+        val state =
+            mapped(
+                WarrenConnectedInfo.Connected(
+                    exitEndpointHost = "185.65.135.10:443",
+                    entryEndpointHost = null,
+                    multiHop = false,
+                    daita = true,
+                    assignedNatPmpPort = null,
+                ),
+            )
+                as TunnelState.Connected
 
         assertEquals("185.65.135.10", state.endpoint.endpoint.address.address?.hostAddress)
         assertEquals(443, state.endpoint.endpoint.address.port)
@@ -449,15 +462,17 @@ class ConnectionProxyTest {
     @Test
     fun `Connected multihop with DAITA collapses to DAITA_MULTIHOP and carries entry endpoint`() =
         runTest {
-            val state = mapped(
-                WarrenConnectedInfo.Connected(
-                    exitEndpointHost = "185.65.135.10:443",
-                    entryEndpointHost = "146.70.1.2:51820",
-                    multiHop = true,
-                    daita = true,
-                    assignedNatPmpPort = 49160,
-                ),
-            ) as TunnelState.Connected
+            val state =
+                mapped(
+                    WarrenConnectedInfo.Connected(
+                        exitEndpointHost = "185.65.135.10:443",
+                        entryEndpointHost = "146.70.1.2:51820",
+                        multiHop = true,
+                        daita = true,
+                        assignedNatPmpPort = 49160,
+                    ),
+                )
+                    as TunnelState.Connected
 
             assertEquals("146.70.1.2", state.endpoint.entryEndpoint?.address?.address?.hostAddress)
             assertTrue(state.featureIndicators.contains(FeatureIndicator.DAITA_MULTIHOP))
@@ -473,9 +488,11 @@ class ConnectionProxyTest {
         val oneHop = mapped(connectedInfo().copy(overCarrier = true)) as TunnelState.Connected
         assertEquals(TransportProtocol.Tcp, oneHop.endpoint.endpoint.protocol)
 
-        val twoHops = mapped(
-            connectedInfo().copy(entryEndpointHost = "146.70.1.2:443", overCarrier = true),
-        ) as TunnelState.Connected
+        val twoHops =
+            mapped(
+                connectedInfo().copy(entryEndpointHost = "146.70.1.2:443", overCarrier = true),
+            )
+                as TunnelState.Connected
         assertEquals(TransportProtocol.Tcp, twoHops.endpoint.entryEndpoint?.protocol)
         assertEquals(TransportProtocol.Udp, twoHops.endpoint.endpoint.protocol)
     }
@@ -488,30 +505,34 @@ class ConnectionProxyTest {
 
     @Test
     fun `Connected with a granted NAT-PMP port exposes the PORT_FORWARDING chip`() = runTest {
-        val state = mapped(
-            WarrenConnectedInfo.Connected(
-                exitEndpointHost = "185.65.135.10:443",
-                entryEndpointHost = null,
-                multiHop = false,
-                daita = false,
-                assignedNatPmpPort = 49160,
-            ),
-        ) as TunnelState.Connected
+        val state =
+            mapped(
+                WarrenConnectedInfo.Connected(
+                    exitEndpointHost = "185.65.135.10:443",
+                    entryEndpointHost = null,
+                    multiHop = false,
+                    daita = false,
+                    assignedNatPmpPort = 49160,
+                ),
+            )
+                as TunnelState.Connected
 
         assertTrue(state.featureIndicators.contains(FeatureIndicator.PORT_FORWARDING))
     }
 
     @Test
     fun `Connected without a NAT-PMP mapping omits the PORT_FORWARDING chip`() = runTest {
-        val state = mapped(
-            WarrenConnectedInfo.Connected(
-                exitEndpointHost = "185.65.135.10:443",
-                entryEndpointHost = null,
-                multiHop = false,
-                daita = false,
-                assignedNatPmpPort = null,
-            ),
-        ) as TunnelState.Connected
+        val state =
+            mapped(
+                WarrenConnectedInfo.Connected(
+                    exitEndpointHost = "185.65.135.10:443",
+                    entryEndpointHost = null,
+                    multiHop = false,
+                    daita = false,
+                    assignedNatPmpPort = null,
+                ),
+            )
+                as TunnelState.Connected
 
         assertFalse(state.featureIndicators.contains(FeatureIndicator.PORT_FORWARDING))
     }
@@ -534,15 +555,17 @@ class ConnectionProxyTest {
 
     @Test
     fun `Connected with an unparseable host falls back to the sentinel endpoint`() = runTest {
-        val state = mapped(
-            WarrenConnectedInfo.Connected(
-                exitEndpointHost = "not-an-ip-host:443",
-                entryEndpointHost = null,
-                multiHop = false,
-                daita = false,
-                assignedNatPmpPort = null,
-            ),
-        ) as TunnelState.Connected
+        val state =
+            mapped(
+                WarrenConnectedInfo.Connected(
+                    exitEndpointHost = "not-an-ip-host:443",
+                    entryEndpointHost = null,
+                    multiHop = false,
+                    daita = false,
+                    assignedNatPmpPort = null,
+                ),
+            )
+                as TunnelState.Connected
 
         // Hostnames are rejected (no DNS on the collecting thread) → sentinel.
         assertEquals("0.0.0.0", state.endpoint.endpoint.address.address?.hostAddress)

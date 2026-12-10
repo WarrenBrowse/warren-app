@@ -8,9 +8,9 @@ import com.warrenbrowse.vpn.lib.common.constant.KEY_HOLD_LOCKED_APPS_ACTION
 import com.warrenbrowse.vpn.lib.common.util.prepareVpnSafe
 
 /**
- * Starts the tunnel service to hold the apps locked to the VPN behind their own
- * blackhole (docs/app-routing.md section 8). Without the VPN permission no
- * interface can be established, so nothing is started.
+ * Starts the tunnel service to hold the apps locked to the VPN behind their own blackhole
+ * (docs/app-routing.md section 8). Without the VPN permission no interface can be established, so
+ * nothing is started.
  */
 fun holdLockedApps(context: Context) {
     if (context.prepareVpnSafe().isLeft()) {

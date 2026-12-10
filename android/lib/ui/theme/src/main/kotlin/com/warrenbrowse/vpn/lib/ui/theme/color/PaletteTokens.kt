@@ -4,13 +4,12 @@ import androidx.compose.ui.graphics.Color
 import com.warrenbrowse.vpn.lib.ui.theme.tokens.DesignTokens
 
 /**
- * The Warren dark palette under its historical Android names, every value an
- * alias of the generated [DesignTokens.Colors] primitive (desktop
- * `color-tokens.ts`, through `design-tokens.json`). HARD RULE from the desktop
- * source: the neutrals (background, surfaces, primary cells) are truly neutral
- * charcoal grey and carry no hue; all warmth/identity comes from the accents
- * only (olive = connected, terracotta = disconnected, ocre = brand). If the
- * neutrals lean warm the whole screen reads as a sepia wash.
+ * The Warren dark palette under its historical Android names, every value an alias of the generated
+ * [DesignTokens.Colors] primitive (desktop `color-tokens.ts`, through `design-tokens.json`). HARD
+ * RULE from the desktop source: the neutrals (background, surfaces, primary cells) are truly
+ * neutral charcoal grey and carry no hue; all warmth/identity comes from the accents only (olive =
+ * connected, terracotta = disconnected, ocre = brand). If the neutrals lean warm the whole screen
+ * reads as a sepia wash.
  */
 internal object PaletteTokens {
 

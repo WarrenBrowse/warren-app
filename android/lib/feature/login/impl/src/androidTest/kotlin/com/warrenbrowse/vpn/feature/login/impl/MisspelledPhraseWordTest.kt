@@ -37,9 +37,9 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
 
 /**
- * The phrase field names a word that is in no wordlist by its position, on both screens that take
- * a phrase, in every language and at both ends of the font setting. Same instrumentation arguments
- * as [RecoveryPhraseScreensTest].
+ * The phrase field names a word that is in no wordlist by its position, on both screens that take a
+ * phrase, in every language and at both ends of the font setting. Same instrumentation arguments as
+ * [RecoveryPhraseScreensTest].
  */
 @OptIn(ExperimentalTestApi::class)
 class MisspelledPhraseWordTest {
@@ -59,103 +59,111 @@ class MisspelledPhraseWordTest {
      * The field turns to its error style, the message names the word by its position and never
      * repeats it, it reads whole on the smallest phone, and the way on stays shut.
      */
-    private fun assertMisspelledWordHoldsTheWayOn(surfaceName: String) =
-        composeExtension.use {
-            val surface = misspelledSurfaces.single { it.name == surfaceName }
-            var shown by mutableStateOf(Shown(surface, cases.first(), 1f))
-            setContentWithTheme {
-                OnPhone(shown.case.locale, fontScale = shown.fontScale, size = SMALL_PHONE) {
-                    key(shown) { shown.surface.content(misspelled(shown.case.phrase)) }
-                }
+    private fun assertMisspelledWordHoldsTheWayOn(surfaceName: String) = composeExtension.use {
+        val surface = misspelledSurfaces.single { it.name == surfaceName }
+        var shown by mutableStateOf(Shown(surface, cases.first(), 1f))
+        setContentWithTheme {
+            OnPhone(shown.case.locale, fontScale = shown.fontScale, size = SMALL_PHONE) {
+                key(shown) { shown.surface.content(misspelled(shown.case.phrase)) }
             }
-
-            val wrong = mutableListOf<String>()
-            cases
-                .flatMap { case -> FONT_SCALES.map { Shown(surface, case, it) } }
-                .forEach {
-                    shown = it
-                    waitForIdle()
-                    val strings = strings(it.case.locale)
-                    val name = "${surface.name}-${it.case.name}-${fontLabel(it.fontScale)}"
-                    val message =
-                        strings.getString(R.string.wallet_import_error_unknown_word, MISSPELLED_POSITION)
-                    val shownMessage = bringIntoView(message).fetchSemanticsNode()
-                    val fieldInError =
-                        onNode(hasSetTextAction()).fetchSemanticsNode().config.contains(SemanticsProperties.Error)
-                    val actionEnabled =
-                        onNodeWithText(strings.getString(surface.action))
-                            .fetchSemanticsNode()
-                            .config
-                            .getOrNull(SemanticsProperties.Disabled) == null
-                    val messageWhole =
-                        shownMessage.isWholeOnScreen() &&
-                            shownMessage.textLayout()?.isReadWholeOn(lines = Int.MAX_VALUE) == true
-                    if (!fieldInError || actionEnabled || !messageWhole) {
-                        wrong += "$name: error style $fieldInError, way on $actionEnabled, message whole $messageWhole"
-                    }
-                    screenshot("word-$name")
-                }
-            assertEquals(emptyList<String>(), wrong, "a misspelled word is not held")
         }
+
+        val wrong = mutableListOf<String>()
+        cases
+            .flatMap { case -> FONT_SCALES.map { Shown(surface, case, it) } }
+            .forEach {
+                shown = it
+                waitForIdle()
+                val strings = strings(it.case.locale)
+                val name = "${surface.name}-${it.case.name}-${fontLabel(it.fontScale)}"
+                val message =
+                    strings.getString(
+                        R.string.wallet_import_error_unknown_word,
+                        MISSPELLED_POSITION,
+                    )
+                val shownMessage = bringIntoView(message).fetchSemanticsNode()
+                val fieldInError =
+                    onNode(hasSetTextAction())
+                        .fetchSemanticsNode()
+                        .config
+                        .contains(SemanticsProperties.Error)
+                val actionEnabled =
+                    onNodeWithText(strings.getString(surface.action))
+                        .fetchSemanticsNode()
+                        .config
+                        .getOrNull(SemanticsProperties.Disabled) == null
+                val messageWhole =
+                    shownMessage.isWholeOnScreen() &&
+                        shownMessage.textLayout()?.isReadWholeOn(lines = Int.MAX_VALUE) == true
+                if (!fieldInError || actionEnabled || !messageWhole) {
+                    wrong +=
+                        "$name: error style $fieldInError, way on $actionEnabled, message whole $messageWhole"
+                }
+                screenshot("word-$name")
+            }
+        assertEquals(emptyList<String>(), wrong, "a misspelled word is not held")
+    }
 
     /**
-     * The message appears while the keyboard is up, under a field that already fills the room
-     * left: it must come into view on its own, or the user sees a red frame and nothing that says
-     * which word. The device's own window, not a forced size: the keyboard is laid over the real one.
+     * The message appears while the keyboard is up, under a field that already fills the room left:
+     * it must come into view on its own, or the user sees a red frame and nothing that says which
+     * word. The device's own window, not a forced size: the keyboard is laid over the real one.
      */
     @Test
-    fun withTheKeyboardUpAMisspelledWordIsNamedInView() =
-        composeExtension.use {
-            val shownCases = cases.filter { it.locale in setOf("de", "ru") }.ifEmpty { cases }
-            var shown by mutableStateOf(Shown(typedSurfaces.first(), shownCases.first(), 1f))
-            lateinit var view: View
-            lateinit var focusManager: FocusManager
-            setContentWithTheme {
-                view = LocalView.current
-                focusManager = LocalFocusManager.current
-                DeviceConfigurationOverride(
-                    DeviceConfigurationOverride.Locales(LocaleList(shown.case.locale)) then
-                        DeviceConfigurationOverride.FontScale(shown.fontScale)
-                ) {
-                    Box(Modifier.testTag(SCREEN_TAG)) {
-                        key(shown) { shown.surface.content(shown.case.phrase) }
-                    }
+    fun withTheKeyboardUpAMisspelledWordIsNamedInView() = composeExtension.use {
+        val shownCases = cases.filter { it.locale in setOf("de", "ru") }.ifEmpty { cases }
+        var shown by mutableStateOf(Shown(typedSurfaces.first(), shownCases.first(), 1f))
+        lateinit var view: View
+        lateinit var focusManager: FocusManager
+        setContentWithTheme {
+            view = LocalView.current
+            focusManager = LocalFocusManager.current
+            DeviceConfigurationOverride(
+                DeviceConfigurationOverride.Locales(LocaleList(shown.case.locale)) then
+                    DeviceConfigurationOverride.FontScale(shown.fontScale),
+            ) {
+                Box(Modifier.testTag(SCREEN_TAG)) {
+                    key(shown) { shown.surface.content(shown.case.phrase) }
                 }
             }
-
-            val unseen = mutableListOf<String>()
-            typedSurfaces
-                .flatMap { surface ->
-                    shownCases.flatMap { case -> FONT_SCALES.map { Shown(surface, case, it) } }
-                }
-                .forEach {
-                    shown = it
-                    waitForIdle()
-                    val name = "${it.surface.name}-${it.case.name}-${fontLabel(it.fontScale)}"
-                    val field = onNode(hasSetTextAction())
-                    field.performScrollTo().performClick()
-                    waitUntil(KEYBOARD_TIMEOUT_MS) { view.keyboardHeight() > 0 }
-                    field.performTextInput(misspelled(it.case.phrase))
-                    waitForIdle()
-
-                    val message =
-                        onNodeWithText(
-                                strings(it.case.locale)
-                                    .getString(R.string.wallet_import_error_unknown_word, MISSPELLED_POSITION)
-                            )
-                            .fetchSemanticsNode()
-                    val bottom = message.boundsInWindow.bottom
-                    val keyboardTop = view.rootView.height - view.keyboardHeight()
-                    val inView = message.isWholeOnScreen() || fillsTheRoomFromItsStart(message)
-                    if (!inView || bottom > keyboardTop) {
-                        unseen += "$name: message ends at $bottom, keyboard at $keyboardTop"
-                    }
-                    screenshot("typed-$name")
-                    runOnIdle { focusManager.clearFocus() }
-                    waitUntil(KEYBOARD_TIMEOUT_MS) { view.keyboardHeight() == 0 }
-                }
-            assertEquals(emptyList<String>(), unseen, "the misspelled word is named out of view")
         }
+
+        val unseen = mutableListOf<String>()
+        typedSurfaces
+            .flatMap { surface ->
+                shownCases.flatMap { case -> FONT_SCALES.map { Shown(surface, case, it) } }
+            }
+            .forEach {
+                shown = it
+                waitForIdle()
+                val name = "${it.surface.name}-${it.case.name}-${fontLabel(it.fontScale)}"
+                val field = onNode(hasSetTextAction())
+                field.performScrollTo().performClick()
+                waitUntil(KEYBOARD_TIMEOUT_MS) { view.keyboardHeight() > 0 }
+                field.performTextInput(misspelled(it.case.phrase))
+                waitForIdle()
+
+                val message =
+                    onNodeWithText(
+                            strings(it.case.locale)
+                                .getString(
+                                    R.string.wallet_import_error_unknown_word,
+                                    MISSPELLED_POSITION,
+                                ),
+                        )
+                        .fetchSemanticsNode()
+                val bottom = message.boundsInWindow.bottom
+                val keyboardTop = view.rootView.height - view.keyboardHeight()
+                val inView = message.isWholeOnScreen() || fillsTheRoomFromItsStart(message)
+                if (!inView || bottom > keyboardTop) {
+                    unseen += "$name: message ends at $bottom, keyboard at $keyboardTop"
+                }
+                screenshot("typed-$name")
+                runOnIdle { focusManager.clearFocus() }
+                waitUntil(KEYBOARD_TIMEOUT_MS) { view.keyboardHeight() == 0 }
+            }
+        assertEquals(emptyList<String>(), unseen, "the misspelled word is named out of view")
+    }
 
     /**
      * At twice the font on the smallest phone, the keyboard and the pinned way on leave less room
@@ -179,7 +187,11 @@ class MisspelledPhraseWordTest {
      */
     private val misspelledSurfaces =
         listOf(
-            PhraseSurface("login-import", R.string.wallet_import_title, R.string.wallet_import_cta) {
+            PhraseSurface(
+                "login-import",
+                R.string.wallet_import_title,
+                R.string.wallet_import_cta,
+            ) {
                 LoginContent(importMode = true, phrase = it, invalidWordPosition = flagged(it))
             },
             PhraseSurface("restore", R.string.wallet_import_title, R.string.wallet_import_cta) {
@@ -198,7 +210,11 @@ class MisspelledPhraseWordTest {
     /** Both import surfaces with a field that takes what is typed, starting empty. */
     private val typedSurfaces =
         listOf(
-            PhraseSurface("login-import", R.string.wallet_import_title, R.string.wallet_import_cta) {
+            PhraseSurface(
+                "login-import",
+                R.string.wallet_import_title,
+                R.string.wallet_import_cta,
+            ) {
                 var phrase by remember { mutableStateOf("") }
                 LoginContent(
                     importMode = true,

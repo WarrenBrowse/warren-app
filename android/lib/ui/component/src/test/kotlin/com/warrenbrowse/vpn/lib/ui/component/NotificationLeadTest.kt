@@ -9,10 +9,9 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 
 /**
- * The glyph a home banner leads with in place of the coloured dot (desktop
- * `NotificationLeadIcon` and `noticeIconColor`): the amber download for an
- * update, the blue megaphone for an announcement, otherwise an alert or an info
- * by level.
+ * The glyph a home banner leads with in place of the coloured dot (desktop `NotificationLeadIcon`
+ * and `noticeIconColor`): the amber download for an update, the blue megaphone for an announcement,
+ * otherwise an alert or an info by level.
  */
 class NotificationLeadTest {
 
@@ -35,7 +34,7 @@ class NotificationLeadTest {
                     headline = "Hello",
                     body = "World",
                     level = WarrenNoticeLevel.WARNING,
-                )
+                ),
             )
         assertEquals(NotificationKind.Announcement, announcement.bannerKind())
         assertEquals(

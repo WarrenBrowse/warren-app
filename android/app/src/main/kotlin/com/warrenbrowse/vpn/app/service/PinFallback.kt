@@ -48,15 +48,15 @@ object JniPinReturnRule : PinReturnRule {
 }
 
 /**
- * A pinned location yields to a withdrawal the operator signed, for as long as the withdrawal
- * lasts (the desktop rule, incident 2026-12-01): when the signed list withdraws every usable exit
- * of the pin, the session connects through another location, the user is told the chosen one is
- * under maintenance, and the session goes back once the pin stayed servable for the hold.
+ * A pinned location yields to a withdrawal the operator signed, for as long as the withdrawal lasts
+ * (the desktop rule, incident 2026-12-01): when the signed list withdraws every usable exit of the
+ * pin, the session connects through another location, the user is told the chosen one is under
+ * maintenance, and the session goes back once the pin stayed servable for the hold.
  *
- * While the session runs elsewhere the list is read on the shared cadence (30 s after leaving,
- * then 60 s, then every 120 s, every 30 min after an hour), through the tunnel ([readList] takes
- * the app's ordinary socket, which the tunnel carries), and [returnToPin] dials the pin once
- * [rule] says so. A read never moves the session by itself: [pinServable] judges the list the read
+ * While the session runs elsewhere the list is read on the shared cadence (30 s after leaving, then
+ * 60 s, then every 120 s, every 30 min after an hour), through the tunnel ([readList] takes the
+ * app's ordinary socket, which the tunnel carries), and [returnToPin] dials the pin once [rule]
+ * says so. A read never moves the session by itself: [pinServable] judges the list the read
  * published.
  */
 class PinFallback(
@@ -148,7 +148,8 @@ class PinFallback(
     private suspend fun goBack(): Boolean {
         Logger.i("PinFallback: the pinned location served through the hold; returning")
         val moved = returnToPin()
-        if (!moved) Logger.w("PinFallback: no config on the pinned location could be built; staying")
+        if (!moved)
+            Logger.w("PinFallback: no config on the pinned location could be built; staying")
         return moved
     }
 }

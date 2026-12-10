@@ -12,9 +12,9 @@ import androidx.navigation3.ui.NavDisplay
  * Forward slide for a linear wizard (privacy disclaimer, wallet creation, onboarding steps).
  *
  * Unlike [slideInHorizontalTransition], where the current screen stays put and the pushed one
- * stacks over it, both steps move: the outgoing one recedes while the next arrives full width.
- * That reads as advancing along one path instead of descending into a sub-page, and it is the
- * desktop push transition (new from 100%, old to -33%).
+ * stacks over it, both steps move: the outgoing one recedes while the next arrives full width. That
+ * reads as advancing along one path instead of descending into a sub-page, and it is the desktop
+ * push transition (new from 100%, old to -33%).
  *
  * @param crossfadeOnEnter true when this step is being reached by a root swap (from the splash
  *   screen), where there is no spatial relationship to express and a slide would be a lie.

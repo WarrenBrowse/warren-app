@@ -2,6 +2,10 @@ package com.warrenbrowse.vpn.feature.home.impl.devicerevoked
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.warrenbrowse.vpn.lib.common.constant.VIEW_MODEL_STOP_TIMEOUT
+import com.warrenbrowse.vpn.lib.model.DisconnectReason
+import com.warrenbrowse.vpn.lib.repository.ConnectionProxy
+import com.warrenbrowse.vpn.lib.repository.DeviceRepository
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.WhileSubscribed
@@ -9,15 +13,11 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import com.warrenbrowse.vpn.lib.common.constant.VIEW_MODEL_STOP_TIMEOUT
-import com.warrenbrowse.vpn.lib.model.DisconnectReason
-import com.warrenbrowse.vpn.lib.repository.ConnectionProxy
-import com.warrenbrowse.vpn.lib.repository.DeviceRepository
 
 /**
- * The revoked screen: the wallet already left the device when it shows, so
- * going to login only lifts whatever still holds the traffic and clears the revocation, which the
- * next login must not find.
+ * The revoked screen: the wallet already left the device when it shows, so going to login only
+ * lifts whatever still holds the traffic and clears the revocation, which the next login must not
+ * find.
  */
 class DeviceRevokedViewModel(
     private val deviceRepository: DeviceRepository,

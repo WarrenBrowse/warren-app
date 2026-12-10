@@ -13,8 +13,7 @@ class UriHandlerExtensionsTest {
 
     @Test
     fun `a link no app can open is reported instead of crashing the app`() {
-        val result =
-            refusingWith(IllegalArgumentException("no activity")).safeOpenUri(LINK)
+        val result = refusingWith(IllegalArgumentException("no activity")).safeOpenUri(LINK)
 
         assertTrue(result.isLeft())
     }

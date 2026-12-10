@@ -1,8 +1,8 @@
 package com.warrenbrowse.vpn.lib.model
 
 /**
- * The split mode of docs/app-routing.md section 1: one at a time, and the app
- * list of the mode that is not in force is kept rather than cleared.
+ * The split mode of docs/app-routing.md section 1: one at a time, and the app list of the mode that
+ * is not in force is kept rather than cleared.
  */
 enum class SplitTunnelMode {
     Off,
@@ -28,11 +28,10 @@ sealed interface AppRouting {
 /**
  * Resolve the saved split settings into what the tunnel carries.
  *
- * Include-only never reaches the platform with an empty allow list: a builder
- * given no allowed app (or only packages it cannot find) captures every app,
- * which would silently turn "VPN only for" into a full tunnel the user never
- * sees named. The guard makes that fallback explicit instead, and the fallback
- * is the full tunnel because it is the side that protects the included apps.
+ * Include-only never reaches the platform with an empty allow list: a builder given no allowed app
+ * (or only packages it cannot find) captures every app, which would silently turn "VPN only for"
+ * into a full tunnel the user never sees named. The guard makes that fallback explicit instead, and
+ * the fallback is the full tunnel because it is the side that protects the included apps.
  *
  * [appsWithCountry] are the apps whose country is in force ([effectiveAppExits]): in include-only
  * they are tunneled as well, since choosing a country for an app is enough to put it in the VPN
@@ -61,9 +60,9 @@ fun resolveAppRouting(
     }
 
 /**
- * The interface that holds the locked apps while the tunnel does not carry them: exactly the
- * locked apps on the device, or null when there is none, since a builder given no allowed app
- * captures every app.
+ * The interface that holds the locked apps while the tunnel does not carry them: exactly the locked
+ * apps on the device, or null when there is none, since a builder given no allowed app captures
+ * every app.
  */
 fun lockGuardRouting(lockedApps: Set<String>, isInstalled: (String) -> Boolean): AppRouting? {
     val present = lockedApps.filterTo(LinkedHashSet(), isInstalled)

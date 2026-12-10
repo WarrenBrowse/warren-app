@@ -17,8 +17,8 @@ import kotlinx.coroutines.sync.withLock
 
 /**
  * Acts on this device's revocation from another device of the account: the tunnel comes down, the
- * wallet leaves the device, and the app shows its revoked
- * screen. Coming back takes the recovery phrase.
+ * wallet leaves the device, and the app shows its revoked screen. Coming back takes the recovery
+ * phrase.
  *
  * Only a revocation the account wallet signed for this device goes that far: whoever answers for
  * the API could otherwise make every device forget its wallet. An unproven one ends the session
@@ -44,29 +44,28 @@ class DeviceRevocationUseCase(
      * (the tunnel did not come down in time, the erase failed) leaves the flag up, so the next call
      * tries again.
      */
-    suspend fun takeInRevocation() =
-        acting.withLock {
-            if (wallet.state.value is WalletState.Absent) devices.clearRevocationUnconfirmed()
-            if (takeInAccountClosed()) return@withLock
-            if (!devices.revokedByRegistry()) return@withLock
-            // A revocation learned after the wallet left concerns a wallet already gone.
-            if (wallet.state.value is WalletState.Absent) {
-                devices.dropRevocation()
-                return@withLock
-            }
-            if (!devices.revocationVerified()) {
-                Logger.w { "revoked device: the account did not sign it; keeping the wallet" }
-                devices.showRevocationUnconfirmed()
-                return@withLock
-            }
-            when (val outcome = logOut()) {
-                WarrenLogoutOutcome.LoggedOut -> devices.showRevoked()
-                else ->
-                    Logger.w {
-                        "revoked device: logout did not complete (${outcome::class.simpleName})"
-                    }
-            }
+    suspend fun takeInRevocation() = acting.withLock {
+        if (wallet.state.value is WalletState.Absent) devices.clearRevocationUnconfirmed()
+        if (takeInAccountClosed()) return@withLock
+        if (!devices.revokedByRegistry()) return@withLock
+        // A revocation learned after the wallet left concerns a wallet already gone.
+        if (wallet.state.value is WalletState.Absent) {
+            devices.dropRevocation()
+            return@withLock
         }
+        if (!devices.revocationVerified()) {
+            Logger.w { "revoked device: the account did not sign it; keeping the wallet" }
+            devices.showRevocationUnconfirmed()
+            return@withLock
+        }
+        when (val outcome = logOut()) {
+            WarrenLogoutOutcome.LoggedOut -> devices.showRevoked()
+            else ->
+                Logger.w {
+                    "revoked device: logout did not complete (${outcome::class.simpleName})"
+                }
+        }
+    }
 
     /**
      * The API answered `account_closed` for the wallet on the device: its account moved to another
@@ -107,19 +106,20 @@ class DeviceRevocationUseCase(
      * leaves the device as on any logout. Held against [takeInRevocation], so the revocation this
      * raises natively is this logout's and never shows the revoked screen.
      */
-    suspend fun logOutThisDevice(deviceId: String): Either<DeviceRegistryError, WarrenLogoutOutcome> =
-        acting.withLock {
-            devices.revokeDevice(deviceId).map {
-                val outcome = logOut()
-                devices.dropRevocation()
-                outcome
-            }
+    suspend fun logOutThisDevice(
+        deviceId: String,
+    ): Either<DeviceRegistryError, WarrenLogoutOutcome> = acting.withLock {
+        devices.revokeDevice(deviceId).map {
+            val outcome = logOut()
+            devices.dropRevocation()
+            outcome
         }
+    }
 
     /**
      * Calls [takeInRevocation] on every [wakes] emission (a tunnel transition, which is how a
-     * session the native side ended on the revocation is noticed at once) and every [period], for
-     * a refresh that learned it while no tunnel ran. Runs until cancelled.
+     * session the native side ended on the revocation is noticed at once) and every [period], for a
+     * refresh that learned it while no tunnel ran. Runs until cancelled.
      */
     suspend fun watch(wakes: Flow<Any?>, period: Duration = PERIOD) {
         merge(wakes, ticks(period)).collect { takeInRevocation() }

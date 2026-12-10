@@ -5,10 +5,10 @@ import android.content.Context.BIND_AUTO_CREATE
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import com.warrenbrowse.vpn.app.service.WarrenVpnService
 import com.warrenbrowse.vpn.lib.common.serviceconnection.EmptyServiceConnection
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 class ServiceConnectionManager(private val context: Context) {
     private val _connectionState =

@@ -12,9 +12,9 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * Which screen an approved login leads to, replayed from the `login.completion`
- * table of `fixtures/client-rules/forum_outcomes.json`: the approach, and the
- * FFI envelope of the answer the case names, decoded as the use case decodes it.
+ * Which screen an approved login leads to, replayed from the `login.completion` table of
+ * `fixtures/client-rules/forum_outcomes.json`: the approach, and the FFI envelope of the answer the
+ * case names, decoded as the use case decodes it.
  */
 class ForumLoginCompletionTest {
 
@@ -30,10 +30,14 @@ class ForumLoginCompletionTest {
         assertTrue(cases.size >= 9, "only ${cases.size} completion cases reached this reader")
         for (case in cases) {
             val name = case.string("name")
-            val answer = answers[case.string("answer")] ?: error("$name: no login case ${case.string("answer")}")
+            val answer =
+                answers[case.string("answer")]
+                    ?: error("$name: no login case ${case.string("answer")}")
             val approach = ForumLoginApproach.entries.single { it.token == case.string("approach") }
             val outcome = parseForumLoginOutcome(answer.string("envelope"), login.string("sid"))
-            check(outcome is WarrenForumLoginOutcome.Approved) { "$name: the answer is an approval" }
+            check(outcome is WarrenForumLoginOutcome.Approved) {
+                "$name: the answer is an approval"
+            }
             val plan = forumCompletionPlan(approach, outcome.completion)
             val expect = case["expect"]!!.jsonObject
             assertEquals(expect.string("screen"), plan.screen.token, "$name: screen")

@@ -5,17 +5,17 @@ import android.content.Context
 import android.content.pm.PackageManager
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
+import com.warrenbrowse.vpn.lib.model.Notification
+import com.warrenbrowse.vpn.lib.model.NotificationUpdate
+import com.warrenbrowse.vpn.lib.pushnotification.forum.toNotification
+import com.warrenbrowse.vpn.lib.pushnotification.standing.toNotification
+import com.warrenbrowse.vpn.lib.pushnotification.tunnelstate.toNotification
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
-import com.warrenbrowse.vpn.lib.model.Notification
-import com.warrenbrowse.vpn.lib.model.NotificationUpdate
-import com.warrenbrowse.vpn.lib.pushnotification.forum.toNotification
-import com.warrenbrowse.vpn.lib.pushnotification.standing.toNotification
-import com.warrenbrowse.vpn.lib.pushnotification.tunnelstate.toNotification
 
 @OptIn(FlowPreview::class)
 class NotificationManager(
@@ -37,7 +37,7 @@ class NotificationManager(
                     when (notificationUpdate) {
                         is NotificationUpdate.Cancel ->
                             notificationManagerCompat.cancel(
-                                notificationUpdate.notificationId.value
+                                notificationUpdate.notificationId.value,
                             )
 
                         is NotificationUpdate.Notify -> {

@@ -32,15 +32,13 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 /**
- * When the next announcements fetch runs, from what the last one brought back:
- * the daemon's `warren_announcements_updater` cadence, kept here because Kotlin
- * owns the loop on Android.
+ * When the next announcements fetch runs, from what the last one brought back: the daemon's
+ * `warren_announcements_updater` cadence, kept here because Kotlin owns the loop on Android.
  *
- * Five minutes between checks, the delay an operator waits for a publication or
- * a withdrawal to reach a running client. After a transport failure the retry
- * doubles from 20 s up to 240 s, so a client that just regained a network does
- * not sit a full interval showing nothing; a server that answered, whatever it
- * said, clears the fast retry.
+ * Five minutes between checks, the delay an operator waits for a publication or a withdrawal to
+ * reach a running client. After a transport failure the retry doubles from 20 s up to 240 s, so a
+ * client that just regained a network does not sit a full interval showing nothing; a server that
+ * answered, whatever it said, clears the fast retry.
  */
 object WarrenAnnouncementCadence {
     val CHECK_INTERVAL: Duration = 5.minutes
@@ -65,18 +63,16 @@ object WarrenAnnouncementCadence {
 }
 
 /**
- * The foreground poll of the launch announcements: one fetch on every resume,
- * then one every five minutes while the app is visible.
+ * The foreground poll of the launch announcements: one fetch on every resume, then one every five
+ * minutes while the app is visible.
  *
- * No WorkManager and no service wake-up carries it, for the reason the notice
- * poll has: a background cadence would make the app a periodic beacon for a
- * card nobody is looking at, and the fetch on resume already catches up on
- * whatever the operator published meanwhile.
+ * No WorkManager and no service wake-up carries it, for the reason the notice poll has: a
+ * background cadence would make the app a periodic beacon for a card nobody is looking at, and the
+ * fetch on resume already catches up on whatever the operator published meanwhile.
  *
- * The announcements themselves ride a document that is byte-identical for every
- * caller, so the poll says nothing about the account. The code the offer
- * carries cannot ride that document, so it is drawn over a second,
- * wallet-signed call, and only for an announcement that actually carries a
+ * The announcements themselves ride a document that is byte-identical for every caller, so the poll
+ * says nothing about the account. The code the offer carries cannot ride that document, so it is
+ * drawn over a second, wallet-signed call, and only for an announcement that actually carries a
  * campaign: an announcement with no offer never touches the wallet.
  */
 class WarrenAnnouncementPoller(
@@ -98,10 +94,10 @@ class WarrenAnnouncementPoller(
     }
 
     /**
-     * [run] while [wanted] is true and nothing while it is false. The gate is
-     * the privacy disclosure: nothing leaves this device before the user has
-     * accepted it, and an announcement is worth no exception. Accepting fetches
-     * at once, so the first card is never five minutes late.
+     * [run] while [wanted] is true and nothing while it is false. The gate is the privacy
+     * disclosure: nothing leaves this device before the user has accepted it, and an announcement
+     * is worth no exception. Accepting fetches at once, so the first card is never five minutes
+     * late.
      */
     suspend fun runWhile(wanted: Flow<Boolean>) = coroutineScope {
         // The identity watch lives exactly as long as the poll: a card that is
@@ -113,10 +109,9 @@ class WarrenAnnouncementPoller(
     /**
      * Takes the published cards down the moment the wallet changes.
      *
-     * A card carries the code drawn for ONE account and the published set
-     * outlives a logout, so without this the next person to restore their
-     * wallet on this device would read the previous account's code, under
-     * "Your code", with a copy button, until the five minute refresh came
+     * A card carries the code drawn for ONE account and the published set outlives a logout, so
+     * without this the next person to restore their wallet on this device would read the previous
+     * account's code, under "Your code", with a copy button, until the five minute refresh came
      * round. The next fetch republishes what the new identity holds.
      */
     private suspend fun forgetTheCardsOfADepartedWallet() {
@@ -153,27 +148,24 @@ class WarrenAnnouncementPoller(
     }
 
     /**
-     * The answers this identity already has, keyed by campaign, and the wallet
-     * they were drawn under. The seed is read from the Keystore and crossed
-     * over the FFI once per campaign rather than on every five minute cycle:
-     * Rust answers a repeat lookup from its own per-identity cache, so the
-     * only thing those repeats produce is the cleartext seed materialised as a
-     * JVM string twelve times an hour for the length of the campaign.
+     * The answers this identity already has, keyed by campaign, and the wallet they were drawn
+     * under. The seed is read from the Keystore and crossed over the FFI once per campaign rather
+     * than on every five minute cycle: Rust answers a repeat lookup from its own per-identity
+     * cache, so the only thing those repeats produce is the cleartext seed materialised as a JVM
+     * string twelve times an hour for the length of the campaign.
      */
     private val held = mutableMapOf<String, VoucherAnswer>()
     private var heldFor: String? = null
 
     /**
-     * The same announcements with this account's code attached to each one that
-     * offers a campaign.
+     * The same announcements with this account's code attached to each one that offers a campaign.
      *
-     * The wallet is read only when an announcement carries an offer this
-     * identity has no answer for yet, and only once for the whole set: the
-     * signed lookup is the one request here that is tied to an account, so it
-     * is not made speculatively.
+     * The wallet is read only when an announcement carries an offer this identity has no answer for
+     * yet, and only once for the whole set: the signed lookup is the one request here that is tied
+     * to an account, so it is not made speculatively.
      */
     private suspend fun withCodes(
-        announcements: List<WarrenAnnouncement>
+        announcements: List<WarrenAnnouncement>,
     ): List<WarrenAnnouncement> {
         val campaigns = announcements.mapNotNull { it.voucherCampaignId }.distinct()
         val identity = walletIdentity()
@@ -194,9 +186,9 @@ class WarrenAnnouncementPoller(
     }
 
     /**
-     * Draws the code for each campaign this identity has no answer for, on one
-     * read of the wallet. A wallet that cannot be read is a card with no code,
-     * never a card withheld: the operator's text still reaches the reader.
+     * Draws the code for each campaign this identity has no answer for, on one read of the wallet.
+     * A wallet that cannot be read is a card with no code, never a card withheld: the operator's
+     * text still reaches the reader.
      */
     private suspend fun draw(campaigns: List<String>) {
         if (campaigns.isEmpty()) {
@@ -222,8 +214,8 @@ class WarrenAnnouncementPoller(
     }
 
     /**
-     * The account the held answers belong to, `null` when this device holds no
-     * wallet at all. The address is a key in memory and never logged.
+     * The account the held answers belong to, `null` when this device holds no wallet at all. The
+     * address is a key in memory and never logged.
      */
     private fun walletIdentity(): String? = identityOf(wallet.state.value)
 
@@ -235,9 +227,9 @@ class WarrenAnnouncementPoller(
         }
 
     /**
-     * The answer to the wallet-signed lookup for this account. Rust holds it
-     * per identity, so a repeat is not a signed request, and the poller holds
-     * it too so a repeat is not a Keystore read either.
+     * The answer to the wallet-signed lookup for this account. Rust holds it per identity, so a
+     * repeat is not a signed request, and the poller holds it too so a repeat is not a Keystore
+     * read either.
      */
     // The JNI call is a system boundary: whatever crosses it as a throwable is
     // one card without its code, never a crash.
@@ -263,21 +255,19 @@ class WarrenAnnouncementPoller(
 }
 
 /**
- * The `{"announcements":[..],"fetch":..}` JNI envelope: the announcements to
- * display and the fetch class. Pure, unit-tested.
+ * The `{"announcements":[..],"fetch":..}` JNI envelope: the announcements to display and the fetch
+ * class. Pure, unit-tested.
  *
- * A null list means the envelope could not be read at all, which is a failed
- * fetch rather than an empty set: taking the card down because the boundary
- * answered nonsense would let a parsing bug erase a live announcement. A single
- * unreadable ROW is dropped and the rest of the set still shows, for the same
- * reason in the other direction.
+ * A null list means the envelope could not be read at all, which is a failed fetch rather than an
+ * empty set: taking the card down because the boundary answered nonsense would let a parsing bug
+ * erase a live announcement. A single unreadable ROW is dropped and the rest of the set still
+ * shows, for the same reason in the other direction.
  */
 internal fun parseAnnouncementsEnvelope(rawJson: String): Pair<List<WarrenAnnouncement>?, String> =
     try {
         val root = Json.parseToJsonElement(rawJson).jsonObject
         val fetch =
-            root["fetch"]?.jsonPrimitive?.contentOrNull
-                ?: WarrenAnnouncementCadence.FETCH_TRANSPORT
+            root["fetch"]?.jsonPrimitive?.contentOrNull ?: WarrenAnnouncementCadence.FETCH_TRANSPORT
         val announcements =
             root["announcements"]?.jsonArray.orEmpty().mapNotNull { element ->
                 val row = element.jsonObject
@@ -292,7 +282,7 @@ internal fun parseAnnouncementsEnvelope(rawJson: String): Pair<List<WarrenAnnoun
                         body = row["body"]?.jsonPrimitive?.contentOrNull.orEmpty(),
                         level =
                             WarrenNoticeLevel.of(
-                                row["level"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                                row["level"]?.jsonPrimitive?.contentOrNull.orEmpty(),
                             ),
                         cta = cta(row["cta"]),
                         voucherCampaignId =
@@ -307,9 +297,8 @@ internal fun parseAnnouncementsEnvelope(rawJson: String): Pair<List<WarrenAnnoun
     }
 
 /**
- * The call to action of one row, `null` when there is none. Rust has already
- * refused a URL that is not safe to render as a link, so nothing is checked
- * again here beyond the two fields being there.
+ * The call to action of one row, `null` when there is none. Rust has already refused a URL that is
+ * not safe to render as a link, so nothing is checked again here beyond the two fields being there.
  */
 private fun cta(element: kotlinx.serialization.json.JsonElement?): WarrenAnnouncementCta? {
     val row = (element as? kotlinx.serialization.json.JsonObject) ?: return null
@@ -323,9 +312,8 @@ private fun cta(element: kotlinx.serialization.json.JsonElement?): WarrenAnnounc
 }
 
 /**
- * What the wallet-signed lookup answered for this account. A card with no code
- * either way, and the difference is only whether asking again could ever change
- * the answer.
+ * What the wallet-signed lookup answered for this account. A card with no code either way, and the
+ * difference is only whether asking again could ever change the answer.
  */
 internal sealed interface VoucherAnswer {
     /** The code drawn for this account. */

@@ -35,7 +35,7 @@ class TunnelRestoreAfterUpdateReceiver : BroadcastReceiver(), KoinComponent {
                     Intent().apply {
                         setClassName(context.packageName, VPN_SERVICE_CLASS)
                         action = KEY_CONNECT_ACTION
-                    }
+                    },
                 )
             }
         }

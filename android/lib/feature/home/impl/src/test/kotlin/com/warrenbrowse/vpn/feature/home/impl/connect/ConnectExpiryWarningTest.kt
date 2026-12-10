@@ -6,7 +6,6 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
-import kotlin.test.assertTrue
 import org.junit.jupiter.api.Test
 
 class ConnectExpiryWarningTest {
@@ -19,26 +18,27 @@ class ConnectExpiryWarningTest {
     private val context: Context = mockk {
         every { getString(R.string.connect_subscription_expired) } returns
             "Your account credit has expired. Buy more credit."
-        every { resources } returns mockk {
-            every {
-                getQuantityString(eq(R.plurals.home_days_left), any(), any())
-            } answers { "${(invocation.args[2] as Array<*>)[0]} days left" }
-            every {
-                getQuantityString(eq(R.plurals.home_months_left), any(), any())
-            } answers { "${(invocation.args[2] as Array<*>)[0]} months left" }
-            every {
-                getQuantityString(eq(R.plurals.home_years_left), any(), any())
-            } answers { "${(invocation.args[2] as Array<*>)[0]} years left" }
-            every {
-                getQuantityString(eq(R.plurals.account_remaining_days), any(), any())
-            } answers { "${(invocation.args[2] as Array<*>)[0]} days" }
-            every {
-                getQuantityString(eq(R.plurals.account_remaining_months), any(), any())
-            } answers { "${(invocation.args[2] as Array<*>)[0]} months" }
-            every {
-                getQuantityString(eq(R.plurals.account_remaining_years), any(), any())
-            } answers { "${(invocation.args[2] as Array<*>)[0]} years" }
-        }
+        every { resources } returns
+            mockk {
+                every {
+                    getQuantityString(eq(R.plurals.home_days_left), any(), any())
+                } answers { "${(invocation.args[2] as Array<*>)[0]} days left" }
+                every {
+                    getQuantityString(eq(R.plurals.home_months_left), any(), any())
+                } answers { "${(invocation.args[2] as Array<*>)[0]} months left" }
+                every {
+                    getQuantityString(eq(R.plurals.home_years_left), any(), any())
+                } answers { "${(invocation.args[2] as Array<*>)[0]} years left" }
+                every {
+                    getQuantityString(eq(R.plurals.account_remaining_days), any(), any())
+                } answers { "${(invocation.args[2] as Array<*>)[0]} days" }
+                every {
+                    getQuantityString(eq(R.plurals.account_remaining_months), any(), any())
+                } answers { "${(invocation.args[2] as Array<*>)[0]} months" }
+                every {
+                    getQuantityString(eq(R.plurals.account_remaining_years), any(), any())
+                } answers { "${(invocation.args[2] as Array<*>)[0]} years" }
+            }
     }
 
     @Test

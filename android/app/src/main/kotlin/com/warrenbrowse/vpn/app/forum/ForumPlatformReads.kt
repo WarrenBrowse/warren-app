@@ -59,11 +59,10 @@ enum class NetworkFlag(val word: String) {
 }
 
 /**
- * The active network as the platform describes it. The link addresses, the
- * DNS servers and the private DNS host name are carried raw so the header can
- * count or test them; the fact table never prints them. The SSID has the same
- * standing and no reader: the header has no use for a network name, and the
- * device never reads one.
+ * The active network as the platform describes it. The link addresses, the DNS servers and the
+ * private DNS host name are carried raw so the header can count or test them; the fact table never
+ * prints them. The SSID has the same standing and no reader: the header has no use for a network
+ * name, and the device never reads one.
  */
 data class NetworkFacts(
     val transports: Set<NetworkTransport>,
@@ -77,9 +76,8 @@ data class NetworkFacts(
 )
 
 /**
- * The raw platform reads the report header is built from, one per fact so a
- * ROM that refuses one never costs the rest. [AndroidForumPlatformReads] is
- * the device; a test supplies the values.
+ * The raw platform reads the report header is built from, one per fact so a ROM that refuses one
+ * never costs the rest. [AndroidForumPlatformReads] is the device; a test supplies the values.
  */
 interface ForumPlatformReads {
     val packageName: String
@@ -225,14 +223,18 @@ class AndroidForumPlatformReads(
         viewIntent(link).resolveActivity(pm)?.packageName
 
     override fun defaultBrowserPackage(url: String): String? =
-        pm.resolveActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)), PackageManager.MATCH_DEFAULT_ONLY)
+        pm.resolveActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse(url)),
+                PackageManager.MATCH_DEFAULT_ONLY,
+            )
             ?.activityInfo
             ?.packageName
 
     override fun power(): PowerFacts {
         val power = context.getSystemService(Context.POWER_SERVICE) as PowerManager
         return PowerFacts(
-            ignoringBatteryOptimisations = power.isIgnoringBatteryOptimizations(context.packageName),
+            ignoringBatteryOptimisations =
+                power.isIgnoringBatteryOptimizations(context.packageName),
             powerSave = power.isPowerSaveMode,
             deviceIdle = power.isDeviceIdleMode,
         )
@@ -244,7 +246,8 @@ class AndroidForumPlatformReads(
     }
 
     override fun standbyBucket(): Int =
-        (context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager).appStandbyBucket
+        (context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager)
+            .appStandbyBucket
 
     override fun restrictBackgroundStatus(): Int = cm.restrictBackgroundStatus
 
@@ -256,13 +259,18 @@ class AndroidForumPlatformReads(
         val props = cm.getLinkProperties(network)
         val addresses = props?.linkAddresses.orEmpty().map { it.address }
         return NetworkFacts(
-            transports = TRANSPORTS.filter { caps.hasTransport(it.first) }.mapTo(linkedSetOf()) { it.second },
-            flags = FLAGS.filter { caps.hasCapability(it.first) }.mapTo(linkedSetOf()) { it.second },
+            transports =
+                TRANSPORTS.filter { caps.hasTransport(it.first) }
+                    .mapTo(linkedSetOf()) { it.second },
+            flags =
+                FLAGS.filter { caps.hasCapability(it.first) }.mapTo(linkedSetOf()) { it.second },
             // LinkProperties.getMtu exists from API 29: below it the call throws
             // NoSuchMethodError, and 0 already reads as "unknown".
             mtu = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) props?.mtu ?: 0 else 0,
             linkAddresses =
-                addresses.filter { it is Inet4Address || it is Inet6Address }.map { it.hostAddress ?: "" },
+                addresses
+                    .filter { it is Inet4Address || it is Inet6Address }
+                    .map { it.hostAddress ?: "" },
             dnsServers = props?.dnsServers.orEmpty().map { it.hostAddress ?: "" },
             ssid = null,
             privateDnsActive = props?.isPrivateDnsActive == true,

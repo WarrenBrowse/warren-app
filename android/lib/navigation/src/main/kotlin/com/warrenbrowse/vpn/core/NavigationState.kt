@@ -37,19 +37,21 @@ class NavigationState(val backStack: SnapshotStateList<NavKey2>) {
  * copy into a new state list on every recomposition bought nothing.
  */
 @Composable
-fun NavigationState.toEntries(entryProvider: (NavKey2) -> NavEntry<NavKey2>): List<NavEntry<NavKey2>> =
+fun NavigationState.toEntries(
+    entryProvider: (NavKey2) -> NavEntry<NavKey2>,
+): List<NavEntry<NavKey2>> =
     rememberDecoratedNavEntries(
-            entryDecorators =
-                listOf(
-                    // This the default decorator that must always be present.
-                    rememberSaveableStateHolderNavEntryDecorator(),
-                    // Clear the viewmodel when the NavEntry from which the ViewModel was created
-                    // is popped of the backstack.
-                    rememberViewModelStoreNavEntryDecorator(),
-                ),
-            backStack = backStack,
-            entryProvider = entryProvider,
-        )
+        entryDecorators =
+            listOf(
+                // This the default decorator that must always be present.
+                rememberSaveableStateHolderNavEntryDecorator(),
+                // Clear the viewmodel when the NavEntry from which the ViewModel was created
+                // is popped of the backstack.
+                rememberViewModelStoreNavEntryDecorator(),
+            ),
+        backStack = backStack,
+        entryProvider = entryProvider,
+    )
 
 @Composable
 fun <T : Parcelable> rememberParcelableNavBackStack(vararg initial: T): SnapshotStateList<T> {
@@ -58,7 +60,7 @@ fun <T : Parcelable> rememberParcelableNavBackStack(vararg initial: T): Snapshot
             listSaver(
                 save = { backStack -> backStack.toList() },
                 restore = { savedList -> savedList.toMutableStateList() },
-            )
+            ),
     ) {
         initial.toList().toMutableStateList()
     }

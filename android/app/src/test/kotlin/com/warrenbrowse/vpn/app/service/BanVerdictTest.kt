@@ -9,12 +9,14 @@ class BanVerdictTest {
         assertEquals(
             BanVerdict("[BANNED_PORT_FORWARDING] access suspended", 1_821_536_000),
             BanVerdict.parse(
-                """{"reason":"[BANNED_PORT_FORWARDING] access suspended","lapses_at_unix_secs":1821536000}"""
+                """{"reason":"[BANNED_PORT_FORWARDING] access suspended","lapses_at_unix_secs":1821536000}""",
             ),
         )
         assertEquals(
             BanVerdict("[BANNED] access suspended", null),
-            BanVerdict.parse("""{"reason":"[BANNED] access suspended","lapses_at_unix_secs":null}"""),
+            BanVerdict.parse(
+                """{"reason":"[BANNED] access suspended","lapses_at_unix_secs":null}""",
+            ),
         )
     }
 

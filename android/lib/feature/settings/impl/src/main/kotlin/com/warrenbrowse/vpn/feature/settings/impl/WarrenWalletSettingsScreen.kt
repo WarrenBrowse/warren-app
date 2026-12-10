@@ -1,6 +1,5 @@
 package com.warrenbrowse.vpn.feature.settings.impl
 
-import com.warrenbrowse.vpn.lib.ui.theme.WarrenFonts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -27,7 +26,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import com.warrenbrowse.vpn.lib.ui.designsystem.WarrenTextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -53,9 +51,10 @@ import com.warrenbrowse.vpn.common.compose.safeOpenUri
 import com.warrenbrowse.vpn.common.compose.unlessIsDetail
 import com.warrenbrowse.vpn.core.Navigator
 import com.warrenbrowse.vpn.feature.login.api.WarrenKeysNavKey
-import com.warrenbrowse.vpn.feature.managedevices.api.ManageDevicesNavKey
 import com.warrenbrowse.vpn.feature.login.api.WarrenWalletNavKey
+import com.warrenbrowse.vpn.feature.managedevices.api.ManageDevicesNavKey
 import com.warrenbrowse.vpn.lib.common.util.AccountStandingText
+import com.warrenbrowse.vpn.lib.common.util.runCatchingCancellable
 import com.warrenbrowse.vpn.lib.model.wallet.WalletState
 import com.warrenbrowse.vpn.lib.model.wallet.shortWarrenAddress
 import com.warrenbrowse.vpn.lib.repository.BetaAccessGrantState
@@ -78,8 +77,10 @@ import com.warrenbrowse.vpn.lib.ui.component.wallet.BiometricPromptAuthorizer
 import com.warrenbrowse.vpn.lib.ui.component.wallet.PhraseScreenTypography
 import com.warrenbrowse.vpn.lib.ui.designsystem.PrimaryButton
 import com.warrenbrowse.vpn.lib.ui.designsystem.VariantButton
+import com.warrenbrowse.vpn.lib.ui.designsystem.WarrenTextButton
 import com.warrenbrowse.vpn.lib.ui.resource.R
 import com.warrenbrowse.vpn.lib.ui.theme.Dimens
+import com.warrenbrowse.vpn.lib.ui.theme.WarrenFonts
 import com.warrenbrowse.vpn.lib.ui.theme.color.Alpha20
 import com.warrenbrowse.vpn.lib.ui.theme.color.positive
 import com.warrenbrowse.vpn.lib.usecase.WarrenLogoutOutcome
@@ -87,23 +88,21 @@ import com.warrenbrowse.vpn.lib.usecase.WarrenLogoutUseCase
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
-import com.warrenbrowse.vpn.lib.common.util.runCatchingCancellable
 
 /**
- * Warren account screen, mirroring the desktop `AccountView` element list and
- * order: a subscription card (big remaining time while active, then the
- * paid-until row), the public-key card with an inline copy confirmation, then
- * the action stack (buy credit, redeem voucher, backup row) with the
+ * Warren account screen, mirroring the desktop `AccountView` element list and order: a subscription
+ * card (big remaining time while active, then the paid-until row), the public-key card with an
+ * inline copy confirmation, then the action stack (buy credit, redeem voucher, backup row) with the
  * destructive erase as a ghost red link at the very bottom.
  *
- * Warren has no email/password account: the BIP39 wallet is the identity, and
- * the action that removes it from the device carries the desktop wording ("Log
- * out") so the button, the dialog title and its body say the same thing.
+ * Warren has no email/password account: the BIP39 wallet is the identity, and the action that
+ * removes it from the device carries the desktop wording ("Log out") so the button, the dialog
+ * title and its body say the same thing.
  *
- * The public key is shown whether the wallet is locked or unlocked: it is not
- * a secret. Only revealing the recovery phrase requires an unlock, after which
- * the phrase is shown by the keys screen, a real destination rather than a
- * dialog, so the back gesture behaves and it can lead to the restore step.
+ * The public key is shown whether the wallet is locked or unlocked: it is not a secret. Only
+ * revealing the recovery phrase requires an unlock, after which the phrase is shown by the keys
+ * screen, a real destination rather than a dialog, so the back gesture behaves and it can lead to
+ * the restore step.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -197,11 +196,12 @@ fun WarrenWalletSettings(navigator: Navigator) {
 
     // The public key is the account identity and is always available (locked or
     // ready); only Absent has no identity.
-    val pubkey = when (val s = state) {
-        is WalletState.Ready -> s.pubkey.value
-        is WalletState.Locked -> s.pubkey.value
-        WalletState.Absent -> null
-    }
+    val pubkey =
+        when (val s = state) {
+            is WalletState.Ready -> s.pubkey.value
+            is WalletState.Locked -> s.pubkey.value
+            WalletState.Absent -> null
+        }
 
     // The phrase is named here in its longest form ("Wiederherstellungsphrase"), which the
     // largest font breaks.
@@ -210,17 +210,19 @@ fun WarrenWalletSettings(navigator: Navigator) {
             appBarTitle = stringResource(R.string.settings_account),
             navigationIcon = {
                 unlessIsDetail {
-                    NavigateBackIconButton(onNavigateBack = dropUnlessResumed { navigator.goBack() })
+                    NavigateBackIconButton(
+                        onNavigateBack = dropUnlessResumed { navigator.goBack() },
+                    )
                 }
             },
         ) { modifier ->
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .then(modifier)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = Dimens.sideMargin)
-                    .padding(top = Dimens.screenTopMargin, bottom = Dimens.screenBottomMargin),
+                modifier =
+                    Modifier.fillMaxSize()
+                        .then(modifier)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = Dimens.sideMargin)
+                        .padding(top = Dimens.screenTopMargin, bottom = Dimens.screenBottomMargin),
             ) {
                 if (pubkey == null) {
                     Text(
@@ -239,7 +241,8 @@ fun WarrenWalletSettings(navigator: Navigator) {
                     if (offer.showsBetaNotice) {
                         BetaBadge(
                             capBps =
-                                if (networkInfo != null) networkInfo?.defaultRateBps else cachedRateBps,
+                                if (networkInfo != null) networkInfo?.defaultRateBps
+                                else cachedRateBps,
                             capResolved = networkInfo != null || cachedRateBps != null,
                         )
                     }
@@ -273,9 +276,11 @@ fun WarrenWalletSettings(navigator: Navigator) {
                                 // to the app (see the LifecycleResumeEffect), so the unlock
                                 // prompt appears after payment, not before.
                                 val claim = PurchaseClaim.mint()
-                                val acct = java.net.URLEncoder.encode(
-                                    pubkey.shortWarrenAddress(), "UTF-8",
-                                )
+                                val acct =
+                                    java.net.URLEncoder.encode(
+                                        pubkey.shortWarrenAddress(),
+                                        "UTF-8",
+                                    )
                                 pendingPurchase = claim
                                 uriHandler.safeOpenUri(
                                     "${claim.checkoutUrl(checkoutUrl)}#acct=$acct",
@@ -307,9 +312,10 @@ fun WarrenWalletSettings(navigator: Navigator) {
                     // from the everyday actions above (desktop LogoutButton).
                     WarrenTextButton(
                         modifier = Modifier.align(Alignment.CenterHorizontally),
-                        colors = ButtonDefaults.textButtonColors(
-                            contentColor = MaterialTheme.colorScheme.error,
-                        ),
+                        colors =
+                            ButtonDefaults.textButtonColors(
+                                contentColor = MaterialTheme.colorScheme.error,
+                            ),
                         onClick = { confirmErase = true },
                     ) {
                         Text(
@@ -337,7 +343,9 @@ fun WarrenWalletSettings(navigator: Navigator) {
                     scope.launch {
                         val outcome = logOut()
                         if (outcome != WarrenLogoutOutcome.LoggedOut) {
-                            Logger.w(throwable = (outcome as? WarrenLogoutOutcome.EraseFailed)?.cause) {
+                            Logger.w(
+                                throwable = (outcome as? WarrenLogoutOutcome.EraseFailed)?.cause,
+                            ) {
                                 "logout did not complete, wallet kept: ${outcome::class.simpleName}"
                             }
                             // A dead coroutine would leave the user on an account
@@ -360,10 +368,9 @@ fun WarrenWalletSettings(navigator: Navigator) {
 }
 
 /**
- * Desktop SubscriptionCard: the remaining time as a big positive headline only
- * while the subscription is active, over the "Paid until" labelled row whose
- * value is the red OUT OF TIME when expired and "Currently unavailable" when
- * the expiry is unknown.
+ * Desktop SubscriptionCard: the remaining time as a big positive headline only while the
+ * subscription is active, over the "Paid until" labelled row whose value is the red OUT OF TIME
+ * when expired and "Currently unavailable" when the expiry is unknown.
  */
 @Composable
 private fun SubscriptionCard(expiryUnixSecs: Long, betaGrantPending: Boolean) {
@@ -371,12 +378,13 @@ private fun SubscriptionCard(expiryUnixSecs: Long, betaGrantPending: Boolean) {
     AccountCard {
         when (val remaining = remainingTime(expiryUnixSecs, nowSecs)) {
             RemainingTime.None -> Unit
-            else -> Text(
-                text = remainingTimeText(remaining),
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.positive,
-                modifier = Modifier.padding(bottom = Dimens.smallPadding),
-            )
+            else ->
+                Text(
+                    text = remainingTimeText(remaining),
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.positive,
+                    modifier = Modifier.padding(bottom = Dimens.smallPadding),
+                )
         }
         val display = paidUntilDisplay(expiryUnixSecs, nowSecs, betaGrantPending)
         if (display.showsPaidUntilLabel) {
@@ -387,56 +395,64 @@ private fun SubscriptionCard(expiryUnixSecs: Long, betaGrantPending: Boolean) {
             )
         }
         when (display) {
-            PaidUntilDisplay.OutOfTime -> Text(
-                text = stringResource(R.string.account_out_of_time),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error,
-            )
-            PaidUntilDisplay.BetaAccessPending -> Text(
-                text = stringResource(R.string.account_beta_access_activating),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            is PaidUntilDisplay.Date -> Text(
-                text = formatExpiryDateTime(display.expiryUnixSecs),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            PaidUntilDisplay.Unavailable -> Text(
-                text = stringResource(R.string.account_expiry_unavailable),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
+            PaidUntilDisplay.OutOfTime ->
+                Text(
+                    text = stringResource(R.string.account_out_of_time),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            PaidUntilDisplay.BetaAccessPending ->
+                Text(
+                    text = stringResource(R.string.account_beta_access_activating),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            is PaidUntilDisplay.Date ->
+                Text(
+                    text = formatExpiryDateTime(display.expiryUnixSecs),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            PaidUntilDisplay.Unavailable ->
+                Text(
+                    text = stringResource(R.string.account_expiry_unavailable),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
         }
     }
 }
 
 /** Shared with the voucher success line, which names the duration it credited. */
 @Composable
-internal fun remainingTimeText(remaining: RemainingTime): String = when (remaining) {
-    RemainingTime.None -> ""
-    RemainingTime.LessThanADay -> stringResource(R.string.account_remaining_less_than_day)
-    is RemainingTime.Days -> pluralStringResource(
-        R.plurals.account_remaining_days,
-        remaining.days.toInt(),
-        remaining.days.toInt(),
-    )
-    is RemainingTime.Months -> pluralStringResource(
-        R.plurals.account_remaining_months,
-        remaining.months.toInt(),
-        remaining.months.toInt(),
-    )
-    is RemainingTime.Years -> pluralStringResource(
-        R.plurals.account_remaining_years,
-        remaining.years.toInt(),
-        remaining.years.toInt(),
-    )
-}
+internal fun remainingTimeText(remaining: RemainingTime): String =
+    when (remaining) {
+        RemainingTime.None -> ""
+        RemainingTime.LessThanADay -> stringResource(R.string.account_remaining_less_than_day)
+        is RemainingTime.Days ->
+            pluralStringResource(
+                R.plurals.account_remaining_days,
+                remaining.days.toInt(),
+                remaining.days.toInt(),
+            )
+        is RemainingTime.Months ->
+            pluralStringResource(
+                R.plurals.account_remaining_months,
+                remaining.months.toInt(),
+                remaining.months.toInt(),
+            )
+        is RemainingTime.Years ->
+            pluralStringResource(
+                R.plurals.account_remaining_years,
+                remaining.years.toInt(),
+                remaining.years.toInt(),
+            )
+    }
 
 /**
- * Desktop pubkey card: the full-form label, the shortened address, and a copy
- * button that swaps to a green checkmark for two seconds instead of raising a
- * snackbar. The copy still yields the full address.
+ * Desktop pubkey card: the full-form label, the shortened address, and a copy button that swaps to
+ * a green checkmark for two seconds instead of raising a snackbar. The copy still yields the full
+ * address.
  */
 @Composable
 private fun PubkeyCard(pubkey: String, onCopy: () -> Unit) {
@@ -507,21 +523,21 @@ private fun ForumHandleCard(handle: String) {
 @Composable
 private fun AccountCard(content: @Composable () -> Unit) {
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                shape = RoundedCornerShape(Dimens.mediumPadding),
-            )
-            .padding(Dimens.mediumPadding),
+        modifier =
+            Modifier.fillMaxWidth()
+                .background(
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = RoundedCornerShape(Dimens.mediumPadding),
+                )
+                .padding(Dimens.mediumPadding),
     ) {
         content()
     }
 }
 
 /**
- * Desktop "Devices" row: the account's devices with the active count, styled
- * as the backup row since both are navigation.
+ * Desktop "Devices" row: the account's devices with the active count, styled as the backup row
+ * since both are navigation.
  */
 @Composable
 private fun DevicesRow(activeDevices: Int?, onClick: () -> Unit) {
@@ -544,10 +560,9 @@ private fun DevicesRow(activeDevices: Int?, onClick: () -> Unit) {
 }
 
 /**
- * Desktop BackupRow: the phrase backup is navigation, not a coloured command,
- * so it renders as an outlined row with a trailing chevron, distinct from the
- * solid buy/voucher buttons above it. The biometric gate on the reveal is the
- * intentional Android posture and is kept.
+ * Desktop BackupRow: the phrase backup is navigation, not a coloured command, so it renders as an
+ * outlined row with a trailing chevron, distinct from the solid buy/voucher buttons above it. The
+ * biometric gate on the reveal is the intentional Android posture and is kept.
  */
 @Composable
 private fun BackupPhraseRow(onClick: () -> Unit) {
@@ -568,17 +583,18 @@ private fun OutlinedNavigationRow(
     content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(
-                border = BorderStroke(
-                    width = Dimens.outLineButtonBorderWidth,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = Alpha20),
-                ),
-                shape = RoundedCornerShape(12.dp),
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = Dimens.mediumPadding, vertical = 14.dp),
+        modifier =
+            Modifier.fillMaxWidth()
+                .border(
+                    border =
+                        BorderStroke(
+                            width = Dimens.outLineButtonBorderWidth,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = Alpha20),
+                        ),
+                    shape = RoundedCornerShape(12.dp),
+                )
+                .clickable(onClick = onClick)
+                .padding(horizontal = Dimens.mediumPadding, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         content()
@@ -595,27 +611,30 @@ internal fun voucherLabel(
     context: android.content.Context,
     outcome: WarrenVoucherOutcome,
     locale: java.util.Locale = java.util.Locale.getDefault(),
-): String = when (outcome) {
-    is WarrenVoucherOutcome.Success -> {
-        val date = java.time.Instant.ofEpochSecond(outcome.expiresAtUnixSecs)
-            .atZone(java.time.ZoneId.systemDefault())
-            .toLocalDate()
-            .toString()
-        context.getString(R.string.subscription_voucher_redeemed, date)
+): String =
+    when (outcome) {
+        is WarrenVoucherOutcome.Success -> {
+            val date =
+                java.time.Instant.ofEpochSecond(outcome.expiresAtUnixSecs)
+                    .atZone(java.time.ZoneId.systemDefault())
+                    .toLocalDate()
+                    .toString()
+            context.getString(R.string.subscription_voucher_redeemed, date)
+        }
+        WarrenVoucherOutcome.AuthorizationDenied ->
+            context.getString(R.string.subscription_authorization_cancelled)
+        WarrenVoucherOutcome.WalletNotReady ->
+            context.getString(R.string.subscription_wallet_not_ready)
+        // The refusal consumed nothing: say why, and that
+        // the voucher is still worth its time once the suspension ends.
+        is WarrenVoucherOutcome.Banned ->
+            AccountStandingText.ban(context, outcome.ban, locale) +
+                " " +
+                context.getString(R.string.voucher_kept_while_banned)
+        WarrenVoucherOutcome.Rejected,
+        is WarrenVoucherOutcome.Failure ->
+            context.getString(R.string.subscription_voucher_redeem_failed)
     }
-    WarrenVoucherOutcome.AuthorizationDenied ->
-        context.getString(R.string.subscription_authorization_cancelled)
-    WarrenVoucherOutcome.WalletNotReady ->
-        context.getString(R.string.subscription_wallet_not_ready)
-    // The refusal consumed nothing: say why, and that
-    // the voucher is still worth its time once the suspension ends.
-    is WarrenVoucherOutcome.Banned ->
-        AccountStandingText.ban(context, outcome.ban, locale) + " " +
-            context.getString(R.string.voucher_kept_while_banned)
-    WarrenVoucherOutcome.Rejected,
-    is WarrenVoucherOutcome.Failure ->
-        context.getString(R.string.subscription_voucher_redeem_failed)
-}
 
 private const val COPIED_ICON_DURATION_MS = 2_000L
 

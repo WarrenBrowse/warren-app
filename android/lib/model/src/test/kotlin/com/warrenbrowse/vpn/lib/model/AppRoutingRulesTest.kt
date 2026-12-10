@@ -50,7 +50,10 @@ class AppRoutingRulesTest {
         val before = routing.routeOf(app)
         val states = statesAlong(routing, routing.planAppRoute(app, next))
         for (state in states) {
-            assertTrue(state.routeOf(app) in listOf(before, next), "$app took ${state.routeOf(app)}")
+            assertTrue(
+                state.routeOf(app) in listOf(before, next),
+                "$app took ${state.routeOf(app)}",
+            )
             for (other in apps.filter { it != app }) {
                 assertEquals(routing.routeOf(other), state.routeOf(other), "$other moved")
             }
@@ -248,7 +251,8 @@ class AppRoutingRulesTest {
 
         @Test
         fun `an included app never leaves the VPN on its way to a country`() {
-            val routing = settings(includeOnly, includedApps = setOf(signal), appExitsEnabled = false)
+            val routing =
+                settings(includeOnly, includedApps = setOf(signal), appExitsEnabled = false)
             val after = expectCleanChange(routing, signal, AppRoute.Country(nl))
             assertEquals(emptySet(), after.includedApps)
             assertTrue(after.appExitsEnabled)
@@ -257,7 +261,11 @@ class AppRoutingRulesTest {
         @Test
         fun `an app goes back outside the VPN by losing its rule`() {
             val routing =
-                settings(includeOnly, includedApps = setOf(firefox), appExits = mapOf(firefox to ro))
+                settings(
+                    includeOnly,
+                    includedApps = setOf(firefox),
+                    appExits = mapOf(firefox to ro),
+                )
             val after = expectCleanChange(routing, firefox, AppRoute.Direct)
             assertEquals(emptySet(), after.includedApps)
             assertEquals(emptyMap(), after.appExits)
@@ -322,8 +330,8 @@ class AppRoutingRulesTest {
 
     /**
      * Android's own part: an include-only list with no app on the device runs as a full tunnel
-     * (section 3.4), so a change that turns it into a list moves every other app out of the VPN
-     * at once, and the screen asks first.
+     * (section 3.4), so a change that turns it into a list moves every other app out of the VPN at
+     * once, and the screen asks first.
      */
     @Nested
     inner class Narrowing {

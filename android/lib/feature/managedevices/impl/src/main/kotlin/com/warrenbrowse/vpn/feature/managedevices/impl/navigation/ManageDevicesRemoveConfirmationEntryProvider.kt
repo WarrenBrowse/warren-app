@@ -9,7 +9,7 @@ import com.warrenbrowse.vpn.feature.managedevices.api.ManageDevicesRemoveConfirm
 import com.warrenbrowse.vpn.feature.managedevices.impl.confirmation.ManageDevicesRemoveConfirmation
 
 internal fun EntryProviderScope<NavKey2>.manageDevicesRemoveConfirmationEntry(
-    navigator: Navigator
+    navigator: Navigator,
 ) {
     entry<ManageDevicesRemoveConfirmationNavKey>(metadata = DialogSceneStrategy.dialog()) { navKey
         ->

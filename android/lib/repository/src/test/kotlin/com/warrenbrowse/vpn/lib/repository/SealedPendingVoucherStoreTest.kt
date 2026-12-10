@@ -13,14 +13,16 @@ import org.junit.jupiter.api.Test
 class SealedPendingVoucherStoreTest {
 
     /**
-     * The Keystore sealer's cipher (AES-256-GCM, a fresh nonce ahead of the
-     * ciphertext) with a key held in software, since the JVM has no Keystore.
+     * The Keystore sealer's cipher (AES-256-GCM, a fresh nonce ahead of the ciphertext) with a key
+     * held in software, since the JVM has no Keystore.
      */
     private class SoftwareSealer : BlobSealer {
-        private val key: SecretKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        private val key: SecretKey =
+            KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
 
         override fun seal(plain: ByteArray): ByteArray {
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key) }
+            val cipher =
+                Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key) }
             return cipher.iv + cipher.doFinal(plain)
         }
 
@@ -57,11 +59,15 @@ class SealedPendingVoucherStoreTest {
 
         SealedPendingVoucherStore(sealer, shelf).hold(PendingVoucher(wallet, voucher))
 
-        val stored = shelf.blobs.entries.joinToString { it.key + String(it.value, Charsets.ISO_8859_1) }
+        val stored =
+            shelf.blobs.entries.joinToString { it.key + String(it.value, Charsets.ISO_8859_1) }
         assertFalse(stored.contains(voucher), "the voucher is on disk in the clear")
         assertFalse(stored.contains(voucher.replace("-", "")))
         // A second store reads it off the shelf, as the next process would.
-        assertEquals(listOf(PendingVoucher(wallet, voucher)), SealedPendingVoucherStore(sealer, shelf).all())
+        assertEquals(
+            listOf(PendingVoucher(wallet, voucher)),
+            SealedPendingVoucherStore(sealer, shelf).all(),
+        )
     }
 
     @Test
@@ -111,7 +117,9 @@ class SealedPendingVoucherStoreTest {
         val shelf = MemoryShelf().apply { refuseWrites = true }
         val store = SealedPendingVoucherStore(SoftwareSealer(), shelf)
 
-        assertThrows(java.io.IOException::class.java) { store.hold(PendingVoucher(wallet, voucher)) }
+        assertThrows(java.io.IOException::class.java) {
+            store.hold(PendingVoucher(wallet, voucher))
+        }
     }
 
     @Test

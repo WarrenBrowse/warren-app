@@ -19,7 +19,8 @@ class WarrenForumActivityUseCaseTest {
 
     private class RecordingActivity : ForumActivityState {
         override val unread: StateFlow<Int> = MutableStateFlow(0)
-        override val headerButton: StateFlow<ForumHeaderButton> = MutableStateFlow(ForumHeaderButton.NONE)
+        override val headerButton: StateFlow<ForumHeaderButton> =
+            MutableStateFlow(ForumHeaderButton.NONE)
         val observed = mutableListOf<Int>()
         val digests = mutableListOf<String?>()
 
@@ -33,7 +34,8 @@ class WarrenForumActivityUseCaseTest {
     }
 
     private val wallet = FakeWalletRepository()
-    private val identities = FakeForumIdentityRepository().apply { save(ForumIdentity("lusab-babad-dovok", 2)) }
+    private val identities =
+        FakeForumIdentityRepository().apply { save(ForumIdentity("lusab-babad-dovok", 2)) }
     private val activity = RecordingActivity()
     private val tunnel = FakeTunnelStateProvider()
 
@@ -49,7 +51,7 @@ class WarrenForumActivityUseCaseTest {
                         {"id":7,"kind":"replied","unread":true,"created_at":1700000000,"title":"Port forwarding","actor":"rudop-tijub-sozom","path":"/t/86/4"},
                         {"id":8,"kind":"liked","unread":false,"created_at":1700000100}
                     ]}"""
-                }
+                },
             )
 
         val result = useCase(jni).list()
@@ -73,7 +75,8 @@ class WarrenForumActivityUseCaseTest {
         assertEquals(ForumNotificationsResult.Error("wallet-absent"), useCase(jni).list())
         assertFalse(useCase(jni).markSeen())
 
-        wallet.stateFlow.value = WalletState.Locked(com.warrenbrowse.vpn.lib.model.wallet.WalletAddress(TEST_ADDRESS))
+        wallet.stateFlow.value =
+            WalletState.Locked(com.warrenbrowse.vpn.lib.model.wallet.WalletAddress(TEST_ADDRESS))
         identities.clear()
 
         assertEquals(ForumNotificationsResult.Error("no-forum-account"), useCase(jni).list())
@@ -93,7 +96,10 @@ class WarrenForumActivityUseCaseTest {
 
     @Test
     fun a_failed_read_is_classed_and_proves_nothing_about_the_count() = runTest {
-        val jni = FakeJniBridge(notificationsAnswer = { """{"ok":false,"error":"error","reason":"http-502"}""" })
+        val jni =
+            FakeJniBridge(
+                notificationsAnswer = { """{"ok":false,"error":"error","reason":"http-502"}""" },
+            )
 
         assertEquals(ForumNotificationsResult.Error("http-502"), useCase(jni).list())
         assertEquals(emptyList<Int>(), activity.observed)
@@ -114,7 +120,8 @@ class WarrenForumActivityUseCaseTest {
     fun a_refused_mark_seen_reports_false_after_the_optimistic_clear() = runTest {
         // The harmless direction: the list reads as seen here until the next
         // digest puts the count back.
-        val jni = FakeJniBridge(seenAnswer = { """{"ok":false,"error":"error","reason":"http-401"}""" })
+        val jni =
+            FakeJniBridge(seenAnswer = { """{"ok":false,"error":"error","reason":"http-401"}""" })
 
         assertFalse(useCase(jni).markSeen())
         assertEquals(listOf(0), activity.observed)
@@ -124,13 +131,19 @@ class WarrenForumActivityUseCaseTest {
     fun the_envelope_parser_keeps_unknown_kinds_and_refuses_garbage() {
         val parsed =
             parseForumNotificationsEnvelope(
-                """{"ok":true,"notifications":[{"id":1,"kind":"chat_mention","unread":true,"created_at":5},{"id":"x"}]}"""
+                """{"ok":true,"notifications":[{"id":1,"kind":"chat_mention","unread":true,"created_at":5},{"id":"x"}]}""",
             )
         val rows = (parsed as ForumNotificationsResult.Ok).notifications
         assertEquals(1, rows.size)
         assertEquals(ForumNotificationKind.OTHER, rows[0].kind)
-        assertEquals(ForumNotificationsResult.Error("invalid-envelope"), parseForumNotificationsEnvelope("nope"))
-        assertEquals(ForumNotificationsResult.Error("unknown"), parseForumNotificationsEnvelope("""{"ok":false}"""))
+        assertEquals(
+            ForumNotificationsResult.Error("invalid-envelope"),
+            parseForumNotificationsEnvelope("nope"),
+        )
+        assertEquals(
+            ForumNotificationsResult.Error("unknown"),
+            parseForumNotificationsEnvelope("""{"ok":false}"""),
+        )
         assertTrue(parseSeenEnvelope("""{"ok":true}"""))
         assertFalse(parseSeenEnvelope("""{"ok":false,"error":"error","reason":"transport"}"""))
         assertFalse(parseSeenEnvelope(""))

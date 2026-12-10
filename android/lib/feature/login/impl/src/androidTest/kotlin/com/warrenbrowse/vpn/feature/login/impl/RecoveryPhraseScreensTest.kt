@@ -44,12 +44,12 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
 
 /**
- * A new wallet is drawn on 24 words and a wallet created on 12 keeps them, so the screens that
- * show a phrase and the ones that take it are rendered here at both lengths, on a phone 360 dp
- * wide, with the widest words of the list. Twice the words on the same screen is where a long
- * sentence pushes the way on out of reach, and a narrow bar is where a long title loses its end,
- * so the default run takes English, the languages with the longest sentences and one that reads
- * right to left.
+ * A new wallet is drawn on 24 words and a wallet created on 12 keeps them, so the screens that show
+ * a phrase and the ones that take it are rendered here at both lengths, on a phone 360 dp wide,
+ * with the widest words of the list. Twice the words on the same screen is where a long sentence
+ * pushes the way on out of reach, and a narrow bar is where a long title loses its end, so the
+ * default run takes English, the languages with the longest sentences and one that reads right to
+ * left.
  *
  * Instrumentation arguments: `phraseLocales=all` renders every language the app ships, and
  * `screenshots=true` writes each surface as a PNG under the test app's external files directory,
@@ -64,51 +64,50 @@ class RecoveryPhraseScreensTest {
     private val cases = casesOf(locales)
 
     @Test
-    fun aNewPhraseOfEitherLengthIsShownWholeWithTheWayOnWithinReach() =
-        composeExtension.use {
-            var case by mutableStateOf(cases.first())
-            setContentWithTheme {
-                OnPhone(case.locale) {
-                    key(case) {
-                        WarrenWalletBackupContent(
-                            phrase = case.phrase,
-                            onCopy = {},
-                            onConfirmed = {},
-                            onDiscarded = {},
-                        )
-                    }
+    fun aNewPhraseOfEitherLengthIsShownWholeWithTheWayOnWithinReach() = composeExtension.use {
+        var case by mutableStateOf(cases.first())
+        setContentWithTheme {
+            OnPhone(case.locale) {
+                key(case) {
+                    WarrenWalletBackupContent(
+                        phrase = case.phrase,
+                        onCopy = {},
+                        onConfirmed = {},
+                        onDiscarded = {},
+                    )
                 }
             }
-
-            cases.forEach {
-                case = it
-                waitForIdle()
-                val grid = onNodeWithTag(MNEMONIC_GRID_TEST_TAG, useUnmergedTree = true)
-
-                assertEquals(if (it.length > 12) 3 else 2, gridColumns(), "${it.name}: columns")
-                assertEquals(numbered(it.phrase), gridTexts(), "${it.name}: every word on one line")
-                // The way on is pinned under the content, so the grid may need a scroll, never more
-                // than the screen holds: it is read whole at once.
-                assertTrue(
-                    grid.performScrollTo().fetchSemanticsNode().isWholeOnScreen(),
-                    "${it.name}: grid in view",
-                )
-                assertTitleReadWhole(it, R.string.wallet_backup_title)
-                screenshot("backup-${it.name}")
-
-                val strings = strings(it.locale)
-                bringIntoView(strings.getString(R.string.cont)).assertIsDisplayed()
-                screenshot("backup-${it.name}-end")
-
-                // The check that ends the backup, where the same bar carries another title.
-                bringIntoView(strings.getString(R.string.wallet_backup_confirm_cta)).performClick()
-                bringIntoView(strings.getString(R.string.cont)).performClick()
-                waitForIdle()
-                assertTitleReadWhole(it, R.string.wallet_backup_check_title)
-                bringIntoView(strings.getString(R.string.cont)).assertIsDisplayed()
-                screenshot("backup-${it.name}-check")
-            }
         }
+
+        cases.forEach {
+            case = it
+            waitForIdle()
+            val grid = onNodeWithTag(MNEMONIC_GRID_TEST_TAG, useUnmergedTree = true)
+
+            assertEquals(if (it.length > 12) 3 else 2, gridColumns(), "${it.name}: columns")
+            assertEquals(numbered(it.phrase), gridTexts(), "${it.name}: every word on one line")
+            // The way on is pinned under the content, so the grid may need a scroll, never more
+            // than the screen holds: it is read whole at once.
+            assertTrue(
+                grid.performScrollTo().fetchSemanticsNode().isWholeOnScreen(),
+                "${it.name}: grid in view",
+            )
+            assertTitleReadWhole(it, R.string.wallet_backup_title)
+            screenshot("backup-${it.name}")
+
+            val strings = strings(it.locale)
+            bringIntoView(strings.getString(R.string.cont)).assertIsDisplayed()
+            screenshot("backup-${it.name}-end")
+
+            // The check that ends the backup, where the same bar carries another title.
+            bringIntoView(strings.getString(R.string.wallet_backup_confirm_cta)).performClick()
+            bringIntoView(strings.getString(R.string.cont)).performClick()
+            waitForIdle()
+            assertTitleReadWhole(it, R.string.wallet_backup_check_title)
+            bringIntoView(strings.getString(R.string.cont)).assertIsDisplayed()
+            screenshot("backup-${it.name}-check")
+        }
+    }
 
     @Test
     fun theSettingsViewShowsAPhraseOfEitherLengthWholeWithTheWayOutWithinReach() =
@@ -150,69 +149,66 @@ class RecoveryPhraseScreensTest {
         }
 
     @Test
-    fun aLargeFontFallsBackToTwoColumnsRatherThanCutAWord() =
-        composeExtension.use {
-            setContentWithTheme {
-                OnPhone("en", fontScale = LARGE_FONT) {
+    fun aLargeFontFallsBackToTwoColumnsRatherThanCutAWord() = composeExtension.use {
+        setContentWithTheme {
+            OnPhone("en", fontScale = LARGE_FONT) {
+                WarrenWalletBackupContent(
+                    phrase = PHRASE_24,
+                    onCopy = {},
+                    onConfirmed = {},
+                    onDiscarded = {},
+                )
+            }
+        }
+
+        assertEquals(2, gridColumns())
+        assertEquals(numbered(PHRASE_24), gridTexts())
+        screenshot("backup-en-24-large-font")
+    }
+
+    @Test
+    fun theLargestFontFallsBackToOneColumnRatherThanBreakAWord() = composeExtension.use {
+        var phrase by mutableStateOf(PHRASE_12)
+        setContentWithTheme {
+            OnPhone("en", fontScale = LARGEST_FONT) {
+                key(phrase) {
                     WarrenWalletBackupContent(
-                        phrase = PHRASE_24,
+                        phrase = phrase,
                         onCopy = {},
                         onConfirmed = {},
                         onDiscarded = {},
                     )
                 }
             }
-
-            assertEquals(2, gridColumns())
-            assertEquals(numbered(PHRASE_24), gridTexts())
-            screenshot("backup-en-24-large-font")
         }
+
+        PHRASES.forEach {
+            phrase = it
+            waitForIdle()
+            val length = it.split(' ').size
+
+            assertEquals(1, gridColumns(), "$length words: columns")
+            assertEquals(numbered(it), gridTexts(), "$length words: every word on one line")
+            screenshot("backup-en-$length-largest-font")
+        }
+    }
 
     @Test
-    fun theLargestFontFallsBackToOneColumnRatherThanBreakAWord() =
-        composeExtension.use {
-            var phrase by mutableStateOf(PHRASE_12)
-            setContentWithTheme {
-                OnPhone("en", fontScale = LARGEST_FONT) {
-                    key(phrase) {
-                        WarrenWalletBackupContent(
-                            phrase = phrase,
-                            onCopy = {},
-                            onConfirmed = {},
-                            onDiscarded = {},
-                        )
-                    }
-                }
-            }
-
-            PHRASES.forEach {
-                phrase = it
-                waitForIdle()
-                val length = it.split(' ').size
-
-                assertEquals(1, gridColumns(), "$length words: columns")
-                assertEquals(numbered(it), gridTexts(), "$length words: every word on one line")
-                screenshot("backup-en-$length-largest-font")
+    fun theLoginStepTakesAPhraseOfEitherLengthInAFieldThatShowsAllOfIt() = composeExtension.use {
+        var case by mutableStateOf(cases.first())
+        setContentWithTheme {
+            OnPhone(case.locale) {
+                key(case) { LoginContent(importMode = true, phrase = case.phrase) }
             }
         }
 
-    @Test
-    fun theLoginStepTakesAPhraseOfEitherLengthInAFieldThatShowsAllOfIt() =
-        composeExtension.use {
-            var case by mutableStateOf(cases.first())
-            setContentWithTheme {
-                OnPhone(case.locale) {
-                    key(case) { LoginContent(importMode = true, phrase = case.phrase) }
-                }
-            }
-
-            cases.forEach {
-                case = it
-                waitForIdle()
-                assertTakesThePhrase(it)
-                screenshot("login-import-${it.name}")
-            }
+        cases.forEach {
+            case = it
+            waitForIdle()
+            assertTakesThePhrase(it)
+            screenshot("login-import-${it.name}")
         }
+    }
 
     @Test
     fun theRestoreScreenTakesAPhraseOfEitherLengthInAFieldThatShowsAllOfIt() =
@@ -243,124 +239,123 @@ class RecoveryPhraseScreensTest {
         }
 
     @Test
-    fun theChoiceToEnterAPhraseIsReadWholeInEveryLanguage() =
-        composeExtension.use {
-            var locale by mutableStateOf(locales.first())
-            setContentWithTheme {
-                OnPhone(locale) { key(locale) { LoginContent(importMode = false, phrase = "") } }
-            }
-
-            locales.forEach {
-                locale = it
-                waitForIdle()
-                val strings = strings(it)
-
-                onNodeWithText(strings.getString(R.string.wallet_login_subtitle)).assertIsDisplayed()
-                val label =
-                    onNodeWithText(
-                            strings.getString(R.string.wallet_import_entry_cta),
-                            useUnmergedTree = true,
-                        )
-                        .assertIsDisplayed()
-                        .fetchSemanticsNode()
-                assertTrue(label.textLayout()!!.isReadWholeOn(lines = 2), "$it: label cut")
-                screenshot("login-entry-$it")
-            }
+    fun theChoiceToEnterAPhraseIsReadWholeInEveryLanguage() = composeExtension.use {
+        var locale by mutableStateOf(locales.first())
+        setContentWithTheme {
+            OnPhone(locale) { key(locale) { LoginContent(importMode = false, phrase = "") } }
         }
+
+        locales.forEach {
+            locale = it
+            waitForIdle()
+            val strings = strings(it)
+
+            onNodeWithText(strings.getString(R.string.wallet_login_subtitle)).assertIsDisplayed()
+            val label =
+                onNodeWithText(
+                        strings.getString(R.string.wallet_import_entry_cta),
+                        useUnmergedTree = true,
+                    )
+                    .assertIsDisplayed()
+                    .fetchSemanticsNode()
+            assertTrue(label.textLayout()!!.isReadWholeOn(lines = 2), "$it: label cut")
+            screenshot("login-entry-$it")
+        }
+    }
 
     // One test per screen: each runs every case against the extension's one-minute limit.
     @Test fun onTheSmallestPhoneTheBackupLeadsOnWithoutScrolling() = assertWayOnInView("backup")
 
     @Test
-    fun onTheSmallestPhoneTheBackupCheckLeadsOnWithoutScrolling() = assertWayOnInView("backup-check")
-
-    @Test fun onTheSmallestPhoneTheSettingsViewLeadsOutWithoutScrolling() = assertWayOnInView("keys")
+    fun onTheSmallestPhoneTheBackupCheckLeadsOnWithoutScrolling() =
+        assertWayOnInView("backup-check")
 
     @Test
-    fun onTheSmallestPhoneTheLoginImportLeadsOnWithoutScrolling() = assertWayOnInView("login-import")
+    fun onTheSmallestPhoneTheSettingsViewLeadsOutWithoutScrolling() = assertWayOnInView("keys")
+
+    @Test
+    fun onTheSmallestPhoneTheLoginImportLeadsOnWithoutScrolling() =
+        assertWayOnInView("login-import")
 
     @Test fun onTheSmallestPhoneTheRestoreLeadsOnWithoutScrolling() = assertWayOnInView("restore")
 
     /** On a 360x640 dp phone, at the default and the largest font, the action is whole in view. */
-    private fun assertWayOnInView(surfaceName: String) =
-        composeExtension.use {
-            val surface = phraseSurfaces.single { it.name == surfaceName }
-            var shown by mutableStateOf(Shown(surface, cases.first(), 1f))
-            setContentWithTheme {
-                OnPhone(shown.case.locale, fontScale = shown.fontScale, size = SMALL_PHONE) {
-                    key(shown) { shown.surface.content(shown.case.phrase) }
-                }
+    private fun assertWayOnInView(surfaceName: String) = composeExtension.use {
+        val surface = phraseSurfaces.single { it.name == surfaceName }
+        var shown by mutableStateOf(Shown(surface, cases.first(), 1f))
+        setContentWithTheme {
+            OnPhone(shown.case.locale, fontScale = shown.fontScale, size = SMALL_PHONE) {
+                key(shown) { shown.surface.content(shown.case.phrase) }
             }
-
-            val scrolledAway = mutableListOf<String>()
-            cases
-                .flatMap { case -> FONT_SCALES.map { Shown(surface, case, it) } }
-                .forEach {
-                    shown = it
-                    waitForIdle()
-                    val strings = strings(it.case.locale)
-                    surface.reach(this, strings)
-                    val name = "${surface.name}-${it.case.name}-${fontLabel(it.fontScale)}"
-                    val action =
-                        onNodeWithText(strings.getString(surface.action), useUnmergedTree = true)
-                            .fetchSemanticsNode()
-                    val labelWhole =
-                        action.textLayout()?.isReadWholeOn(lines = Int.MAX_VALUE) != false
-                    if (!action.isWholeOnScreen() || !labelWhole) scrolledAway += name
-                    screenshot("reach-$name")
-                }
-            assertEquals(emptyList<String>(), scrolledAway, "the way on is out of view or cut")
         }
+
+        val scrolledAway = mutableListOf<String>()
+        cases
+            .flatMap { case -> FONT_SCALES.map { Shown(surface, case, it) } }
+            .forEach {
+                shown = it
+                waitForIdle()
+                val strings = strings(it.case.locale)
+                surface.reach(this, strings)
+                val name = "${surface.name}-${it.case.name}-${fontLabel(it.fontScale)}"
+                val action =
+                    onNodeWithText(strings.getString(surface.action), useUnmergedTree = true)
+                        .fetchSemanticsNode()
+                val labelWhole = action.textLayout()?.isReadWholeOn(lines = Int.MAX_VALUE) != false
+                if (!action.isWholeOnScreen() || !labelWhole) scrolledAway += name
+                screenshot("reach-$name")
+            }
+        assertEquals(emptyList<String>(), scrolledAway, "the way on is out of view or cut")
+    }
 
     /** The device's own window, not a forced size: the keyboard is laid over the real one. */
     @Test
-    fun withTheKeyboardUpTheWayOnSitsAboveIt() =
-        composeExtension.use {
-            val importSurfaces = phraseSurfaces.filter { it.name in setOf("login-import", "restore") }
-            val shownCases = cases.filter { it.locale in setOf("de", "ru") }.ifEmpty { cases }
-            var shown by mutableStateOf(Shown(importSurfaces.first(), shownCases.first(), 1f))
-            lateinit var view: View
-            lateinit var focusManager: FocusManager
-            setContentWithTheme {
-                view = LocalView.current
-                focusManager = LocalFocusManager.current
-                DeviceConfigurationOverride(
-                    DeviceConfigurationOverride.Locales(LocaleList(shown.case.locale)) then
-                        DeviceConfigurationOverride.FontScale(shown.fontScale)
-                ) {
-                    Box(Modifier.testTag(SCREEN_TAG)) {
-                        key(shown) { shown.surface.content(shown.case.phrase) }
-                    }
+    fun withTheKeyboardUpTheWayOnSitsAboveIt() = composeExtension.use {
+        val importSurfaces = phraseSurfaces.filter { it.name in setOf("login-import", "restore") }
+        val shownCases = cases.filter { it.locale in setOf("de", "ru") }.ifEmpty { cases }
+        var shown by mutableStateOf(Shown(importSurfaces.first(), shownCases.first(), 1f))
+        lateinit var view: View
+        lateinit var focusManager: FocusManager
+        setContentWithTheme {
+            view = LocalView.current
+            focusManager = LocalFocusManager.current
+            DeviceConfigurationOverride(
+                DeviceConfigurationOverride.Locales(LocaleList(shown.case.locale)) then
+                    DeviceConfigurationOverride.FontScale(shown.fontScale),
+            ) {
+                Box(Modifier.testTag(SCREEN_TAG)) {
+                    key(shown) { shown.surface.content(shown.case.phrase) }
                 }
             }
-
-            val hidden = mutableListOf<String>()
-            importSurfaces
-                .flatMap { surface ->
-                    shownCases.flatMap { case -> FONT_SCALES.map { Shown(surface, case, it) } }
-                }
-                .forEach {
-                    shown = it
-                    waitForIdle()
-                    val name = "${it.surface.name}-${it.case.name}-${fontLabel(it.fontScale)}"
-                    onNode(hasSetTextAction()).performScrollTo().performClick()
-                    waitUntil(KEYBOARD_TIMEOUT_MS) { view.keyboardHeight() > 0 }
-                    waitForIdle()
-
-                    val action =
-                        onNodeWithText(strings(it.case.locale).getString(it.surface.action))
-                            .fetchSemanticsNode()
-                    val bottom = action.boundsInWindow.bottom
-                    val keyboardTop = view.rootView.height - view.keyboardHeight()
-                    if (!action.isWholeOnScreen() || bottom > keyboardTop) {
-                        hidden += "$name: ends at $bottom, keyboard at $keyboardTop"
-                    }
-                    screenshot("keyboard-$name")
-                    runOnIdle { focusManager.clearFocus() }
-                    waitUntil(KEYBOARD_TIMEOUT_MS) { view.keyboardHeight() == 0 }
-                }
-            assertEquals(emptyList<String>(), hidden, "the way on is under the keyboard")
         }
+
+        val hidden = mutableListOf<String>()
+        importSurfaces
+            .flatMap { surface ->
+                shownCases.flatMap { case -> FONT_SCALES.map { Shown(surface, case, it) } }
+            }
+            .forEach {
+                shown = it
+                waitForIdle()
+                val name = "${it.surface.name}-${it.case.name}-${fontLabel(it.fontScale)}"
+                onNode(hasSetTextAction()).performScrollTo().performClick()
+                waitUntil(KEYBOARD_TIMEOUT_MS) { view.keyboardHeight() > 0 }
+                waitForIdle()
+
+                val action =
+                    onNodeWithText(strings(it.case.locale).getString(it.surface.action))
+                        .fetchSemanticsNode()
+                val bottom = action.boundsInWindow.bottom
+                val keyboardTop = view.rootView.height - view.keyboardHeight()
+                if (!action.isWholeOnScreen() || bottom > keyboardTop) {
+                    hidden += "$name: ends at $bottom, keyboard at $keyboardTop"
+                }
+                screenshot("keyboard-$name")
+                runOnIdle { focusManager.clearFocus() }
+                waitUntil(KEYBOARD_TIMEOUT_MS) { view.keyboardHeight() == 0 }
+            }
+        assertEquals(emptyList<String>(), hidden, "the way on is under the keyboard")
+    }
 
     @Test fun atTwiceTheFontTheBackupTitleReadsWhole() = assertTitleWholeAtLargestFont("backup")
 
@@ -377,66 +372,64 @@ class RecoveryPhraseScreensTest {
     @Test fun atTwiceTheFontTheRestoreTitleReadsWhole() = assertTitleWholeAtLargestFont("restore")
 
     /** No ellipsis, and no line of the title clipped by the bar that holds it. */
-    private fun assertTitleWholeAtLargestFont(surfaceName: String) =
-        composeExtension.use {
-            val surface = phraseSurfaces.single { it.name == surfaceName }
-            var shown by mutableStateOf(Shown(surface, cases.first(), LARGEST_FONT))
-            setContentWithTheme {
-                OnPhone(shown.case.locale, fontScale = LARGEST_FONT, size = SMALL_PHONE) {
-                    key(shown) { shown.surface.content(shown.case.phrase) }
-                }
+    private fun assertTitleWholeAtLargestFont(surfaceName: String) = composeExtension.use {
+        val surface = phraseSurfaces.single { it.name == surfaceName }
+        var shown by mutableStateOf(Shown(surface, cases.first(), LARGEST_FONT))
+        setContentWithTheme {
+            OnPhone(shown.case.locale, fontScale = LARGEST_FONT, size = SMALL_PHONE) {
+                key(shown) { shown.surface.content(shown.case.phrase) }
             }
-
-            val cut = mutableListOf<String>()
-            cases.forEach { case ->
-                shown = Shown(surface, case, LARGEST_FONT)
-                waitForIdle()
-                val strings = strings(case.locale)
-                surface.reach(this, strings)
-                val name = "${surface.name}-${case.name}"
-                val title =
-                    onNodeWithText(strings.getString(surface.title), useUnmergedTree = true)
-                        .fetchSemanticsNode()
-                val layout = title.textLayout()!!
-                val whole =
-                    layout.isReadWholeOn(lines = Int.MAX_VALUE) &&
-                        layout.multiParagraph.height <= title.size.height
-                if (!whole) cut += name
-                screenshot("title-$name")
-            }
-            assertEquals(emptyList<String>(), cut, "title cut")
         }
+
+        val cut = mutableListOf<String>()
+        cases.forEach { case ->
+            shown = Shown(surface, case, LARGEST_FONT)
+            waitForIdle()
+            val strings = strings(case.locale)
+            surface.reach(this, strings)
+            val name = "${surface.name}-${case.name}"
+            val title =
+                onNodeWithText(strings.getString(surface.title), useUnmergedTree = true)
+                    .fetchSemanticsNode()
+            val layout = title.textLayout()!!
+            val whole =
+                layout.isReadWholeOn(lines = Int.MAX_VALUE) &&
+                    layout.multiParagraph.height <= title.size.height
+            if (!whole) cut += name
+            screenshot("title-$name")
+        }
+        assertEquals(emptyList<String>(), cut, "title cut")
+    }
 
     @Test
-    fun atTwiceTheFontALongWordBreaksWithAHyphen() =
-        composeExtension.use {
-            val hyphenated = locales.filter { it in HYPHENATED_LOCALES }.ifEmpty { listOf("de") }
-            val shownCases = hyphenated.map { Case(it, PHRASE_24) }
-            var shown by mutableStateOf(Shown(phraseSurfaces.first(), shownCases.first(), LARGEST_FONT))
-            setContentWithTheme {
-                OnPhone(shown.case.locale, fontScale = LARGEST_FONT, size = SMALL_PHONE) {
-                    key(shown) { shown.surface.content(shown.case.phrase) }
-                }
+    fun atTwiceTheFontALongWordBreaksWithAHyphen() = composeExtension.use {
+        val hyphenated = locales.filter { it in HYPHENATED_LOCALES }.ifEmpty { listOf("de") }
+        val shownCases = hyphenated.map { Case(it, PHRASE_24) }
+        var shown by mutableStateOf(Shown(phraseSurfaces.first(), shownCases.first(), LARGEST_FONT))
+        setContentWithTheme {
+            OnPhone(shown.case.locale, fontScale = LARGEST_FONT, size = SMALL_PHONE) {
+                key(shown) { shown.surface.content(shown.case.phrase) }
             }
-
-            val broken = mutableListOf<String>()
-            (phraseSurfaces + entrySurface).forEach { surface ->
-                shownCases.forEach { case ->
-                    shown = Shown(surface, case, LARGEST_FONT)
-                    waitForIdle()
-                    surface.reach(this, strings(case.locale))
-                    val name = "${surface.name}-${case.name}"
-                    broken +=
-                        onAllNodes(hasAnyAncestor(hasTestTag(SCREEN_TAG)), useUnmergedTree = true)
-                            .fetchSemanticsNodes()
-                            .mapNotNull { it.textLayout() }
-                            .flatMap { it.wordsBrokenWithoutAHyphen() }
-                            .map { "$name: $it" }
-                    screenshot("hyphen-$name")
-                }
-            }
-            assertEquals(emptyList<String>(), broken, "words broken with no hyphen")
         }
+
+        val broken = mutableListOf<String>()
+        (phraseSurfaces + entrySurface).forEach { surface ->
+            shownCases.forEach { case ->
+                shown = Shown(surface, case, LARGEST_FONT)
+                waitForIdle()
+                surface.reach(this, strings(case.locale))
+                val name = "${surface.name}-${case.name}"
+                broken +=
+                    onAllNodes(hasAnyAncestor(hasTestTag(SCREEN_TAG)), useUnmergedTree = true)
+                        .fetchSemanticsNodes()
+                        .mapNotNull { it.textLayout() }
+                        .flatMap { it.wordsBrokenWithoutAHyphen() }
+                        .map { "$name: $it" }
+                screenshot("hyphen-$name")
+            }
+        }
+        assertEquals(emptyList<String>(), broken, "words broken with no hyphen")
+    }
 
     /** The bar holds one line: a title wider than it loses its end to an ellipsis. */
     private fun ComposeContext.assertTitleReadWhole(case: Case, title: Int) {
@@ -456,7 +449,7 @@ class RecoveryPhraseScreensTest {
             .assertIsDisplayed()
         onNodeWithTag(MNEMONIC_WORD_COUNT_TEST_TAG)
             .assertTextEquals(
-                strings.getString(R.string.wallet_import_word_count, case.length, case.length)
+                strings.getString(R.string.wallet_import_word_count, case.length, case.length),
             )
 
         // A field shorter than its text scrolls it, and a phrase scrolled out of its own field
@@ -482,8 +475,8 @@ class RecoveryPhraseScreensTest {
     }
 
     /**
-     * The texts of the grid that are laid out whole on one line, in reading order. A word too
-     * wide for its cell is broken over two lines, and is then missing from this list.
+     * The texts of the grid that are laid out whole on one line, in reading order. A word too wide
+     * for its cell is broken over two lines, and is then missing from this list.
      */
     private fun ComposeContext.gridTexts(): List<String> =
         onAllNodes(hasAnyAncestor(hasTestTag(MNEMONIC_GRID_TEST_TAG)), useUnmergedTree = true)
@@ -496,13 +489,16 @@ class RecoveryPhraseScreensTest {
 
     private val phraseSurfaces =
         listOf(
-            PhraseSurface("backup", R.string.wallet_backup_title, R.string.cont) { BackupContent(it) },
+            PhraseSurface("backup", R.string.wallet_backup_title, R.string.cont) {
+                BackupContent(it)
+            },
             PhraseSurface(
                 "backup-check",
                 R.string.wallet_backup_check_title,
                 R.string.cont,
                 reach = { strings ->
-                    bringIntoView(strings.getString(R.string.wallet_backup_confirm_cta)).performClick()
+                    bringIntoView(strings.getString(R.string.wallet_backup_confirm_cta))
+                        .performClick()
                     bringIntoView(strings.getString(R.string.cont)).performClick()
                     waitForIdle()
                 },
@@ -516,7 +512,11 @@ class RecoveryPhraseScreensTest {
             ) {
                 WarrenKeysContent(phrase = it, onCopy = {}, onDone = {}, onRestoreOtherPhrase = {})
             },
-            PhraseSurface("login-import", R.string.wallet_import_title, R.string.wallet_import_cta) {
+            PhraseSurface(
+                "login-import",
+                R.string.wallet_import_title,
+                R.string.wallet_import_cta,
+            ) {
                 LoginContent(importMode = true, phrase = it)
             },
             PhraseSurface("restore", R.string.wallet_import_title, R.string.wallet_import_cta) {
@@ -545,14 +545,16 @@ class RecoveryPhraseScreensTest {
     /**
      * The words a line break cuts in a text that is not hyphenated, so cut anywhere with nothing to
      * say the word goes on. Where hyphenation is on, the platform breaks at the language's
-     * hyphenation points and draws the hyphen, which the layout does not report: the renders show it.
+     * hyphenation points and draws the hyphen, which the layout does not report: the renders show
+     * it.
      */
     private fun TextLayoutResult.wordsBrokenWithoutAHyphen(): List<String> {
         if (layoutInput.style.hyphens == Hyphens.Auto) return emptyList()
         val text = layoutInput.text.text
         return (0 until lineCount - 1).mapNotNull { line ->
             val end = getLineEnd(line)
-            val insideAWord = end in 1 until text.length && text[end - 1].isLetter() && text[end].isLetter()
+            val insideAWord =
+                end in 1 until text.length && text[end - 1].isLetter() && text[end].isLetter()
             if (!insideAWord) return@mapNotNull null
             val start = text.lastIndexOf(' ', end - 1) + 1
             val stop = text.indexOf(' ', end).let { if (it < 0) text.length else it }

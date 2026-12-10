@@ -1,13 +1,5 @@
 package com.warrenbrowse.vpn.lib.repository
 
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
 import com.warrenbrowse.vpn.lib.model.AppExit
 import com.warrenbrowse.vpn.lib.model.AppRouting
 import com.warrenbrowse.vpn.lib.model.AppRoutingSettings
@@ -17,17 +9,23 @@ import com.warrenbrowse.vpn.lib.model.SplitTunnelMode
 import com.warrenbrowse.vpn.lib.model.changeNarrowsTunnel
 import com.warrenbrowse.vpn.lib.model.effectiveAppExits
 import com.warrenbrowse.vpn.lib.model.resolveAppRouting
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 
 /**
- * Warren-native split tunnelling: the split mode and both app lists are
- * persisted by [WarrenLocalSettingsRepository] and applied by the tunnel
- * service through `VpnService.Builder` (see the service's TUN plan). An
- * excluded app goes OUTSIDE the tunnel in [SplitTunnelMode.Exclude]; an
- * included app is one of the only apps INSIDE it in
- * [SplitTunnelMode.IncludeOnly]. An app with a country leaves the Internet
- * from that country through a route session of its own ("Country per app",
- * docs/app-routing.md section 2), and in include-only that choice alone puts
- * it in the VPN.
+ * Warren-native split tunnelling: the split mode and both app lists are persisted by
+ * [WarrenLocalSettingsRepository] and applied by the tunnel service through `VpnService.Builder`
+ * (see the service's TUN plan). An excluded app goes OUTSIDE the tunnel in
+ * [SplitTunnelMode.Exclude]; an included app is one of the only apps INSIDE it in
+ * [SplitTunnelMode.IncludeOnly]. An app with a country leaves the Internet from that country
+ * through a route session of its own ("Country per app", docs/app-routing.md section 2), and in
+ * include-only that choice alone puts it in the VPN.
  */
 class SplitTunnelingRepository(
     private val settings: WarrenLocalSettingsRepository,
@@ -84,8 +82,8 @@ class SplitTunnelingRepository(
             )
 
     /**
-     * How many apps "VPN only for" carries, or null while the tunnel carries
-     * every app (another mode, or no included app on the device).
+     * How many apps "VPN only for" carries, or null while the tunnel carries every app (another
+     * mode, or no included app on the device).
      */
     val vpnOnlyForCount: StateFlow<Int?> =
         combine(
@@ -97,7 +95,14 @@ class SplitTunnelingRepository(
             ) { mode, excluded, included, exits, locked ->
                 when (
                     val routing =
-                        resolveAppRouting(mode, excluded, included, exits.keys, locked, isAppInstalled)
+                        resolveAppRouting(
+                            mode,
+                            excluded,
+                            included,
+                            exits.keys,
+                            locked,
+                            isAppInstalled,
+                        )
                 ) {
                     is AppRouting.OnlyFor -> routing.packages.size
                     AppRouting.AllApps,
@@ -149,7 +154,8 @@ class SplitTunnelingRepository(
         return changeNarrowsTunnel(now, now.apply(ops), isAppInstalled)
     }
 
-    private fun StateFlow<Set<String>>.asPackageNames(): StateFlow<Set<PackageName>> =
-        map { set -> set.mapTo(LinkedHashSet(), ::PackageName) }
-            .stateIn(scope, SharingStarted.Eagerly, value.mapTo(LinkedHashSet(), ::PackageName))
+    private fun StateFlow<Set<String>>.asPackageNames(): StateFlow<Set<PackageName>> = map { set ->
+        set.mapTo(LinkedHashSet(), ::PackageName)
+    }
+        .stateIn(scope, SharingStarted.Eagerly, value.mapTo(LinkedHashSet(), ::PackageName))
 }

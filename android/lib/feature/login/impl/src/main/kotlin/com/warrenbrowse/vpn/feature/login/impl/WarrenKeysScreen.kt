@@ -46,18 +46,16 @@ import com.warrenbrowse.vpn.lib.ui.theme.color.Alpha20
 import org.koin.androidx.compose.koinViewModel
 
 /**
- * Recovery-phrase screen reached from the account page after the biometric
- * unlock, mirroring the desktop `KeysView`: the handling warning, the phrase,
- * a copy action, an acknowledgement gate on the way out, and a non-destructive
- * route to restoring another wallet.
+ * Recovery-phrase screen reached from the account page after the biometric unlock, mirroring the
+ * desktop `KeysView`: the handling warning, the phrase, a copy action, an acknowledgement gate on
+ * the way out, and a non-destructive route to restoring another wallet.
  *
- * It is a destination rather than a dialog so the back gesture, the top-bar
- * chevron and the Done button all leave the same way, and so the restore step
- * can be pushed on top of it.
+ * It is a destination rather than a dialog so the back gesture, the top-bar chevron and the Done
+ * button all leave the same way, and so the restore step can be pushed on top of it.
  *
- * The phrase arrives through the [com.warrenbrowse.vpn.lib.repository.MnemonicCache]
- * slot staged by the unlock, never through the NavKey: Compose Navigation
- * persists NavKeys into the saved-state Bundle.
+ * The phrase arrives through the [com.warrenbrowse.vpn.lib.repository.MnemonicCache] slot staged by
+ * the unlock, never through the NavKey: Compose Navigation persists NavKeys into the saved-state
+ * Bundle.
  */
 @Composable
 fun WarrenKeysScreen(
@@ -132,17 +130,17 @@ fun WarrenKeysContent(
             },
         ) { scaffoldModifier ->
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .then(scaffoldModifier)
-                    .background(MaterialTheme.colorScheme.surface)
-                    .verticalScroll(scrollState)
-                    .padding(
-                        start = Dimens.sideMargin,
-                        end = Dimens.sideMargin,
-                        top = Dimens.screenTopMargin,
-                        bottom = Dimens.screenBottomMargin,
-                    ),
+                modifier =
+                    Modifier.fillMaxSize()
+                        .then(scaffoldModifier)
+                        .background(MaterialTheme.colorScheme.surface)
+                        .verticalScroll(scrollState)
+                        .padding(
+                            start = Dimens.sideMargin,
+                            end = Dimens.sideMargin,
+                            top = Dimens.screenTopMargin,
+                            bottom = Dimens.screenBottomMargin,
+                        ),
                 verticalArrangement = Arrangement.spacedBy(Dimens.mediumPadding),
             ) {
                 Text(
@@ -182,17 +180,18 @@ fun WarrenKeysContent(
 @Composable
 private fun RestoreOtherPhraseRow(onClick: () -> Unit) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(
-                border = BorderStroke(
-                    width = Dimens.outLineButtonBorderWidth,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = Alpha20),
-                ),
-                shape = RoundedCornerShape(12.dp),
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = Dimens.mediumPadding, vertical = 14.dp),
+        modifier =
+            Modifier.fillMaxWidth()
+                .border(
+                    border =
+                        BorderStroke(
+                            width = Dimens.outLineButtonBorderWidth,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = Alpha20),
+                        ),
+                    shape = RoundedCornerShape(12.dp),
+                )
+                .clickable(onClick = onClick)
+                .padding(horizontal = Dimens.mediumPadding, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(

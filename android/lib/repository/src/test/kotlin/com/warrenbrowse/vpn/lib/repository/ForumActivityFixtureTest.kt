@@ -117,7 +117,7 @@ class ForumActivityFixtureTest {
                         override fun publishUnread(count: Int) {
                             published = count
                         }
-                    }
+                    },
                 )
             monitor.setEnabled(case.booleanOr("enabled", true))
             monitor.setSlot(case.intOrNull("slot"))

@@ -1,11 +1,11 @@
 package com.warrenbrowse.vpn.feature.splittunneling.impl.countries
 
-import java.text.Collator
 import com.warrenbrowse.vpn.feature.splittunneling.impl.applist.AppData
 import com.warrenbrowse.vpn.lib.model.AppExit
 import com.warrenbrowse.vpn.lib.model.AppRouteLine
 import com.warrenbrowse.vpn.lib.model.AppRouteUnavailableReason
 import com.warrenbrowse.vpn.lib.repository.WarrenRelaySummary
+import java.text.Collator
 
 /** What a row of the country page, or its button, can do. */
 class CountryPickerActions(
@@ -40,9 +40,9 @@ enum class RouteTone {
 }
 
 /**
- * The countries and cities a per-app exit can use: those with an active server, by display name.
- * A search matching a country keeps all its cities; one matching only cities keeps those. The
- * twin of the desktop `buildCountryOptions`.
+ * The countries and cities a per-app exit can use: those with an active server, by display name. A
+ * search matching a country keeps all its cities; one matching only cities keeps those. The twin of
+ * the desktop `buildCountryOptions`.
  */
 fun buildCountryOptions(
     relays: List<WarrenRelaySummary>,
@@ -68,9 +68,12 @@ fun buildCountryOptions(
             when {
                 matches(option.name) -> option
                 else ->
-                    option.cities.filter(matches).takeIf { it.isNotEmpty() }?.let {
-                        option.copy(cities = it)
-                    }
+                    option.cities
+                        .filter(matches)
+                        .takeIf { it.isNotEmpty() }
+                        ?.let {
+                            option.copy(cities = it)
+                        }
             }
         }
         .sortedWith(compareBy(collator) { it.name })
@@ -99,8 +102,8 @@ fun countryPicker(
 }
 
 /**
- * The chip's text: the country, or "City, Country". The desktop joins the two the same way in
- * every language.
+ * The chip's text: the country, or "City, Country". The desktop joins the two the same way in every
+ * language.
  */
 fun exitLabel(exit: AppExit, countryName: (String) -> String): String {
     val country = countryName(exit.country)
@@ -125,8 +128,8 @@ fun AppRouteLine.tone(): RouteTone =
     }
 
 /**
- * [text] isolated as left to right, so an address keeps its order inside a right-to-left
- * sentence (Arabic, Persian).
+ * [text] isolated as left to right, so an address keeps its order inside a right-to-left sentence
+ * (Arabic, Persian).
  */
 fun isolateLeftToRight(text: String): String = "$LEFT_TO_RIGHT_ISOLATE$text$POP_DIRECTIONAL_ISOLATE"
 

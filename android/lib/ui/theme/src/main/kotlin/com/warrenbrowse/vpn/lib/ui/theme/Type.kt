@@ -8,7 +8,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.warrenbrowse.vpn.lib.ui.theme.tokens.DesignTokens
-import com.warrenbrowse.vpn.lib.ui.theme.R
 
 /*
 The app currently uses the following text styles directly in the code:
@@ -24,10 +23,10 @@ labelLarge (14sp 500 weight) -> Cell that are not header cells, Dialog texts, de
 
 /**
  * The desktop typefaces, bundled from the same files the Electron app ships
- * (`desktop/packages/mullvad-vpn/assets/fonts`): Instrument Sans for every
- * title, body and label, JetBrains Mono for keys, codes and host names. Neither
- * carries Cyrillic; Android falls back to the system face for those glyphs on
- * its own, which is what the desktop's Open Sans fallback does there.
+ * (`desktop/packages/mullvad-vpn/assets/fonts`): Instrument Sans for every title, body and label,
+ * JetBrains Mono for keys, codes and host names. Neither carries Cyrillic; Android falls back to
+ * the system face for those glyphs on its own, which is what the desktop's Open Sans fallback does
+ * there.
  */
 object WarrenFonts {
     val sans: FontFamily =
@@ -54,9 +53,15 @@ internal val WarrenMaterial3Typography =
             headlineLarge =
                 headlineLarge.merge(fontFamily = WarrenFonts.sans, fontWeight = FontWeight.Bold),
             headlineMedium =
-                headlineMedium.merge(fontFamily = WarrenFonts.sans, fontWeight = FontWeight.SemiBold),
+                headlineMedium.merge(
+                    fontFamily = WarrenFonts.sans,
+                    fontWeight = FontWeight.SemiBold,
+                ),
             headlineSmall =
-                headlineSmall.merge(fontFamily = WarrenFonts.sans, fontWeight = FontWeight.SemiBold),
+                headlineSmall.merge(
+                    fontFamily = WarrenFonts.sans,
+                    fontWeight = FontWeight.SemiBold,
+                ),
             titleLarge =
                 titleLarge.merge(fontFamily = WarrenFonts.sans, fontWeight = FontWeight.SemiBold),
             titleMedium =

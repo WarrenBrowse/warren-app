@@ -5,10 +5,9 @@ import kotlin.test.assertNull
 import org.junit.jupiter.api.Test
 
 /**
- * Country per app on Android follows the precedence of docs/app-routing.md
- * section 1, the rules the desktop daemon enforces in `mullvad-types`
- * (`effective_app_exits`, `effective_included_apps`) and the desktop GUI shows
- * through `src/shared/app-routing.ts`.
+ * Country per app on Android follows the precedence of docs/app-routing.md section 1, the rules the
+ * desktop daemon enforces in `mullvad-types` (`effective_app_exits`, `effective_included_apps`) and
+ * the desktop GUI shows through `src/shared/app-routing.ts`.
  */
 class AppExitsTest {
 
@@ -202,7 +201,7 @@ class AppExitsTest {
                     AppRouteState.Unavailable(AppRouteUnavailableReason.NoDialableNetwork),
                     null,
                     listOf("org.browser"),
-                )
+                ),
             ),
             AppRouteStatusParser.parse(json),
         )

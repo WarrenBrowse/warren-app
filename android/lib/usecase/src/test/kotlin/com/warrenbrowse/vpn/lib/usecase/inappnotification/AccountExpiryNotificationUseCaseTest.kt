@@ -33,7 +33,8 @@ class AccountExpiryNotificationUseCaseTest {
     private val localSettings: WarrenLocalSettingsRepository = mockk()
     private val betaGrant =
         object : BetaAccessGrantState {
-            override val grantPending: StateFlow<Boolean> = this@AccountExpiryNotificationUseCaseTest.grantPending
+            override val grantPending: StateFlow<Boolean> =
+                this@AccountExpiryNotificationUseCaseTest.grantPending
         }
 
     private fun useCase(): AccountExpiryNotificationUseCase {
@@ -76,7 +77,9 @@ class AccountExpiryNotificationUseCaseTest {
     fun `a partial day is rounded up so the last hours still read as one day`() = runTest {
         expiry.value = NOW + DAY_SECS / 2
 
-        useCase()().test { assertEquals(InAppNotification.CloseToExpiry(daysLeft = 1), awaitItem()) }
+        useCase()().test {
+            assertEquals(InAppNotification.CloseToExpiry(daysLeft = 1), awaitItem())
+        }
     }
 
     @Test
@@ -131,7 +134,9 @@ class AccountExpiryNotificationUseCaseTest {
         grantPending.value = true
         expiry.value = NOW + 2 * DAY_SECS
 
-        useCase()().test { assertEquals(InAppNotification.CloseToExpiry(daysLeft = 2), awaitItem()) }
+        useCase()().test {
+            assertEquals(InAppNotification.CloseToExpiry(daysLeft = 2), awaitItem())
+        }
     }
 
     @Test

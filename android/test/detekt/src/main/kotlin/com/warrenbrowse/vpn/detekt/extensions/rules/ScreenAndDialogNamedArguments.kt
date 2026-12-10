@@ -39,7 +39,7 @@ class ScreenAndDialogNamedArguments(config: Config) : Rule(config) {
                     issue = issue,
                     entity = Entity.from(element = expression.originalElement, offset = 0),
                     message = "Call to composable `$name` must use only named arguments.",
-                )
+                ),
             )
         }
     }

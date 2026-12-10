@@ -1,13 +1,13 @@
 package com.warrenbrowse.vpn.lib.usecase.inappnotification
 
 import app.cash.turbine.test
+import com.warrenbrowse.vpn.lib.common.test.TestCoroutineRule
 import com.warrenbrowse.vpn.lib.model.InAppNotification
 import com.warrenbrowse.vpn.lib.repository.WarrenHostOfflineProvider
 import kotlin.test.assertEquals
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.runTest
-import com.warrenbrowse.vpn.lib.common.test.TestCoroutineRule
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertNull
 import org.junit.jupiter.api.extension.ExtendWith
@@ -21,7 +21,7 @@ class HostOfflineNotificationUseCaseTest {
             object : WarrenHostOfflineProvider {
                 override val hostOffline: StateFlow<Boolean>
                     get() = this@HostOfflineNotificationUseCaseTest.hostOffline
-            }
+            },
         )
 
     @Test

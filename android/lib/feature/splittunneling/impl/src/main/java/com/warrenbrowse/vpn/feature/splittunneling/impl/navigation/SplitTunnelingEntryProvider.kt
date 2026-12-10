@@ -18,7 +18,7 @@ fun EntryProviderScope<NavKey2>.splitTunnelingEntry(navigator: Navigator) {
         metadata = { navArgs ->
             ListDetailSceneStrategy.detailPane() +
                 if (navArgs.isModal) slideUpModalTransition() else slideInHorizontalTransition()
-        }
+        },
     ) { navArgs ->
         LocalSharedTransitionScope.current?.SplitTunneling(
             isModal = navArgs.isModal,

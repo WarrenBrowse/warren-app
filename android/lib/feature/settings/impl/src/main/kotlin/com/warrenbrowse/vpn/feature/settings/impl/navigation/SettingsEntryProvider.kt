@@ -12,7 +12,7 @@ fun EntryProviderScope<NavKey2>.settingsEntry(navigator: Navigator) {
     // Settings is raised over the main view and dropped back down, matching the desktop
     // header button which pushes it with the show transition.
     entry<SettingsNavKey>(
-        metadata = ListDetailSceneStrategy.listPane() + slideUpModalTransition()
+        metadata = ListDetailSceneStrategy.listPane() + slideUpModalTransition(),
     ) {
         Settings(navigator = navigator)
     }

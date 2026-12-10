@@ -17,7 +17,7 @@ private class InMemoryPreferences : DataStore<UserPreferences> {
     override val data: Flow<UserPreferences> = state
 
     override suspend fun updateData(
-        transform: suspend (t: UserPreferences) -> UserPreferences
+        transform: suspend (t: UserPreferences) -> UserPreferences,
     ): UserPreferences = transform(state.value).also { state.value = it }
 }
 
@@ -26,7 +26,8 @@ private class InMemoryPreferences : DataStore<UserPreferences> {
  * refuses an app the `always_on_vpn_*` secure settings it used to read.
  */
 class SystemVpnProtectionRecordTest {
-    private val repository = UserPreferencesRepository(InMemoryPreferences(), BuildVersion("1.0", 1))
+    private val repository =
+        UserPreferencesRepository(InMemoryPreferences(), BuildVersion("1.0", 1))
 
     @Test
     fun `nothing recorded yet reads as no record`() = runTest {

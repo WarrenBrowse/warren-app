@@ -42,8 +42,14 @@ class ForumActivityTest {
         // The desktop `forumHeaderButton` truth table: the setting governs the
         // whole slot, lifebuoy included, and an accountless wallet gets the
         // way into the forum rather than an inert bell.
-        assertEquals(ForumHeaderButton.ACTIVITY, forumHeaderButton(hasAccount = true, enabled = true))
-        assertEquals(ForumHeaderButton.COMMUNITY, forumHeaderButton(hasAccount = false, enabled = true))
+        assertEquals(
+            ForumHeaderButton.ACTIVITY,
+            forumHeaderButton(hasAccount = true, enabled = true),
+        )
+        assertEquals(
+            ForumHeaderButton.COMMUNITY,
+            forumHeaderButton(hasAccount = false, enabled = true),
+        )
         assertEquals(ForumHeaderButton.NONE, forumHeaderButton(hasAccount = true, enabled = false))
         assertEquals(ForumHeaderButton.NONE, forumHeaderButton(hasAccount = false, enabled = false))
     }
@@ -74,7 +80,10 @@ class ForumActivityTest {
     @Test
     fun a_notification_kind_maps_from_its_token_and_unknown_tokens_stay_generic() {
         assertEquals(ForumNotificationKind.REPLIED, ForumNotificationKind.fromToken("replied"))
-        assertEquals(ForumNotificationKind.PRIVATE_MESSAGE, ForumNotificationKind.fromToken("private_message"))
+        assertEquals(
+            ForumNotificationKind.PRIVATE_MESSAGE,
+            ForumNotificationKind.fromToken("private_message"),
+        )
         assertEquals(ForumNotificationKind.OTHER, ForumNotificationKind.fromToken("chat_mention"))
         assertEquals(ForumNotificationKind.OTHER, ForumNotificationKind.fromToken(null))
     }

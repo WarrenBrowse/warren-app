@@ -1,8 +1,7 @@
 package com.warrenbrowse.vpn.lib.model
 
 /**
- * The public network transparency snapshot (`GET /v1/network/stats`), as the
- * UI reads it.
+ * The public network transparency snapshot (`GET /v1/network/stats`), as the UI reads it.
  *
  * Rust passes the body through untouched after checking it is a version 1 JSON object, so the
  * parser in [WarrenNetworkStatsParser] is the only place that knows the wire shape. It follows the

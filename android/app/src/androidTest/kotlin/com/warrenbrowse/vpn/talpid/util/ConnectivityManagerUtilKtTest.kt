@@ -6,6 +6,13 @@ import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import app.cash.turbine.test
+import com.warrenbrowse.talpid.model.Connectivity
+import com.warrenbrowse.talpid.model.IpAvailability
+import com.warrenbrowse.talpid.util.NetworkEvent
+import com.warrenbrowse.talpid.util.UnderlyingConnectivityStatusResolver
+import com.warrenbrowse.talpid.util.defaultNetworkEvents
+import com.warrenbrowse.talpid.util.hasInternetConnectivity
+import com.warrenbrowse.talpid.util.nonVpnInternetNetworksEvents
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
@@ -20,13 +27,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
-import com.warrenbrowse.talpid.model.Connectivity
-import com.warrenbrowse.talpid.model.IpAvailability
-import com.warrenbrowse.talpid.util.NetworkEvent
-import com.warrenbrowse.talpid.util.UnderlyingConnectivityStatusResolver
-import com.warrenbrowse.talpid.util.defaultNetworkEvents
-import com.warrenbrowse.talpid.util.hasInternetConnectivity
-import com.warrenbrowse.talpid.util.nonVpnInternetNetworksEvents
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
@@ -140,7 +140,7 @@ class ConnectivityManagerUtilKtTest {
                     NetworkEvent.LinkPropertiesChanged(
                         cellularNetwork,
                         cellularNetworkLinkProperties,
-                    )
+                    ),
                 )
                 delay(5.seconds)
                 // Turning on WiFi, we'll have duplicate networks until phone decides to turn of
@@ -182,7 +182,7 @@ class ConnectivityManagerUtilKtTest {
                     NetworkEvent.LinkPropertiesChanged(
                         cellularNetwork,
                         cellularNetworkLinkProperties,
-                    )
+                    ),
                 )
                 awaitClose {}
             }
@@ -216,7 +216,7 @@ class ConnectivityManagerUtilKtTest {
                     NetworkEvent.LinkPropertiesChanged(
                         cellularNetwork,
                         cellularNetworkLinkProperties,
-                    )
+                    ),
                 )
                 awaitClose {}
             }

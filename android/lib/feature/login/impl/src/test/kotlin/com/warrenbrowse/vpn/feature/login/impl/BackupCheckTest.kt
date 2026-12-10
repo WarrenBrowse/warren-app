@@ -28,7 +28,9 @@ class BackupCheckTest {
 
     @Test
     fun `passes when every asked word is given, whatever the case and spacing`() {
-        assertTrue(backupCheckPasses(phrase, listOf(0, 6, 11), listOf("Legal ", " worth", "YELLOW")))
+        assertTrue(
+            backupCheckPasses(phrase, listOf(0, 6, 11), listOf("Legal ", " worth", "YELLOW")),
+        )
     }
 
     @Test

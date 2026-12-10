@@ -6,13 +6,13 @@ import com.warrenbrowse.vpn.lib.model.InAppNotification
 import com.warrenbrowse.vpn.lib.model.StatusLevel
 import com.warrenbrowse.vpn.lib.model.WarrenNotice
 import com.warrenbrowse.vpn.lib.model.WarrenNoticeLevel
+import com.warrenbrowse.vpn.lib.repository.UserPreferencesRepository
+import com.warrenbrowse.vpn.lib.repository.WarrenNoticeRepository
 import io.mockk.every
 import io.mockk.mockk
 import kotlin.test.assertEquals
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
-import com.warrenbrowse.vpn.lib.repository.UserPreferencesRepository
-import com.warrenbrowse.vpn.lib.repository.WarrenNoticeRepository
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertNull
 import org.junit.jupiter.api.extension.ExtendWith
@@ -22,8 +22,9 @@ class OperatorNoticeNotificationUseCaseTest {
 
     private val state = WarrenNoticeRepository()
     private val dismissed = MutableStateFlow<List<String>>(emptyList())
-    private val userPreferencesRepository: UserPreferencesRepository =
-        mockk { every { dismissedNotices() } returns dismissed }
+    private val userPreferencesRepository: UserPreferencesRepository = mockk {
+        every { dismissedNotices() } returns dismissed
+    }
     private val useCase = OperatorNoticeNotificationUseCase(state, userPreferencesRepository)
 
     private fun notice(id: String, level: WarrenNoticeLevel = WarrenNoticeLevel.INFO) =
@@ -49,10 +50,15 @@ class OperatorNoticeNotificationUseCaseTest {
         // Reordering here would make which message a user sees depend on a rule
         // nobody publishing one can see.
         state.setNotices(
-            listOf(notice("first", WarrenNoticeLevel.INFO), notice("second", WarrenNoticeLevel.ERROR))
+            listOf(
+                notice("first", WarrenNoticeLevel.INFO),
+                notice("second", WarrenNoticeLevel.ERROR),
+            ),
         )
 
-        useCase().test { assertEquals("first", (awaitItem() as InAppNotification.OperatorNotice).notice.id) }
+        useCase().test {
+            assertEquals("first", (awaitItem() as InAppNotification.OperatorNotice).notice.id)
+        }
     }
 
     @Test

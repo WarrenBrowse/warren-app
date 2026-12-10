@@ -15,7 +15,7 @@ fun EntryProviderScope<NavKey2>.homeEntry(navigator: Navigator) {
             homeTransition {
                 // Fade in when arriving from the wallet onboarding.
                 navigator.previousBackStack.last() is WarrenWalletNavKey
-            }
+            },
     ) {
         Connect(
             navigator = navigator,

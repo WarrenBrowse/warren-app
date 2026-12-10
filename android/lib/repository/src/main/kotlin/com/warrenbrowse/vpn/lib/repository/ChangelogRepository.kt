@@ -1,5 +1,7 @@
 package com.warrenbrowse.vpn.lib.repository
 
+import com.warrenbrowse.vpn.lib.common.util.trimAll
+import com.warrenbrowse.vpn.lib.model.BuildVersion
 import kotlin.text.split
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -8,8 +10,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import com.warrenbrowse.vpn.lib.common.util.trimAll
-import com.warrenbrowse.vpn.lib.model.BuildVersion
 
 private const val NEWLINE_CHAR = '\n'
 private const val BULLET_POINT_CHAR = '-'

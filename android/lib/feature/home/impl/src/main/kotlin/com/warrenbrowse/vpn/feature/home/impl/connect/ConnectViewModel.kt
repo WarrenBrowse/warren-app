@@ -4,9 +4,33 @@ import android.net.Uri
 import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.warrenbrowse.vpn.feature.applisting.api.ResolveAppListingUseCase
+import com.warrenbrowse.vpn.feature.home.impl.connect.notificationbanner.InAppNotificationController
+import com.warrenbrowse.vpn.lib.common.constant.VIEW_MODEL_STOP_TIMEOUT
+import com.warrenbrowse.vpn.lib.common.util.combine
+import com.warrenbrowse.vpn.lib.common.util.withPrev
+import com.warrenbrowse.vpn.lib.model.ActionAfterDisconnect
+import com.warrenbrowse.vpn.lib.model.PrepareError
+import com.warrenbrowse.vpn.lib.model.TunnelState
+import com.warrenbrowse.vpn.lib.repository.ChangelogRepository
+import com.warrenbrowse.vpn.lib.repository.ConnectionProxy
+import com.warrenbrowse.vpn.lib.repository.SplitTunnelingRepository
+import com.warrenbrowse.vpn.lib.repository.UserPreferencesRepository
+import com.warrenbrowse.vpn.lib.repository.WarrenAutoRecoveryProvider
+import com.warrenbrowse.vpn.lib.repository.WarrenHostOfflineProvider
+import com.warrenbrowse.vpn.lib.repository.WarrenLocalSettingsRepository
+import com.warrenbrowse.vpn.lib.repository.WarrenLockGuardProvider
+import com.warrenbrowse.vpn.lib.repository.WarrenNetworkStatsProvider
+import com.warrenbrowse.vpn.lib.repository.WarrenPathHealthProvider
+import com.warrenbrowse.vpn.lib.repository.WarrenQuinnDisconnectInvoker
+import com.warrenbrowse.vpn.lib.repository.WarrenRelayProvider
+import com.warrenbrowse.vpn.lib.usecase.LastKnownLocationUseCase
+import com.warrenbrowse.vpn.lib.usecase.SystemVpnSettingsAvailableUseCase
+import com.warrenbrowse.vpn.lib.usecase.inappnotification.EnvStandDownUseCase
+import com.warrenbrowse.vpn.lib.usecase.inappnotification.ExitSwitchedNotificationUseCase
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.WhileSubscribed
@@ -18,30 +42,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import com.warrenbrowse.vpn.feature.applisting.api.ResolveAppListingUseCase
-import com.warrenbrowse.vpn.feature.home.impl.connect.notificationbanner.InAppNotificationController
-import com.warrenbrowse.vpn.lib.common.constant.VIEW_MODEL_STOP_TIMEOUT
-import com.warrenbrowse.vpn.lib.common.util.combine
-import com.warrenbrowse.vpn.lib.common.util.withPrev
-import com.warrenbrowse.vpn.lib.model.ActionAfterDisconnect
-import com.warrenbrowse.vpn.lib.model.PrepareError
-import com.warrenbrowse.vpn.lib.model.TunnelState
-import com.warrenbrowse.vpn.lib.repository.ChangelogRepository
-import com.warrenbrowse.vpn.lib.repository.ConnectionProxy
-import com.warrenbrowse.vpn.lib.repository.UserPreferencesRepository
-import com.warrenbrowse.vpn.lib.repository.SplitTunnelingRepository
-import com.warrenbrowse.vpn.lib.repository.WarrenLocalSettingsRepository
-import com.warrenbrowse.vpn.lib.repository.WarrenLockGuardProvider
-import com.warrenbrowse.vpn.lib.repository.WarrenAutoRecoveryProvider
-import com.warrenbrowse.vpn.lib.repository.WarrenHostOfflineProvider
-import com.warrenbrowse.vpn.lib.repository.WarrenQuinnDisconnectInvoker
-import com.warrenbrowse.vpn.lib.repository.WarrenRelayProvider
-import com.warrenbrowse.vpn.lib.repository.WarrenNetworkStatsProvider
-import com.warrenbrowse.vpn.lib.repository.WarrenPathHealthProvider
-import com.warrenbrowse.vpn.lib.usecase.LastKnownLocationUseCase
-import com.warrenbrowse.vpn.lib.usecase.SystemVpnSettingsAvailableUseCase
-import com.warrenbrowse.vpn.lib.usecase.inappnotification.EnvStandDownUseCase
-import com.warrenbrowse.vpn.lib.usecase.inappnotification.ExitSwitchedNotificationUseCase
 
 @Suppress("LongParameterList")
 class ConnectViewModel(
@@ -67,8 +67,7 @@ class ConnectViewModel(
 ) : ViewModel() {
     private val _uiSideEffect = Channel<UiSideEffect>()
 
-    val uiSideEffect =
-        _uiSideEffect.receiveAsFlow()
+    val uiSideEffect = _uiSideEffect.receiveAsFlow()
 
     @OptIn(FlowPreview::class)
     val uiState: StateFlow<ConnectUiState> =
@@ -91,9 +90,9 @@ class ConnectViewModel(
                     .combine(splitTunneling.vpnOnlyForCount) { count, vpnOnlyFor ->
                         count to vpnOnlyFor
                     }
-                    .combine(splitTunneling.lockedCount.combine(lockGuard.lockGuardActive, ::Pair)) {
-                        (count, vpnOnlyFor),
-                        locked ->
+                    .combine(
+                        splitTunneling.lockedCount.combine(lockGuard.lockGuardActive, ::Pair),
+                    ) { (count, vpnOnlyFor), locked ->
                         Triple(count, vpnOnlyFor, locked)
                     },
                 // The pinned location below is derived from the relay
@@ -223,7 +222,7 @@ class ConnectViewModel(
                 // If we don't have vpn system settings available we assume that there is no other
                 // always-on-vpn active.
                 _uiSideEffect.send(
-                    UiSideEffect.ConnectError.PermissionDenied(systemVpnSettingsUseCase())
+                    UiSideEffect.ConnectError.PermissionDenied(systemVpnSettingsUseCase()),
                 )
             }
         }
@@ -260,25 +259,24 @@ class ConnectViewModel(
     }
 
     /**
-     * Records the version so the prompt stays down for THIS upgrade only; the
-     * next release raises it again.
+     * Records the version so the prompt stays down for THIS upgrade only; the next release raises
+     * it again.
      */
     fun dismissUpdateAvailable(version: String) = viewModelScope.launch {
         userPreferencesRepository.setDismissedUpgradeVersion(version)
     }
 
     /**
-     * The reader has put an informational operator notice away, freeing the
-     * single banner slot for the cards ranked under it.
+     * The reader has put an informational operator notice away, freeing the single banner slot for
+     * the cards ranked under it.
      */
     fun dismissNotice(key: String) = viewModelScope.launch {
         userPreferencesRepository.dismissNotice(key)
     }
 
     /**
-     * The reader has put a launch announcement away. Recorded against its id, so
-     * it never comes back: the card is an event, and the code it carried is
-     * already in the reader's hands.
+     * The reader has put a launch announcement away. Recorded against its id, so it never comes
+     * back: the card is an event, and the code it carried is already in the reader's hands.
      */
     fun dismissAnnouncement(id: String) = viewModelScope.launch {
         userPreferencesRepository.dismissAnnouncement(id)
@@ -288,14 +286,13 @@ class ConnectViewModel(
     fun acknowledgeExitSwitch() = exitSwitchedNotificationUseCase.acknowledge()
 
     /**
-     * The user wants this build back while the higher-priority install stays
-     * on the device. Sticky: no later start stands down for that same install.
+     * The user wants this build back while the higher-priority install stays on the device. Sticky:
+     * no later start stands down for that same install.
      */
     fun reEnableAfterStandDown() = envStandDownUseCase.reEnable()
 
     sealed interface UiSideEffect {
         data class OpenUri(val uri: Uri, val errorMessage: String) : UiSideEffect
-
 
         // ConnectScreen performs the connect dispatch and surfaces its outcome.
         data object RequestWarrenConnect : UiSideEffect

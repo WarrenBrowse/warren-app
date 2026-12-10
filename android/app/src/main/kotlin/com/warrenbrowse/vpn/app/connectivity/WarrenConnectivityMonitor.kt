@@ -15,18 +15,15 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
 /**
- * Process-wide truthful connectivity source, shared by the connect/retry
- * policy (via [connectivity]) and the UI honesty surfaces (via
- * [hostOffline]). Wraps `hasInternetConnectivity`, which checks the
- * default network's link addresses directly, or, when the default network
- * is a VPN (ours), probes each IP family through a protected socket on the
- * underlying network.
+ * Process-wide truthful connectivity source, shared by the connect/retry policy (via
+ * [connectivity]) and the UI honesty surfaces (via [hostOffline]). Wraps `hasInternetConnectivity`,
+ * which checks the default network's link addresses directly, or, when the default network is a VPN
+ * (ours), probes each IP family through a protected socket on the underlying network.
  *
- * The socket protector is only meaningful while our `VpnService` runs: the
- * service registers `VpnService.protect` on create and clears it on
- * destroy. With no VPN up the resolver path is not taken (the default
- * network is physical), so a missing protector never produces a lying
- * verdict for Warren's own tunnel.
+ * The socket protector is only meaningful while our `VpnService` runs: the service registers
+ * `VpnService.protect` on create and clears it on destroy. With no VPN up the resolver path is not
+ * taken (the default network is physical), so a missing protector never produces a lying verdict
+ * for Warren's own tunnel.
  */
 class WarrenConnectivityMonitor(
     connectivityManager: ConnectivityManager,
@@ -46,23 +43,22 @@ class WarrenConnectivityMonitor(
     }
 
     /**
-     * Live connectivity with IP-family detail, undebounced beyond the
-     * source's own settling: the retry policy wants the online edge as
-     * promptly as possible.
+     * Live connectivity with IP-family detail, undebounced beyond the source's own settling: the
+     * retry policy wants the online edge as promptly as possible.
      */
     val connectivity: StateFlow<Connectivity> =
         connectivityManager
             .hasInternetConnectivity(
                 UnderlyingConnectivityStatusResolver { socket ->
                     protector.get()?.invoke(socket) ?: false
-                }
+                },
             )
             .stateIn(scope, SharingStarted.Eagerly, Connectivity.PresumeOnline)
 
     /**
-     * Host-offline verdict for the UI, held [HOST_OFFLINE_SHOW_DELAY] on
-     * the rising edge (network handovers synthesize sub-second offline
-     * blips); the falling edge (back online) applies immediately.
+     * Host-offline verdict for the UI, held [HOST_OFFLINE_SHOW_DELAY] on the rising edge (network
+     * handovers synthesize sub-second offline blips); the falling edge (back online) applies
+     * immediately.
      */
     override val hostOffline: StateFlow<Boolean> =
         connectivity

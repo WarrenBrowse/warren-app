@@ -37,10 +37,10 @@ const val BETA_GRANT_PENDING_TIMEOUT_MS = 45_000L
  * beta-access step left that wallet unknown to the API and every screen saying "out of time"
  * (desktop `account.ts`, `activateBetaAccess`, fixed for the same reason).
  *
- * The grant is the empty voucher, which the server answers idempotently, so it may race the
- * wizard step or the out-of-time refresh. It runs on [scope] and never delays or fails the
- * creation: a refused or failed grant is left to those two screens, which retry it. An imported
- * phrase is not granted anything, as on desktop: it names an account that already exists.
+ * The grant is the empty voucher, which the server answers idempotently, so it may race the wizard
+ * step or the out-of-time refresh. It runs on [scope] and never delays or fails the creation: a
+ * refused or failed grant is left to those two screens, which retry it. An imported phrase is not
+ * granted anything, as on desktop: it names an account that already exists.
  *
  * [subscriptions] is a provider because the invoker signs through this very repository.
  */
@@ -63,11 +63,10 @@ class BetaAccessOnCreateWalletRepository(
                 // the verdict then comes from the cached expiry alone, a real lapse included.
                 pending.value = true
                 val grant = scope.launch { grantBetaAccess() }
-                val window =
-                    scope.launch {
-                        withTimeoutOrNull(BETA_GRANT_PENDING_TIMEOUT_MS) { grant.join() }
-                        pending.value = false
-                    }
+                val window = scope.launch {
+                    withTimeoutOrNull(BETA_GRANT_PENDING_TIMEOUT_MS) { grant.join() }
+                    pending.value = false
+                }
                 // A second creation's window replaces the first, whose end must not close it.
                 pendingWindow.getAndSet(window)?.cancel()
             }
@@ -89,7 +88,9 @@ class BetaAccessOnCreateWalletRepository(
                 return
             }
         if (outcome !is WarrenVoucherOutcome.Success) {
-            Logger.i { "Beta access not granted at creation (${outcome::class.simpleName}), screens retry" }
+            Logger.i {
+                "Beta access not granted at creation (${outcome::class.simpleName}), screens retry"
+            }
             return
         }
         // The fetch publishes the granted expiry to every screen that observes it, the

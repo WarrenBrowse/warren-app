@@ -12,18 +12,16 @@ import java.util.Locale
 import java.util.TimeZone
 
 /**
- * How the app words the wallet's port-forward abuse standing (warren-core doc
- * 105), in the desktop's words (`src/shared/account-standing.ts`): the warning
- * a strike raises, the day it was recorded, and the date a ban lapses. Shared
- * by the system notification, the banner and the port-forwarding screen, so
- * the three always say the same thing.
+ * How the app words the wallet's port-forward abuse standing (warren-core doc 105), in the
+ * desktop's words (`src/shared/account-standing.ts`): the warning a strike raises, the day it was
+ * recorded, and the date a ban lapses. Shared by the system notification, the banner and the
+ * port-forwarding screen, so the three always say the same thing.
  */
 object AccountStandingText {
     /**
-     * A day as the reader writes it. A strike is recorded at day precision, as
-     * midnight UTC, and a ban lapses on a day too, so both are formatted in
-     * UTC: in local time a strike would move to the day before for everyone
-     * west of Greenwich.
+     * A day as the reader writes it. A strike is recorded at day precision, as midnight UTC, and a
+     * ban lapses on a day too, so both are formatted in UTC: in local time a strike would move to
+     * the day before for everyone west of Greenwich.
      */
     fun day(unixSecs: Long, locale: Locale): String =
         DateFormat.getDateInstance(DateFormat.LONG, locale)
@@ -40,7 +38,7 @@ object AccountStandingText {
                 AbuseCategory.Phishing -> R.string.abuse_category_phishing
                 AbuseCategory.Csam -> R.string.abuse_category_csam
                 AbuseCategory.Other -> R.string.abuse_category_other
-            }
+            },
         )
 
     /** "Warning 1 of 3: port N was closed on DAY after an abuse report (category)." */

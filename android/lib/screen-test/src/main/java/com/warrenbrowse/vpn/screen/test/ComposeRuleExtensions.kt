@@ -5,9 +5,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.core.view.WindowCompat
 import androidx.test.core.app.ActivityScenario
+import com.warrenbrowse.vpn.lib.ui.theme.AppTheme
 import de.mannodermaus.junit5.compose.ComposeContext
 import de.mannodermaus.junit5.compose.createAndroidComposeExtension
-import com.warrenbrowse.vpn.lib.ui.theme.AppTheme
 
 fun ComposeContext.setContentWithTheme(content: @Composable () -> Unit) {
     setContent { AppTheme { content() } }

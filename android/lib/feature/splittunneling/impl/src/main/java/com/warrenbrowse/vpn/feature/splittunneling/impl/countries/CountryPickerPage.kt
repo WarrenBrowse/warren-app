@@ -94,7 +94,8 @@ private fun PickerBody(state: CountryPickerUiState, actions: CountryPickerAction
                     Modifier.fillMaxSize()
                         .drawVerticalScrollbar(
                             state = listState,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = AlphaScrollbar),
+                            color =
+                                MaterialTheme.colorScheme.onSurface.copy(alpha = AlphaScrollbar),
                         ),
                 verticalArrangement = Arrangement.spacedBy(Dimens.smallPadding),
             ) {

@@ -53,7 +53,7 @@ class NotificationChannelFactory(
         NotificationChannelCompat.Builder(id.value, NotificationManager.IMPORTANCE_LOW)
             .setName(resources.getString(R.string.foreground_notification_channel_name))
             .setDescription(
-                resources.getString(R.string.foreground_notification_channel_description)
+                resources.getString(R.string.foreground_notification_channel_description),
             )
             .setShowBadge(false)
             .setVibrationEnabled(false)

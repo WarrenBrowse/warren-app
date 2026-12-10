@@ -6,14 +6,12 @@ import com.warrenbrowse.vpn.BuildConfig
 import java.time.temporal.ChronoUnit
 
 /**
- * The platform facts a problem report needs to explain a forum sign-in that
- * never reached the broker, read through [ForumPlatformReads]. Each fact is
- * read on its own and a failure records `unreadable`, so one ROM without a
- * setting never costs the rest of the header.
+ * The platform facts a problem report needs to explain a forum sign-in that never reached the
+ * broker, read through [ForumPlatformReads]. Each fact is read on its own and a failure records
+ * `unreadable`, so one ROM without a setting never costs the rest of the header.
  *
- * Every value here is safe by construction (the header block is not
- * redacted): no address, no SSID, no sid, no handle. Only classes, settings,
- * counts, package names and versions.
+ * Every value here is safe by construction (the header block is not redacted): no address, no SSID,
+ * no sid, no handle. Only classes, settings, counts, package names and versions.
  */
 class ForumDiagnostics(private val reads: ForumPlatformReads) : ForumFacts {
 
@@ -128,12 +126,15 @@ class ForumDiagnostics(private val reads: ForumPlatformReads) : ForumFacts {
         put("vpn-service-prepared") { reads.vpnServicePrepared().toString() }
         put("always-on") { alwaysOn(reads) }
         put("other-vpn") {
-            val activeIsVpn = reads.activeNetwork()?.transports?.contains(NetworkTransport.VPN) == true
+            val activeIsVpn =
+                reads.activeNetwork()?.transports?.contains(NetworkTransport.VPN) == true
             "active_is_vpn=$activeIsVpn"
         }
         put("network") { activeNetwork() }
         put("private-dns") { privateDns() }
-        put("airplane-mode") { reads.globalSettingInt(Settings.Global.AIRPLANE_MODE_ON).settingWord() }
+        put("airplane-mode") {
+            reads.globalSettingInt(Settings.Global.AIRPLANE_MODE_ON).settingWord()
+        }
     }
 
     private fun romVerdict(): String {
@@ -192,7 +193,9 @@ class ForumDiagnostics(private val reads: ForumPlatformReads) : ForumFacts {
     private fun activeNetwork(): String {
         val network = reads.activeNetwork() ?: return NONE
         val transports =
-            NetworkTransport.entries.filter { it in network.transports }.joinToString("+") { it.word }
+            NetworkTransport.entries
+                .filter { it in network.transports }
+                .joinToString("+") { it.word }
         val flags = NetworkFlag.entries.filter { it in network.flags }.joinToString(",") { it.word }
         val v4 = network.linkAddresses.count { ':' !in it }
         val v6 = network.linkAddresses.size - v4
@@ -219,9 +222,9 @@ class ForumDiagnostics(private val reads: ForumPlatformReads) : ForumFacts {
         private const val BROWSER_PROBE_URL = "https://forum.warrenbrowse.com/"
 
         /**
-         * The session id the deep-link probe carries: a placeholder, so the
-         * intent resolution the header asks the system for never names a live
-         * session (the resolver logs the URI it was asked about).
+         * The session id the deep-link probe carries: a placeholder, so the intent resolution the
+         * header asks the system for never names a live session (the resolver logs the URI it was
+         * asked about).
          */
         const val PROBE_SID = "00000000000000000000000000000000"
 

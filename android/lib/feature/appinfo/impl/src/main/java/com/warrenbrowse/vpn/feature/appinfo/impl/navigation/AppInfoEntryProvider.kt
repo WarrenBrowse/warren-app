@@ -12,7 +12,7 @@ import com.warrenbrowse.vpn.feature.appinfo.impl.licenses.Licenses
 
 internal fun EntryProviderScope<NavKey2>.appInfoEntry(navigator: Navigator) {
     entry<AppInfoNavKey>(
-        metadata = ListDetailSceneStrategy.detailPane() + slideInHorizontalTransition()
+        metadata = ListDetailSceneStrategy.detailPane() + slideInHorizontalTransition(),
     ) {
         AppInfo(navigator = navigator)
     }

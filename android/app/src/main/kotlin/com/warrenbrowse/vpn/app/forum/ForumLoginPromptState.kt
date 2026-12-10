@@ -5,16 +5,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
 /**
- * The consent prompt's state for one pending link. Owned by
- * [ForumLoginController], never by the composable: a rotation recreates the
- * Activity and every `remember` with it, while the signature it launched is
- * still out, so the state it reports to has to outlive the host. Keyed on
- * the link's sid and the request's token: a link that replaces another while
- * the prompt is open (the user started again from the browser after a
- * terminal refusal) gets a clean prompt, a recomposition binding the same
- * request changes nothing, and a new request naming the sid of a finished
- * attempt starts clean too. Plain Kotlin over snapshot state so the
- * transitions are unit-tested off-device.
+ * The consent prompt's state for one pending link. Owned by [ForumLoginController], never by the
+ * composable: a rotation recreates the Activity and every `remember` with it, while the signature
+ * it launched is still out, so the state it reports to has to outlive the host. Keyed on the link's
+ * sid and the request's token: a link that replaces another while the prompt is open (the user
+ * started again from the browser after a terminal refusal) gets a clean prompt, a recomposition
+ * binding the same request changes nothing, and a new request naming the sid of a finished attempt
+ * starts clean too. Plain Kotlin over snapshot state so the transitions are unit-tested off-device.
  */
 class ForumLoginPromptState {
     /** The sid of the link the state belongs to; null before the first bind. */
@@ -24,8 +21,8 @@ class ForumLoginPromptState {
     private var boundToken: Long? = null
 
     /**
-     * The attempt in flight, as [begin] numbered it. A result names the
-     * attempt it belongs to and is dropped when a rebind superseded it.
+     * The attempt in flight, as [begin] numbered it. A result names the attempt it belongs to and
+     * is dropped when a rebind superseded it.
      */
     private var attempt: Long = 0L
 
@@ -38,17 +35,16 @@ class ForumLoginPromptState {
         private set
 
     /**
-     * The provider has closed the door on this sid (it cancels the session on a
-     * clock-skew or subscription refusal), so Approve is disarmed: a retry can
-     * only answer "unknown session" and land on the generic message.
+     * The provider has closed the door on this sid (it cancels the session on a clock-skew or
+     * subscription refusal), so Approve is disarmed: a retry can only answer "unknown session" and
+     * land on the generic message.
      */
     var terminal by mutableStateOf(false)
         private set
 
     /**
-     * The provider approved: the host closes the prompt and hands the
-     * foreground back. Held here, owned by the controller, so a host
-     * recreated by a rotation mid-flight learns it too.
+     * The provider approved: the host closes the prompt and hands the foreground back. Held here,
+     * owned by the controller, so a host recreated by a rotation mid-flight learns it too.
      */
     var approved by mutableStateOf(false)
         private set
@@ -99,8 +95,8 @@ class ForumLoginPromptState {
     }
 
     /**
-     * A non-approved [outcome] of [attempt] came back, rendered as [message].
-     * False when a rebind superseded the attempt: nothing is applied.
+     * A non-approved [outcome] of [attempt] came back, rendered as [message]. False when a rebind
+     * superseded the attempt: nothing is applied.
      */
     fun settle(attempt: Long, outcome: WarrenForumLoginOutcome, message: String): Boolean {
         if (attempt != this.attempt) return false
@@ -119,9 +115,9 @@ class ForumLoginPromptState {
     }
 
     /**
-     * The approval of [attempt] for [link] came back with [completion] (null
-     * from a provider that predates the code) at [nowMillis]. False when a
-     * rebind superseded the attempt: nothing is applied.
+     * The approval of [attempt] for [link] came back with [completion] (null from a provider that
+     * predates the code) at [nowMillis]. False when a rebind superseded the attempt: nothing is
+     * applied.
      */
     fun complete(
         attempt: Long,
@@ -136,7 +132,8 @@ class ForumLoginPromptState {
         val current = attempt == this.attempt
         if (current) {
             busy = false
-            handoffToOpen = completion.handoffUrl.takeIf { plan.handoff == ForumHandoff.OPEN_AT_ONCE }
+            handoffToOpen =
+                completion.handoffUrl.takeIf { plan.handoff == ForumHandoff.OPEN_AT_ONCE }
             finishUrl = completion.handoffUrl.takeIf { plan.handoff == ForumHandoff.ON_BUTTON }
             codeRevealed = plan.screen != ForumCompletionScreen.FINISHING_IN_BROWSER
             this.completion =
@@ -151,8 +148,8 @@ class ForumLoginPromptState {
     }
 
     /**
-     * The handoff to open in the default browser at [nowMillis]; null after the
-     * first call, and once the session behind it has died.
+     * The handoff to open in the default browser at [nowMillis]; null after the first call, and
+     * once the session behind it has died.
      */
     fun takeHandoffToOpen(nowMillis: Long): String? =
         handoffToOpen.also { handoffToOpen = null }?.takeUnless { codeExpired(nowMillis) }
@@ -162,8 +159,8 @@ class ForumLoginPromptState {
         get() = handoffToOpen != null
 
     /**
-     * The handoff behind "Finish in this device's browser" at [nowMillis]; null
-     * after the first call, and once the session behind it has died.
+     * The handoff behind "Finish in this device's browser" at [nowMillis]; null after the first
+     * call, and once the session behind it has died.
      */
     fun takeFinishUrl(nowMillis: Long): String? =
         finishUrl.also { finishUrl = null }?.takeUnless { codeExpired(nowMillis) }
@@ -184,9 +181,9 @@ class ForumLoginPromptState {
 }
 
 /**
- * The completion screen of a bound approval: which screen, the code, and
- * whether "Finish in this device's browser" has a handoff behind it. The
- * handoff URL stays in [ForumLoginPromptState]. [toString] prints no code.
+ * The completion screen of a bound approval: which screen, the code, and whether "Finish in this
+ * device's browser" has a handoff behind it. The handoff URL stays in [ForumLoginPromptState].
+ * [toString] prints no code.
  */
 class ForumCompletionView(
     val screen: ForumCompletionScreen,

@@ -16,8 +16,8 @@ import com.warrenbrowse.vpn.lib.repository.WalletRepository
 import com.warrenbrowse.vpn.lib.repository.WarrenConnectedInfo
 import com.warrenbrowse.vpn.lib.repository.WarrenJniBridge
 import com.warrenbrowse.vpn.lib.repository.WarrenSupportReporter
-import com.warrenbrowse.vpn.lib.repository.WarrenVersionVerdict
 import com.warrenbrowse.vpn.lib.repository.WarrenTunnelStateProvider
+import com.warrenbrowse.vpn.lib.repository.WarrenVersionVerdict
 import java.io.File
 import java.time.Instant
 import java.util.Locale
@@ -34,7 +34,7 @@ internal const val TEST_PHRASE =
 
 /** A wallet on disk whose silent reads are counted, so a test can prove none happened. */
 internal class FakeWalletRepository(
-    initial: WalletState = WalletState.Locked(WalletAddress(TEST_ADDRESS))
+    initial: WalletState = WalletState.Locked(WalletAddress(TEST_ADDRESS)),
 ) : WalletRepository {
     val stateFlow = MutableStateFlow(initial)
     override val state: StateFlow<WalletState> = stateFlow.asStateFlow()
@@ -82,10 +82,9 @@ internal class FakeTunnelStateProvider(
 }
 
 /**
- * The report collector as the attach flow sees it: every collection lands a
- * small file in [dir] (or the answer a test sets), and every discard is kept,
- * so a test can prove the report was collected once, for the send, and
- * deleted afterwards.
+ * The report collector as the attach flow sees it: every collection lands a small file in [dir] (or
+ * the answer a test sets), and every discard is kept, so a test can prove the report was collected
+ * once, for the send, and deleted afterwards.
  */
 internal class FakeSupportReporter(private val dir: File) : WarrenSupportReporter {
     var collectCalls = 0
@@ -124,7 +123,9 @@ internal class RecordingJournal : ForumJournal {
     override suspend fun lastClassOf(event: ForumEvent): String? =
         entries
             .filter { it.first == event }
-            .mapNotNull { (_, fields) -> fields.filterIsInstance<JournalField.Class>().firstOrNull() }
+            .mapNotNull { (_, fields) ->
+                fields.filterIsInstance<JournalField.Class>().firstOrNull()
+            }
             .lastOrNull()
             ?.value
 
@@ -133,8 +134,8 @@ internal class RecordingJournal : ForumJournal {
 }
 
 /**
- * The JNI seam with every network export answering from the test, and counted:
- * the point of most tests here is that a call did or did not cross into Rust.
+ * The JNI seam with every network export answering from the test, and counted: the point of most
+ * tests here is that a call did or did not cross into Rust.
  */
 internal class FakeJniBridge(
     private val loginAnswer: () -> String = { """{"ok":true}""" },
@@ -188,6 +189,7 @@ internal class FakeJniBridge(
         codeProbeBudgets += budgetMillis
         return codeProbeAnswer()
     }
+
     var reportCalls = 0
     var notificationsCalls = 0
     var seenCalls = 0
@@ -289,9 +291,8 @@ internal class FakeJniBridge(
 }
 
 /**
- * A stock Pixel as the platform reads describe it, every value settable and
- * any read made to throw by name, so the fact table is exercised on the
- * device shapes the header exists for.
+ * A stock Pixel as the platform reads describe it, every value settable and any read made to throw
+ * by name, so the fact table is exercised on the device shapes the header exists for.
  */
 internal class FakePlatformReads : ForumPlatformReads {
     override val packageName = "com.warrenbrowse.vpn.beta"
@@ -311,7 +312,8 @@ internal class FakePlatformReads : ForumPlatformReads {
             "com.android.vending" to "39.2.19",
             "org.mozilla.firefox" to "154.0.1",
         )
-    var webView: InstalledPackage? = InstalledPackage("com.google.android.webview", "120.0.6099.230")
+    var webView: InstalledPackage? =
+        InstalledPackage("com.google.android.webview", "120.0.6099.230")
     var now: Instant = Instant.parse("2026-09-02T21:38:46Z")
     var zone: TimeZone = TimeZone.getTimeZone("Europe/Paris")
     var locale: Locale = Locale.FRANCE
@@ -325,7 +327,8 @@ internal class FakePlatformReads : ForumPlatformReads {
     var handlers = listOf(packageName)
     var resolved: String? = packageName
     var browser: String? = "org.mozilla.firefox"
-    var powerFacts = PowerFacts(ignoringBatteryOptimisations = false, powerSave = false, deviceIdle = false)
+    var powerFacts =
+        PowerFacts(ignoringBatteryOptimisations = false, powerSave = false, deviceIdle = false)
     var backgroundFacts = BackgroundFacts(restricted = false, lowRam = false)
     var bucket = 10
     var restrictBackground = ConnectivityManager.RESTRICT_BACKGROUND_STATUS_DISABLED
@@ -361,7 +364,8 @@ internal class FakePlatformReads : ForumPlatformReads {
 
     override fun installedPackage(packageName: String): InstalledPackage? =
         read("installedPackage") {
-            if (packageName in packages) InstalledPackage(packageName, packages[packageName]) else null
+            if (packageName in packages) InstalledPackage(packageName, packages[packageName])
+            else null
         }
 
     override fun webViewPackage(): InstalledPackage? = read("webViewPackage") { webView }
@@ -372,12 +376,14 @@ internal class FakePlatformReads : ForumPlatformReads {
 
     override fun locale(): Locale = read("locale") { locale }
 
-    override fun globalSettingInt(name: String): Int = read("globalSettingInt") { globalInts[name] ?: -1 }
+    override fun globalSettingInt(name: String): Int =
+        read("globalSettingInt") { globalInts[name] ?: -1 }
 
     override fun globalSettingString(name: String): String? =
         read("globalSettingString") { globalStrings[name] }
 
-    override fun secureSettingInt(name: String): Int = read("secureSettingInt") { secureInts[name] ?: -1 }
+    override fun secureSettingInt(name: String): Int =
+        read("secureSettingInt") { secureInts[name] ?: -1 }
 
     override fun secureSettingString(name: String): String? =
         read("secureSettingString") { secureStrings[name] }
@@ -401,7 +407,8 @@ internal class FakePlatformReads : ForumPlatformReads {
             resolved
         }
 
-    override fun defaultBrowserPackage(url: String): String? = read("defaultBrowserPackage") { browser }
+    override fun defaultBrowserPackage(url: String): String? =
+        read("defaultBrowserPackage") { browser }
 
     override fun power(): PowerFacts = read("power") { powerFacts }
 
@@ -409,7 +416,8 @@ internal class FakePlatformReads : ForumPlatformReads {
 
     override fun standbyBucket(): Int = read("standbyBucket") { bucket }
 
-    override fun restrictBackgroundStatus(): Int = read("restrictBackgroundStatus") { restrictBackground }
+    override fun restrictBackgroundStatus(): Int =
+        read("restrictBackgroundStatus") { restrictBackground }
 
     override fun vpnServicePrepared(): Boolean = read("vpnServicePrepared") { vpnPrepared }
 

@@ -124,11 +124,11 @@ interface WarrenTunnelPlatform {
     /**
      * The address families the entries [config]'s circuit may use publish, read off the verified
      * directory it dials with (the pinned entry country's nodes, or the exit itself on a one-hop
-     * circuit). The retry loop compares them against the families the device's network carries,
-     * so "no network can reach Warren" is measured against the entries this dial could take
-     * rather than the whole fleet. A missing or unverifiable directory answers
-     * [RelayFamilies.V4_ONLY], the shape every fleet had until 2026, which keeps the gate behaving
-     * as it did rather than guessing.
+     * circuit). The retry loop compares them against the families the device's network carries, so
+     * "no network can reach Warren" is measured against the entries this dial could take rather
+     * than the whole fleet. A missing or unverifiable directory answers [RelayFamilies.V4_ONLY],
+     * the shape every fleet had until 2026, which keeps the gate behaving as it did rather than
+     * guessing.
      */
     fun relayFamilies(config: WarrenTunnelConfig): RelayFamilies
 
@@ -140,8 +140,8 @@ interface WarrenTunnelPlatform {
 
     /**
      * The UID [packageName] runs under right now, null when it is not installed. An interface
-     * captures the UIDs its listed apps had when it was established, and Android does not follow
-     * a listed app installed or reinstalled since.
+     * captures the UIDs its listed apps had when it was established, and Android does not follow a
+     * listed app installed or reinstalled since.
      */
     fun uidOf(packageName: String): Int? = null
 }
@@ -173,7 +173,7 @@ class AndroidTunnelPlatform(
         // that nothing is registered, and the engine routes no app.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             WarrenJni.setFlowOwnerResolver(
-                FlowOwnerResolver(connectivityManager, vpnService.packageManager)
+                FlowOwnerResolver(connectivityManager, vpnService.packageManager),
             )
         }
     }
@@ -199,15 +199,16 @@ class AndroidTunnelPlatform(
                 }
             }
         }
-        val acceptedDns = plan.dnsServers.count {
-            try {
-                builder.addDnsServer(it)
-                true
-            } catch (e: IllegalArgumentException) {
-                Logger.w(throwable = e) { "skipping invalid DNS server $it" }
-                false
+        val acceptedDns =
+            plan.dnsServers.count {
+                try {
+                    builder.addDnsServer(it)
+                    true
+                } catch (e: IllegalArgumentException) {
+                    Logger.w(throwable = e) { "skipping invalid DNS server $it" }
+                    false
+                }
             }
-        }
         // An interface with no resolver lets Android query the physical
         // network's: name one nothing answers instead, so DNS fails closed.
         if (acceptedDns == 0) {
@@ -335,7 +336,8 @@ class AndroidTunnelPlatform(
     }
 
     override fun relayFamilies(config: WarrenTunnelConfig): RelayFamilies {
-        val raw = config.multihopDirectoryRaw?.takeIf { it.isNotBlank() } ?: return RelayFamilies.V4_ONLY
+        val raw =
+            config.multihopDirectoryRaw?.takeIf { it.isNotBlank() } ?: return RelayFamilies.V4_ONLY
         val mask =
             WarrenJni.circuitEntryFamilies(
                 raw,

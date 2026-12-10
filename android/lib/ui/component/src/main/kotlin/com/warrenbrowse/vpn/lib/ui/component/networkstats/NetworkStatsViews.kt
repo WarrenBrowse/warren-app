@@ -64,7 +64,7 @@ private fun loadLevelLabel(level: LoadLevel): String =
             LoadLevel.HIGH -> R.string.network_stats_load_high
             LoadLevel.SATURATED -> R.string.network_stats_load_saturated
             LoadLevel.UNKNOWN -> R.string.network_stats_load_unknown
-        }
+        },
     )
 
 /**
@@ -87,9 +87,9 @@ fun rememberSnapshotStale(stats: WarrenNetworkStats): Boolean {
 }
 
 /**
- * One exit's load as a single line of muted text: `[ring] 37%  [person] 40+  [down] 300 Mbit/s`.
- * The percentage and the rate appear only while the exit is live; a quiet exit shows its band as
- * the ring's shape and names it only to a screen reader. Read out as one sentence.
+ * One exit's load as a single line of muted text: `[ring] 37% [person] 40+ [down] 300 Mbit/s`. The
+ * percentage and the rate appear only while the exit is live; a quiet exit shows its band as the
+ * ring's shape and names it only to a screen reader. Read out as one sentence.
  */
 @Composable
 fun ExitLoadBadge(

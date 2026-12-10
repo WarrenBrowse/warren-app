@@ -1,10 +1,5 @@
 package com.warrenbrowse.vpn.app
 
-import androidx.compose.runtime.getValue
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.warrenbrowse.vpn.app.design.surfaces
-import com.warrenbrowse.vpn.app.design.systemColorTheme
 import android.content.Intent
 import android.graphics.Color
 import android.os.Build
@@ -13,47 +8,49 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.util.Consumer
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.metrics.performance.JankStats
 import arrow.core.merge
 import co.touchlab.kermit.Logger
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.channels.awaitClose
-import kotlinx.coroutines.flow.callbackFlow
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.launch
-import com.warrenbrowse.vpn.app.forum.ForumDigestPoller
 import com.warrenbrowse.vpn.app.announcements.WarrenAnnouncementPoller
-import com.warrenbrowse.vpn.app.notices.WarrenNoticePoller
-import com.warrenbrowse.vpn.app.forum.forumDigestWanted
-import com.warrenbrowse.vpn.app.forum.ForumEvent
-import com.warrenbrowse.vpn.app.forum.ForumJournal
-import com.warrenbrowse.vpn.app.forum.JournalField
-import com.warrenbrowse.vpn.app.forum.LinkSource
+import com.warrenbrowse.vpn.app.design.surfaces
+import com.warrenbrowse.vpn.app.design.systemColorTheme
 import com.warrenbrowse.vpn.app.forum.ATTACH_LOGS_ACTION
 import com.warrenbrowse.vpn.app.forum.ForumAttachController
 import com.warrenbrowse.vpn.app.forum.ForumAttachPromptHost
 import com.warrenbrowse.vpn.app.forum.ForumAttachVerdict
+import com.warrenbrowse.vpn.app.forum.ForumDigestPoller
+import com.warrenbrowse.vpn.app.forum.ForumEvent
+import com.warrenbrowse.vpn.app.forum.ForumJournal
 import com.warrenbrowse.vpn.app.forum.ForumLinkKind
 import com.warrenbrowse.vpn.app.forum.ForumLinkVerdict
 import com.warrenbrowse.vpn.app.forum.ForumLoginController
 import com.warrenbrowse.vpn.app.forum.ForumLoginPromptHost
+import com.warrenbrowse.vpn.app.forum.JournalField
+import com.warrenbrowse.vpn.app.forum.LinkSource
 import com.warrenbrowse.vpn.app.forum.classifyForumAttachLink
 import com.warrenbrowse.vpn.app.forum.classifyForumLoginLink
 import com.warrenbrowse.vpn.app.forum.forumDeepLinkAction
+import com.warrenbrowse.vpn.app.forum.forumDigestWanted
+import com.warrenbrowse.vpn.app.notices.WarrenNoticePoller
 import com.warrenbrowse.vpn.app.perf.JankLogger
 import com.warrenbrowse.vpn.app.perf.logJankToLogcat
+import com.warrenbrowse.vpn.common.compose.finishDueClipboardWipe
 import com.warrenbrowse.vpn.di.uiModule
 import com.warrenbrowse.vpn.lib.common.constant.InternalIntentToken
 import com.warrenbrowse.vpn.lib.common.constant.KEY_OPEN_FORUM_ACTIVITY
 import com.warrenbrowse.vpn.lib.common.constant.KEY_REQUEST_VPN_PROFILE
 import com.warrenbrowse.vpn.lib.common.util.CreateVpnProfile
 import com.warrenbrowse.vpn.lib.common.util.prepareVpnSafe
+import com.warrenbrowse.vpn.lib.common.util.runCatchingCancellable
 import com.warrenbrowse.vpn.lib.model.PrepareError
 import com.warrenbrowse.vpn.lib.model.Prepared
 import com.warrenbrowse.vpn.lib.repository.ForumActivityOpenRequests
@@ -62,17 +59,20 @@ import com.warrenbrowse.vpn.lib.repository.SplashCompleteRepository
 import com.warrenbrowse.vpn.lib.repository.UserPreferencesRepository
 import com.warrenbrowse.vpn.lib.repository.WarrenLocalSettingsRepository
 import com.warrenbrowse.vpn.lib.repository.WarrenQuinnConnectInvoker
-import com.warrenbrowse.vpn.lib.usecase.inappnotification.EnvStandDownUseCase
 import com.warrenbrowse.vpn.lib.ui.theme.AppTheme
+import com.warrenbrowse.vpn.lib.usecase.inappnotification.EnvStandDownUseCase
 import com.warrenbrowse.vpn.serviceconnection.ServiceConnectionManager
 import com.warrenbrowse.vpn.serviceconnection.ServiceConnectionState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import org.koin.android.ext.android.getKoin
 import org.koin.android.ext.android.inject
 import org.koin.android.scope.AndroidScopeComponent
 import org.koin.androidx.scope.activityScope
 import org.koin.core.context.loadKoinModules
-import com.warrenbrowse.vpn.lib.common.util.runCatchingCancellable
-import com.warrenbrowse.vpn.common.compose.finishDueClipboardWipe
 
 // `AppCompatActivity` rather than `ComponentActivity`: two things need more
 // than the bare activity. `BiometricPrompt` (used by `BiometricPromptAuthorizer`
@@ -122,7 +122,6 @@ class MainActivity : AppCompatActivity(), AndroidScopeComponent {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         loadKoinModules(listOf(uiModule))
-
 
         // Coexistence: a higher-priority product environment installed on
         // this device stands this build down, once, on the transition. Off
@@ -210,7 +209,7 @@ class MainActivity : AppCompatActivity(), AndroidScopeComponent {
                 noticePoller.runWhile(
                     userPreferencesRepository.preferencesFlow().map {
                         it.isPrivacyDisclosureAccepted
-                    }
+                    },
                 )
             }
         }
@@ -225,7 +224,7 @@ class MainActivity : AppCompatActivity(), AndroidScopeComponent {
                 announcementPoller.runWhile(
                     userPreferencesRepository.preferencesFlow().map {
                         it.isPrivacyDisclosureAccepted
-                    }
+                    },
                 )
             }
         }
@@ -244,7 +243,7 @@ class MainActivity : AppCompatActivity(), AndroidScopeComponent {
                         },
                         localSettings.forumNotificationsEnabled,
                         forumIdentityRepository.identity,
-                    )
+                    ),
                 )
             }
         }
@@ -297,12 +296,11 @@ class MainActivity : AppCompatActivity(), AndroidScopeComponent {
     }
 
     /**
-     * A forum deep link: validate + stash it; the consent prompt (never a
-     * silent sign-in or a silent upload) reads it and signs on approval. One
-     * intent filter serves both flows, so the action picks the parser first.
-     * A rejected link is logged by class (scheme, action, sid shape, host),
-     * never by value: the class is the fact a report needs to show a
-     * broker/app drift, and it used to be dropped in silence.
+     * A forum deep link: validate + stash it; the consent prompt (never a silent sign-in or a
+     * silent upload) reads it and signs on approval. One intent filter serves both flows, so the
+     * action picks the parser first. A rejected link is logged by class (scheme, action, sid shape,
+     * host), never by value: the class is the fact a report needs to show a broker/app drift, and
+     * it used to be dropped in silence.
      */
     private fun handleForumDeepLink(intent: Intent) {
         val raw = intent.dataString

@@ -11,13 +11,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.warrenbrowse.vpn.core.Navigator
 import com.warrenbrowse.vpn.feature.home.api.ConnectNavKey
+import com.warrenbrowse.vpn.lib.common.util.runCatchingCancellable
 import com.warrenbrowse.vpn.lib.repository.WarrenLocalSettingsRepository
 import com.warrenbrowse.vpn.lib.repository.WarrenNetworkInfoProvider
 import com.warrenbrowse.vpn.lib.repository.WarrenSubscriptionInvoker
@@ -32,15 +32,12 @@ import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.delay
 import org.koin.compose.koinInject
-import com.warrenbrowse.vpn.lib.common.util.runCatchingCancellable
 
 /**
- * Beta-flavor onboarding access step, replacing the subscription step:
- * the app redeems the server's beta campaign voucher automatically
- * (empty voucher = auto-redeem, idempotent) and explains the degraded
- * free network. Never blocks: activation failures retry with backoff
- * while the screen is up (and again at next launch through the
- * out-of-time gate), and the user can continue regardless.
+ * Beta-flavor onboarding access step, replacing the subscription step: the app redeems the server's
+ * beta campaign voucher automatically (empty voucher = auto-redeem, idempotent) and explains the
+ * degraded free network. Never blocks: activation failures retry with backoff while the screen is
+ * up (and again at next launch through the out-of-time gate), and the user can continue regardless.
  */
 @Composable
 fun OnboardingBetaAccessScreen(navigator: Navigator) {
@@ -63,8 +60,10 @@ fun OnboardingBetaAccessScreen(navigator: Navigator) {
         while (cachedExpiry <= System.currentTimeMillis() / 1000) {
             activating = true
             failed = false
-            val redeemed =
-                runCatchingCancellable { subscriptionInvoker.redeemVoucher("") }.getOrNull()
+            val redeemed = runCatchingCancellable {
+                subscriptionInvoker.redeemVoucher("")
+            }
+                .getOrNull()
             runCatchingCancellable { subscriptionInvoker.fetch() }
             activating = false
             if (redeemed is WarrenVoucherOutcome.Success) {
@@ -94,11 +93,12 @@ fun OnboardingBetaAccessScreen(navigator: Navigator) {
             textAlign = TextAlign.Center,
         )
         Text(
-            text = if (capMbps != null) {
-                stringResource(R.string.beta_dialog_cap_capped, capMbps)
-            } else {
-                stringResource(R.string.beta_dialog_cap)
-            } + " " + stringResource(R.string.beta_dialog_terms),
+            text =
+                if (capMbps != null) {
+                    stringResource(R.string.beta_dialog_cap_capped, capMbps)
+                } else {
+                    stringResource(R.string.beta_dialog_cap)
+                } + " " + stringResource(R.string.beta_dialog_terms),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -106,11 +106,12 @@ fun OnboardingBetaAccessScreen(navigator: Navigator) {
 
         if (hasAccess) {
             Text(
-                text = stringResource(
-                    R.string.onboarding_beta_active_until,
-                    DateFormat.getDateInstance(DateFormat.LONG)
-                        .format(Date(cachedExpiry * 1000)),
-                ),
+                text =
+                    stringResource(
+                        R.string.onboarding_beta_active_until,
+                        DateFormat.getDateInstance(DateFormat.LONG)
+                            .format(Date(cachedExpiry * 1000)),
+                    ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,

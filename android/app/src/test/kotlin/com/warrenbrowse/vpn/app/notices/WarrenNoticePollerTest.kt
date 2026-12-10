@@ -63,7 +63,7 @@ class WarrenNoticePollerTest {
                 noticesAnswer = {
                     """{"notices":[{"id":"a1","message":"exit outage in NL","level":"error"}],""" +
                         """"fetch":"ok"}"""
-                }
+                },
             )
 
         assertEquals("ok", poller(jni, state, scheduler = testScheduler).fetchOnce())
@@ -120,7 +120,7 @@ class WarrenNoticePollerTest {
                 noticesAnswer = {
                     """{"notices":[{"id":"a1","message":"","level":"error"},""" +
                         """{"id":"a2","message":"still shown","level":"whatever"}],"fetch":"ok"}"""
-                }
+                },
             )
 
         poller(jni, state, scheduler = testScheduler).fetchOnce()
@@ -198,11 +198,14 @@ class WarrenNoticePollerTest {
         val (notices, fetch) =
             parseNoticesEnvelope(
                 """{"notices":[{"id":"a1","message":"one \" quote","level":"warning"}],""" +
-                    """"fetch":"rejected"}"""
+                    """"fetch":"rejected"}""",
             )
 
         assertEquals("rejected", fetch)
-        assertEquals(listOf(WarrenNotice("a1", """one " quote""", WarrenNoticeLevel.WARNING)), notices)
+        assertEquals(
+            listOf(WarrenNotice("a1", """one " quote""", WarrenNoticeLevel.WARNING)),
+            notices,
+        )
     }
 
     @Test

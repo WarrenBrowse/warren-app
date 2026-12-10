@@ -29,8 +29,8 @@ class SystemColorThemeTest {
     fun `a device that leaves night mode undefined states no theme`() {
         assertNull(
             systemColorTheme(
-                Configuration.UI_MODE_NIGHT_UNDEFINED or Configuration.UI_MODE_TYPE_TELEVISION
-            )
+                Configuration.UI_MODE_NIGHT_UNDEFINED or Configuration.UI_MODE_TYPE_TELEVISION,
+            ),
         )
     }
 

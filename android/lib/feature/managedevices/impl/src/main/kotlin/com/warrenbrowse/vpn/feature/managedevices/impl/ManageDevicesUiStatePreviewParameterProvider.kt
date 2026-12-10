@@ -20,7 +20,7 @@ class ManageDevicesUiStatePreviewParameterProvider :
                         ),
                     olderClientSeenOn = TODAY.minusDays(1),
                     today = TODAY,
-                )
+                ),
             ),
             Lce.Loading(Unit),
             Lce.Error(DeviceRegistryError.Unavailable),

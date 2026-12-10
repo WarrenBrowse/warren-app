@@ -21,7 +21,8 @@ import org.junit.jupiter.api.extension.ExtendWith
 @ExtendWith(TestCoroutineRule::class)
 class ForumActivityViewModelTest {
 
-    private class FakeReader(private val answer: () -> ForumNotificationsResult) : ForumNotificationsReader {
+    private class FakeReader(private val answer: () -> ForumNotificationsResult) :
+        ForumNotificationsReader {
         var lists = 0
         var seen = 0
 
@@ -50,7 +51,16 @@ class ForumActivityViewModelTest {
     }
 
     private fun row(id: Long, unread: Boolean) =
-        ForumNotification(id, ForumNotificationKind.REPLIED, unread, 1_700_000_000, "Topic", "actor", null, "/t/1/$id")
+        ForumNotification(
+            id,
+            ForumNotificationKind.REPLIED,
+            unread,
+            1_700_000_000,
+            "Topic",
+            "actor",
+            null,
+            "/t/1/$id",
+        )
 
     @Test
     fun the_panel_reads_once_when_it_opens_and_shows_the_rows() = runTest {
@@ -68,10 +78,10 @@ class ForumActivityViewModelTest {
     @Test
     fun a_failed_read_is_an_error_the_user_can_retry() = runTest {
         var fail = true
-        val reader =
-            FakeReader {
-                if (fail) ForumNotificationsResult.Error("transport") else ForumNotificationsResult.Ok(emptyList())
-            }
+        val reader = FakeReader {
+            if (fail) ForumNotificationsResult.Error("transport")
+            else ForumNotificationsResult.Ok(emptyList())
+        }
         val viewModel = ForumActivityViewModel(reader, FakeIdentities())
         assertIs<ForumActivityUiState.Error>(viewModel.state.value)
 

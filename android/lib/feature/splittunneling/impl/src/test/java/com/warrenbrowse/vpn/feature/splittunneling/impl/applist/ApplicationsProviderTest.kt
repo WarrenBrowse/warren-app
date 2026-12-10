@@ -4,13 +4,13 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import com.warrenbrowse.vpn.lib.common.test.assertLists
+import com.warrenbrowse.vpn.lib.model.PackageName
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.unmockkAll
 import io.mockk.verifyAll
 import kotlin.test.assertEquals
-import com.warrenbrowse.vpn.lib.common.test.assertLists
-import com.warrenbrowse.vpn.lib.model.PackageName
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 

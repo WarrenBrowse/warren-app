@@ -52,8 +52,8 @@ class WarrenLogoutUseCaseTest {
             val flow =
                 MutableStateFlow<WalletState>(
                     WalletState.Locked(
-                        WalletAddress("wb7kgy8FF4rx4tamkksPfoymeeeZVXLrnSjbBxCun3XhP9DnB")
-                    )
+                        WalletAddress("wb7kgy8FF4rx4tamkksPfoymeeeZVXLrnSjbBxCun3XhP9DnB"),
+                    ),
                 )
             override val state: StateFlow<WalletState> = flow.asStateFlow()
 
@@ -90,7 +90,7 @@ class WarrenLogoutUseCaseTest {
     @ParameterizedTest
     @MethodSource("liveTunnelStates")
     fun `logging out takes a live tunnel down before the wallet is erased`(
-        live: WarrenConnectedInfo
+        live: WarrenConnectedInfo,
     ) = runTest {
         tunnel.info.value = live
 

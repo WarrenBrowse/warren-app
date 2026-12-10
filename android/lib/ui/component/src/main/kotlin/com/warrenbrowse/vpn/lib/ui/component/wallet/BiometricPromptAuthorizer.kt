@@ -8,23 +8,20 @@ import javax.crypto.Cipher
 /**
  * Concrete [SensitiveOpAuthorizer] backed by Android `BiometricPrompt`.
  *
- * The repository layer is wired against the abstract
- * [SensitiveOpAuthorizer] interface; the UI layer assembles a
- * [BiometricPromptAuthorizer] for a given [FragmentActivity] and passes
- * it into `WalletRepository.unlock(authorizer)` whenever a cleartext
- * mnemonic read is required.
+ * The repository layer is wired against the abstract [SensitiveOpAuthorizer] interface; the UI
+ * layer assembles a [BiometricPromptAuthorizer] for a given [FragmentActivity] and passes it into
+ * `WalletRepository.unlock(authorizer)` whenever a cleartext mnemonic read is required.
  *
- * The class holds a reference to the activity; tear-down responsibility
- * sits with the caller (don't outlive the activity, e.g. don't pass to
- * a long-running coroutine without a `LifecycleScope` cancellation
- * point).
+ * The class holds a reference to the activity; tear-down responsibility sits with the caller (don't
+ * outlive the activity, e.g. don't pass to a long-running coroutine without a `LifecycleScope`
+ * cancellation point).
  *
  * Behaviour matrix:
- *  - User authenticates -> `authorize` returns `true`.
- *  - User cancels / hardware error -> `false`.
- *  - Device has no biometric hardware -> `false` (the repository will
- *    throw `WalletAuthorizationDeniedException`; the caller chooses
- *    whether to fall back to a passcode prompt in a future iteration).
+ * - User authenticates -> `authorize` returns `true`.
+ * - User cancels / hardware error -> `false`.
+ * - Device has no biometric hardware -> `false` (the repository will throw
+ *   `WalletAuthorizationDeniedException`; the caller chooses whether to fall back to a passcode
+ *   prompt in a future iteration).
  */
 class BiometricPromptAuthorizer(
     private val activity: FragmentActivity,

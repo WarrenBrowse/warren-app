@@ -1,6 +1,7 @@
 package com.warrenbrowse.vpn.feature.login.impl
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -10,7 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
@@ -28,7 +29,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import com.warrenbrowse.vpn.common.compose.MNEMONIC_CLIPBOARD_CLEAR_MS
 import com.warrenbrowse.vpn.common.compose.SecureScreenWhileInView
@@ -46,27 +46,23 @@ import com.warrenbrowse.vpn.lib.ui.theme.Dimens
 import org.koin.androidx.compose.koinViewModel
 
 /**
- * Backup screen shown immediately after [WarrenWalletLoginScreen]
- * generates a fresh mnemonic via `WalletRepository.createWallet`. Mirrors the
- * desktop backup view: the phrase is shown in full alongside a copy action, and
- * a confirmation checkbox gates the Continue button.
+ * Backup screen shown immediately after [WarrenWalletLoginScreen] generates a fresh mnemonic via
+ * `WalletRepository.createWallet`. Mirrors the desktop backup view: the phrase is shown in full
+ * alongside a copy action, and a confirmation checkbox gates the Continue button.
  *
- * The step is leavable, like the desktop backup step: a user who tapped
- * "Create a new account" when they meant "I already have an account" has to be
- * able to get back to that choice. The wallet is already persisted by the time
- * this screen renders, so leaving abandons an identity nobody wrote down, which
- * is why both the in-page back and the system back go through a confirmation.
- * The login screen the user lands on already guards creating or restoring over
- * a wallet that is still present.
+ * The step is leavable, like the desktop backup step: a user who tapped "Create a new account" when
+ * they meant "I already have an account" has to be able to get back to that choice. The wallet is
+ * already persisted by the time this screen renders, so leaving abandons an identity nobody wrote
+ * down, which is why both the in-page back and the system back go through a confirmation. The login
+ * screen the user lands on already guards creating or restoring over a wallet that is still
+ * present.
  *
- * The copy action flags the clip as sensitive (hidden from the clipboard
- * preview on Android 13+) and schedules the clip to be dropped a minute later,
- * matching the desktop `CopyMnemonicButton`. The mnemonic is held by
- * [WarrenWalletBackupViewModel], a NavBackStackEntry-scoped ViewModel that
- * consumes the [com.warrenbrowse.vpn.lib.repository.MnemonicCache] slot once at
- * construction and zeros its [CharArray] in `onCleared` when the back-stack
- * entry is popped. On a process restore (cache slot empty),
- * [onProcessRestoreFailure] is invoked so the host can route back to login.
+ * The copy action flags the clip as sensitive (hidden from the clipboard preview on Android 13+)
+ * and schedules the clip to be dropped a minute later, matching the desktop `CopyMnemonicButton`.
+ * The mnemonic is held by [WarrenWalletBackupViewModel], a NavBackStackEntry-scoped ViewModel that
+ * consumes the [com.warrenbrowse.vpn.lib.repository.MnemonicCache] slot once at construction and
+ * zeros its [CharArray] in `onCleared` when the back-stack entry is popped. On a process restore
+ * (cache slot empty), [onProcessRestoreFailure] is invoked so the host can route back to login.
  */
 @Composable
 fun WarrenWalletBackupScreen(
@@ -108,8 +104,8 @@ fun WarrenWalletBackupScreen(
 
 /**
  * The backup step without its wallet plumbing: the phrase in full with its copy action and the
- * confirmation, then the check where the user types back a few of its words. It takes the phrase
- * as plain text so a device test can render it for a phrase of either length.
+ * confirmation, then the check where the user types back a few of its words. It takes the phrase as
+ * plain text so a device test can render it for a phrase of either length.
  */
 @Composable
 fun WarrenWalletBackupContent(
@@ -154,7 +150,7 @@ fun WarrenWalletBackupContent(
                 appBarTitle =
                     stringResource(
                         if (positions == null) R.string.wallet_backup_title
-                        else R.string.wallet_backup_check_title
+                        else R.string.wallet_backup_check_title,
                     ),
                 navigationIcon = {
                     NavigateBackIconButton(onNavigateBack = { confirmLeave = true })
@@ -188,7 +184,8 @@ fun WarrenWalletBackupContent(
             }
         }
 
-        if (confirmLeave) LeaveBackupDialog(onLeave = onDiscarded, onClose = { confirmLeave = false })
+        if (confirmLeave)
+            LeaveBackupDialog(onLeave = onDiscarded, onClose = { confirmLeave = false })
     }
 }
 
@@ -269,9 +266,7 @@ private fun BackupPhraseStep(
     )
 
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onConfirmedChange(!confirmed) },
+        modifier = Modifier.fillMaxWidth().clickable { onConfirmedChange(!confirmed) },
         horizontalArrangement = Arrangement.spacedBy(Dimens.buttonSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -285,8 +280,8 @@ private fun BackupPhraseStep(
 }
 
 /**
- * The user types back the words at [positions]; the footer confirms the backup once they match.
- * The way back to the phrase stays here: it is not the way on.
+ * The user types back the words at [positions]; the footer confirms the backup once they match. The
+ * way back to the phrase stays here: it is not the way on.
  */
 @Composable
 private fun BackupCheckStep(

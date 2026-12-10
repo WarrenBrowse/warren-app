@@ -3,6 +3,10 @@ package com.warrenbrowse.vpn.feature.appinfo.impl
 import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.warrenbrowse.vpn.feature.applisting.api.ResolveAppListingUseCase
+import com.warrenbrowse.vpn.lib.common.Lc
+import com.warrenbrowse.vpn.lib.common.constant.VIEW_MODEL_STOP_TIMEOUT
+import com.warrenbrowse.vpn.lib.repository.AppVersionInfoRepository
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -11,10 +15,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import com.warrenbrowse.vpn.feature.applisting.api.ResolveAppListingUseCase
-import com.warrenbrowse.vpn.lib.common.Lc
-import com.warrenbrowse.vpn.lib.common.constant.VIEW_MODEL_STOP_TIMEOUT
-import com.warrenbrowse.vpn.lib.repository.AppVersionInfoRepository
 
 class AppInfoViewModel(
     appVersionInfoRepository: AppVersionInfoRepository,

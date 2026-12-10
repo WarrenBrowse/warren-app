@@ -28,7 +28,10 @@ class ForumAttachLinkTest {
         for (case in cases) {
             val name = case.string("name")
             val verdict =
-                classifyForumAttachLink(case.stringOrNull("url"), expectedScheme = case.string("expected_scheme"))
+                classifyForumAttachLink(
+                    case.stringOrNull("url"),
+                    expectedScheme = case.string("expected_scheme"),
+                )
             val expect = case["expect"]!!.jsonObject
             val accepted = expect["accepted"]?.jsonObject
             val expected =
@@ -38,7 +41,7 @@ class ForumAttachLinkTest {
                             accepted.string("sid"),
                             accepted.string("host"),
                             topicId = accepted["topic_id"]!!.jsonPrimitive.long,
-                        )
+                        ),
                     )
                 } else {
                     ForumAttachVerdict.Rejected(expect.string("rejected"))
@@ -61,7 +64,10 @@ class ForumAttachLinkTest {
         // One intent filter, two flows: the action is what tells them apart,
         // and a link the login parser would refuse as `wrong-action` must
         // reach the attach parser rather than the log.
-        assertEquals("attach-logs", forumDeepLinkAction("warren://attach-logs?sid=$sid&topic=42&host=x"))
+        assertEquals(
+            "attach-logs",
+            forumDeepLinkAction("warren://attach-logs?sid=$sid&topic=42&host=x"),
+        )
         assertEquals("forum-login", forumDeepLinkAction("warren://forum-login?sid=$sid&host=x"))
         assertNull(forumDeepLinkAction("::not a uri::"))
         assertNull(forumDeepLinkAction(null))

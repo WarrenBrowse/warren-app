@@ -8,12 +8,8 @@ import androidx.compose.runtime.ExperimentalComposeRuntimeApi
 import androidx.compose.runtime.tooling.ComposeStackTraceMode
 import co.touchlab.kermit.Logger
 import co.touchlab.kermit.Severity
-import java.io.IOException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.asExecutor
-import kotlinx.coroutines.launch
 import com.warrenbrowse.vpn.BuildConfig
+import com.warrenbrowse.vpn.app.forum.ForumJournal
 import com.warrenbrowse.vpn.app.util.FileLogWriter
 import com.warrenbrowse.vpn.di.ApplicationScope
 import com.warrenbrowse.vpn.di.KERMIT_FILE_LOG_DIR_NAME
@@ -22,11 +18,15 @@ import com.warrenbrowse.vpn.feature.home.impl.connect.SceneryBitmaps
 import com.warrenbrowse.vpn.jni.WarrenNativeRuntime
 import com.warrenbrowse.vpn.lib.pushnotification.NotificationChannelFactory
 import com.warrenbrowse.vpn.lib.pushnotification.NotificationManager
-import com.warrenbrowse.vpn.app.forum.ForumJournal
 import com.warrenbrowse.vpn.lib.repository.ForumIdentityRepository
 import com.warrenbrowse.vpn.lib.repository.ForumIdentityWalletBinding
 import com.warrenbrowse.vpn.lib.repository.WalletRepository
 import com.warrenbrowse.vpn.lib.repository.WarrenLocalSettingsRepository
+import java.io.IOException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asExecutor
+import kotlinx.coroutines.launch
 import org.koin.android.ext.android.getKoin
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.loadKoinModules
@@ -67,14 +67,12 @@ class WarrenApplication : Application() {
     }
 
     /**
-     * Construct the SharedPreferences-backed singletons on IO before the first
-     * screen injects them on the main thread: each one loads its XML at
-     * construction, and the splash and the Connect screen were the first to
-     * ask. Koin serialises the construction, so a main-thread injection racing
-     * this waits for the finished instance instead of reading the disk itself.
-     * The wallet binding, which needs two of them, is started here for the
-     * same reason instead of at Koin start, and the forum journal because
-     * resolving its directory is itself a disk read.
+     * Construct the SharedPreferences-backed singletons on IO before the first screen injects them
+     * on the main thread: each one loads its XML at construction, and the splash and the Connect
+     * screen were the first to ask. Koin serialises the construction, so a main-thread injection
+     * racing this waits for the finished instance instead of reading the disk itself. The wallet
+     * binding, which needs two of them, is started here for the same reason instead of at Koin
+     * start, and the forum journal because resolving its directory is itself a disk read.
      */
     private fun warmPreferenceRepositories(scope: CoroutineScope) {
         scope.launch(Dispatchers.IO) {
@@ -127,7 +125,7 @@ class WarrenApplication : Application() {
                         violation,
                     )
                 }
-                .build()
+                .build(),
         )
 
         StrictMode.setVmPolicy(
@@ -140,7 +138,7 @@ class WarrenApplication : Application() {
                     }
                     android.util.Log.e("StrictMode", "StrictMode VM policy violation:", violation)
                 }
-                .build()
+                .build(),
         )
     }
 }

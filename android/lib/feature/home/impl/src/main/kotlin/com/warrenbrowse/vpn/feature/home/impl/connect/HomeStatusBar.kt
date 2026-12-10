@@ -9,8 +9,8 @@ internal data class HomeStatusBar(
 )
 
 /**
- * Stacked, the status bar sits on the sky alone, pale in every landscape, so its glyphs are dark
- * in both themes. Split ([split]), its right half sits on the page: the light theme's page carries
+ * Stacked, the status bar sits on the sky alone, pale in every landscape, so its glyphs are dark in
+ * both themes. Split ([split]), its right half sits on the page: the light theme's page carries
  * dark glyphs too, the dark theme's does not, so there the glyphs turn light and the sky under the
  * left half is darkened for them.
  */

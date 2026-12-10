@@ -63,11 +63,11 @@ class ExitSwitchedNotificationUseCaseTest {
         val versionInfo = VersionInfo(currentVersion = "1.0", isSupported = false)
         assertTrue(
             InAppNotification.ExitSwitched.priority <
-                InAppNotification.UnsupportedVersion(versionInfo).priority
+                InAppNotification.UnsupportedVersion(versionInfo).priority,
         )
         assertTrue(
             InAppNotification.ExitSwitched.priority >
-                InAppNotification.CloseToExpiry(daysLeft = 1).priority
+                InAppNotification.CloseToExpiry(daysLeft = 1).priority,
         )
     }
 }

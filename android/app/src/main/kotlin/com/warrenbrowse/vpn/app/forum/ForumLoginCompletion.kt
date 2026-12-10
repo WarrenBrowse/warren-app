@@ -1,11 +1,10 @@
 package com.warrenbrowse.vpn.app.forum
 
 /**
- * What a bound approval hands back (warren-connect `docs/FORUM-LOGIN-V2.md`):
- * the one-time code the browser that opened the sign-in must present, and on a
- * same-device approval the handoff URL that carries it to the default browser.
- * Both are live credentials until the session ends, so [toString] prints
- * neither and nothing here is ever journaled, logged or persisted.
+ * What a bound approval hands back (warren-connect `docs/FORUM-LOGIN-V2.md`): the one-time code the
+ * browser that opened the sign-in must present, and on a same-device approval the handoff URL that
+ * carries it to the default browser. Both are live credentials until the session ends, so
+ * [toString] prints neither and nothing here is ever journaled, logged or persisted.
  */
 data class ForumLoginCompletion(val code: String, val handoffUrl: String?) {
     override fun toString(): String =
@@ -23,10 +22,9 @@ enum class ForumCompletionScreen(val token: String) {
     /** The code, with the warning never to share it. */
     SHOW_CODE("show-code"),
     /**
-     * The code under the warning that the link was for a sign-in on another
-     * device: a same-device link answered without a handoff got the answer to
-     * a QR's id, so it lost its `xd=1` on the way, which is how a relayed
-     * approval reaches someone's own phone.
+     * The code under the warning that the link was for a sign-in on another device: a same-device
+     * link answered without a handoff got the answer to a QR's id, so it lost its `xd=1` on the
+     * way, which is how a relayed approval reaches someone's own phone.
      */
     SHOW_CODE_RELAYED("show-code-relayed"),
 }
@@ -40,9 +38,9 @@ enum class ForumHandoff(val token: String) {
 data class ForumCompletionPlan(val screen: ForumCompletionScreen, val handoff: ForumHandoff)
 
 /**
- * The screen and the handoff of an approved login, from how its sid arrived
- * and the completion the answer carried. Pinned by the `login.completion`
- * table of `fixtures/client-rules/forum_outcomes.json`.
+ * The screen and the handoff of an approved login, from how its sid arrived and the completion the
+ * answer carried. Pinned by the `login.completion` table of
+ * `fixtures/client-rules/forum_outcomes.json`.
  */
 fun forumCompletionPlan(
     approach: ForumLoginApproach,
@@ -55,7 +53,10 @@ fun forumCompletionPlan(
     return when (approach) {
         ForumLoginApproach.SAME_DEVICE_LINK ->
             if (hasHandoff) {
-                ForumCompletionPlan(ForumCompletionScreen.FINISHING_IN_BROWSER, ForumHandoff.OPEN_AT_ONCE)
+                ForumCompletionPlan(
+                    ForumCompletionScreen.FINISHING_IN_BROWSER,
+                    ForumHandoff.OPEN_AT_ONCE,
+                )
             } else {
                 ForumCompletionPlan(ForumCompletionScreen.SHOW_CODE_RELAYED, ForumHandoff.NEVER)
             }
@@ -76,10 +77,9 @@ fun forumCompletionPlan(
 private val COMPLETION_CODE = Regex("^[0-9]{6}$")
 
 /**
- * The completion of the envelope's `completion` object for the login of [sid],
- * or null when it is absent or malformed. A handoff that is not exactly this
- * session's is dropped and the code kept: another session's would finish
- * someone else's sign-in in this device's browser.
+ * The completion of the envelope's `completion` object for the login of [sid], or null when it is
+ * absent or malformed. A handoff that is not exactly this session's is dropped and the code kept:
+ * another session's would finish someone else's sign-in in this device's browser.
  */
 internal fun forumLoginCompletionOf(
     code: String?,
@@ -87,10 +87,9 @@ internal fun forumLoginCompletionOf(
     sid: String,
 ): ForumLoginCompletion? {
     if (code == null || !COMPLETION_CODE.matches(code)) return null
-    val handoff =
-        handoffUrl?.takeIf { url ->
-            FORUM_SID_REGEX.matches(sid) &&
-                url == "https://$ALLOWED_CONNECT_HOST/handoff#sid=$sid&code=$code"
-        }
+    val handoff = handoffUrl?.takeIf { url ->
+        FORUM_SID_REGEX.matches(sid) &&
+            url == "https://$ALLOWED_CONNECT_HOST/handoff#sid=$sid&code=$code"
+    }
     return ForumLoginCompletion(code, handoff)
 }

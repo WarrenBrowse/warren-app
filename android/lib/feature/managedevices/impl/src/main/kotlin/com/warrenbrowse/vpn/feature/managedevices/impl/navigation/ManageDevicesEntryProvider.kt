@@ -10,7 +10,7 @@ import com.warrenbrowse.vpn.feature.managedevices.impl.ManageDevices
 
 fun EntryProviderScope<NavKey2>.manageDevicesEntry(navigator: Navigator) {
     entry<ManageDevicesNavKey>(
-        metadata = ListDetailSceneStrategy.detailPane() + slideInHorizontalTransition()
+        metadata = ListDetailSceneStrategy.detailPane() + slideInHorizontalTransition(),
     ) {
         ManageDevices(navigator = navigator)
     }

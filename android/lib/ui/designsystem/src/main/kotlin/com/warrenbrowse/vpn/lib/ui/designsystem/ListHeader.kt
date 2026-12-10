@@ -18,12 +18,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.warrenbrowse.vpn.lib.ui.designsystem.preview.PreviewColumn
 import com.warrenbrowse.vpn.lib.ui.theme.Dimens
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 
 private val LIST_HEADER_MIN_HEIGHT = 48.dp
 
@@ -73,7 +73,7 @@ fun ListHeader(
                 Modifier.weight(1f, true).padding(start = Dimens.smallPadding),
                 color =
                     MaterialTheme.colorScheme.onBackground.copy(
-                        alpha = RelayListHeaderTokens.RelayListHeaderDividerAlpha
+                        alpha = RelayListHeaderTokens.RelayListHeaderDividerAlpha,
                     ),
             )
             actions?.invoke(this)

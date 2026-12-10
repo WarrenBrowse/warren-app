@@ -1,20 +1,16 @@
 package com.warrenbrowse.vpn.lib.ui.component
 
 import androidx.compose.foundation.background
-import com.warrenbrowse.vpn.lib.ui.theme.HomeTypography
-import com.warrenbrowse.vpn.lib.ui.theme.color.LocalWarrenSurfaces
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import com.warrenbrowse.vpn.lib.ui.designsystem.WarrenAlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
-import com.warrenbrowse.vpn.lib.ui.designsystem.WarrenTextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,10 +22,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.dp
-import com.warrenbrowse.vpn.lib.ui.theme.color.Alpha60
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.warrenbrowse.vpn.lib.ui.designsystem.WarrenAlertDialog
+import com.warrenbrowse.vpn.lib.ui.designsystem.WarrenTextButton
 import com.warrenbrowse.vpn.lib.ui.resource.R
+import com.warrenbrowse.vpn.lib.ui.theme.HomeTypography
+import com.warrenbrowse.vpn.lib.ui.theme.color.Alpha60
+import com.warrenbrowse.vpn.lib.ui.theme.color.LocalWarrenSurfaces
 import com.warrenbrowse.vpn.lib.ui.theme.color.warning
 
 private const val FORUM_URL = "https://forum.warrenbrowse.com/"
@@ -42,21 +42,18 @@ fun betaCapLabel(label: String, capBps: Long?): String {
 }
 
 /**
- * The beta identity badge: a "BETA" chip plus a one-line
- * degraded-service note, tappable to a small explanation dialog with a
- * forum link. Callers gate it on the compiled flavor
- * ([com.warrenbrowse.vpn.lib.repository.WarrenProductFlags.isBeta]);
- * the badge itself only renders what it is given. [capBps] is the
- * bandwidth cap in bits per second, null for "no cap".
+ * The beta identity badge: a "BETA" chip plus a one-line degraded-service note, tappable to a small
+ * explanation dialog with a forum link. Callers gate it on the compiled flavor
+ * ([com.warrenbrowse.vpn.lib.repository.WarrenProductFlags.isBeta]); the badge itself only renders
+ * what it is given. [capBps] is the bandwidth cap in bits per second, null for "no cap".
  *
- * [capResolved] says whether the cap is KNOWN at all. Until it is, the
- * note is held rather than rendered: the two wordings differ, so
- * printing the cap-unknown one first swapped the line under the user's
- * eyes a second into every cold start.
+ * [capResolved] says whether the cap is KNOWN at all. Until it is, the note is held rather than
+ * rendered: the two wordings differ, so printing the cap-unknown one first swapped the line under
+ * the user's eyes a second into every cold start.
  */
 /**
- * Where the badge sits (desktop BetaBadge): [Footer] opens the end of the home
- * footer; [Row] is the full-width settings row on a charcoal screen.
+ * Where the badge sits (desktop BetaBadge): [Footer] opens the end of the home footer; [Row] is the
+ * full-width settings row on a charcoal screen.
  */
 enum class BetaBadgeVariant {
     Footer,
@@ -136,10 +133,10 @@ private fun BetaRow(line: String?, onClick: () -> Unit, modifier: Modifier) {
             // `tertiary` role resolves to the deepest neutral in this scheme,
             // which painted the chip near-black.
             color = MaterialTheme.colorScheme.surface,
-            modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .background(MaterialTheme.colorScheme.warning)
-                .padding(horizontal = 8.dp, vertical = 2.dp),
+            modifier =
+                Modifier.clip(RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.warning)
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
         )
         if (line != null) {
             Text(
@@ -166,11 +163,12 @@ private fun BetaInfoDialog(capMbps: Int?, onDismiss: () -> Unit) {
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Text(
-                    text = if (capMbps != null) {
-                        stringResource(R.string.beta_dialog_cap_capped, capMbps)
-                    } else {
-                        stringResource(R.string.beta_dialog_cap)
-                    },
+                    text =
+                        if (capMbps != null) {
+                            stringResource(R.string.beta_dialog_cap_capped, capMbps)
+                        } else {
+                            stringResource(R.string.beta_dialog_cap)
+                        },
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(top = 8.dp),
                 )

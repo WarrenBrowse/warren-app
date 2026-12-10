@@ -43,8 +43,8 @@ private const val CONNECT_BUTTON_THROTTLE_MILLIS = 1000
 private val SHUFFLE_ICON_SIZE = 20.dp
 
 /**
- * The home controls (desktop `HomeControls`): the location row with its round flag and the
- * square shuffle beside it, then the full-width action button.
+ * The home controls (desktop `HomeControls`): the location row with its round flag and the square
+ * shuffle beside it, then the full-width action button.
  */
 @Composable
 @Suppress("LongParameterList")
@@ -124,7 +124,8 @@ private fun LocationRowContent(name: String, flagCode: String?) {
     val surfaces = LocalWarrenSurfaces.current
     Row(
         modifier =
-            Modifier.fillMaxSize().padding(start = controls.PaddingStart, end = controls.PaddingEnd),
+            Modifier.fillMaxSize()
+                .padding(start = controls.PaddingStart, end = controls.PaddingEnd),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(controls.RowGap),
     ) {
@@ -147,9 +148,9 @@ private fun LocationRowContent(name: String, flagCode: String?) {
 }
 
 /**
- * The round flag of the location's country (desktop `LocationFlag`), set straight on the field
- * with the mockup's inset hairline over it, so a flag with a white edge keeps its round. A pick
- * that names no country shows only its name.
+ * The round flag of the location's country (desktop `LocationFlag`), set straight on the field with
+ * the mockup's inset hairline over it, so a flag with a white edge keeps its round. A pick that
+ * names no country shows only its name.
  */
 @Composable
 private fun LocationFlag(countryCode: String?) {

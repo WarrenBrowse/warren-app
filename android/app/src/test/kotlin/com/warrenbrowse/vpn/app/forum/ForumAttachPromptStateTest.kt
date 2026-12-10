@@ -11,8 +11,10 @@ import org.junit.jupiter.api.Test
 class ForumAttachPromptStateTest {
 
     private val host = "connect.warrenbrowse.com"
-    private val linked = ForumAttachLink(sid = "0123456789abcdef0123456789abcdef", host = host, topicId = 42L)
-    private val second = ForumAttachLink(sid = "fedcba9876543210fedcba9876543210", host = host, topicId = 7L)
+    private val linked =
+        ForumAttachLink(sid = "0123456789abcdef0123456789abcdef", host = host, topicId = 42L)
+    private val second =
+        ForumAttachLink(sid = "fedcba9876543210fedcba9876543210", host = host, topicId = 7L)
 
     @Test
     fun a_second_link_arriving_after_a_terminal_outcome_starts_from_a_clean_prompt() {
@@ -63,7 +65,11 @@ class ForumAttachPromptStateTest {
     @Test
     fun the_terminal_outcomes_are_the_ones_no_retry_can_change() {
         for (outcome in
-            listOf(WarrenForumAttachOutcome.NotAuthor, WarrenForumAttachOutcome.Expired, WarrenForumAttachOutcome.TooLarge)) {
+            listOf(
+                WarrenForumAttachOutcome.NotAuthor,
+                WarrenForumAttachOutcome.Expired,
+                WarrenForumAttachOutcome.TooLarge,
+            )) {
             assertTrue(isTerminalAttachOutcome(outcome), "$outcome")
         }
         for (outcome in
@@ -209,7 +215,11 @@ class ForumAttachPromptStateTest {
 
         state.closePreview()
         assertNull(state.previewPath)
-        assertEquals(report, state.preview, "the file is kept for the approval, only the screen closes")
+        assertEquals(
+            report,
+            state.preview,
+            "the file is kept for the approval, only the screen closes",
+        )
 
         state.bind(second, token = 2L)
         assertNull(state.preview)

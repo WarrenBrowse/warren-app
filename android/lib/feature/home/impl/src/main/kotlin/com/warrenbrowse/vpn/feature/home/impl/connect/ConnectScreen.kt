@@ -5,14 +5,10 @@ import android.content.res.Resources
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.ReportDrawn
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
@@ -37,7 +33,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -55,24 +50,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.layout.SubcomposeLayout
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.dropShadow
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.shadow.Shadow
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewFontScale
 import androidx.compose.ui.tooling.preview.PreviewParameter
@@ -93,8 +81,8 @@ import com.warrenbrowse.vpn.common.compose.showSnackbarImmediately
 import com.warrenbrowse.vpn.core.LocalResultStore
 import com.warrenbrowse.vpn.core.NavKey2
 import com.warrenbrowse.vpn.core.Navigator
-import com.warrenbrowse.vpn.feature.autoconnect.api.AutoConnectNavKey
 import com.warrenbrowse.vpn.feature.appinfo.api.ChangelogNavKey
+import com.warrenbrowse.vpn.feature.autoconnect.api.AutoConnectNavKey
 import com.warrenbrowse.vpn.feature.home.api.Android16UpgradeInfoNavKey
 import com.warrenbrowse.vpn.feature.home.impl.connect.connectioninfo.AlwaysExpandedFeatureIndicators
 import com.warrenbrowse.vpn.feature.home.impl.connect.connectioninfo.isUnspecified
@@ -116,6 +104,7 @@ import com.warrenbrowse.vpn.lib.common.util.CreateVpnProfile
 import com.warrenbrowse.vpn.lib.common.util.openVpnSettings
 import com.warrenbrowse.vpn.lib.common.util.prepareVpnSafe
 import com.warrenbrowse.vpn.lib.common.util.removeHtmlTags
+import com.warrenbrowse.vpn.lib.common.util.runCatchingCancellable
 import com.warrenbrowse.vpn.lib.model.FeatureIndicator
 import com.warrenbrowse.vpn.lib.model.GeoIpLocation
 import com.warrenbrowse.vpn.lib.model.InAppNotification
@@ -126,10 +115,10 @@ import com.warrenbrowse.vpn.lib.model.forum.ForumHeaderButton
 import com.warrenbrowse.vpn.lib.model.loadBadgeOf
 import com.warrenbrowse.vpn.lib.model.wallet.WalletState
 import com.warrenbrowse.vpn.lib.model.wallet.shortWarrenAddress
+import com.warrenbrowse.vpn.lib.repository.ConnectFailure
 import com.warrenbrowse.vpn.lib.repository.ExitPin
 import com.warrenbrowse.vpn.lib.repository.ForumActivityState
 import com.warrenbrowse.vpn.lib.repository.WalletRepository
-import com.warrenbrowse.vpn.lib.repository.ConnectFailure
 import com.warrenbrowse.vpn.lib.repository.WarrenConnectResult
 import com.warrenbrowse.vpn.lib.repository.WarrenIncidentReporter
 import com.warrenbrowse.vpn.lib.repository.WarrenLocalSettingsRepository
@@ -146,7 +135,6 @@ import com.warrenbrowse.vpn.lib.tv.TvForumItem
 import com.warrenbrowse.vpn.lib.ui.component.BetaBadge
 import com.warrenbrowse.vpn.lib.ui.component.BetaBadgeVariant
 import com.warrenbrowse.vpn.lib.ui.component.ForumHeaderSlot
-import com.warrenbrowse.vpn.lib.ui.component.drawVerticalScrollbar
 import com.warrenbrowse.vpn.lib.ui.component.networkstats.ExitLoadAppearance
 import com.warrenbrowse.vpn.lib.ui.component.networkstats.ExitLoadBadge
 import com.warrenbrowse.vpn.lib.ui.component.networkstats.rememberSnapshotStale
@@ -154,14 +142,11 @@ import com.warrenbrowse.vpn.lib.ui.designsystem.WarrenSnackbar
 import com.warrenbrowse.vpn.lib.ui.resource.R
 import com.warrenbrowse.vpn.lib.ui.theme.AppTheme
 import com.warrenbrowse.vpn.lib.ui.theme.HomeTypography
-import com.warrenbrowse.vpn.lib.ui.theme.color.AlphaScrollbar
 import com.warrenbrowse.vpn.lib.ui.theme.color.LocalWarrenSurfaces
 import com.warrenbrowse.vpn.lib.ui.theme.tokens.DesignTokens
-import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
-import com.warrenbrowse.vpn.lib.common.util.runCatchingCancellable
 
 @Preview("Initial|Connected|Disconnected|Connecting|Error.VpnPermissionDenied")
 // Every state again at each system font scale, up to 200 %: the home controls
@@ -169,7 +154,7 @@ import com.warrenbrowse.vpn.lib.common.util.runCatchingCancellable
 @PreviewFontScale
 @Composable
 private fun PreviewAccountScreen(
-    @PreviewParameter(ConnectUiStatePreviewParameterProvider::class) state: ConnectUiState
+    @PreviewParameter(ConnectUiStatePreviewParameterProvider::class) state: ConnectUiState,
 ) {
     AppTheme {
         ConnectScreen(
@@ -290,7 +275,7 @@ fun Connect(navigator: Navigator, animatedVisibilityScope: AnimatedVisibilitySco
                         when (connectFailureMessage(result.reason)) {
                             R.string.connect_no_server_available -> noServerMessage
                             else -> genericErrorMessage
-                        }
+                        },
                 )
         }
     }
@@ -312,11 +297,12 @@ fun Connect(navigator: Navigator, animatedVisibilityScope: AnimatedVisibilitySco
     // is locked or ready.
     val walletRepository = koinInject<WalletRepository>()
     val walletState by walletRepository.state.collectAsStateWithLifecycle()
-    val fullPubkey = when (val s = walletState) {
-        is WalletState.Ready -> s.pubkey.value
-        is WalletState.Locked -> s.pubkey.value
-        WalletState.Absent -> null
-    }
+    val fullPubkey =
+        when (val s = walletState) {
+            is WalletState.Ready -> s.pubkey.value
+            is WalletState.Locked -> s.pubkey.value
+            WalletState.Absent -> null
+        }
     // Proactively refresh the subscription expiry once the wallet is present, so
     // the header "Time left" and the account "Paid until" reflect the server
     // state without waiting for a purchase/voucher. fetch() caches the result;
@@ -341,9 +327,10 @@ fun Connect(navigator: Navigator, animatedVisibilityScope: AnimatedVisibilitySco
     // signed fetch during composition and freeze the home screen. The fetch
     // itself only happens once the snapshot is an hour old (the daemon's
     // cadence), not on every return to this screen.
-    val relays: List<WarrenRelaySummary> by produceState(initialValue = relayProvider.list()) {
-        value = relayProvider.refreshIfStale()
-    }
+    val relays: List<WarrenRelaySummary> by
+        produceState(initialValue = relayProvider.list()) {
+            value = relayProvider.refreshIfStale()
+        }
     val exitPin by localSettings.exitPin.collectAsStateWithLifecycle()
     val cachedPinLabel by localSettings.exitPinLabel.collectAsStateWithLifecycle()
     val automaticLabel = stringResource(R.string.automatic)
@@ -351,7 +338,9 @@ fun Connect(navigator: Navigator, animatedVisibilityScope: AnimatedVisibilitySco
     // Looked up once per catalogue and pin, not on every recomposition.
     val pinnedRelay =
         remember(relays, exitPin) {
-            (exitPin as? ExitPin.Exit)?.let { pin -> relays.firstOrNull { it.exitId == pin.exitId } }
+            (exitPin as? ExitPin.Exit)?.let { pin ->
+                relays.firstOrNull { it.exitId == pin.exitId }
+            }
         }
     val resolvedPinLabel = pinnedRelay?.let { it.city.ifBlank { countryDisplayName(it.country) } }
     // Cached so the next cold start names the exit from the first frame.
@@ -396,16 +385,17 @@ fun Connect(navigator: Navigator, animatedVisibilityScope: AnimatedVisibilitySco
     // connect straight away. Without this, VpnService.establish() returns null
     // and Connect silently does nothing.
     val onConnectButtonClick: () -> Unit = {
-        context.prepareVpnSafe().fold(
-            ifLeft = { error ->
-                when (error) {
-                    is PrepareError.NotPrepared -> createVpnProfile.launch(error.prepareIntent)
-                    else ->
-                        co.touchlab.kermit.Logger.w { "VPN prepare blocked: $error" }
-                }
-            },
-            ifRight = { onWarrenConnectClick() },
-        )
+        context
+            .prepareVpnSafe()
+            .fold(
+                ifLeft = { error ->
+                    when (error) {
+                        is PrepareError.NotPrepared -> createVpnProfile.launch(error.prepareIntent)
+                        else -> co.touchlab.kermit.Logger.w { "VPN prepare blocked: $error" }
+                    }
+                },
+                ifRight = { onWarrenConnectClick() },
+            )
     }
 
     // The exit the shuffle must not land on: the live one when a tunnel exists,
@@ -453,14 +443,14 @@ fun Connect(navigator: Navigator, animatedVisibilityScope: AnimatedVisibilitySco
                     is PrepareError.OtherLegacyAlwaysOnVpn ->
                         launch {
                             snackbarHostState.showSnackbarImmediately(
-                                message = sideEffect.prepareError.toMessage(resources)
+                                message = sideEffect.prepareError.toMessage(resources),
                             )
                         }
 
                     is PrepareError.OtherAlwaysOnApp ->
                         launch {
                             snackbarHostState.showSnackbarImmediately(
-                                message = sideEffect.prepareError.toMessage(resources)
+                                message = sideEffect.prepareError.toMessage(resources),
                             )
                         }
                     is PrepareError.NotPrepared ->
@@ -469,7 +459,7 @@ fun Connect(navigator: Navigator, animatedVisibilityScope: AnimatedVisibilitySco
 
             ConnectViewModel.UiSideEffect.ConnectError.Generic ->
                 snackbarHostState.showSnackbarImmediately(
-                    message = resources.getString(R.string.error_occurred)
+                    message = resources.getString(R.string.error_occurred),
                 )
 
             is ConnectViewModel.UiSideEffect.ConnectError.PermissionDenied -> {
@@ -481,7 +471,7 @@ fun Connect(navigator: Navigator, animatedVisibilityScope: AnimatedVisibilitySco
                                     R.string.vpn_permission_denied_error
                                 } else {
                                     R.string.vpn_permission_denied_error_no_vpn_settings
-                                }
+                                },
                             ),
                         actionLabel =
                             if (sideEffect.systemVpnSettingsAvailable) {
@@ -495,7 +485,9 @@ fun Connect(navigator: Navigator, animatedVisibilityScope: AnimatedVisibilitySco
                                 launch {
                                     snackbarHostState.showSnackbarImmediately(
                                         message =
-                                            resources.getString(R.string.vpn_settings_not_available)
+                                            resources.getString(
+                                                R.string.vpn_settings_not_available,
+                                            ),
                                     )
                                 }
                             }
@@ -543,99 +535,103 @@ fun Connect(navigator: Navigator, animatedVisibilityScope: AnimatedVisibilitySco
                 onCopyPubkey = fullPubkey?.let { full -> { copyPubkey(full, pubkeyCopiedMsg) } },
                 onDisconnectClick = { warrenDisconnect.disconnect() },
                 onConnectClick = onConnectButtonClick,
-            // A shuffle with nothing to shuffle to is a button that silently
-            // does nothing, so it stays disabled until the catalogue offers one.
-            shuffleEnabled = shufflePicks.isNotEmpty(),
-            onShuffleClick = onShuffleClick,
-            onCancelClick = connectViewModel::onCancelClick,
-            onSwitchLocationClick =
-                // Switch location routes to the Warren picker (consumes
-                // RelayCatalog).
-                dropUnlessResumed {
-                    navigator.navigate(WarrenLocationPickerNavKey(connectOnPick = true))
-                },
-            onOpenAppListing = connectViewModel::openAppListing,
-            onManageAccountClick =
-                // "Manage account" routes to the wallet settings; Warren
-                // identity is the BIP39 wallet, not a server-side account.
-                dropUnlessResumed { navigator.navigate(WarrenWalletSettingsNavKey) },
-            onChangelogClick =
-                dropUnlessResumed { navigator.navigate(ChangelogNavKey(isModal = true)) },
-            onDismissChangelogClick = connectViewModel::dismissNewChangelogNotification,
-            onSettingsClick =
-                dropUnlessResumed {
-                    if (navigator.screenIsListDetailTargetWidth) {
-                        // Tablet detail-pane default for Settings is the
-                        // unified Warren tunnel toggles screen.
-                        navigator.navigate(SettingsNavKey, WarrenTunnelSettingsNavKey)
-                    } else {
-                        navigator.navigate(SettingsNavKey)
+                // A shuffle with nothing to shuffle to is a button that silently
+                // does nothing, so it stays disabled until the catalogue offers one.
+                shuffleEnabled = shufflePicks.isNotEmpty(),
+                onShuffleClick = onShuffleClick,
+                onCancelClick = connectViewModel::onCancelClick,
+                onSwitchLocationClick =
+                    // Switch location routes to the Warren picker (consumes
+                    // RelayCatalog).
+                    dropUnlessResumed {
+                        navigator.navigate(WarrenLocationPickerNavKey(connectOnPick = true))
+                    },
+                onOpenAppListing = connectViewModel::openAppListing,
+                onManageAccountClick =
+                    // "Manage account" routes to the wallet settings; Warren
+                    // identity is the BIP39 wallet, not a server-side account.
+                    dropUnlessResumed { navigator.navigate(WarrenWalletSettingsNavKey) },
+                onChangelogClick =
+                    dropUnlessResumed { navigator.navigate(ChangelogNavKey(isModal = true)) },
+                onDismissChangelogClick = connectViewModel::dismissNewChangelogNotification,
+                onSettingsClick =
+                    dropUnlessResumed {
+                        if (navigator.screenIsListDetailTargetWidth) {
+                            // Tablet detail-pane default for Settings is the
+                            // unified Warren tunnel toggles screen.
+                            navigator.navigate(SettingsNavKey, WarrenTunnelSettingsNavKey)
+                        } else {
+                            navigator.navigate(SettingsNavKey)
+                        }
+                    },
+                onAccountClick =
+                    dropUnlessResumed {
+                        // The "account" surface is the wallet (BIP39 identity), so
+                        // the account icon routes to the wallet settings.
+                        navigator.navigate(WarrenWalletSettingsNavKey)
+                    },
+                onNavigateToFeature =
+                    dropUnlessResumed { feature: FeatureIndicator ->
+                        navigator.navigate(feature.navKey())
+                    },
+                onClickDismissAndroid16UpgradeWarning =
+                    connectViewModel::dismissAndroid16UpgradeWarning,
+                onClickShowAndroid16UpgradeInfo =
+                    dropUnlessResumed { navigator.navigate(Android16UpgradeInfoNavKey) },
+                // The banner names the version it prompts for, so the dismissal is
+                // recorded against that version and the next release prompts again.
+                onClickDismissUpdateAvailable = {
+                    (uiState.inAppNotification as? InAppNotification.UpdateAvailable)?.let {
+                        connectViewModel.dismissUpdateAvailable(it.version)
                     }
                 },
-            onAccountClick =
-                dropUnlessResumed {
-                    // The "account" surface is the wallet (BIP39 identity), so
-                    // the account icon routes to the wallet settings.
-                    navigator.navigate(WarrenWalletSettingsNavKey)
-                },
-            onNavigateToFeature =
-                dropUnlessResumed { feature: FeatureIndicator ->
-                    navigator.navigate(feature.navKey())
-                },
-            onClickDismissAndroid16UpgradeWarning =
-                connectViewModel::dismissAndroid16UpgradeWarning,
-            onClickShowAndroid16UpgradeInfo =
-                dropUnlessResumed { navigator.navigate(Android16UpgradeInfoNavKey) },
-            // The banner names the version it prompts for, so the dismissal is
-            // recorded against that version and the next release prompts again.
-            onClickDismissUpdateAvailable = {
-                (uiState.inAppNotification as? InAppNotification.UpdateAvailable)?.let {
-                    connectViewModel.dismissUpdateAvailable(it.version)
-                }
-            },
-            onClickDismissExitSwitched = connectViewModel::acknowledgeExitSwitch,
-            // The dismissal is recorded against the notice's own key, so a
-            // later notice, or a rewrite of this one, raises the banner again.
-            onClickDismissNotice = {
-                when (val shown = uiState.inAppNotification) {
-                    is InAppNotification.OperatorNotice ->
-                        connectViewModel.dismissNotice(shown.notice.dismissalKey)
-                    // Keyed on the strike, so the next one raises the banner.
-                    is InAppNotification.AccountStrike ->
-                        connectViewModel.dismissNotice(shown.notice.strike.dismissalKey)
-                    else -> Unit
-                }
-            },
-            // By announcement id, and for good: the card is an event rather
-            // than a live statement, and it may already have handed over a
-            // code.
-            onClickDismissAnnouncement = {
-                (uiState.inAppNotification as? InAppNotification.LaunchAnnouncement)?.let {
-                    connectViewModel.dismissAnnouncement(it.announcement.id)
-                }
-            },
-            onClickReEnableAfterStandDown = connectViewModel::reEnableAfterStandDown,
-            onClickManageDevices = dropUnlessResumed { navigator.navigate(ManageDevicesNavKey) },
-            onClickShowAlwaysOnVpnGuide = dropUnlessResumed { navigator.navigate(AutoConnectNavKey) },
-            onClickDismissAlwaysOnVpnAdvice = connectViewModel::dismissAlwaysOnVpnAdvice,
-            forumSlot = forumSlot,
-            onForumClick =
-                dropUnlessResumed {
-                    when (forumHeaderButton) {
-                        ForumHeaderButton.ACTIVITY -> navigator.navigate(ForumActivityNavKey)
-                        ForumHeaderButton.COMMUNITY -> uriHandler.openUri(forumUrl)
-                        ForumHeaderButton.NONE -> Unit
+                onClickDismissExitSwitched = connectViewModel::acknowledgeExitSwitch,
+                // The dismissal is recorded against the notice's own key, so a
+                // later notice, or a rewrite of this one, raises the banner again.
+                onClickDismissNotice = {
+                    when (val shown = uiState.inAppNotification) {
+                        is InAppNotification.OperatorNotice ->
+                            connectViewModel.dismissNotice(shown.notice.dismissalKey)
+                        // Keyed on the strike, so the next one raises the banner.
+                        is InAppNotification.AccountStrike ->
+                            connectViewModel.dismissNotice(shown.notice.strike.dismissalKey)
+                        else -> Unit
                     }
                 },
+                // By announcement id, and for good: the card is an event rather
+                // than a live statement, and it may already have handed over a
+                // code.
+                onClickDismissAnnouncement = {
+                    (uiState.inAppNotification as? InAppNotification.LaunchAnnouncement)?.let {
+                        connectViewModel.dismissAnnouncement(it.announcement.id)
+                    }
+                },
+                onClickReEnableAfterStandDown = connectViewModel::reEnableAfterStandDown,
+                onClickManageDevices =
+                    dropUnlessResumed { navigator.navigate(ManageDevicesNavKey) },
+                onClickShowAlwaysOnVpnGuide =
+                    dropUnlessResumed { navigator.navigate(AutoConnectNavKey) },
+                onClickDismissAlwaysOnVpnAdvice = connectViewModel::dismissAlwaysOnVpnAdvice,
+                forumSlot = forumSlot,
+                onForumClick =
+                    dropUnlessResumed {
+                        when (forumHeaderButton) {
+                            ForumHeaderButton.ACTIVITY -> navigator.navigate(ForumActivityNavKey)
+                            ForumHeaderButton.COMMUNITY -> uriHandler.openUri(forumUrl)
+                            ForumHeaderButton.NONE -> Unit
+                        }
+                    },
             )
 
             pubkeyMismatch?.let { mismatch ->
                 val locationText =
-                    relays.firstOrNull { it.exitId == mismatch.exitId }?.let { relay ->
-                        val name = countryDisplayName(relay.country)
-                        if (relay.city.isBlank()) name.ifBlank { null }
-                        else stringResource(R.string.country_comma_city, name, relay.city)
-                    }
+                    relays
+                        .firstOrNull { it.exitId == mismatch.exitId }
+                        ?.let { relay ->
+                            val name = countryDisplayName(relay.country)
+                            if (relay.city.isBlank()) name.ifBlank { null }
+                            else stringResource(R.string.country_comma_city, name, relay.city)
+                        }
                 val saveFailedMessage = stringResource(R.string.warren_pubkey_warning_save_failed)
                 val exitGoneMessage = stringResource(R.string.warren_pubkey_warning_exit_gone)
                 val keyChangedAgainMessage =
@@ -656,13 +652,12 @@ fun Connect(navigator: Navigator, animatedVisibilityScope: AnimatedVisibilitySco
                             // with the newly observed key, then re-dispatch the
                             // connect. The dialog is dismissed only once the
                             // re-dispatch actually took.
-                            val saved =
-                                runCatching {
-                                    localSettings.trustExitKey(
-                                        mismatch.exitId,
-                                        mismatch.observedPubkeyHex,
-                                    )
-                                }
+                            val saved = runCatching {
+                                localSettings.trustExitKey(
+                                    mismatch.exitId,
+                                    mismatch.observedPubkeyHex,
+                                )
+                            }
                             val result =
                                 if (saved.isSuccess) {
                                     runCatchingCancellable { warrenConnect.connect() }.getOrNull()
@@ -862,7 +857,7 @@ fun ConnectScreen(
                     snackbarHostState,
                     snackbar = { snackbarData -> WarrenSnackbar(snackbarData = snackbarData) },
                 )
-            }
+            },
         ) {
             NavigationDrawerTv(
                 onSettingsClick = onSettingsClick,
@@ -962,13 +957,13 @@ private fun HomeContent(
             if (showHeader) {
                 Box(
                     Modifier.windowInsetsPadding(
-                            WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
+                            WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
                         )
                         .padding(
                             top = headerTop,
                             start = heroTokens.HeaderInset,
                             end = heroTokens.HeaderInset,
-                        )
+                        ),
                 ) {
                     header()
                 }
@@ -994,7 +989,7 @@ private fun HomeContent(
                 // tunnel comes up and the first chip appears.
                 Box(
                     Modifier.padding(top = DesignTokens.Home.Chips.MarginTop)
-                        .heightIn(min = DesignTokens.Home.Chips.Height)
+                        .heightIn(min = DesignTokens.Home.Chips.Height),
                 ) {
                     chips()
                 }
@@ -1007,19 +1002,19 @@ private fun HomeContent(
             BoxWithConstraints(
                 Modifier.fillMaxWidth()
                     .windowInsetsPadding(
-                        WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
+                        WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
                     )
                     .padding(
                         top =
                             if (showHeader) headerTop + toolbar.Height + NOTICES_GAP
-                            else statusTop + NOTICES_GAP
+                            else statusTop + NOTICES_GAP,
                     ),
                 contentAlignment = Alignment.TopCenter,
             ) {
                 Box(
                     Modifier.widthIn(max = HomeLayout.COLUMN_MAX_WIDTH.dp)
                         .fillMaxWidth()
-                        .animateContentSize()
+                        .animateContentSize(),
                 ) {
                     notifications()
                 }
@@ -1045,8 +1040,8 @@ private fun HomeContent(
                                     Brush.verticalGradient(
                                         0f to surfaces.homePage.copy(alpha = STATUS_SCRIM_ALPHA),
                                         1f to Color.Transparent,
-                                    )
-                                )
+                                    ),
+                                ),
                         )
                     }
                     // The pane's inner edge melts into the panel rather than cutting the art.
@@ -1058,8 +1053,8 @@ private fun HomeContent(
                                 Brush.horizontalGradient(
                                     0f to Color.Transparent,
                                     1f to surfaces.homePage,
-                                )
-                            )
+                                ),
+                            ),
                     )
                     headerSlot()
                     notices()
@@ -1067,7 +1062,7 @@ private fun HomeContent(
                 Column(
                     Modifier.weight(1f)
                         .fillMaxHeight()
-                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End))
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End)),
                 ) {
                     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                         val viewport = maxHeight
@@ -1089,7 +1084,7 @@ private fun HomeContent(
         } else {
             val columnModifier =
                 Modifier.windowInsetsPadding(
-                        WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
+                        WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
                     )
                     .padding(horizontal = panel.PaddingHorizontal)
             // The system's "remove animations" scales this to nothing, as reduced motion does on
@@ -1133,10 +1128,10 @@ private fun HomeContent(
 
 /**
  * Lays the home out by [HomeLayout]: the hero full width at the planned height, framed for the
- * height it is heading to; the header over its top, aligned to the centred column; the status,
- * the details card and the rest of the panel in that column under it, riding the overlap up over
- * the hero's fade. The content is at least the [viewport] tall, so the room left over sits above
- * the footer, and scrolls when it is taller.
+ * height it is heading to; the header over its top, aligned to the centred column; the status, the
+ * details card and the rest of the panel in that column under it, riding the overlap up over the
+ * hero's fade. The content is at least the [viewport] tall, so the room left over sits above the
+ * footer, and scrolls when it is taller.
  */
 @Composable
 @Suppress("LongParameterList")
@@ -1210,9 +1205,9 @@ private enum class HomeSlot {
 
 /**
  * The status bar sits on the top of the sky in every landscape, which is pale (the scenery's top
- * fills are all near white) under a scrim of at most 40 %, so dark glyphs keep their contrast
- * there in both themes, as the inked logo beside them does. The navigation bar sits on the footer
- * band, which follows the theme. Both are restored to the app's light glyphs on leaving.
+ * fills are all near white) under a scrim of at most 40 %, so dark glyphs keep their contrast there
+ * in both themes, as the inked logo beside them does. The navigation bar sits on the footer band,
+ * which follows the theme. Both are restored to the app's light glyphs on leaving.
  */
 @Composable
 private fun HomeSystemBarGlyphs(darkStatusGlyphs: Boolean) {
@@ -1231,53 +1226,57 @@ private fun HomeSystemBarGlyphs(darkStatusGlyphs: Boolean) {
 }
 
 /**
- * The remaining subscription time for the home footer ("29 days left"),
- * mirroring the desktop AppMainFooter time left. Hidden when there is no
- * subscription, when expired, and within the last 3 days (desktop closeToExpiry
- * threshold), where the in-app expiry banner surfaces the remaining time
- * instead.
+ * The remaining subscription time for the home footer ("29 days left"), mirroring the desktop
+ * AppMainFooter time left. Hidden when there is no subscription, when expired, and within the last
+ * 3 days (desktop closeToExpiry threshold), where the in-app expiry banner surfaces the remaining
+ * time instead.
  */
 internal fun accountTimeLeftLabel(
     context: android.content.Context,
     expiryUnixSecs: Long,
     nowSecs: Long = System.currentTimeMillis() / 1000,
     afterBeta: Boolean = false,
-): String? = when {
-    expiryUnixSecs <= 0L -> null
-    expiryUnixSecs - nowSecs <= 3L * 86_400 -> null
-    else -> {
-        val days = (expiryUnixSecs - nowSecs) / 86_400
-        // Coarsest non-zero unit, like the desktop formatRemainingTime: a year
-        // reads "1 year", not "400 days", and every unit goes through a plural
-        // resource so ru/pl/ar can inflect it. Whole days and the same two
-        // thresholds as the account card's RemainingTime, so the header and the
-        // card never name different units for one expiry.
-        val res = context.resources
-        // After the beta cap the footer keeps the bare duration (mockup 8d), where "left" would
-        // make the line run long.
-        val (yearsRes, monthsRes, daysRes) =
-            if (afterBeta) {
-                Triple(
-                    R.plurals.account_remaining_years,
-                    R.plurals.account_remaining_months,
-                    R.plurals.account_remaining_days,
-                )
-            } else {
-                Triple(R.plurals.home_years_left, R.plurals.home_months_left, R.plurals.home_days_left)
+): String? =
+    when {
+        expiryUnixSecs <= 0L -> null
+        expiryUnixSecs - nowSecs <= 3L * 86_400 -> null
+        else -> {
+            val days = (expiryUnixSecs - nowSecs) / 86_400
+            // Coarsest non-zero unit, like the desktop formatRemainingTime: a year
+            // reads "1 year", not "400 days", and every unit goes through a plural
+            // resource so ru/pl/ar can inflect it. Whole days and the same two
+            // thresholds as the account card's RemainingTime, so the header and the
+            // card never name different units for one expiry.
+            val res = context.resources
+            // After the beta cap the footer keeps the bare duration (mockup 8d), where "left" would
+            // make the line run long.
+            val (yearsRes, monthsRes, daysRes) =
+                if (afterBeta) {
+                    Triple(
+                        R.plurals.account_remaining_years,
+                        R.plurals.account_remaining_months,
+                        R.plurals.account_remaining_days,
+                    )
+                } else {
+                    Triple(
+                        R.plurals.home_years_left,
+                        R.plurals.home_months_left,
+                        R.plurals.home_days_left,
+                    )
+                }
+            when {
+                days >= 365 -> {
+                    val years = (days / 365).toInt()
+                    res.getQuantityString(yearsRes, years, years)
+                }
+                days >= 30 -> {
+                    val months = (days / 30).toInt()
+                    res.getQuantityString(monthsRes, months, months)
+                }
+                else -> res.getQuantityString(daysRes, days.toInt(), days.toInt())
             }
-        when {
-            days >= 365 -> {
-                val years = (days / 365).toInt()
-                res.getQuantityString(yearsRes, years, years)
-            }
-            days >= 30 -> {
-                val months = (days / 30).toInt()
-                res.getQuantityString(monthsRes, months, months)
-            }
-            else -> res.getQuantityString(daysRes, days.toInt(), days.toInt())
         }
     }
-}
 
 // A long value in the connection details does not fit a phone's width. The line
 // scrolls its overflow instead of dying in an ellipsis, dwelling at each end like
@@ -1383,8 +1382,7 @@ private fun FeatureIndicator.navKey(): NavKey2 =
         FeatureIndicator.MULTIHOP,
         FeatureIndicator.MULTIHOP_CIRCUIT -> WarrenMultihopSettingsNavKey
         FeatureIndicator.SPLIT_TUNNELING -> SplitTunnelingNavKey(isModal = true)
-        FeatureIndicator.APP_COUNTRIES ->
-            SplitTunnelingNavKey(isModal = true, countryPerApp = true)
+        FeatureIndicator.APP_COUNTRIES -> SplitTunnelingNavKey(isModal = true, countryPerApp = true)
         FeatureIndicator.PORT_FORWARDING -> WarrenPortForwardingSettingsNavKey
 
         FeatureIndicator.SERVER_IP_OVERRIDE -> WarrenTunnelSettingsNavKey

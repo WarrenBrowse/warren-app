@@ -12,18 +12,16 @@ import org.junit.jupiter.api.Test
 import org.w3c.dom.Element
 
 /**
- * Guards the package visibility a non-prod build needs to see the production
- * install at all. From Android 11 a `getPackageInfo` for a package the manifest
- * does not declare throws `NameNotFoundException`, exactly as it does for a
- * package that is genuinely absent, so a missing `<queries>` entry reports "no
- * production install" forever and the stand-down never fires. Nothing at
- * runtime can tell the two apart.
+ * Guards the package visibility a non-prod build needs to see the production install at all. From
+ * Android 11 a `getPackageInfo` for a package the manifest does not declare throws
+ * `NameNotFoundException`, exactly as it does for a package that is genuinely absent, so a missing
+ * `<queries>` entry reports "no production install" forever and the stand-down never fires. Nothing
+ * at runtime can tell the two apart.
  *
- * The entry belongs to the non-prod flavor manifests: prod has no higher
- * environment to look for, and declaring it there would only widen prod's
- * visibility for nothing. That also means CI never compiles the flavor that
- * carries it (`testAllUnitTests` reaches `testProdDebugUnitTest` only), which
- * is why this test reads the manifests off the filesystem.
+ * The entry belongs to the non-prod flavor manifests: prod has no higher environment to look for,
+ * and declaring it there would only widen prod's visibility for nothing. That also means CI never
+ * compiles the flavor that carries it (`testAllUnitTests` reaches `testProdDebugUnitTest` only),
+ * which is why this test reads the manifests off the filesystem.
  */
 class ProductionPackageQueryTest {
 
@@ -40,14 +38,13 @@ class ProductionPackageQueryTest {
 
     @Test
     fun `every non-prod flavor queries the production package`() {
-        val failures =
-            NON_PROD_FLAVORS.mapNotNull { flavor ->
-                if (PROD_APPLICATION_ID in queriedPackages(flavorManifest(flavor))) {
-                    null
-                } else {
-                    "$flavor: no <queries> entry for $PROD_APPLICATION_ID"
-                }
+        val failures = NON_PROD_FLAVORS.mapNotNull { flavor ->
+            if (PROD_APPLICATION_ID in queriedPackages(flavorManifest(flavor))) {
+                null
+            } else {
+                "$flavor: no <queries> entry for $PROD_APPLICATION_ID"
             }
+        }
         assertTrue(failures.isEmpty(), failures.joinToString("\n"))
     }
 
@@ -79,7 +76,10 @@ class ProductionPackageQueryTest {
     /** The package names a manifest declares inside `<queries>`, in document order. */
     private fun queriedPackages(manifest: File): List<String> {
         val root =
-            DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(manifest).documentElement
+            DocumentBuilderFactory.newInstance()
+                .newDocumentBuilder()
+                .parse(manifest)
+                .documentElement
         val queries = root.getElementsByTagName("queries")
         return (0 until queries.length).flatMap { index ->
             val packages = (queries.item(index) as Element).getElementsByTagName("package")

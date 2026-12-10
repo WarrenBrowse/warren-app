@@ -18,19 +18,17 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
 /**
- * Whether the subscription has lapsed, as one boolean the root composable
- * collects.
+ * Whether the subscription has lapsed, as one boolean the root composable collects.
  *
- * The root used to collect the cached expiry, the whole tunnel state and a
- * 60 s clock itself, which recomposed the entire app shell (and rebuilt its
- * navigation entry provider) on every tunnel transition, right through the
- * connect animation. Everything the verdict depends on is combined here, so
- * the shell recomposes only when the verdict itself changes.
+ * The root used to collect the cached expiry, the whole tunnel state and a 60 s clock itself, which
+ * recomposed the entire app shell (and rebuilt its navigation entry provider) on every tunnel
+ * transition, right through the connect animation. Everything the verdict depends on is combined
+ * here, so the shell recomposes only when the verdict itself changes.
  *
- * The tunnel contributes one bit, the exit having refused the account, and
- * only its changes propagate. The clock re-evaluates on the exact expiry
- * boundary so the gate raises itself the moment the subscription lapses
- * while the app is open (iOS timer parity), and on a coarse tick between.
+ * The tunnel contributes one bit, the exit having refused the account, and only its changes
+ * propagate. The clock re-evaluates on the exact expiry boundary so the gate raises itself the
+ * moment the subscription lapses while the app is open (iOS timer parity), and on a coarse tick
+ * between.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class OutOfTimeGateViewModel(
@@ -85,7 +83,10 @@ internal fun WarrenConnectedInfo.refusedAccount(): Boolean =
         else -> false
     }
 
-/** Seconds until the verdict is worth re-evaluating: the expiry boundary when it is near, a coarse tick otherwise. */
+/**
+ * Seconds until the verdict is worth re-evaluating: the expiry boundary when it is near, a coarse
+ * tick otherwise.
+ */
 internal fun reevaluationDelaySecs(expiryUnixSecs: Long, nowSecs: Long): Long {
     val untilExpiry = expiryUnixSecs - nowSecs
     return if (untilExpiry in 1..OUT_OF_TIME_TICK_SECS) untilExpiry else OUT_OF_TIME_TICK_SECS

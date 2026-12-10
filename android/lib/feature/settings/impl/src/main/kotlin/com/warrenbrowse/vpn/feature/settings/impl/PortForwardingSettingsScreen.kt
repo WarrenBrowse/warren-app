@@ -45,14 +45,13 @@ import com.warrenbrowse.vpn.lib.ui.theme.Dimens
 import org.koin.compose.koinInject
 
 /**
- * Dedicated Port forwarding settings page (desktop `PortForwardingSettingsView`
- * parity): an explainer plus the enable switch and, once enabled, the Android
- * preferred-port / protocol / lifetime controls and the live NAT-PMP status.
+ * Dedicated Port forwarding settings page (desktop `PortForwardingSettingsView` parity): an
+ * explainer plus the enable switch and, once enabled, the Android preferred-port / protocol /
+ * lifetime controls and the live NAT-PMP status.
  *
- * Warren keeps the single preferred-port model rather than the desktop
- * multi-rule editor: the desktop editor depends on daemon plumbing (a live
- * mapping table over the control channel) that the Android client does not
- * have, so mappings are applied at (re)connect time instead.
+ * Warren keeps the single preferred-port model rather than the desktop multi-rule editor: the
+ * desktop editor depends on daemon plumbing (a live mapping table over the control channel) that
+ * the Android client does not have, so mappings are applied at (re)connect time instead.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -91,11 +90,11 @@ fun WarrenPortForwardingSettings(navigator: Navigator) {
         },
     ) { modifier ->
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .then(modifier)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = Dimens.sideMargin, vertical = Dimens.mediumPadding),
+            modifier =
+                Modifier.fillMaxSize()
+                    .then(modifier)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = Dimens.sideMargin, vertical = Dimens.mediumPadding),
             verticalArrangement = Arrangement.spacedBy(Dimens.mediumPadding),
         ) {
             TunnelChangesBanner(connectedInfo) { reconnectInvoker.reconnect() }
@@ -126,11 +125,12 @@ fun WarrenPortForwardingSettings(navigator: Navigator) {
                     onExternalPortChange = repo::setNatPmpExternalPort,
                     lifetimeSecs = natPmpLifetime,
                     onLifetimeChange = repo::setNatPmpLifetimeSecs,
-                    statusLabel = natPmpStatusLabel(
-                        context = LocalContext.current,
-                        tunnelConnected = connectedInfo is WarrenConnectedInfo.Connected,
-                        json = natPmpStatusJson,
-                    ),
+                    statusLabel =
+                        natPmpStatusLabel(
+                            context = LocalContext.current,
+                            tunnelConnected = connectedInfo is WarrenConnectedInfo.Connected,
+                            json = natPmpStatusJson,
+                        ),
                     portConflict = portConflict,
                     portBlock = rememberNatPmpPortBlock(natPmpStatusJson),
                     // "Assign a free port" drops the pin to 0 so the exit picks
@@ -152,11 +152,10 @@ fun WarrenPortForwardingSettings(navigator: Navigator) {
 }
 
 /**
- * The account's port-forward standing (desktop
- * `PortForwardingStanding`): the ban in force with the day it lapses, then
- * every live warning with its case reference, and how to contest one. The
- * references are shown here and in the strike notice only, the one place the
- * reader needs them to write to the abuse desk.
+ * The account's port-forward standing (desktop `PortForwardingStanding`): the ban in force with the
+ * day it lapses, then every live warning with its case reference, and how to contest one. The
+ * references are shown here and in the strike notice only, the one place the reader needs them to
+ * write to the abuse desk.
  */
 @Composable
 private fun AccountStandingSection(standing: AccountStanding) {
@@ -179,7 +178,8 @@ private fun AccountStandingSection(standing: AccountStanding) {
                 color = MaterialTheme.colorScheme.onSurface,
             )
             standing.strikes.forEachIndexed { index, strike ->
-                val notice = StrikeNotice(strike, ordinal = index + 1, threshold = standing.threshold)
+                val notice =
+                    StrikeNotice(strike, ordinal = index + 1, threshold = standing.threshold)
                 Text(
                     text =
                         AccountStandingText.warning(context, notice, locale) +
@@ -192,15 +192,17 @@ private fun AccountStandingSection(standing: AccountStanding) {
             val uriHandler = LocalUriHandler.current
             val email = stringResource(R.string.abuse_contact_email)
             Text(
-                text = clickableAnnotatedString(
-                    text = stringResource(R.string.account_strike_contest),
-                    argument = email,
-                    linkStyle = SpanStyle(
-                        color = MaterialTheme.colorScheme.onSurface,
-                        textDecoration = TextDecoration.Underline,
+                text =
+                    clickableAnnotatedString(
+                        text = stringResource(R.string.account_strike_contest),
+                        argument = email,
+                        linkStyle =
+                            SpanStyle(
+                                color = MaterialTheme.colorScheme.onSurface,
+                                textDecoration = TextDecoration.Underline,
+                            ),
+                        onClick = { uriHandler.openUri("mailto:$email") },
                     ),
-                    onClick = { uriHandler.openUri("mailto:$email") },
-                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -209,25 +211,26 @@ private fun AccountStandingSection(standing: AccountStanding) {
 }
 
 /**
- * An open port is reachable by anyone, so a third-party abuse report can reach
- * us about it. Stating the strike rule here, rather than only in the terms, is
- * what makes the consequence foreseeable to whoever opens the port. Only the
- * appeal URL is the link target: a whole clickable paragraph gives a screen
- * reader no way to tell where the link is.
+ * An open port is reachable by anyone, so a third-party abuse report can reach us about it. Stating
+ * the strike rule here, rather than only in the terms, is what makes the consequence foreseeable to
+ * whoever opens the port. Only the appeal URL is the link target: a whole clickable paragraph gives
+ * a screen reader no way to tell where the link is.
  */
 @Composable
 private fun AbuseNotice() {
     val uriHandler = LocalUriHandler.current
     Text(
-        text = clickableAnnotatedString(
-            text = stringResource(R.string.port_forwarding_abuse_notice),
-            argument = stringResource(R.string.reports_url),
-            linkStyle = SpanStyle(
-                color = MaterialTheme.colorScheme.onSurface,
-                textDecoration = TextDecoration.Underline,
+        text =
+            clickableAnnotatedString(
+                text = stringResource(R.string.port_forwarding_abuse_notice),
+                argument = stringResource(R.string.reports_url),
+                linkStyle =
+                    SpanStyle(
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textDecoration = TextDecoration.Underline,
+                    ),
+                onClick = uriHandler::openUri,
             ),
-            onClick = uriHandler::openUri,
-        ),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )

@@ -6,10 +6,9 @@ import kotlin.test.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * The picker's offer used to come from the framework's `LocaleConfig`, which
- * exists only from API 33. It is now read off the app's own locale-config on
- * every API level, so this is where "which languages are offered, in which
- * order" is pinned.
+ * The picker's offer used to come from the framework's `LocaleConfig`, which exists only from
+ * API 33. It is now read off the app's own locale-config on every API level, so this is where
+ * "which languages are offered, in which order" is pinned.
  */
 class SupportedLocalesTest {
 
@@ -52,7 +51,8 @@ class SupportedLocalesTest {
 
     @Test
     fun the_shipped_locale_config_reaches_the_picker_as_offered_languages() {
-        val offered = supportedLocalesFromTags(readLocaleConfigTags(StaxPullParser(shippedLocaleConfig())))
+        val offered =
+            supportedLocalesFromTags(readLocaleConfigTags(StaxPullParser(shippedLocaleConfig())))
 
         assertEquals(24, offered.size)
         assertTrue(
@@ -68,8 +68,8 @@ class SupportedLocalesTest {
         val tags =
             readLocaleConfigTags(
                 StaxPullParser(
-                    """<locale-config><locale name="fr"/></locale-config>"""
-                )
+                    """<locale-config><locale name="fr"/></locale-config>""",
+                ),
             )
 
         assertTrue(tags.isEmpty())
@@ -82,8 +82,8 @@ class SupportedLocalesTest {
         val tags =
             readLocaleConfigTags(
                 StaxPullParser(
-                    """<locale-config xmlns:android="$ANDROID_NS"><locale android:name="fr">"""
-                )
+                    """<locale-config xmlns:android="$ANDROID_NS"><locale android:name="fr">""",
+                ),
             )
 
         assertTrue(tags.isEmpty())
@@ -95,8 +95,8 @@ class SupportedLocalesTest {
             readLocaleConfigTags(
                 StaxPullParser(
                     """<locale-config xmlns:android="$ANDROID_NS"><locale/>""" +
-                        """<locale android:name="fr"/></locale-config>"""
-                )
+                        """<locale android:name="fr"/></locale-config>""",
+                ),
             )
 
         assertEquals(listOf("fr"), tags)

@@ -9,12 +9,11 @@ import com.warrenbrowse.vpn.lib.repository.ConnectionProxy
 import com.warrenbrowse.vpn.lib.repository.WarrenQuinnDisconnectInvoker
 
 /**
- * Sends [KEY_DISCONNECT_ACTION] to the running [WarrenVpnService]. The
- * service then routes the disconnect through the Quinn adapter.
+ * Sends [KEY_DISCONNECT_ACTION] to the running [WarrenVpnService]. The service then routes the
+ * disconnect through the Quinn adapter.
  *
- * Held by Koin as a singleton so any caller (Connect button,
- * notification action, tile service) can issue the disconnect without
- * having to compose the Intent themselves.
+ * Held by Koin as a singleton so any caller (Connect button, notification action, tile service) can
+ * issue the disconnect without having to compose the Intent themselves.
  */
 class WarrenDisconnectUseCase(
     private val context: Context,
@@ -22,9 +21,10 @@ class WarrenDisconnectUseCase(
 ) : WarrenQuinnDisconnectInvoker {
 
     override fun disconnect() {
-        val intent = Intent(context, WarrenVpnService::class.java).apply {
-            action = KEY_DISCONNECT_ACTION
-        }
+        val intent =
+            Intent(context, WarrenVpnService::class.java).apply {
+                action = KEY_DISCONNECT_ACTION
+            }
         // The service round trip is not instant, and the card must stop
         // offering a live Disconnect the moment the teardown is asked for.
         connectionProxy.onDisconnectRequested()

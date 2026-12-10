@@ -2,21 +2,6 @@ package com.warrenbrowse.vpn.feature.splittunneling.impl
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import java.text.Collator
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.WhileSubscribed
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import com.warrenbrowse.vpn.feature.splittunneling.impl.applist.AppData
 import com.warrenbrowse.vpn.feature.splittunneling.impl.applist.ApplicationsProvider
 import com.warrenbrowse.vpn.feature.splittunneling.impl.countries.countryPicker
@@ -38,10 +23,25 @@ import com.warrenbrowse.vpn.lib.repository.UserPreferencesRepository
 import com.warrenbrowse.vpn.lib.repository.WarrenAppRoutesStatusProvider
 import com.warrenbrowse.vpn.lib.repository.WarrenRelayProvider
 import com.warrenbrowse.vpn.lib.repository.WarrenRelaySummary
+import java.text.Collator
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.WhileSubscribed
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
- * App routing: the default route, the rules, and the pages that change them. Every change is a
- * plan of the settings model ([AppRoutingSettings.planAppRoute], [AppRoutingSettings.planDefaultRoute])
+ * App routing: the default route, the rules, and the pages that change them. Every change is a plan
+ * of the settings model ([AppRoutingSettings.planAppRoute], [AppRoutingSettings.planDefaultRoute])
  * that the repository writes in order, so the precedence and the safe order stay in one place.
  */
 @Suppress("TooManyFunctions", "LongParameterList")
@@ -119,7 +119,8 @@ class SplitTunnelingViewModel(
                 inputs,
                 catalogue,
                 pending ->
-                Lc.Content(state(sources, inputs, catalogue, pending)) as Lc<Loading, AppRoutingUiState>
+                Lc.Content(state(sources, inputs, catalogue, pending))
+                    as Lc<Loading, AppRoutingUiState>
             }
             .stateIn(
                 viewModelScope,
@@ -186,7 +187,7 @@ class SplitTunnelingViewModel(
                             inputs.pickerSearch,
                             inputs.pickerExpanded,
                             countryName,
-                        )
+                        ),
                     )
             }
         return AppRoutingUiState(
@@ -308,8 +309,8 @@ class SplitTunnelingViewModel(
     }
 
     /**
-     * Plans a change against the settings as they are and writes it, unless it makes a few apps
-     * the only ones in the VPN where every app uses it now: that one waits for the user's answer.
+     * Plans a change against the settings as they are and writes it, unless it makes a few apps the
+     * only ones in the VPN where every app uses it now: that one waits for the user's answer.
      */
     private fun change(app: AppData?, plan: (AppRoutingSettings) -> List<RoutingOp>) {
         viewModelScope.launch(dispatcher) {

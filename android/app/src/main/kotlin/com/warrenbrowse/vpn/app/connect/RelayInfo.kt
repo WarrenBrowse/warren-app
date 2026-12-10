@@ -5,13 +5,12 @@ import kotlinx.serialization.Serializable
 
 /**
  * Kotlin counterpart of the JSON object returned by
- * [com.warrenbrowse.vpn.jni.WarrenJni.listRelays]. Shape lives here in
- * the `app` module rather than in `lib/model` because the consumer (the
- * location-picker UI) is itself in `app`/feature land; promoting it
- * to a lib module makes sense once a second consumer appears.
+ * [com.warrenbrowse.vpn.jni.WarrenJni.listRelays]. Shape lives here in the `app` module rather than
+ * in `lib/model` because the consumer (the location-picker UI) is itself in `app`/feature land;
+ * promoting it to a lib module makes sense once a second consumer appears.
  *
- * Field names mirror the Rust-side JSON keys exactly (snake_case) so we
- * avoid hand-rolling a SerialName mapping for every field.
+ * Field names mirror the Rust-side JSON keys exactly (snake_case) so we avoid hand-rolling a
+ * SerialName mapping for every field.
  */
 @Serializable
 data class RelayInfo(

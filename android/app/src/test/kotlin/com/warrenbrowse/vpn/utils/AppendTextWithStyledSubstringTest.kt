@@ -2,8 +2,8 @@ package com.warrenbrowse.vpn.utils
 
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import kotlin.test.assertEquals
 import com.warrenbrowse.vpn.lib.ui.component.appendTextWithStyledSubstring
+import kotlin.test.assertEquals
 import org.junit.jupiter.api.Test
 
 class AppendTextWithStyledSubstringTest {

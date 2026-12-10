@@ -5,8 +5,8 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
 /**
- * The desktop `forum-activity-monitor.spec.ts`, rule for rule. A digest is one
- * hex character per slot; slot 2 is the one under test.
+ * The desktop `forum-activity-monitor.spec.ts`, rule for rule. A digest is one hex character per
+ * slot; slot 2 is the one under test.
  */
 class ForumActivityMonitorTest {
 
@@ -31,7 +31,7 @@ class ForumActivityMonitorTest {
                     override fun publishUnread(count: Int) {
                         published += count
                     }
-                }
+                },
             )
         monitor.setEnabled(true)
         monitor.setSlot(2)

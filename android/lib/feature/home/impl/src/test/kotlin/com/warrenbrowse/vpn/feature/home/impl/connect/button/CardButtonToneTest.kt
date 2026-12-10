@@ -51,7 +51,12 @@ class CardButtonToneTest {
     fun `connect is a solid fill`() {
         val s = WarrenSurfaces.Dark
         assertEquals(
-            CardButtonColors(s.homeConnect, s.homeConnectPressed, Color.Transparent, s.homeConnectText),
+            CardButtonColors(
+                s.homeConnect,
+                s.homeConnectPressed,
+                Color.Transparent,
+                s.homeConnectText,
+            ),
             CardButtonTone.Connect.colors(s),
         )
     }
@@ -69,7 +74,12 @@ class CardButtonToneTest {
             CardButtonTone.Disconnect.colors(s),
         )
         assertEquals(
-            CardButtonColors(Color.Transparent, s.homeCancelHover, s.homeCancelLine, s.homeCancelText),
+            CardButtonColors(
+                Color.Transparent,
+                s.homeCancelHover,
+                s.homeCancelLine,
+                s.homeCancelText,
+            ),
             CardButtonTone.Cancel.colors(s),
         )
     }

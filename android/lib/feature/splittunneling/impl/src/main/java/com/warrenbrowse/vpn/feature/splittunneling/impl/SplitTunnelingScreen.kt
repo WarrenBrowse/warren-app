@@ -131,7 +131,7 @@ fun SharedTransitionScope.SplitTunneling(
                             FeatureIndicator.APP_COUNTRIES
                         } else {
                             FeatureIndicator.SPLIT_TUNNELING
-                        }
+                        },
                 ),
                 animatedVisibilityScope = animatedVisibilityScope,
             ),
@@ -253,7 +253,7 @@ private fun LazyListScope.defaultRouteSection(
                     when (defaultRoute) {
                         DefaultRoute.Vpn -> R.string.app_routing_default_vpn_help
                         DefaultRoute.Direct -> R.string.app_routing_default_direct_help
-                    }
+                    },
                 ),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -271,7 +271,7 @@ private fun DefaultRouteChoice(defaultRoute: DefaultRoute, onChoose: (DefaultRou
                 .height(IntrinsicSegmentHeight)
                 .clip(CardShape)
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                .selectableGroup()
+                .selectableGroup(),
     ) {
         DefaultRoute.entries.forEach { route ->
             val selected = route == defaultRoute
@@ -281,7 +281,7 @@ private fun DefaultRouteChoice(defaultRoute: DefaultRoute, onChoose: (DefaultRou
                         .fillMaxSize()
                         .background(
                             if (selected) MaterialTheme.colorScheme.positive
-                            else MaterialTheme.colorScheme.surfaceContainerHigh
+                            else MaterialTheme.colorScheme.surfaceContainerHigh,
                         )
                         .selectable(
                             selected = selected,
@@ -297,7 +297,7 @@ private fun DefaultRouteChoice(defaultRoute: DefaultRoute, onChoose: (DefaultRou
                             when (route) {
                                 DefaultRoute.Vpn -> R.string.app_route_through_vpn
                                 DefaultRoute.Direct -> R.string.app_route_outside_vpn
-                            }
+                            },
                         ),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
@@ -346,7 +346,10 @@ private fun LazyListScope.rulesSection(
             }
         state.rules.isEmpty() && state.fullTunnelFallback ->
             item(key = "fallback") {
-                InfoCard(text = stringResource(R.string.app_routing_fallback_warning), warning = true)
+                InfoCard(
+                    text = stringResource(R.string.app_routing_fallback_warning),
+                    warning = true,
+                )
             }
     }
     items(items = state.rules, key = { it.app.packageName.value }) { rule ->
@@ -405,9 +408,12 @@ private fun InfoCard(text: String, warning: Boolean) {
                 .clip(CardShape)
                 .background(
                     if (warning) MaterialTheme.colorScheme.warning.copy(alpha = WarningFill)
-                    else MaterialTheme.colorScheme.surfaceContainer
+                    else MaterialTheme.colorScheme.surfaceContainer,
                 )
-                .padding(horizontal = Dimens.mediumPadding, vertical = Dimens.cellStartPadding - 2.dp)
+                .padding(
+                    horizontal = Dimens.mediumPadding,
+                    vertical = Dimens.cellStartPadding - 2.dp,
+                )
                 .semantics(mergeDescendants = true) {},
         horizontalArrangement = Arrangement.spacedBy(Dimens.smallPadding + 2.dp),
     ) {
@@ -477,7 +483,7 @@ private fun NarrowingDialog(confirmation: NarrowingConfirmation, actions: AppRou
         titleType =
             if (app != null) {
                 InfoConfirmationDialogTitleType.IconAndTitle(
-                    stringResource(R.string.app_country_only_app_title, app.name)
+                    stringResource(R.string.app_country_only_app_title, app.name),
                 )
             } else {
                 InfoConfirmationDialogTitleType.IconOnly
@@ -489,7 +495,7 @@ private fun NarrowingDialog(confirmation: NarrowingConfirmation, actions: AppRou
             text =
                 stringResource(
                     if (app != null) R.string.app_route_only_app
-                    else R.string.app_routing_default_direct_confirm
+                    else R.string.app_routing_default_direct_confirm,
                 ),
             color = MaterialTheme.colorScheme.onSurface,
             style = MaterialTheme.typography.bodySmall,

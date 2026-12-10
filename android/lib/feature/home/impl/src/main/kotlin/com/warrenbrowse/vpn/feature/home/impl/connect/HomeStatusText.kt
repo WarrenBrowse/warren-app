@@ -36,7 +36,8 @@ internal fun homeStatus(
 ): HomeStatus {
     val visible = HomeLine.Res(R.string.you_are_visible)
     val protectedLine = HomeLine.Res(R.string.you_are_protected)
-    val place = location?.takeIf { it.country.isNotBlank() }?.let { HomeLine.Place(it.country, it.city) }
+    val place =
+        location?.takeIf { it.country.isNotBlank() }?.let { HomeLine.Place(it.country, it.city) }
     return when (state.connectionPhase(hostOffline)) {
         ConnectionPhase.Exposed ->
             HomeStatus(
@@ -45,7 +46,11 @@ internal fun homeStatus(
                 HomeLine.Res(R.string.connection_not_encrypted),
             )
         ConnectionPhase.Blocked ->
-            HomeStatus(R.string.home_status_blocked, HomeLine.Res(R.string.home_connection_blocked), null)
+            HomeStatus(
+                R.string.home_status_blocked,
+                HomeLine.Res(R.string.home_connection_blocked),
+                null,
+            )
         ConnectionPhase.Interrupted ->
             HomeStatus(
                 R.string.home_status_interrupted,
@@ -89,7 +94,9 @@ internal fun placeName(
 ): String {
     val country = countryNames.first()
     val trimmed = city?.trim()
-    return if (trimmed.isNullOrEmpty() || countryNames.any { it.equals(trimmed, ignoreCase = true) }) {
+    return if (
+        trimmed.isNullOrEmpty() || countryNames.any { it.equals(trimmed, ignoreCase = true) }
+    ) {
         country
     } else {
         cityCountry(trimmed, country)
@@ -115,8 +122,8 @@ internal fun locationRowLine(
 }
 
 /**
- * The country whose round flag leads the location row (desktop `LocationFlag`): the exit's once
- * the row names it, the selection's otherwise; none for a pick that names no country (Automatic).
+ * The country whose round flag leads the location row (desktop `LocationFlag`): the exit's once the
+ * row names it, the selection's otherwise; none for a pick that names no country (Automatic).
  */
 internal fun locationFlagCode(line: HomeLine?, selectedCountryCode: String?): String? {
     val code = (line as? HomeLine.ExitPlace)?.countryCode ?: selectedCountryCode

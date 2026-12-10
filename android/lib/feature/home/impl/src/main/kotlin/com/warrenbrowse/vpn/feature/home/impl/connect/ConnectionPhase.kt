@@ -5,10 +5,9 @@ import com.warrenbrowse.vpn.lib.model.TunnelState
 import com.warrenbrowse.vpn.lib.ui.resource.R
 
 /**
- * The five presentation phases of the connection, mirroring the desktop
- * `connection-phase.ts`. One source of truth drives the scenery hero, the
- * status pill, its eye and the status copy together, so they can never
- * drift apart across states.
+ * The five presentation phases of the connection, mirroring the desktop `connection-phase.ts`. One
+ * source of truth drives the scenery hero, the status pill, its eye and the status copy together,
+ * so they can never drift apart across states.
  */
 enum class ConnectionPhase {
     Exposed,
@@ -42,7 +41,8 @@ fun TunnelState.connectionPhase(hostOffline: Boolean = false): ConnectionPhase =
 fun ConnectionPhase.isEyeOpen(): Boolean =
     this == ConnectionPhase.Exposed || this == ConnectionPhase.Connecting
 
-// BEGIN GENERATED phase colour table: scripts/gen-scenery-tables.mjs from scenery.json, do not edit.
+// BEGIN GENERATED phase colour table: scripts/gen-scenery-tables.mjs from scenery.json, do not
+// edit.
 
 /** The colour tokens scenery.json paints a phase with; the theme maps each one once. */
 internal enum class SceneryTone {
@@ -139,15 +139,40 @@ internal object SceneryTable {
     fun row(phase: ConnectionPhase): SceneryRow =
         when (phase) {
             ConnectionPhase.Exposed ->
-                SceneryRow(countryLandscape = false, showBula = true, blurred = false, skyFraming = false)
+                SceneryRow(
+                    countryLandscape = false,
+                    showBula = true,
+                    blurred = false,
+                    skyFraming = false,
+                )
             ConnectionPhase.Connecting ->
-                SceneryRow(countryLandscape = true, showBula = true, blurred = true, skyFraming = false)
+                SceneryRow(
+                    countryLandscape = true,
+                    showBula = true,
+                    blurred = true,
+                    skyFraming = false,
+                )
             ConnectionPhase.Protected ->
-                SceneryRow(countryLandscape = true, showBula = false, blurred = false, skyFraming = true)
+                SceneryRow(
+                    countryLandscape = true,
+                    showBula = false,
+                    blurred = false,
+                    skyFraming = true,
+                )
             ConnectionPhase.Interrupted ->
-                SceneryRow(countryLandscape = true, showBula = false, blurred = true, skyFraming = true)
+                SceneryRow(
+                    countryLandscape = true,
+                    showBula = false,
+                    blurred = true,
+                    skyFraming = true,
+                )
             ConnectionPhase.Blocked ->
-                SceneryRow(countryLandscape = false, showBula = false, blurred = true, skyFraming = false)
+                SceneryRow(
+                    countryLandscape = false,
+                    showBula = false,
+                    blurred = true,
+                    skyFraming = false,
+                )
         }
 }
 
@@ -169,9 +194,9 @@ fun resolveScenery(phase: ConnectionPhase, exitCountry: String?): SceneryState {
 }
 
 /**
- * The masters the first home frame draws whatever the phase: the watched
- * plain behind an exposed screen, the burrow and Bula. Warmed before the
- * Connect screen is reached so that frame decodes nothing on the main thread.
+ * The masters the first home frame draws whatever the phase: the watched plain behind an exposed
+ * screen, the burrow and Bula. Warmed before the Connect screen is reached so that frame decodes
+ * nothing on the main thread.
  */
 internal fun firstFrameMasters(): List<Int> =
     listOf(SceneryTable.plain, SceneryTable.burrow, SceneryTable.bula)

@@ -2,9 +2,9 @@ package com.warrenbrowse.vpn.feature.home.impl.connect.button
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.border
-import androidx.compose.foundation.background
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -23,15 +23,15 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
-import com.warrenbrowse.vpn.lib.model.TunnelState
 import androidx.compose.ui.unit.Dp
-import com.warrenbrowse.vpn.lib.ui.theme.tokens.DesignTokens
+import com.warrenbrowse.vpn.lib.model.TunnelState
 import com.warrenbrowse.vpn.lib.ui.theme.color.WarrenSurfaces
+import com.warrenbrowse.vpn.lib.ui.theme.tokens.DesignTokens
 
 /**
- * Neutral: the location and shuffle fields, and the action that turns the kill switch off.
- * Connect: a solid go. Disconnect, Cancel: an outlined stop (desktop `HomeControls`), the fill
- * saying what the click does rather than the state the tunnel is in.
+ * Neutral: the location and shuffle fields, and the action that turns the kill switch off. Connect:
+ * a solid go. Disconnect, Cancel: an outlined stop (desktop `HomeControls`), the fill saying what
+ * the click does rather than the state the tunnel is in.
  */
 enum class CardButtonTone {
     Neutral,

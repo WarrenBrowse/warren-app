@@ -8,10 +8,10 @@ enum class StatusLevel {
 }
 
 /**
- * The single-slot in-app banner. Exactly one notification is shown at a time,
- * so every surface that needs the banner competes here rather than stacking its
- * own strip above it. The priority ladder mirrors the desktop provider order in
- * `NotificationArea.tsx`, where the first provider that may display wins.
+ * The single-slot in-app banner. Exactly one notification is shown at a time, so every surface that
+ * needs the banner competes here rather than stacking its own strip above it. The priority ladder
+ * mirrors the desktop provider order in `NotificationArea.tsx`, where the first provider that may
+ * display wins.
  */
 sealed class InAppNotification {
     abstract val statusLevel: StatusLevel
@@ -33,14 +33,12 @@ sealed class InAppNotification {
     }
 
     /**
-     * The operator has published a launch announcement, and it may carry the
-     * voucher code drawn for this account. Above the operator notice (desktop
-     * `NotificationArea`): a warning or an error notice keeps the slot for as
-     * long as it stands, and the card carries a code that stops being worth
-     * anything once the campaign closes. The card steps aside on its own the
-     * moment the reader puts it away, and the notice is then the banner that
-     * shows. Below the stand-down, which is why this build refuses to work at
-     * all.
+     * The operator has published a launch announcement, and it may carry the voucher code drawn for
+     * this account. Above the operator notice (desktop `NotificationArea`): a warning or an error
+     * notice keeps the slot for as long as it stands, and the card carries a code that stops being
+     * worth anything once the campaign closes. The card steps aside on its own the moment the
+     * reader puts it away, and the notice is then the banner that shows. Below the stand-down,
+     * which is why this build refuses to work at all.
      */
     data class LaunchAnnouncement(val announcement: WarrenAnnouncement) : InAppNotification() {
         override val statusLevel =
@@ -54,17 +52,15 @@ sealed class InAppNotification {
     }
 
     /**
-     * The operator has published a broadcast notice. Ranked above every
-     * connection-state banner: when the operator has something to say to every
-     * user, that message is the one thing they must read, and the states it
-     * hides (connecting, offline, blocked) are still legible in the connect
+     * The operator has published a broadcast notice. Ranked above every connection-state banner:
+     * when the operator has something to say to every user, that message is the one thing they must
+     * read, and the states it hides (connecting, offline, blocked) are still legible in the connect
      * card's own status.
      *
-     * It clears from the signal that raised it: Rust hands over an empty list
-     * as soon as the notice is erased or its signed envelope lapses (desktop
-     * `WarrenNoticeNotificationProvider`). An informational one can also be put
-     * away by the reader, so a message the operator leaves up for a week does
-     * not hide the update prompt and the expiry warning for that whole week.
+     * It clears from the signal that raised it: Rust hands over an empty list as soon as the notice
+     * is erased or its signed envelope lapses (desktop `WarrenNoticeNotificationProvider`). An
+     * informational one can also be put away by the reader, so a message the operator leaves up for
+     * a week does not hide the update prompt and the expiry warning for that whole week.
      */
     data class OperatorNotice(val notice: WarrenNotice) : InAppNotification() {
         override val statusLevel =
@@ -134,14 +130,12 @@ sealed class InAppNotification {
     }
 
     /**
-     * A forwarded port was closed after an abuse report and counted against
-     * the account: "warning N of 3", with the case
-     * reference to quote when contesting it. Above the plain blocked banner and
-     * the version and account banners, because three of these revoke the
-     * account and the reader has to see the first; under the tunnel's own
-     * error, which is where a ban shows, with its lapse date. It can be put
-     * away, keyed by the strike, and the next strike raises it again (desktop
-     * `WarrenAccountStrikeNotificationProvider`).
+     * A forwarded port was closed after an abuse report and counted against the account: "warning N
+     * of 3", with the case reference to quote when contesting it. Above the plain blocked banner
+     * and the version and account banners, because three of these revoke the account and the reader
+     * has to see the first; under the tunnel's own error, which is where a ban shows, with its
+     * lapse date. It can be put away, keyed by the strike, and the next strike raises it again
+     * (desktop `WarrenAccountStrikeNotificationProvider`).
      */
     data class AccountStrike(val notice: StrikeNotice) : InAppNotification() {
         override val statusLevel = StatusLevel.Warning
@@ -167,13 +161,12 @@ sealed class InAppNotification {
     }
 
     /**
-     * Subscription running out. [daysLeft] is 0 once the expiry is past, which
-     * is the only case coded as an error: an expiry that is merely approaching
-     * is a warning, and red is reserved for a tunnel that is failing now.
+     * Subscription running out. [daysLeft] is 0 once the expiry is past, which is the only case
+     * coded as an error: an expiry that is merely approaching is a warning, and red is reserved for
+     * a tunnel that is failing now.
      */
     data class CloseToExpiry(val daysLeft: Long) : InAppNotification() {
-        override val statusLevel =
-            if (daysLeft <= 0L) StatusLevel.Error else StatusLevel.Warning
+        override val statusLevel = if (daysLeft <= 0L) StatusLevel.Error else StatusLevel.Warning
         override val priority: Long = 1000
     }
 

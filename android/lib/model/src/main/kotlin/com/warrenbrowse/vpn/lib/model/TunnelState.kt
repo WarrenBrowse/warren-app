@@ -36,10 +36,9 @@ sealed class TunnelState {
         }
 
     /**
-     * Whether the tunnel is up or coming up as a two-hop circuit (desktop
-     * `isMultihopTunnelState`): an entry relay that is a different host from
-     * the exit. Only the host counts, since the two legs of a one-hop circuit
-     * can differ by port alone.
+     * Whether the tunnel is up or coming up as a two-hop circuit (desktop `isMultihopTunnelState`):
+     * an entry relay that is a different host from the exit. Only the host counts, since the two
+     * legs of a one-hop circuit can differ by port alone.
      */
     fun isMultihopCircuit(): Boolean {
         val endpoint =
@@ -49,7 +48,10 @@ sealed class TunnelState {
                 else -> null
             }
         val entry = endpoint?.entryEndpoint ?: return false
-        return !entry.address.hostString.equals(endpoint.endpoint.address.hostString, ignoreCase = true)
+        return !entry.address.hostString.equals(
+            endpoint.endpoint.address.hostString,
+            ignoreCase = true,
+        )
     }
 
     fun isConnectingOrConnected(): Boolean =

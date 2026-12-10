@@ -12,8 +12,8 @@ import kotlin.test.assertNull
 import org.junit.jupiter.api.Test
 
 /**
- * The home status block, word for word the desktop `home-status-text.ts`: the pill names the
- * phase, the title says where the traffic goes or that it goes nowhere safe, the subtitle gives the
+ * The home status block, word for word the desktop `home-status-text.ts`: the pill names the phase,
+ * the title says where the traffic goes or that it goes nowhere safe, the subtitle gives the
  * reason, or the exit host in the mono face once protected.
  */
 class HomeStatusTextTest {

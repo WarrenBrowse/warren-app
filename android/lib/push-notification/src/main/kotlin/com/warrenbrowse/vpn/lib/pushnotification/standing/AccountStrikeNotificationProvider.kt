@@ -12,13 +12,12 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 
 /**
- * One system notification per port-forward strike, each
- * under its own id so a second strike does not replace the first: three of
- * them revoke the account, and each one is a warning the reader must see.
+ * One system notification per port-forward strike, each under its own id so a second strike does
+ * not replace the first: three of them revoke the account, and each one is a warning the reader
+ * must see.
  *
- * Unlike the tunnel and forum slots this is a stream of events rather than a
- * state, so it is not debounced: two strikes handed over by one poll are two
- * notifications, not the last of them.
+ * Unlike the tunnel and forum slots this is a stream of events rather than a state, so it is not
+ * debounced: two strikes handed over by one poll are two notifications, not the last of them.
  */
 class AccountStrikeNotificationProvider(private val channelId: NotificationChannelId) :
     NotificationProvider<Notification.AccountStrike>, AccountStrikeAlerts {
@@ -39,7 +38,7 @@ class AccountStrikeNotificationProvider(private val channelId: NotificationChann
         val id = idOf(notice)
         synchronized(posted) { posted += id }
         _notifications.tryEmit(
-            NotificationUpdate.Notify(id, Notification.AccountStrike(channelId, notice))
+            NotificationUpdate.Notify(id, Notification.AccountStrike(channelId, notice)),
         )
     }
 
@@ -49,9 +48,8 @@ class AccountStrikeNotificationProvider(private val channelId: NotificationChann
     }
 
     /**
-     * An id per strike, from its case reference, clear of the tunnel (2) and
-     * forum (3) slots. A repeat of the same strike replaces its own
-     * notification, which is what it should do.
+     * An id per strike, from its case reference, clear of the tunnel (2) and forum (3) slots. A
+     * repeat of the same strike replaces its own notification, which is what it should do.
      */
     fun idOf(notice: StrikeNotice): NotificationId =
         NotificationId(ID_BASE + (notice.strike.caseReference.hashCode() and ID_MASK))

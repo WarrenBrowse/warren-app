@@ -20,11 +20,9 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 
 /**
- * Process-wide `GET /v1/network` feed: fetches the public environment
- * descriptor once at startup and then on a slow cadence, with a capped
- * failure backoff. The value rarely changes (an ops-side flip of the
- * beta cap), so a slow poll is enough; failures leave the last-good
- * value in place.
+ * Process-wide `GET /v1/network` feed: fetches the public environment descriptor once at startup
+ * and then on a slow cadence, with a capped failure backoff. The value rarely changes (an ops-side
+ * flip of the beta cap), so a slow poll is enough; failures leave the last-good value in place.
  */
 class WarrenNetworkInfoUseCase(
     private val bridge: WarrenJniBridge,

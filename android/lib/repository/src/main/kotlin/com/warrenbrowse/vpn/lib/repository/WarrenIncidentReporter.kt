@@ -5,8 +5,8 @@ package com.warrenbrowse.vpn.lib.repository
  * key-mismatch dialog sends. The automatic half (an exit a drop retry gave up on) is posted by the
  * tunnel adapter and never reaches a screen.
  *
- * The interface lives here so `lib/feature/home/impl` can offer the choice without depending on
- * the `:app` module; the implementation is `app/connect/WarrenIncidentReportUseCase`.
+ * The interface lives here so `lib/feature/home/impl` can offer the choice without depending on the
+ * `:app` module; the implementation is `app/connect/WarrenIncidentReportUseCase`.
  */
 interface WarrenIncidentReporter {
     /**

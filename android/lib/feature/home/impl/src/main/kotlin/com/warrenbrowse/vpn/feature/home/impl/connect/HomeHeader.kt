@@ -165,7 +165,7 @@ private fun HomeToolbar(
                             when (forumSlot) {
                                 is ForumHeaderSlot.Activity -> R.drawable.ic_bell_outline
                                 ForumHeaderSlot.Community -> R.drawable.ic_lifebuoy_outline
-                            }
+                            },
                         ),
                     tint = tint,
                     contentDescription = null,
@@ -226,7 +226,7 @@ private fun HomeToolbarButton(
                 .clip(RoundedCornerShape(toolbar.Radius - toolbar.PaddingHorizontal))
                 .background(
                     if (pressed || focused || hovered) tint.copy(alpha = TOOLBAR_TINT_ALPHA)
-                    else Color.Transparent
+                    else Color.Transparent,
                 )
                 .hoverable(interactions)
                 .clickable(
@@ -261,7 +261,7 @@ private fun ToolbarDot(modifier: Modifier = Modifier) {
             .background(surfaces.homeBadgeRing, CircleShape)
             .padding(toolbar.BadgeRing)
             .background(surfaces.homeBadge, CircleShape)
-            .testTag(TOOLBAR_DOT_TEST_TAG)
+            .testTag(TOOLBAR_DOT_TEST_TAG),
     )
 }
 

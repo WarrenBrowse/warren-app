@@ -2,14 +2,14 @@ package com.warrenbrowse.vpn.feature.login.impl
 
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -92,7 +92,7 @@ fun WarrenWalletLoginScreen(
     val disconnectInvoker = koinInject<WarrenQuinnDisconnectInvoker>()
     val tunnelState by
         connectionProxy.tunnelState.collectAsStateWithLifecycle(
-            initialValue = TunnelState.Disconnected()
+            initialValue = TunnelState.Disconnected(),
         )
     val lockdownMode by localSettings.lockdownMode.collectAsStateWithLifecycle()
     val blockNotice = loginBlockNotice(tunnelState, lockdownMode)
@@ -198,9 +198,9 @@ fun WarrenWalletLoginScreen(
 }
 
 /**
- * The login screen without its wallet plumbing: the two entry choices, or the import step once
- * the user says they hold a phrase. It takes its state as plain values so a device test can render
- * the import step with a phrase of either length.
+ * The login screen without its wallet plumbing: the two entry choices, or the import step once the
+ * user says they hold a phrase. It takes its state as plain values so a device test can render the
+ * import step with a phrase of either length.
  */
 @Composable
 fun WarrenWalletLoginContent(
@@ -288,7 +288,9 @@ fun WarrenWalletLoginContent(
     }
 }
 
-/** The field that takes a recovery phrase of either length, and what a phrase with no account does. */
+/**
+ * The field that takes a recovery phrase of either length, and what a phrase with no account does.
+ */
 @Composable
 private fun ImportStep(
     phrase: String,
@@ -420,7 +422,7 @@ private fun BlockMessage(notice: LoginBlockNotice, onUnblock: () -> Unit) {
             text =
                 stringResource(
                     if (notice == LoginBlockNotice.LockdownMode) R.string.disable
-                    else R.string.unblock
+                    else R.string.unblock,
                 ),
         )
     }

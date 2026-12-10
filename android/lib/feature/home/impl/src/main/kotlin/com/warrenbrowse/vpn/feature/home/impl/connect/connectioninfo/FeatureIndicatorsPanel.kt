@@ -18,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.warrenbrowse.vpn.common.compose.LocalNavAnimatedVisibilityScope
 import com.warrenbrowse.vpn.common.compose.LocalSharedTransitionScope
@@ -29,7 +30,6 @@ import com.warrenbrowse.vpn.lib.repository.WarrenNatPmpStatusProvider
 import com.warrenbrowse.vpn.lib.repository.WarrenPathMetricsProvider
 import com.warrenbrowse.vpn.lib.ui.designsystem.WarrenFeatureChip
 import com.warrenbrowse.vpn.lib.ui.resource.R
-import androidx.compose.ui.unit.dp
 import com.warrenbrowse.vpn.lib.ui.theme.tokens.DesignTokens
 import org.koin.compose.koinInject
 
@@ -37,10 +37,10 @@ import org.koin.compose.koinInject
  * The active-feature chips under the home controls.
  *
  * Every chip is always shown: the row wraps, so there is nothing to collapse behind a "+N more"
- * affordance. The caller supplies the engine's
- * indicators; the live values that make a chip informative (the MTU in force, the forwarded port,
- * whether the exit actually granted DAITA) live in settings and in the NAT-PMP status, so they are
- * read here rather than threaded through the whole connect state.
+ * affordance. The caller supplies the engine's indicators; the live values that make a chip
+ * informative (the MTU in force, the forwarded port, whether the exit actually granted DAITA) live
+ * in settings and in the NAT-PMP status, so they are read here rather than threaded through the
+ * whole connect state.
  */
 @Composable
 fun AlwaysExpandedFeatureIndicators(
@@ -101,7 +101,7 @@ fun AlwaysExpandedFeatureIndicators(
                                                 FeatureIndicator.DAITA
                                             } else {
                                                 chip.indicator
-                                            }
+                                            },
                                     ),
                                     animatedVisibilityScope = animatedVisibilityScope,
                                     // This flag should be set to `true` (default), which would
@@ -159,7 +159,7 @@ private fun featureChips(
             FeatureChip(
                 FeatureIndicator.MULTIHOP_CIRCUIT,
                 stringResource(R.string.connection_details_multihop),
-            )
+            ),
         )
     }
 
@@ -170,7 +170,7 @@ private fun featureChips(
             FeatureChip(
                 FeatureIndicator.REDUCED_MTU,
                 stringResource(R.string.feature_reduced_mtu_value, effectiveMtu.toString()),
-            )
+            ),
         )
     }
     if (mtu < WarrenLocalSettingsRepository.MTU_MAX) {
@@ -191,7 +191,7 @@ private fun featureChips(
                     R.string.feature_daita_not_active_on_server,
                     stringResource(R.string.daita),
                 ),
-            )
+            ),
         )
     }
 
@@ -215,7 +215,7 @@ private fun featureChips(
                     appCountries.count,
                 ),
                 isError = appCountries.anyRouteUnavailable,
-            )
+            ),
         )
     }
 

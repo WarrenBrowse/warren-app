@@ -23,7 +23,8 @@ class ForumDigestPollerTest {
 
     private class RecordingActivity : ForumActivityState {
         override val unread: StateFlow<Int> = MutableStateFlow(0)
-        override val headerButton: StateFlow<ForumHeaderButton> = MutableStateFlow(ForumHeaderButton.NONE)
+        override val headerButton: StateFlow<ForumHeaderButton> =
+            MutableStateFlow(ForumHeaderButton.NONE)
         val digests = mutableListOf<String?>()
 
         override fun setDigest(counts: String?) {
@@ -58,7 +59,13 @@ class ForumDigestPollerTest {
         val activity = RecordingActivity()
         var answer = """{"counts":"03f","fetch":"ok"}"""
         val jni = FakeJniBridge(digestAnswer = { answer })
-        val poller = ForumDigestPoller(jni, activity, FakeTunnelStateProvider(), UnconfinedTestDispatcher(testScheduler))
+        val poller =
+            ForumDigestPoller(
+                jni,
+                activity,
+                FakeTunnelStateProvider(),
+                UnconfinedTestDispatcher(testScheduler),
+            )
 
         assertEquals("ok", poller.fetchOnce())
         answer = """{"counts":null,"fetch":"transport"}"""
@@ -74,7 +81,8 @@ class ForumDigestPollerTest {
         val activity = RecordingActivity()
         val jni = FakeJniBridge()
         val tunnel = FakeTunnelStateProvider(WarrenConnectedInfo.Blocking("x"))
-        val poller = ForumDigestPoller(jni, activity, tunnel, UnconfinedTestDispatcher(testScheduler))
+        val poller =
+            ForumDigestPoller(jni, activity, tunnel, UnconfinedTestDispatcher(testScheduler))
 
         assertEquals("deferred", poller.fetchOnce())
 
@@ -87,7 +95,12 @@ class ForumDigestPollerTest {
         val activity = RecordingActivity()
         val jni = FakeJniBridge(digestAnswer = { """{"counts":"000","fetch":"ok"}""" })
         val poller =
-            ForumDigestPoller(jni, activity, FakeTunnelStateProvider(), UnconfinedTestDispatcher(testScheduler))
+            ForumDigestPoller(
+                jni,
+                activity,
+                FakeTunnelStateProvider(),
+                UnconfinedTestDispatcher(testScheduler),
+            )
         val wanted = MutableStateFlow(false)
         val loop = launch { poller.runWhile(wanted) }
 
@@ -128,7 +141,13 @@ class ForumDigestPollerTest {
     @Test
     fun a_malformed_envelope_reads_as_a_transport_failure() {
         assertEquals(null to "transport", parseDigestEnvelope("nope"))
-        assertEquals("00" to "not-modified", parseDigestEnvelope("""{"counts":"00","fetch":"not-modified"}"""))
-        assertEquals(null to "rejected", parseDigestEnvelope("""{"counts":null,"fetch":"rejected"}"""))
+        assertEquals(
+            "00" to "not-modified",
+            parseDigestEnvelope("""{"counts":"00","fetch":"not-modified"}"""),
+        )
+        assertEquals(
+            null to "rejected",
+            parseDigestEnvelope("""{"counts":null,"fetch":"rejected"}"""),
+        )
     }
 }

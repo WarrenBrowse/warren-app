@@ -39,10 +39,9 @@ import com.warrenbrowse.vpn.lib.ui.theme.Dimens
 import org.koin.compose.koinInject
 
 /**
- * Dedicated DAITA settings page (desktop `DaitaSettingsView` parity): an
- * explainer of what the defence does plus a single Enable switch. The
- * "direct only" mode desktop exposes does not apply to Warren, which always
- * runs multi-hop to enable DAITA. The switch feeds
+ * Dedicated DAITA settings page (desktop `DaitaSettingsView` parity): an explainer of what the
+ * defence does plus a single Enable switch. The "direct only" mode desktop exposes does not apply
+ * to Warren, which always runs multi-hop to enable DAITA. The switch feeds
  * [com.warrenbrowse.vpn.app.connect.WarrenTunnelConfigBuilder] at connect time.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -59,8 +58,8 @@ fun WarrenDaitaSettings(navigator: Navigator) {
     // The switch says what the client asked for; this says what the exit
     // granted. A page that only shows the switch reads as protected while the
     // live connection may not be.
-    val daitaUnavailable = daita &&
-        (connectedInfo as? WarrenConnectedInfo.Connected)?.daita == false
+    val daitaUnavailable =
+        daita && (connectedInfo as? WarrenConnectedInfo.Connected)?.daita == false
 
     ScaffoldWithSmallTopBar(
         appBarTitle = stringResource(R.string.daita),
@@ -71,11 +70,11 @@ fun WarrenDaitaSettings(navigator: Navigator) {
         },
     ) { modifier ->
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .then(modifier)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = Dimens.sideMargin, vertical = Dimens.mediumPadding),
+            modifier =
+                Modifier.fillMaxSize()
+                    .then(modifier)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = Dimens.sideMargin, vertical = Dimens.mediumPadding),
             verticalArrangement = Arrangement.spacedBy(Dimens.mediumPadding),
         ) {
             TunnelChangesBanner(connectedInfo) { reconnectInvoker.reconnect() }
@@ -85,14 +84,14 @@ fun WarrenDaitaSettings(navigator: Navigator) {
                     text = stringResource(R.string.daita_not_active_on_server),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(
-                            color = MaterialTheme.colorScheme.errorContainer,
-                            shape = RoundedCornerShape(Dimens.mediumPadding),
-                        )
-                        .padding(Dimens.mediumPadding)
-                        .testTag(DAITA_UNAVAILABLE_BANNER_TEST_TAG),
+                    modifier =
+                        Modifier.fillMaxWidth()
+                            .background(
+                                color = MaterialTheme.colorScheme.errorContainer,
+                                shape = RoundedCornerShape(Dimens.mediumPadding),
+                            )
+                            .padding(Dimens.mediumPadding)
+                            .testTag(DAITA_UNAVAILABLE_BANNER_TEST_TAG),
                 )
             }
 

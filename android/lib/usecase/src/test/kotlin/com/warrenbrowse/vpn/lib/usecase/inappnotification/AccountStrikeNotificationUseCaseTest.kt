@@ -23,8 +23,9 @@ class AccountStrikeNotificationUseCaseTest {
 
     private val state = WarrenAccountStandingRepository()
     private val dismissed = MutableStateFlow<List<String>>(emptyList())
-    private val userPreferencesRepository: UserPreferencesRepository =
-        mockk { every { dismissedNotices() } returns dismissed }
+    private val userPreferencesRepository: UserPreferencesRepository = mockk {
+        every { dismissedNotices() } returns dismissed
+    }
     private val useCase = AccountStrikeNotificationUseCase(state, userPreferencesRepository)
 
     private fun strike(reference: String) =
@@ -56,7 +57,10 @@ class AccountStrikeNotificationUseCaseTest {
         useCase().test {
             assertNull(awaitItem())
             state.setStanding(standing("PF-1", "PF-2"))
-            assertEquals("PF-2", (awaitItem() as InAppNotification.AccountStrike).notice.strike.caseReference)
+            assertEquals(
+                "PF-2",
+                (awaitItem() as InAppNotification.AccountStrike).notice.strike.caseReference,
+            )
         }
     }
 }

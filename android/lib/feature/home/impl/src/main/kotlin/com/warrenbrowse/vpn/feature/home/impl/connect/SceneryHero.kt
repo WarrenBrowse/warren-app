@@ -35,11 +35,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.RenderEffect
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -54,7 +54,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import com.warrenbrowse.vpn.lib.ui.resource.R
 import com.warrenbrowse.vpn.lib.ui.theme.color.LocalWarrenSurfaces
 import com.warrenbrowse.vpn.lib.ui.theme.tokens.DesignTokens
 import kotlin.math.roundToInt
@@ -85,7 +84,7 @@ internal val COMPACT_EASING = CubicBezierEasing(0.3f, 0.7f, 0.2f, 1f)
 private val HERO_MASK =
     Brush.verticalGradient(
         *SceneryFraming.MASK_STOPS.map { (at, alpha) -> at to Color.Black.copy(alpha = alpha) }
-            .toTypedArray()
+            .toTypedArray(),
     )
 
 /**
@@ -152,7 +151,7 @@ internal fun SceneryHero(
                 drawContent()
                 drawHeroMask()
             }
-            .drawBehind { drawRect(topFill) }
+            .drawBehind { drawRect(topFill) },
     ) {
         if (target != null) {
             if (target.feathersSides) {
@@ -170,10 +169,10 @@ internal fun SceneryHero(
                     Brush.verticalGradient(
                         0f to scrim,
                         hero.ScrimStop to Color.Transparent,
-                    )
+                    ),
                 )
                 drawLogoGlow(glow, hero.GlowWidth.toPx(), hero.GlowHeight.toPx() + glowTop.toPx())
-            }
+            },
         )
     }
 }
@@ -256,7 +255,7 @@ private fun MarginBackdrop(@DrawableRes landscape: Int, cover: SceneryFraming.Fr
                     dstSize = IntSize(cover.width.roundToInt(), cover.height.roundToInt()),
                     filterQuality = FilterQuality.Low,
                 )
-            }
+            },
     )
 }
 
@@ -327,7 +326,7 @@ private fun SceneryCanvas(
             .drawWithContent {
                 drawContent()
                 drawFeather(rect(), feathersTop, feathersSides)
-            }
+            },
     ) {
         LandscapeScene(
             landscape = scenery.landscape,
@@ -341,7 +340,7 @@ private fun SceneryCanvas(
                 val r = rect()
                 drawLayer(burrow, r)
                 drawLayer(bula, r, dy = r.height * bulaDrop, alpha = bulaAlpha)
-            }
+            },
         )
     }
 }
@@ -358,7 +357,12 @@ private data class CanvasRect(val left: Float, val top: Float, val scale: Float)
         get() = Offset(left + width / 2f, top + height / 2f)
 }
 
-private fun DrawScope.drawLayer(image: ImageBitmap, r: CanvasRect, dy: Float = 0f, alpha: Float = 1f) {
+private fun DrawScope.drawLayer(
+    image: ImageBitmap,
+    r: CanvasRect,
+    dy: Float = 0f,
+    alpha: Float = 1f,
+) {
     if (alpha <= 0f) return
     drawImage(
         image = image,
@@ -519,7 +523,7 @@ private fun LandscapeScene(
                         alpha = d,
                     )
                 }
-            }
+            },
     )
 }
 

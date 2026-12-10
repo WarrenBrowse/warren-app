@@ -12,12 +12,16 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
 /**
- * The physical network the native side resolves the API host on: never the VPN, a validated
- * network first, and the lookup made on that network itself, not through the app's default one.
+ * The physical network the native side resolves the API host on: never the VPN, a validated network
+ * first, and the lookup made on that network itself, not through the app's default one.
  */
 class PhysicalNetworksTest {
 
-    private fun network(handle: Long, vpn: Boolean, validated: Boolean): Pair<Network, NetworkCapabilities> {
+    private fun network(
+        handle: Long,
+        vpn: Boolean,
+        validated: Boolean,
+    ): Pair<Network, NetworkCapabilities> {
         val network = mockk<Network>()
         every { network.networkHandle } returns handle
         val caps = mockk<NetworkCapabilities>()
@@ -31,7 +35,9 @@ class PhysicalNetworksTest {
         val cm = mockk<ConnectivityManager>()
         @Suppress("DEPRECATION")
         every { cm.allNetworks } returns networks.map { it.first }.toTypedArray()
-        networks.forEach { (network, caps) -> every { cm.getNetworkCapabilities(network) } returns caps }
+        networks.forEach { (network, caps) ->
+            every { cm.getNetworkCapabilities(network) } returns caps
+        }
         return cm
     }
 
@@ -83,7 +89,11 @@ class PhysicalNetworksTest {
         val networks = PhysicalNetworks(manager(vpn, wifi))
 
         assertEquals("192.0.2.7\n0:0:0:0:0:0:0:1", networks.resolve(3, "api.example.test"))
-        assertEquals("", networks.resolve(1, "api.example.test"), "the vpn is not a physical network")
+        assertEquals(
+            "",
+            networks.resolve(1, "api.example.test"),
+            "the vpn is not a physical network",
+        )
         verify(exactly = 0) { vpn.first.getAllByName(any()) }
     }
 

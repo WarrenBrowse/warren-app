@@ -1,12 +1,12 @@
 package com.warrenbrowse.vpn.lib.usecase
 
+import com.warrenbrowse.vpn.lib.common.util.runCatchingCancellable
 import com.warrenbrowse.vpn.lib.repository.WalletRepository
 import com.warrenbrowse.vpn.lib.repository.WarrenConnectedInfo
 import com.warrenbrowse.vpn.lib.repository.WarrenQuinnDisconnectInvoker
 import com.warrenbrowse.vpn.lib.repository.WarrenTunnelStateProvider
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
-import com.warrenbrowse.vpn.lib.common.util.runCatchingCancellable
 
 sealed interface WarrenLogoutOutcome {
     data object LoggedOut : WarrenLogoutOutcome
