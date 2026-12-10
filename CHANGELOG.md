@@ -39,6 +39,8 @@ Line wrap the file at 100 chars.                                              Th
   call the account row the wallet address, as the desktop app does.
 
 ### Fixed
+- [Android, iOS] Set Burmese, Thai, Arabic and Persian on lines as tall as their script needs: the
+  marks stacked above and below their letters touched the next line.
 - [iOS] Present a port entitlement with each forwarded port request, as the other platforms do, so
   the servers that require one grant the port instead of refusing it.
 - [iOS] Sign the connection with the wallet shown in the app. It used a key derived from the same

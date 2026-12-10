@@ -4,8 +4,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
-import com.warrenbrowse.vpn.lib.ui.theme.HomeTypography
+import com.warrenbrowse.vpn.lib.ui.theme.HomeTextStyles
 import com.warrenbrowse.vpn.lib.ui.theme.WarrenFonts
+import com.warrenbrowse.vpn.lib.ui.theme.WarrenLineSpacing
 import com.warrenbrowse.vpn.lib.ui.theme.color.ColorDarkTokens
 import com.warrenbrowse.vpn.lib.ui.theme.color.WarrenSurfaces
 import com.warrenbrowse.vpn.lib.ui.theme.dimensions.defaultDimensions
@@ -27,7 +28,7 @@ class DesignParityTest {
 
     @Test
     fun `the home text is Instrument Sans at the desktop home sizes`() {
-        val home = HomeTypography
+        val home = HomeTextStyles.of(WarrenLineSpacing.Designed)
         assertHome(home.pill, DesignTokens.Home.Pill.TextSize, DesignTokens.Home.Pill.TextWeight)
         assertHome(home.title, DesignTokens.Home.Title.TextSize, DesignTokens.Home.Title.TextWeight)
         assertEquals(DesignTokens.Home.Title.LetterSpacingEm, home.title.letterSpacing.value)
@@ -54,7 +55,7 @@ class DesignParityTest {
 
     @Test
     fun `the subtitle, the exit row, the details card and the notices take the home tokens`() {
-        val home = HomeTypography
+        val home = HomeTextStyles.of(WarrenLineSpacing.Designed)
         assertEquals(DesignTokens.Home.Subtitle.LineHeight.value, home.subtitle.lineHeight.value)
         assertEquals(WarrenFonts.mono, home.exitRow.fontFamily)
         assertEquals(DesignTokens.Home.ExitRow.TextSize, home.exitRow.fontSize)

@@ -1,10 +1,15 @@
 package com.warrenbrowse.vpn.lib.ui.theme
 
 import androidx.compose.material3.Typography
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.warrenbrowse.vpn.lib.ui.theme.tokens.DesignTokens
@@ -44,7 +49,14 @@ object WarrenFonts {
         )
 }
 
-internal val WarrenMaterial3Typography =
+/** The Material type scale in the desktop faces, spaced for [lineSpacing]. */
+fun warrenMaterial3Typography(lineSpacing: WarrenLineSpacing): Typography =
+    when (lineSpacing) {
+        WarrenLineSpacing.Designed -> designedMaterial3Typography
+        WarrenLineSpacing.Grown -> grownMaterial3Typography
+    }
+
+private val designedMaterial3Typography =
     with(Typography()) {
         this.copy(
             displayLarge = displayLarge.merge(fontFamily = WarrenFonts.sans),
@@ -76,34 +88,68 @@ internal val WarrenMaterial3Typography =
         )
     }
 
+private val grownMaterial3Typography =
+    with(designedMaterial3Typography) {
+        copy(
+            displayLarge = displayLarge.grown(),
+            displayMedium = displayMedium.grown(),
+            displaySmall = displaySmall.grown(),
+            headlineLarge = headlineLarge.grown(),
+            headlineMedium = headlineMedium.grown(),
+            headlineSmall = headlineSmall.grown(),
+            titleLarge = titleLarge.grown(),
+            titleMedium = titleMedium.grown(),
+            titleSmall = titleSmall.grown(),
+            bodyLarge = bodyLarge.grown(),
+            bodyMedium = bodyMedium.grown(),
+            bodySmall = bodySmall.grown(),
+            labelLarge = labelLarge.grown(),
+            labelMedium = labelMedium.grown(),
+            labelSmall = labelSmall.grown(),
+        )
+    }
+
+private fun TextStyle.grown(): TextStyle = copy(lineHeight = TextUnit.Unspecified)
+
+private fun TextStyle.spacedFor(lineSpacing: WarrenLineSpacing): TextStyle =
+    when (lineSpacing) {
+        WarrenLineSpacing.Designed -> this
+        WarrenLineSpacing.Grown -> grown()
+    }
+
 /**
  * The home screen's text, at the desktop home sizes (`homeTokens`): the status pill, the title and
- * its subtitle, the location row, the action button, the chips, the beta line and the footer.
- * Colours come from the surfaces of the resolved theme, so none is set here.
+ * its subtitle, the location row, the action button, the chips, the beta line and the footer,
+ * spaced for [lineSpacing]. Colours come from the surfaces of the resolved theme, so none is set
+ * here. Read through [HomeTypography], which follows the language the app is shown in.
  */
-object HomeTypography {
+@Immutable
+class HomeTextStyles private constructor(lineSpacing: WarrenLineSpacing) {
     val pill =
         TextStyle(
-            fontFamily = WarrenFonts.sans,
-            fontWeight = FontWeight(DesignTokens.Home.Pill.TextWeight),
-            fontSize = DesignTokens.Home.Pill.TextSize,
-            lineHeight = DesignTokens.Home.Pill.TextSize * LINE_HEIGHT_TIGHT,
-        )
+                fontFamily = WarrenFonts.sans,
+                fontWeight = FontWeight(DesignTokens.Home.Pill.TextWeight),
+                fontSize = DesignTokens.Home.Pill.TextSize,
+                lineHeight = DesignTokens.Home.Pill.TextSize * LINE_HEIGHT_TIGHT,
+            )
+            .spacedFor(lineSpacing)
     val title =
         TextStyle(
-            fontFamily = WarrenFonts.sans,
-            fontWeight = FontWeight(DesignTokens.Home.Title.TextWeight),
-            fontSize = DesignTokens.Home.Title.TextSize,
-            lineHeight = DesignTokens.Home.Title.TextSize * LINE_HEIGHT_TIGHT,
-            letterSpacing = DesignTokens.Home.Title.LetterSpacingEm.em,
-        )
+                fontFamily = WarrenFonts.sans,
+                fontWeight = FontWeight(DesignTokens.Home.Title.TextWeight),
+                fontSize = DesignTokens.Home.Title.TextSize,
+                lineHeight = DesignTokens.Home.Title.TextSize * LINE_HEIGHT_TIGHT,
+                letterSpacing = DesignTokens.Home.Title.LetterSpacingEm.em,
+            )
+            .spacedFor(lineSpacing)
     val subtitle =
         TextStyle(
-            fontFamily = WarrenFonts.sans,
-            fontWeight = FontWeight.Normal,
-            fontSize = DesignTokens.Home.Subtitle.TextSize,
-            lineHeight = DesignTokens.Home.Subtitle.LineHeight.value.sp,
-        )
+                fontFamily = WarrenFonts.sans,
+                fontWeight = FontWeight.Normal,
+                fontSize = DesignTokens.Home.Subtitle.TextSize,
+                lineHeight = DesignTokens.Home.Subtitle.LineHeight.value.sp,
+            )
+            .spacedFor(lineSpacing)
     val subtitleMono =
         TextStyle(
             fontFamily = WarrenFonts.mono,
@@ -136,11 +182,12 @@ object HomeTypography {
         )
     val footer =
         TextStyle(
-            fontFamily = WarrenFonts.sans,
-            fontWeight = FontWeight.Normal,
-            fontSize = DesignTokens.Home.Footer.TextSize,
-            lineHeight = FOOTER_LINE_HEIGHT,
-        )
+                fontFamily = WarrenFonts.sans,
+                fontWeight = FontWeight.Normal,
+                fontSize = DesignTokens.Home.Footer.TextSize,
+                lineHeight = FOOTER_LINE_HEIGHT,
+            )
+            .spacedFor(lineSpacing)
     val footerMono = footer.copy(fontFamily = WarrenFonts.mono)
     val exitLoad =
         TextStyle(
@@ -154,20 +201,22 @@ object HomeTypography {
     // The exit row's host name (desktop StyledExitText), in the mono face.
     val exitRow =
         TextStyle(
-            fontFamily = WarrenFonts.mono,
-            fontWeight = FontWeight.Normal,
-            fontSize = DesignTokens.Home.ExitRow.TextSize,
-            lineHeight = DesignTokens.Home.Subtitle.LineHeight.value.sp,
-        )
+                fontFamily = WarrenFonts.mono,
+                fontWeight = FontWeight.Normal,
+                fontSize = DesignTokens.Home.ExitRow.TextSize,
+                lineHeight = DesignTokens.Home.Subtitle.LineHeight.value.sp,
+            )
+            .spacedFor(lineSpacing)
     // The connection details card: labels and values at 12, addresses in the mono face at 11,
     // the "active" chip at 10.
     val detailsLabel =
         TextStyle(
-            fontFamily = WarrenFonts.sans,
-            fontWeight = FontWeight.Normal,
-            fontSize = DesignTokens.Home.Details.TextSize,
-            lineHeight = DesignTokens.Home.Details.TextSize * LINE_HEIGHT_DETAILS,
-        )
+                fontFamily = WarrenFonts.sans,
+                fontWeight = FontWeight.Normal,
+                fontSize = DesignTokens.Home.Details.TextSize,
+                lineHeight = DesignTokens.Home.Details.TextSize * LINE_HEIGHT_DETAILS,
+            )
+            .spacedFor(lineSpacing)
     val detailsValue = detailsLabel
     val detailsValueStrong =
         detailsLabel.copy(fontWeight = FontWeight(DesignTokens.Home.Details.ValueWeight))
@@ -178,35 +227,58 @@ object HomeTypography {
         )
     val detailsChip =
         TextStyle(
-            fontFamily = WarrenFonts.sans,
-            fontWeight = FontWeight(DesignTokens.Home.Details.ChipWeight),
-            fontSize = DesignTokens.Home.Details.ChipSize,
-            lineHeight = DesignTokens.Home.Details.ChipSize * LINE_HEIGHT_TIGHT,
-        )
+                fontFamily = WarrenFonts.sans,
+                fontWeight = FontWeight(DesignTokens.Home.Details.ChipWeight),
+                fontSize = DesignTokens.Home.Details.ChipSize,
+                lineHeight = DesignTokens.Home.Details.ChipSize * LINE_HEIGHT_TIGHT,
+            )
+            .spacedFor(lineSpacing)
     // The home notice (desktop NotificationBanner, mockup): a 13 title over an 11 body, and the
     // 12 label of its button.
     val bannerTitle =
         TextStyle(
-            fontFamily = WarrenFonts.sans,
-            fontWeight = FontWeight(DesignTokens.Home.Notice.TitleWeight),
-            fontSize = DesignTokens.Home.Notice.TitleSize,
-            lineHeight = BANNER_TITLE_LINE_HEIGHT,
-        )
+                fontFamily = WarrenFonts.sans,
+                fontWeight = FontWeight(DesignTokens.Home.Notice.TitleWeight),
+                fontSize = DesignTokens.Home.Notice.TitleSize,
+                lineHeight = BANNER_TITLE_LINE_HEIGHT,
+            )
+            .spacedFor(lineSpacing)
     val bannerBody =
         TextStyle(
-            fontFamily = WarrenFonts.sans,
-            fontWeight = FontWeight.Normal,
-            fontSize = DesignTokens.Home.Notice.BodySize,
-            lineHeight = BANNER_BODY_LINE_HEIGHT,
-        )
+                fontFamily = WarrenFonts.sans,
+                fontWeight = FontWeight.Normal,
+                fontSize = DesignTokens.Home.Notice.BodySize,
+                lineHeight = BANNER_BODY_LINE_HEIGHT,
+            )
+            .spacedFor(lineSpacing)
     val bannerButton =
         TextStyle(
-            fontFamily = WarrenFonts.sans,
-            fontWeight = FontWeight(DesignTokens.Home.Notice.ButtonTextWeight),
-            fontSize = DesignTokens.Home.Notice.ButtonTextSize,
-            lineHeight = BANNER_BUTTON_LINE_HEIGHT,
-        )
+                fontFamily = WarrenFonts.sans,
+                fontWeight = FontWeight(DesignTokens.Home.Notice.ButtonTextWeight),
+                fontSize = DesignTokens.Home.Notice.ButtonTextSize,
+                lineHeight = BANNER_BUTTON_LINE_HEIGHT,
+            )
+            .spacedFor(lineSpacing)
+
+    companion object {
+        private val designed = HomeTextStyles(WarrenLineSpacing.Designed)
+        private val grown = HomeTextStyles(WarrenLineSpacing.Grown)
+
+        fun of(lineSpacing: WarrenLineSpacing): HomeTextStyles =
+            when (lineSpacing) {
+                WarrenLineSpacing.Designed -> designed
+                WarrenLineSpacing.Grown -> grown
+            }
+    }
 }
+
+internal val LocalHomeTextStyles = staticCompositionLocalOf {
+    HomeTextStyles.of(WarrenLineSpacing.Designed)
+}
+
+/** The home screen's text in the language the app is shown in. */
+val HomeTypography: HomeTextStyles
+    @Composable @ReadOnlyComposable get() = LocalHomeTextStyles.current
 
 private const val LINE_HEIGHT_TIGHT = 1.2f
 // The desktop details grid sets its text at line-height 1.25.

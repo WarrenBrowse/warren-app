@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import com.warrenbrowse.vpn.lib.ui.theme.color.ColorDarkTokens
 import com.warrenbrowse.vpn.lib.ui.theme.color.ColorLightTokens
@@ -142,7 +143,8 @@ private val LocalAppDimens = staticCompositionLocalOf { defaultDimensions }
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppTheme(surfaces: WarrenSurfaces = WarrenSurfaces.Dark, content: @Composable () -> Unit) {
-    val typography = WarrenMaterial3Typography
+    // The configuration carries the per-app language the picker applies.
+    val lineSpacing = WarrenLineSpacing.of(LocalConfiguration.current.locales[0])
     // Set dimensions and type scale based on configurations here
     val dimensions = defaultDimensions
 
@@ -150,12 +152,14 @@ fun AppTheme(surfaces: WarrenSurfaces = WarrenSurfaces.Dark, content: @Composabl
         MaterialTheme(
             colorScheme = darkColorScheme,
             shapes = Shapes,
-            typography = typography,
+            typography = warrenMaterial3Typography(lineSpacing),
             content = {
                 CompositionLocalProvider(
                     LocalRippleConfiguration provides
                         RippleConfiguration(rippleAlpha = rippleAlpha),
                     LocalWarrenSurfaces provides surfaces,
+                    LocalWarrenLineSpacing provides lineSpacing,
+                    LocalHomeTextStyles provides HomeTextStyles.of(lineSpacing),
                 ) {
                     content()
                 }

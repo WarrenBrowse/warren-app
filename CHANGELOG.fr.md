@@ -32,6 +32,9 @@ par l'application, gardez-le tel quel.
   portefeuille, et appeler la ligne du compte adresse du portefeuille, comme l'application desktop.
 
 ### Corrigé
+- [Android, iOS] Composer le birman, le thaï, l'arabe et le persan sur des lignes aussi hautes que
+  leur écriture le demande : les signes empilés au-dessus et au-dessous des lettres touchaient la
+  ligne suivante.
 - [iOS] Présenter un droit de port avec chaque demande de port redirigé, comme les autres
   plateformes, pour que les serveurs qui l'exigent accordent le port au lieu de le refuser.
 - [iOS] Signer la connexion avec le portefeuille affiché dans l'application. Elle utilisait une clé

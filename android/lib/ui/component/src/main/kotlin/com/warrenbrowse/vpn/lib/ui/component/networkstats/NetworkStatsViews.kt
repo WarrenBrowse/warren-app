@@ -41,6 +41,7 @@ import com.warrenbrowse.vpn.lib.ui.designsystem.networkstats.LoadRing
 import com.warrenbrowse.vpn.lib.ui.designsystem.networkstats.LoadRingPalette
 import com.warrenbrowse.vpn.lib.ui.resource.R
 import com.warrenbrowse.vpn.lib.ui.theme.color.Alpha60
+import com.warrenbrowse.vpn.lib.ui.theme.lineHeightFor
 import java.util.Locale as JavaLocale
 import kotlinx.coroutines.delay
 
@@ -189,7 +190,7 @@ private fun Figure(glyph: ImageVector, text: String, style: TextStyle, color: Co
 private fun badgeTextStyle(): TextStyle =
     MaterialTheme.typography.labelMedium.copy(
         fontSize = 12.sp,
-        lineHeight = 16.sp,
+        lineHeight = lineHeightFor(16.sp),
         fontWeight = FontWeight.Normal,
         fontFeatureSettings = "tnum",
     )

@@ -111,6 +111,25 @@ final class WarrenFontsTests: XCTestCase {
         }
     }
 
+    /// The languages set in the system face are the ones every client sets on taller lines
+    /// (`fixtures/client-rules/tall_script_languages.json`, which Android replays too), matched on
+    /// the primary subtag whatever region or script follows it.
+    func testTheTallScriptLanguagesAreTheSharedOnes() throws {
+        let fixture = try ClientRulesFixtures.load("tall_script_languages.json")
+        guard let languages = fixture["languages"] as? [String] else {
+            throw ClientRulesFixtures.Failure.missingKey("languages")
+        }
+        XCTAssertEqual(Set(languages), WarrenTextFace.tallScriptLanguages)
+        for testCase in try ClientRulesFixtures.cases(fixture, "cases") {
+            let tag = try ClientRulesFixtures.string(testCase, "tag")
+            guard let tall = testCase["tall"] as? Bool else {
+                throw ClientRulesFixtures.Failure.missingKey("tall")
+            }
+            XCTAssertEqual(
+                WarrenTextFace.of(Locale.Language(identifier: tag)), tall ? .system : .instrumentSans, tag)
+        }
+    }
+
     /// In the system face a font keeps the size, the weight and the Dynamic Type scaling it asks
     /// for, in UIKit and in SwiftUI at a size of its own.
     @MainActor
