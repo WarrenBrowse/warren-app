@@ -3,6 +3,10 @@
   tchèque, français, italien, japonais, coréen, portugais ou espagnol en plus de l'anglais), comme
   les autres clients Warren la lisent. Le portefeuille ouvert est celui que son texte engendre. Une
   nouvelle phrase est toujours tirée en anglais.
+- Lire la liste des serveurs Warren dans une version signée par une clé qui associe une signature
+  classique à une signature post-quantique, proposer en premier, sur chaque connexion HTTPS aux
+  serveurs Warren, un échange de clés conçu pour résister aux ordinateurs quantiques, et accepter
+  les informations de mise à jour signées de la même façon à côté de leur signature classique.
 
 ### Modifié
 - Tirer la phrase de récupération d'un nouveau portefeuille sur 24 mots au lieu de 12. Un

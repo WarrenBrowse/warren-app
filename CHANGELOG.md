@@ -78,6 +78,10 @@ Line wrap the file at 100 chars.                                              Th
 - Open a recovery phrase written in any of the ten BIP-39 wordlists (Chinese, Czech, French,
   Italian, Japanese, Korean, Portuguese or Spanish as well as English), as the other Warren clients
   read it. The wallet it opens is the one its text seeds; a new phrase is still drawn in English.
+- Read the list of Warren servers in a version signed with a key that pairs a classical signature
+  with a post-quantum one, offer first on every HTTPS connection to the Warren servers a key
+  exchange built to resist quantum computers, and accept update information signed the same way
+  beside its classical signature.
 
 ### Changed
 - Draw the recovery phrase of a new wallet on 24 words instead of 12. A wallet created earlier keeps

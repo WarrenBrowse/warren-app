@@ -3,6 +3,10 @@
   franceză, italiană, japoneză, coreeană, portugheză sau spaniolă, pe lângă engleză) se deschide,
   așa cum o citesc celelalte aplicații Warren. Portofelul deschis e cel generat de textul ei. O
   frază nouă e generată în continuare în engleză.
+- Lista serverelor Warren se citește într-o versiune semnată cu o cheie care asociază o semnătură
+  clasică cu una post-cuantică, fiecare conexiune HTTPS către serverele Warren propune mai întâi un
+  schimb de chei conceput să reziste calculatoarelor cuantice, iar informațiile de actualizare sunt
+  acceptate semnate la fel, alături de semnătura lor clasică.
 
 ### Modificat
 - Fraza de recuperare a unui portofel nou are 24 de cuvinte în loc de 12. Un portofel creat
