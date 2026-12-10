@@ -458,6 +458,21 @@ fn disconnect_summary_line(
 /// once the flap detector settles). Bounds the multi-hop first-dial wait.
 const HANDSHAKE_WAIT_BOUND: std::time::Duration = std::time::Duration::from_secs(150);
 
+/// Who runs the exit a tunnel's main session lands on, which decides what
+/// that exit may be shown.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ExitOperator {
+    /// An exit of the Warren fleet: the main session is admitted on an
+    /// anonymous token only ([`MAIN_SESSION_ADMISSION`]).
+    #[default]
+    Warren,
+    /// A self-hosted exit entered in the custom exit form (`warrenguard serve
+    /// --multihop`). It admits every peer that completes the handshake and
+    /// holds no token admitter, so it refuses every token. It is shown no
+    /// Warren credential: see [`main_session_admission`].
+    SelfHosted,
+}
+
 /// Parameters required to start a Warren tunnel.
 ///
 /// Exit selection (`exit_addr`) is
@@ -488,6 +503,10 @@ pub struct WarrenTunnelParameters {
     /// the mismatch warning while a wholesale new exit (new
     /// `exit_id`) starts a fresh TOFU pin.
     pub exit_id: RelayExitId,
+
+    /// Who runs that exit: a self-hosted one is never shown the wallet's
+    /// Warren credentials.
+    pub exit_operator: ExitOperator,
 
     /// Forensic snapshot of the exit's location at
     /// selection time. Propagated to the TOFU pin row so
@@ -819,12 +838,52 @@ impl std::fmt::Debug for WarrenTunnelParameters {
 /// while connected gets its route without a reconnect of the main session.
 /// Before the directory offered a key (a fresh daemon's first tunnel) the
 /// anchor waits for it, and [`app_routes::main_anchor`] hands it over. A
-/// tunnel that cannot run per-app routes (no plan wired) does not anchor.
+/// tunnel that cannot run per-app routes (no plan wired) does not anchor, and
+/// neither does one whose main session lands on a self-hosted exit.
 fn route_anchor_for(params: &WarrenTunnelParameters) -> Option<RouteAnchorHandle> {
     params.app_routes_rx.as_ref()?;
+    if !main_exit_takes_warren_credentials(params) {
+        return None;
+    }
     Some(app_routes::main_anchor::anchor_for(
         params.route_admission.as_ref()?.as_ref(),
     ))
+}
+
+/// Whether the main session's exit may be shown the wallet's Warren
+/// credentials: an anonymous token, the route anchor, a port entitlement. A
+/// self-hosted exit may not. It admits on none of them, and the tokens are
+/// minted ahead of any choice of exit, so one shown to a third party is one
+/// that party can spend at a Warren exit.
+fn main_exit_takes_warren_credentials(params: &WarrenTunnelParameters) -> bool {
+    params.exit_operator == ExitOperator::Warren
+}
+
+/// The anonymous tokens the main session presents at its exit: the wallet's
+/// at a Warren exit, none at a self-hosted one.
+#[must_use]
+pub fn main_session_tokens(params: &WarrenTunnelParameters) -> Option<SessionTokenProvider> {
+    params
+        .session_tokens
+        .as_ref()
+        .filter(|_| main_exit_takes_warren_credentials(params))
+        .map(|open| open())
+}
+
+/// How the main session is admitted at an exit run by `operator`. At a Warren
+/// exit, on an anonymous token only ([`MAIN_SESSION_ADMISSION`]). At a
+/// self-hosted exit, which holds no token admitter, with the signed request,
+/// under the key the daemon generates for that tunnel, which names no account.
+#[must_use]
+pub fn main_session_admission(
+    operator: ExitOperator,
+) -> warrenguard_transport::supervisor::SessionAdmission {
+    match operator {
+        ExitOperator::Warren => MAIN_SESSION_ADMISSION,
+        ExitOperator::SelfHosted => {
+            warrenguard_transport::supervisor::SessionAdmission::TokensOrWallet
+        }
+    }
 }
 
 /// Stable identity of a NAT-PMP port-forward rule, matching how the
@@ -1613,6 +1672,7 @@ impl WarrenTunnelMonitor {
         // daemon reach the API while connecting.
         if let Some(credentials) = params.credentials.clone()
             && params.session_tokens.is_some()
+            && main_exit_takes_warren_credentials(params)
         {
             let waited = runtime.block_on(async {
                 tokio::select! {
@@ -1718,17 +1778,17 @@ impl WarrenTunnelMonitor {
                 .warren_dial_refused
                 .clone()
                 .map(|hook| dial_refused_observer(hook, Arc::clone(&refusals_tx))),
-            // Anonymous v7 admission: the exit admits on a Privacy Pass token
-            // and never learns the wallet. The main session is tokens-only
-            // (`MAIN_SESSION_ADMISSION`): with no usable token it does not
-            // come up, and the state machine retries once the refresh refills
-            // the store.
-            session_token_provider: params.session_tokens.as_ref().map(|open| open()),
+            // Anonymous v7 admission: a Warren exit admits on a Privacy Pass
+            // token and never learns the wallet. There the main session is
+            // tokens-only (`MAIN_SESSION_ADMISSION`): with no usable token it
+            // does not come up, and the state machine retries once the
+            // refresh refills the store. A self-hosted exit is shown none.
+            session_token_provider: main_session_tokens(params),
         };
         let route_anchor = route_anchor_for(params);
         let (supervisor, mut client_rx) = MultiHopSupervisor::new(supervisor_config);
         let supervisor = supervisor
-            .with_session_admission(MAIN_SESSION_ADMISSION)
+            .with_session_admission(main_session_admission(params.exit_operator))
             .with_node_identities(params.node_identities.clone());
         let supervisor = match &route_anchor {
             Some(anchor) => supervisor.with_route_anchor(anchor.clone()),
@@ -3303,7 +3363,10 @@ fn spawn_nat_pmp_runtime(
     // watch channel's current value, then loops on `changed()` to
     // reconcile the rule set (spawn/release/reconfigure per rule).
     let initial = params.nat_pmp.clone();
-    let entitlements = params.port_entitlement_provider.clone();
+    let entitlements = params
+        .port_entitlement_provider
+        .clone()
+        .filter(|_| main_exit_takes_warren_credentials(params));
     let runtime_clone = runtime.clone();
     let shutdown = std::sync::Arc::new(tokio::sync::Notify::new());
     let shutdown_for_task = std::sync::Arc::clone(&shutdown);
@@ -4526,6 +4589,7 @@ mod route_anchor_tests {
     fn params(routes: bool, directory: Option<Directory>) -> WarrenTunnelParameters {
         WarrenTunnelParameters {
             exit_id: RelayExitId::ZERO,
+            exit_operator: ExitOperator::Warren,
             country_code: String::new(),
             city: String::new(),
             exit_addr: WarrenExitAddr::new(WarrenPubkey::from_bytes([1u8; 32])),
@@ -4579,6 +4643,66 @@ mod route_anchor_tests {
     #[test]
     fn a_tunnel_with_no_route_admission_source_does_not_anchor() {
         assert!(route_anchor_for(&params(true, None)).is_none());
+    }
+
+    fn at(operator: ExitOperator, mut params: WarrenTunnelParameters) -> WarrenTunnelParameters {
+        params.exit_operator = operator;
+        params
+    }
+
+    /// A token source standing for a logged-in wallet's: each provider it
+    /// opens hands out one token. Counts the providers opened.
+    fn wallet_tokens() -> (SessionTokenSource, Arc<std::sync::atomic::AtomicUsize>) {
+        let opened = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let source: SessionTokenSource = {
+            let opened = Arc::clone(&opened);
+            Arc::new(move || {
+                opened.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                Arc::new(|| vec![warrenguard_wire::SessionToken([7; SESSION_TOKEN_LEN])])
+                    as SessionTokenProvider
+            })
+        };
+        (source, opened)
+    }
+
+    #[test]
+    fn a_self_hosted_exit_is_never_shown_the_wallet_s_tokens() {
+        let (source, opened) = wallet_tokens();
+        let mut tunnel = at(ExitOperator::SelfHosted, params(false, None));
+        tunnel.session_tokens = Some(source);
+
+        assert!(main_session_tokens(&tunnel).is_none());
+        assert_eq!(opened.load(std::sync::atomic::Ordering::Relaxed), 0);
+    }
+
+    #[test]
+    fn a_warren_exit_is_shown_the_wallet_s_tokens() {
+        let (source, opened) = wallet_tokens();
+        let mut tunnel = at(ExitOperator::Warren, params(false, None));
+        tunnel.session_tokens = Some(source);
+
+        let provider = main_session_tokens(&tunnel).expect("the wallet's tokens");
+        assert_eq!(provider().len(), 1);
+        assert_eq!(opened.load(std::sync::atomic::Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn a_self_hosted_exit_admits_the_main_session_on_the_signed_request() {
+        assert_eq!(
+            main_session_admission(ExitOperator::SelfHosted),
+            warrenguard_transport::supervisor::SessionAdmission::TokensOrWallet
+        );
+        assert_eq!(
+            main_session_admission(ExitOperator::Warren),
+            MAIN_SESSION_ADMISSION
+        );
+    }
+
+    #[test]
+    fn a_tunnel_to_a_self_hosted_exit_never_anchors() {
+        let tunnel = at(ExitOperator::SelfHosted, params(true, Some(offering())));
+
+        assert!(route_anchor_for(&tunnel).is_none());
     }
 
     #[test]

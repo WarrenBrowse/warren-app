@@ -302,6 +302,10 @@ Route admission by anchor (warren-core doc 107 sections 10 and 11;
   nothing logs it, a locator, a serial or an exit id.
 - A v6 (wallet-signed) main session never anchors: the engine answers
   `Unavailable` and every route runs on tokens.
+- A main session on a custom exit is built with no anchor at all
+  (`ExitOperator::SelfHosted`): that exit is somebody's own `warrenguard
+  serve`, shown no Warren token, anchor or port entitlement, and every route
+  runs on tokens at the Warren exit it goes to.
 - A route to an exit the directory lists is dialed under
   `SessionAdmission::Route` while the anchor is bound or still waiting for its
   verdict (the engine waits up to 90 s for it before dialing). Any

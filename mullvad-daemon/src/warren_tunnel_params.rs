@@ -13,7 +13,7 @@ use std::net::SocketAddr;
 
 use ed25519_dalek::{Signer, SigningKey, VerifyingKey};
 use mullvad_types::settings::{CustomExitFormat, WarrenCustomExitSettings};
-use talpid_warren_tunnel::{MultiHopConfig, NatPmpConfig, WarrenTunnelParameters};
+use talpid_warren_tunnel::{ExitOperator, MultiHopConfig, NatPmpConfig, WarrenTunnelParameters};
 use warren_discovery_core::warren_types::{ExitId, WarrenExitAddr, WarrenPubkey};
 use warren_discovery_core::{SelectorError, WarrenRelayQuery};
 use warrenguard_multihop::exit_string::{ExitString, ExitStringError};
@@ -158,6 +158,7 @@ pub fn assemble_from_last_good(
     WarrenTunnelParameters {
         exit_addr: last_good.exit_addr.clone(),
         exit_id: last_good.exit_id,
+        exit_operator: ExitOperator::Warren,
         country_code: last_good.country_code.clone(),
         city: last_good.city.clone(),
         signing_key,
@@ -322,6 +323,7 @@ pub fn assemble_for_attempt(
     Ok(WarrenTunnelParameters {
         exit_addr: selection.endpoint_addr,
         exit_id: selection.exit_id,
+        exit_operator: ExitOperator::Warren,
         country_code: selection.country_code,
         city: selection.city,
         signing_key,
@@ -533,6 +535,7 @@ pub fn assemble_failover_for_attempt(
     Ok(WarrenTunnelParameters {
         exit_addr: alternative.endpoint_addr().clone(),
         exit_id: alternative.exit_id(),
+        exit_operator: ExitOperator::Warren,
         country_code: alternative.location().country_code().to_owned(),
         city: alternative.location().city().to_owned(),
         signing_key,
@@ -608,6 +611,12 @@ pub fn assemble_failover_for_attempt(
 /// `floor`, so an exit below the floor is refused before any dial, with a
 /// reason naming the owner's remedy.
 ///
+/// The exit is [`ExitOperator::SelfHosted`]: the tunnel shows it no Warren
+/// token, route anchor or port entitlement, and admits the main session with
+/// the signed request, which `serve` accepts from every peer. That request is
+/// signed by a client key generated here, never the wallet's, which would
+/// tell whoever runs the exit which Warren account connects.
+///
 /// `country_code` is empty and `city` carries the user's cosmetic label.
 /// The root `exit_addr`/`exit_id` are populated for firewall/routing
 /// shape but ignored on the multi-hop path (the dispatcher derives the
@@ -625,7 +634,6 @@ pub fn assemble_failover_for_attempt(
 ///   at or above `floor`.
 pub fn assemble_custom(
     custom: &WarrenCustomExitSettings,
-    signing_key: SigningKey,
     nat_pmp: Option<NatPmpConfig>,
     floor: KemSuite,
 ) -> Result<WarrenTunnelParameters, AssembleError> {
@@ -728,9 +736,11 @@ pub fn assemble_custom(
     Ok(WarrenTunnelParameters {
         exit_addr,
         exit_id,
+        exit_operator: ExitOperator::SelfHosted,
         country_code: String::new(),
         city: custom.label.clone(),
-        signing_key,
+        // The client key of this tunnel alone (see fn doc).
+        signing_key: SigningKey::from_bytes(&rand::random()),
         n_connections: DEFAULT_N_CONNECTIONS,
         setup_clock: Some(crate::warren_api_clock::shared().setup_clock()),
         features: DEFAULT_FEATURES,
@@ -1559,14 +1569,39 @@ mod tests {
         }
     }
 
+    /// A custom exit is somebody's own server: it is shown no Warren
+    /// credential, and the request that admits the session is signed by a
+    /// key of that tunnel alone, so the exit cannot tell which account
+    /// connects nor link two tunnels of one.
+    #[test]
+    fn a_custom_exit_is_self_hosted_and_dialled_under_a_key_of_its_tunnel_alone() {
+        let custom = pasted_custom(
+            "198.51.100.7:443",
+            &accepted_exit_string("hybrid_then_classical"),
+        );
+
+        let first = assemble_custom(&custom, None, default_floor()).expect("assembles");
+        let second = assemble_custom(&custom, None, default_floor()).expect("assembles");
+
+        assert_eq!(first.exit_operator, ExitOperator::SelfHosted);
+        assert_ne!(
+            first.signing_key.verifying_key(),
+            second.signing_key.verifying_key()
+        );
+    }
+
+    #[test]
+    fn an_exit_the_roster_names_is_run_by_warren() {
+        assert_eq!(params_on(1, "se").exit_operator, ExitOperator::Warren);
+    }
+
     #[test]
     fn an_exit_string_yields_a_custom_exit_sealed_post_quantum() {
         let pasted = accepted_exit_string("hybrid_then_classical");
         let custom = pasted_custom("198.51.100.7:443", &pasted);
         let floor = default_floor();
 
-        let params =
-            assemble_custom(&custom, fixture_signing_key(), None, floor).expect("assembles");
+        let params = assemble_custom(&custom, None, floor).expect("assembles");
 
         let read = warrenguard_multihop::exit_string::ExitString::read(&pasted).expect("reads");
         let mh = params
@@ -1605,8 +1640,7 @@ mod tests {
         let custom = fixture_custom("198.51.100.7:443", &fixture_pubkey_hex());
         let floor = classical_floor();
 
-        let params =
-            assemble_custom(&custom, fixture_signing_key(), None, floor).expect("assembles");
+        let params = assemble_custom(&custom, None, floor).expect("assembles");
 
         let mh = params
             .multi_hop
@@ -1629,7 +1663,7 @@ mod tests {
             pasted_custom("198.51.100.7:443", &accepted_exit_string("classical_only"));
 
         for custom in [legacy, classical_string] {
-            let err = assemble_custom(&custom, fixture_signing_key(), None, default_floor())
+            let err = assemble_custom(&custom, None, default_floor())
                 .expect_err("a classical exit under the post-quantum floor");
 
             assert!(
@@ -1657,8 +1691,7 @@ mod tests {
                 case["exit_string"].as_str().expect("exit_string"),
             );
 
-            let err = assemble_custom(&custom, fixture_signing_key(), None, classical_floor())
-                .expect_err("refused");
+            let err = assemble_custom(&custom, None, classical_floor()).expect_err("refused");
 
             match err {
                 AssembleError::CustomExitString(reason) => assert_eq!(
@@ -1681,8 +1714,8 @@ mod tests {
             ..fixture_custom("198.51.100.7:443", &fixture_pubkey_hex())
         };
 
-        let err = assemble_custom(&custom, fixture_signing_key(), None, classical_floor())
-            .expect_err("the string decides");
+        let err =
+            assemble_custom(&custom, None, classical_floor()).expect_err("the string decides");
 
         assert!(
             matches!(err, AssembleError::CustomExitString(_)),
@@ -1699,6 +1732,12 @@ mod tests {
     /// and refuses a classical reply, so an established session is a
     /// session sealed post-quantum.
     ///
+    /// The session is admitted the way the tunnel admits it: the daemon
+    /// attaches the wallet's tokens to every tunnel, and the tunnel's own
+    /// choice of tokens and admission for the exit's operator decides what
+    /// the exit is shown. A logged-in wallet stands here as a source that
+    /// always has a token, which a `serve` refuses.
+    ///
     /// ```text
     /// WARREN_CUSTOM_EXIT_STRING="$(the line serve printed)" \
     /// WARREN_CUSTOM_EXIT_ENDPOINT=<ip>:<port> \
@@ -1708,9 +1747,10 @@ mod tests {
     #[ignore = "dials a warrenguard serve; needs WARREN_CUSTOM_EXIT_STRING and WARREN_CUSTOM_EXIT_ENDPOINT"]
     async fn a_pasted_exit_string_reaches_a_real_serve_sealed_post_quantum() {
         use std::sync::Arc;
-        use warrenguard_transport::supervisor::{
-            MultiHopSupervisor, SessionAdmission, SupervisorConfig,
+        use talpid_warren_tunnel::{
+            SESSION_TOKEN_LEN, SessionTokenSource, make_session_token_provider,
         };
+        use warrenguard_transport::supervisor::{MultiHopSupervisor, SupervisorConfig};
 
         let (Ok(pasted), Ok(endpoint)) = (
             std::env::var("WARREN_CUSTOM_EXIT_STRING"),
@@ -1720,14 +1760,12 @@ mod tests {
             return;
         };
         let floor = default_floor();
-        let params = assemble_custom(
-            &pasted_custom(&endpoint, &pasted),
-            fixture_signing_key(),
-            None,
-            floor,
-        )
-        .expect("the pasted exit string assembles under the default floor");
-        let circuit = params.multi_hop.expect("a 1-hop multi-hop circuit");
+        let mut params = assemble_custom(&pasted_custom(&endpoint, &pasted), None, floor)
+            .expect("the pasted exit string assembles under the default floor");
+        let wallet_tokens: SessionTokenSource =
+            Arc::new(|| make_session_token_provider(Arc::new(|| vec![[7; SESSION_TOKEN_LEN]])));
+        params.session_tokens = Some(wallet_tokens);
+        let circuit = params.multi_hop.clone().expect("a 1-hop multi-hop circuit");
         let suite = warrenguard_multihop::negotiate_seal_suite(
             &circuit.operational_pubkey,
             &circuit.exit,
@@ -1743,7 +1781,7 @@ mod tests {
             exit_x25519_multihop_pubkey: circuit.exit.exit_x25519_multihop_pubkey,
             exit_mlkem768_pubkey: circuit.signed_mlkem768_pubkey(),
             operational_pubkey: circuit.operational_pubkey,
-            client_signing: SigningKey::from_bytes(&rand::random()),
+            client_signing: SigningKey::from_bytes(&params.signing_key.to_bytes()),
             bind_addr: talpid_warren_tunnel::app_routes::multi_hop_bind_addr(
                 circuit.relay.endpoint,
             ),
@@ -1761,16 +1799,15 @@ mod tests {
             on_overlap_swapped: None,
             on_dial_refused: None,
             on_path_rtt: None,
-            session_token_provider: None,
+            session_token_provider: talpid_warren_tunnel::main_session_tokens(&params),
             setup_clock: None,
             min_suite: floor,
             min_tls_kx: warrenguard_transport::KxFloor::Classical,
             signed_floors: None,
         });
-        // No account here to draw anonymous tokens from: a plain serve admits
-        // every peer that completes the handshake, so the setup goes out as
-        // the wallet-signed request. Admission is not what this test proves.
-        let supervisor = supervisor.with_session_admission(SessionAdmission::TokensOrWallet);
+        let supervisor = supervisor.with_session_admission(
+            talpid_warren_tunnel::main_session_admission(params.exit_operator),
+        );
         let dial = tokio::spawn(supervisor.run());
 
         let established = tokio::time::timeout(std::time::Duration::from_secs(30), async {
@@ -1810,8 +1847,7 @@ mod tests {
         // ALPN_H3 default a plain `warrenguard serve` exit understands).
         let pubkey_hex = fixture_pubkey_hex();
         let custom = fixture_custom("198.51.100.7:443", &pubkey_hex);
-        let params = assemble_custom(&custom, fixture_signing_key(), None, classical_floor())
-            .expect("valid");
+        let params = assemble_custom(&custom, None, classical_floor()).expect("valid");
 
         assert_eq!(
             params.exit_addr.id,
@@ -1872,8 +1908,7 @@ mod tests {
             cover_domain: Some("cdn.example.com".to_owned()),
             ..fixture_custom("198.51.100.7:443", &fixture_pubkey_hex())
         };
-        let params = assemble_custom(&custom, fixture_signing_key(), None, classical_floor())
-            .expect("valid");
+        let params = assemble_custom(&custom, None, classical_floor()).expect("valid");
         assert_eq!(
             params.exit_addr.cover_domain.as_deref(),
             Some("cdn.example.com")
@@ -1896,8 +1931,7 @@ mod tests {
             cover_domain: Some("cdn.example.com".to_owned()),
             ..fixture_custom("198.51.100.7:443", &fixture_pubkey_hex())
         };
-        let params = assemble_custom(&custom, fixture_signing_key(), None, classical_floor())
-            .expect("valid");
+        let params = assemble_custom(&custom, None, classical_floor()).expect("valid");
         assert!(
             params.exit_addr.tcp_fallback,
             "a cover-domain custom exit must arm the TLS-over-TCP carrier"
@@ -1919,8 +1953,7 @@ mod tests {
         // the roster (which would connect the user somewhere they did not
         // choose).
         let custom = fixture_custom("not-a-socket-addr", &"ab".repeat(32));
-        let err =
-            assemble_custom(&custom, fixture_signing_key(), None, classical_floor()).unwrap_err();
+        let err = assemble_custom(&custom, None, classical_floor()).unwrap_err();
         assert!(matches!(err, AssembleError::CustomExit(_)), "got {err:?}");
     }
 
@@ -1928,8 +1961,7 @@ mod tests {
     fn assemble_custom_rejects_malformed_pubkey() {
         // Wrong-length / non-hex pubkey is a hard error.
         let custom = fixture_custom("198.51.100.7:443", "deadbeef");
-        let err =
-            assemble_custom(&custom, fixture_signing_key(), None, classical_floor()).unwrap_err();
+        let err = assemble_custom(&custom, None, classical_floor()).unwrap_err();
         assert!(matches!(err, AssembleError::CustomExit(_)), "got {err:?}");
     }
 
@@ -1942,8 +1974,7 @@ mod tests {
             x25519_multihop_pubkey_hex: "beef".to_owned(),
             ..fixture_custom("198.51.100.7:443", &fixture_pubkey_hex())
         };
-        let err =
-            assemble_custom(&custom, fixture_signing_key(), None, classical_floor()).unwrap_err();
+        let err = assemble_custom(&custom, None, classical_floor()).unwrap_err();
         assert!(matches!(err, AssembleError::CustomExit(_)), "got {err:?}");
     }
 
@@ -1955,8 +1986,7 @@ mod tests {
             exit_id_hex: "abcd".to_owned(),
             ..fixture_custom("198.51.100.7:443", &fixture_pubkey_hex())
         };
-        let err =
-            assemble_custom(&custom, fixture_signing_key(), None, classical_floor()).unwrap_err();
+        let err = assemble_custom(&custom, None, classical_floor()).unwrap_err();
         assert!(matches!(err, AssembleError::CustomExit(_)), "got {err:?}");
     }
 

@@ -1385,7 +1385,6 @@ impl ParametersGenerator {
             log::info!("Warren: custom-exit override active; bypassing roster selection");
             warren_tunnel_params::assemble_custom(
                 &custom_exit,
-                signing_key,
                 nat_pmp,
                 talpid_warren_tunnel::app_routes::seal_floor(require_pq),
             )

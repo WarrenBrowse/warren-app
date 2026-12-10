@@ -602,6 +602,7 @@ fn warren_tunnel_parameters_debug_does_not_leak_secrets() {
     let exit_id = WarrenPubkey::from_bytes([1u8; 32]);
     let params = WarrenTunnelParameters {
         exit_id: RelayExitId::ZERO,
+        exit_operator: ExitOperator::Warren,
         country_code: String::new(),
         city: String::new(),
         exit_addr: WarrenExitAddr::new(exit_id),
@@ -706,6 +707,7 @@ fn warren_tunnel_parameters_debug_when_multi_hop_some_marks_it_as_redacted() {
     };
     let params = WarrenTunnelParameters {
         exit_id: RelayExitId::ZERO,
+        exit_operator: ExitOperator::Warren,
         country_code: String::new(),
         city: String::new(),
         exit_addr: WarrenExitAddr::new(exit_id),
@@ -777,6 +779,7 @@ fn warren_tunnel_parameters_debug_when_nat_pmp_some_redacts_internals() {
     };
     let params = WarrenTunnelParameters {
         exit_id: RelayExitId::ZERO,
+        exit_operator: ExitOperator::Warren,
         country_code: String::new(),
         city: String::new(),
         exit_addr: WarrenExitAddr::new(WarrenPubkey::from_bytes([0u8; 32])),
