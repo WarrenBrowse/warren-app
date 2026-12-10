@@ -45,6 +45,15 @@ par l'application, gardez-le tel quel.
 - [Windows, macOS, Linux, Android, iOS] S'adresser à l'utilisateur dans un seul registre par langue
   dans les trois applications : « je » en néerlandais, « tú » en espagnol, « dumneavoastră » en
   roumain, « 您 » en chinois et « Sie » en allemand.
+- [Linux] Se reconnecter en quelques secondes quand le service redémarre pendant la connexion, pour
+  une mise à jour ou un `systemctl restart`. Le service redémarré gardait le blocage du démarrage,
+  qui ne laisse rien joindre les serveurs Warren, jusqu'à sa première tentative de connexion : sa
+  première demande de jetons d'accès échouait et le tunnel attendait environ 20 secondes la
+  suivante.
+- [Android] Enregistrer sous son verrou de fichier la trace des documents signés des serveurs que
+  l'application a vérifiés, comme sur les autres plateformes. Deux enregistrements simultanés
+  pouvaient en perdre un, après quoi l'application pouvait revenir à l'ancienne forme d'un document
+  déjà reçu sous la nouvelle.
 - [iOS] Présenter un droit de port avec chaque demande de port redirigé, comme les autres
   plateformes, pour que les serveurs qui l'exigent accordent le port au lieu de le refuser.
 - [iOS] Signer la connexion avec le portefeuille affiché dans l'application. Elle utilisait une clé

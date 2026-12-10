@@ -43,6 +43,15 @@ extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`
 - [Windows, macOS, Linux, Android, iOS] Se adresează utilizatorului într-un singur registru pe limbă
   în cele trei aplicații: „je” în neerlandeză, „tú” în spaniolă, „dumneavoastră” în română, „您” în
   chineză și „Sie” în germană.
+- [Linux] Se reconectează în câteva secunde când serviciul repornește în timpul conexiunii, pentru o
+  actualizare sau un `systemctl restart`. Serviciul repornit păstra blocarea de la pornirea
+  sistemului, care nu lasă nimic să ajungă la serverele Warren, până la prima sa încercare de
+  conectare, așa că prima sa cerere de jetoane de acces eșua și tunelul aștepta circa 20 de secunde
+  următoarea cerere.
+- [Android] Salvează sub blocarea fișierului evidența documentelor semnate ale serverelor pe care
+  aplicația le-a verificat, ca pe celelalte platforme. Două salvări simultane puteau pierde una
+  dintre ele, după care aplicația putea reveni la forma veche a unui document primit deja în forma
+  nouă.
 - [iOS] Prezintă un drept de port cu fiecare cerere de port redirecționat, ca pe celelalte
   platforme, astfel încât serverele care îl cer acordă portul în loc să-l refuze.
 - [iOS] Semnează conexiunea cu portofelul afișat în aplicație. Folosea o cheie derivată din aceeași
