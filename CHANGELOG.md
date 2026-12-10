@@ -39,6 +39,17 @@ Line wrap the file at 100 chars.                                              Th
   call the account row the wallet address, as the desktop app does.
 
 ### Fixed
+- [Windows, macOS, Linux] Connect to a custom exit again. A self-hosted exit takes no Warren access
+  token, and it refused every session since sessions carry one: such an exit is now shown no token,
+  no route anchor and no port entitlement, and the session is signed with a key of its tunnel alone.
+- [Windows, macOS, Linux] Name a custom exit, while connected to it, by the name given in its form,
+  on the home screen and in the command line, instead of the country picked in the server list.
+- [Windows, macOS, Linux] Ask for the beta access when the command line creates an account on a
+  beta build, and add `account beta-access` to ask for it again. It pointed at buying credit, which
+  the beta does not sell.
+- [Windows, macOS, Linux, Android, iOS] Address the user in one register per language in the three
+  apps: "je" in Dutch, "tú" in Spanish, "dumneavoastră" in Romanian, "您" in Chinese and "Sie" in
+  German.
 - [iOS] Present a port entitlement with each forwarded port request, as the other platforms do, so
   the servers that require one grant the port instead of refusing it.
 - [iOS] Sign the connection with the wallet shown in the app. It used a key derived from the same

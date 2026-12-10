@@ -30,6 +30,19 @@ extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`
   rândul contului se numește adresa portofelului, ca în aplicația desktop.
 
 ### Reparat
+- [Windows, macOS, Linux] Conectează din nou la o ieșire personalizată. O ieșire găzduită de
+  utilizator nu acceptă niciun jeton de acces Warren și refuza orice sesiune de când sesiunile
+  poartă unul: unei astfel de ieșiri nu i se mai arată niciun jeton, nicio ancoră de rută și niciun
+  drept de port, iar sesiunea este semnată cu o cheie doar a tunelului ei.
+- [Windows, macOS, Linux] Numește o ieșire personalizată, pe durata conexiunii la ea, cu numele dat
+  în formularul ei, pe ecranul principal și în linia de comandă, în loc de țara aleasă în lista de
+  servere.
+- [Windows, macOS, Linux] Cere accesul beta când linia de comandă creează un cont pe o versiune beta
+  și adaugă `account beta-access` pentru a-l cere din nou. Trimitea la cumpărarea de credit, pe care
+  beta nu îl vinde.
+- [Windows, macOS, Linux, Android, iOS] Se adresează utilizatorului într-un singur registru pe limbă
+  în cele trei aplicații: „je” în neerlandeză, „tú” în spaniolă, „dumneavoastră” în română, „您” în
+  chineză și „Sie” în germană.
 - [iOS] Prezintă un drept de port cu fiecare cerere de port redirecționat, ca pe celelalte
   platforme, astfel încât serverele care îl cer acordă portul în loc să-l refuze.
 - [iOS] Semnează conexiunea cu portofelul afișat în aplicație. Folosea o cheie derivată din aceeași
