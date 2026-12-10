@@ -87,15 +87,13 @@ par l'application, gardez-le tel quel.
 - [Windows, macOS, Linux, Android, iOS] S'adresser à l'utilisateur dans un seul registre par langue
   dans les trois applications : « je » en néerlandais, « tú » en espagnol, « dumneavoastră » en
   roumain, « 您 » en chinois et « Sie » en allemand.
-- [Linux] Se reconnecter en quelques secondes quand le service redémarre pendant la connexion, pour
-  une mise à jour ou un `systemctl restart`. Le service redémarré gardait le blocage du démarrage,
-  qui ne laisse rien joindre les serveurs Warren, jusqu'à sa première tentative de connexion : sa
-  première demande de jetons d'accès échouait et le tunnel attendait environ 20 secondes la
-  suivante.
-- [Android] Enregistrer sous son verrou de fichier la trace des documents signés des serveurs que
-  l'application a vérifiés, comme sur les autres plateformes. Deux enregistrements simultanés
-  pouvaient en perdre un, après quoi l'application pouvait revenir à l'ancienne forme d'un document
-  déjà reçu sous la nouvelle.
+- [Linux] Se reconnecter en quelques secondes après un `systemctl restart` du service pendant la
+  connexion. Le service redémarré gardait le blocage du démarrage, qui ne laisse rien joindre les
+  serveurs Warren, jusqu'à sa première tentative de connexion : sa première demande de jetons
+  d'accès échouait et le tunnel attendait environ 20 secondes la suivante.
+- [Android] Prendre le verrou de fichier pour enregistrer la trace des documents signés des serveurs
+  que l'application a vérifiés, comme sur les autres plateformes. Android l'enregistrait sans verrou
+  et journalisait un avertissement à chaque enregistrement.
 
 ## [1.1.68] - 2026-12-10
 ### Ajouté
