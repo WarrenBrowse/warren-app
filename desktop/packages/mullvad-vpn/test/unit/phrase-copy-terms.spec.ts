@@ -16,8 +16,6 @@ function entries(locale: string): Entry[] {
   );
 }
 
-// The contexts of the screens that create, check, show and take a recovery phrase.
-const PHRASE_SCREEN_CONTEXTS = ['login-view', 'keys-view', 'warren-mnemonic', 'warren-onboarding'];
 const NAMES_THE_PHRASE = /recovery phrase|mnemonic|my phrase/i;
 
 // One user reads one name for the one secret of their account, the one the zh-Hant catalogs of
@@ -49,22 +47,41 @@ describe('the Japanese name of the recovery phrase', () => {
   });
 });
 
-// The German catalog addresses the user formally almost everywhere, so the phrase screens do too.
-const INFORMAL_GERMAN = /\b(du|dich|dir|dein\w*|euch|euer\w*)\b/i;
+// The informal pronouns, the verb forms that go with du, and the informal imperatives the German
+// catalogs of the three platforms have used, the same list as the Android and iOS tests. Each
+// imperative is a form no string needs in another sense, which is why the noun Versuche is told
+// apart by the "es" of "versuche es erneut". The boundaries are Unicode letters: `\b` does not
+// count ü or ö as one, and missed "überprüfe".
+const INFORMAL_GERMAN = new RegExp(
+  '(?<!\\p{L})(' +
+    [
+      'du|dich|dir|dein|deine|deinen|deinem|deiner|deines|euch|euer|eure|euren|eurem|eurer|eures',
+      'hast|bist|kannst|willst|musst|möchtest',
+      'gib|tippe|speichere|bestätige|versuche es|prüfe|überprüfe|schreibe|schreib|bewahre|wähle',
+      'verbinde|leite|richte|kaufe|starte|aktiviere|aktualisiere|öffne|melde|warte|wende|lies',
+      'kopiere|entferne|schalte|trenne|erreiche|sende|fordere|setze|lege|lehne|begrenze|beginne',
+      'erfahre|werde',
+      'nutze|wechsle|lass|löse|klicke|drücke|ändere|füge|probiere|vergiss',
+    ].join('|') +
+    ')(?!\\p{L})',
+  'iu',
+);
 
-describe('the German phrase screens', () => {
-  it('address the user with "Sie"', () => {
-    const offenders = entries('de')
-      .filter(
-        (entry) =>
-          PHRASE_SCREEN_CONTEXTS.includes(entry.context) || NAMES_THE_PHRASE.test(entry.msgid),
-      )
+// The app speaks to the user in one register, the Sie of the Android and iOS catalogs. A du on the
+// forum screens beside a Sie on the phrase screens read as two apps until 2026-12-10.
+describe('the German catalog', () => {
+  it('addresses the user with "Sie" in every string', () => {
+    const german = entries('de');
+    const offenders = german
       .filter((entry) => INFORMAL_GERMAN.test(entry.msgstr))
       .map((entry) => `${entry.context} | ${entry.msgid} | ${entry.msgstr}`);
 
+    expect(german.length).toBeGreaterThan(500);
     expect(offenders).toEqual([]);
   });
+});
 
+describe('the German phrase screens', () => {
   it('name the phrase Wiederherstellungsphrase wherever a string names it', () => {
     const offenders = entries('de')
       .filter((entry) => NAMES_THE_PHRASE.test(entry.msgid))

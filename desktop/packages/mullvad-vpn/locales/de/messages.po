@@ -3550,11 +3550,11 @@ msgstr "Anmeldung abgelehnt: Die Uhr dieses Computers geht um mehr als eine Minu
 
 msgctxt "forum-login"
 msgid "Approve only if you are looking at that sign-in page right now. If someone sent you this code, they are signing in as you. No email and no password are used."
-msgstr "Bestätige nur, wenn du diese Anmeldeseite gerade vor dir hast. Wenn dir jemand diesen Code geschickt hat, meldet er sich als du an. Es werden keine E-Mail und kein Passwort verwendet."
+msgstr "Bestätigen Sie nur, wenn Sie diese Anmeldeseite gerade vor sich haben. Wenn Ihnen jemand diesen Code geschickt hat, meldet er sich als Sie an. Es werden keine E-Mail und kein Passwort verwendet."
 
 msgctxt "forum-login"
 msgid "Warren cannot tell which browser is being signed in, or whether it is in front of you right now. Your app will sign a one-time challenge with your wallet key to prove it is you."
-msgstr "Warren kann nicht erkennen, welcher Browser angemeldet wird oder ob er gerade vor dir steht. Deine App signiert eine einmalige Anfrage mit deinem Wallet-Schlüssel, um zu bestätigen, dass du es bist."
+msgstr "Warren kann nicht erkennen, welcher Browser angemeldet wird oder ob er gerade vor Ihnen steht. Ihre App signiert eine einmalige Anfrage mit Ihrem Wallet-Schlüssel, um zu bestätigen, dass Sie es sind."
 
 msgctxt "forum-login"
 msgid "Sign in to the forum on another device?"
@@ -3562,7 +3562,7 @@ msgstr "Im Forum auf einem anderen Gerät anmelden?"
 
 msgctxt "forum-login"
 msgid "A sign-in to the Warren community forum was requested. Your app will sign a one-time challenge with your wallet key to prove it is you."
-msgstr "Es wurde eine Anmeldung beim Warren Community-Forum angefordert. Deine App signiert eine einmalige Anfrage mit deinem Wallet-Schlüssel, um zu bestätigen, dass du es bist."
+msgstr "Es wurde eine Anmeldung beim Warren Community-Forum angefordert. Ihre App signiert eine einmalige Anfrage mit Ihrem Wallet-Schlüssel, um zu bestätigen, dass Sie es sind."
 
 msgctxt "forum-login"
 msgid "Approve sign-in"
@@ -3574,7 +3574,7 @@ msgstr "Abbrechen"
 
 msgctxt "forum-login"
 msgid "No email and no password are used. You appear under a random pseudonym, and only the Warren support team can match it to a wallet, for support purposes. Only approve if you started this sign-in."
-msgstr "Es werden weder E-Mail noch Passwort verwendet. Du erscheinst unter einem zufälligen Pseudonym, und nur das Warren-Supportteam kann es zu Supportzwecken einer Wallet zuordnen. Bestätige nur, wenn du diese Anmeldung selbst gestartet hast."
+msgstr "Es werden weder E-Mail noch Passwort verwendet. Sie erscheinen unter einem zufälligen Pseudonym, und nur das Warren-Supportteam kann es zu Supportzwecken einer Wallet zuordnen. Bestätigen Sie nur, wenn Sie diese Anmeldung selbst gestartet haben."
 
 msgctxt "forum-login"
 msgid "Sign in to the Warren community forum?"
@@ -3582,7 +3582,7 @@ msgstr "Beim Warren Community-Forum anmelden?"
 
 msgctxt "forum-login"
 msgid "Sign-in failed. Please try again in a moment."
-msgstr "Anmeldung fehlgeschlagen. Bitte versuche es gleich noch einmal."
+msgstr "Anmeldung fehlgeschlagen. Bitte versuchen Sie es gleich noch einmal."
 
 msgctxt "forum-login"
 msgid "Signing, please wait."
@@ -3622,11 +3622,11 @@ msgstr "Protokolle anhängen"
 
 msgctxt "forum-attach"
 msgid "Attach your logs to the bug report?"
-msgstr "Deine Protokolle an den Fehlerbericht anhängen?"
+msgstr "Ihre Protokolle an den Fehlerbericht anhängen?"
 
 msgctxt "forum-attach"
 msgid "Attaching the logs failed. Please try again in a moment."
-msgstr "Das Anhängen der Protokolle ist fehlgeschlagen. Bitte versuche es gleich noch einmal."
+msgstr "Das Anhängen der Protokolle ist fehlgeschlagen. Bitte versuchen Sie es gleich noch einmal."
 
 msgctxt "forum-attach"
 msgid "Cancel"
@@ -3646,19 +3646,19 @@ msgstr "Die Protokolldatei ist zu groß zum Anhängen."
 
 msgctxt "forum-attach"
 msgid "Your Warren account is not ready yet, so the logs cannot be signed. Finish setting up the app, then attach them from the forum page."
-msgstr "Dein Warren-Konto ist noch nicht bereit, daher können die Protokolle nicht signiert werden. Schließe die Einrichtung der App ab und füge sie dann über die Forumseite an."
+msgstr "Ihr Warren-Konto ist noch nicht bereit, daher können die Protokolle nicht signiert werden. Schließen Sie die Einrichtung der App ab und fügen Sie sie dann über die Forumseite an."
 
 msgctxt "forum-attach"
 msgid "The Warren support service could not accept the report. Nothing is wrong on your side. Try again later, and say so on the forum if it keeps failing."
-msgstr "Der Warren-Support-Dienst konnte den Bericht nicht annehmen. Auf deiner Seite ist nichts falsch. Versuche es später erneut und melde es im Forum, wenn es weiterhin fehlschlägt."
+msgstr "Der Warren-Support-Dienst konnte den Bericht nicht annehmen. Auf Ihrer Seite ist nichts falsch. Versuchen Sie es später erneut und melden Sie es im Forum, wenn es weiterhin fehlschlägt."
 
 msgctxt "forum-attach"
 msgid "Wallet addresses and personal data are redacted from the logs. They go privately to the Warren support staff and never appear publicly on the forum. You can view exactly what will be sent before approving."
-msgstr "Wallet-Adressen und persönliche Daten werden aus den Protokollen entfernt. Sie gehen vertraulich an das Warren-Supportpersonal und erscheinen nie öffentlich im Forum. Du kannst vor der Bestätigung genau sehen, was gesendet wird."
+msgstr "Wallet-Adressen und persönliche Daten werden aus den Protokollen entfernt. Sie gehen vertraulich an das Warren-Supportpersonal und erscheinen nie öffentlich im Forum. Sie können vor der Bestätigung genau sehen, was gesendet wird."
 
 msgctxt "forum-attach"
 msgid "This request has expired. Start again from the forum page."
-msgstr "Diese Anfrage ist abgelaufen. Beginne erneut auf der Forumseite."
+msgstr "Diese Anfrage ist abgelaufen. Beginnen Sie erneut auf der Forumseite."
 
 msgctxt "forum-attach"
 msgid "View the logs"
@@ -3666,11 +3666,11 @@ msgstr "Protokolle ansehen"
 
 msgctxt "forum-attach"
 msgid "Your bug report on the Warren forum (topic %(topicId)d) asks to attach the app technical logs to help diagnose the problem."
-msgstr "Dein Fehlerbericht im Warren-Forum (Thema %(topicId)d) bittet darum, die technischen Protokolle der App anzuhängen, um das Problem zu diagnostizieren."
+msgstr "Ihr Fehlerbericht im Warren-Forum (Thema %(topicId)d) bittet darum, die technischen Protokolle der App anzuhängen, um das Problem zu diagnostizieren."
 
 msgctxt "forum-attach"
 msgid "Your new bug report being composed on the Warren forum asks to attach the app technical logs to help diagnose the problem."
-msgstr "Dein neuer Fehlerbericht, den du gerade im Warren-Forum verfasst, bittet darum, die technischen Protokolle der App anzuhängen, um das Problem zu diagnostizieren."
+msgstr "Ihr neuer Fehlerbericht, den Sie gerade im Warren-Forum verfassen, bittet darum, die technischen Protokolle der App anzuhängen, um das Problem zu diagnostizieren."
 
 #. Status line confirming traffic obfuscation is on.
 msgctxt "warren-status-view"
@@ -3721,15 +3721,15 @@ msgstr "Internet wird blockiert: Ihr Zugang wurde nach wiederholten Missbrauchsm
 
 msgctxt "forum-activity-view"
 msgid "%(actor)s liked your post"
-msgstr "%(actor)s gefällt dein Beitrag"
+msgstr "%(actor)s gefällt Ihr Beitrag"
 
 msgctxt "forum-activity-view"
 msgid "%(actor)s linked to your post"
-msgstr "%(actor)s hat auf deinen Beitrag verlinkt"
+msgstr "%(actor)s hat auf Ihren Beitrag verlinkt"
 
 msgctxt "forum-activity-view"
 msgid "%(actor)s mentioned you"
-msgstr "%(actor)s hat dich erwähnt"
+msgstr "%(actor)s hat Sie erwähnt"
 
 msgctxt "forum-activity-view"
 msgid "%(actor)s opened a new topic"
@@ -3737,7 +3737,7 @@ msgstr "%(actor)s hat ein neues Thema eröffnet"
 
 msgctxt "forum-activity-view"
 msgid "%(actor)s quoted you"
-msgstr "%(actor)s hat dich zitiert"
+msgstr "%(actor)s hat Sie zitiert"
 
 msgctxt "forum-activity-view"
 msgid "%(actor)s replied"
@@ -3745,11 +3745,11 @@ msgstr "%(actor)s hat geantwortet"
 
 msgctxt "forum-activity-view"
 msgid "%(actor)s sent you a message"
-msgstr "%(actor)s hat dir eine Nachricht geschickt"
+msgstr "%(actor)s hat Ihnen eine Nachricht geschickt"
 
 msgctxt "forum-activity-view"
 msgid "Could not reach the forum. Check your connection and try again."
-msgstr "Das Forum ist nicht erreichbar. Prüfe deine Verbindung und versuche es erneut."
+msgstr "Das Forum ist nicht erreichbar. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut."
 
 msgctxt "forum-activity-view"
 msgid "Forum"
@@ -3777,11 +3777,11 @@ msgstr "Erneut versuchen"
 
 msgctxt "forum-activity-view"
 msgid "You earned a badge"
-msgstr "Du hast ein Abzeichen erhalten"
+msgstr "Sie haben ein Abzeichen erhalten"
 
 msgctxt "forum-activity-view"
 msgid "You post as %(handle)s"
-msgstr "Du schreibst als %(handle)s"
+msgstr "Sie schreiben als %(handle)s"
 
 msgctxt "in-app-notifications"
 msgid "WARREN"
@@ -3899,11 +3899,11 @@ msgstr "Alle als gelesen markieren"
 
 msgctxt "user-interface-settings-view"
 msgid "Be told when someone replies to you on the community forum. Turning this off also hides the forum bell."
-msgstr "Erfahre, wenn dir jemand im Community-Forum antwortet. Ausgeschaltet wird auch die Forumsglocke ausgeblendet."
+msgstr "Erfahren Sie, wenn Ihnen jemand im Community-Forum antwortet. Ausgeschaltet wird auch die Forumsglocke ausgeblendet."
 
 msgctxt "forum-login"
 msgid "This link was for a sign-in on another device, but it did not say so. If someone sent it to you, they are trying to sign in as you: do not give them this code."
-msgstr "Dieser Link gehörte zu einer Anmeldung auf einem anderen Gerät, auch wenn er das nicht angab. Wenn dir jemand den Link geschickt hat, versucht diese Person, sich als du anzumelden: Gib ihr diesen Code nicht."
+msgstr "Dieser Link gehörte zu einer Anmeldung auf einem anderen Gerät, auch wenn er das nicht angab. Wenn Ihnen jemand den Link geschickt hat, versucht diese Person, sich als Sie anzumelden: Geben Sie ihr diesen Code nicht."
 
 msgctxt "forum-login"
 msgid "This sign-in request has expired. Start again from the browser page."
@@ -3919,7 +3919,7 @@ msgstr "Wenn die Schaltfläche \"Warren-App öffnen\" im Forum nichts bewirkt ha
 
 msgctxt "forum-sign-in-code"
 msgid "On the forum sign-in page, the session code is shown under the button. Type it here to approve that sign-in from this app. The page keeps waiting while you do."
-msgstr "Auf der Anmeldeseite des Forums steht der Sitzungscode unter der Schaltfläche. Gib ihn hier ein, um diese Anmeldung aus der App zu bestätigen. Die Seite wartet währenddessen weiter."
+msgstr "Auf der Anmeldeseite des Forums steht der Sitzungscode unter der Schaltfläche. Geben Sie ihn hier ein, um diese Anmeldung aus der App zu bestätigen. Die Seite wartet währenddessen weiter."
 
 msgctxt "forum-sign-in-code"
 msgid "Sign-in code"
@@ -3959,7 +3959,7 @@ msgstr "Jedes Mal"
 
 msgctxt "report-problem"
 msgid "Forum access requires a Warren subscription. This wallet has never subscribed: use the help form on the website instead."
-msgstr "Der Forumzugang erfordert ein Warren-Abonnement. Diese Wallet hat nie eines abgeschlossen: Nutze stattdessen das Hilfeformular auf der Website."
+msgstr "Der Forumzugang erfordert ein Warren-Abonnement. Diese Wallet hat nie eines abgeschlossen: Nutzen Sie stattdessen das Hilfeformular auf der Website."
 
 msgctxt "report-problem"
 msgid "How can we make it happen too? (optional)"
@@ -4007,7 +4007,7 @@ msgstr "Protokolle speichern"
 
 msgctxt "report-problem"
 msgid "Send a description and your logs to the support team"
-msgstr "Eine Beschreibung und deine Protokolle an das Support-Team senden"
+msgstr "Eine Beschreibung und Ihre Protokolle an das Support-Team senden"
 
 msgctxt "report-problem"
 msgid "Send the report"
@@ -4027,7 +4027,7 @@ msgstr "Wird gesendet, bitte warten."
 
 msgctxt "report-problem"
 msgid "Some fields could not be accepted. Check the description and try again."
-msgstr "Einige Felder wurden nicht akzeptiert. Prüfe die Beschreibung und versuche es erneut."
+msgstr "Einige Felder wurden nicht akzeptiert. Prüfen Sie die Beschreibung und versuchen Sie es erneut."
 
 msgctxt "report-problem"
 msgid "Something else"
@@ -4039,7 +4039,7 @@ msgstr "Manchmal"
 
 msgctxt "report-problem"
 msgid "The forum could not take the report right now. Please try again later."
-msgstr "Das Forum konnte den Bericht gerade nicht annehmen. Bitte versuche es später erneut."
+msgstr "Das Forum konnte den Bericht gerade nicht annehmen. Bitte versuchen Sie es später erneut."
 
 msgctxt "report-problem"
 msgid "The logs are too large to send."
@@ -4047,7 +4047,7 @@ msgstr "Die Protokolle sind zu groß zum Senden."
 
 msgctxt "report-problem"
 msgid "The logs could not be collected. You can still send the description."
-msgstr "Die Protokolle konnten nicht gesammelt werden. Du kannst die Beschreibung trotzdem senden."
+msgstr "Die Protokolle konnten nicht gesammelt werden. Sie können die Beschreibung trotzdem senden."
 
 msgctxt "report-problem"
 msgid "The logs could not be saved."
@@ -4055,19 +4055,19 @@ msgstr "Die Protokolle konnten nicht gespeichert werden."
 
 msgctxt "report-problem"
 msgid "The logs were saved. You can attach them to the help form on the website."
-msgstr "Die Protokolle wurden gespeichert. Du kannst sie dem Hilfeformular auf der Website anhängen."
+msgstr "Die Protokolle wurden gespeichert. Sie können sie dem Hilfeformular auf der Website anhängen."
 
 msgctxt "report-problem"
 msgid "The report could not be sent. Check the connection and try again."
-msgstr "Der Bericht konnte nicht gesendet werden. Prüfe die Verbindung und versuche es erneut."
+msgstr "Der Bericht konnte nicht gesendet werden. Prüfen Sie die Verbindung und versuchen Sie es erneut."
 
 msgctxt "report-problem"
 msgid "This device’s clock is off by more than a minute. Enable automatic date and time, then send again."
-msgstr "Die Uhr dieses Geräts weicht um mehr als eine Minute ab. Aktiviere die automatische Datums- und Zeiteinstellung und sende erneut."
+msgstr "Die Uhr dieses Geräts weicht um mehr als eine Minute ab. Aktivieren Sie die automatische Datums- und Zeiteinstellung und senden Sie erneut."
 
 msgctxt "report-problem"
 msgid "Too many reports from this wallet for now. Please try again later."
-msgstr "Zu viele Berichte von dieser Wallet im Moment. Bitte versuche es später erneut."
+msgstr "Zu viele Berichte von dieser Wallet im Moment. Bitte versuchen Sie es später erneut."
 
 msgctxt "report-problem"
 msgid "View the logs"
@@ -4079,11 +4079,11 @@ msgstr "Wallet, Zahlung oder Abonnement"
 
 msgctxt "report-problem"
 msgid "What did you do just before? Step by step if you can."
-msgstr "Was hast du unmittelbar davor getan? Wenn möglich Schritt für Schritt."
+msgstr "Was haben Sie unmittelbar davor getan? Wenn möglich Schritt für Schritt."
 
 msgctxt "report-problem"
 msgid "What did you see, and what did you expect instead? Copy any error message. Never include your wallet address."
-msgstr "Was hast du gesehen, und was hättest du stattdessen erwartet? Kopiere jede Fehlermeldung. Gib niemals deine Wallet-Adresse an."
+msgstr "Was haben Sie gesehen, und was hätten Sie stattdessen erwartet? Kopieren Sie jede Fehlermeldung. Geben Sie niemals Ihre Wallet-Adresse an."
 
 msgctxt "report-problem"
 msgid "What happened?"
@@ -4095,31 +4095,31 @@ msgstr "Wo tritt das Problem auf?"
 
 msgctxt "report-problem"
 msgid "Your description is posted on the community forum under your forum pseudonym. The technical logs, if you include them, go privately to the support team and never appear publicly."
-msgstr "Deine Beschreibung wird im Community-Forum unter deinem Forum-Pseudonym veröffentlicht. Die technischen Protokolle gehen, wenn du sie beifügst, vertraulich an das Supportteam und erscheinen nie öffentlich."
+msgstr "Ihre Beschreibung wird im Community-Forum unter Ihrem Forum-Pseudonym veröffentlicht. Die technischen Protokolle gehen, wenn Sie sie beifügen, vertraulich an das Supportteam und erscheinen nie öffentlich."
 
 msgctxt "report-problem"
 msgid "Your report is on the forum and your logs reached the support team."
-msgstr "Dein Bericht ist im Forum und deine Protokolle haben das Support-Team erreicht."
+msgstr "Ihr Bericht ist im Forum und Ihre Protokolle haben das Support-Team erreicht."
 
 msgctxt "report-problem"
 msgid "Your report is on the forum."
-msgstr "Dein Bericht ist im Forum."
+msgstr "Ihr Bericht ist im Forum."
 
 msgctxt "report-problem"
 msgid "Your report is on the forum. The logs could only be delivered in part; the support team may ask for them again."
-msgstr "Dein Bericht ist im Forum. Die Protokolle konnten nur teilweise übermittelt werden; das Support-Team fragt eventuell erneut danach."
+msgstr "Ihr Bericht ist im Forum. Die Protokolle konnten nur teilweise übermittelt werden; das Support-Team fragt eventuell erneut danach."
 
 msgctxt "report-problem"
 msgid "Your Warren account is not ready yet, so the report cannot be signed. Finish setting up the app, then send again."
-msgstr "Dein Warren-Konto ist noch nicht bereit, daher kann der Bericht nicht signiert werden. Schließe die Einrichtung der App ab und sende dann erneut."
+msgstr "Ihr Warren-Konto ist noch nicht bereit, daher kann der Bericht nicht signiert werden. Schließen Sie die Einrichtung der App ab und senden Sie dann erneut."
 
 msgctxt "forum-login"
 msgid "Finishing the sign-in in your browser"
-msgstr "Die Anmeldung wird in deinem Browser abgeschlossen"
+msgstr "Die Anmeldung wird in Ihrem Browser abgeschlossen"
 
 msgctxt "forum-login"
 msgid "Your browser is finishing the sign-in to the Warren community forum."
-msgstr "Dein Browser schließt die Anmeldung beim Warren Community-Forum ab."
+msgstr "Ihr Browser schließt die Anmeldung beim Warren Community-Forum ab."
 
 msgctxt "forum-login"
 msgid "The sign-in page is in another browser? Show the code"
@@ -4127,11 +4127,11 @@ msgstr "Die Anmeldeseite ist in einem anderen Browser? Code anzeigen"
 
 msgctxt "forum-login"
 msgid "Your 6-digit code"
-msgstr "Dein 6-stelliger Code"
+msgstr "Ihr 6-stelliger Code"
 
 msgctxt "forum-login"
 msgid "Type this code on the sign-in page of your other device. Never read it out or send it to anyone, including someone who says they are from Warren."
-msgstr "Gib diesen Code auf der Anmeldeseite deines anderen Geräts ein. Lies ihn niemals vor und schicke ihn niemandem, auch nicht jemandem, der behauptet, von Warren zu sein."
+msgstr "Geben Sie diesen Code auf der Anmeldeseite Ihres anderen Geräts ein. Lesen Sie ihn niemals vor und schicken Sie ihn niemandem, auch nicht jemandem, der behauptet, von Warren zu sein."
 
 msgctxt "forum-login"
 msgid "Finish in this device’s browser"
@@ -4412,7 +4412,7 @@ msgstr "Ausgestellt am %(date)s"
 
 msgctxt "notifications"
 msgid "The monthly price changed after your renewal notice, so this renewal was not charged. Your Warren time ends around %(date)s unless you buy more."
-msgstr "Der Monatspreis hat sich nach deiner Verlängerungsmitteilung geändert, daher wurde diese Verlängerung nicht abgebucht. Deine Warren-Zeit endet um den %(date)s, wenn du keine weitere kaufst."
+msgstr "Der Monatspreis hat sich nach Ihrer Verlängerungsmitteilung geändert, daher wurde diese Verlängerung nicht abgebucht. Ihre Warren-Zeit endet um den %(date)s, wenn Sie keine weitere kaufen."
 
 msgctxt "notifications"
 msgid "The monthly price changes from %(previous)s to %(price)s, VAT included, from this renewal."
@@ -4420,19 +4420,19 @@ msgstr "Der Monatspreis ändert sich ab dieser Verlängerung von %(previous)s au
 
 msgctxt "notifications"
 msgid "The monthly price of your automatic renewal changes from %(previous)s to %(price)s from around %(date)s. You can turn auto-renewal off anytime in Account settings, at no cost."
-msgstr "Der Monatspreis deiner automatischen Verlängerung ändert sich ab etwa %(date)s von %(previous)s auf %(price)s. Du kannst die automatische Verlängerung jederzeit kostenlos in den Kontoeinstellungen ausschalten."
+msgstr "Der Monatspreis Ihrer automatischen Verlängerung ändert sich ab etwa %(date)s von %(previous)s auf %(price)s. Sie können die automatische Verlängerung jederzeit kostenlos in den Kontoeinstellungen ausschalten."
 
 msgctxt "notifications"
 msgid "You can turn automatic renewal off at any time, at no cost, in Account settings of the Warren app or at %(url)s. Turning it off takes effect immediately."
-msgstr "Du kannst die automatische Verlängerung jederzeit kostenlos in den Kontoeinstellungen der Warren-App oder unter %(url)s ausschalten. Das gilt sofort."
+msgstr "Sie können die automatische Verlängerung jederzeit kostenlos in den Kontoeinstellungen der Warren-App oder unter %(url)s ausschalten. Das gilt sofort."
 
 msgctxt "notifications"
 msgid "Your Warren time renews automatically around %(date)s, at %(price)s per month. You can turn auto-renewal off anytime in Account settings, at no cost."
-msgstr "Deine Warren-Zeit verlängert sich automatisch um den %(date)s zu %(price)s pro Monat. Du kannst die automatische Verlängerung jederzeit kostenlos in den Kontoeinstellungen ausschalten."
+msgstr "Ihre Warren-Zeit verlängert sich automatisch um den %(date)s zu %(price)s pro Monat. Sie können die automatische Verlängerung jederzeit kostenlos in den Kontoeinstellungen ausschalten."
 
 msgctxt "notifications"
 msgid "Your Warren time renews automatically on or around %(date)s, for one month."
-msgstr "Deine Warren-Zeit verlängert sich automatisch am oder um den %(date)s um einen Monat."
+msgstr "Ihre Warren-Zeit verlängert sich automatisch am oder um den %(date)s um einen Monat."
 
 msgctxt "account-view"
 msgid "Withdrawal (14 days)"
@@ -4480,7 +4480,7 @@ msgstr "Kein Konto ist angemeldet."
 
 msgctxt "account-view"
 msgid "The withdrawal could not be recorded. Try again later."
-msgstr "Der Widerruf konnte nicht erfasst werden. Versuche es später erneut."
+msgstr "Der Widerruf konnte nicht erfasst werden. Versuchen Sie es später erneut."
 
 msgctxt "in-app-notifications"
 msgid "DEVICE CLOCK IS OFF"
@@ -4689,11 +4689,11 @@ msgstr "Internet wird blockiert: Ihr Zugang wurde wegen eines Verstoßes gegen d
 
 msgctxt "account-view"
 msgid "A withdrawal with another refund address is already recorded: write to us from the help page at %(url)s"
-msgstr "Ein Widerruf mit einer anderen Erstattungsadresse ist bereits erfasst: Schreib uns über die Hilfeseite unter %(url)s"
+msgstr "Ein Widerruf mit einer anderen Erstattungsadresse ist bereits erfasst: Schreiben Sie uns über die Hilfeseite unter %(url)s"
 
 msgctxt "forum-login"
 msgid "Forum access requires a Warren subscription. This wallet has never subscribed: use the help form on the website instead."
-msgstr "Der Forumzugang erfordert ein Warren-Abonnement. Diese Wallet hat nie eines abgeschlossen: Nutze stattdessen das Hilfeformular auf der Website."
+msgstr "Der Forumzugang erfordert ein Warren-Abonnement. Diese Wallet hat nie eines abgeschlossen: Nutzen Sie stattdessen das Hilfeformular auf der Website."
 
 msgctxt "report-problem"
 msgid "More details (optional)"
@@ -4713,7 +4713,7 @@ msgstr "Protokolle werden gesendet, bitte warten."
 
 msgctxt "report-problem"
 msgid "The follow-up happens on that forum topic, in public under your pseudonym: the support team answers there, and you can reply to add details. You can send new logs from this screen at any time."
-msgstr "Die Nachverfolgung findet in diesem Forumsthema statt, öffentlich unter deinem Pseudonym: Das Support-Team antwortet dort, und du kannst antworten, um Details zu ergänzen. Neue Protokolle kannst du jederzeit von diesem Bildschirm aus senden."
+msgstr "Die Nachverfolgung findet in diesem Forumsthema statt, öffentlich unter Ihrem Pseudonym: Das Support-Team antwortet dort, und Sie können antworten, um Details zu ergänzen. Neue Protokolle können Sie jederzeit von diesem Bildschirm aus senden."
 
 msgctxt "report-problem"
 msgid "The logs could not be collected on this device."
@@ -4721,7 +4721,7 @@ msgstr "Die Protokolle konnten auf diesem Gerät nicht gesammelt werden."
 
 msgctxt "report-problem"
 msgid "The logs could not be sent. Check the connection and try again."
-msgstr "Die Protokolle konnten nicht gesendet werden. Prüfe die Verbindung und versuche es erneut."
+msgstr "Die Protokolle konnten nicht gesendet werden. Prüfen Sie die Verbindung und versuchen Sie es erneut."
 
 msgctxt "report-problem"
 msgid "The new logs reached the support team."
@@ -4729,11 +4729,11 @@ msgstr "Die neuen Protokolle haben das Support-Team erreicht."
 
 msgctxt "report-problem"
 msgid "The topic opened in your browser."
-msgstr "Das Thema wurde in deinem Browser geöffnet."
+msgstr "Das Thema wurde in Ihrem Browser geöffnet."
 
 msgctxt "report-problem"
 msgid "This report is closed. Report the problem again to reach the team."
-msgstr "Dieser Bericht ist geschlossen. Melde das Problem erneut, um das Team zu erreichen."
+msgstr "Dieser Bericht ist geschlossen. Melden Sie das Problem erneut, um das Team zu erreichen."
 
 msgctxt "report-problem"
 msgid "This report was filed with another wallet, so its logs cannot be sent from here."
@@ -4741,7 +4741,7 @@ msgstr "Dieser Bericht wurde mit einer anderen Wallet gesendet, daher können se
 
 msgctxt "report-problem"
 msgid "Your reports"
-msgstr "Deine Berichte"
+msgstr "Ihre Berichte"
 
 msgctxt "in-app-notifications"
 msgid "The servers of the location you chose are under maintenance. You are connected through another location until they are back."

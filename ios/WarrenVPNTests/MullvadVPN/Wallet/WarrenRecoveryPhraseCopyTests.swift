@@ -198,56 +198,43 @@ final class WarrenRecoveryPhraseCopyTests: XCTestCase {
         XCTAssertEqual(offenders.sorted(), [], "\(offenders.count) strings name the phrase otherwise than リカバリーフレーズ")
     }
 
-    /// German addresses the reader as "Sie" on the phrase screens, the
-    /// register the German catalogs of the three platforms hold to.
-    func testGermanAddressesTheReaderAsSieOnThePhraseScreens() throws {
-        let informal = try NSRegularExpression(pattern: #"\b(du|dein\w*|dich|dir)\b"#, options: .caseInsensitive)
-        var catalogs: [String: [String: [String: String]]] = [:]
-        var offenders: [String] = []
-        for entry in try phraseScreenKeys() {
-            if catalogs[entry.table] == nil {
-                catalogs[entry.table] = try WarrenStringCatalog.load(table: entry.table)
-            }
-            guard let german = catalogs[entry.table]?[entry.key]?["de"] else { continue }
-            let range = NSRange(german.startIndex..<german.endIndex, in: german)
-            if informal.firstMatch(in: german, range: range) != nil {
-                offenders.append("\(entry.table): \(german.prefix(60))")
-            }
-        }
-        XCTAssertEqual(offenders.sorted(), [], "\(offenders.count) German phrase screen strings say du")
-    }
-
-    /// The first run says "Sie" in German from its first screen: the privacy
-    /// screen before the wizard and every onboarding step, as Android and
-    /// desktop do. A "du" above a "Sie" on the next screen reads as two apps.
-    func testGermanAddressesTheReaderAsSieOnTheOnboardingScreens() throws {
-        let informal = try NSRegularExpression(pattern: #"\b(du|dein\w*|dich|dir)\b"#, options: .caseInsensitive)
+    /// The app speaks to the user in one register: every German value of
+    /// every catalog says "Sie", plural variations included, as the Android
+    /// and desktop catalogs do. A "du" on one screen beside a "Sie" on the
+    /// next reads as two apps, and 50 values still said du until 2026-12-10.
+    func testEveryGermanStringAddressesTheReaderAsSie() throws {
+        let informal = try NSRegularExpression(
+            pattern: #"(?<!\p{L})("# + Self.informalGerman.joined(separator: "|") + #")(?!\p{L})"#,
+            options: .caseInsensitive)
         var german: [(String, String)] = []
-        for (key, localizations) in try WarrenStringCatalog.load(table: "Onboarding") {
-            if let value = localizations["de"] { german.append(("Onboarding: \(key.prefix(50))", value)) }
+        for path in try catalogPaths() {
+            german += try WarrenStringCatalog.values(of: "de", at: path)
+                .map { ("\(path.lastPathComponent): \($0.key.prefix(50))", $0.value) }
         }
-        let localizable = try WarrenStringCatalog.load(table: "Localizable")
-        for key in Self.privacyScreenKeys {
-            let value = try XCTUnwrap(localizable[key]?["de"], "no German for \(key.prefix(50))")
-            german.append(("Localizable: \(key.prefix(50))", value))
-        }
-        XCTAssertGreaterThanOrEqual(german.count, 30, "only \(german.count) onboarding strings reached this reader")
+        XCTAssertGreaterThanOrEqual(german.count, 900, "only \(german.count) German strings reached this reader")
 
         let offenders = german.filter { _, value in
             informal.firstMatch(in: value, range: NSRange(value.startIndex..<value.endIndex, in: value)) != nil
         }
         .map(\.0)
-        XCTAssertEqual(offenders.sorted(), [], "\(offenders.count) German onboarding strings say du")
+        XCTAssertEqual(offenders.sorted(), [], "\(offenders.count) German strings say du")
     }
 
-    /// What `TermsOfServiceView`, the privacy screen of the first run, shows.
-    private static let privacyScreenKeys = [
-        "Before you start",
-        "Warren keeps no activity logs and asks for no name or email.\n\n"
-            + "The privacy policy lists the data Warren does process, such as payment references kept for "
-            + "refunds, and the data you choose to send, for example in a problem report.",
-        "privacy policy",
-        "Agree and continue",
+    /// The informal pronouns, the verb forms that go with du, and the
+    /// informal imperatives the German catalogs of the three platforms have
+    /// used, the same list as the Android and desktop tests. Each imperative
+    /// is a form no string needs in another sense, which is why the noun
+    /// Versuche is told apart by the "es" of "versuche es erneut".
+    private static let informalGerman = [
+        "du", "dich", "dir", "dein", "deine", "deinen", "deinem", "deiner", "deines",
+        "euch", "euer", "eure", "euren", "eurem", "eurer", "eures",
+        "hast", "bist", "kannst", "willst", "musst", "möchtest",
+        "gib", "tippe", "speichere", "bestätige", "versuche es", "prüfe", "überprüfe", "schreibe",
+        "schreib", "bewahre", "wähle", "verbinde", "leite", "richte", "kaufe", "starte", "aktiviere",
+        "aktualisiere", "öffne", "melde", "warte", "wende", "lies", "kopiere", "entferne", "schalte",
+        "trenne", "erreiche", "sende", "fordere", "setze", "lege", "lehne", "begrenze", "beginne",
+        "erfahre", "werde", "nutze", "wechsle", "lass", "löse", "klicke", "drücke", "ändere", "füge",
+        "probiere", "vergiss",
     ]
 
     // MARK: - What counts
@@ -446,5 +433,25 @@ enum WarrenStringCatalog {
                 values[localization.key] = value
             }
         }
+    }
+
+    /// Every value one language holds in the catalog at `path`, by key, the
+    /// plural and device variations included.
+    static func values(of language: String, at path: URL) throws -> [(key: String, value: String)] {
+        let root = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(contentsOf: path)) as? [String: Any])
+        let strings = try XCTUnwrap(root["strings"] as? [String: Any])
+        return strings.flatMap { entry -> [(key: String, value: String)] in
+            let localization = ((entry.value as? [String: Any])?["localizations"] as? [String: Any])?[language]
+            return unitValues(in: localization).map { (key: entry.key, value: $0) }
+        }
+    }
+
+    private static func unitValues(in node: Any?) -> [String] {
+        if let list = node as? [Any] {
+            return list.flatMap { unitValues(in: $0) }
+        }
+        guard let object = node as? [String: Any] else { return [] }
+        let own = ((object["stringUnit"] as? [String: Any])?["value"] as? String).map { [$0] } ?? []
+        return own + object.filter { $0.key != "stringUnit" }.values.flatMap { unitValues(in: $0) }
     }
 }

@@ -2682,7 +2682,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Jeder Warren-Ausgang, mit dem du zuvor verbunden warst, wird bei der nächsten Verbindung erneut angeheftet (Trust On First Use). Bis die neuen Anheftungen eingerichtet sind, würde ein Austausch des Ausgangs bei der ersten erneuten Verbindung nicht gemeldet."
+            "value": "Jeder Warren-Ausgang, mit dem Sie zuvor verbunden waren, wird bei der nächsten Verbindung erneut angeheftet (Trust On First Use). Bis die neuen Anheftungen eingerichtet sind, würde ein Austausch des Ausgangs bei der ersten erneuten Verbindung nicht gemeldet."
           }
         },
         "en": {
@@ -4168,7 +4168,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Auf der Anmeldeseite des Forums steht der Sitzungscode unter der Schaltfläche. Gib ihn hier ein, um diese Anmeldung aus der App zu bestätigen. Die Seite wartet währenddessen weiter."
+            "value": "Auf der Anmeldeseite des Forums steht der Sitzungscode unter der Schaltfläche. Geben Sie ihn hier ein, um diese Anmeldung aus der App zu bestätigen. Die Seite wartet währenddessen weiter."
           }
         },
         "es": {
@@ -7122,7 +7122,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Warren-Ausgangsserver, dem du zuvor vertraut hast, weist nun eine andere kryptografische Identität auf."
+            "value": "Der Warren-Ausgangsserver, dem Sie zuvor vertraut haben, weist nun eine andere kryptografische Identität auf."
           }
         },
         "en": {
@@ -7720,7 +7720,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Das bedeutet in der Regel, dass der Betreiber den Schlüssel gewechselt hat, kann aber auch darauf hindeuten, dass der Server ausgetauscht oder kompromittiert wurde. Lehne ab, wenn du keine Änderung erwartet hast."
+            "value": "Das bedeutet in der Regel, dass der Betreiber den Schlüssel gewechselt hat, kann aber auch darauf hindeuten, dass der Server ausgetauscht oder kompromittiert wurde. Lehnen Sie ab, wenn Sie keine Änderung erwartet haben."
           }
         },
         "es": {
@@ -9349,7 +9349,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ gefällt dein Beitrag"
+            "value": "%@ gefällt Ihr Beitrag"
           }
         },
         "en": {
@@ -9498,7 +9498,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ hat dich erwähnt"
+            "value": "%@ hat Sie erwähnt"
           }
         },
         "en": {
@@ -9647,7 +9647,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ hat dich zitiert"
+            "value": "%@ hat Sie zitiert"
           }
         },
         "en": {
@@ -9796,7 +9796,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ hat dir eine Nachricht geschickt"
+            "value": "%@ hat Ihnen eine Nachricht geschickt"
           }
         },
         "en": {
@@ -9945,7 +9945,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ hat auf deinen Beitrag verlinkt"
+            "value": "%@ hat auf Ihren Beitrag verlinkt"
           }
         },
         "en": {
@@ -10243,7 +10243,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Du hast ein Abzeichen erhalten"
+            "value": "Sie haben ein Abzeichen erhalten"
           }
         },
         "en": {
@@ -13074,7 +13074,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Exit vergibt gerade keine Ports. Versuche es in %@ erneut."
+            "value": "Der Exit vergibt gerade keine Ports. Versuchen Sie es in %@ erneut."
           }
         },
         "en": {
@@ -13521,7 +13521,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Server leitet deinen Verkehr nicht mehr weiter. Warren wechselt oder verbindet sich automatisch neu."
+            "value": "Der Server leitet Ihren Verkehr nicht mehr weiter. Warren wechselt oder verbindet sich automatisch neu."
           }
         },
         "en": {
@@ -13670,7 +13670,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Etwas auf dem Weg verwirft die größeren Pakete, deshalb hängen Downloads und Anrufe. Warren misst weiter und verlegt dich, wenn es nicht besser wird."
+            "value": "Etwas auf dem Weg verwirft die größeren Pakete, deshalb hängen Downloads und Anrufe. Warren misst weiter und verlegt Sie, wenn es nicht besser wird."
           }
         },
         "en": {
@@ -16805,7 +16805,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Um einen Verstoß anzufechten, schreib an %@ und gib sein Aktenzeichen an."
+            "value": "Um einen Verstoß anzufechten, schreiben Sie an %@ und geben Sie sein Aktenzeichen an."
           }
         },
         "es": {
@@ -17401,7 +17401,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dein Zugang wurde nach wiederholten Missbrauchsmeldungen zu einem weitergeleiteten Port entzogen. Du kannst dagegen Einspruch erheben unter %@"
+            "value": "Ihr Zugang wurde nach wiederholten Missbrauchsmeldungen zu einem weitergeleiteten Port entzogen. Sie können dagegen Einspruch erheben unter %@"
           }
         },
         "es": {
@@ -17550,7 +17550,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dein Zugang wurde wegen eines Verstoßes gegen die Nutzungsrichtlinie entzogen. Wende dich an den Support, wenn du das für einen Fehler hältst."
+            "value": "Ihr Zugang wurde wegen eines Verstoßes gegen die Nutzungsrichtlinie entzogen. Wenden Sie sich an den Support, wenn Sie das für einen Fehler halten."
           }
         },
         "es": {
@@ -17699,7 +17699,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dein Zugang wurde nach wiederholten Missbrauchsmeldungen zu einem weitergeleiteten Port bis %1$@ entzogen. Du kannst dagegen Einspruch erheben unter %2$@"
+            "value": "Ihr Zugang wurde nach wiederholten Missbrauchsmeldungen zu einem weitergeleiteten Port bis %1$@ entzogen. Sie können dagegen Einspruch erheben unter %2$@"
           }
         },
         "es": {
@@ -17848,7 +17848,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dein Zugang wurde wegen eines Verstoßes gegen die Nutzungsrichtlinie bis %@ entzogen. Wende dich an den Support, wenn du das für einen Fehler hältst."
+            "value": "Ihr Zugang wurde wegen eines Verstoßes gegen die Nutzungsrichtlinie bis %@ entzogen. Wenden Sie sich an den Support, wenn Sie das für einen Fehler halten."
           }
         },
         "es": {
@@ -19040,7 +19040,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ein weitergeleiteter Port wurde nach einer Missbrauchsmeldung geschlossen. Öffne Warren, um den Verstoß zu sehen."
+            "value": "Ein weitergeleiteter Port wurde nach einer Missbrauchsmeldung geschlossen. Öffnen Sie Warren, um den Verstoß zu sehen."
           }
         },
         "es": {
@@ -19338,7 +19338,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dein Kauf bleibt erhalten und wird gutgeschrieben, sobald der Entzug endet."
+            "value": "Ihr Kauf bleibt erhalten und wird gutgeschrieben, sobald der Entzug endet."
           }
         },
         "es": {
@@ -19487,7 +19487,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Gutschein wurde nicht verwendet: Bewahre ihn auf und löse ihn ein, sobald der Entzug endet."
+            "value": "Der Gutschein wurde nicht verwendet: Bewahren Sie ihn auf und lösen Sie ihn ein, sobald der Entzug endet."
           }
         },
         "es": {

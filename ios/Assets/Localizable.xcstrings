@@ -165,7 +165,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ %2$@ erfordert einen Neustart der VPN-Verbindung. Dabei wirst du getrennt und dein Datenverkehr ist kurzzeitig ungeschützt. Aktiviere zur Vermeidung manuell den Flugmodus und schalte Wi-Fi aus, bevor du fortfährst."
+            "value": "%1$@ %2$@ erfordert einen Neustart der VPN-Verbindung. Dabei werden Sie getrennt und Ihr Datenverkehr ist kurzzeitig ungeschützt. Aktivieren Sie zur Vermeidung manuell den Flugmodus und schalten Sie WLAN aus, bevor Sie fortfahren."
           }
         },
         "en": {
@@ -2624,7 +2624,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Es wurde eine Anmeldung beim Warren Community-Forum angefordert. Deine App signiert eine einmalige Anfrage mit deinem Wallet-Schlüssel, um zu bestätigen, dass du es bist."
+            "value": "Es wurde eine Anmeldung beim Warren Community-Forum angefordert. Ihre App signiert eine einmalige Anfrage mit Ihrem Wallet-Schlüssel, um zu bestätigen, dass Sie es sind."
           }
         },
         "es": {
@@ -8172,7 +8172,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ein zusätzlicher Server wird verwendet, um deine Einstellungen für den gewählten Standort zu berücksichtigen"
+            "value": "Ein zusätzlicher Server wird verwendet, um Ihre Einstellungen für den gewählten Standort zu berücksichtigen"
           }
         },
         "es": {
@@ -8604,7 +8604,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bestätige nur, wenn du diese Anmeldeseite gerade vor dir hast. Wenn dir jemand diesen Code geschickt hat, meldet er sich als du an. Es werden keine E-Mail und kein Passwort verwendet."
+            "value": "Bestätigen Sie nur, wenn Sie diese Anmeldeseite gerade vor sich haben. Wenn Ihnen jemand diesen Code geschickt hat, meldet er sich als Sie an. Es werden keine E-Mail und kein Passwort verwendet."
           }
         },
         "es": {
@@ -10042,7 +10042,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deine Protokolle an deinen Forumsbericht anhängen?"
+            "value": "Ihre Protokolle an Ihren Forumsbericht anhängen?"
           }
         },
         "es": {
@@ -10190,7 +10190,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Das Anhängen der Protokolle ist fehlgeschlagen. Bitte versuche es gleich noch einmal."
+            "value": "Das Anhängen der Protokolle ist fehlgeschlagen. Bitte versuchen Sie es gleich noch einmal."
           }
         },
         "es": {
@@ -53673,7 +53673,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Multihop leitet deinen Datenverkehr über einen QUIC-Server hinein und über einen anderen hinaus und schaltet so einen weiteren Server zwischen dich und die besuchten Websites. Das erhöht die Latenz."
+            "value": "Multihop leitet Ihren Datenverkehr über einen QUIC-Server hinein und über einen anderen hinaus und schaltet so einen weiteren Server zwischen Sie und die besuchten Websites. Das erhöht die Latenz."
           }
         },
         "es": {
@@ -53817,7 +53817,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Multihop leitet deinen Datenverkehr über einen QUIC-Server hinein und über einen anderen hinaus und schaltet so einen weiteren Server zwischen dich und die besuchten Websites. Das erhöht die Latenz. Multihop bietet drei Modi zur Auswahl: Bei Bedarf, Immer und Nie."
+            "value": "Multihop leitet Ihren Datenverkehr über einen QUIC-Server hinein und über einen anderen hinaus und schaltet so einen weiteren Server zwischen Sie und die besuchten Websites. Das erhöht die Latenz. Multihop bietet drei Modi zur Auswahl: Bei Bedarf, Immer und Nie."
           }
         },
         "es": {
@@ -56665,7 +56665,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Es werden weder E-Mail noch Passwort verwendet. Du erscheinst unter einem zufälligen Pseudonym, und nur das Warren-Supportteam kann es zu Supportzwecken einer Wallet zuordnen. Bestätige nur, wenn du diese Anmeldung selbst gestartet hast."
+            "value": "Es werden weder E-Mail noch Passwort verwendet. Sie erscheinen unter einem zufälligen Pseudonym, und nur das Warren-Supportteam kann es zu Supportzwecken einer Wallet zuordnen. Bestätigen Sie nur, wenn Sie diese Anmeldung selbst gestartet haben."
           }
         },
         "es": {
@@ -63947,7 +63947,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bitte aktualisiere sie oder aktiviere eine andere, um die API über diese Methode erreichen zu können."
+            "value": "Bitte aktualisieren Sie sie oder aktivieren Sie eine andere, um die API über diese Methode erreichen zu können."
           }
         },
         "es": {
@@ -64091,7 +64091,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bitte aktualisiere sie oder aktiviere eine andere, um die API erreichen zu können."
+            "value": "Bitte aktualisieren Sie sie oder aktivieren Sie eine andere, um die API erreichen zu können."
           }
         },
         "es": {
@@ -73506,7 +73506,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Richte zuerst deine Warren-Wallet ein."
+            "value": "Richten Sie zuerst Ihre Warren-Wallet ein."
           }
         },
         "es": {
@@ -74952,7 +74952,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Anmeldung fehlgeschlagen. Bitte versuche es gleich noch einmal."
+            "value": "Anmeldung fehlgeschlagen. Bitte versuchen Sie es gleich noch einmal."
           }
         },
         "es": {
@@ -82014,7 +82014,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Das VPN verbindet sich gerade oder ist blockiert. Warte, bis es verbunden ist, oder trenne es, und versuche es dann erneut."
+            "value": "Das VPN verbindet sich gerade oder ist blockiert. Warten Sie, bis es verbunden ist, oder trennen Sie es, und versuchen Sie es dann erneut."
           }
         },
         "es": {
@@ -82162,7 +82162,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Support-Dienst von Warren konnte die Protokolle nicht annehmen. Bei dir ist nichts falsch; versuche es später erneut."
+            "value": "Der Support-Dienst von Warren konnte die Protokolle nicht annehmen. Bei Ihnen ist nichts falsch; versuchen Sie es später erneut."
           }
         },
         "es": {
@@ -82878,7 +82878,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Fehlerbericht, den du gerade im Warren-Forum schreibst, bittet diese App, ihre technischen Protokolle anzuhängen, um das Problem einzugrenzen. Sie werden dem Bericht beigefügt, sobald du ihn abschickst."
+            "value": "Der Fehlerbericht, den Sie gerade im Warren-Forum schreiben, bittet diese App, ihre technischen Protokolle anzuhängen, um das Problem einzugrenzen. Sie werden dem Bericht beigefügt, sobald Sie ihn abschicken."
           }
         },
         "es": {
@@ -83452,7 +83452,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wallet-Adressen und persönliche Daten werden aus den Protokollen entfernt. Sie gehen vertraulich an das Warren-Supportpersonal und erscheinen nie öffentlich im Forum. Du kannst vor der Bestätigung genau sehen, was gesendet wird. Bestätige nur, wenn du diese Forumseite selbst geöffnet hast."
+            "value": "Wallet-Adressen und persönliche Daten werden aus den Protokollen entfernt. Sie gehen vertraulich an das Warren-Supportpersonal und erscheinen nie öffentlich im Forum. Sie können vor der Bestätigung genau sehen, was gesendet wird. Bestätigen Sie nur, wenn Sie diese Forumseite selbst geöffnet haben."
           }
         },
         "es": {
@@ -83748,7 +83748,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Protokolle konnten nicht gesammelt werden. Versuche es gleich noch einmal."
+            "value": "Die Protokolle konnten nicht gesammelt werden. Versuchen Sie es gleich noch einmal."
           }
         },
         "es": {
@@ -84894,7 +84894,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Uhr dieses Geräts weicht um mehr als eine Minute ab. Aktiviere die automatische Datums- und Zeiteinstellung und sende erneut."
+            "value": "Die Uhr dieses Geräts weicht um mehr als eine Minute ab. Aktivieren Sie die automatische Datums- und Zeiteinstellung und senden Sie erneut."
           }
         },
         "es": {
@@ -86320,7 +86320,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diese Anfrage ist abgelaufen. Beginne erneut auf der Forumsseite."
+            "value": "Diese Anfrage ist abgelaufen. Beginnen Sie erneut auf der Forumsseite."
           }
         },
         "es": {
@@ -94598,7 +94598,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Warren kann nicht erkennen, welcher Browser angemeldet wird oder ob er gerade vor dir steht. Deine App signiert eine einmalige Anfrage mit deinem Wallet-Schlüssel, um zu bestätigen, dass du es bist."
+            "value": "Warren kann nicht erkennen, welcher Browser angemeldet wird oder ob er gerade vor Ihnen steht. Ihre App signiert eine einmalige Anfrage mit Ihrem Wallet-Schlüssel, um zu bestätigen, dass Sie es sind."
           }
         },
         "es": {
@@ -99166,7 +99166,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dein Fehlerbericht im Warren-Forum (Thema %lld) bittet diese App, ihre technischen Protokolle anzuhängen, um das Problem einzugrenzen."
+            "value": "Ihr Fehlerbericht im Warren-Forum (Thema %lld) bittet diese App, ihre technischen Protokolle anzuhängen, um das Problem einzugrenzen."
           }
         },
         "es": {
@@ -100308,7 +100308,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deine Protokolle sind beim Support-Team von Warren angekommen."
+            "value": "Ihre Protokolle sind beim Support-Team von Warren angekommen."
           }
         },
         "es": {
@@ -101024,7 +101024,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dein Bericht ist eingegangen. Wechsle zurück zum Forum-Tab, um ihn abzuschicken."
+            "value": "Ihr Bericht ist eingegangen. Wechseln Sie zurück zum Forum-Tab, um ihn abzuschicken."
           }
         },
         "es": {
@@ -102607,7 +102607,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Anmeldung wird in deinem Browser abgeschlossen"
+            "value": "Die Anmeldung wird in Ihrem Browser abgeschlossen"
           }
         },
         "es": {
@@ -102755,7 +102755,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dein Browser schließt die Anmeldung beim Warren Community-Forum ab."
+            "value": "Ihr Browser schließt die Anmeldung beim Warren Community-Forum ab."
           }
         },
         "es": {
@@ -103051,7 +103051,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dein 6-stelliger Code"
+            "value": "Ihr 6-stelliger Code"
           }
         },
         "es": {
@@ -103199,7 +103199,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gib diesen Code auf der Anmeldeseite deines anderen Geräts ein. Lies ihn niemals vor und schicke ihn niemandem, auch nicht jemandem, der behauptet, von Warren zu sein."
+            "value": "Geben Sie diesen Code auf der Anmeldeseite Ihres anderen Geräts ein. Lesen Sie ihn niemals vor und schicken Sie ihn niemandem, auch nicht jemandem, der behauptet, von Warren zu sein."
           }
         },
         "es": {
@@ -103347,7 +103347,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dieser Link gehörte zu einer Anmeldung auf einem anderen Gerät, auch wenn er das nicht angab. Wenn dir jemand den Link geschickt hat, versucht diese Person, sich als du anzumelden: Gib ihr diesen Code nicht."
+            "value": "Dieser Link gehörte zu einer Anmeldung auf einem anderen Gerät, auch wenn er das nicht angab. Wenn Ihnen jemand den Link geschickt hat, versucht diese Person, sich als Sie anzumelden: Geben Sie ihr diesen Code nicht."
           }
         },
         "es": {
