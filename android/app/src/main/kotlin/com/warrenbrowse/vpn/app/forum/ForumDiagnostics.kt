@@ -3,6 +3,7 @@ package com.warrenbrowse.vpn.app.forum
 import android.net.ConnectivityManager
 import android.provider.Settings
 import com.warrenbrowse.vpn.BuildConfig
+import java.time.temporal.ChronoUnit
 
 /**
  * The platform facts a problem report needs to explain a forum sign-in that
@@ -125,17 +126,7 @@ class ForumDiagnostics(private val reads: ForumPlatformReads) : ForumFacts {
     private fun Facts.putTunnel(tunnelState: String) {
         put("tunnel-state") { tunnelState }
         put("vpn-service-prepared") { reads.vpnServicePrepared().toString() }
-        put("always-on") {
-            val app = reads.secureSettingString("always_on_vpn_app")
-            val lockdown = reads.secureSettingInt("always_on_vpn_lockdown")
-            val word =
-                when (app) {
-                    null -> NONE
-                    reads.packageName -> "this"
-                    else -> "other"
-                }
-            "app=$word lockdown=${lockdown.settingWord()}"
-        }
+        put("always-on") { alwaysOn(reads) }
         put("other-vpn") {
             val activeIsVpn = reads.activeNetwork()?.transports?.contains(NetworkTransport.VPN) == true
             "active_is_vpn=$activeIsVpn"
@@ -237,6 +228,34 @@ class ForumDiagnostics(private val reads: ForumPlatformReads) : ForumFacts {
         /** The link the header asks the system to resolve, shaped as a real sign-in link. */
         fun probeLink(): String =
             "${BuildConfig.DEEP_LINK_SCHEME}://forum-login?sid=$PROBE_SID&host=connect.warrenbrowse.com"
+
+        /**
+         * What the VPN service recorded from `VpnService` when the tunnel last came up, and when.
+         * The `always_on_vpn_*` secure settings are only the fallback for a device that never
+         * recorded: Android 17 refuses them to an app, and they can name another app, which
+         * `VpnService` cannot.
+         */
+        internal fun alwaysOn(reads: ForumPlatformReads): String {
+            val recorded = reads.recordedVpnProtection()
+            if (recorded != null) {
+                val app = if (recorded.alwaysOnVpn) "this" else "not-this"
+                val lockdown = if (recorded.lockdown) "1" else "0"
+                val at = recorded.recordedAt.truncatedTo(ChronoUnit.SECONDS)
+                return "app=$app lockdown=$lockdown recorded=$at"
+            }
+            return try {
+                val app =
+                    when (reads.secureSettingString("always_on_vpn_app")) {
+                        null -> NONE
+                        reads.packageName -> "this"
+                        else -> "other"
+                    }
+                val lockdown = reads.secureSettingInt("always_on_vpn_lockdown").settingWord()
+                "app=$app lockdown=$lockdown recorded=none source=setting"
+            } catch (e: SecurityException) {
+                "recorded=none setting=unreadable:${e.javaClass.simpleName}"
+            }
+        }
     }
 }
 

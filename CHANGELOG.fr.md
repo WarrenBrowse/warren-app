@@ -82,6 +82,9 @@ par l'application, gardez-le tel quel.
   compte qui l'a fait peut l'utiliser, et qu'une déconnexion de Warren dans ce compte le libère. Le
   message disait qu'un administrateur pouvait aussi l'utiliser, alors que l'app refuse un compte
   administrateur comme n'importe quel autre.
+- [Android] Indiquer dans un rapport de problème si Warren tourne en VPN permanent avec les
+  connexions sans VPN bloquées, tel que l'app l'a relevé à la dernière mise en place du tunnel, et
+  quand. Sous Android 17, le rapport disait seulement qu'il ne pouvait pas lire le réglage système.
 
 ### Sécurité
 - [iOS] Refuser les claviers tiers et masquer la phrase de récupération pendant un enregistrement ou

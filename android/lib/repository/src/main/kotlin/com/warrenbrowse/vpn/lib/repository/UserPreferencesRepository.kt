@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import com.warrenbrowse.vpn.lib.model.BuildVersion
 import com.warrenbrowse.vpn.repository.UserPreferences
+import java.time.Instant
 
 class UserPreferencesRepository(
     private val userPreferencesStore: DataStore<UserPreferences>,
@@ -45,16 +46,29 @@ class UserPreferencesRepository(
      * is the always-on VPN, and whether connections without it are blocked. The update restore reads
      * the first; the advice follows both.
      */
-    suspend fun recordSystemVpnProtection(alwaysOnVpn: Boolean, lockdown: Boolean) =
+    suspend fun recordSystemVpnProtection(alwaysOnVpn: Boolean, lockdown: Boolean, recordedAt: Instant) =
         userPreferencesStore.updateData { prefs ->
             prefs
                 .toBuilder()
                 .setAlwaysOnVpn(alwaysOnVpn)
+                .setAlwaysOnVpnLockdown(lockdown)
+                .setSystemVpnProtectionRecordedAtMs(recordedAt.toEpochMilli())
                 .setShowAlwaysOnVpnAdvice(
                     alwaysOnVpnAdviceDue(alwaysOnVpn, lockdown, prefs.alwaysOnVpnAdviceDismissed)
                 )
                 .build()
         }
+
+    /** What [recordSystemVpnProtection] last recorded, or null when it never ran. */
+    suspend fun recordedSystemVpnProtection(): RecordedVpnProtection? {
+        val prefs = preferences()
+        if (prefs.systemVpnProtectionRecordedAtMs == 0L) return null
+        return RecordedVpnProtection(
+            alwaysOnVpn = prefs.alwaysOnVpn,
+            lockdown = prefs.alwaysOnVpnLockdown,
+            recordedAt = Instant.ofEpochMilli(prefs.systemVpnProtectionRecordedAtMs),
+        )
+    }
 
     suspend fun dismissAlwaysOnVpnAdvice() =
         userPreferencesStore.updateData { prefs ->

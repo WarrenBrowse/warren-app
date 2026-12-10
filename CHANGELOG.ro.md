@@ -77,6 +77,9 @@ extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`
   l-a configurat îl poate folosi și că deconectarea din Warren în acel cont îl eliberează. Mesajul
   spunea că și un administrator îl poate folosi, iar aplicația refuză un cont de administrator ca
   pe oricare altul.
+- [Android] Un raport de problemă spune dacă Warren rulează ca VPN permanent cu conexiunile fără
+  VPN blocate, așa cum aplicația a înregistrat-o la ultima pornire a tunelului, și când. Pe
+  Android 17, raportul spunea doar că nu poate citi setarea sistemului.
 
 ### Securitate
 - [iOS] Tastaturile terțe sunt refuzate, iar fraza de recuperare e ascunsă cât timp ecranul e

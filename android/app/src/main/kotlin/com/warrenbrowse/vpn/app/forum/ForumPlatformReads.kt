@@ -15,11 +15,14 @@ import android.os.Process
 import android.os.SystemClock
 import android.provider.Settings
 import android.webkit.WebView
+import com.warrenbrowse.vpn.lib.repository.RecordedVpnProtection
+import com.warrenbrowse.vpn.lib.repository.UserPreferencesRepository
 import java.net.Inet4Address
 import java.net.Inet6Address
 import java.time.Instant
 import java.util.Locale
 import java.util.TimeZone
+import kotlinx.coroutines.runBlocking
 
 /** A package as the package manager reports it. */
 data class InstalledPackage(val packageName: String, val versionName: String?)
@@ -108,6 +111,9 @@ interface ForumPlatformReads {
 
     fun secureSettingString(name: String): String?
 
+    /** How the OS ran the tunnel when it last came up, as the VPN service recorded it. */
+    fun recordedVpnProtection(): RecordedVpnProtection?
+
     fun elapsedRealtimeMs(): Long
 
     fun processStartElapsedMs(): Long
@@ -135,7 +141,10 @@ interface ForumPlatformReads {
 }
 
 /** The device: each read is the one Android call it names, nothing derived. */
-class AndroidForumPlatformReads(private val context: Context) : ForumPlatformReads {
+class AndroidForumPlatformReads(
+    private val context: Context,
+    private val preferences: UserPreferencesRepository,
+) : ForumPlatformReads {
     private val pm: PackageManager
         get() = context.packageManager
 
@@ -197,6 +206,11 @@ class AndroidForumPlatformReads(private val context: Context) : ForumPlatformRea
 
     override fun secureSettingString(name: String): String? =
         Settings.Secure.getString(context.contentResolver, name)
+
+    // The header is collected on the IO dispatcher, so waiting for one DataStore read blocks no UI.
+    override fun recordedVpnProtection(): RecordedVpnProtection? = runBlocking {
+        preferences.recordedSystemVpnProtection()
+    }
 
     override fun elapsedRealtimeMs(): Long = SystemClock.elapsedRealtime()
 

@@ -74,7 +74,7 @@ class WarrenSupportReporterImpl(
     private val tunnelState: WarrenTunnelStateProvider,
     private val journal: ForumJournal,
     private val appLogDir: File,
-    private val facts: ForumFacts = ForumDiagnostics(AndroidForumPlatformReads(context)),
+    private val facts: ForumFacts,
     private val compressor: LogCompressor = GzipLogCompressor,
 ) : WarrenSupportReporter {
 

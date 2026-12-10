@@ -88,6 +88,9 @@ Line wrap the file at 100 chars.                                              Th
 - [Windows, macOS, Linux] Tell an account that did not set Warren up on the computer that only the
   account that did can use it, and that signing out of Warren there frees it. The message said an
   administrator could use it too, and the app refuses an administrator account like any other.
+- [Android] Say in a problem report whether Warren runs as the Always-on VPN with connections
+  without VPN blocked, as the app recorded it when the tunnel last came up, and when. On Android 17
+  the report said only that it could not read the system setting.
 
 ### Security
 - [iOS] Refuse third-party keyboards and hide the recovery phrase while the screen is recorded or

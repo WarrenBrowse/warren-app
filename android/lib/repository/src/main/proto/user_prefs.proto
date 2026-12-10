@@ -44,4 +44,11 @@ message UserPreferences {
   // The user put away the advice to turn on the system's own block (Always-on
   // VPN with "Block connections without VPN"); it is not shown again.
   bool always_on_vpn_advice_dismissed = 13;
+  // Whether the OS blocked connections without this VPN when its tunnel last came up
+  // (VpnService.isLockdownEnabled). The problem report reads it with always_on_vpn: Android 17
+  // refuses an app the system settings that say so.
+  bool always_on_vpn_lockdown = 14;
+  // When the service last recorded always_on_vpn and always_on_vpn_lockdown, in Unix
+  // milliseconds. Zero means it never did, and the two fields mean nothing yet.
+  int64 system_vpn_protection_recorded_at_ms = 15;
 }

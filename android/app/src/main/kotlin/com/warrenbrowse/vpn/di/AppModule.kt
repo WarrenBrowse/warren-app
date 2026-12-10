@@ -19,7 +19,9 @@ import com.warrenbrowse.vpn.app.connect.WarrenReconnectUseCase
 import com.warrenbrowse.vpn.app.connect.WarrenSubscriptionUseCase
 import com.warrenbrowse.vpn.app.connect.WarrenTunnelConfigBuilder
 import com.warrenbrowse.vpn.app.connectivity.WarrenConnectivityMonitor
+import com.warrenbrowse.vpn.app.forum.AndroidForumPlatformReads
 import com.warrenbrowse.vpn.app.forum.ForumAttachController
+import com.warrenbrowse.vpn.app.forum.ForumDiagnostics
 import com.warrenbrowse.vpn.app.forum.ForumDigestPoller
 import com.warrenbrowse.vpn.app.forum.ForumEventsJournal
 import com.warrenbrowse.vpn.app.forum.ForumJournal
@@ -368,6 +370,7 @@ val appModule = module {
             tunnelState = get(),
             journal = get(),
             appLogDir = androidContext().filesDir.resolve(KERMIT_FILE_LOG_DIR_NAME),
+            facts = ForumDiagnostics(AndroidForumPlatformReads(androidContext(), get())),
         )
     }
 

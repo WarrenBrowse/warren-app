@@ -1,5 +1,7 @@
 package com.warrenbrowse.vpn.app.forum
 
+import com.warrenbrowse.vpn.lib.repository.RecordedVpnProtection
+import java.time.Instant
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -164,15 +166,58 @@ class ForumDiagnosticsTest {
         assertEquals("auto_time=unreadable auto_time_zone=1", collect(reads)["time-auto"])
     }
 
+    // Forum topic 241: Android 17 refuses the secure settings, and the line read
+    // `unreadable:SecurityException` while the service knew the answer.
     @Test
-    fun always_on_names_this_app_by_role_not_by_package() {
+    fun always_on_reads_what_the_service_recorded_and_when() {
+        val reads =
+            FakePlatformReads().apply {
+                recorded =
+                    RecordedVpnProtection(
+                        alwaysOnVpn = true,
+                        lockdown = false,
+                        recordedAt = Instant.parse("2026-09-02T20:00:00.123Z"),
+                    )
+                failing["secureSettingString"] = SecurityException("always_on_vpn_app")
+            }
+
+        assertEquals("app=this lockdown=0 recorded=2026-09-02T20:00:00Z", collect(reads)["always-on"])
+    }
+
+    @Test
+    fun a_recorded_tunnel_that_is_not_always_on_is_not_this_app() {
+        val reads =
+            FakePlatformReads().apply {
+                recorded =
+                    RecordedVpnProtection(
+                        alwaysOnVpn = false,
+                        lockdown = false,
+                        recordedAt = Instant.parse("2026-09-02T20:00:00Z"),
+                    )
+            }
+
+        assertEquals("app=not-this lockdown=0 recorded=2026-09-02T20:00:00Z", collect(reads)["always-on"])
+    }
+
+    @Test
+    fun without_a_record_always_on_falls_back_on_the_setting_naming_this_app_by_role() {
         val ours = FakePlatformReads()
         val other = FakePlatformReads().apply { secureStrings["always_on_vpn_app"] = "com.example.othervpn" }
         val none = FakePlatformReads().apply { secureStrings.remove("always_on_vpn_app") }
 
-        assertEquals("app=this lockdown=1", collect(ours)["always-on"])
-        assertEquals("app=other lockdown=1", collect(other)["always-on"])
-        assertEquals("app=none lockdown=1", collect(none)["always-on"])
+        assertEquals("app=this lockdown=1 recorded=none source=setting", collect(ours)["always-on"])
+        assertEquals("app=other lockdown=1 recorded=none source=setting", collect(other)["always-on"])
+        assertEquals("app=none lockdown=1 recorded=none source=setting", collect(none)["always-on"])
+    }
+
+    @Test
+    fun without_a_record_on_a_system_that_refuses_the_setting_always_on_says_both() {
+        val reads =
+            FakePlatformReads().apply {
+                failing["secureSettingString"] = SecurityException("always_on_vpn_app")
+            }
+
+        assertEquals("recorded=none setting=unreadable:SecurityException", collect(reads)["always-on"])
     }
 
     @Test

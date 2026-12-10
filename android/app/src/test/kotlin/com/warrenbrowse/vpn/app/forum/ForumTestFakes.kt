@@ -9,6 +9,7 @@ import com.warrenbrowse.vpn.lib.model.wallet.WalletState
 import com.warrenbrowse.vpn.lib.repository.CollectedReport
 import com.warrenbrowse.vpn.lib.repository.ForumIdentityRepository
 import com.warrenbrowse.vpn.lib.repository.ForumPreflight
+import com.warrenbrowse.vpn.lib.repository.RecordedVpnProtection
 import com.warrenbrowse.vpn.lib.repository.ReportForm
 import com.warrenbrowse.vpn.lib.repository.ReportSubmitOutcome
 import com.warrenbrowse.vpn.lib.repository.WalletRepository
@@ -318,6 +319,7 @@ internal class FakePlatformReads : ForumPlatformReads {
     val globalStrings = mutableMapOf("private_dns_mode" to "opportunistic")
     val secureInts = mutableMapOf("always_on_vpn_lockdown" to 1)
     val secureStrings = mutableMapOf("always_on_vpn_app" to packageName)
+    var recorded: RecordedVpnProtection? = null
     var elapsedMs = 90_000L
     var processStartMs = 30_000L
     var handlers = listOf(packageName)
@@ -379,6 +381,9 @@ internal class FakePlatformReads : ForumPlatformReads {
 
     override fun secureSettingString(name: String): String? =
         read("secureSettingString") { secureStrings[name] }
+
+    override fun recordedVpnProtection(): RecordedVpnProtection? =
+        read("recordedVpnProtection") { recorded }
 
     override fun elapsedRealtimeMs(): Long = read("elapsedRealtimeMs") { elapsedMs }
 

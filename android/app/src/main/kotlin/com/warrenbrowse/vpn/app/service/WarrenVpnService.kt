@@ -38,6 +38,7 @@ import com.warrenbrowse.vpn.lib.pushnotification.NotificationManager
 import com.warrenbrowse.vpn.lib.repository.MnemonicCache
 import com.warrenbrowse.vpn.lib.repository.UserPreferencesRepository
 import com.warrenbrowse.vpn.lib.repository.WarrenLocalSettingsRepository
+import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -492,7 +493,7 @@ class WarrenVpnService : LifecycleVpnService() {
             Logger.i("Tunnel connected (always-on VPN: $alwaysOnVpn, lockdown: $lockdown)")
             getKoin()
                 .get<UserPreferencesRepository>()
-                .recordSystemVpnProtection(alwaysOnVpn, lockdown)
+                .recordSystemVpnProtection(alwaysOnVpn, lockdown, Instant.now())
             recordedProtection = protection
         }
     }
