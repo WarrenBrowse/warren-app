@@ -76,8 +76,8 @@ par l'application, gardez-le tel quel.
 ### Modifié
 - [Windows, macOS, Linux] Redessiner le W de Warren dans la barre des tâches et la barre des menus
   avec un contour d'épaisseur constante qui reste net aux petites tailles, une couleur par état de
-  connexion (rouge, orange, vert), les deux oreilles toujours visibles une fois le W rempli, et un
-  point de notification plus grand, détaché du W.
+  connexion, les deux oreilles toujours visibles une fois le W rempli, et un point de notification
+  plus grand, détaché du W.
 
 ### Corrigé
 - [Android, iOS] Composer le birman, le thaï, l'arabe et le persan sur des lignes aussi hautes que

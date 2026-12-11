@@ -76,8 +76,8 @@ Line wrap the file at 100 chars.                                              Th
 ## [1.1.70] - 2026-12-11
 ### Changed
 - [Windows, macOS, Linux] Redraw the Warren W in the tray and the menu bar with an outline of even
-  width that stays sharp at small sizes, one colour per connection state (red, amber, green), both
-  ears still visible once the W is filled, and a larger notification dot set apart from it.
+  width that stays sharp at small sizes, one colour per connection state, both ears still visible
+  once the W is filled, and a larger notification dot set apart from it.
 
 ### Fixed
 - [Android, iOS] Set Burmese, Thai, Arabic and Persian on lines as tall as their script needs: the

@@ -71,8 +71,8 @@ extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`
 ### Modificat
 - [Windows, macOS, Linux] Redesenează W-ul Warren din bara de sistem și din bara de meniu cu un
   contur de grosime constantă, care rămâne clar la dimensiuni mici, o culoare pentru fiecare stare a
-  conexiunii (roșu, portocaliu, verde), ambele urechi vizibile și după ce W-ul se umple, și un punct
-  de notificare mai mare, despărțit de W.
+  conexiunii, ambele urechi vizibile și după ce W-ul se umple, și un punct de notificare mai mare,
+  despărțit de W.
 
 ### Reparat
 - [Android, iOS] Așază textul în birmană, thailandeză, arabă și persană pe rânduri atât de înalte
