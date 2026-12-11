@@ -150,25 +150,21 @@ function generate_placeholder() {
 
     # Drawn in a neutral grey and showing no tunnel state, so it has no accent
     # to move and both trees hold the same bytes for it.
-    render_png "$SVG_DIR/$icon_name.svg" "$LINUX_TARGET_DIR/$icon_name.png" 48 4
+    render_png "$SVG_DIR/$icon_name.svg" "$LINUX_TARGET_DIR/$icon_name.png" 48
 }
 
-# Renders one source onto a square canvas of `size`, the mark itself spanning
-# `size - 2 * padding`. The sources carry a margin of 3/16 of the mark on every
-# side (MARGIN_RATIO in menubar-icon-frames.py) for the glow of the secured
-# frame, so the render is 11/8 of the mark, then cut or padded to the canvas.
+# Renders one source onto a square canvas of `size`. The sources are drawn on a
+# grid of 24 units that already holds the margin around the mark, so the whole
+# grid is the canvas, and the stroke weight set there is the one that lands.
 function render_png() {
     local svg_source_path="$1"
     local png_target_path="$2"
     local size=$3
-    local padding=$4
-    local mark=$((size - padding * 2))
-    local render=$(((mark * 11 + 4) / 8))
     local png_tmp_path="$TMP_DIR/render.png"
 
-    rsvg-convert -o "$png_tmp_path" -w $render -h $render "$svg_source_path"
-    convert -background transparent "$png_tmp_path" -gravity center \
-        -extent "${size}x$size" "${COMPRESSION_OPTIONS[@]}" "$png_target_path"
+    rsvg-convert -o "$png_tmp_path" -w "$size" -h "$size" "$svg_source_path"
+    convert -background transparent "$png_tmp_path" "${COMPRESSION_OPTIONS[@]}" \
+        "$png_target_path"
     rm "$png_tmp_path"
 }
 
@@ -182,7 +178,7 @@ function generate_ico() {
     for size in 16 32 48; do
         local png_tmp_path="$TMP_DIR/$size"
 
-        render_png "$svg_source_path" "$png_tmp_path.png" "$size" $((size / 16))
+        render_png "$svg_source_path" "$png_tmp_path.png" "$size"
 
         # 4- and 8-bit versions for RDP
         convert -colors 256 +dither "$png_tmp_path.png" png8:"$png_tmp_path-8.png"
@@ -222,16 +218,16 @@ function generate() {
         fi
 
         # MacOS colored
-        render_png "$colored_svg_source_path" "$macos_target_base_path.png" 22 3
-        render_png "$colored_svg_source_path" "$macos_target_base_path@2x.png" 44 6
+        render_png "$colored_svg_source_path" "$macos_target_base_path.png" 22
+        render_png "$colored_svg_source_path" "$macos_target_base_path@2x.png" 44
 
         # MacOS monochrome
-        render_png "$black_svg_source_path" "${macos_target_base_path}Template.png" 22 3
-        render_png "$black_svg_source_path" "${macos_target_base_path}Template@2x.png" 44 6
+        render_png "$black_svg_source_path" "${macos_target_base_path}Template.png" 22
+        render_png "$black_svg_source_path" "${macos_target_base_path}Template@2x.png" 44
 
         # Linux colored and white
-        render_png "$colored_svg_source_path" "$linux_target_base_path$notification.png" 48 4
-        render_png "$white_svg_source_path" "${linux_target_base_path}_white$notification.png" 48 4
+        render_png "$colored_svg_source_path" "$linux_target_base_path$notification.png" 48
+        render_png "$white_svg_source_path" "${linux_target_base_path}_white$notification.png" 48
 
         # Windows colored and monochrome
         generate_ico "$colored_svg_source_path" "$windows_target_base_path$notification"

@@ -7,7 +7,7 @@ import {
   trayIconFileName,
   trayIconTargetFrame,
 } from '../../src/main/tray-icon-controller';
-import { coverage, pngSize } from './png-pixels';
+import { alphaChannel, coverage, dominantColours, pngSize } from './png-pixels';
 
 const ASSETS_DIR = path.resolve(__dirname, '../../assets/images/menubar-icons');
 const TREES = ['', 'beta'];
@@ -54,16 +54,109 @@ describe('the monochrome tray icon', () => {
       }
     }
   });
+});
 
-  it('tells the three tunnel states apart by how much of the W is filled', () => {
-    const painted = templates('');
-    const unsecured = painted[trayIconTargetFrame('unsecured')];
-    const securing = painted[trayIconTargetFrame('securing')];
-    const secured = painted[trayIconTargetFrame('secured')];
+describe('the tray mark at menu bar size', () => {
+  // Points of the mark on its 24-unit grid (scripts/menubar-icon-frames.py).
+  // The base sits under the notch between the ears; each ear point lies
+  // between the outline and the vein; each vein point is the middle of the
+  // vein cut into that ear.
+  const BASE = [12.0, 17.5];
+  const EARS = [
+    [5.8, 9.0],
+    [18.3, 7.5],
+  ];
+  const VEINS = [
+    [7.54, 8.04],
+    [16.4, 8.1],
+  ];
 
-    // Wide margins, so a state reads at a glance and not only in a diff.
-    expect(securing).toBeGreaterThan(unsecured * 1.4);
-    expect(secured).toBeGreaterThan(securing * 1.3);
+  const opacityAt = (name: string, [x, y]: number[]) => {
+    const { width, alpha } = alphaChannel(read('darwin', name));
+    const scale = width / 24;
+    return alpha(Math.floor(x * scale), Math.floor(y * scale));
+  };
+
+  it('draws the outline in whole pixels at 22 px, never in a grey blur', () => {
+    const { width, height, alpha } = alphaChannel(read('darwin', 'tray-1Template.png'));
+    let opaque = 0;
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        if (alpha(x, y) === 0xff) {
+          opaque += 1;
+        }
+      }
+    }
+
+    expect(width).toBe(22);
+    expect(opaque).toBeGreaterThan(30);
+  });
+
+  it('paints every frame in the single colour of its tunnel state', () => {
+    // One colour per state: an outline and a fill of two tones of one hue
+    // merged into a smudge once reduced. The fill rising drains back through
+    // the securing colour, and only the last frame wears the secured one.
+    const colourOf = (frame: number) =>
+      frame === trayIconTargetFrame('unsecured')
+        ? '#E9503A'
+        : frame === trayIconTargetFrame('secured')
+          ? '#62BE48'
+          : '#F09A2A';
+
+    const DOT = '#FF4F86';
+    const channels = (colour: string) =>
+      [1, 3, 5].map((offset) => parseInt(colour.slice(offset, offset + 2), 16));
+    // Where the fill meets the outline drawn over it, a pixel can round one
+    // unit off the colour both are drawn in.
+    const near = (a: string, b: string) =>
+      channels(a).every((value, i) => Math.abs(value - channels(b)[i]) <= 3);
+    const paintedIn = (name: string, palette: string[]) =>
+      [
+        ...new Set(
+          [...dominantColours(read('darwin', name), 0, false)].map(
+            (colour) => palette.find((known) => near(known, colour)) ?? colour,
+          ),
+        ),
+      ].sort();
+
+    for (let frame = 0; frame < TRAY_ICON_FRAME_COUNT; frame++) {
+      const name = trayIconFileName(frame, '');
+      const palette = [colourOf(frame), DOT];
+      expect(paintedIn(`${name}@2x.png`, palette), name).toEqual([colourOf(frame)]);
+      expect(paintedIn(`${name}_notification@2x.png`, palette), `${name}_notification`).toEqual(
+        [...palette].sort(),
+      );
+    }
+  });
+
+  // The three states are told apart by where the W is filled, which is what
+  // reads at a glance, rather than by how much ink each frame carries.
+  it('leaves the whole W empty while unsecured', () => {
+    const name = `${trayIconFileName(trayIconTargetFrame('unsecured'), 'Template')}@2x.png`;
+
+    for (const point of [BASE, ...EARS]) {
+      expect(opacityAt(name, point), `${point}`).toBe(0);
+    }
+  });
+
+  it('fills the base and leaves both ears empty while securing', () => {
+    const name = `${trayIconFileName(trayIconTargetFrame('securing'), 'Template')}@2x.png`;
+
+    expect(opacityAt(name, BASE), 'base').toBe(0xff);
+    for (const ear of EARS) {
+      expect(opacityAt(name, ear), `ear at ${ear}`).toBe(0);
+    }
+  });
+
+  it('cuts a vein through each filled ear when secured, so the ears still read', () => {
+    const name = `${trayIconFileName(trayIconTargetFrame('secured'), 'Template')}@2x.png`;
+
+    for (const point of [BASE, ...EARS]) {
+      expect(opacityAt(name, point), `${point}`).toBe(0xff);
+    }
+    for (const vein of VEINS) {
+      expect(opacityAt(name, vein), `vein at ${vein}`).toBeLessThan(0x40);
+    }
   });
 });
 

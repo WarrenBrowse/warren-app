@@ -96,21 +96,18 @@ function onSegment(colour: string, a: string, b: string, tolerance: number): boo
 }
 
 /**
- * The colours an icon is drawn in, out of `known`. The early frames are an
- * outline and a sliver of fill, too thin for the erosion of `dominantColours`
- * to leave anything, and at 22px not one pixel of the bare outline is fully
- * opaque. A file with no solid area falls back to its nearly opaque pixels. A
- * single-colour stroke on a transparent ground antialiases through its alpha,
- * which leaves those within a few units of rounding of the colour it is drawn
- * in, so such a colour is read as that known colour. Where the outline overlaps
- * the fill, the edge mixes the two, and a mix of two known colours brings in no
- * colour of its own, so it is dropped. Anything else stays itself and fails.
+ * The colours an icon is drawn in, out of `known`, read from its nearly opaque
+ * pixels. The erosion of `dominantColours` cannot serve here: at 22px an
+ * outline and a sliver of fill leave a handful of pixels surrounded by their
+ * own colour at best, and a single pixel rounded one unit off in one tree and
+ * not in the other drops a whole accent from it. A single-colour stroke on a
+ * transparent ground antialiases through its alpha, which leaves its pixels
+ * within a few units of rounding of the colour it is drawn in, so such a colour
+ * is read as that known colour. Where two layers meet, the edge mixes them, and
+ * a mix of two known colours brings in no colour of its own, so it is dropped.
+ * Anything else stays itself and fails.
  */
 function drawnColours(buf: Buffer, known: Set<string>): Set<string> {
-  const solid = dominantColours(buf);
-  if (solid.size > 0) {
-    return solid;
-  }
   const candidates = [...known];
   const found = new Set<string>();
   for (const colour of dominantColours(buf, 0, false, 0xe0)) {

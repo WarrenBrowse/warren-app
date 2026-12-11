@@ -13,11 +13,13 @@ export type TrayIconType = 'unsecured' | 'securing' | 'secured';
 type IconParameters = { monochromatic: boolean; notification: boolean };
 
 // The frames scripts/menubar-icon-frames.py draws: the inside of the W filling
-// from empty (unsecured) to halfway (securing) to full (secured). The tray steps
-// one frame per tick towards its target, so connecting shows the fill rising
-// through the securing state, and disconnecting drains it back.
+// from empty (unsecured) to the base under the ears (securing) to full
+// (secured). The tray steps one frame per tick towards its target, so
+// connecting shows the fill rising through the securing state, and
+// disconnecting drains it back. Both numbers follow BASE_STEPS and EAR_STEPS
+// in that script.
 export const TRAY_ICON_FRAME_COUNT = 14;
-const SECURING_FRAME = 8;
+const SECURING_FRAME = 5;
 // Per frame, so a whole connect takes 13 ticks, about 0.7 s.
 const FRAME_DURATION_MS = 55;
 

@@ -18,6 +18,12 @@ are THE reference vectors: every icon below and the in-app logos (desktop
 drawables, iOS icon set) derive from this artwork. Do not reintroduce older
 logo drafts; edit these two files and regenerate.
 
+The desktop tray icon is the one exception: the hand-traced contour of the mark
+thins under a pixel at menu bar size, so the tray draws its own W on a grid of
+24 units, with a constant stroke, in
+`desktop/packages/mullvad-vpn/scripts/menubar-icon-frames.py`. A change to the
+mark's silhouette is carried there by hand.
+
 ## Icons (the logo in different versions)
 
 ### Beta and prod wear the palette swapped, plus a BETA badge

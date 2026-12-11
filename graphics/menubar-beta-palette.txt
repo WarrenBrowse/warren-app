@@ -7,15 +7,18 @@
 # the coloured sources before it renders the beta tree, and refuses to write an
 # icon in which a production accent survived.
 #
-# Each beta accent keeps the OKLab lightness and chroma of the production accent
-# it replaces and moves only the hue, mapping the red-to-green ramp (32 to 124
-# degrees) onto an orchid-to-azure one (330 to 250 degrees). Keeping lightness
-# and chroma is what makes the beta icon exactly as legible as the production
-# one on a light menu bar, on a dark one, and at 16px. Moving the hue into the
-# half of the wheel production never uses is what keeps the states apart: the
-# two ramps are 0.16 to 0.18 apart in OKLab under simulated deuteranopia and
-# protanopia, where the production pair itself collapses to 0.05, so a
-# red-green dichromat still tells a beta install from a production one.
+# Each beta accent keeps the OKLab lightness of the production accent it
+# replaces and moves its hue along one linear map, which sends 32 degrees to 330
+# and 124 to 250: the red-to-green ramp of production lands on an
+# orchid-to-azure one, in the half of the wheel production never uses. The
+# chroma is kept too where sRGB can show it (the red); the amber and the green
+# would leave the gamut at their own chroma in their new hue, so they take the
+# highest chroma sRGB holds there (0.146 of 0.155, 0.156 of 0.179). Keeping
+# lightness is what makes the beta icon as legible as the production one on a
+# light menu bar, on a dark one, and at 16px. Under simulated deuteranopia and
+# protanopia (Machado 2009, full severity), each beta state stays 0.19 to 0.27
+# apart in OKLab from the production state it stands for, so a red-green
+# dichromat still tells a beta install from a production one.
 #
 # Monochrome tray variants (macOS Template, Windows black and white, Linux
 # white) are single-tint alpha masks. They carry no colour, so the two trees
@@ -23,8 +26,6 @@
 # icon on gives up the distinction.
 #
 # prod     beta
-#C44E3A   #AA52A4
-#C98A2E   #9F87DF
-#E6BE78   #C1BBFF
-#7E964E   #5990C7
-#B2C77E   #8DC1FB
+#E9503A   #CA56C0
+#F09A2A   #BE99FF
+#62BE48   #00B1F9

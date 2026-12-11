@@ -229,6 +229,22 @@ export function pngSize(buf: Buffer): { width: number; height: number } {
  * under a single tint, so this is the only thing that can tell them apart.
  */
 export function coverage(buf: Buffer): number {
+  const { width, height, alpha } = alphaChannel(buf);
+  let total = 0;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      total += alpha(x, y);
+    }
+  }
+  return total / 0xff;
+}
+
+/** The opacity of every pixel, 0 to 255, whatever the colour type. */
+export function alphaChannel(buf: Buffer): {
+  width: number;
+  height: number;
+  alpha: (x: number, y: number) => number;
+} {
   const { header, data, trns } = readChunks(buf);
   const { width, height, bitDepth, colourType } = header;
   const bitsPerPixel = SAMPLES[colourType] * bitDepth;
@@ -237,19 +253,16 @@ export function coverage(buf: Buffer): number {
   const perByte = 8 / bitDepth;
   const mask = (1 << bitDepth) - 1;
 
-  let total = 0;
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      if (colourType === INDEXED) {
-        const byte = samples[y * stride + Math.floor(x / perByte)];
-        const entry = (byte >> (bitDepth * (perByte - 1 - (x % perByte)))) & mask;
-        total += trns && entry < trns.length ? trns[entry] : 0xff;
-      } else if (colourType === 4 || colourType === 6) {
-        total += samples[y * stride + x * SAMPLES[colourType] + SAMPLES[colourType] - 1];
-      } else {
-        total += 0xff;
-      }
+  const alpha = (x: number, y: number): number => {
+    if (colourType === INDEXED) {
+      const byte = samples[y * stride + Math.floor(x / perByte)];
+      const entry = (byte >> (bitDepth * (perByte - 1 - (x % perByte)))) & mask;
+      return trns && entry < trns.length ? trns[entry] : 0xff;
     }
-  }
-  return total / 0xff;
+    if (colourType === 4 || colourType === 6) {
+      return samples[y * stride + x * SAMPLES[colourType] + SAMPLES[colourType] - 1];
+    }
+    return 0xff;
+  };
+  return { width, height, alpha };
 }
