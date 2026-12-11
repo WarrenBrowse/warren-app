@@ -39,8 +39,6 @@ Line wrap the file at 100 chars.                                              Th
   call the account row the wallet address, as the desktop app does.
 
 ### Fixed
-- [Android, iOS] Set Burmese, Thai, Arabic and Persian on lines as tall as their script needs: the
-  marks stacked above and below their letters touched the next line.
 - [iOS] Present a port entitlement with each forwarded port request, as the other platforms do, so
   the servers that require one grant the port instead of refusing it.
 - [iOS] Sign the connection with the wallet shown in the app. It used a key derived from the same
@@ -74,6 +72,16 @@ Line wrap the file at 100 chars.                                              Th
   mirrored.
 - [iOS] Keep App Transport Security on, and share only the wallet seed with the VPN extension.
 - [iOS] Keep the post-quantum key exchange required when the settings cannot be read.
+
+## [1.1.70] - 2026-12-11
+### Changed
+- [Windows, macOS, Linux] Redraw the Warren W in the tray and the menu bar with an outline of even
+  width that stays sharp at small sizes, one colour per connection state (red, amber, green), both
+  ears still visible once the W is filled, and a larger notification dot set apart from it.
+
+### Fixed
+- [Android, iOS] Set Burmese, Thai, Arabic and Persian on lines as tall as their script needs: the
+  marks stacked above and below their letters touched the next line.
 
 ## [1.1.69] - 2026-12-10
 ### Fixed

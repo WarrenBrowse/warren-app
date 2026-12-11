@@ -1,21 +1,10 @@
+### Modificat
+- [Windows, macOS, Linux] Redesenează W-ul Warren din bara de sistem și din bara de meniu cu un
+  contur de grosime constantă, care rămâne clar la dimensiuni mici, o culoare pentru fiecare stare a
+  conexiunii (roșu, portocaliu, verde), ambele urechi vizibile și după ce W-ul se umple, și un punct
+  de notificare mai mare, despărțit de W.
+
 ### Reparat
-- [Windows, macOS, Linux] Conectează din nou la o ieșire personalizată. O ieșire găzduită de
-  utilizator nu acceptă niciun jeton de acces Warren și refuza orice sesiune de când sesiunile
-  poartă unul: unei astfel de ieșiri nu i se mai arată niciun jeton, nicio ancoră de rută și niciun
-  drept de port, iar sesiunea este semnată cu o cheie doar a tunelului ei.
-- [Windows, macOS, Linux] Numește o ieșire personalizată, pe durata conexiunii la ea, cu numele dat
-  în formularul ei, pe ecranul principal și în linia de comandă, în loc de țara aleasă în lista de
-  servere.
-- [Windows, macOS, Linux] Cere accesul beta când linia de comandă creează un cont pe o versiune beta
-  și adaugă `account beta-access` pentru a-l cere din nou. Trimitea la cumpărarea de credit, pe care
-  beta nu îl vinde.
-- [Windows, macOS, Linux, Android, iOS] Se adresează utilizatorului într-un singur registru pe limbă
-  în cele trei aplicații: „je” în neerlandeză, „tú” în spaniolă, „dumneavoastră” în română, „您” în
-  chineză și „Sie” în germană.
-- [Linux] Se reconectează în câteva secunde după un `systemctl restart` al serviciului în timpul
-  conexiunii. Serviciul repornit păstra blocarea de la pornirea sistemului, care nu lasă nimic să
-  ajungă la serverele Warren, până la prima sa încercare de conectare, așa că prima sa cerere de
-  jetoane de acces eșua și tunelul aștepta circa 20 de secunde următoarea cerere.
-- [Android] Ia blocarea fișierului la salvarea evidenței documentelor semnate ale serverelor pe care
-  aplicația le-a verificat, ca pe celelalte platforme. Android o salva fără blocare și înregistra un
-  avertisment în jurnal la fiecare salvare.
+- [Android, iOS] Așază textul în birmană, thailandeză, arabă și persană pe rânduri atât de înalte
+  cât cere scrierea lor: semnele suprapuse deasupra și dedesubtul literelor atingeau rândul
+  următor.

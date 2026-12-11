@@ -30,9 +30,6 @@ extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`
   rândul contului se numește adresa portofelului, ca în aplicația desktop.
 
 ### Reparat
-- [Android, iOS] Așază textul în birmană, thailandeză, arabă și persană pe rânduri atât de înalte
-  cât cere scrierea lor: semnele suprapuse deasupra și dedesubtul literelor atingeau rândul
-  următor.
 - [iOS] Prezintă un drept de port cu fiecare cerere de port redirecționat, ca pe celelalte
   platforme, astfel încât serverele care îl cer acordă portul în loc să-l refuze.
 - [iOS] Semnează conexiunea cu portofelul afișat în aplicație. Folosea o cheie derivată din aceeași
@@ -69,6 +66,18 @@ extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`
 - [iOS] App Transport Security rămâne activ, iar cu extensia VPN se partajează doar sămânța
   portofelului.
 - [iOS] Schimbul de chei post-cuantic rămâne obligatoriu când setările nu pot fi citite.
+
+## [1.1.70] - 2026-12-11
+### Modificat
+- [Windows, macOS, Linux] Redesenează W-ul Warren din bara de sistem și din bara de meniu cu un
+  contur de grosime constantă, care rămâne clar la dimensiuni mici, o culoare pentru fiecare stare a
+  conexiunii (roșu, portocaliu, verde), ambele urechi vizibile și după ce W-ul se umple, și un punct
+  de notificare mai mare, despărțit de W.
+
+### Reparat
+- [Android, iOS] Așază textul în birmană, thailandeză, arabă și persană pe rânduri atât de înalte
+  cât cere scrierea lor: semnele suprapuse deasupra și dedesubtul literelor atingeau rândul
+  următor.
 
 ## [1.1.69] - 2026-12-10
 ### Reparat

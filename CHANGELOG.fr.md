@@ -32,9 +32,6 @@ par l'application, gardez-le tel quel.
   portefeuille, et appeler la ligne du compte adresse du portefeuille, comme l'application desktop.
 
 ### Corrigé
-- [Android, iOS] Composer le birman, le thaï, l'arabe et le persan sur des lignes aussi hautes que
-  leur écriture le demande : les signes empilés au-dessus et au-dessous des lettres touchaient la
-  ligne suivante.
 - [iOS] Présenter un droit de port avec chaque demande de port redirigé, comme les autres
   plateformes, pour que les serveurs qui l'exigent accordent le port au lieu de le refuser.
 - [iOS] Signer la connexion avec le portefeuille affiché dans l'application. Elle utilisait une clé
@@ -74,6 +71,18 @@ par l'application, gardez-le tel quel.
   portefeuille.
 - [iOS] Garder l'échange de clés post-quantique obligatoire quand les réglages ne peuvent pas être
   lus.
+
+## [1.1.70] - 2026-12-11
+### Modifié
+- [Windows, macOS, Linux] Redessiner le W de Warren dans la barre des tâches et la barre des menus
+  avec un contour d'épaisseur constante qui reste net aux petites tailles, une couleur par état de
+  connexion (rouge, orange, vert), les deux oreilles toujours visibles une fois le W rempli, et un
+  point de notification plus grand, détaché du W.
+
+### Corrigé
+- [Android, iOS] Composer le birman, le thaï, l'arabe et le persan sur des lignes aussi hautes que
+  leur écriture le demande : les signes empilés au-dessus et au-dessous des lettres touchaient la
+  ligne suivante.
 
 ## [1.1.69] - 2026-12-10
 ### Corrigé
