@@ -202,7 +202,9 @@ mod tests {
                     spki_b64: data_encoding::BASE64URL_NOPAD.encode(&pk.to_spki()),
                     not_before: 100 * 3600,
                     not_after: 101 * 3600,
+                    rate_bps: None,
                 }],
+                rate_class_keys: Vec::new(),
                 attribution_verifying_key_hex: Some(
                     warren_api::PubkeyHex::try_from(
                         hex::encode(attribution.verifying_key().as_bytes()).as_str(),

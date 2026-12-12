@@ -596,6 +596,7 @@ mod tests {
                         spki_b64: data_encoding::BASE64URL_NOPAD.encode(&public.to_spki()),
                         not_before: epoch * EPOCH_SECS,
                         not_after: (epoch + 1) * EPOCH_SECS,
+                        rate_bps: None,
                     }
                 })
                 .collect();
@@ -608,6 +609,7 @@ mod tests {
                 quota_per_epoch: 3,
                 prefetch_epochs: 48,
                 keys,
+                rate_class_keys: Vec::new(),
                 attribution_verifying_key_hex: None,
                 route_admission: None,
             }

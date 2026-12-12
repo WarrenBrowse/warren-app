@@ -119,6 +119,7 @@ impl FakeIssuer {
                     spki_b64: BASE64URL_NOPAD.encode(&pk.to_spki()),
                     not_before: epoch * EPOCH_SECS,
                     not_after: (epoch + 1) * EPOCH_SECS,
+                    rate_bps: None,
                 }
             })
             .collect();
@@ -131,6 +132,7 @@ impl FakeIssuer {
             quota_per_epoch: QUOTA,
             prefetch_epochs: 48,
             keys,
+            rate_class_keys: Vec::new(),
             attribution_verifying_key_hex: Some(
                 PubkeyHex::try_from(
                     hex::encode(self.0.attribution_key.verifying_key().as_bytes()).as_str(),
