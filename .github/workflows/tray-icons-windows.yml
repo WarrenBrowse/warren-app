@@ -1,0 +1,64 @@
+---
+name: Tray icons on Windows
+
+# Electron hands the Windows tray LoadImage(.ico, SM_CXSMICON), and that size
+# follows the display scale. This loads every tray icon through that call, at
+# every small icon size from 100 to 500 %, on a real Windows of each
+# architecture, and fails when Windows would stretch an image or hand back a
+# semi-transparent pixel. The renders of each scale, and a photograph of the
+# real taskbar, are kept as an artifact.
+
+on:
+  push:
+    paths: &tray_paths
+      - "desktop/packages/mullvad-vpn/assets/images/menubar-icons/**"
+      - "desktop/packages/mullvad-vpn/scripts/menubar-icon-frames.py"
+      - "desktop/packages/mullvad-vpn/test/windows/**"
+      - ".github/workflows/tray-icons-windows.yml"
+  pull_request:
+    branches:
+      - main
+    paths: *tray_paths
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    name: Tray icons as Windows draws them (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        runner:
+          - windows-2025
+          - windows-11-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - name: Checkout the tray icons and the harness
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            desktop/packages/mullvad-vpn/assets/images/menubar-icons
+            desktop/packages/mullvad-vpn/test/windows
+
+      - name: Load every tray icon the way Electron does, at every display scale
+        shell: powershell
+        run: >-
+          ./desktop/packages/mullvad-vpn/test/windows/tray-icon-rendering.ps1
+          -Icons desktop/packages/mullvad-vpn/assets/images/menubar-icons/win32
+          -Out "$env:RUNNER_TEMP/tray-icons"
+
+      - name: Keep the renders
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f  # v6.0.0
+        with:
+          name: tray-icons-${{ matrix.runner }}
+          path: ${{ runner.temp }}/tray-icons
+          retention-days: 14
