@@ -221,8 +221,13 @@ if [[ "$SIGN" == "true" ]]; then
     # without colliding with a developer's local upstream Mullvad signing setup.
     : "${CSC_LINK:=${WARREN_CSC_LINK_MACOS:-${WARREN_CSC_LINK:-}}}"
     : "${CSC_KEY_PASSWORD:=${WARREN_CSC_KEY_PASSWORD_MACOS:-${WARREN_CSC_KEY_PASSWORD:-}}}"
+    # electron-builder signs the pkg with the Developer ID Installer identity,
+    # a certificate of its own; without it the pkg comes out unsigned and
+    # notarization refuses it.
+    : "${CSC_INSTALLER_LINK:=${WARREN_CSC_INSTALLER_LINK_MACOS:-}}"
+    : "${CSC_INSTALLER_KEY_PASSWORD:=${WARREN_CSC_INSTALLER_KEY_PASSWORD_MACOS:-}}"
     : "${CERT_HASH:=${WARREN_CERT_HASH:-}}"
-    export CSC_LINK CSC_KEY_PASSWORD CERT_HASH
+    export CSC_LINK CSC_KEY_PASSWORD CSC_INSTALLER_LINK CSC_INSTALLER_KEY_PASSWORD CERT_HASH
 
     if [[ "$(uname -s)" == "Darwin" ]]; then
         log_info "Configuring environment for signing of binaries"
@@ -235,6 +240,11 @@ if [[ "$SIGN" == "true" ]]; then
             read -rsp "CSC_KEY_PASSWORD = " CSC_KEY_PASSWORD
             echo ""
             export CSC_KEY_PASSWORD
+        fi
+        # Unset rather than empty: electron-builder then looks for the
+        # installer identity in the keychain, as it always did locally.
+        if [[ -z ${CSC_INSTALLER_LINK-} ]]; then
+            unset CSC_INSTALLER_LINK CSC_INSTALLER_KEY_PASSWORD
         fi
         # macOS: This needs to be set to 'true' to activate signing, even when CSC_LINK is set.
         export CSC_IDENTITY_AUTO_DISCOVERY=true
@@ -255,10 +265,10 @@ if [[ "$SIGN" == "true" ]]; then
             exit 1
         fi
 
-        unset CSC_LINK CSC_KEY_PASSWORD
+        unset CSC_LINK CSC_KEY_PASSWORD CSC_INSTALLER_LINK CSC_INSTALLER_KEY_PASSWORD
         export CSC_IDENTITY_AUTO_DISCOVERY=false
     else
-        unset CSC_LINK CSC_KEY_PASSWORD
+        unset CSC_LINK CSC_KEY_PASSWORD CSC_INSTALLER_LINK CSC_INSTALLER_KEY_PASSWORD
         export CSC_IDENTITY_AUTO_DISCOVERY=false
     fi
 else

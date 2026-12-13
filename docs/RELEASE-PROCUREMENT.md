@@ -111,6 +111,10 @@ Linux `.deb`/`.rpm` are unsigned by convention (users verify via SHA-256 checksu
 5. Required secrets:
     - `WARREN_CSC_LINK_MACOS`: base64 of `.p12` Developer ID Application
     - `WARREN_CSC_KEY_PASSWORD_MACOS`: passphrase of the `.p12`
+    - `WARREN_CSC_INSTALLER_LINK_MACOS`: base64 of the `.p12` Developer ID Installer, which
+      signs the `.pkg` (a separate certificate; without it the pkg ships unsigned and
+      notarization refuses it)
+    - `WARREN_CSC_INSTALLER_KEY_PASSWORD_MACOS`: passphrase of that `.p12`
     - `WARREN_NOTARIZE_KEYCHAIN`: keychain path (default `~/Library/Keychains/login.keychain-db`)
     - `WARREN_NOTARIZE_KEYCHAIN_PROFILE`: notarytool profile name (`warren-notary` above)
 

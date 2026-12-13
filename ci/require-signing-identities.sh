@@ -55,7 +55,8 @@ if awk '!/^#/ && NF > 0 && $1 != "ed25519_legacy" { found = 1 } END { exit !foun
     fi
 fi
 
-# macOS: the Developer ID certificate and the notarization keychain and
+# macOS: the Developer ID Application certificate for the app, the Developer
+# ID Installer certificate for the pkg, and the notarization keychain and
 # profile (Gatekeeper refuses a signed pkg that is not notarized, and build.sh
 # notarizes only with both). Windows: the cloud signing service
 # ci/codemagic/windows-release.sh signs through; a different provider replaces
@@ -64,6 +65,7 @@ fi
 # app reaches Android users through the store only.
 if [ "$channel" = prod ]; then
     for name in WARREN_CSC_LINK_MACOS WARREN_CSC_KEY_PASSWORD_MACOS \
+        WARREN_CSC_INSTALLER_LINK_MACOS WARREN_CSC_INSTALLER_KEY_PASSWORD_MACOS \
         WARREN_NOTARIZE_KEYCHAIN WARREN_NOTARIZE_KEYCHAIN_PROFILE \
         AZURE_TENANT_ID AZURE_CLIENT_ID AZURE_CLIENT_SECRET \
         TRUSTED_SIGNING_ENDPOINT TRUSTED_SIGNING_ACCOUNT TRUSTED_SIGNING_PROFILE \

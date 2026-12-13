@@ -66,6 +66,11 @@
 #     macOS Developer ID Application certificate (.p12 base64-encoded) and
 #     its password. The .p12 is decoded into a temp file during the job.
 #
+#   WARREN_CSC_INSTALLER_LINK_MACOS, WARREN_CSC_INSTALLER_KEY_PASSWORD_MACOS
+#     macOS Developer ID Installer certificate (.p12 base64-encoded) and its
+#     password, which sign the .pkg itself (build.sh hands them to
+#     electron-builder as CSC_INSTALLER_LINK).
+#
 #   WARREN_NOTARIZE_KEYCHAIN, WARREN_NOTARIZE_KEYCHAIN_PROFILE
 #     Apple notarytool credentials for stapling the .pkg installer.
 #
@@ -292,6 +297,8 @@ jobs:
         env:
           WARREN_CSC_LINK_MACOS: ${{ secrets.WARREN_CSC_LINK_MACOS }}
           WARREN_CSC_KEY_PASSWORD_MACOS: ${{ secrets.WARREN_CSC_KEY_PASSWORD_MACOS }}
+          WARREN_CSC_INSTALLER_LINK_MACOS: ${{ secrets.WARREN_CSC_INSTALLER_LINK_MACOS }}
+          WARREN_CSC_INSTALLER_KEY_PASSWORD_MACOS: ${{ secrets.WARREN_CSC_INSTALLER_KEY_PASSWORD_MACOS }}
           WARREN_NOTARIZE_KEYCHAIN_PROFILE: ${{ secrets.WARREN_NOTARIZE_KEYCHAIN_PROFILE }}
           AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
           AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
@@ -367,6 +374,8 @@ jobs:
       WARREN_VERSION: ${{ needs.tag-guard.outputs.version }}
       WARREN_CSC_LINK_MACOS_B64: ${{ secrets.WARREN_CSC_LINK_MACOS }}
       WARREN_CSC_KEY_PASSWORD_MACOS: ${{ secrets.WARREN_CSC_KEY_PASSWORD_MACOS }}
+      WARREN_CSC_INSTALLER_LINK_MACOS_B64: ${{ secrets.WARREN_CSC_INSTALLER_LINK_MACOS }}
+      WARREN_CSC_INSTALLER_KEY_PASSWORD_MACOS: ${{ secrets.WARREN_CSC_INSTALLER_KEY_PASSWORD_MACOS }}
       WARREN_NOTARIZE_KEYCHAIN: ${{ secrets.WARREN_NOTARIZE_KEYCHAIN }}
       WARREN_NOTARIZE_KEYCHAIN_PROFILE: ${{ secrets.WARREN_NOTARIZE_KEYCHAIN_PROFILE }}
     steps:
@@ -398,6 +407,13 @@ jobs:
           tmp=$(mktemp -t warren-csc-XXXXXX.p12)
           printf '%s' "$WARREN_CSC_LINK_MACOS_B64" | base64 -d > "$tmp"
           echo "WARREN_CSC_LINK_MACOS=$tmp" >> "$GITHUB_ENV"
+
+      - name: Decode installer signing certificate
+        if: env.WARREN_CSC_INSTALLER_LINK_MACOS_B64 != ''
+        run: |
+          tmp=$(mktemp -t warren-csc-installer-XXXXXX.p12)
+          printf '%s' "$WARREN_CSC_INSTALLER_LINK_MACOS_B64" | base64 -d > "$tmp"
+          echo "WARREN_CSC_INSTALLER_LINK_MACOS=$tmp" >> "$GITHUB_ENV"
 
       # `--universal` is what makes the shipped pkg installable on Intel Macs.
       # Without it the runner (Apple Silicon) produces an arm64-only payload,
@@ -444,6 +460,10 @@ jobs:
       - name: Wipe signing certificate from runner
         if: always() && env.WARREN_CSC_LINK_MACOS != ''
         run: rm -f "$WARREN_CSC_LINK_MACOS" || true
+
+      - name: Wipe installer signing certificate from runner
+        if: always() && env.WARREN_CSC_INSTALLER_LINK_MACOS != ''
+        run: rm -f "$WARREN_CSC_INSTALLER_LINK_MACOS" || true
 
       # publish-release compares the draft with these hashes before it
       # writes the checksum list (ci/release-asset-sums.sh).

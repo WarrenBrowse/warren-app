@@ -24,6 +24,7 @@ check() { # check <description> <expected> <actual>
 
 all_set() {
 	WARREN_CSC_LINK_MACOS=x WARREN_CSC_KEY_PASSWORD_MACOS=x \
+		WARREN_CSC_INSTALLER_LINK_MACOS=x WARREN_CSC_INSTALLER_KEY_PASSWORD_MACOS=x \
 		WARREN_NOTARIZE_KEYCHAIN=x WARREN_NOTARIZE_KEYCHAIN_PROFILE=x \
 		AZURE_TENANT_ID=x AZURE_CLIENT_ID=x AZURE_CLIENT_SECRET=x \
 		TRUSTED_SIGNING_ENDPOINT=x TRUSTED_SIGNING_ACCOUNT=x TRUSTED_SIGNING_PROFILE=x \
@@ -45,13 +46,15 @@ check "and the refusal names the seed" yes \
 	"$(case "$out" in *WARREN_UPDATE_SIGNING_SEED_BETA*) echo yes ;; *) echo no ;; esac)"
 check "a production tag with every identity passes" 0 \
 	"$(status all_set bash "$SCRIPT" prod)"
-# A signed but unnotarized pkg is still refused by Gatekeeper, and build.sh
-# notarizes only with both the keychain and its profile. The Windows installer
+# The pkg is signed with the Developer ID Installer identity, a certificate of
+# its own. A signed but unnotarized pkg is still refused by Gatekeeper, and
+# build.sh notarizes only with both the keychain and its profile. The Windows installer
 # is signed through the cloud signing service wired in
 # ci/codemagic/windows-release.sh. The keystore is useless without its
 # password, alias and key password, and the prod app reaches Android users
 # through the Play upload only.
 for missing in WARREN_CSC_LINK_MACOS WARREN_CSC_KEY_PASSWORD_MACOS \
+	WARREN_CSC_INSTALLER_LINK_MACOS WARREN_CSC_INSTALLER_KEY_PASSWORD_MACOS \
 	WARREN_NOTARIZE_KEYCHAIN WARREN_NOTARIZE_KEYCHAIN_PROFILE \
 	AZURE_TENANT_ID AZURE_CLIENT_ID AZURE_CLIENT_SECRET \
 	TRUSTED_SIGNING_ENDPOINT TRUSTED_SIGNING_ACCOUNT TRUSTED_SIGNING_PROFILE \
