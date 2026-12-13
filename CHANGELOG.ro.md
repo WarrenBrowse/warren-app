@@ -30,6 +30,9 @@ extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`
   rândul contului se numește adresa portofelului, ca în aplicația desktop.
 
 ### Reparat
+- [Windows] Afișează pictograma din bara de sistem clar pe un ecran scalat peste 100 %. Pictograma
+  nu avea o imagine la dimensiunea pe care o cere Windows în acest caz, iar Windows întindea o
+  imagine mai mică, care ieșea neclară.
 - [iOS] Prezintă un drept de port cu fiecare cerere de port redirecționat, ca pe celelalte
   platforme, astfel încât serverele care îl cer acordă portul în loc să-l refuze.
 - [iOS] Semnează conexiunea cu portofelul afișat în aplicație. Folosea o cheie derivată din aceeași

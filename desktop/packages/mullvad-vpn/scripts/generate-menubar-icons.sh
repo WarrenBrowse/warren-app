@@ -168,23 +168,30 @@ function render_png() {
     rm "$png_tmp_path"
 }
 
-# Generates the ico icons for the Windows tray icon. The ico consists of 3 different resolutions with
-# 3 different bit depths each.
+# Generates the ico icons for the Windows tray icon. Electron loads the tray
+# icon with LoadImage at SM_CXSMICON, the small icon size of the display scale
+# (16 px at 100 %, 20 at 125 %, 24 at 150 %, up to 56 at 350 %), and Windows
+# stretches the nearest entry when that exact size is missing, which blurs the
+# mark. So every scale Windows offers gets its own full-colour render.
 function generate_ico() {
     local svg_source_path="$1"
     local ico_target_path="$2"
 
     local tmp_file_paths=()
-    for size in 16 32 48; do
+    for size in 16 20 24 28 32 36 40 48 56; do
         local png_tmp_path="$TMP_DIR/$size"
 
         render_png "$svg_source_path" "$png_tmp_path.png" "$size"
+        tmp_file_paths+=("$png_tmp_path.png")
 
-        # 4- and 8-bit versions for RDP
-        convert -colors 256 +dither "$png_tmp_path.png" png8:"$png_tmp_path-8.png"
-        convert -colors 16  +dither "$png_tmp_path-8.png" "$png_tmp_path-4.png"
-
-        tmp_file_paths+=("$png_tmp_path.png" "$png_tmp_path-8.png" "$png_tmp_path-4.png")
+        # 4- and 8-bit versions for RDP, at the three sizes they always had.
+        case "$size" in
+            16|32|48)
+                convert -colors 256 +dither "$png_tmp_path.png" png8:"$png_tmp_path-8.png"
+                convert -colors 16  +dither "$png_tmp_path-8.png" "$png_tmp_path-4.png"
+                tmp_file_paths+=("$png_tmp_path-8.png" "$png_tmp_path-4.png")
+                ;;
+        esac
     done
 
     convert "${tmp_file_paths[@]}" "${COMPRESSION_OPTIONS[@]}" "$ico_target_path.ico"

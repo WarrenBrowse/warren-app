@@ -160,6 +160,42 @@ describe('the tray mark at menu bar size', () => {
   });
 });
 
+describe('the Windows tray icon', () => {
+  // Electron hands the tray LoadImage(path, SM_CXSMICON) (Tray::SetImage in
+  // shell/browser/api/electron_api_tray.cc), and the small icon size follows
+  // the display scale. An .ico without that exact size is stretched by Windows
+  // from its nearest entry, which smears the mark into a blur at 125 and 150 %.
+  const DISPLAY_SCALES = [100, 125, 150, 175, 200, 225, 250, 300, 350];
+  const SMALL_ICON_SIZES = DISPLAY_SCALES.map((scale) => Math.round((16 * scale) / 100));
+
+  /** The sizes an .ico holds at full colour depth, from its directory. */
+  const trueColourSizes = (buf: Buffer) => {
+    const sizes = new Set<number>();
+    for (let entry = 0; entry < buf.readUInt16LE(4); entry++) {
+      const at = 6 + 16 * entry;
+      if (buf.readUInt16LE(at + 6) === 32) {
+        sizes.add(buf[at] || 256);
+      }
+    }
+    return sizes;
+  };
+
+  it('holds a full-colour image at every size a display scale asks for', () => {
+    for (const tree of TREES) {
+      const dir = path.join(ASSETS_DIR, 'win32', tree);
+      const icons = fs.readdirSync(dir).filter((name) => name.endsWith('.ico'));
+      expect(icons.length, `win32/${tree}`).toBeGreaterThan(0);
+      for (const name of icons) {
+        const sizes = trueColourSizes(read('win32', name, tree));
+        expect(
+          SMALL_ICON_SIZES.filter((size) => !sizes.has(size)),
+          `win32/${tree}/${name}`,
+        ).toEqual([]);
+      }
+    }
+  });
+});
+
 describe('the tray notification dot', () => {
   it('sits inside the icon instead of widening it', () => {
     // The dot lives between the ears, so the menu bar item keeps its width and

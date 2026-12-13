@@ -32,6 +32,9 @@ par l'application, gardez-le tel quel.
   portefeuille, et appeler la ligne du compte adresse du portefeuille, comme l'application desktop.
 
 ### Corrigé
+- [Windows] Afficher une icône nette dans la barre des tâches sur un écran mis à l'échelle au-delà
+  de 100 %. L'icône n'avait pas d'image à la taille que Windows demande dans ce cas, et Windows
+  étirait une image plus petite, ce qui la rendait floue.
 - [iOS] Présenter un droit de port avec chaque demande de port redirigé, comme les autres
   plateformes, pour que les serveurs qui l'exigent accordent le port au lieu de le refuser.
 - [iOS] Signer la connexion avec le portefeuille affiché dans l'application. Elle utilisait une clé
