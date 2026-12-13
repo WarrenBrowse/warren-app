@@ -65,6 +65,10 @@ jobs:
           $dir = Join-Path $env:RUNNER_TEMP 'electron-tray'
           npm install --prefix $dir --no-save --no-audit --no-fund "electron@$electron" "esbuild@$esbuild"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          # The runner's npm holds back install scripts it has not been told to
+          # allow, and Electron's is the one that downloads the binary.
+          node (Join-Path $dir 'node_modules/electron/install.js')
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & (Join-Path $dir 'node_modules/.bin/esbuild.cmd') `
             desktop/packages/mullvad-vpn/src/main/tray-icon-size.ts `
             --bundle --platform=node --format=cjs "--outfile=$dir/tray-icon-size.cjs"
