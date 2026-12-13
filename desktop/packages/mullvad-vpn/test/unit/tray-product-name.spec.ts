@@ -12,6 +12,8 @@ const { trayCalls } = vi.hoisted(() => ({
 
 // The suite runs on a machine with no Electron binary, so `Tray` is undefined
 // in the shared stub. A recording double gives `createTray` something to build.
+// Off macOS, createTray also asks the display its scale (to pick the image of
+// the .ico the tray draws at), which the CI's Linux runner does.
 vi.mock('electron', () => ({
   Tray: class {
     public setToolTip(toolTip: string) {
@@ -22,8 +24,12 @@ vi.mock('electron', () => ({
     }
   },
   nativeImage: {
+    createFromBuffer: () => ({}),
     createFromPath: () => ({}),
     createEmpty: () => ({}),
+  },
+  screen: {
+    getPrimaryDisplay: () => ({ scaleFactor: 1 }),
   },
 }));
 
