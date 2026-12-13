@@ -787,6 +787,7 @@ mod tests {
                         token_key_id: None,
                         reject_reason: Some("not_subscribed".to_owned()),
                         attribution_tags: Vec::new(),
+                        quota: None,
                     });
                     continue;
                 }
@@ -806,6 +807,7 @@ mod tests {
                     token_key_id: Some(sk.public_key().key_id().to_hex()),
                     reject_reason: None,
                     attribution_tags: Vec::new(),
+                    quota: None,
                 });
             }
             ok(serde_json::to_vec(&TokenIssueResponse { epochs }).unwrap())

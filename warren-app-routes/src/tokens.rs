@@ -640,6 +640,7 @@ mod tests {
                     token_key_id: None,
                     reject_reason: Some("already_issued".to_owned()),
                     attribution_tags: Vec::new(),
+                    quota: None,
                 })
                 .collect();
             ok(serde_json::to_vec(&warren_api::TokenIssueResponse { epochs }).expect("a response"))

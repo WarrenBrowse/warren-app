@@ -245,6 +245,7 @@ impl HttpTransport for FakeIssuer {
                     token_key_id: None,
                     reject_reason: Some("not_subscribed".to_owned()),
                     attribution_tags: Vec::new(),
+                    quota: None,
                 });
                 continue;
             }
@@ -264,6 +265,7 @@ impl HttpTransport for FakeIssuer {
                     token_key_id: None,
                     reject_reason: Some("already_issued".to_owned()),
                     attribution_tags: Vec::new(),
+                    quota: None,
                 });
                 continue;
             }
@@ -284,6 +286,7 @@ impl HttpTransport for FakeIssuer {
                 attribution_tags: (0..e.blinded.len())
                     .map(|i| self.tag(e.epoch, u8::try_from((call * 16 + i) % 256).unwrap()))
                     .collect(),
+                quota: None,
             });
         }
         ok(serde_json::to_vec(&TokenIssueResponse { epochs }).unwrap())
