@@ -862,6 +862,14 @@ jobs:
           bash ci/codemagic/watchdog.sh cargo clippy --locked --no-deps --all-targets \
             -p mullvad-nsis -p windows-utils -- -D warnings
 
+      # The GUI's native module talks to real windows (the tray icon re-add
+      # after a display scale change), which only a Windows machine can test.
+      - name: cargo nextest (windows-utils)
+        timeout-minutes: 15
+        run: |
+          bash ci/codemagic/watchdog.sh cargo nextest run --locked --profile warren-ci \
+            --no-fail-fast -p windows-utils
+
       - name: cargo nextest (Windows)
         timeout-minutes: 40
         run: |
