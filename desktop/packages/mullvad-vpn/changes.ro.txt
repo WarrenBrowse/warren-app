@@ -1,10 +1,4 @@
 ### Modificat
-- [Windows, macOS, Linux] Redesenează W-ul Warren din bara de sistem și din bara de meniu cu un
-  contur de grosime constantă, care rămâne clar la dimensiuni mici, o culoare pentru fiecare stare a
-  conexiunii, ambele urechi vizibile și după ce W-ul se umple, și un punct de notificare mai mare,
-  despărțit de W.
-
-### Reparat
-- [Android, iOS] Așază textul în birmană, thailandeză, arabă și persană pe rânduri atât de înalte
-  cât cere scrierea lor: semnele suprapuse deasupra și dedesubtul literelor atingeau rândul
-  următor.
+- [Windows, macOS, Linux, Android] Cere tokenurile de sesiune sub cheia clasei de lățime de bandă a
+  contului, și atâtea tokenuri câte permite limita de dispozitive a contului: un exit aplică debitul
+  contului fără să afle ce cont servește.

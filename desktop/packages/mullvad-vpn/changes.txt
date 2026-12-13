@@ -1,8 +1,4 @@
 ### Changed
-- [Windows, macOS, Linux] Redraw the Warren W in the tray and the menu bar with an outline of even
-  width that stays sharp at small sizes, one colour per connection state, both ears still visible
-  once the W is filled, and a larger notification dot set apart from it.
-
-### Fixed
-- [Android, iOS] Set Burmese, Thai, Arabic and Persian on lines as tall as their script needs: the
-  marks stacked above and below their letters touched the next line.
+- [Windows, macOS, Linux, Android] Ask for session tokens under the key of the account's bandwidth
+  class, and as many of them as the account's device limit allows, so an exit applies the rate of
+  the account without learning which account it serves.

@@ -67,6 +67,12 @@ extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`
   portofelului.
 - [iOS] Schimbul de chei post-cuantic rămâne obligatoriu când setările nu pot fi citite.
 
+## [1.1.71] - 2026-12-13
+### Modificat
+- [Windows, macOS, Linux, Android] Cere tokenurile de sesiune sub cheia clasei de lățime de bandă a
+  contului, și atâtea tokenuri câte permite limita de dispozitive a contului: un exit aplică debitul
+  contului fără să afle ce cont servește.
+
 ## [1.1.70] - 2026-12-11
 ### Modificat
 - [Windows, macOS, Linux] Redesenează W-ul Warren din bara de sistem și din bara de meniu cu un

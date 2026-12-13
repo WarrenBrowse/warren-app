@@ -72,6 +72,12 @@ par l'application, gardez-le tel quel.
 - [iOS] Garder l'échange de clés post-quantique obligatoire quand les réglages ne peuvent pas être
   lus.
 
+## [1.1.71] - 2026-12-13
+### Modifié
+- [Windows, macOS, Linux, Android] Demander les jetons de session sous la clé de la classe de débit
+  du compte, et autant de jetons que la limite d'appareils du compte en accorde : un exit applique
+  le débit du compte sans savoir quel compte il sert.
+
 ## [1.1.70] - 2026-12-11
 ### Modifié
 - [Windows, macOS, Linux] Redessiner le W de Warren dans la barre des tâches et la barre des menus

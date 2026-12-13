@@ -73,6 +73,12 @@ Line wrap the file at 100 chars.                                              Th
 - [iOS] Keep App Transport Security on, and share only the wallet seed with the VPN extension.
 - [iOS] Keep the post-quantum key exchange required when the settings cannot be read.
 
+## [1.1.71] - 2026-12-13
+### Changed
+- [Windows, macOS, Linux, Android] Ask for session tokens under the key of the account's bandwidth
+  class, and as many of them as the account's device limit allows, so an exit applies the rate of
+  the account without learning which account it serves.
+
 ## [1.1.70] - 2026-12-11
 ### Changed
 - [Windows, macOS, Linux] Redraw the Warren W in the tray and the menu bar with an outline of even
