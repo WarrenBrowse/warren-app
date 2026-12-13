@@ -1622,31 +1622,19 @@ mod tests {
         assert_eq!(retarget.exit_id(), [3; 16], "nothing was adopted");
     }
 
+    /// Every environment pins keys, so the refusal is the parser's and never
+    /// the unprovisioned anchor's.
     #[test]
-    fn a_build_with_no_server_key_or_root_refuses_before_reading_the_directory() {
-        // With empty pin sets the contract verifier would trust whatever
-        // keys a self-consistent directory carries; the unprovisioned anchor
-        // must stop it first.
-        let refused =
-            verify_directory_for(warren_product_env::ProductEnv::Prod, "not json", NOW, 0);
+    fn every_build_rejects_unparseable_json() {
+        for env in warren_product_env::ALL {
+            let refused = verify_directory_for(env, "not json", NOW, 0);
 
-        assert!(
-            matches!(refused, Err(SelectError::Unprovisioned(_))),
-            "got {refused:?}"
-        );
-    }
-
-    /// Read with an environment that pins keys, so the refusal is the
-    /// parser's and not the unprovisioned anchor's.
-    #[test]
-    fn a_pinned_build_rejects_unparseable_json() {
-        let refused =
-            verify_directory_for(warren_product_env::ProductEnv::Beta, "not json", NOW, 0);
-
-        assert!(
-            matches!(refused, Err(SelectError::Verify(_))),
-            "got {refused:?}"
-        );
+            assert!(
+                matches!(refused, Err(SelectError::Verify(_))),
+                "{}: got {refused:?}",
+                env.name()
+            );
+        }
     }
 
     /// `verify_generation` refuses exactly what the compiled environment's
