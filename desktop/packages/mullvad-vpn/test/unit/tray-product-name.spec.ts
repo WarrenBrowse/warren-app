@@ -12,8 +12,6 @@ const { trayCalls } = vi.hoisted(() => ({
 
 // The suite runs on a machine with no Electron binary, so `Tray` is undefined
 // in the shared stub. A recording double gives `createTray` something to build.
-// Off macOS, createTray also asks the display its scale (to pick the image of
-// the .ico the tray draws at), which the CI's Linux runner does.
 vi.mock('electron', () => ({
   Tray: class {
     public setToolTip(toolTip: string) {
@@ -23,14 +21,17 @@ vi.mock('electron', () => ({
       // no-op
     }
   },
-  nativeImage: {
-    createFromBuffer: () => ({}),
-    createFromPath: () => ({}),
-    createEmpty: () => ({}),
+}));
+
+// Off macOS the icon reads its .ico from the bundled assets directory, which
+// only exists in a build; the image plays no part in the name.
+vi.mock('../../src/main/tray-icon', () => ({
+  TrayIcon: class {
+    public toNativeImage() {
+      return {};
+    }
   },
-  screen: {
-    getPrimaryDisplay: () => ({ scaleFactor: 1 }),
-  },
+  trayIconDrawSize: () => 16,
 }));
 
 const USER_INTERFACE_SOURCE = path.resolve(__dirname, '../../src/main/user-interface.ts');
