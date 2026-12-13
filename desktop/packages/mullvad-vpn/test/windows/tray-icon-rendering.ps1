@@ -9,7 +9,8 @@ param(
     [Parameter(Mandatory = $true)][string]$Icons,
     [Parameter(Mandatory = $true)][string]$Out,
     [string]$Electron,
-    [string]$SizeModule
+    [string]$SizeModule,
+    [string]$ScaleModule
 )
 
 $ErrorActionPreference = 'Stop'
@@ -80,6 +81,7 @@ Add-TaskbarResult 'Real taskbar at every scale, icons loaded with LoadImage' `
 if ($Electron) {
     $shownFile = Join-Path $Out 'electron-shown-size.txt'
     $env:TRAY_ICON_SIZE_MODULE = (Resolve-Path $SizeModule).Path
+    $env:TRAY_SCALE_MODULE = (Resolve-Path $ScaleModule).Path
     $env:TRAY_ICONS = $inTray -join ';'
     $env:TRAY_SHOWN_FILE = $shownFile
     $app = Start-Process -FilePath $Electron -ArgumentList "`"$(Join-Path $PSScriptRoot 'tray-electron.cjs')`"" -PassThru

@@ -83,6 +83,29 @@ public static class TrayIconRendering
     [DllImport("user32.dll")]
     static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
 
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct NOTIFYICONDATA
+    {
+        public int cbSize;
+        public IntPtr hWnd;
+        public uint uID;
+        public uint uFlags;
+        public uint uCallbackMessage;
+        public IntPtr hIcon;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string szTip;
+        public uint dwState;
+        public uint dwStateMask;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)] public string szInfo;
+        public uint uVersion;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)] public string szInfoTitle;
+        public uint dwInfoFlags;
+        public Guid guidItem;
+        public IntPtr hBalloonIcon;
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    static extern bool Shell_NotifyIcon(uint message, ref NOTIFYICONDATA data);
+
     [DllImport("user32.dll")]
     static extern IntPtr GetDC(IntPtr hwnd);
 
@@ -526,6 +549,7 @@ public static class TrayIconRendering
     {
         return StepScales(paths, outDir, prefix, delegate (int slot)
         {
+            Pump(4);
             Shown shown = new Shown();
             shown.Size = slot;
             shown.Undo = new TrayIcons(paths, slot);
@@ -534,27 +558,66 @@ public static class TrayIconRendering
     }
 
     // The icons put in the tray by tray-electron.cjs, a real Electron that
-    // picks the image of each .ico itself and picks again when the scale
-    // changes, as the app does. It writes the size it handed the tray to
-    // `shownFile`.
+    // picks the image of each .ico itself and follows the scale as the app
+    // does. It writes the size it handed the tray to `shownFile`, then
+    // "<size> hide" and "<size> show" where the app hides its icons a moment
+    // once the taskbar has settled after a scale change. The app does that
+    // through windows-utils, which the harness does not build, so this makes
+    // the same Shell_NotifyIcon calls on Electron's icons. A scale change the
+    // app does not follow that way leaves the notification area where the
+    // taskbar laid it out, which is what the photograph then shows.
     public static TaskbarResult ElectronTaskbarAtEveryScale(string[] paths, string outDir, string prefix, string shownFile)
     {
+        IntPtr host = FindWindow("Electron_NotifyIconHostWindow", null);
+        int previous = 0;
         return StepScales(paths, outDir, prefix, delegate (int slot)
         {
             Shown shown = new Shown();
+            bool changed = previous != 0 && previous != slot;
+            string step = "";
             DateTime end = DateTime.Now.AddSeconds(20);
-            do
+            while (DateTime.Now < end)
             {
-                Pump(1);
-                int written;
-                if (File.Exists(shownFile) && int.TryParse(File.ReadAllText(shownFile).Trim(), out written))
+                Application.DoEvents();
+                Thread.Sleep(20);
+                string[] written = File.Exists(shownFile) ? File.ReadAllText(shownFile).Trim().Split(' ') : new string[0];
+                int size;
+                if (written.Length == 0 || !int.TryParse(written[0], out size))
                 {
-                    shown.Size = written;
+                    continue;
+                }
+                shown.Size = size;
+                string mark = written.Length > 1 ? written[1] : "";
+                if ((mark == "hide" || mark == "show") && mark != step)
+                {
+                    SetHidden(host, mark == "hide");
+                    step = mark;
+                }
+                if (size == slot && (!changed || step == "show"))
+                {
+                    break;
                 }
             }
-            while (shown.Size != slot && DateTime.Now < end);
+            previous = slot;
             return shown;
         });
+    }
+
+    // What windows-utils' setTrayIconsHidden does to the app's icons: hides or
+    // shows every icon Electron may have numbered (from 2) on its window.
+    static void SetHidden(IntPtr host, bool hidden)
+    {
+        for (uint id = 2; id <= 33; id++)
+        {
+            NOTIFYICONDATA data = new NOTIFYICONDATA();
+            data.cbSize = Marshal.SizeOf(typeof(NOTIFYICONDATA));
+            data.hWnd = host;
+            data.uID = id;
+            data.uFlags = 8;
+            data.dwState = hidden ? 1u : 0u;
+            data.dwStateMask = 1;
+            Shell_NotifyIcon(1, ref data);
+        }
     }
 
     // Steps the primary display through every scale Windows allows on it, the
@@ -587,12 +650,15 @@ public static class TrayIconRendering
             {
                 int scale = DisplayScales[index];
                 SetScale(adapterLow, adapterHigh, id, index - recommended);
-                Pump(4);
-                uint dpi = GetDpiForWindow(taskbar);
+                uint dpi = (uint)(96 * scale / 100);
                 int slot = (int)((16 * dpi + 48) / 96);
                 using (Shown shown = show(slot))
                 {
                     Pump(3);
+                    if (GetDpiForWindow(taskbar) != dpi)
+                    {
+                        result.Failures.Add(prefix + " at " + scale + " %: the taskbar is at " + GetDpiForWindow(taskbar) + " dpi");
+                    }
                     RECT rect;
                     GetWindowRect(taskbar, out rect);
                     int keep = Math.Min(rect.right - rect.left, (int)(dpi * 420 / 96));
