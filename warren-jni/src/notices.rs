@@ -749,11 +749,11 @@ mod tests {
         async fn a_build_with_no_pinned_key_shows_a_v3_document_and_refuses_a_legacy_body() {
             let key = composite(1);
             let unpinned = || {
-                warren_product_env::ProductEnv::Prod
-                    .server_keys()
-                    .map(warren_product_env::PinnedKeys::keys)
+                Err(warren_product_env::UnprovisionedAnchor {
+                    environment: warren_product_env::Environment::Prod,
+                    anchor: warren_product_env::Anchor::ServerKey,
+                })
             };
-            assert!(unpinned().is_err(), "the prod build pins no server key yet");
             let v3 = Api::new().answer(NOTICES_PATH_V3, 200, notices_v3(&key, "v3", "from v3"));
             let legacy =
                 Api::new()

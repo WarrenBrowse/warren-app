@@ -27,8 +27,8 @@ const SERVER_PUBKEY_OVERRIDE: &str = "WARREN_SERVER_PUBKEY";
 ///
 /// # Errors
 ///
-/// [`UnprovisionedAnchor`] when the compiled environment has no server key
-/// (prod, until its key is provisioned). The caller then pins nothing, and
+/// [`UnprovisionedAnchor`] when the compiled environment has no server key.
+/// The caller then pins nothing, and
 /// every updater refuses what it fetches.
 pub(crate) fn server_pins() -> Result<String, UnprovisionedAnchor> {
     server_pins_from(
@@ -208,7 +208,7 @@ mod product_env_drift_gate {
                 AnchorFollower::shipped(env, Anchor::MultihopRoot, None),
             )
         };
-        for env in [ProductEnv::Beta, ProductEnv::Staging] {
+        for env in warren_product_env::ALL {
             let (server, root) = followers(env);
             assert!(
                 super::directory_followers_from(false, server.as_ref(), root.as_ref()).is_some(),
@@ -220,18 +220,28 @@ mod product_env_drift_gate {
                 "an overridden stack signs with no anchor of this build"
             );
         }
-        let (server, root) = followers(ProductEnv::Prod);
-        assert!(super::directory_followers_from(false, server.as_ref(), root.as_ref()).is_none());
+        assert!(super::directory_followers_from(false, None, None).is_none());
     }
 
     #[test]
-    fn a_prod_build_pins_no_server_key_rather_than_another_environments() {
-        let pins = super::server_pins_from(None, ProductEnv::Prod);
+    fn a_prod_build_pins_the_prod_key_and_never_another_environments() {
+        let prod = super::server_pins_from(None, ProductEnv::Prod).expect("prod key");
 
-        assert!(
-            pins.is_err(),
-            "prod has no key yet: it must refuse, never borrow beta's, got {pins:?}"
+        assert_eq!(
+            prod,
+            warren_contract::product::Environment::Prod
+                .server_pubkeys_hex()
+                .expect("table row")
+                .join(",")
         );
+        for other in [ProductEnv::Beta, ProductEnv::Staging] {
+            assert_ne!(
+                Ok(prod.clone()),
+                super::server_pins_from(None, other),
+                "{}",
+                other.name()
+            );
+        }
     }
 
     #[test]

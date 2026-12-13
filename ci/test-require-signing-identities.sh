@@ -31,7 +31,7 @@ all_set() {
 		ANDROID_KEYSTORE_BASE64=x ANDROID_KEYSTORE_PASSWORD=x \
 		ANDROID_KEY_ALIAS=x ANDROID_KEY_PASSWORD=x \
 		GOOGLE_PLAY_SERVICE_ACCOUNT_JSON=x WARREN_UPDATE_SIGNING_KEY=x \
-		WARREN_UPDATE_SIGNING_SEED_BETA=x "$@"
+		WARREN_UPDATE_SIGNING_SEED_BETA=x WARREN_UPDATE_SIGNING_SEED_PROD=x "$@"
 }
 status() { "$@" > /dev/null 2>&1; echo $?; }
 
@@ -86,22 +86,24 @@ check "a build-only beta run goes on without the beta seed" 0 \
 check "a publish decision it does not know is refused" 1 \
 	"$(status all_set bash "$SCRIPT" prod maybe)"
 
-# The production trust file pins no composite key yet, so the production seed
-# is required only once a key line other than the legacy one is added to it.
-# A copy of the script beside a production trust file that pins one shows it.
+# The production trust file pins the production update signer's composite
+# key, so its metadata signing step refuses to sign without the seed.
+check "a production tag without its seed is refused" 1 \
+	"$(status all_set env -u WARREN_UPDATE_SIGNING_SEED_PROD bash "$SCRIPT" prod)"
+out=$(all_set env -u WARREN_UPDATE_SIGNING_SEED_PROD bash "$SCRIPT" prod 2>&1)
+check "and the refusal names the production seed" yes \
+	"$(case "$out" in *WARREN_UPDATE_SIGNING_SEED_PROD*) echo yes ;; *) echo no ;; esac)"
+# The seed is required only where the trust file pins a key line other than the
+# legacy one: a copy of the script beside a legacy-only trust file shows it.
 TMP="$(mktemp -d)"
 trap 'find "$TMP" -delete' EXIT
 mkdir -p "$TMP/ci" "$TMP/mullvad-update"
 cp "$SCRIPT" "$TMP/ci/require-signing-identities.sh"
 cp "$HERE/../mullvad-update/warren-trusted-metadata-signing-pubkeys-beta" "$TMP/mullvad-update/"
-cp "$HERE/../mullvad-update/warren-trusted-metadata-signing-pubkeys-beta" \
-	"$TMP/mullvad-update/warren-trusted-metadata-signing-pubkeys"
+grep -v '^mldsa' "$HERE/../mullvad-update/warren-trusted-metadata-signing-pubkeys" \
+	> "$TMP/mullvad-update/warren-trusted-metadata-signing-pubkeys"
 check "a production tag without its seed passes while its trust file pins no composite key" 0 \
-	"$(status all_set env -u WARREN_UPDATE_SIGNING_SEED_PROD bash "$SCRIPT" prod)"
-check "a production tag without its seed is refused once its trust file pins one" 1 \
 	"$(status all_set env -u WARREN_UPDATE_SIGNING_SEED_PROD bash "$TMP/ci/require-signing-identities.sh" prod)"
-check "and passes with it" 0 \
-	"$(status all_set env WARREN_UPDATE_SIGNING_SEED_PROD=x bash "$TMP/ci/require-signing-identities.sh" prod)"
 find "$TMP/mullvad-update/warren-trusted-metadata-signing-pubkeys-beta" -delete
 check "a trust file missing from the checkout is refused" 1 \
 	"$(status all_set bash "$TMP/ci/require-signing-identities.sh" beta)"

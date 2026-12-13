@@ -394,10 +394,10 @@ mod trusted_key_tests {
         }
     }
 
-    /// Beta verifies the composite signature of the beta update signer beside the legacy key;
-    /// prod and staging pin no composite key until theirs is generated.
+    /// Prod and beta each verify the composite signature of their own update signer beside
+    /// the legacy key; staging pins no composite key until its own is generated.
     #[test]
-    fn beta_pins_the_beta_update_signer() {
+    fn each_shipped_channel_pins_its_own_update_signer() {
         let anchored = |env| -> Vec<String> {
             trusted_metadata(env)
                 .anchor_keys()
@@ -406,9 +406,10 @@ mod trusted_key_tests {
                 .collect()
         };
         assert_eq!(anchored(ProductEnv::Beta), ["bfddf3236b506988"]);
-        assert!(anchored(ProductEnv::Prod).is_empty());
+        assert_eq!(anchored(ProductEnv::Prod), ["cc950dac72503a22"]);
         assert!(anchored(ProductEnv::Staging).is_empty());
         assert!(!trusted_metadata(ProductEnv::Beta).legacy_keys().is_empty());
+        assert!(!trusted_metadata(ProductEnv::Prod).legacy_keys().is_empty());
     }
 
     /// Until a channel's clients have installed updates whose composite signature verified,

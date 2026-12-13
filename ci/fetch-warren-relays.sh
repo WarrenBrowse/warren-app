@@ -34,7 +34,7 @@ fi
 # (warren_contract::product::Environment), held to it by
 # warren-product-env/tests/platform_lockstep.rs.
 case "${API%/}" in
-    https://api.warrenbrowse.com) ENV_KEYS="" ;;
+    https://api.warrenbrowse.com) ENV_KEYS="f8712a9b80a663ba2a1f2fe37520346930745e4c4bcb69151d577f652e3cfc78" ;;
     https://api.beta.warrenbrowse.com) ENV_KEYS="4c2c9253c426ae4db4cc88703f9ac802a020420c7fea6479c87af530ada72c3e" ;;
     https://api.staging.warrenbrowse.com) ENV_KEYS="c3faea010eb8f24476238314b3f2c6f1b4951bb9fafb117b59ab1f9e6598accb" ;;
     *)

@@ -613,9 +613,10 @@ mod tests {
             vec![node(1, "se", "Stockholm", "198.51.100.1", "ipv4")],
             FAR_FUTURE,
         );
-        let unprovisioned = warren_product_env::ProductEnv::Prod
-            .server_keys()
-            .map(warren_product_env::PinnedKeys::keys);
+        let unprovisioned = Err(UnprovisionedAnchor {
+            environment: warren_product_env::Environment::Prod,
+            anchor: warren_product_env::Anchor::ServerKey,
+        });
 
         for pins in [unprovisioned, Ok(&[][..])] {
             let refused = verify_and_project(&body, pins, NOW);

@@ -225,25 +225,16 @@ mod pinned_verify {
     }
 
     #[test]
-    fn a_prod_build_refuses_a_self_consistent_directory() {
-        let verified =
-            verify_multihop_directory_for(&self_consistent_directory(), ProductEnv::Prod, None);
+    fn every_build_refuses_a_directory_signed_by_a_stranger() {
+        for env in warren_product_env::ALL {
+            let verified = verify_multihop_directory_for(&self_consistent_directory(), env, None);
 
-        assert!(
-            matches!(verified, Err(PinnedVerifyError::Unprovisioned(_))),
-            "got {verified:?}"
-        );
-    }
-
-    #[test]
-    fn a_beta_build_refuses_a_directory_signed_by_a_stranger() {
-        let verified =
-            verify_multihop_directory_for(&self_consistent_directory(), ProductEnv::Beta, None);
-
-        assert!(
-            matches!(verified, Err(PinnedVerifyError::Directory(_))),
-            "got {verified:?}"
-        );
+            assert!(
+                matches!(verified, Err(PinnedVerifyError::Directory(_))),
+                "{}: got {verified:?}",
+                env.name()
+            );
+        }
     }
 
     #[test]
@@ -286,8 +277,13 @@ mod pinned_verify {
             ),
             "an envelope is held to the composite anchors, got {verified:?}"
         );
-        assert!(super::directory_trust_v3_for(ProductEnv::Beta).is_some());
-        assert!(super::directory_trust_v3_for(ProductEnv::Prod).is_none());
+        for env in warren_product_env::ALL {
+            assert!(
+                super::directory_trust_v3_for(env).is_some(),
+                "{}",
+                env.name()
+            );
+        }
     }
 
     #[test]
@@ -310,7 +306,7 @@ mod pinned_verify {
     }
 
     #[test]
-    fn a_prod_build_refuses_a_self_signed_exit_list() {
+    fn a_prod_build_refuses_an_exit_list_signed_by_a_stranger() {
         let signed = warren_discovery_core::sign_relay_list(
             Vec::new(),
             &SigningKey::from_bytes(&[0x11; 32]),
@@ -323,7 +319,7 @@ mod pinned_verify {
         let verified = verify_relay_list_for(&raw, ProductEnv::Prod);
 
         assert!(
-            matches!(verified, Err(PinnedVerifyError::Unprovisioned(_))),
+            matches!(verified, Err(PinnedVerifyError::RelayList(_))),
             "got {verified:?}"
         );
     }

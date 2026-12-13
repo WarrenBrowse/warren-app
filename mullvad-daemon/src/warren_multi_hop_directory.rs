@@ -6084,15 +6084,8 @@ mod tests {
     }
 
     #[test]
-    fn each_build_bakes_its_own_environments_root_and_prod_refuses_multi_hop() {
-        use warren_product_env::ProductEnv;
-
-        assert_eq!(
-            root_pin_mode_from(None, baked_root_pins(ProductEnv::Prod)),
-            RootPinMode::Unconfigured,
-            "prod has no root yet: multi-hop is refused, never trusted on first use"
-        );
-        for env in [ProductEnv::Beta, ProductEnv::Staging] {
+    fn each_build_bakes_its_own_environments_root() {
+        for env in warren_product_env::ALL {
             let expected = env
                 .contract_environment()
                 .multihop_root_pubkeys_hex()

@@ -2,8 +2,8 @@
 //!
 //! Each environment is its own stack with its own server signing key, so a
 //! build pins the set of ITS environment and never another one's. An
-//! environment whose anchor is not provisioned (prod, until its key exists)
-//! resolves to [`UnprovisionedAnchor`], and the caller refuses every signed
+//! environment whose anchor is not provisioned resolves to
+//! [`UnprovisionedAnchor`], and the caller refuses every signed
 //! artifact it would have verified. The contract's verifiers read an empty
 //! pin set as trust-on-first-use, which is why [`PinnedKeys`] can never be
 //! empty: a missing anchor is an error to handle, never an empty list to
@@ -109,20 +109,51 @@ mod tests {
     }
 
     #[test]
-    fn a_prod_build_trusts_no_server_key_and_no_root_until_they_are_provisioned() {
+    fn a_prod_build_pins_its_own_server_key_and_root_and_none_of_another_environment() {
+        let server = ProductEnv::Prod.server_keys().expect("prod has a key");
+        let root = ProductEnv::Prod
+            .multihop_root_keys()
+            .expect("prod has a root");
+
         assert_eq!(
-            ProductEnv::Prod.server_keys(),
-            Err(UnprovisionedAnchor {
-                environment: Environment::Prod,
-                anchor: Anchor::ServerKey,
-            })
+            server.keys(),
+            Environment::Prod.server_pubkeys_hex().expect("table row")
         );
         assert_eq!(
-            ProductEnv::Prod.multihop_root_keys(),
-            Err(UnprovisionedAnchor {
-                environment: Environment::Prod,
-                anchor: Anchor::MultihopRoot,
-            })
+            root.keys(),
+            Environment::Prod
+                .multihop_root_pubkeys_hex()
+                .expect("table row")
+        );
+        for other in [ProductEnv::Beta, ProductEnv::Staging] {
+            let other_server = other.server_keys().expect("provisioned");
+            let other_root = other.multihop_root_keys().expect("provisioned");
+            assert!(
+                server
+                    .keys()
+                    .iter()
+                    .all(|key| !other_server.keys().contains(key)),
+                "a prod build must not trust a key that signs for {}",
+                other.name()
+            );
+            assert!(
+                root.keys()
+                    .iter()
+                    .all(|key| !other_root.keys().contains(key))
+            );
+        }
+    }
+
+    #[test]
+    fn an_unprovisioned_table_row_is_passed_on_as_the_refusal() {
+        let missing = UnprovisionedAnchor {
+            environment: Environment::Prod,
+            anchor: Anchor::MultihopRoot,
+        };
+
+        assert_eq!(
+            PinnedKeys::of(Err(missing), Environment::Prod, Anchor::MultihopRoot),
+            Err(missing)
         );
     }
 

@@ -373,8 +373,13 @@ fn the_beta_build_follows_its_server_anchor_from_the_shipped_generation() {
 }
 
 #[test]
-fn a_prod_build_follows_no_anchor_until_one_is_provisioned() {
-    assert!(AnchorFollower::shipped(crate::ProductEnv::Prod, Anchor::ServerKey, None).is_none());
+fn the_prod_build_follows_its_own_anchors_from_the_shipped_generation() {
+    for anchor in [Anchor::ServerKey, Anchor::MultihopRoot] {
+        let follower = AnchorFollower::shipped(crate::ProductEnv::Prod, anchor, None)
+            .expect("prod ships a current key for each anchor");
+
+        assert_eq!(follower.generation(), 1, "{anchor:?}");
+    }
 }
 
 #[test]
