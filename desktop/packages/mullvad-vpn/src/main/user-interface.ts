@@ -167,6 +167,7 @@ export default class UserInterface implements WindowControllerDelegate {
       iconType,
       monochromaticIcon,
       notificationIcon,
+      process.platform === 'win32' ? this.hideTrayIcon : undefined,
     );
   }
 
@@ -490,6 +491,12 @@ export default class UserInterface implements WindowControllerDelegate {
     const tooltip = this.createTooltipText(this.daemonRpc.isConnected, tunnelState);
     this.tray?.setToolTip(tooltip);
   }
+
+  private hideTrayIcon = (hidden: boolean) => {
+    import('windows-utils')
+      .then(({ setTrayIconsHidden }) => setTrayIconsHidden(hidden))
+      .catch((error: Error) => log.error('Failed to hide or show the tray icon:', error.message));
+  };
 
   private addContextMenu() {
     const menuTemplate: Electron.MenuItemConstructorOptions[] = [

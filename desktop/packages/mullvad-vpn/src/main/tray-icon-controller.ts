@@ -5,6 +5,7 @@ import { promisify } from 'util';
 import log from '../shared/logging';
 import KeyframeAnimation from './keyframe-animation';
 import { TrayIcon, trayIconDrawSize } from './tray-icon';
+import { TrayScaleFollower } from './tray-scale';
 
 const exec = promisify(execAsync);
 
@@ -66,7 +67,9 @@ export default class TrayIconController {
   private animation?: KeyframeAnimation;
   private iconSet: NativeImage[] = [];
   private iconParameters: IconParameters;
-  private iconSize = trayIconDrawSize();
+  // A scale changed in the display settings reaches the taskbar at once,
+  // without signing out, so the icons are reloaded at the size it now draws.
+  private scale: TrayScaleFollower;
 
   private updateThrottlePromise?: Promise<void>;
 
@@ -77,14 +80,21 @@ export default class TrayIconController {
     private iconTypeValue: TrayIconType,
     monochromaticIcon: boolean,
     notificationIcon: boolean,
+    hideIcon?: (hidden: boolean) => void,
   ) {
     this.iconParameters = { monochromatic: monochromaticIcon, notification: notificationIcon };
-    screen.on('display-metrics-changed', this.onDisplayMetricsChanged);
+    this.scale = new TrayScaleFollower({
+      drawSize: trayIconDrawSize,
+      reload: () => void this.updateTheme(),
+      hideIcon,
+    });
+    screen.on('display-metrics-changed', this.scale.displayMetricsChanged);
     void this.updateTheme();
   }
 
   public dispose() {
-    screen.removeListener('display-metrics-changed', this.onDisplayMetricsChanged);
+    screen.removeListener('display-metrics-changed', this.scale.displayMetricsChanged);
+    this.scale.dispose();
     if (this.animation) {
       this.animation.stop();
       this.animation = undefined;
@@ -172,16 +182,6 @@ export default class TrayIconController {
     this.animation = animation;
   }
 
-  // A scale changed in the display settings reaches the taskbar at once,
-  // without signing out, so the icons are reloaded at the size it now draws.
-  private onDisplayMetricsChanged = () => {
-    const size = trayIconDrawSize();
-    if (size !== this.iconSize) {
-      this.iconSize = size;
-      void this.updateTheme();
-    }
-  };
-
   private onFrame = (frameNumber: number) => {
     const frame = this.iconSet[frameNumber];
     if (frame === undefined) {
@@ -204,7 +204,7 @@ export default class TrayIconController {
 
   private loadImageSet(suffix: string): NativeImage[] {
     return Array.from({ length: TRAY_ICON_FRAME_COUNT }, (_, frame) =>
-      new TrayIcon(trayIconFileName(frame, suffix)).toNativeImage(this.iconSize),
+      new TrayIcon(trayIconFileName(frame, suffix)).toNativeImage(this.scale.size),
     );
   }
 
