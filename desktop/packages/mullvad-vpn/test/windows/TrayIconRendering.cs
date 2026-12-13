@@ -574,7 +574,9 @@ public static class TrayIconRendering
         {
             Shown shown = new Shown();
             bool changed = previous != 0 && previous != slot;
-            string step = "";
+            // "<size> <mark>": the file still holds the previous scale's
+            // "show" when this step starts, which must not count for it.
+            string acted = "";
             DateTime end = DateTime.Now.AddSeconds(20);
             while (DateTime.Now < end)
             {
@@ -588,12 +590,12 @@ public static class TrayIconRendering
                 }
                 shown.Size = size;
                 string mark = written.Length > 1 ? written[1] : "";
-                if ((mark == "hide" || mark == "show") && mark != step)
+                if ((mark == "hide" || mark == "show") && size + " " + mark != acted)
                 {
                     SetHidden(host, mark == "hide");
-                    step = mark;
+                    acted = size + " " + mark;
                 }
-                if (size == slot && (!changed || step == "show"))
+                if (size == slot && (!changed || acted == slot + " show"))
                 {
                     break;
                 }
