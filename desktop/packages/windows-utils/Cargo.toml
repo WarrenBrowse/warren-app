@@ -19,6 +19,7 @@ thiserror = { workspace = true }
 windows = { workspace = true, features = [
   "Win32",
   "Win32_Foundation",
+  "Win32_Graphics_Gdi",
   "Win32_Storage_FileSystem",
   "Win32_System",
   "Win32_System_Com",

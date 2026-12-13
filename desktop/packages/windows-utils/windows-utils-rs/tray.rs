@@ -151,13 +151,14 @@ mod tests {
                 ..Default::default()
             };
             // SAFETY: `description` and the class name it points to are alive.
-            assert_ne!(unsafe { RegisterClassW(&raw const description) }, 0);
+            let atom = unsafe { RegisterClassW(&raw const description) };
+            assert_ne!(atom, 0);
             // SAFETY: the class was just registered under this name.
             let window = unsafe {
                 CreateWindowExW(
                     WINDOW_EX_STYLE(0),
                     PCWSTR(class.as_ptr()),
-                    None,
+                    PCWSTR::null(),
                     WS_POPUP,
                     0,
                     0,
@@ -177,9 +178,10 @@ mod tests {
                 hIcon: icon,
                 ..data
             };
+            // SAFETY: `data` is a whole NOTIFYICONDATAW that outlives the call.
+            let added = unsafe { Shell_NotifyIconW(NIM_ADD, &raw const data) }.as_bool();
             assert!(
-                // SAFETY: `data` is a whole NOTIFYICONDATAW that outlives the call.
-                unsafe { Shell_NotifyIconW(NIM_ADD, &raw const data) }.as_bool(),
+                added,
                 "the taskbar refused a notification area icon: no Explorer in this session"
             );
             Self { window }
@@ -202,7 +204,7 @@ mod tests {
             // SAFETY: `data` names the icon this value added; the window was
             // created by this thread.
             unsafe {
-                Shell_NotifyIconW(NIM_DELETE, &raw const data);
+                let _ = Shell_NotifyIconW(NIM_DELETE, &raw const data);
                 let _ = DestroyWindow(self.window);
             }
         }
