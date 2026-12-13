@@ -110,7 +110,10 @@ export default [
     rules: { 'react/jsx-no-bind': 'off' },
   },
   {
-    files: ['tasks/*', 'scripts/*'],
+    // test/windows: the Electron main script the Windows tray harness runs
+    // straight from the checkout, with no build step to turn imports into
+    // requires.
+    files: ['tasks/*', 'scripts/*', 'test/windows/*.cjs'],
     rules: { '@typescript-eslint/no-require-imports': 'off' },
   },
   {

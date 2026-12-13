@@ -78,6 +78,12 @@ public static class TrayIconRendering
     static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
 
     [DllImport("user32.dll")]
+    static extern IntPtr WindowFromPoint(POINT point);
+
+    [DllImport("user32.dll")]
+    static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
+
+    [DllImport("user32.dll")]
     static extern IntPtr GetDC(IntPtr hwnd);
 
     [DllImport("user32.dll")]
@@ -198,6 +204,13 @@ public static class TrayIconRendering
         public int adapterHigh;
         public uint id;
         public int relative;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct POINT
+    {
+        public int x;
+        public int y;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -476,26 +489,89 @@ public static class TrayIconRendering
         using (TrayIcons shown = new TrayIcons(paths, size))
         {
             Pump(seconds);
-            Rectangle bounds = Screen.PrimaryScreen.Bounds;
-            Capture(bounds, screenshot, 1);
+            using (Bitmap shot = Grab(Screen.PrimaryScreen.Bounds))
+            {
+                Save(shot, screenshot, 1);
+            }
             return "small icon " + size + " px, " + shown.Promoted + " tray entries promoted";
         }
     }
 
-    // Steps the primary display through every scale Windows allows on it, the
-    // way Settings does, and photographs the notification area at each, with
-    // the icons loaded at the small icon size of that scale. The session keeps
-    // the system DPI it signed in with, so this shows what a user signed in at
-    // each scale sees. The resolution is raised first, because Windows offers
-    // no scale above 100 % on the 1024 x 768 a hosted runner starts at.
-    public static string TaskbarAtEveryScale(string[] paths, string outDir, string prefix)
+    public class TaskbarResult
     {
-        StringBuilder log = new StringBuilder();
-        IntPtr taskbar = FindWindow("Shell_TrayWnd", null);
-        if (taskbar == IntPtr.Zero)
+        public string Log = "";
+        public List<string> Failures = new List<string>();
+    }
+
+    // What one way of putting the icons in the tray did at a scale: the size of
+    // the images it handed the taskbar, and what to take down afterwards.
+    sealed class Shown : IDisposable
+    {
+        public int Size;
+        public IDisposable Undo;
+
+        public void Dispose()
         {
-            return "no taskbar on this machine (the session is not at the desktop)";
+            if (Undo != null)
+            {
+                Undo.Dispose();
+            }
         }
+    }
+
+    // The icons put in the tray by this process, each loaded with LoadImage at
+    // the small icon size of the scale: what a user signed in at that scale
+    // gets from Electron's own LoadImage(SM_CXSMICON).
+    public static TaskbarResult TaskbarAtEveryScale(string[] paths, string outDir, string prefix)
+    {
+        return StepScales(paths, outDir, prefix, delegate (int slot)
+        {
+            Shown shown = new Shown();
+            shown.Size = slot;
+            shown.Undo = new TrayIcons(paths, slot);
+            return shown;
+        });
+    }
+
+    // The icons put in the tray by tray-electron.cjs, a real Electron that
+    // picks the image of each .ico itself and picks again when the scale
+    // changes, as the app does. It writes the size it handed the tray to
+    // `shownFile`.
+    public static TaskbarResult ElectronTaskbarAtEveryScale(string[] paths, string outDir, string prefix, string shownFile)
+    {
+        return StepScales(paths, outDir, prefix, delegate (int slot)
+        {
+            Shown shown = new Shown();
+            DateTime end = DateTime.Now.AddSeconds(20);
+            do
+            {
+                Pump(1);
+                int written;
+                if (File.Exists(shownFile) && int.TryParse(File.ReadAllText(shownFile).Trim(), out written))
+                {
+                    shown.Size = written;
+                }
+            }
+            while (shown.Size != slot && DateTime.Now < end);
+            return shown;
+        });
+    }
+
+    // Steps the primary display through every scale Windows allows on it, the
+    // way Settings does, puts the icons in the tray at each, photographs the
+    // notification area and looks for each drawing in it, pixel for pixel. The
+    // resolution is raised first: Windows offers no scale above 100 % on the
+    // 1024 x 768 a hosted runner starts at.
+    static TaskbarResult StepScales(string[] paths, string outDir, string prefix, Func<int, Shown> show)
+    {
+        TaskbarResult result = new TaskbarResult();
+        IntPtr taskbar = FindWindow("Shell_TrayWnd", null);
+        if (taskbar == IntPtr.Zero || !InView(taskbar))
+        {
+            result.Log = "the taskbar is not in view (the session sits at the Windows setup screen), nothing to photograph";
+            return result;
+        }
+        StringBuilder log = new StringBuilder();
         log.Append(RaiseResolution()).Append(". ");
         Pump(3);
         uint adapterLow, id;
@@ -509,30 +585,113 @@ public static class TrayIconRendering
         {
             for (int index = 0; index <= highest; index++)
             {
+                int scale = DisplayScales[index];
                 SetScale(adapterLow, adapterHigh, id, index - recommended);
                 Pump(4);
                 uint dpi = GetDpiForWindow(taskbar);
-                int size = (int)((16 * dpi + 48) / 96);
-                using (TrayIcons shown = new TrayIcons(paths, size))
+                int slot = (int)((16 * dpi + 48) / 96);
+                using (Shown shown = show(slot))
                 {
-                    Pump(4);
+                    Pump(3);
                     RECT rect;
                     GetWindowRect(taskbar, out rect);
-                    int width = rect.right - rect.left;
-                    int height = rect.bottom - rect.top;
-                    int keep = Math.Min(width, (int)(dpi * 420 / 96));
-                    Rectangle tray = new Rectangle(rect.right - keep, rect.top, keep, height);
-                    string name = Path.Combine(outDir, prefix + "-" + DisplayScales[index] + ".png");
-                    Capture(tray, name, Math.Max(2, 8 * 96 / (int)dpi));
-                    log.Append(DisplayScales[index] + " %: taskbar DPI " + dpi + ", icons " + size + " px. ");
+                    int keep = Math.Min(rect.right - rect.left, (int)(dpi * 420 / 96));
+                    Rectangle tray = new Rectangle(rect.right - keep, rect.top, keep, rect.bottom - rect.top);
+                    using (Bitmap shot = Grab(tray))
+                    {
+                        Save(shot, Path.Combine(outDir, prefix + "-" + scale + ".png"), Math.Max(2, 8 * 96 / (int)dpi));
+                        int exact = 0;
+                        if (shown.Size != slot)
+                        {
+                            result.Failures.Add(prefix + " at " + scale + " %: images of " + shown.Size + " px in slots of " + slot + " px");
+                        }
+                        foreach (string path in paths)
+                        {
+                            Pixels drawing = Entry(path, slot);
+                            if (drawing != null && ShowsExactly(shot, drawing))
+                            {
+                                exact++;
+                            }
+                            else
+                            {
+                                result.Failures.Add(prefix + " at " + scale + " %: " + Label(path) + " is not on the taskbar pixel for pixel");
+                            }
+                        }
+                        log.Append(scale + " %: slots of " + slot + " px, " + exact + " of " + paths.Length + " icons shown pixel for pixel. ");
+                    }
                 }
             }
         }
         finally
         {
             SetScale(adapterLow, adapterHigh, id, range.currentRelative);
+            Pump(2);
         }
-        return log.ToString().Trim();
+        result.Log = log.ToString().Trim();
+        return result;
+    }
+
+    static string Label(string path)
+    {
+        return Path.GetFileName(Path.GetDirectoryName(path)) + "/" + Path.GetFileName(path);
+    }
+
+    // Whether the taskbar is what the screen shows where it sits: a runner
+    // still at the Windows setup screen has one, under the setup window.
+    static bool InView(IntPtr taskbar)
+    {
+        RECT rect;
+        GetWindowRect(taskbar, out rect);
+        POINT point;
+        point.x = rect.right - 60;
+        point.y = (rect.top + rect.bottom) / 2;
+        IntPtr hit = WindowFromPoint(point);
+        return hit != IntPtr.Zero && GetAncestor(hit, 2) == taskbar;
+    }
+
+    // Whether the screen shows every opaque pixel of a drawing, in its own
+    // colour, somewhere: the image reached the taskbar unscaled.
+    static bool ShowsExactly(Bitmap shot, Pixels drawing)
+    {
+        BitmapData locked = shot.LockBits(new Rectangle(0, 0, shot.Width, shot.Height), ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
+        int stride = locked.Stride;
+        byte[] screen = new byte[stride * shot.Height];
+        Marshal.Copy(locked.Scan0, screen, 0, screen.Length);
+        shot.UnlockBits(locked);
+        int n = drawing.Size;
+        List<int[]> ink = new List<int[]>();
+        for (int y = 0; y < n; y++)
+        {
+            for (int x = 0; x < n; x++)
+            {
+                int at = (y * n + x) * 4;
+                if (drawing.Bgra[at + 3] == 255)
+                {
+                    ink.Add(new int[] { x, y, drawing.Bgra[at], drawing.Bgra[at + 1], drawing.Bgra[at + 2] });
+                }
+            }
+        }
+        for (int oy = 0; oy + n <= shot.Height; oy++)
+        {
+            for (int ox = 0; ox + n <= shot.Width; ox++)
+            {
+                bool match = true;
+                foreach (int[] p in ink)
+                {
+                    int at = (oy + p[1]) * stride + (ox + p[0]) * 3;
+                    if (screen[at] != p[2] || screen[at + 1] != p[3] || screen[at + 2] != p[4])
+                    {
+                        match = false;
+                        break;
+                    }
+                }
+                if (match)
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     static string RaiseResolution()
@@ -605,25 +764,28 @@ public static class TrayIconRendering
 
     // A screen area as it is, and nearest-neighbour enlarged so each of its
     // pixels can be seen.
-    static void Capture(Rectangle area, string output, int zoom)
+    static Bitmap Grab(Rectangle area)
     {
-        using (Bitmap shot = new Bitmap(area.Width, area.Height, PixelFormat.Format24bppRgb))
+        Bitmap shot = new Bitmap(area.Width, area.Height, PixelFormat.Format24bppRgb);
+        using (Graphics g = Graphics.FromImage(shot))
         {
-            using (Graphics g = Graphics.FromImage(shot))
+            g.CopyFromScreen(area.Location, Point.Empty, area.Size);
+        }
+        return shot;
+    }
+
+    static void Save(Bitmap shot, string output, int zoom)
+    {
+        shot.Save(output, ImageFormat.Png);
+        if (zoom > 1)
+        {
+            using (Bitmap big = new Bitmap(shot.Width * zoom, shot.Height * zoom, PixelFormat.Format24bppRgb))
+            using (Graphics g = Graphics.FromImage(big))
             {
-                g.CopyFromScreen(area.Location, Point.Empty, area.Size);
-            }
-            shot.Save(output, ImageFormat.Png);
-            if (zoom > 1)
-            {
-                using (Bitmap big = new Bitmap(area.Width * zoom, area.Height * zoom, PixelFormat.Format24bppRgb))
-                using (Graphics g = Graphics.FromImage(big))
-                {
-                    g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;
-                    g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half;
-                    g.DrawImage(shot, 0, 0, area.Width * zoom, area.Height * zoom);
-                    big.Save(output.Replace(".png", "-x" + zoom + ".png"), ImageFormat.Png);
-                }
+                g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;
+                g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half;
+                g.DrawImage(shot, 0, 0, shot.Width * zoom, shot.Height * zoom);
+                big.Save(output.Replace(".png", "-x" + zoom + ".png"), ImageFormat.Png);
             }
         }
     }
@@ -690,8 +852,9 @@ public static class TrayIconRendering
     }
 
     // Windows 11 parks a new tray icon in the overflow flyout; its settings
-    // key carries the switch that pins it to the taskbar.
-    static int Promote()
+    // key carries the switch that pins it to the taskbar. Entries are keyed by
+    // executable, so this pins the harness's own icons and Electron's.
+    public static int Promote()
     {
         int promoted = 0;
         using (RegistryKey root = Registry.CurrentUser.OpenSubKey(@"Control Panel\NotifyIconSettings", true))
@@ -705,7 +868,8 @@ public static class TrayIconRendering
                 using (RegistryKey entry = root.OpenSubKey(name, true))
                 {
                     object exe = entry == null ? null : entry.GetValue("ExecutablePath");
-                    if (exe != null && exe.ToString().ToLowerInvariant().Contains("powershell"))
+                    string executable = exe == null ? "" : exe.ToString().ToLowerInvariant();
+                    if (executable.Contains("powershell") || executable.Contains("electron"))
                     {
                         entry.SetValue("IsPromoted", 1, RegistryValueKind.DWord);
                         promoted++;

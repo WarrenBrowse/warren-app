@@ -1,18 +1,22 @@
 ---
 name: Tray icons on Windows
 
-# Electron hands the Windows tray LoadImage(.ico, SM_CXSMICON), and that size
-# follows the display scale. This loads every tray icon through that call, at
-# every small icon size from 100 to 500 %, on a real Windows of each
-# architecture, and fails when Windows would stretch an image or hand back a
-# semi-transparent pixel. The renders of each scale, and a photograph of the
-# real taskbar, are kept as an artifact.
+# The tray icon is drawn pixel by pixel at every size from 16 to 80 px, and is
+# only sharp when the taskbar shows that drawing unscaled. On a real Windows of
+# each architecture, this loads every tray icon through LoadImage at every
+# small icon size from 100 to 500 % and fails when Windows would stretch an
+# image or hand back a semi-transparent pixel. It then steps the display
+# through every scale the runner offers and fails unless the real taskbar shows
+# each icon pixel for pixel, put there by LoadImage and by the app's own
+# Electron picking its images as the app does. The renders and the photographs
+# of the taskbar are kept as an artifact.
 
 on:
   push:
     paths: &tray_paths
       - "desktop/packages/mullvad-vpn/assets/images/menubar-icons/**"
       - "desktop/packages/mullvad-vpn/scripts/menubar-icon-frames.py"
+      - "desktop/packages/mullvad-vpn/src/main/tray-icon-size.ts"
       - "desktop/packages/mullvad-vpn/test/windows/**"
       - ".github/workflows/tray-icons-windows.yml"
   pull_request:
@@ -38,15 +42,33 @@ jobs:
           - windows-2025
           - windows-11-arm
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
-      - name: Checkout the tray icons and the harness
+      # Cone mode also brings the files directly inside each parent directory,
+      # which is where package.json and the lockfile live.
+      - name: Checkout the tray icons, the size module and the harness
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
         with:
           persist-credentials: false
           sparse-checkout: |
             desktop/packages/mullvad-vpn/assets/images/menubar-icons
+            desktop/packages/mullvad-vpn/src/main
             desktop/packages/mullvad-vpn/test/windows
+
+      - name: Install the app's Electron and build its tray icon size module
+        shell: pwsh
+        run: |
+          $package = Get-Content desktop/packages/mullvad-vpn/package.json -Raw | ConvertFrom-Json
+          $lock = Get-Content desktop/package-lock.json -Raw | ConvertFrom-Json -AsHashtable
+          $electron = $package.devDependencies.electron
+          $esbuild = $lock.packages['node_modules/esbuild'].version
+          $dir = Join-Path $env:RUNNER_TEMP 'electron-tray'
+          npm install --prefix $dir --no-save --no-audit --no-fund "electron@$electron" "esbuild@$esbuild"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & (Join-Path $dir 'node_modules/.bin/esbuild.cmd') `
+            desktop/packages/mullvad-vpn/src/main/tray-icon-size.ts `
+            --bundle --platform=node --format=cjs "--outfile=$dir/tray-icon-size.cjs"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       - name: Load every tray icon the way Electron does, at every display scale
         shell: powershell
@@ -54,6 +76,8 @@ jobs:
           ./desktop/packages/mullvad-vpn/test/windows/tray-icon-rendering.ps1
           -Icons desktop/packages/mullvad-vpn/assets/images/menubar-icons/win32
           -Out "$env:RUNNER_TEMP/tray-icons"
+          -Electron "$env:RUNNER_TEMP/electron-tray/node_modules/electron/dist/electron.exe"
+          -SizeModule "$env:RUNNER_TEMP/electron-tray/tray-icon-size.cjs"
 
       - name: Keep the renders
         if: always()

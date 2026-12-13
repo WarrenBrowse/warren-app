@@ -1,10 +1,15 @@
 # Loads every Windows tray icon the way Electron does (LoadImage at the small
 # icon size of each display scale, 100 to 500 %), fails when Windows would
-# stretch one or hand back a semi-transparent pixel, and leaves renders of what
-# the taskbar shows in -Out.
+# stretch one or hand back a semi-transparent pixel, then steps the display
+# through every scale the machine offers and fails unless the real taskbar
+# shows each icon pixel for pixel: icons put there by this process, and, given
+# -Electron, by a real Electron picking its images the way the app does.
+# Renders and photographs of the taskbar are left in -Out.
 param(
     [Parameter(Mandatory = $true)][string]$Icons,
-    [Parameter(Mandatory = $true)][string]$Out
+    [Parameter(Mandatory = $true)][string]$Out,
+    [string]$Electron,
+    [string]$SizeModule
 )
 
 $ErrorActionPreference = 'Stop'
@@ -12,6 +17,7 @@ Add-Type -Path (Join-Path $PSScriptRoot 'TrayIconRendering.cs') `
     -ReferencedAssemblies System.Drawing, System.Windows.Forms
 [TrayIconRendering]::MakeDpiAware()
 New-Item -ItemType Directory -Force -Path $Out | Out-Null
+$Icons = (Resolve-Path $Icons).Path
 Write-Host ([TrayIconRendering]::Environment())
 
 $failures = New-Object System.Collections.Generic.List[string]
@@ -49,10 +55,11 @@ foreach ($tree in @('prod', 'beta')) {
         (Join-Path $Out "windows-$tree-dark-taskbar.png"), 4)
 }
 
+$inTray = @('tray-1', 'tray-6', 'tray-14', 'tray-14_notification') |
+    ForEach-Object { Join-Path $Icons "$_.ico" }
+$inTray += Join-Path (Join-Path $Icons 'beta') 'tray-14.ico'
+
 try {
-    $inTray = @('tray-1', 'tray-6', 'tray-14', 'tray-14_notification') |
-        ForEach-Object { Join-Path $Icons "$_.ico" }
-    $inTray += Join-Path (Join-Path $Icons 'beta') 'tray-14.ico'
     $note = [TrayIconRendering]::ShowInTray($inTray, (Join-Path $Out 'windows-real-taskbar.png'), 4)
     Write-Host "Real taskbar: $note"
 }
@@ -60,12 +67,37 @@ catch {
     Write-Host "Real taskbar screenshot unavailable on this machine: $($_.Exception.Message)"
 }
 
-try {
-    $note = [TrayIconRendering]::TaskbarAtEveryScale($inTray, $Out, 'windows-real-taskbar-at')
-    Write-Host "Real taskbar at every scale: $note"
+function Add-TaskbarResult($label, $result) {
+    Write-Host "${label}: $($result.Log)"
+    foreach ($failure in $result.Failures) {
+        $failures.Add($failure)
+    }
 }
-catch {
-    Write-Host "Real taskbar at every scale unavailable on this machine: $($_.Exception.Message)"
+
+Add-TaskbarResult 'Real taskbar at every scale, icons loaded with LoadImage' `
+    ([TrayIconRendering]::TaskbarAtEveryScale($inTray, $Out, 'windows-real-taskbar-at'))
+
+if ($Electron) {
+    $shownFile = Join-Path $Out 'electron-shown-size.txt'
+    $env:TRAY_ICON_SIZE_MODULE = (Resolve-Path $SizeModule).Path
+    $env:TRAY_ICONS = $inTray -join ';'
+    $env:TRAY_SHOWN_FILE = $shownFile
+    $app = Start-Process -FilePath $Electron -ArgumentList "`"$(Join-Path $PSScriptRoot 'tray-electron.cjs')`"" -PassThru
+    try {
+        $deadline = (Get-Date).AddSeconds(60)
+        while (-not (Test-Path $shownFile) -and (Get-Date) -lt $deadline) {
+            Start-Sleep -Seconds 1
+        }
+        if (-not (Test-Path $shownFile)) {
+            throw 'Electron put no icon in the tray within a minute'
+        }
+        Write-Host "Electron tray entries promoted: $([TrayIconRendering]::Promote())"
+        Add-TaskbarResult 'Real taskbar at every scale, icons picked by Electron' `
+            ([TrayIconRendering]::ElectronTaskbarAtEveryScale($inTray, $Out, 'windows-electron-taskbar-at', $shownFile))
+    }
+    finally {
+        Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue
+    }
 }
 
 if ($failures.Count -gt 0) {
