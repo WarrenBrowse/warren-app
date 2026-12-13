@@ -8,6 +8,7 @@ import * as addon from './load.cjs';
 declare module './load.cjs' {
   function readShortcut(linkPath: string): string | null;
   function pipeIsAdminOwned(pipePath: string): boolean;
+  function setTrayIconsHidden(hidden: boolean): number;
 }
 
 /**
@@ -24,4 +25,12 @@ export function readShortcut(linkPath: string): string | null {
  */
 export function pipeIsAdminOwned(pipePath: string): boolean {
   return addon.pipeIsAdminOwned(pipePath);
+}
+
+/**
+ * Hide or show this process's tray icons, which makes the taskbar lay its
+ * notification area out afresh. Returns how many icons changed.
+ */
+export function setTrayIconsHidden(hidden: boolean): number {
+  return addon.setTrayIconsHidden(hidden);
 }
