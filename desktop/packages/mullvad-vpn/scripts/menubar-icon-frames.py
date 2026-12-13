@@ -26,10 +26,9 @@ fitted inside the ears at the widest weight that still reads, and the
 notification dot is a disc of whole pixels set where its transparent ring cuts
 the least of the W.
 
-Writes every tree the app reads: macOS PNGs at 22 and 44 px, Linux PNGs at
-48 px, and Windows icons holding every small icon size from 16 to 80 px, each
-in the production colours and, under beta/, in the palette of
-graphics/menubar-beta-palette.txt.
+Writes every tree the app reads: macOS PNGs at 22 and 44 px, and Windows and
+Linux icons holding every size from 16 to 80 px, each in the production colours
+and, under beta/, in the palette of graphics/menubar-beta-palette.txt.
 
 Usage: menubar-icon-frames.py [icons-dir]
 Needs numpy.
@@ -60,11 +59,12 @@ SECURED = '#62BE48'
 PLACEHOLDER = '#8C8C8C'
 
 DARWIN_SIZES = {'': 22, '@2x': 44}
-LINUX_SIZE = 48
-# Electron loads the Windows tray icon at SM_CXSMICON, MulDiv(16, dpi, 96):
-# from 16 px at 100 % to 80 px at 500 %, and a custom scale lands on any size
-# in between. Windows stretches the nearest image when the exact one is missing.
-WINDOWS_SIZES = range(16, 81)
+# Windows and Linux read an .ico holding every size from 16 to 80 px, and the
+# app hands the tray the one it draws at (src/main/tray-icon-size.ts): the
+# small icon size of the display scale on Windows, MulDiv(16, dpi, 96), from
+# 16 px at 100 % to 80 at 500 % and any size in between for a custom scale, and
+# the panel's icon size times the scale on Linux. Each is stored as a PNG.
+ICO_SIZES = range(16, 81)
 
 GRID = 24
 # The outline, on the 24-unit grid: one closed path of cubic segments.
@@ -496,7 +496,7 @@ def main():
     icons_dir = Path(sys.argv[1]) if len(sys.argv) > 1 else ICONS_DIR
     dot_colour = re.search(r'#[0-9A-Fa-f]{6}', NOTIFICATION_SOURCE.read_text()).group(0).upper()
     palette = beta_palette()
-    sizes = sorted({*DARWIN_SIZES.values(), LINUX_SIZE, *WINDOWS_SIZES})
+    sizes = sorted({*DARWIN_SIZES.values(), *ICO_SIZES})
     drawings = {n: Drawing(n) for n in sizes}
 
     for tree, recolour in (('', lambda colour: colour),
@@ -505,9 +505,12 @@ def main():
         for directory in (darwin, linux, win32):
             clear(directory)
 
-        def images(n, frame, notification, colour, dot):
+        def image(n, frame, notification, colour, dot):
             mark, spot = drawings[n].frame(frame, notification)
             return paint(mark, spot, colour, dot)
+
+        def icon(frame, notification, colour, dot):
+            return ico([image(n, frame, notification, colour, dot) for n in ICO_SIZES])
 
         for frame, colour in enumerate(frame_colours()):
             tinted = recolour(colour)
@@ -516,22 +519,20 @@ def main():
                 suffix = '_notification' if notification else ''
                 for retina, n in DARWIN_SIZES.items():
                     (darwin / f'{name}{suffix}{retina}.png').write_bytes(
-                        png(images(n, frame, notification, tinted, dot_colour)))
+                        png(image(n, frame, notification, tinted, dot_colour)))
                     (darwin / f'{name}{suffix}Template{retina}.png').write_bytes(
-                        png(images(n, frame, notification, '#000000', '#000000')))
-                (linux / f'{name}{suffix}.png').write_bytes(
-                    png(images(LINUX_SIZE, frame, notification, tinted, dot_colour)))
-                (linux / f'{name}_white{suffix}.png').write_bytes(
-                    png(images(LINUX_SIZE, frame, notification, '#FFFFFF', '#FFFFFF')))
-                for variant, ink, dot in (('', tinted, dot_colour),
-                                          ('_white', '#FFFFFF', '#FFFFFF'),
-                                          ('_black', '#000000', '#000000')):
-                    (win32 / f'{name}{variant}{suffix}.ico').write_bytes(ico(
-                        [images(n, frame, notification, ink, dot) for n in WINDOWS_SIZES]))
+                        png(image(n, frame, notification, '#000000', '#000000')))
+                coloured = icon(frame, notification, tinted, dot_colour)
+                white = icon(frame, notification, '#FFFFFF', '#FFFFFF')
+                black = icon(frame, notification, '#000000', '#000000')
+                for directory, variants in ((linux, (('', coloured), ('_white', white))),
+                                            (win32, (('', coloured), ('_white', white),
+                                                     ('_black', black)))):
+                    for variant, data in variants:
+                        (directory / f'{name}{variant}{suffix}.ico').write_bytes(data)
         # The startup icon on Linux, until the tunnel state is known: neutral
         # grey and no state, so both trees hold the same bytes.
-        (linux / 'tray-placeholder.png').write_bytes(
-            png(images(LINUX_SIZE, 0, False, PLACEHOLDER, PLACEHOLDER)))
+        (linux / 'tray-placeholder.ico').write_bytes(icon(0, False, PLACEHOLDER, PLACEHOLDER))
 
     print(f'{len(frame_colours())} frames drawn at {len(sizes)} sizes into {icons_dir}')
 

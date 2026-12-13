@@ -1,7 +1,25 @@
-import { nativeImage } from 'electron';
+import { nativeImage, screen } from 'electron';
+import fs from 'fs';
 import path from 'path';
 
 import { nonProdAssetSegments } from '../shared/constants/product-env';
+import { icoImage, trayIconPixelSize } from './tray-icon-size';
+
+/**
+ * The size the tray draws its icon at, on the primary display, which holds the
+ * notification area, or undefined on macOS, where the menu bar picks the
+ * retina image itself.
+ */
+export function trayIconDrawSize(): number | undefined {
+  if (process.platform === 'darwin') {
+    return undefined;
+  }
+  return trayIconPixelSize(
+    process.platform,
+    screen.getPrimaryDisplay().scaleFactor,
+    process.env.XDG_CURRENT_DESKTOP,
+  );
+}
 
 // A non-prod build serves the whole menubar tree from a sibling directory whose
 // coloured assets are drawn in another hue family, under file names identical
@@ -20,8 +38,10 @@ export class TrayIcon {
     return basePath;
   }
 
+  // macOS picks the retina image off disk by name. Windows and Linux read an
+  // .ico holding the icon drawn at every size from 16 to 80 px.
   public get extension() {
-    const extension = process.platform === 'win32' ? 'ico' : 'png';
+    const extension = process.platform === 'darwin' ? 'png' : 'ico';
 
     return extension;
   }
@@ -46,8 +66,19 @@ export class TrayIcon {
     return null;
   }
 
-  public toNativeImage() {
+  /**
+   * The icon as the tray will show it. Given the size the tray draws at
+   * (tray-icon-size.ts), an .ico yields the image drawn for that size alone, so
+   * neither Windows nor a Linux panel has anything left to rescale.
+   */
+  public toNativeImage(size?: number) {
     if (this.filePath) {
+      if (size !== undefined && this.extension === 'ico') {
+        const image = icoImage(fs.readFileSync(this.filePath), size);
+        if (image) {
+          return nativeImage.createFromBuffer(image);
+        }
+      }
       return nativeImage.createFromPath(this.filePath);
     }
 

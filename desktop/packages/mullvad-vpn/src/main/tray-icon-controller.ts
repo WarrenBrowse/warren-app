@@ -1,10 +1,10 @@
 import { exec as execAsync } from 'child_process';
-import { NativeImage, Tray } from 'electron';
+import { NativeImage, screen, Tray } from 'electron';
 import { promisify } from 'util';
 
 import log from '../shared/logging';
 import KeyframeAnimation from './keyframe-animation';
-import { TrayIcon } from './tray-icon';
+import { TrayIcon, trayIconDrawSize } from './tray-icon';
 
 const exec = promisify(execAsync);
 
@@ -66,6 +66,7 @@ export default class TrayIconController {
   private animation?: KeyframeAnimation;
   private iconSet: NativeImage[] = [];
   private iconParameters: IconParameters;
+  private iconSize = trayIconDrawSize();
 
   private updateThrottlePromise?: Promise<void>;
 
@@ -78,10 +79,12 @@ export default class TrayIconController {
     notificationIcon: boolean,
   ) {
     this.iconParameters = { monochromatic: monochromaticIcon, notification: notificationIcon };
+    screen.on('display-metrics-changed', this.onDisplayMetricsChanged);
     void this.updateTheme();
   }
 
   public dispose() {
+    screen.removeListener('display-metrics-changed', this.onDisplayMetricsChanged);
     if (this.animation) {
       this.animation.stop();
       this.animation = undefined;
@@ -169,6 +172,16 @@ export default class TrayIconController {
     this.animation = animation;
   }
 
+  // A scale changed in the display settings reaches the taskbar at once,
+  // without signing out, so the icons are reloaded at the size it now draws.
+  private onDisplayMetricsChanged = () => {
+    const size = trayIconDrawSize();
+    if (size !== this.iconSize) {
+      this.iconSize = size;
+      void this.updateTheme();
+    }
+  };
+
   private onFrame = (frameNumber: number) => {
     const frame = this.iconSet[frameNumber];
     if (frame === undefined) {
@@ -191,7 +204,7 @@ export default class TrayIconController {
 
   private loadImageSet(suffix: string): NativeImage[] {
     return Array.from({ length: TRAY_ICON_FRAME_COUNT }, (_, frame) =>
-      new TrayIcon(trayIconFileName(frame, suffix)).toNativeImage(),
+      new TrayIcon(trayIconFileName(frame, suffix)).toNativeImage(this.iconSize),
     );
   }
 

@@ -37,11 +37,20 @@ apart, the veins are fitted inside the ears at the widest weight that still
 reads, and the dot is a disc of whole pixels set where its ring cuts the least
 of the W.
 
-Sizes: 22 and 44 px on macOS, 48 px on Linux. Each Windows `.ico` holds every
-small icon size from 16 to 80 px: Electron loads the tray icon with
-`LoadImage` at `SM_CXSMICON`, which is `MulDiv(16, dpi, 96)` (16 px at 100 %,
-20 at 125 %, 24 at 150 %, 80 at 500 %, any size in between for a custom scale),
-and Windows stretches the nearest image when the exact one is missing.
+Sizes: 22 and 44 px on macOS, which picks its retina image itself. On Windows
+and Linux each icon is an `.ico` holding every size from 16 to 80 px, and the
+app hands the tray the one image it draws at (`src/main/tray-icon-size.ts`),
+picked again whenever the display scale changes:
+
+  * Windows: the small icon size of the scale, `MulDiv(16, dpi, 96)`: 16 px at
+    100 %, 20 at 125 %, 24 at 150 %, 80 at 500 %, any size in between for a
+    custom scale. Electron's own `LoadImage(SM_CXSMICON)` follows the scale the
+    session signed in with, so after a change without signing out the taskbar
+    would stretch it.
+  * Linux: GNOME's AppIndicator extension draws at 16 px per whole scale step,
+    Plasma at 22 px per scale step; the other panels are assumed to draw like
+    Plasma. Electron hands the panel a single bitmap, which the panel rescales
+    to its own size when it is any other.
 
 `test/unit/tray-icon-frames.spec.ts` reads every image back: each pixel opaque
 or transparent, one colour per state, the outline closed, the ears apart while

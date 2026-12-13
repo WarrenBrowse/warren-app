@@ -1,7 +1,7 @@
 import { Tray } from 'electron';
 
 import { productAnchors } from '../shared/constants/product-env';
-import { TrayIcon } from './tray-icon';
+import { TrayIcon, trayIconDrawSize } from './tray-icon';
 
 function getInitialIcon() {
   if (process.platform === 'linux') {
@@ -14,7 +14,7 @@ function getInitialIcon() {
 export function createTray() {
   const initialIcon = getInitialIcon();
 
-  const tray = new Tray(initialIcon.toNativeImage());
+  const tray = new Tray(initialIcon.toNativeImage(trayIconDrawSize()));
 
   // The environment display name, not the prod one: a machine running both
   // products shows two lock icons, and the tooltip is what tells them apart.

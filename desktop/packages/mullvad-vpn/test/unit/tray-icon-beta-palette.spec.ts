@@ -140,8 +140,10 @@ async function iconNamesFor(platform: string): Promise<string[]> {
   return [...new Set(names)];
 }
 
+// macOS picks its retina image off disk by name; Windows and Linux read an .ico
+// holding every size, and the app hands the tray the one it draws at.
 function extensionFor(platform: string): string {
-  return platform === 'win32' ? 'ico' : 'png';
+  return platform === 'darwin' ? 'png' : 'ico';
 }
 
 /** Escapes a literal, then expands the `*` and `**` of an asarUnpack glob. */
