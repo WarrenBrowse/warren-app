@@ -24,10 +24,12 @@ check() { # check <description> <expected> <actual>
 
 all_set() {
 	WARREN_CSC_LINK_MACOS=x WARREN_CSC_KEY_PASSWORD_MACOS=x \
-		WARREN_NOTARIZE_KEYCHAIN_PROFILE=x \
+		WARREN_NOTARIZE_KEYCHAIN=x WARREN_NOTARIZE_KEYCHAIN_PROFILE=x \
 		AZURE_TENANT_ID=x AZURE_CLIENT_ID=x AZURE_CLIENT_SECRET=x \
 		TRUSTED_SIGNING_ENDPOINT=x TRUSTED_SIGNING_ACCOUNT=x TRUSTED_SIGNING_PROFILE=x \
-		ANDROID_KEYSTORE_BASE64=x WARREN_UPDATE_SIGNING_KEY=x \
+		ANDROID_KEYSTORE_BASE64=x ANDROID_KEYSTORE_PASSWORD=x \
+		ANDROID_KEY_ALIAS=x ANDROID_KEY_PASSWORD=x \
+		GOOGLE_PLAY_SERVICE_ACCOUNT_JSON=x WARREN_UPDATE_SIGNING_KEY=x \
 		WARREN_UPDATE_SIGNING_SEED_BETA=x "$@"
 }
 status() { "$@" > /dev/null 2>&1; echo $?; }
@@ -43,14 +45,19 @@ check "and the refusal names the seed" yes \
 	"$(case "$out" in *WARREN_UPDATE_SIGNING_SEED_BETA*) echo yes ;; *) echo no ;; esac)"
 check "a production tag with every identity passes" 0 \
 	"$(status all_set bash "$SCRIPT" prod)"
-# A signed but unnotarized pkg is still refused by Gatekeeper, and the Windows
-# installer is signed through the cloud signing service wired in
-# ci/codemagic/windows-release.sh.
+# A signed but unnotarized pkg is still refused by Gatekeeper, and build.sh
+# notarizes only with both the keychain and its profile. The Windows installer
+# is signed through the cloud signing service wired in
+# ci/codemagic/windows-release.sh. The keystore is useless without its
+# password, alias and key password, and the prod app reaches Android users
+# through the Play upload only.
 for missing in WARREN_CSC_LINK_MACOS WARREN_CSC_KEY_PASSWORD_MACOS \
-	WARREN_NOTARIZE_KEYCHAIN_PROFILE \
+	WARREN_NOTARIZE_KEYCHAIN WARREN_NOTARIZE_KEYCHAIN_PROFILE \
 	AZURE_TENANT_ID AZURE_CLIENT_ID AZURE_CLIENT_SECRET \
 	TRUSTED_SIGNING_ENDPOINT TRUSTED_SIGNING_ACCOUNT TRUSTED_SIGNING_PROFILE \
-	ANDROID_KEYSTORE_BASE64 WARREN_UPDATE_SIGNING_KEY; do
+	ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS \
+	ANDROID_KEY_PASSWORD GOOGLE_PLAY_SERVICE_ACCOUNT_JSON \
+	WARREN_UPDATE_SIGNING_KEY; do
 	check "a production tag without $missing is refused" 1 \
 		"$(status all_set env "$missing=" bash "$SCRIPT" prod)"
 done
@@ -58,6 +65,23 @@ out=$(env -u WARREN_CSC_LINK_MACOS bash "$SCRIPT" prod 2>&1)
 check "the refusal names what is missing" yes \
 	"$(case "$out" in *WARREN_CSC_LINK_MACOS*) echo yes ;; *) echo no ;; esac)"
 check "an unknown channel is refused" 1 "$(status all_set bash "$SCRIPT" staging)"
+
+# The second argument is the run's publish decision. A build-only run of the
+# production channel is how its path is proven before any identity exists, so
+# it reports what is missing and goes on; a publishing run stays refused.
+check "a production run that publishes is refused without its identities" 1 \
+	"$(status env -u WARREN_CSC_LINK_MACOS bash "$SCRIPT" prod true)"
+check "an empty publish decision publishes" 1 \
+	"$(status env -u WARREN_CSC_LINK_MACOS bash "$SCRIPT" prod "")"
+check "a build-only production run goes on without its identities" 0 \
+	"$(status env -u WARREN_CSC_LINK_MACOS -u WARREN_UPDATE_SIGNING_SEED_BETA bash "$SCRIPT" prod false)"
+out=$(env -u WARREN_CSC_LINK_MACOS bash "$SCRIPT" prod false 2>&1)
+check "and warns with every missing name" yes \
+	"$(case "$out" in *::warning::*WARREN_CSC_LINK_MACOS*) echo yes ;; *) echo no ;; esac)"
+check "a build-only beta run goes on without the beta seed" 0 \
+	"$(status env -u WARREN_UPDATE_SIGNING_SEED_BETA bash "$SCRIPT" beta false)"
+check "a publish decision it does not know is refused" 1 \
+	"$(status all_set bash "$SCRIPT" prod maybe)"
 
 # The production trust file pins no composite key yet, so the production seed
 # is required only once a key line other than the legacy one is added to it.

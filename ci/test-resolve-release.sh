@@ -56,6 +56,24 @@ check "it builds the beta channel" beta "$(proof channel ci/proof false)"
 check "against the beta API" https://api.beta.warrenbrowse.com "$(proof api-url ci/proof false)"
 check "at the version the checkout carries" 9.8.7 "$(proof version ci/proof false)"
 check "a publish value it does not know is refused" 1 "$(status bash "$RESOLVE" beta-v1.1.57 maybe)"
+
+# The third argument is the dispatch input `channel`. A build-only run of a
+# branch takes it, which is how the production path is built end to end
+# without a production tag; a tag only accepts the channel its shape names.
+proof_c() { # proof_c <key> <ref> <publish> <channel>
+	WARREN_VERSION_FILE="$version_file" bash "$RESOLVE" "$2" "$3" "$4" 2> /dev/null | sed -n "s/^$1=//p"
+}
+check "a build-only run may build the prod channel" prod "$(proof_c channel ci/proof false prod)"
+check "against the prod API" https://api.warrenbrowse.com "$(proof_c api-url ci/proof false prod)"
+check "still at the version the checkout carries" 9.8.7 "$(proof_c version ci/proof false prod)"
+check "and still publishes nothing" false "$(proof_c publish ci/proof false prod)"
+check "a build-only run may name the beta channel" beta "$(proof_c channel ci/proof false beta)"
+check "an empty channel input keeps the beta default" beta "$(proof_c channel ci/proof false "")"
+check "a channel it does not know is refused" 1 \
+	"$(WARREN_VERSION_FILE="$version_file" status bash "$RESOLVE" ci/proof false staging)"
+check "a tag takes a channel input that agrees with it" beta "$(proof_c channel beta-v1.1.57 false beta)"
+check "a tag refuses a channel input that contradicts it" 1 "$(status bash "$RESOLVE" beta-v1.1.57 false prod)"
+check "a prod tag refuses the beta input too" 1 "$(status bash "$RESOLVE" v1.2.3 "" beta)"
 rm -f "$version_file"
 
 # A repository with main, a commit on main, and a commit only on a side branch.
@@ -96,6 +114,11 @@ check "both channels self-heal only after a failed release, never a branch or bu
 # `inputs.publish == false` would name every tag push build-only too.
 check "release.yml names a build-only run, and only that" 1 \
 	"$(grep -cF "run-name: \${{ github.event_name == 'workflow_dispatch' && !inputs.publish && format('Build-only release run of {0}', github.ref_name) || '' }}" "$HERE/../.github/workflows/release.yml")"
+
+check "release.yml hands the channel input to the resolver" 1 \
+	"$(grep -cF 'bash ci/resolve-release-channel.sh "$GITHUB_REF_NAME" "$INPUT_PUBLISH" "$INPUT_CHANNEL"' "$HERE/../.github/workflows/release.yml")"
+check "and the publish decision to the signing identity gate" 1 \
+	"$(grep -cF 'bash ci/require-signing-identities.sh "$WARREN_CHANNEL" "$WARREN_PUBLISH"' "$HERE/../.github/workflows/release.yml")"
 
 echo
 echo "$checks checks, $failures failed"

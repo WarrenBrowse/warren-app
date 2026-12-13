@@ -140,14 +140,26 @@ on:
       - 'beta-v*.*.*'
   # Re-runs a release: dispatch it on the tag itself (`--ref beta-v1.2.3`).
   # From a branch, tag-guard refuses to start unless publish is off: that
-  # build-only run builds every leg of the beta channel at the checkout's
-  # version and writes to no release, no update host and no warren-cli.
+  # build-only run builds every leg of the channel input (beta by default) at
+  # the checkout's version and writes to no release, no update host and no
+  # warren-cli.
   workflow_dispatch:
     inputs:
       publish:
         description: "Publish the release (off: build every leg, publish nothing; the only mode a branch accepts)"
         type: boolean
         default: true
+      # Read by a build-only run of a branch only: `prod` builds the production
+      # path end to end without a production tag, warning about every signing
+      # identity a real `v*` tag would be refused without. A tag keeps the
+      # channel its shape names.
+      channel:
+        description: "Channel of a build-only run from a branch (a tag keeps its own)"
+        type: choice
+        options:
+          - beta
+          - prod
+        default: beta
       release-runners:
         description: "Runners of the macOS and Android legs (variable: follow WARREN_RELEASE_RUNNERS)"
         type: choice
@@ -195,11 +207,13 @@ jobs:
         env:
           # Empty on a tag push, which therefore publishes.
           INPUT_PUBLISH: ${{ inputs.publish }}
+          # Empty on a tag push; on a dispatched tag it must agree with it.
+          INPUT_CHANNEL: ${{ github.ref_type == 'branch' && inputs.channel || '' }}
         run: |
           set -euo pipefail
           # The API host follows the channel here and nowhere else, so a job
           # can never bake one environment's exit list into the other's app.
-          bash ci/resolve-release-channel.sh "$GITHUB_REF_NAME" "$INPUT_PUBLISH" | tee -a "$GITHUB_OUTPUT"
+          bash ci/resolve-release-channel.sh "$GITHUB_REF_NAME" "$INPUT_PUBLISH" "$INPUT_CHANNEL" | tee -a "$GITHUB_OUTPUT"
       - name: Pick the runners of the macOS and Android legs
         id: runners
         env:
@@ -289,8 +303,14 @@ jobs:
           WARREN_UPDATE_SIGNING_KEY: ${{ secrets.WARREN_UPDATE_SIGNING_KEY }}
           WARREN_UPDATE_SIGNING_SEED_BETA: ${{ secrets.WARREN_UPDATE_SIGNING_SEED_BETA }}
           WARREN_UPDATE_SIGNING_SEED_PROD: ${{ secrets.WARREN_UPDATE_SIGNING_SEED_PROD }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          WARREN_NOTARIZE_KEYCHAIN: ${{ secrets.WARREN_NOTARIZE_KEYCHAIN }}
           WARREN_CHANNEL: ${{ steps.channel.outputs.channel }}
-        run: bash ci/require-signing-identities.sh "$WARREN_CHANNEL"
+          WARREN_PUBLISH: ${{ steps.channel.outputs.publish }}
+        run: bash ci/require-signing-identities.sh "$WARREN_CHANNEL" "$WARREN_PUBLISH"
 
   # build-* job `needs: [tests]`, so a red test skips all builds and the publish.
   # Same reusable suite as the push/PR warren-checks.yml (single source of truth).
@@ -1188,6 +1208,27 @@ jobs:
             echo "WARREN_KEY_PASSWORD=$ANDROID_KEY_PASSWORD"
           } >> "$GITHUB_ENV"
 
+      # A build-only prod run has no release keystore, and the prod release
+      # build refuses the debug key (checkProdReleaseSigning). A key minted on
+      # the runner for this run alone signs it, so the run goes through the
+      # release signing path; nothing it signs reaches a release or the store.
+      - name: Mint a throwaway keystore (build-only prod run)
+        if: needs.tag-guard.outputs.publish != 'true' && env.WARREN_CHANNEL == 'prod' && env.ANDROID_KEYSTORE_B64 == ''
+        run: |
+          set -euo pipefail
+          dir=$(mktemp -d -t warren-dry-keystore-XXXXXX)
+          pass=$(openssl rand -hex 16)
+          echo "::add-mask::$pass"
+          keytool -genkeypair -noprompt -keystore "$dir/dry-run.jks" -storetype PKCS12 \
+            -storepass "$pass" -keypass "$pass" -alias dry-run -keyalg RSA -keysize 2048 \
+            -validity 1 -dname "CN=Warren build-only run"
+          {
+            echo "WARREN_KEYSTORE_PATH=$dir/dry-run.jks"
+            echo "WARREN_KEYSTORE_PASSWORD=$pass"
+            echo "WARREN_KEY_ALIAS=dry-run"
+            echo "WARREN_KEY_PASSWORD=$pass"
+          } >> "$GITHUB_ENV"
+
       # The beta app packs its own versionCode from the tag
       # (ci/android-beta-version-code.sh). A device holding a beta from before
       # the 0.0.1 restart must uninstall first, Android refuses a versionCode
@@ -1205,7 +1246,7 @@ jobs:
       # WARREN_PRODUCT_ENV guard refuses (cargoBuild compiles the Rust .so
       # for exactly one environment per invocation).
       - name: Build signed AAB + APK (prod)
-        if: env.WARREN_CHANNEL == 'prod' && env.ANDROID_KEYSTORE_B64 != ''
+        if: env.WARREN_CHANNEL == 'prod' && env.WARREN_KEYSTORE_PATH != ''
         working-directory: android
         run: ./gradlew app:assembleProdRelease app:bundleProdRelease --parallel
 
@@ -1220,7 +1261,7 @@ jobs:
       # a key living on a runner (the Gradle build refuses it too,
       # checkProdReleaseSigning).
       - name: Refuse a prod release without the release keystore
-        if: env.WARREN_CHANNEL == 'prod' && env.ANDROID_KEYSTORE_B64 == ''
+        if: env.WARREN_CHANNEL == 'prod' && env.WARREN_KEYSTORE_PATH == ''
         run: |
           echo "::error::ANDROID_KEYSTORE_BASE64 secret not set; a prod release must be signed with the release keystore."
           exit 1
@@ -1242,7 +1283,7 @@ jobs:
       # and every install would answer INSTALL_FAILED_UPDATE_INCOMPATIBLE. The
       # committed fingerprint makes that a red job instead.
       - name: Assert the fallback signer is the key the published betas carry
-        if: env.ANDROID_KEYSTORE_B64 == ''
+        if: env.WARREN_KEYSTORE_PATH == ''
         run: |
           bash ci/verify-android-signer.sh \
             "android/app/build/outputs/apk/$WARREN_CHANNEL/release/app-$WARREN_CHANNEL-release.apk" \
@@ -1261,9 +1302,8 @@ jobs:
           status: completed
 
       - name: Wipe keystore from runner
-        if: always() && env.ANDROID_KEYSTORE_B64 != ''
-        run: |
-          if [ -n "${WARREN_KEYSTORE_PATH:-}" ]; then rm -f "$WARREN_KEYSTORE_PATH"; fi
+        if: always() && env.WARREN_KEYSTORE_PATH != ''
+        run: rm -f "$WARREN_KEYSTORE_PATH"
 
       - name: Wipe the fallback signing key from the hosted runner
         if: always() && env.WARREN_RELEASE_POOL == 'hosted'
