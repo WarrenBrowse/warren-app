@@ -5,10 +5,9 @@ import { inflateSync } from 'zlib';
 // Node-only CI machine with `ignore-scripts=true`, which rules out every
 // decoder that ships a native build. `zlib` is part of Node.
 //
-// Only what ImageMagick writes into the icon trees is supported: truecolour and
-// greyscale at 8 bits per sample, with or without alpha, and indexed at 1 to 8
-// bits, none of it interlaced. Anything else throws rather than returning a
-// wrong answer.
+// Supported: truecolour and greyscale at 8 bits per sample, with or without
+// alpha, and indexed at 1 to 8 bits, none of it interlaced. Anything else
+// throws rather than returning a wrong answer.
 
 interface Header {
   width: number;
@@ -134,135 +133,55 @@ function unfilter(data: Buffer, header: Header, stride: number, offset: number):
   return out;
 }
 
-const hex = (r: number, g: number, b: number) =>
-  '#' + [r, g, b].map((c) => c.toString(16).padStart(2, '0').toUpperCase()).join('');
-
-/**
- * The colours a PNG paints solidly, as uppercase `#RRGGBB`.
- *
- * A pixel counts only when it is fully opaque and its four neighbours carry the
- * same colour. Antialiasing, and the seam where two opaque layers meet, produce
- * a fringe of blends as opaque as the fill and, on a 22px icon, nearly as
- * numerous: the dot of the connecting frame rings itself in a colour that is in
- * neither layer. Eroding that fringe away leaves the colours the icon is drawn
- * in. `minShare` then drops a stray speck that survived the erosion.
- *
- * `erode = false` keeps every pixel at least `minAlpha` opaque, for a drawing
- * made of strokes too thin to leave any pixel surrounded by its own colour.
- */
-export function dominantColours(
-  buf: Buffer,
-  minShare = 0.005,
-  erode = true,
-  minAlpha = 0xff,
-): Set<string> {
-  const { header, data, plte, trns } = readChunks(buf);
-  const { width, height, bitDepth, colourType } = header;
-  const bitsPerPixel = SAMPLES[colourType] * bitDepth;
-  const stride = Math.ceil((width * bitsPerPixel) / 8);
-  const samples = unfilter(data, header, stride, Math.ceil(bitsPerPixel / 8));
-  const hasAlpha = colourType === 4 || colourType === 6;
-  const greyscale = colourType === 0 || colourType === 4;
-  const perByte = 8 / bitDepth;
-  const mask = (1 << bitDepth) - 1;
-
-  const at = (x: number, y: number): string | undefined => {
-    if (x < 0 || y < 0 || x >= width || y >= height) {
-      return undefined;
-    }
-    if (colourType === INDEXED) {
-      const byte = samples[y * stride + Math.floor(x / perByte)];
-      const shift = bitDepth * (perByte - 1 - (x % perByte));
-      const entry = (byte >> shift) & mask;
-      // tRNS gives an alpha to the leading entries only; the rest are opaque.
-      if (trns && entry < trns.length && trns[entry] !== 0xff) {
-        return undefined;
-      }
-      return hex(plte![entry * 3], plte![entry * 3 + 1], plte![entry * 3 + 2]);
-    }
-    const index = y * stride + x * SAMPLES[colourType];
-    if (hasAlpha && samples[index + SAMPLES[colourType] - 1] < minAlpha) {
-      return undefined;
-    }
-    return greyscale
-      ? hex(samples[index], samples[index], samples[index])
-      : hex(samples[index], samples[index + 1], samples[index + 2]);
-  };
-
-  const counts = new Map<string, number>();
-  let solid = 0;
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const colour = at(x, y);
-      if (colour === undefined) {
-        continue;
-      }
-      const surrounded = [at(x - 1, y), at(x + 1, y), at(x, y - 1), at(x, y + 1)].every(
-        (neighbour) => neighbour === colour,
-      );
-      if (erode && !surrounded) {
-        continue;
-      }
-      solid += 1;
-      counts.set(colour, (counts.get(colour) ?? 0) + 1);
-    }
-  }
-
-  const dominant = new Set<string>();
-  for (const [colour, count] of counts) {
-    if (count >= solid * minShare) {
-      dominant.add(colour);
-    }
-  }
-  return dominant;
-}
-
-/** Width and height, from the IHDR. */
-export function pngSize(buf: Buffer): { width: number; height: number } {
-  const { header } = readChunks(buf);
-  return { width: header.width, height: header.height };
-}
-
 /**
  * How much of the image is painted, as the sum of every pixel's opacity in
  * units of one fully opaque pixel. The monochrome tray icons are alpha masks
  * under a single tint, so this is the only thing that can tell them apart.
  */
 export function coverage(buf: Buffer): number {
-  const { width, height, alpha } = alphaChannel(buf);
+  const { width, height, rgba } = rgbaChannel(buf);
   let total = 0;
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      total += alpha(x, y);
+      total += rgba(x, y)[3];
     }
   }
   return total / 0xff;
 }
 
-/** The opacity of every pixel, 0 to 255, whatever the colour type. */
-export function alphaChannel(buf: Buffer): {
+/** Every pixel as red, green, blue and alpha, 0 to 255, whatever the colour type. */
+export function rgbaChannel(buf: Buffer): {
   width: number;
   height: number;
-  alpha: (x: number, y: number) => number;
+  rgba: (x: number, y: number) => [number, number, number, number];
 } {
-  const { header, data, trns } = readChunks(buf);
+  const { header, data, plte, trns } = readChunks(buf);
   const { width, height, bitDepth, colourType } = header;
-  const bitsPerPixel = SAMPLES[colourType] * bitDepth;
+  const samplesPerPixel = SAMPLES[colourType];
+  const bitsPerPixel = samplesPerPixel * bitDepth;
   const stride = Math.ceil((width * bitsPerPixel) / 8);
   const samples = unfilter(data, header, stride, Math.ceil(bitsPerPixel / 8));
   const perByte = 8 / bitDepth;
   const mask = (1 << bitDepth) - 1;
 
-  const alpha = (x: number, y: number): number => {
+  const rgba = (x: number, y: number): [number, number, number, number] => {
     if (colourType === INDEXED) {
       const byte = samples[y * stride + Math.floor(x / perByte)];
       const entry = (byte >> (bitDepth * (perByte - 1 - (x % perByte)))) & mask;
-      return trns && entry < trns.length ? trns[entry] : 0xff;
+      const a = trns && entry < trns.length ? trns[entry] : 0xff;
+      return [plte![entry * 3], plte![entry * 3 + 1], plte![entry * 3 + 2], a];
     }
-    if (colourType === 4 || colourType === 6) {
-      return samples[y * stride + x * SAMPLES[colourType] + SAMPLES[colourType] - 1];
+    const at = y * stride + x * samplesPerPixel;
+    switch (colourType) {
+      case 0:
+        return [samples[at], samples[at], samples[at], 0xff];
+      case 4:
+        return [samples[at], samples[at], samples[at], samples[at + 1]];
+      case 2:
+        return [samples[at], samples[at + 1], samples[at + 2], 0xff];
+      default:
+        return [samples[at], samples[at + 1], samples[at + 2], samples[at + 3]];
     }
-    return 0xff;
   };
-  return { width, height, alpha };
+  return { width, height, rgba };
 }

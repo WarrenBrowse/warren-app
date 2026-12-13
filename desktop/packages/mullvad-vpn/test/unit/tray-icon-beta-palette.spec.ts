@@ -3,7 +3,7 @@ import path from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { importForProductEnv } from './client-rules';
-import { dominantColours } from './png-pixels';
+import { icoImages, pngRaster } from './tray-rasters';
 
 type TrayIconModule = typeof import('../../src/main/tray-icon');
 type TrayIconControllerModule = typeof import('../../src/main/tray-icon-controller');
@@ -14,13 +14,11 @@ type TrayIconControllerModule = typeof import('../../src/main/tray-icon-controll
 // against the real asset directory.
 const ASSETS_DIR = path.resolve(__dirname, '../../assets/images/menubar-icons');
 
-const SVG_DIR = path.join(ASSETS_DIR, 'svg');
+const NOTIFICATION_SOURCE = path.join(ASSETS_DIR, 'svg', 'notification.svg');
 const PALETTE_FILE = path.resolve(__dirname, '../../../../../graphics/menubar-beta-palette.txt');
 
 const BADGED_DIR = 'beta';
 const PLATFORMS = ['darwin', 'linux', 'win32'] as const;
-// The two that ship a plain PNG, whose pixels can be read back.
-const PIXEL_PLATFORMS = ['darwin', 'linux'] as const;
 
 /** The production accent to beta accent table the generator applies. */
 function palette(): Map<string, string> {
@@ -35,27 +33,13 @@ function palette(): Map<string, string> {
   return new Map(rows.map((row) => [row[1].toUpperCase(), row[2].toUpperCase()]));
 }
 
-/** Every colour a set of SVG sources paints with. */
-function svgColours(files: string[]): Set<string> {
-  const found = new Set<string>();
-  for (const file of files) {
-    for (const colour of fs.readFileSync(file, 'utf8').match(/#[0-9A-Fa-f]{6}/g) ?? []) {
-      found.add(colour.toUpperCase());
-    }
+/** The colour the notification dot is drawn in, the one colour both trees share. */
+function notificationDot(): string {
+  const colour = /#[0-9A-Fa-f]{6}/.exec(fs.readFileSync(NOTIFICATION_SOURCE, 'utf8'));
+  if (colour === null) {
+    throw new Error(`${NOTIFICATION_SOURCE} sets no colour`);
   }
-  return found;
-}
-
-// The coloured sources only: a `_mono` source is flattened to a single tint by
-// the generator, and the placeholder is neutral grey.
-function colouredSources(): string[] {
-  return fs
-    .readdirSync(SVG_DIR)
-    .filter(
-      (name) =>
-        name.startsWith('tray-') && !name.startsWith('tray-placeholder') && !name.includes('_mono'),
-    )
-    .map((name) => path.join(SVG_DIR, name));
+  return colour[0].toUpperCase();
 }
 
 // A monochrome variant is a single-tint alpha mask: macOS tints its Template
@@ -77,47 +61,29 @@ function filesIn(dir: string): string[] {
 
 const sorted = (colours: Iterable<string>) => [...colours].sort();
 
-const channels = (colour: string) =>
-  [1, 3, 5].map((offset) => parseInt(colour.slice(offset, offset + 2), 16));
-
-/** Within `tolerance` units, per channel, of some mix of colours `a` and `b`. */
-function onSegment(colour: string, a: string, b: string, tolerance: number): boolean {
-  const [c, x, y] = [channels(colour), channels(a), channels(b)];
-  const d = x.map((value, i) => y[i] - value);
-  const length = d.reduce((sum, value) => sum + value * value, 0);
-  const t =
-    length === 0
-      ? 0
-      : Math.min(
-          1,
-          Math.max(0, d.reduce((sum, value, i) => sum + value * (c[i] - x[i]), 0) / length),
-        );
-  return c.every((value, i) => Math.abs(value - (x[i] + t * d[i])) <= tolerance);
-}
+const hex = ([r, g, b]: number[]) =>
+  '#' + [r, g, b].map((c) => c.toString(16).padStart(2, '0').toUpperCase()).join('');
 
 /**
- * The colours an icon is drawn in, out of `known`, read from its nearly opaque
- * pixels. The erosion of `dominantColours` cannot serve here: at 22px an
- * outline and a sliver of fill leave a handful of pixels surrounded by their
- * own colour at best, and a single pixel rounded one unit off in one tree and
- * not in the other drops a whole accent from it. A single-colour stroke on a
- * transparent ground antialiases through its alpha, which leaves its pixels
- * within a few units of rounding of the colour it is drawn in, so such a colour
- * is read as that known colour. Where two layers meet, the edge mixes them, and
- * a mix of two known colours brings in no colour of its own, so it is dropped.
- * Anything else stays itself and fails.
+ * Every colour an icon file paints, as uppercase `#RRGGBB`, from each image it
+ * holds: a PNG is one, an .ico one per full-colour size. Each pixel is either
+ * the mark or the panel (tray-icon-frames.spec.ts), so these are the colours
+ * the icon is drawn in, with no blend to sort out.
  */
-function drawnColours(buf: Buffer, known: Set<string>): Set<string> {
-  const candidates = [...known];
+function drawnColours(file: string): Set<string> {
+  const buf = fs.readFileSync(file);
+  const rasters = file.endsWith('.ico')
+    ? icoImages(buf).flatMap((image) => (image.raster ? [image.raster] : []))
+    : [pngRaster(buf)];
   const found = new Set<string>();
-  for (const colour of dominantColours(buf, 0, false, 0xe0)) {
-    const exact = candidates.find((candidate) => onSegment(colour, candidate, candidate, 3));
-    if (exact) {
-      found.add(exact);
-    } else if (
-      !candidates.some((a) => candidates.some((b) => a !== b && onSegment(colour, a, b, 3)))
-    ) {
-      found.add(colour);
+  for (const raster of rasters) {
+    for (let y = 0; y < raster.size; y++) {
+      for (let x = 0; x < raster.size; x++) {
+        const pixel = raster.rgba(x, y);
+        if (pixel[3] > 0) {
+          found.add(hex(pixel));
+        }
+      }
     }
   }
   return found;
@@ -277,36 +243,23 @@ describe('the tray icon of a non-prod build', () => {
 });
 
 describe('the tray icon colours of a non-prod build', () => {
-  it('has a beta accent for every colour the tray frames are drawn in', () => {
-    // A frame restyled or added in production must not reach a beta build
-    // still wearing the production colours, so the table is checked against
-    // the sources rather than the other way round. The notification dot is
-    // deliberately absent from it: it means "attention" in both builds.
-    const table = palette();
-    const notificationDot = svgColours([path.join(SVG_DIR, 'notification.svg')]);
-
-    for (const colour of svgColours(colouredSources())) {
-      if (notificationDot.has(colour)) {
-        continue;
-      }
-      expect(table.has(colour), `${colour} is painted by a tray frame`).toBe(true);
-    }
-  });
-
   it('is drawn in the production accents in a production build', () => {
+    // Every colour a production frame paints has a beta accent in the table,
+    // so a frame restyled in production cannot reach a beta build still
+    // wearing the production colours. The notification dot is deliberately
+    // absent from the table: it means "attention" in both builds.
     const table = palette();
-    const notificationDot = svgColours([path.join(SVG_DIR, 'notification.svg')]);
-    const known = new Set([...table.keys(), ...notificationDot]);
+    const dot = notificationDot();
 
-    for (const platform of PIXEL_PLATFORMS) {
+    for (const platform of PLATFORMS) {
       const dir = path.join(ASSETS_DIR, platform);
       for (const name of filesIn(dir).filter(isColoured)) {
-        const colours = drawnColours(fs.readFileSync(path.join(dir, name)), known);
+        const colours = drawnColours(path.join(dir, name));
 
         expect(colours.size, `${platform}/${name}`).toBeGreaterThan(0);
         for (const colour of colours) {
           expect(
-            table.has(colour) || notificationDot.has(colour),
+            table.has(colour) || colour === dot,
             `${platform}/${name} is drawn in ${colour}`,
           ).toBe(true);
         }
@@ -317,16 +270,14 @@ describe('the tray icon colours of a non-prod build', () => {
   it('is the production icon recoloured, with no production accent left', () => {
     const table = palette();
     const productionAccents = new Set(table.keys());
-    const notificationDot = svgColours([path.join(SVG_DIR, 'notification.svg')]);
-    const known = new Set([...table.keys(), ...table.values(), ...notificationDot]);
 
-    for (const platform of PIXEL_PLATFORMS) {
+    for (const platform of PLATFORMS) {
       const prodDir = path.join(ASSETS_DIR, platform);
       for (const name of filesIn(prodDir).filter(isColoured)) {
-        const production = drawnColours(fs.readFileSync(path.join(prodDir, name)), known);
-        const beta = drawnColours(fs.readFileSync(path.join(prodDir, BADGED_DIR, name)), known);
+        const production = drawnColours(path.join(prodDir, name));
+        const beta = drawnColours(path.join(prodDir, BADGED_DIR, name));
         // A colour the table does not name stays where it is, which is how the
-        // notification dot keeps its amber in both trees.
+        // notification dot keeps its colour in both trees.
         const expected = new Set([...production].map((colour) => table.get(colour) ?? colour));
 
         expect(sorted(beta), `${platform}/${BADGED_DIR}/${name}`).toEqual(sorted(expected));
@@ -336,21 +287,7 @@ describe('the tray icon colours of a non-prod build', () => {
         ).toEqual([]);
       }
     }
-  });
-
-  it('recolours the Windows icons too, whose pixels are not read here', () => {
-    // An .ico packs three sizes at three colour depths each, so the palette is
-    // asserted on the two platforms that ship a plain PNG and Windows is held
-    // to the weaker claim that its bytes moved at all.
-    const prodDir = path.join(ASSETS_DIR, 'win32');
-
-    for (const name of filesIn(prodDir).filter(isColoured)) {
-      const production = fs.readFileSync(path.join(prodDir, name));
-      const beta = fs.readFileSync(path.join(prodDir, BADGED_DIR, name));
-
-      expect(beta.equals(production), `win32/${name}`).toBe(false);
-    }
-  });
+  }, 120_000);
 
   it('leaves the monochrome variants identical, they carry no colour to move', () => {
     // Asserted rather than left to chance. A template image is an alpha mask

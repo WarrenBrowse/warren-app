@@ -20,7 +20,7 @@ logo drafts; edit these two files and regenerate.
 
 The desktop tray icon is the one exception: the hand-traced contour of the mark
 thins under a pixel at menu bar size, so the tray draws its own W on a grid of
-24 units, with a constant stroke, in
+24 units, with a constant stroke, pixel by pixel at each size it ships in, in
 `desktop/packages/mullvad-vpn/scripts/menubar-icon-frames.py`. A change to the
 mark's silhouette is carried there by hand.
 
