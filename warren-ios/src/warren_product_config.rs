@@ -16,8 +16,8 @@ use warren_product_env::{PinnedKeys, UnprovisionedAnchor};
 ///
 /// # Errors
 ///
-/// [`UnprovisionedAnchor`] when the compiled environment has no server key
-/// (prod, until its key is provisioned): the caller refuses what it fetched.
+/// [`UnprovisionedAnchor`] when the compiled environment has no server key:
+/// the caller refuses what it fetched.
 /// Never replace it with an empty set, which every contract verifier reads as
 /// trust-on-first-use.
 #[cfg(target_os = "ios")]

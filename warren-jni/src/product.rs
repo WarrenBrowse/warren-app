@@ -24,8 +24,8 @@ pub const PRODUCT_API_URL: &str = warren_product_env::API_URL;
 ///
 /// # Errors
 ///
-/// [`UnprovisionedAnchor`] when the compiled environment has no server key
-/// (prod, until its key is provisioned): the caller refuses what it fetched.
+/// [`UnprovisionedAnchor`] when the compiled environment has no server key:
+/// the caller refuses what it fetched.
 /// Never replace it with an empty set, which every contract verifier reads as
 /// trust-on-first-use.
 pub fn server_pins() -> Result<&'static [&'static str], UnprovisionedAnchor> {
