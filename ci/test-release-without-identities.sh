@@ -40,6 +40,7 @@ today=(
 	IOS_DISTRIBUTION_CERT_B64= IOS_DISTRIBUTION_PASSWORD= APPLE_DEVELOPER_TEAM_ID=
 	IOS_APP_PROFILE_PROD_B64= IOS_TUNNEL_PROFILE_PROD_B64=
 	IOS_APP_PROFILE_BETA_B64= IOS_TUNNEL_PROFILE_BETA_B64=
+	APPSTORECONNECT_API_KEY_B64= APPSTORECONNECT_API_KEY_ID= APPSTORECONNECT_API_ISSUER_ID=
 )
 today() { env "${today[@]}" "$@"; }
 
@@ -72,10 +73,19 @@ check "a production tag without iOS material is refused" 1 \
 	"$(status today bash "$IOS" prod)"
 check "a production tag with only the beta profiles is refused" 1 \
 	"$(status today env "${ios_complete[@]}" "${beta_profiles[@]}" bash "$IOS" prod)"
+# A production IPA reaches users through App Store Connect only, and the
+# upload step is skipped without its API key: the build would go nowhere.
+asc=(APPSTORECONNECT_API_KEY_B64=key APPSTORECONNECT_API_KEY_ID=id APPSTORECONNECT_API_ISSUER_ID=issuer)
+for missing in APPSTORECONNECT_API_KEY_B64 APPSTORECONNECT_API_KEY_ID APPSTORECONNECT_API_ISSUER_ID; do
+	check "a production tag without $missing is refused" 1 \
+		"$(status today env "${ios_complete[@]}" "${prod_profiles[@]}" "${asc[@]}" "$missing=" bash "$IOS" prod)"
+done
 check "a production tag with its whole set signs" ready=true \
-	"$(today env "${ios_complete[@]}" "${prod_profiles[@]}" bash "$IOS" prod 2> /dev/null)"
+	"$(today env "${ios_complete[@]}" "${prod_profiles[@]}" "${asc[@]}" bash "$IOS" prod 2> /dev/null)"
+check "a beta tag signs without the upload key" ready=true \
+	"$(today env "${ios_complete[@]}" "${beta_profiles[@]}" bash "$IOS" beta 2> /dev/null)"
 check "an unknown channel is refused" 1 \
-	"$(status today env "${ios_complete[@]}" "${prod_profiles[@]}" bash "$IOS" staging)"
+	"$(status today env "${ios_complete[@]}" "${prod_profiles[@]}" "${asc[@]}" bash "$IOS" staging)"
 
 echo "beta Android versionCode"
 CODE="$HERE/android-beta-version-code.sh"
