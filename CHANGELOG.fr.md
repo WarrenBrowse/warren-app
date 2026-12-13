@@ -34,10 +34,13 @@ par l'application, gardez-le tel quel.
 ### Corrigé
 - [Windows, macOS, Linux] Afficher une icône nette dans la barre des tâches et la barre des menus à
   toutes les mises à l'échelle. Chaque taille de 16 à 80 px est dessinée pixel par pixel, sans
-  pixel à moitié couvert sur ses bords, et l'application donne à la barre la taille qu'elle affiche :
-  sous Windows à toutes les échelles de 100 à 500 %, personnalisées comprises, et dès un changement
-  d'échelle fait sans fermer la session ; sous Linux à la taille des icônes des panneaux GNOME et
-  Plasma.
+  pixel à moitié couvert sur ses bords, et l'application donne à la barre la taille qu'elle
+  affiche : sous Windows à toutes les échelles de 100 à 500 %, personnalisées comprises ; sous
+  Linux à la taille des icônes des panneaux GNOME et Plasma. Après un changement d'échelle fait
+  sans fermer la session, Windows peut laisser sa zone de notification décalée d'un demi-pixel, ce
+  qui rend floues toutes les icônes qu'elle contient : l'application retire alors son icône de la
+  barre pendant une seconde, une fois le changement terminé, et Windows la replace sur des pixels
+  entiers.
 - [iOS] Présenter un droit de port avec chaque demande de port redirigé, comme les autres
   plateformes, pour que les serveurs qui l'exigent accordent le port au lieu de le refuser.
 - [iOS] Signer la connexion avec le portefeuille affiché dans l'application. Elle utilisait une clé

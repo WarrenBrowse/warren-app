@@ -33,9 +33,11 @@ extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`
 - [Windows, macOS, Linux] Pictograma din bara de sistem și din bara de meniu e clară la orice
   scalare a ecranului. Fiecare dimensiune de la 16 la 80 px e desenată pixel cu pixel, fără pixeli
   acoperiți pe jumătate pe margini, iar aplicația îi dă barei dimensiunea pe care o afișează: pe
-  Windows la orice scalare de la 100 la 500 %, inclusiv cele personalizate, și imediat după o
-  schimbare de scalare făcută fără deconectare; pe Linux la dimensiunea pictogramelor din panourile
-  GNOME și Plasma.
+  Windows la orice scalare de la 100 la 500 %, inclusiv cele personalizate; pe Linux la dimensiunea
+  pictogramelor din panourile GNOME și Plasma. După o schimbare de scalare făcută fără deconectare,
+  Windows poate lăsa zona de notificare deplasată cu o jumătate de pixel, ceea ce estompează toate
+  pictogramele din ea: aplicația își scoate atunci pictograma din bară pentru o secundă, după ce
+  schimbarea s-a încheiat, iar Windows o așază din nou pe pixeli întregi.
 - [iOS] Prezintă un drept de port cu fiecare cerere de port redirecționat, ca pe celelalte
   platforme, astfel încât serverele care îl cer acordă portul în loc să-l refuze.
 - [iOS] Semnează conexiunea cu portofelul afișat în aplicație. Folosea o cheie derivată din aceeași

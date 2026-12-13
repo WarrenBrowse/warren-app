@@ -41,9 +41,11 @@ Line wrap the file at 100 chars.                                              Th
 ### Fixed
 - [Windows, macOS, Linux] Draw the tray icon sharp at every display scale. Each size from 16 to
   80 px is drawn pixel by pixel, with no half-covered pixel along its edges, and the app hands the
-  tray the size it shows: on Windows at every scale from 100 to 500 %, custom ones included, and
-  right after a scale change made without signing out; on Linux at the icon size of the GNOME and
-  Plasma panels.
+  tray the size it shows: on Windows at every scale from 100 to 500 %, custom ones included; on
+  Linux at the icon size of the GNOME and Plasma panels. After a scale change made without signing
+  out, Windows can leave its notification area half a pixel off, which blurs every icon in it, so
+  the app takes its icon off the taskbar for a second once the change has settled, and Windows lays
+  it out again on whole pixels.
 - [iOS] Present a port entitlement with each forwarded port request, as the other platforms do, so
   the servers that require one grant the port instead of refusing it.
 - [iOS] Sign the connection with the wallet shown in the app. It used a key derived from the same
