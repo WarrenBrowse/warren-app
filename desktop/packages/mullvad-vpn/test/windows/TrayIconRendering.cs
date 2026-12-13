@@ -49,6 +49,34 @@ public static class TrayIconRendering
     [DllImport("gdi32.dll")]
     static extern int GetObject(IntPtr obj, int size, out BITMAP bitmap);
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern bool EnumDisplaySettings(string device, int mode, ref DEVMODE devMode);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern int ChangeDisplaySettings(ref DEVMODE devMode, int flags);
+
+    [DllImport("user32.dll")]
+    static extern int GetDisplayConfigBufferSizes(uint flags, out uint paths, out uint modes);
+
+    [DllImport("user32.dll")]
+    static extern int QueryDisplayConfig(uint flags, ref uint pathCount, [Out] DISPLAYCONFIG_PATH_INFO[] paths,
+        ref uint modeCount, [Out] DISPLAYCONFIG_MODE_INFO[] modes, IntPtr topology);
+
+    [DllImport("user32.dll")]
+    static extern int DisplayConfigGetDeviceInfo(ref DPI_SCALE_GET packet);
+
+    [DllImport("user32.dll")]
+    static extern int DisplayConfigSetDeviceInfo(ref DPI_SCALE_SET packet);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern IntPtr FindWindow(string className, string title);
+
+    [DllImport("user32.dll")]
+    static extern uint GetDpiForWindow(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
+
     [DllImport("user32.dll")]
     static extern IntPtr GetDC(IntPtr hwnd);
 
@@ -92,6 +120,96 @@ public static class TrayIconRendering
         public uint biClrUsed;
         public uint biClrImportant;
     }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct DEVMODE
+    {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmDeviceName;
+        public short dmSpecVersion;
+        public short dmDriverVersion;
+        public short dmSize;
+        public short dmDriverExtra;
+        public int dmFields;
+        public int dmPositionX;
+        public int dmPositionY;
+        public int dmDisplayOrientation;
+        public int dmDisplayFixedOutput;
+        public short dmColor;
+        public short dmDuplex;
+        public short dmYResolution;
+        public short dmTTOption;
+        public short dmCollate;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmFormName;
+        public short dmLogPixels;
+        public int dmBitsPerPel;
+        public int dmPelsWidth;
+        public int dmPelsHeight;
+        public int dmDisplayFlags;
+        public int dmDisplayFrequency;
+        public int dmICMMethod;
+        public int dmICMIntent;
+        public int dmMediaType;
+        public int dmDitherType;
+        public int dmReserved1;
+        public int dmReserved2;
+        public int dmPanningWidth;
+        public int dmPanningHeight;
+    }
+
+    // Only the source of a path is read: the adapter and the source id the
+    // scale is set on.
+    [StructLayout(LayoutKind.Sequential, Size = 72)]
+    struct DISPLAYCONFIG_PATH_INFO
+    {
+        public uint sourceAdapterLow;
+        public int sourceAdapterHigh;
+        public uint sourceId;
+    }
+
+    [StructLayout(LayoutKind.Sequential, Size = 64)]
+    struct DISPLAYCONFIG_MODE_INFO
+    {
+        public int infoType;
+    }
+
+    // The packets Settings itself sends to read and set a display's scale
+    // (DISPLAYCONFIG_DEVICE_INFO_GET_DPI_SCALE = -3, SET = -4). The scale is an
+    // index into 100, 125, 150, 175, 200, 225, 250, 300, 350, 400, 450, 500 %,
+    // relative to the one Windows recommends for the display.
+    [StructLayout(LayoutKind.Sequential)]
+    struct DPI_SCALE_GET
+    {
+        public int type;
+        public uint size;
+        public uint adapterLow;
+        public int adapterHigh;
+        public uint id;
+        public int minRelative;
+        public int currentRelative;
+        public int maxRelative;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct DPI_SCALE_SET
+    {
+        public int type;
+        public uint size;
+        public uint adapterLow;
+        public int adapterHigh;
+        public uint id;
+        public int relative;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct RECT
+    {
+        public int left;
+        public int top;
+        public int right;
+        public int bottom;
+    }
+
+    static readonly int[] DisplayScales = { 100, 125, 150, 175, 200, 225, 250, 300, 350, 400, 450, 500 };
 
     public class Pixels
     {
@@ -355,9 +473,170 @@ public static class TrayIconRendering
     public static string ShowInTray(string[] paths, string screenshot, int seconds)
     {
         int size = GetSystemMetrics(SM_CXSMICON);
-        List<NotifyIcon> shown = new List<NotifyIcon>();
-        List<IntPtr> handles = new List<IntPtr>();
+        using (TrayIcons shown = new TrayIcons(paths, size))
+        {
+            Pump(seconds);
+            Rectangle bounds = Screen.PrimaryScreen.Bounds;
+            Capture(bounds, screenshot, 1);
+            return "small icon " + size + " px, " + shown.Promoted + " tray entries promoted";
+        }
+    }
+
+    // Steps the primary display through every scale Windows allows on it, the
+    // way Settings does, and photographs the notification area at each, with
+    // the icons loaded at the small icon size of that scale. The session keeps
+    // the system DPI it signed in with, so this shows what a user signed in at
+    // each scale sees. The resolution is raised first, because Windows offers
+    // no scale above 100 % on the 1024 x 768 a hosted runner starts at.
+    public static string TaskbarAtEveryScale(string[] paths, string outDir, string prefix)
+    {
+        StringBuilder log = new StringBuilder();
+        IntPtr taskbar = FindWindow("Shell_TrayWnd", null);
+        if (taskbar == IntPtr.Zero)
+        {
+            return "no taskbar on this machine (the session is not at the desktop)";
+        }
+        log.Append(RaiseResolution()).Append(". ");
+        Pump(3);
+        uint adapterLow, id;
+        int adapterHigh;
+        PrimarySource(out adapterLow, out adapterHigh, out id);
+        DPI_SCALE_GET range = ScaleRange(adapterLow, adapterHigh, id);
+        int recommended = -range.minRelative;
+        int highest = Math.Min(DisplayScales.Length - 1, recommended + range.maxRelative);
+        log.Append("scales offered: 100 to " + DisplayScales[highest] + " %. ");
         try
+        {
+            for (int index = 0; index <= highest; index++)
+            {
+                SetScale(adapterLow, adapterHigh, id, index - recommended);
+                Pump(4);
+                uint dpi = GetDpiForWindow(taskbar);
+                int size = (int)((16 * dpi + 48) / 96);
+                using (TrayIcons shown = new TrayIcons(paths, size))
+                {
+                    Pump(4);
+                    RECT rect;
+                    GetWindowRect(taskbar, out rect);
+                    int width = rect.right - rect.left;
+                    int height = rect.bottom - rect.top;
+                    int keep = Math.Min(width, (int)(dpi * 420 / 96));
+                    Rectangle tray = new Rectangle(rect.right - keep, rect.top, keep, height);
+                    string name = Path.Combine(outDir, prefix + "-" + DisplayScales[index] + ".png");
+                    Capture(tray, name, Math.Max(2, 8 * 96 / (int)dpi));
+                    log.Append(DisplayScales[index] + " %: taskbar DPI " + dpi + ", icons " + size + " px. ");
+                }
+            }
+        }
+        finally
+        {
+            SetScale(adapterLow, adapterHigh, id, range.currentRelative);
+        }
+        return log.ToString().Trim();
+    }
+
+    static string RaiseResolution()
+    {
+        DEVMODE best = new DEVMODE();
+        best.dmSize = (short)Marshal.SizeOf(typeof(DEVMODE));
+        DEVMODE mode = best;
+        for (int i = 0; EnumDisplaySettings(null, i, ref mode); i++)
+        {
+            if (mode.dmBitsPerPel >= 32 && (long)mode.dmPelsWidth * mode.dmPelsHeight > (long)best.dmPelsWidth * best.dmPelsHeight)
+            {
+                best = mode;
+            }
+            mode = new DEVMODE();
+            mode.dmSize = (short)Marshal.SizeOf(typeof(DEVMODE));
+        }
+        if (best.dmPelsWidth == 0)
+        {
+            return "no display mode listed";
+        }
+        best.dmFields = 0x80000 | 0x100000;
+        int result = ChangeDisplaySettings(ref best, 0);
+        return "resolution " + best.dmPelsWidth + "x" + best.dmPelsHeight + (result == 0 ? "" : " refused (" + result + ")");
+    }
+
+    static void PrimarySource(out uint adapterLow, out int adapterHigh, out uint id)
+    {
+        const uint QDC_ONLY_ACTIVE_PATHS = 2;
+        uint pathCount, modeCount;
+        Win32(GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, out pathCount, out modeCount), "GetDisplayConfigBufferSizes");
+        DISPLAYCONFIG_PATH_INFO[] paths = new DISPLAYCONFIG_PATH_INFO[pathCount];
+        DISPLAYCONFIG_MODE_INFO[] modes = new DISPLAYCONFIG_MODE_INFO[modeCount];
+        Win32(QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, ref pathCount, paths, ref modeCount, modes, IntPtr.Zero), "QueryDisplayConfig");
+        adapterLow = paths[0].sourceAdapterLow;
+        adapterHigh = paths[0].sourceAdapterHigh;
+        id = paths[0].sourceId;
+    }
+
+    static DPI_SCALE_GET ScaleRange(uint adapterLow, int adapterHigh, uint id)
+    {
+        DPI_SCALE_GET packet = new DPI_SCALE_GET();
+        packet.type = -3;
+        packet.size = (uint)Marshal.SizeOf(typeof(DPI_SCALE_GET));
+        packet.adapterLow = adapterLow;
+        packet.adapterHigh = adapterHigh;
+        packet.id = id;
+        Win32(DisplayConfigGetDeviceInfo(ref packet), "DisplayConfigGetDeviceInfo");
+        return packet;
+    }
+
+    static void SetScale(uint adapterLow, int adapterHigh, uint id, int relative)
+    {
+        DPI_SCALE_SET packet = new DPI_SCALE_SET();
+        packet.type = -4;
+        packet.size = (uint)Marshal.SizeOf(typeof(DPI_SCALE_SET));
+        packet.adapterLow = adapterLow;
+        packet.adapterHigh = adapterHigh;
+        packet.id = id;
+        packet.relative = relative;
+        Win32(DisplayConfigSetDeviceInfo(ref packet), "DisplayConfigSetDeviceInfo");
+    }
+
+    static void Win32(int result, string call)
+    {
+        if (result != 0)
+        {
+            throw new Exception(call + " failed: " + result);
+        }
+    }
+
+    // A screen area as it is, and nearest-neighbour enlarged so each of its
+    // pixels can be seen.
+    static void Capture(Rectangle area, string output, int zoom)
+    {
+        using (Bitmap shot = new Bitmap(area.Width, area.Height, PixelFormat.Format24bppRgb))
+        {
+            using (Graphics g = Graphics.FromImage(shot))
+            {
+                g.CopyFromScreen(area.Location, Point.Empty, area.Size);
+            }
+            shot.Save(output, ImageFormat.Png);
+            if (zoom > 1)
+            {
+                using (Bitmap big = new Bitmap(area.Width * zoom, area.Height * zoom, PixelFormat.Format24bppRgb))
+                using (Graphics g = Graphics.FromImage(big))
+                {
+                    g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;
+                    g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half;
+                    g.DrawImage(shot, 0, 0, area.Width * zoom, area.Height * zoom);
+                    big.Save(output.Replace(".png", "-x" + zoom + ".png"), ImageFormat.Png);
+                }
+            }
+        }
+    }
+
+    // Tray entries for a set of icons, each loaded at `size` the way Electron
+    // loads them, pinned to the taskbar rather than left in the overflow.
+    sealed class TrayIcons : IDisposable
+    {
+        readonly List<NotifyIcon> shown = new List<NotifyIcon>();
+        readonly List<IntPtr> handles = new List<IntPtr>();
+        public readonly int Promoted;
+
+        public TrayIcons(string[] paths, int size)
         {
             foreach (string path in paths)
             {
@@ -370,8 +649,8 @@ public static class TrayIconRendering
                 shown.Add(notify);
             }
             Pump(2);
-            int promoted = Promote();
-            if (promoted > 0)
+            Promoted = Promote();
+            if (Promoted > 0)
             {
                 foreach (NotifyIcon notify in shown)
                 {
@@ -383,19 +662,9 @@ public static class TrayIconRendering
                     notify.Visible = true;
                 }
             }
-            Pump(seconds);
-            Rectangle bounds = Screen.PrimaryScreen.Bounds;
-            using (Bitmap shot = new Bitmap(bounds.Width, bounds.Height, PixelFormat.Format24bppRgb))
-            {
-                using (Graphics g = Graphics.FromImage(shot))
-                {
-                    g.CopyFromScreen(bounds.Location, Point.Empty, bounds.Size);
-                }
-                shot.Save(screenshot, ImageFormat.Png);
-            }
-            return "small icon " + size + " px, " + promoted + " tray entries promoted";
         }
-        finally
+
+        public void Dispose()
         {
             foreach (NotifyIcon notify in shown)
             {
@@ -406,6 +675,7 @@ public static class TrayIconRendering
             {
                 DestroyIcon(handle);
             }
+            Pump(1);
         }
     }
 

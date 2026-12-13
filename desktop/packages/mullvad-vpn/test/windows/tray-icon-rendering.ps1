@@ -60,6 +60,14 @@ catch {
     Write-Host "Real taskbar screenshot unavailable on this machine: $($_.Exception.Message)"
 }
 
+try {
+    $note = [TrayIconRendering]::TaskbarAtEveryScale($inTray, $Out, 'windows-real-taskbar-at')
+    Write-Host "Real taskbar at every scale: $note"
+}
+catch {
+    Write-Host "Real taskbar at every scale unavailable on this machine: $($_.Exception.Message)"
+}
+
 if ($failures.Count -gt 0) {
     $failures | Select-Object -First 40 | ForEach-Object { Write-Host "::error::$_" }
     throw "$($failures.Count) icon sizes would not reach the tray exactly as drawn"
