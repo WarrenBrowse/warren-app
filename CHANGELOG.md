@@ -39,8 +39,11 @@ Line wrap the file at 100 chars.                                              Th
   call the account row the wallet address, as the desktop app does.
 
 ### Fixed
-- [Windows] Draw the tray icon sharp on a display scaled above 100 %. The icon held no image at the
-  size Windows asks for there, and Windows stretched a smaller one into a blur.
+- [Windows, macOS, Linux] Draw the tray icon sharp at every display scale. Each size from 16 to
+  80 px is drawn pixel by pixel, with no half-covered pixel along its edges, and the app hands the
+  tray the size it shows: on Windows at every scale from 100 to 500 %, custom ones included, and
+  right after a scale change made without signing out; on Linux at the icon size of the GNOME and
+  Plasma panels.
 - [iOS] Present a port entitlement with each forwarded port request, as the other platforms do, so
   the servers that require one grant the port instead of refusing it.
 - [iOS] Sign the connection with the wallet shown in the app. It used a key derived from the same

@@ -32,9 +32,12 @@ par l'application, gardez-le tel quel.
   portefeuille, et appeler la ligne du compte adresse du portefeuille, comme l'application desktop.
 
 ### Corrigé
-- [Windows] Afficher une icône nette dans la barre des tâches sur un écran mis à l'échelle au-delà
-  de 100 %. L'icône n'avait pas d'image à la taille que Windows demande dans ce cas, et Windows
-  étirait une image plus petite, ce qui la rendait floue.
+- [Windows, macOS, Linux] Afficher une icône nette dans la barre des tâches et la barre des menus à
+  toutes les mises à l'échelle. Chaque taille de 16 à 80 px est dessinée pixel par pixel, sans
+  pixel à moitié couvert sur ses bords, et l'application donne à la barre la taille qu'elle affiche :
+  sous Windows à toutes les échelles de 100 à 500 %, personnalisées comprises, et dès un changement
+  d'échelle fait sans fermer la session ; sous Linux à la taille des icônes des panneaux GNOME et
+  Plasma.
 - [iOS] Présenter un droit de port avec chaque demande de port redirigé, comme les autres
   plateformes, pour que les serveurs qui l'exigent accordent le port au lieu de le refuser.
 - [iOS] Signer la connexion avec le portefeuille affiché dans l'application. Elle utilisait une clé
