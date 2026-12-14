@@ -68,7 +68,11 @@ export function maskOf(
   );
 }
 
-export const opaque = (raster: Raster) => maskOf(raster, (p) => p[3] === 0xff);
+/**
+ * The pixels the mark covers at least half of. Its edges are drawn as the share
+ * of each pixel they cover, so this is where a test reads the shape.
+ */
+export const covered = (raster: Raster) => maskOf(raster, (p) => p[3] >= 0x80);
 export const painted = (raster: Raster) => maskOf(raster, (p) => p[3] > 0);
 
 /** Connected regions of a mask, by 4- or 8-neighbourhood, largest first. */

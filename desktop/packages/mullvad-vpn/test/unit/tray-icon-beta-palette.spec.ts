@@ -66,8 +66,9 @@ const hex = ([r, g, b]: number[]) =>
 
 /**
  * Every colour an icon file paints, as uppercase `#RRGGBB`, from each image it
- * holds: a PNG is one, an .ico one per full-colour size. Each pixel is either
- * the mark or the panel (tray-icon-frames.spec.ts), so these are the colours
+ * holds: a PNG is one, an .ico one per full-colour size. Each pixel holds one
+ * part of the icon in that part's colour, only its opacity following how much
+ * of it the part covers (tray-icon-frames.spec.ts), so these are the colours
  * the icon is drawn in, with no blend to sort out.
  */
 function drawnColours(file: string): Set<string> {

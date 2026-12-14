@@ -9,7 +9,7 @@ import {
   trayIconTargetFrame,
 } from '../../src/main/tray-icon-controller';
 import { coverage } from './png-pixels';
-import { enclosed, icoImages, Mask, opaque, pngRaster, Raster, regions } from './tray-rasters';
+import { covered, enclosed, icoImages, Mask, pngRaster, Raster, regions } from './tray-rasters';
 
 const ASSETS_DIR = path.resolve(__dirname, '../../assets/images/menubar-icons');
 const PLATFORMS = ['darwin', 'linux', 'win32'] as const;
@@ -120,9 +120,15 @@ function coloursOf(raster: Raster): string[] {
   return [...found].sort();
 }
 
+/** How opaque each pixel is, row by row. */
+const alphas = (raster: Raster) =>
+  Array.from({ length: raster.size }, (_, y) =>
+    Array.from({ length: raster.size }, (_, x) => raster.rgba(x, y)[3]),
+  );
+
 const silhouette = (raster: Raster) =>
-  opaque(raster)
-    .map((row) => row.map((on) => (on ? '#' : '.')).join(''))
+  alphas(raster)
+    .map((row) => row.map((alpha) => alpha.toString(16).padStart(2, '0')).join(''))
     .join('\n');
 
 const count = (mask: Mask) => mask.flat().filter(Boolean).length;
@@ -166,29 +172,53 @@ describe('the tray icon animation', () => {
   });
 });
 
+/**
+ * The square corners of an image: blocks of two by two pixels where three are
+ * fully on one side of an edge and the fourth fully on the other. A diagonal or
+ * a curve drawn with whole pixels is a staircase of them.
+ */
+function squareCorners(raster: Raster): number {
+  let corners = 0;
+  for (let y = 0; y + 1 < raster.size; y++) {
+    for (let x = 0; x + 1 < raster.size; x++) {
+      const block = [
+        raster.rgba(x, y)[3],
+        raster.rgba(x + 1, y)[3],
+        raster.rgba(x, y + 1)[3],
+        raster.rgba(x + 1, y + 1)[3],
+      ];
+      const full = block.filter((alpha) => alpha === 0xff).length;
+      const empty = block.filter((alpha) => alpha === 0).length;
+      if ((full === 3 && empty === 1) || (full === 1 && empty === 3)) {
+        corners += 1;
+      }
+    }
+  }
+  return corners;
+}
+
 describe('the tray icon pixels', () => {
-  // A pixel the mark half covers is a blend of the mark and the panel behind
-  // it, which is the grey blur a small icon dissolves into. Every image is
-  // drawn for its own size, so each pixel is either the mark or the panel.
-  it('are each fully opaque or fully transparent, at every size on every platform', () => {
+  // A tray shows the icon at its exact size, where every edge of the W crosses
+  // pixels. Drawn with whole pixels only, its diagonals and curves turn into
+  // staircases. Each edge pixel carries the share of it the mark covers, the
+  // way Windows draws its own glyphs, and the W has no square corner, so a
+  // smooth drawing of it has none either. The plain unsecured and
+  // secured frames are the W alone: the fill line of the frames in between
+  // meets the outline at a corner on purpose.
+  it('draw every diagonal and curve of the W smooth, at every size on every platform', () => {
+    const plain = new RegExp(
+      `^(${trayIconFileName(UNSECURED, '')}|${trayIconFileName(SECURED, '')})(Template|_white|_black)?$`,
+    );
     const failures: string[] = [];
     let images = 0;
     for (const platform of PLATFORMS) {
       for (const tree of TREES) {
-        for (const file of iconFiles(platform, tree)) {
+        for (const file of iconFiles(platform, tree).filter((file) => plain.test(iconName(file)))) {
           for (const { label, raster } of rendersOf(platform, tree, file)) {
             images += 1;
-            let partial = 0;
-            for (let y = 0; y < raster.size; y++) {
-              for (let x = 0; x < raster.size; x++) {
-                const alpha = raster.rgba(x, y)[3];
-                if (alpha !== 0 && alpha !== 0xff) {
-                  partial += 1;
-                }
-              }
-            }
-            if (partial > 0) {
-              failures.push(`${label}: ${partial} semi-transparent pixels`);
+            const corners = squareCorners(raster);
+            if (corners > 0) {
+              failures.push(`${label}: ${corners} square corners`);
             }
           }
         }
@@ -282,7 +312,7 @@ describe('the tray mark at every size', () => {
   it('closes its outline into a single line around one inside', () => {
     for (const platform of PLATFORMS) {
       for (const { label, frames } of frameSizes(platform)) {
-        const outline = opaque(frames[UNSECURED]);
+        const outline = covered(frames[UNSECURED]);
         expect(regions(outline, 8).length, label).toBe(1);
         expect(regions(enclosed(outline), 4).length, label).toBe(1);
       }
@@ -293,10 +323,12 @@ describe('the tray mark at every size', () => {
     for (const platform of PLATFORMS) {
       for (const { label, frames } of frameSizes(platform)) {
         for (let frame = 1; frame < frames.length; frame++) {
+          const before = alphas(frames[frame - 1]);
+          const after = alphas(frames[frame]);
           expect(
-            subset(opaque(frames[frame - 1]), opaque(frames[frame])),
+            before.some((row, y) => row.some((alpha, x) => alpha > after[y][x])),
             `${label}, frame ${frame + 1}`,
-          ).toBe(true);
+          ).toBe(false);
         }
       }
     }
@@ -305,8 +337,8 @@ describe('the tray mark at every size', () => {
   it('fills the base level to the notch and leaves both ears empty while securing', () => {
     for (const platform of PLATFORMS) {
       for (const { label, size, frames } of frameSizes(platform)) {
-        const inside = enclosed(opaque(frames[UNSECURED]));
-        const filled = and(inside, opaque(frames[SECURING]));
+        const inside = enclosed(covered(frames[UNSECURED]));
+        const filled = and(inside, covered(frames[SECURING]));
         const rowsFilled = inside.map((row, y) => row.some((on, x) => on && filled[y][x]));
         const rowsEmpty = inside.map((row, y) => row.some((on, x) => on && !filled[y][x]));
         const lowestEmpty = rowsEmpty.lastIndexOf(true);
@@ -332,9 +364,9 @@ describe('the tray mark at every size', () => {
   it('fills both ears when secured, with a vein cut through each so they still read', () => {
     for (const platform of PLATFORMS) {
       for (const { label, size, frames } of frameSizes(platform)) {
-        const inside = enclosed(opaque(frames[UNSECURED]));
-        const base = and(inside, opaque(frames[SECURING]));
-        const secured = opaque(frames[SECURED]);
+        const inside = enclosed(covered(frames[UNSECURED]));
+        const base = and(inside, covered(frames[SECURING]));
+        const secured = covered(frames[SECURED]);
 
         expect(subset(base, secured), `${label}: base`).toBe(true);
         for (const ear of regions(minus(inside, base), 4)) {
@@ -400,7 +432,7 @@ describe('the tray notification dot', () => {
         );
         for (const [size, raster] of dotted) {
           const label = `${platform}/${colourName(frame, true)} at ${size} px`;
-          const parts = regions(opaque(raster), 8);
+          const parts = regions(covered(raster), 8);
           expect(parts.length, label).toBe(2);
           const [w, dot] = parts;
           const xs = dot.map(([x]) => x);
@@ -414,7 +446,7 @@ describe('the tray notification dot', () => {
             `${label}: dot height`,
           ).toBeGreaterThanOrEqual(4);
           // The ring around the dot must not swallow the mark.
-          expect(w.length, label).toBeGreaterThan(count(opaque(plain.get(size)!)) * 0.6);
+          expect(w.length, label).toBeGreaterThan(count(covered(plain.get(size)!)) * 0.6);
         }
       }
     }
@@ -425,7 +457,7 @@ describe('the tray notification dot', () => {
       for (const frame of FRAMES) {
         for (const [size, raster] of sizesOf(platform, '', colourName(frame))) {
           expect(
-            regions(opaque(raster), 8).length,
+            regions(covered(raster), 8).length,
             `${platform}/${colourName(frame)} at ${size} px`,
           ).toBe(1);
         }

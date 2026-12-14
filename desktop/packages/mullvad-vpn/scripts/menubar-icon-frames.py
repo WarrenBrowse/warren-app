@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws the tray icon frames, pixel by pixel, at every size a tray shows them.
+"""Draws the tray icon frames at every size a tray shows them.
 
 The tray icon is the W of the rabbit ears, redrawn for the menu bar on a grid of
 24 units as one closed outline of constant weight. Its tunnel state is told by
@@ -15,16 +15,16 @@ through each of them, following the free inner strokes of the logo, so the two
 ears still read as two when the W is solid. The frames in between are the fill
 rising, which is what the tray animates through when the state changes.
 
-A tray shows the icon a few pixels tall. A vector rendering leaves every edge
-in half-covered pixels, which the panel behind them turns into a grey blur, and
-an image scaled to another size blurs all over again. So every size is drawn
-for itself, the way a pixel font is hinted: the mark is slid on the pixel grid
-to where its edges cover the fewest pixels in part, then each pixel is either
-the mark or the panel, never a blend. The outline is a ring of whole pixels
-whose weight follows the size, the fill rises by whole rows, the veins are
-fitted inside the ears at the widest weight that still reads, and the
-notification dot is a disc of whole pixels set where its transparent ring cuts
-the least of the W.
+The app hands a tray the image drawn for the very size it shows, so no tray
+rescales it, and each size is drawn the way a font draws a glyph at a given
+pixel size. The mark is slid on the pixel grid to where its edges cross the
+fewest pixels, which keeps its straight stretches crisp, then each pixel takes
+the share of it the mark covers, measured on SAMPLES x SAMPLES points, so every
+diagonal and curve stays smooth. Whole pixels only would turn them into
+staircases. The fill rises by whole rows, the veins are the design's strokes cut
+out of the fill, and the notification dot is a disc inside a transparent ring.
+A pixel the edges of both the dot and the W reach goes to the one covering more
+of it, so every pixel keeps the one colour of its part.
 
 Writes every tree the app reads: macOS PNGs at 22 and 44 px, and Windows and
 Linux icons holding every size from 16 to 80 px, each in the production colours
@@ -34,6 +34,7 @@ Usage: menubar-icon-frames.py [icons-dir]
 Needs numpy.
 """
 
+import math
 import re
 import struct
 import sys
@@ -84,18 +85,11 @@ OUTLINE = (
 # The stroke is centred on the outline and 2 units wide: the silhouette is the
 # path filled, grown by half of it.
 HALF_STROKE = 1.0
-# The outline ring is one pixel per 12 px of canvas, at least one.
-RING_PER_PX = 1 / 12
 VEINS = (
     ((6.0, 4.3), (7.2, 6.4), (8.1, 9.4), (8.4, 12.6)),
     ((18.6, 4.6), (17.0, 6.6), (15.6, 9.4), (14.8, 12.2)),
 )
 VEIN_WIDTH = 1.45
-# A vein must keep most of its path inside the ear to read as one stroke...
-VEIN_WHOLE = 0.85
-VEIN_ENOUGH = 0.5
-# ...and leave at least half of the ear filled, or a full ear reads as empty.
-VEIN_MAX_SHARE = 0.5
 
 # The securing fill line, in grid units from the top: just under the notch
 # between the ears, so a full base against empty ears reads at 16 px. Each size
@@ -117,16 +111,22 @@ DOT_CENTRE = (12.4, 3.2)
 DOT_DIAMETER = 5.0
 DOT_MIN_PX = 4
 DOT_GAP = 1.15
-# How far, in pixels, the dot may move from its place in the design to cut less
-# of the W, and what each pixel of travel costs against a pixel of the W cut.
+# The ring stays a whole pixel wide at the smallest sizes, where the design's
+# would shrink under one and the dot would read as part of the W.
+DOT_GAP_MIN_PX = 1.0
+# How far, in pixels, the dot may move from its place in the design to take less
+# of the W, and what each pixel of travel costs against a pixel of the W taken.
 DOT_TRAVEL = 3
 DOT_TRAVEL_COST = 0.75
 
-# Samples per grid unit of the master silhouette every size is read from.
+# Samples per grid unit of the master drawing every size is read from.
 MASTER_RES = 96
-# Placement search: sub-pixel steps of the offset, and samples per pixel.
+# Placement search: sub-pixel steps of the offset, and samples per pixel side.
 OFFSET_STEPS = 8
 COVERAGE_SAMPLES = 6
+# Samples per pixel side of the drawn images: 256 per pixel, one per step of an
+# 8-bit alpha.
+SAMPLES = 16
 
 FOUR = ((1, 0), (-1, 0), (0, 1), (0, -1))
 EIGHT = FOUR + ((1, 1), (1, -1), (-1, 1), (-1, -1))
@@ -163,25 +163,31 @@ def outline_polyline():
     return np.vstack(points)
 
 
-def segment_distance(points, polyline):
-    """Distance from each point to a polyline."""
-    a = polyline[:-1]
-    ab = polyline[1:] - a
-    length = (ab * ab).sum(-1)
-    out = np.empty(len(points))
-    for start in range(0, len(points), 4096):
-        p = points[start:start + 4096, None, :]
-        t = np.clip(((p - a) * ab).sum(-1) / length, 0, 1)
-        nearest = a + t[..., None] * ab
-        out[start:start + 4096] = np.sqrt(((p - nearest) ** 2).sum(-1)).min(1)
-    return out
+def stamp(master, polyline, radius):
+    """Marks every point of the master within `radius` grid units of a
+    polyline, its ends rounded."""
+    size = master.shape[0]
+    reach = int(radius * MASTER_RES)
+    yy, xx = np.mgrid[-reach:reach + 1, -reach:reach + 1]
+    disc = xx * xx + yy * yy <= (radius * MASTER_RES) ** 2
+    centres = [polyline[-1]]
+    for a, b in zip(polyline[:-1], polyline[1:]):
+        steps = max(1, int(np.hypot(*(b - a)) * MASTER_RES / 4))
+        centres.extend(a + (b - a) * t for t in np.linspace(0, 1, steps, endpoint=False))
+    for centre in centres:
+        cx, cy = centre * MASTER_RES
+        x0, y0 = int(cx) - reach, int(cy) - reach
+        xs0, ys0 = max(0, x0), max(0, y0)
+        xs1, ys1 = min(size, x0 + 2 * reach + 1), min(size, y0 + 2 * reach + 1)
+        master[ys0:ys1, xs0:xs1] |= disc[ys0 - y0:ys1 - y0, xs0 - x0:xs1 - x0]
 
 
-def master_silhouette():
-    """The stroked, filled outline at MASTER_RES samples per grid unit."""
+def build_masters():
+    """The design at MASTER_RES samples per grid unit: the outline's stroke,
+    the inside of its path, and the veins."""
     size = GRID * MASTER_RES
-    master = np.zeros((size, size), bool)
     polyline = outline_polyline()
+    inside = np.zeros((size, size), bool)
     centres = (np.arange(size) + 0.5) / MASTER_RES
     xa, ya = polyline[:-1, 0], polyline[:-1, 1]
     xb, yb = polyline[1:, 0], polyline[1:, 1]
@@ -190,66 +196,55 @@ def master_silhouette():
         xs = np.sort(xa[crossing] + (y - ya[crossing]) * (xb[crossing] - xa[crossing])
                      / (yb[crossing] - ya[crossing]))
         for left, right in zip(xs[0::2], xs[1::2]):
-            master[row, (centres >= left) & (centres < right)] = True
-    radius = int(HALF_STROKE * MASTER_RES)
-    yy, xx = np.mgrid[-radius:radius + 1, -radius:radius + 1]
-    disc = xx * xx + yy * yy <= (HALF_STROKE * MASTER_RES) ** 2
-    for a, b in zip(polyline[:-1], polyline[1:]):
-        steps = max(1, int(np.hypot(*(b - a)) * MASTER_RES / 4))
-        for t in np.linspace(0, 1, steps, endpoint=False):
-            cx, cy = (a + (b - a) * t) * MASTER_RES
-            x0, y0 = int(cx) - radius, int(cy) - radius
-            xs0, ys0 = max(0, x0), max(0, y0)
-            xs1, ys1 = min(size, x0 + 2 * radius + 1), min(size, y0 + 2 * radius + 1)
-            master[ys0:ys1, xs0:xs1] |= disc[ys0 - y0:ys1 - y0, xs0 - x0:xs1 - x0]
-    return master
+            inside[row, (centres >= left) & (centres < right)] = True
+    stroke = np.zeros((size, size), bool)
+    stamp(stroke, polyline, HALF_STROKE)
+    veins = np.zeros((size, size), bool)
+    for curve in VEINS:
+        stamp(veins, bezier(*curve, 199), VEIN_WIDTH / 2)
+    return stroke, inside, veins
 
 
-_MASTER = None
+_MASTERS = None
 
 
-def coverage(n, ox, oy):
-    """How much of each pixel of an n px canvas the silhouette covers, with the
-    grid slid by (ox, oy) pixels."""
-    global _MASTER
-    if _MASTER is None:
-        _MASTER = master_silhouette()
-    k = COVERAGE_SAMPLES
+def masters():
+    global _MASTERS
+    if _MASTERS is None:
+        _MASTERS = build_masters()
+    return _MASTERS
+
+
+def sample(master, n, ox, oy, k):
+    """The master read at k x k points of each pixel of an n px canvas, with
+    the grid slid by (ox, oy) pixels."""
     scale = n / GRID
-    samples = (np.arange(n * k) + 0.5) / k
-    ix = np.clip(((samples - ox) / scale * MASTER_RES).astype(int), 0, GRID * MASTER_RES - 1)
-    iy = np.clip(((samples - oy) / scale * MASTER_RES).astype(int), 0, GRID * MASTER_RES - 1)
-    return _MASTER[np.ix_(iy, ix)].reshape(n, k, n, k).mean((1, 3))
+    points = (np.arange(n * k) + 0.5) / k
+    ix = np.clip(((points - ox) / scale * MASTER_RES).astype(int), 0, GRID * MASTER_RES - 1)
+    iy = np.clip(((points - oy) / scale * MASTER_RES).astype(int), 0, GRID * MASTER_RES - 1)
+    return master[np.ix_(iy, ix)]
+
+
+def cover(points, n):
+    """The share of each pixel its sample points cover."""
+    k = points.shape[0] // n
+    return points.reshape(n, k, n, k).mean((1, 3))
 
 
 def placement(n):
-    """The sub-pixel offset at which the silhouette covers the fewest pixels in
-    part, and the coverage there."""
+    """The sub-pixel offset at which the silhouette crosses the fewest pixels:
+    its straight stretches then fall on pixel edges."""
+    stroke, inside, _ = masters()
     best = None
     steps = np.arange(-0.5, 0.5, 1 / OFFSET_STEPS)
     for ox in steps:
         for oy in steps:
-            cov = coverage(n, ox, oy)
+            cov = cover(sample(stroke, n, ox, oy, COVERAGE_SAMPLES)
+                        | sample(inside, n, ox, oy, COVERAGE_SAMPLES), n)
             blur = np.minimum(cov, 1 - cov).sum()
             if best is None or blur < best[0]:
-                best = (blur, ox, oy, cov)
-    return best[1], best[2], best[3]
-
-
-def distance_to_outside(mask):
-    """Distance from each pixel of a mask to the nearest pixel outside it, the
-    border of the canvas counting as outside."""
-    n = mask.shape[0]
-    padded = np.zeros((n + 2, n + 2), bool)
-    padded[1:-1, 1:-1] = mask
-    oy, ox = np.nonzero(~padded)
-    iy, ix = np.nonzero(padded)
-    distance = np.zeros(padded.shape)
-    for start in range(0, len(iy), 2048):
-        dy = iy[start:start + 2048, None] - oy[None]
-        dx = ix[start:start + 2048, None] - ox[None]
-        distance[iy[start:start + 2048], ix[start:start + 2048]] = np.sqrt(dy * dy + dx * dx).min(1)
-    return distance[1:-1, 1:-1]
+                best = (blur, ox, oy)
+    return best[1], best[2]
 
 
 def components(mask, steps):
@@ -275,158 +270,118 @@ def components(mask, steps):
     return sorted(found, key=lambda region: -int(region.sum()))
 
 
-def pixel_chain(curve, scale, ox, oy):
-    """A curve as a one-pixel line, each pixel touching the next by an edge or
-    a corner, with the corner pixels that would double it dropped."""
-    points = bezier(*curve, 399)
-    px = np.floor(points[:, 0] * scale + ox).astype(int)
-    py = np.floor(points[:, 1] * scale + oy).astype(int)
-    chain = []
-    for x, y in zip(px, py):
-        if not chain or chain[-1] != (x, y):
-            chain.append((x, y))
-    out = []
-    for i, pixel in enumerate(chain):
-        if out and i + 1 < len(chain):
-            before, after = out[-1], chain[i + 1]
-            diagonal = abs(before[0] - after[0]) <= 1 and abs(before[1] - after[1]) <= 1
-            corner = (before[0] == pixel[0] or before[1] == pixel[1]) and \
-                (pixel[0] == after[0] or pixel[1] == after[1])
-            if diagonal and corner:
-                continue
-        out.append(pixel)
-    return out
-
-
-def vein_footprint(curve, width, n, scale, ox, oy):
-    """The pixels a vein of `width` px covers, drawn along its curve."""
-    mask = np.zeros((n, n), bool)
-    if width == 1:
-        for x, y in pixel_chain(curve, scale, ox, oy):
-            if 0 <= x < n and 0 <= y < n:
-                mask[y, x] = True
-        return mask
-    centres = np.arange(n) + 0.5
-    gx, gy = np.meshgrid(centres, centres)
-    points = np.stack([((gx - ox) / scale).ravel(), ((gy - oy) / scale).ravel()], 1)
-    distance = segment_distance(points, bezier(*curve, 199)).reshape(n, n) * scale
-    return distance <= width / 2
-
-
-def dilate(mask, steps):
-    """Grows a mask by `steps` pixels, corners included."""
-    h, w = mask.shape
-    for _ in range(steps):
-        padded = np.pad(mask, 1)
-        mask = np.logical_or.reduce(
-            [padded[1 + dy:1 + dy + h, 1 + dx:1 + dx + w] for dx, dy in EIGHT + ((0, 0),)])
-    return mask
+def enclosed(outline):
+    """The inside of a closed outline: the pixels off it that no path through
+    pixels off it, stepping sideways or up and down, joins to the border."""
+    inside = ~outline
+    for region in components(inside, FOUR):
+        if region[0].any() or region[-1].any() or region[:, 0].any() or region[:, -1].any():
+            inside &= ~region
+    return inside
 
 
 class Drawing:
-    """The mark drawn for one canvas size, every part a mask of whole pixels."""
+    """The mark drawn for one canvas size, each part as the share of every
+    pixel it covers."""
 
     def __init__(self, n):
         self.n = n
         self.scale = n / GRID
-        self.ox, self.oy, cov = placement(n)
-        self.silhouette = cov >= 0.5
-        self.rows = np.repeat((np.arange(n) + 0.5)[:, None], n, 1)
-        ring = max(1, round(n * RING_PER_PX))
-        self.ring = self.silhouette & (distance_to_outside(self.silhouette) <= ring)
-        self.inside = self.silhouette & ~self.ring
+        self.ox, self.oy = placement(n)
+        stroke, inside, veins = (sample(master, n, self.ox, self.oy, SAMPLES)
+                                 for master in masters())
+        self.stroke = stroke
+        self.solid = stroke | (inside & ~veins)
+        self.outline = cover(stroke, n)
+        self.filled = cover(self.solid, n)
+        # The pixels the shape tests read as the inside: off the outline, and
+        # cut off from the border by it.
+        self.inside = enclosed(self.outline >= 0.5)
+        self.rows = np.repeat(np.arange(n)[:, None], n, 1)
         rows = np.nonzero(self.inside.any(1))[0]
-        self.securing_row = self.fit_securing_row(rows[0])
-        self.levels = frame_levels(rows[-1] + 1, self.securing_row, rows[0])
-        self.veins = self.fit_veins()
-        self.dot, self.knockout = self.fit_dot()
+        securing_row = self.fit_securing_row(rows[0])
+        self.levels = frame_levels(rows[-1] + 1, securing_row, rows[0])
+        # The unsecured W is the outline alone, and the secured one is filled
+        # to its very tips, the rows the inside shares with the outline
+        # included.
+        self.levels[0] = n
+        self.levels[-1] = 0
+        self.dot, self.outline_cut, self.filled_cut = self.fit_dot()
+
+    def filled_rows(self, frame):
+        return (np.arange(self.n) + 0.5 >= self.levels[frame])[:, None]
 
     def fit_securing_row(self, top):
         """The first row the securing frame fills: the one under the design's
         line, or higher where the rows above it would still join the ears."""
         design = int(np.ceil(SECURING_LEVEL * self.scale + self.oy - 0.5))
+        least = math.ceil(self.n / 8)
         for row in range(design, top, -1):
-            if len(components(self.inside & (self.rows < row), FOUR)) == 2:
+            ears = components(self.inside & (self.rows < row), FOUR)
+            if len(ears) == 2 and min(int(ear.sum()) for ear in ears) >= least:
                 return row
         raise SystemExit(f'no fill line keeps the ears apart at {self.n} px')
 
-    def fit_veins(self):
-        """Cuts each vein into its ear at the widest weight both ears hold:
-        nearly whole along its path, and taking at most half of the ear. The
-        path may slide a pixel either way to land inside the ear. A size where
-        no weight fits keeps its ears whole, which no size reaches today."""
-        n, scale = self.n, self.scale
-        ears = self.inside & (self.rows < self.securing_row)
-        ear_regions = components(ears, FOUR)
-        shifts = sorted(((sx, sy) for sx in (-1, 0, 1) for sy in (-1, 0, 1)),
-                        key=lambda shift: abs(shift[0]) + abs(shift[1]))
-        for width in range(max(1, round(VEIN_WIDTH * scale)), 0, -1):
-            cuts = []
-            for curve in VEINS:
-                best = None
-                for sx, sy in shifts:
-                    footprint = vein_footprint(curve, width, n, scale, self.ox + sx, self.oy + sy)
-                    parts = components(footprint & ears, EIGHT)
-                    if not parts:
-                        continue
-                    cut = parts[0]
-                    share = cut.sum() / footprint.sum()
-                    if share >= VEIN_WHOLE:
-                        best = cut
-                        break
-                    if share >= VEIN_ENOUGH and (best is None or cut.sum() > best.sum()):
-                        best = cut
-                if best is None:
-                    break
-                ear = max(ear_regions, key=lambda region: int((region & best).sum()))
-                if best.sum() > VEIN_MAX_SHARE * ear.sum():
-                    break
-                cuts.append(best)
-            if len(cuts) == len(VEINS):
-                return np.logical_or.reduce(cuts)
-        return np.zeros((n, n), bool)
-
     def fit_dot(self):
-        """The dot near its place in the design whose ring cuts the least of the
-        W, and leaves every frame of the W in one piece."""
+        """The dot near its place in the design whose ring takes the least of
+        the W, and leaves every frame of the W in one piece."""
         n, scale = self.n, self.scale
-        diameter = max(DOT_MIN_PX, round(DOT_DIAMETER * scale))
-        gap = max(1, round(DOT_GAP * scale))
+        diameter = max(DOT_MIN_PX, DOT_DIAMETER * scale)
+        radius = diameter / 2
+        ring = radius + max(DOT_GAP_MIN_PX, DOT_GAP * scale)
         cx0 = DOT_CENTRE[0] * scale + self.ox
         cy0 = DOT_CENTRE[1] * scale + self.oy
-        half = 0.0 if diameter % 2 == 0 else 0.5
-        yy, xx = np.mgrid[0:n, 0:n] + 0.5
+        # An even width centred on a pixel corner, an odd one on a pixel centre:
+        # either way the disc spans whole pixels across.
+        half = 0.0 if round(diameter) % 2 == 0 else 0.5
+        coarse = (np.arange(n * COVERAGE_SAMPLES) + 0.5) / COVERAGE_SAMPLES
+        cy_grid, cx_grid = np.meshgrid(coarse, coarse, indexing='ij')
         candidates = []
         for jx in range(-DOT_TRAVEL, DOT_TRAVEL + 1):
             for jy in range(-DOT_TRAVEL, DOT_TRAVEL + 1):
                 cx = round(cx0 - half) + half + jx
                 cy = round(cy0 - half) + half + jy
-                if cx - diameter / 2 < 0 or cy - diameter / 2 < 0 or cx + diameter / 2 > n:
+                if cx - radius < 0 or cy - radius < 0 or cx + radius > n:
                     continue
-                dot = np.hypot(xx - cx, yy - cy) <= diameter / 2 + 1e-9
-                knockout = dilate(dot, gap)
-                cost = (knockout & self.silhouette).sum() + \
-                    DOT_TRAVEL_COST * np.hypot(cx - cx0, cy - cy0)
-                candidates.append((cost, jx, jy, dot, knockout))
-        candidates.sort(key=lambda candidate: candidate[:3])
-        for _, _, _, dot, knockout in candidates:
-            if all(len(components(self.mask(frame) & ~knockout, EIGHT)) == 1
+                knocked = cover(np.hypot(cx_grid - cx, cy_grid - cy) <= ring, n)
+                cost = (knocked * self.filled).sum() + DOT_TRAVEL_COST * np.hypot(cx - cx0, cy - cy0)
+                candidates.append((cost, jx, jy, cx, cy))
+        candidates.sort()
+        fine = (np.arange(n * SAMPLES) + 0.5) / SAMPLES
+        fy, fx = np.meshgrid(fine, fine, indexing='ij')
+        for _, _, _, cx, cy in candidates:
+            distance = np.hypot(fx - cx, fy - cy)
+            kept = distance > ring
+            dot = cover(distance <= radius, n)
+            outline_cut = cover(self.stroke & kept, n)
+            filled_cut = cover(self.solid & kept, n)
+            if all(self.apart(*separate(np.where(self.filled_rows(frame), filled_cut, outline_cut), dot))
                    for frame in range(len(self.levels))):
-                return dot, knockout
+                return dot, outline_cut, filled_cut
         raise SystemExit(f'no place for the notification dot at {n} px')
 
-    def mask(self, frame):
-        """The W of one frame: the ring, and the inside filled from the frame's
-        line down, veins cut."""
-        fill = self.inside & (self.rows >= self.levels[frame]) & ~self.veins
-        return self.ring | fill
+    @staticmethod
+    def apart(mark, dot):
+        """Whether the W is in one piece and the dot stands off it, reading
+        each where it covers at least half of a pixel."""
+        return (len(components(mark >= 0.5, EIGHT)) == 1
+                and len(components((mark >= 0.5) | (dot >= 0.5), EIGHT)) == 2)
 
     def frame(self, frame, notification):
-        """The W of one frame, and the dot when it carries one."""
-        mask = self.mask(frame)
+        """The W of one frame, and the dot when it carries one, each as the
+        share of every pixel it covers."""
+        rows = self.filled_rows(frame)
         if notification:
-            return mask & ~self.knockout, self.dot
-        return mask, np.zeros_like(mask)
+            return separate(np.where(rows, self.filled_cut, self.outline_cut), self.dot)
+        return np.where(rows, self.filled, self.outline), np.zeros((self.n, self.n))
+
+
+def separate(mark, dot):
+    """Gives each pixel the dot and the W both reach to the one covering more
+    of it. Such a pixel sits at the edge of both, where either covers a sliver,
+    and a blend of the two colours would be a third colour in the icon."""
+    shared = (mark > 0) & (dot > 0)
+    return np.where(shared & (dot >= mark), 0, mark), np.where(shared & (dot < mark), 0, dot)
 
 
 def rgb(colour):
@@ -434,9 +389,15 @@ def rgb(colour):
 
 
 def paint(mark, dot, colour, dot_colour):
+    """An RGBA image of the W and the dot, each pixel in the colour of the one
+    part it holds and as opaque as that part covers it."""
+    if ((mark > 0) & (dot > 0)).any():
+        raise SystemExit('a pixel holds both the W and the dot')
     image = np.zeros(mark.shape + (4,), np.uint8)
-    image[mark] = rgb(colour) + [255]
-    image[dot] = rgb(dot_colour) + [255]
+    image[mark > 0, :3] = rgb(colour)
+    image[dot > 0, :3] = rgb(dot_colour)
+    image[..., 3] = np.round((mark + dot) * 255).astype(np.uint8)
+    image[image[..., 3] == 0] = 0
     return image
 
 
