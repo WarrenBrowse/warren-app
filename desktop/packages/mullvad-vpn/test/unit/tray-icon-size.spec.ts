@@ -139,7 +139,9 @@ describe('the image the tray is handed', () => {
     ]);
   });
 
-  it('is the PNG itself on Linux, whose panels read the colours right', () => {
+  it('is the PNG itself on Linux, where Chromium hands the panel plain colours', () => {
+    // StatusIconLinuxDbus sends a PNG or the pixels read back by
+    // SkBitmap::getColor, both divided back by their opacity.
     const images = maker();
 
     const image = trayImage(images, 'linux', Buffer.alloc(7), 2);
