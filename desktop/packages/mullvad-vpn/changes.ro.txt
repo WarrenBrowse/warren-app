@@ -1,9 +1,6 @@
 ### Reparat
-- [Windows, macOS, Linux] Pictograma din bara de sistem și din bara de meniu e clară la orice
-  scalare a ecranului. Fiecare dimensiune de la 16 la 80 px e desenată pixel cu pixel, fără pixeli
-  acoperiți pe jumătate pe margini, iar aplicația îi dă barei dimensiunea pe care o afișează: pe
-  Windows la orice scalare de la 100 la 500 %, inclusiv cele personalizate; pe Linux la dimensiunea
-  pictogramelor din panourile GNOME și Plasma. După o schimbare de scalare făcută fără deconectare,
-  Windows poate lăsa zona de notificare deplasată cu o jumătate de pixel, ceea ce estompează toate
-  pictogramele din ea: aplicația își scoate atunci pictograma din bară pentru o secundă, după ce
-  schimbarea s-a încheiat, iar Windows o așază din nou pe pixeli întregi.
+- [Windows, macOS, Linux] Pictograma din bara de sistem și din bara de meniu are margini netede.
+  Versiunea 1.1.72 o desena doar din pixeli întregi, ceea ce transforma fiecare diagonală și curbă
+  a lui W într-o scară. Fiecare dimensiune e acum desenată cu marginile netezite pentru dimensiunea
+  ei, cum își desenează sistemul propriile pictograme, iar bara primește în continuare dimensiunea
+  pe care o afișează.

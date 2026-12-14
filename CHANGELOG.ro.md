@@ -30,11 +30,6 @@ extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`
   rândul contului se numește adresa portofelului, ca în aplicația desktop.
 
 ### Reparat
-- [Windows, macOS, Linux] Pictograma din bara de sistem și din bara de meniu are margini netede.
-  Versiunea 1.1.72 o desena doar din pixeli întregi, ceea ce transforma fiecare diagonală și curbă
-  a lui W într-o scară. Fiecare dimensiune e acum desenată cu marginile netezite pentru dimensiunea
-  ei, cum își desenează sistemul propriile pictograme, iar bara primește în continuare dimensiunea
-  pe care o afișează.
 - [iOS] Prezintă un drept de port cu fiecare cerere de port redirecționat, ca pe celelalte
   platforme, astfel încât serverele care îl cer acordă portul în loc să-l refuze.
 - [iOS] Semnează conexiunea cu portofelul afișat în aplicație. Folosea o cheie derivată din aceeași
@@ -71,6 +66,14 @@ extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`
 - [iOS] App Transport Security rămâne activ, iar cu extensia VPN se partajează doar sămânța
   portofelului.
 - [iOS] Schimbul de chei post-cuantic rămâne obligatoriu când setările nu pot fi citite.
+
+## [1.1.73] - 2026-12-14
+### Reparat
+- [Windows, macOS, Linux] Pictograma din bara de sistem și din bara de meniu are margini netede.
+  Versiunea 1.1.72 o desena doar din pixeli întregi, ceea ce transforma fiecare diagonală și curbă
+  a lui W într-o scară. Fiecare dimensiune e acum desenată cu marginile netezite pentru dimensiunea
+  ei, cum își desenează sistemul propriile pictograme, iar bara primește în continuare dimensiunea
+  pe care o afișează.
 
 ## [1.1.72] - 2026-12-14
 ### Reparat
