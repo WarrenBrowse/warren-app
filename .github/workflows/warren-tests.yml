@@ -665,6 +665,12 @@ jobs:
         shell: bash
         run: bash ci/test-release-without-identities.sh
 
+      # The production upload keystore never signs a beta APK.
+      - name: Android release keystore is production's alone
+        working-directory: .
+        shell: bash
+        run: bash ci/test-android-release-keystore.sh
+
       # The beta APK's signer check reads apksigner's report, whose format
       # changed with build-tools 37 and failed a release once.
       - name: Android signer check (shell tests)

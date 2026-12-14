@@ -1117,11 +1117,11 @@ jobs:
       sums: ${{ steps.sums.outputs.sums }}
     # Android is a first-class release platform: it builds and publishes the APK
     # (attached to the GitHub Release by publish-release) on every version tag,
-    # and it blocks the release like the desktop builds. Signing is opt-in: with
-    # ANDROID_KEYSTORE_BASE64 set it produces a signed release APK + AAB and
-    # uploads the AAB to the Play internal-test track; without it, the same
-    # release build type is signed with the runner's AGP debug key and the
-    # signer is asserted against android/fallback-signer.sha256 (rationale:
+    # and it blocks the release like the desktop builds. A production tag is
+    # signed with the release keystore (ANDROID_KEYSTORE_BASE64) and uploads the
+    # AAB to the Play internal-test track; a beta is always signed with the
+    # fallback key, the runner's AGP debug key, and its signer is asserted
+    # against android/fallback-signer.sha256 (rationale:
     # android/docs/BuildInstructions.md, "Release build without a keystore").
     needs: [tag-guard, tests]
     # The self-hosted Mac unless WARREN_RELEASE_RUNNERS says hosted
@@ -1132,10 +1132,13 @@ jobs:
       WARREN_CHANNEL: ${{ needs.tag-guard.outputs.channel }}
       WARREN_VERSION: ${{ needs.tag-guard.outputs.version }}
       WARREN_RELEASE_POOL: ${{ needs.tag-guard.outputs.pool }}
-      ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      # The release keystore is the production upload key: a beta signed with
+      # it could not update any published beta, which carries the fallback key
+      # (ci/test-android-release-keystore.sh).
+      ANDROID_KEYSTORE_B64: ${{ needs.tag-guard.outputs.channel == 'prod' && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ needs.tag-guard.outputs.channel == 'prod' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+      ANDROID_KEY_ALIAS: ${{ needs.tag-guard.outputs.channel == 'prod' && secrets.ANDROID_KEY_ALIAS || '' }}
+      ANDROID_KEY_PASSWORD: ${{ needs.tag-guard.outputs.channel == 'prod' && secrets.ANDROID_KEY_PASSWORD || '' }}
       # Raw service-account JSON (NOT base64): r0adkll/upload-google-play
       # expects the plain JSON via serviceAccountJsonPlainText.
       GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
@@ -1270,13 +1273,6 @@ jobs:
         working-directory: android
         run: ./gradlew app:assembleProdRelease app:bundleProdRelease --parallel
 
-      - name: Build signed AAB + APK (beta)
-        if: env.WARREN_CHANNEL == 'beta' && env.ANDROID_KEYSTORE_B64 != ''
-        working-directory: android
-        run: |
-          ./gradlew app:assembleBetaRelease app:bundleBetaRelease --parallel \
-            -Pwarren.app.config.override.versionCode="$WARREN_BETA_VERSION_CODE"
-
       # Prod never takes the debug-key fallback: its installs would be bound to
       # a key living on a runner (the Gradle build refuses it too,
       # checkProdReleaseSigning).
@@ -1286,14 +1282,13 @@ jobs:
           echo "::error::ANDROID_KEYSTORE_BASE64 secret not set; a prod release must be signed with the release keystore."
           exit 1
 
-      # No keystore: the release build type, signed with the runner's AGP debug
-      # key. APK only, a debug-signed AAB has no store to go to.
+      # The beta: the release build type, signed with the fallback key. APK
+      # only, a debug-signed AAB has no store to go to.
 
       - name: Build release APK signed with the runner debug key (beta)
-        if: env.WARREN_CHANNEL == 'beta' && env.ANDROID_KEYSTORE_B64 == ''
+        if: env.WARREN_CHANNEL == 'beta'
         working-directory: android
         run: |
-          echo "::warning::ANDROID_KEYSTORE_BASE64 secret not set; the release APK is signed with the runner's AGP debug key."
           ./gradlew app:assembleBetaRelease --parallel \
             -Pwarren.app.config.override.versionCode="$WARREN_BETA_VERSION_CODE"
 

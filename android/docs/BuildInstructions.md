@@ -148,8 +148,9 @@ A prod release refuses to build instead (`checkProdReleaseSigning`, run before
 `preProdReleaseBuild`), and the release workflow fails a `v*` tag that has no
 keystore secret.
 
-This is what the release workflow ships for the beta while no upload keystore
-exists. The beta is distributed as a direct APK, and Android upgrades an app in
+This is what the release workflow ships for the beta, always: the release
+keystore secrets are the production upload key, and the Android job reads them
+for a `v*` tag only (`ci/test-android-release-keystore.sh`). The beta is distributed as a direct APK, and Android upgrades an app in
 place only when the new APK carries the same signer as the installed one. The CI
 runner's debug keystore signed every beta APK published so far, so signing the
 optimised build (R8, release-profile Rust) with that key keeps every existing
@@ -178,7 +179,7 @@ generates a new one wherever it finds none. Two consequences:
   `WarrenVPN[-Beta]-<ver>-android-mapping.txt.gz`, the file that symbolicates
   the stack traces in a problem report from that build.
 
-A configured keystore takes precedence over the fallback.
+In a local build, a configured keystore takes precedence over the fallback.
 
 ## Build using nix devshell
 This is supported on Linux (x86_64) as well as macOS (x86_64 and aarch64).
