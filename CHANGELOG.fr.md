@@ -32,6 +32,11 @@ par l'application, gardez-le tel quel.
   portefeuille, et appeler la ligne du compte adresse du portefeuille, comme l'application desktop.
 
 ### Corrigé
+- [Windows, macOS, Linux] Dessiner l'icône de la barre des tâches et de la barre des menus avec des
+  bords lisses. La 1.1.72 la dessinait en pixels entiers, ce qui changeait chaque diagonale et
+  chaque courbe du W en escalier. Chaque taille est désormais dessinée avec des bords adoucis pour
+  cette taille, comme le système dessine ses propres icônes, et la barre reçoit toujours la taille
+  qu'elle affiche.
 - [iOS] Présenter un droit de port avec chaque demande de port redirigé, comme les autres
   plateformes, pour que les serveurs qui l'exigent accordent le port au lieu de le refuser.
 - [iOS] Signer la connexion avec le portefeuille affiché dans l'application. Elle utilisait une clé

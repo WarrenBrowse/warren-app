@@ -39,6 +39,10 @@ Line wrap the file at 100 chars.                                              Th
   call the account row the wallet address, as the desktop app does.
 
 ### Fixed
+- [Windows, macOS, Linux] Draw the tray icon with smooth edges. 1.1.72 drew it with whole pixels
+  only, which turned every diagonal and curve of the W into a staircase. Each size is now drawn with
+  its edges smoothed for that size, the way the system draws its own icons, and the tray still gets
+  the size it shows.
 - [iOS] Present a port entitlement with each forwarded port request, as the other platforms do, so
   the servers that require one grant the port instead of refusing it.
 - [iOS] Sign the connection with the wallet shown in the app. It used a key derived from the same
