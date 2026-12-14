@@ -665,6 +665,7 @@ mod tests {
         VerifiedRelayList {
             relays: WarrenRelayList::new(vec![inactive]),
             evicted: Vec::new(),
+            seal_rotations: Vec::new(),
             generation: 7,
             signed_at: 1_000,
             expires_at,
@@ -697,6 +698,7 @@ mod tests {
                 relay(4, "de", "198.51.100.4:51820"),
             ]),
             evicted: vec![endpoint_id(4)],
+            seal_rotations: Vec::new(),
             generation: 7,
             signed_at: 1_000,
             expires_at,
@@ -884,6 +886,7 @@ mod tests {
         let cached = || VerifiedRelayList {
             relays: WarrenRelayList::new(vec![listed(1, false), listed(4, true)]),
             evicted: Vec::new(),
+            seal_rotations: Vec::new(),
             generation: 7,
             signed_at: 1_000,
             expires_at: u64::MAX,

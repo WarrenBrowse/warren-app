@@ -684,6 +684,7 @@ mod tests {
                     signed_at: 1_700_000_000,
                     expires_at,
                     evicted,
+                    seal_rotations: Vec::new(),
                 },
                 &[key],
             )

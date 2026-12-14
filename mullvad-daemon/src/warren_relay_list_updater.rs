@@ -428,6 +428,7 @@ fn empty_relay_list() -> VerifiedRelayList {
     VerifiedRelayList {
         relays: WarrenRelayList::default(),
         evicted: Vec::new(),
+        seal_rotations: Vec::new(),
         generation: 0,
         signed_at: 0,
         expires_at: 0,
@@ -2184,6 +2185,7 @@ mod tests {
                     signed_at: 1_700_000_000,
                     expires_at: FAR_FUTURE,
                     evicted: Vec::new(),
+                    seal_rotations: Vec::new(),
                 },
                 &[key],
             )
