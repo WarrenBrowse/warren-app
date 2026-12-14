@@ -665,6 +665,18 @@ jobs:
         shell: bash
         run: bash ci/test-release-without-identities.sh
 
+      # The production Windows build signs with the Certum certificate held in
+      # SimplySign, opened by the account's one-time code (pwsh is on the image).
+      - name: Windows release signing through SimplySign
+        working-directory: .
+        shell: bash
+        run: bash ci/test-windows-release-signing.sh
+
+      - name: SimplySign one-time code
+        working-directory: .
+        shell: bash
+        run: bash ci/test-simplysign-totp.sh
+
       # The production upload keystore never signs a beta APK.
       - name: Android release keystore is production's alone
         working-directory: .

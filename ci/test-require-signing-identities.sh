@@ -26,8 +26,7 @@ all_set() {
 	WARREN_CSC_LINK_MACOS=x WARREN_CSC_KEY_PASSWORD_MACOS=x \
 		WARREN_CSC_INSTALLER_LINK_MACOS=x WARREN_CSC_INSTALLER_KEY_PASSWORD_MACOS=x \
 		WARREN_NOTARIZE_KEYCHAIN=x WARREN_NOTARIZE_KEYCHAIN_PROFILE=x \
-		AZURE_TENANT_ID=x AZURE_CLIENT_ID=x AZURE_CLIENT_SECRET=x \
-		TRUSTED_SIGNING_ENDPOINT=x TRUSTED_SIGNING_ACCOUNT=x TRUSTED_SIGNING_PROFILE=x \
+		SIMPLYSIGN_USER=x SIMPLYSIGN_TOTP_SECRET=x SIMPLYSIGN_CERT_SHA1=x \
 		ANDROID_KEYSTORE_BASE64=x ANDROID_KEYSTORE_PASSWORD=x \
 		ANDROID_KEY_ALIAS=x ANDROID_KEY_PASSWORD=x \
 		GOOGLE_PLAY_SERVICE_ACCOUNT_JSON=x WARREN_UPDATE_SIGNING_KEY=x \
@@ -48,16 +47,16 @@ check "a production tag with every identity passes" 0 \
 	"$(status all_set bash "$SCRIPT" prod)"
 # The pkg is signed with the Developer ID Installer identity, a certificate of
 # its own. A signed but unnotarized pkg is still refused by Gatekeeper, and
-# build.sh notarizes only with both the keychain and its profile. The Windows installer
-# is signed through the cloud signing service wired in
-# ci/codemagic/windows-release.sh. The keystore is useless without its
+# build.sh notarizes only with both the keychain and its profile. The Windows
+# installer is signed with the Certum certificate held in SimplySign, which
+# ci/codemagic/simplysign-login.ps1 opens with the account and its TOTP seed and
+# build.sh selects by thumbprint. The keystore is useless without its
 # password, alias and key password, and the prod app reaches Android users
 # through the Play upload only.
 for missing in WARREN_CSC_LINK_MACOS WARREN_CSC_KEY_PASSWORD_MACOS \
 	WARREN_CSC_INSTALLER_LINK_MACOS WARREN_CSC_INSTALLER_KEY_PASSWORD_MACOS \
 	WARREN_NOTARIZE_KEYCHAIN WARREN_NOTARIZE_KEYCHAIN_PROFILE \
-	AZURE_TENANT_ID AZURE_CLIENT_ID AZURE_CLIENT_SECRET \
-	TRUSTED_SIGNING_ENDPOINT TRUSTED_SIGNING_ACCOUNT TRUSTED_SIGNING_PROFILE \
+	SIMPLYSIGN_USER SIMPLYSIGN_TOTP_SECRET SIMPLYSIGN_CERT_SHA1 \
 	ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS \
 	ANDROID_KEY_PASSWORD GOOGLE_PLAY_SERVICE_ACCOUNT_JSON \
 	WARREN_UPDATE_SIGNING_KEY; do

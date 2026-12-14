@@ -249,19 +249,11 @@ if [[ "$SIGN" == "true" ]]; then
         # macOS: This needs to be set to 'true' to activate signing, even when CSC_LINK is set.
         export CSC_IDENTITY_AUTO_DISCOVERY=true
     elif [[ "$(uname -s)" == "MINGW"* ]]; then
-        # Windows supports two signing backends, selected by
-        # WARREN_WIN_SIGN_BACKEND (consumed by the sign_win function):
-        #   - "trusted-signing": Azure Trusted Signing (cloud HSM). No local
-        #     certificate or thumbprint; auth comes from the AZURE_* env vars.
-        #   - "thumbprint" (default): legacy signtool -sha1 against a cert
-        #     already imported into the Windows cert store (CERT_HASH).
-        if [[ "${WARREN_WIN_SIGN_BACKEND:-thumbprint}" == "trusted-signing" ]]; then
-            : "${WARREN_TS_DLIB:?WARREN_TS_DLIB must point to Azure.CodeSigning.Dlib.dll}"
-            : "${WARREN_TS_METADATA:?WARREN_TS_METADATA must point to the Trusted Signing metadata JSON}"
-        elif [[ -z ${CERT_HASH-} ]]; then
+        # signtool signs with the certificate of the Windows store whose
+        # thumbprint is CERT_HASH (sign_win).
+        if [[ -z ${CERT_HASH-} ]]; then
             log_error "Neither CERT_HASH nor WARREN_CERT_HASH is set. One must be set to the"
-            log_error "thumbprint of the signing certificate (or set"
-            log_error "WARREN_WIN_SIGN_BACKEND=trusted-signing to use Azure Trusted Signing)."
+            log_error "thumbprint of the signing certificate."
             exit 1
         fi
 
@@ -301,51 +293,20 @@ fi
 # Compile and build
 ################################################################################
 
-# Sign all binaries passed as arguments to this function.
-#
-# The signing backend is selected by WARREN_WIN_SIGN_BACKEND:
-#   - "trusted-signing": Azure Trusted Signing (cloud HSM, no local .pfx or
-#     hardware token). signtool loads the Azure dlib (WARREN_TS_DLIB) and reads
-#     the account/profile from the metadata file (WARREN_TS_METADATA); Azure
-#     authentication is taken from the standard AZURE_* env vars by the SDK.
-#   - "thumbprint" (default): legacy signtool -sha1 against a certificate that
-#     is already present in the Windows cert store (CERT_HASH). Only valid for
-#     pre-June-2023 certs, internal/self-signed certs, or a self-hosted runner
-#     physically holding a hardware token. Public OV/EV certs issued today can
-#     no longer be exported as a .pfx, so new setups should use trusted-signing.
+# Sign all binaries passed as arguments to this function, with the certificate
+# of the Windows store whose thumbprint is CERT_HASH. A public OV/EV key lives on
+# FIPS 140-2 hardware since June 2023, so that certificate is a hardware token's
+# or a cloud one presented as a virtual smart card (Certum SimplySign in the
+# release job, ci/codemagic/simplysign-login.ps1).
 function sign_win {
     local NUM_RETRIES=3
-    local backend="${WARREN_WIN_SIGN_BACKEND:-thumbprint}"
-    local -a sign_args
-
-    case "$backend" in
-        trusted-signing)
-            : "${WARREN_TS_DLIB:?WARREN_TS_DLIB must point to Azure.CodeSigning.Dlib.dll}"
-            : "${WARREN_TS_METADATA:?WARREN_TS_METADATA must point to the Trusted Signing metadata JSON}"
-            sign_args=(
-                -v -debug
-                -fd SHA256
-                -tr "${WARREN_TS_TIMESTAMP_URL:-http://timestamp.acs.microsoft.com}" -td SHA256
-                -d "Warren VPN"
-                -du "https://github.com/WarrenBrowse/warren-app"
-                -dlib "$WARREN_TS_DLIB"
-                -dmdf "$WARREN_TS_METADATA"
-            )
-            ;;
-        thumbprint)
-            : "${CERT_HASH:?The CERT_HASH environment variable must be set to the thumbprint of the signing key}"
-            sign_args=(
-                -tr http://timestamp.digicert.com -td sha256
-                -fd sha256 -d "Warren VPN"
-                -du "https://github.com/WarrenBrowse/warren-app"
-                -sha1 "$CERT_HASH"
-            )
-            ;;
-        *)
-            log_error "Unknown WARREN_WIN_SIGN_BACKEND='$backend' (expected 'trusted-signing' or 'thumbprint')"
-            return 1
-            ;;
-    esac
+    : "${CERT_HASH:?The CERT_HASH environment variable must be set to the thumbprint of the signing key}"
+    local -a sign_args=(
+        -tr http://timestamp.digicert.com -td sha256
+        -fd sha256 -d "Warren VPN"
+        -du "https://github.com/WarrenBrowse/warren-app"
+        -sha1 "$CERT_HASH"
+    )
 
     for binary in "$@"; do
         # Try multiple times in case the timestamp server cannot

@@ -58,17 +58,17 @@ fi
 # macOS: the Developer ID Application certificate for the app, the Developer
 # ID Installer certificate for the pkg, and the notarization keychain and
 # profile (Gatekeeper refuses a signed pkg that is not notarized, and build.sh
-# notarizes only with both). Windows: the cloud signing service
-# ci/codemagic/windows-release.sh signs through; a different provider replaces
-# these names in the same change that wires it. Android: the upload keystore
+# notarizes only with both). Windows: the Certum SimplySign account and its
+# TOTP seed, which open the cloud certificate on the runner
+# (ci/codemagic/simplysign-login.ps1), and that certificate's thumbprint, by
+# which build.sh signs. Android: the upload keystore
 # with its passwords and alias, and the Play service account, since the prod
 # app reaches Android users through the store only.
 if [ "$channel" = prod ]; then
     for name in WARREN_CSC_LINK_MACOS WARREN_CSC_KEY_PASSWORD_MACOS \
         WARREN_CSC_INSTALLER_LINK_MACOS WARREN_CSC_INSTALLER_KEY_PASSWORD_MACOS \
         WARREN_NOTARIZE_KEYCHAIN WARREN_NOTARIZE_KEYCHAIN_PROFILE \
-        AZURE_TENANT_ID AZURE_CLIENT_ID AZURE_CLIENT_SECRET \
-        TRUSTED_SIGNING_ENDPOINT TRUSTED_SIGNING_ACCOUNT TRUSTED_SIGNING_PROFILE \
+        SIMPLYSIGN_USER SIMPLYSIGN_TOTP_SECRET SIMPLYSIGN_CERT_SHA1 \
         ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS \
         ANDROID_KEY_PASSWORD GOOGLE_PLAY_SERVICE_ACCOUNT_JSON \
         WARREN_UPDATE_SIGNING_KEY; do

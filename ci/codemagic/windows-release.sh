@@ -32,28 +32,17 @@ case "${1:?usage: windows-release.sh <prepare|sources|build|stage>}" in
         ;;
     build)
         enter_tools
-        # Azure Trusted Signing keeps the key in Azure and signs through
-        # signtool's dlib, so no key material reaches the machine. Its
-        # credentials come from the app's `windows_signing` Codemagic variable
-        # group; without them the build is unsigned, which is the state every
-        # Warren release is in today.
+        # The Certum certificate's key stays in Certum's cloud: signed in,
+        # SimplySign Desktop presents it as a virtual smart card and signtool
+        # finds it by thumbprint. release.yml hands the account to a
+        # production build only; without it the build is unsigned.
         sign=()
-        if [ -n "${AZURE_CLIENT_ID:-}" ]; then
-            ts="$CM_TOOLS/trusted-signing"
-            nuget install Microsoft.Trusted.Signing.Client -OutputDirectory "$(cygpath -w "$ts")" \
-                -Source https://api.nuget.org/v3/index.json > /dev/null
-            dlib="$(find "$ts" -path '*x64*' -name Azure.CodeSigning.Dlib.dll | head -1)"
-            [ -n "$dlib" ] || { echo "::error::Azure.CodeSigning.Dlib.dll not found" >&2; exit 1; }
-            meta="$CM_TOOLS/trusted-signing-metadata.json"
-            printf '{"Endpoint":"%s","CodeSigningAccountName":"%s","CertificateProfileName":"%s"}\n' \
-                "$TRUSTED_SIGNING_ENDPOINT" "$TRUSTED_SIGNING_ACCOUNT" "$TRUSTED_SIGNING_PROFILE" > "$meta"
-            WARREN_TS_DLIB="$(cygpath -w "$dlib")"
-            WARREN_TS_METADATA="$(cygpath -w "$meta")"
-            export WARREN_TS_DLIB WARREN_TS_METADATA
-            export WARREN_WIN_SIGN_BACKEND=trusted-signing
+        if [ -n "${SIMPLYSIGN_USER:-}" ]; then
+            timed pwsh -NoProfile -NonInteractive -File ci/codemagic/simplysign-login.ps1
+            export CERT_HASH="$SIMPLYSIGN_CERT_SHA1"
             sign=(--sign)
         else
-            echo "::warning::AZURE_CLIENT_ID not set; producing an unsigned build"
+            echo "::warning::SIMPLYSIGN_USER not set; producing an unsigned build"
         fi
         export TARGETS=x86_64-pc-windows-msvc
         [ "$WARREN_CHANNEL" = beta ] && export WARREN_PRODUCT_ENV=beta

@@ -39,8 +39,8 @@ The two platforms are NOT symmetric on what an entity buys you.
   requires the developer to be located in the US or Canada, and the
   *organization* path requires roughly three years of verifiable operating
   history, which a freshly registered warrenBrowse SRL will not have. Both are
-  Microsoft's own documented rules, so the workflow's Trusted Signing path stays
-  wired and unusable for now.
+  Microsoft's own documented rules. The release workflow signs through Certum
+  SimplySign instead (`docs/signing-accounts-agent-runbook.md` section 3).
 
 So Windows means a classic Authenticode certificate from a CA in the Microsoft
 Trusted Root Program. Since 2023-06-01 the private key must live on certified
@@ -121,13 +121,12 @@ Linux `.deb`/`.rpm` are unsigned by convention (users verify via SHA-256 checksu
 ## Windows: Authenticode OV (or EV) certificate
 
 > **Read "No company yet" above first.** Since 2023-06-01 CAs no longer deliver OV/EV
-> certificates as a downloadable `.pfx` (keys must live on certified hardware), so the release
-> workflow was migrated to **Azure Trusted Signing**
-> (`WARREN_WIN_SIGN_BACKEND=trusted-signing`, see `signing-accounts-agent-runbook.md` § 3).
-> That path is currently unreachable for us (US/Canada only for individuals, three years of
-> operating history for organizations), so the realistic route is a CA certificate signed
-> through that CA's cloud service. The `WARREN_CSC_LINK_WIN` path below assumes a downloadable
-> `.pfx` and only applies to a pre-existing one.
+> certificates as a downloadable `.pfx` (keys must live on certified hardware). The release
+> workflow signs with a **Certum Standard Code Signing** certificate held in SimplySign, its
+> cloud service: the production Windows job signs in with `SIMPLYSIGN_USER` and
+> `SIMPLYSIGN_TOTP_SECRET`, and `build.sh` signs by `SIMPLYSIGN_CERT_SHA1`
+> (`signing-accounts-agent-runbook.md` section 3). The steps below describe the older
+> downloadable `.pfx` model and apply to none of today's certificates.
 
 1. Purchase a code-signing certificate from a recognized CA: **IV** (Individual Validation) while
    there is no company, **OV** (Organization Validation) once there is one. Recommended vendors:

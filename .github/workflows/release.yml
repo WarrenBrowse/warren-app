@@ -300,12 +300,9 @@ jobs:
           WARREN_CSC_INSTALLER_LINK_MACOS: ${{ secrets.WARREN_CSC_INSTALLER_LINK_MACOS }}
           WARREN_CSC_INSTALLER_KEY_PASSWORD_MACOS: ${{ secrets.WARREN_CSC_INSTALLER_KEY_PASSWORD_MACOS }}
           WARREN_NOTARIZE_KEYCHAIN_PROFILE: ${{ secrets.WARREN_NOTARIZE_KEYCHAIN_PROFILE }}
-          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
-          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
-          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
-          TRUSTED_SIGNING_ENDPOINT: ${{ secrets.TRUSTED_SIGNING_ENDPOINT }}
-          TRUSTED_SIGNING_ACCOUNT: ${{ secrets.TRUSTED_SIGNING_ACCOUNT }}
-          TRUSTED_SIGNING_PROFILE: ${{ secrets.TRUSTED_SIGNING_PROFILE }}
+          SIMPLYSIGN_USER: ${{ secrets.SIMPLYSIGN_USER }}
+          SIMPLYSIGN_TOTP_SECRET: ${{ secrets.SIMPLYSIGN_TOTP_SECRET }}
+          SIMPLYSIGN_CERT_SHA1: ${{ secrets.SIMPLYSIGN_CERT_SHA1 }}
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           WARREN_UPDATE_SIGNING_KEY: ${{ secrets.WARREN_UPDATE_SIGNING_KEY }}
           WARREN_UPDATE_SIGNING_SEED_BETA: ${{ secrets.WARREN_UPDATE_SIGNING_SEED_BETA }}
@@ -854,14 +851,13 @@ jobs:
     # intermediate of another channel can reach a release (the beta-v1.1.9
     # winfw.dll carried prod WFP keys through a restored cache).
     #
-    # Windows binaries are signed with Azure Trusted Signing (cloud HSM) once
-    # AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET,
-    # TRUSTED_SIGNING_ENDPOINT, TRUSTED_SIGNING_ACCOUNT and
-    # TRUSTED_SIGNING_PROFILE reach the build's environment; since 1 June 2023
-    # an OV/EV code-signing key must live on FIPS 140-2 hardware, so the
-    # downloadable-.pfx model no longer works. None is set today and the
-    # installers ship unsigned; the job hands them to the build the day they
-    # exist, and a prod tag is refused without them (tag-guard).
+    # A production build is signed with the Certum code signing certificate,
+    # whose key stays in Certum's cloud (SimplySign): an OV/EV key must live on
+    # FIPS 140-2 hardware since 1 June 2023, so no .pfx exists to hand over.
+    # ci/codemagic/windows-release.sh signs in to SimplySign with the account
+    # and its TOTP seed, and build.sh signs by the certificate's thumbprint
+    # (ci/test-windows-release-signing.sh). The beta never reads them and ships
+    # unsigned; a prod tag is refused without them (tag-guard).
     runs-on: windows-2025
     timeout-minutes: 150
     env:
@@ -869,12 +865,9 @@ jobs:
       WARREN_CHANNEL: ${{ needs.tag-guard.outputs.channel }}
       WARREN_VERSION: ${{ needs.tag-guard.outputs.version }}
       WARREN_API_URL: ${{ needs.tag-guard.outputs.api-url }}
-      AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
-      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
-      AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
-      TRUSTED_SIGNING_ENDPOINT: ${{ secrets.TRUSTED_SIGNING_ENDPOINT }}
-      TRUSTED_SIGNING_ACCOUNT: ${{ secrets.TRUSTED_SIGNING_ACCOUNT }}
-      TRUSTED_SIGNING_PROFILE: ${{ secrets.TRUSTED_SIGNING_PROFILE }}
+      SIMPLYSIGN_USER: ${{ needs.tag-guard.outputs.channel == 'prod' && secrets.SIMPLYSIGN_USER || '' }}
+      SIMPLYSIGN_TOTP_SECRET: ${{ needs.tag-guard.outputs.channel == 'prod' && secrets.SIMPLYSIGN_TOTP_SECRET || '' }}
+      SIMPLYSIGN_CERT_SHA1: ${{ needs.tag-guard.outputs.channel == 'prod' && secrets.SIMPLYSIGN_CERT_SHA1 || '' }}
     steps:
       - name: Allow long paths
         run: git config --system core.longpaths true
