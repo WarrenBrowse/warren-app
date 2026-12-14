@@ -68,16 +68,16 @@ pub use warrenguard_transport::supervisor::{OverlapSwapObserver, PreSwapCheck};
 /// Project a [`MultiHopConfig`] (a circuit the directory selected) into the
 /// [`CircuitTarget`] the supervisor migrates onto: the relay + exit identity,
 /// nothing else (the operational key + client identity are circuit-invariant).
+/// The seal keys move with the exit ([`MultiHopConfig::seal_keys`]), so a
+/// cross-exit migration keeps the post-quantum seal and the rotating keys.
 #[must_use]
 pub fn migration_target(cfg: &MultiHopConfig) -> CircuitTarget {
+    let seal = cfg.seal_keys();
     CircuitTarget {
         relay: std::sync::Arc::new(cfg.relay.clone()),
         exit_id: cfg.exit.exit_id,
-        exit_x25519_multihop_pubkey: cfg.exit.exit_x25519_multihop_pubkey,
-        // Retarget the exit's ML-KEM key with the exit so a cross-exit
-        // migration keeps the PQ seal; `None` when the operational signature
-        // does not cover a key.
-        exit_mlkem768_pubkey: cfg.signed_mlkem768_pubkey(),
+        exit_x25519_multihop_pubkey: seal.classical,
+        exit_mlkem768_pubkey: seal.encapsulation_key,
     }
 }
 /// What the daemon's drain pass did about a draining exit, which is what the
@@ -1698,13 +1698,15 @@ impl WarrenTunnelMonitor {
         let floors = warren_app_routes::client_floor::session_floors(
             warren_app_routes::seal_floor(params.require_pq),
         );
+        // The keys the relay list held certifies for the exit, else its
+        // descriptor's, the post-quantum one only under the operational
+        // signature.
+        let seal = cfg.seal_keys();
         let supervisor_config = SupervisorConfig {
             relay: Arc::new(cfg.relay.clone()),
             exit_id: cfg.exit.exit_id,
-            exit_x25519_multihop_pubkey: cfg.exit.exit_x25519_multihop_pubkey,
-            // The PQ X-Wing seal when the operational signature covers the
-            // exit's ML-KEM key; `None` keeps the classical seal.
-            exit_mlkem768_pubkey: cfg.signed_mlkem768_pubkey(),
+            exit_x25519_multihop_pubkey: seal.classical,
+            exit_mlkem768_pubkey: seal.encapsulation_key,
             operational_pubkey: cfg.operational_pubkey,
             // Copy the signing key field-by-field rather than cloning the
             // parent WarrenTunnelParameters struct (which is not Clone).

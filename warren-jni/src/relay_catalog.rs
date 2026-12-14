@@ -122,6 +122,10 @@ pub(crate) struct HeldList {
     pub json: String,
     /// The held list's version: only a newer read replaces it.
     pub version: ListVersion,
+    /// The seal rotation statements the list carries, which the sessions of
+    /// this process seal to once it is held
+    /// (`warren_app_routes::SealRotations`).
+    pub seal_rotations: Vec<Vec<u8>>,
 }
 
 /// Why a verified read leaves the held list serving.
@@ -161,6 +165,7 @@ pub(crate) fn admit(
     Ok(HeldList {
         json: serde_json::Value::Array(rows).to_string(),
         version,
+        seal_rotations: read.seal_rotations.clone(),
     })
 }
 
@@ -437,6 +442,16 @@ pub(crate) mod tests {
         let named = serde_json::json!([hex::encode([2u8; 32]), hex::encode([9u8; 32])]);
         assert_eq!(rows[0]["evicted"], named);
         assert_eq!(rows[1]["evicted"], named);
+    }
+
+    #[test]
+    fn the_list_admitted_holds_the_seal_rotations_its_read_carries() {
+        let mut rotating = read(&[1, 2], 1, 1_700_000_000);
+        rotating.seal_rotations = vec![vec![0x5e; 3]];
+
+        let served = held(&rotating);
+
+        assert_eq!(served.seal_rotations, vec![vec![0x5e; 3]]);
     }
 
     /// A process that starts during a stall has nothing to keep serving: the

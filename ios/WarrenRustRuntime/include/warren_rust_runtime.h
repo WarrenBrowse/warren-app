@@ -754,9 +754,11 @@ int64_t warren_multihop_check_generation(const char *directory_json,
  * on it). A copy expired, below the high-water mark at
  * `generation_state_path`, or refused by the dial's check
  * (`warren_multihop_check_generation`) is refused inside the read, before
- * its route is marked, so a verified copy needs no second check. Blocks on the
- * network: call it off the main thread. Null only when the tunnel feature is
- * off or the answer cannot be rendered.
+ * its route is marked, so a verified copy needs no second check. The `/v3`
+ * exit list is read beside it, for the seal rotation statements the sessions
+ * of this process seal to. Blocks on the network: call it off the main
+ * thread. Null only when the tunnel feature is off or the answer cannot be
+ * rendered.
  *
  * The returned pointer must be passed to
  * `warren_multihop_directory_v3_free` exactly once.

@@ -1392,11 +1392,12 @@ fn main_supervisor_config(
     tokens: SessionTokenProvider,
     ip_assign: IpAssignChannel,
 ) -> SupervisorConfig {
+    let seal = circuit.seal_keys();
     SupervisorConfig {
         relay: Arc::new(circuit.relay.clone()),
         exit_id: circuit.exit.exit_id,
-        exit_x25519_multihop_pubkey: circuit.exit.exit_x25519_multihop_pubkey,
-        exit_mlkem768_pubkey: circuit.signed_mlkem768_pubkey(),
+        exit_x25519_multihop_pubkey: seal.classical,
+        exit_mlkem768_pubkey: seal.encapsulation_key,
         operational_pubkey: circuit.operational_pubkey,
         client_signing: ed25519_dalek::SigningKey::from_bytes(&rand::random()),
         bind_addr: SocketAddr::from((Ipv4Addr::UNSPECIFIED, 0)),

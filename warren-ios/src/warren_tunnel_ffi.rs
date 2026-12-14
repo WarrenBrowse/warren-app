@@ -1356,13 +1356,13 @@ impl warrenguard_transport::migration_watchdog::MigrationIo for IosMigrationIo {
 fn circuit_target(
     circuit: crate::warren_multihop_directory::SelectedCircuit,
 ) -> warrenguard_transport::supervisor::CircuitTarget {
-    let exit_mlkem768_pubkey = circuit.signed_mlkem768_pubkey();
-    record_seal(circuit.exit.exit_id, exit_mlkem768_pubkey.as_deref());
+    let seal = circuit.seal_keys();
+    record_seal(circuit.exit.exit_id, seal.encapsulation_key.as_deref());
     warrenguard_transport::supervisor::CircuitTarget {
-        exit_mlkem768_pubkey,
+        exit_mlkem768_pubkey: seal.encapsulation_key,
         relay: std::sync::Arc::new(circuit.relay),
         exit_id: circuit.exit.exit_id,
-        exit_x25519_multihop_pubkey: circuit.exit.exit_x25519_multihop_pubkey,
+        exit_x25519_multihop_pubkey: seal.classical,
     }
 }
 
@@ -1735,18 +1735,19 @@ fn spawn_multi_hop(
         let idle_cover = idle_cover_active(warrenguard_config::knobs::idle_cover_enabled(), false);
         let rtt_store = std::sync::Arc::clone(&arc_for_task.entry_rtt);
         let dialled_exit = circuit.exit.exit_id;
-        let exit_mlkem768_pubkey = circuit.signed_mlkem768_pubkey();
-        record_seal(circuit.exit.exit_id, exit_mlkem768_pubkey.as_deref());
+        // The keys the exit list held certifies for the exit, else its
+        // descriptor's, the post-quantum one only under the operational
+        // signature.
+        let seal = circuit.seal_keys();
+        record_seal(circuit.exit.exit_id, seal.encapsulation_key.as_deref());
         // Raised by the signed floor of each verified directory, read on
         // every dial of the session.
         let floors = crate::warren_multihop_directory::session_floors(seal_floor);
         let cfg = SupervisorConfig {
             relay: std::sync::Arc::new(circuit.relay),
             exit_id: circuit.exit.exit_id,
-            exit_x25519_multihop_pubkey: circuit.exit.exit_x25519_multihop_pubkey,
-            // The PQ X-Wing seal when the operational signature covers the
-            // exit's ML-KEM key; `None` keeps the classical seal.
-            exit_mlkem768_pubkey,
+            exit_x25519_multihop_pubkey: seal.classical,
+            exit_mlkem768_pubkey: seal.encapsulation_key,
             operational_pubkey: circuit.operational_pubkey,
             client_signing: signing_key,
             bind_addr,
@@ -3365,9 +3366,11 @@ const DIRECTORY_V3_READ_DEADLINE: std::time::Duration = std::time::Duration::fro
 /// on it). A copy expired, below the high-water mark at
 /// `generation_state_path`, or refused by the dial's check
 /// (`warren_multihop_check_generation`) is refused inside the read, before
-/// its route is marked, so a verified copy needs no second check. Blocks on the
-/// network: call it off the main thread. Null only when the tunnel feature is
-/// off or the answer cannot be rendered.
+/// its route is marked, so a verified copy needs no second check. The `/v3`
+/// exit list is read beside it, for the seal rotation statements the sessions
+/// of this process seal to. Blocks on the network: call it off the main
+/// thread. Null only when the tunnel feature is off or the answer cannot be
+/// rendered.
 ///
 /// The returned pointer must be passed to
 /// `warren_multihop_directory_v3_free` exactly once.
@@ -3430,10 +3433,24 @@ pub unsafe extern "C" fn warren_multihop_directory_v3_read(
                         }
                         read.await
                     };
+                    // The tunnel process reads no exit list for the location
+                    // picker, so the seal rotation statements its dials seal
+                    // to are read here, beside the directory they verify
+                    // against, under the same deadline and never in its way.
+                    let rotations = crate::warren_exit_directory::read_v3_seal_rotations(
+                        follower(Anchor::ServerKey),
+                        &get,
+                        now,
+                    );
                     runtime.block_on(async {
-                        tokio::time::timeout(DIRECTORY_V3_READ_DEADLINE, followed_then_read)
-                            .await
-                            .unwrap_or(DirectoryV3Read::Unanswered)
+                        let (directory, rotations) = tokio::join!(
+                            tokio::time::timeout(DIRECTORY_V3_READ_DEADLINE, followed_then_read),
+                            tokio::time::timeout(DIRECTORY_V3_READ_DEADLINE, rotations),
+                        );
+                        if let Ok(Some(statements)) = rotations {
+                            crate::warren_multihop_directory::adopt_seal_rotations(statements);
+                        }
+                        directory.unwrap_or(DirectoryV3Read::Unanswered)
                     })
                 }
                 _ => DirectoryV3Read::Unanswered,

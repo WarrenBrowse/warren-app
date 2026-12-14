@@ -265,11 +265,12 @@ pub(crate) fn route_supervisor_config(
     ip_assign: IpAssignChannel,
 ) -> SupervisorConfig {
     let floors = crate::client_floor::session_floors(crate::seal_floor(config.require_pq));
+    let seal = circuit.seal_keys();
     SupervisorConfig {
         relay: Arc::new(circuit.relay.clone()),
         exit_id: circuit.exit.exit_id,
-        exit_x25519_multihop_pubkey: circuit.exit.exit_x25519_multihop_pubkey,
-        exit_mlkem768_pubkey: circuit.signed_mlkem768_pubkey(),
+        exit_x25519_multihop_pubkey: seal.classical,
+        exit_mlkem768_pubkey: seal.encapsulation_key,
         operational_pubkey: circuit.operational_pubkey,
         // The supervisor wants a key, and under tokens-only or route admission
         // it never proves possession of it: a random one keeps the wallet out
@@ -945,6 +946,30 @@ mod tests {
         assert!(built.enable_daita);
         assert_eq!(built.min_suite, warrenguard_transport::KemSuite::XWing768);
         assert_eq!(built.n_connections, 1);
+    }
+
+    #[test]
+    fn a_route_session_seals_to_the_key_the_relay_list_held_certifies_for_its_exit() {
+        use crate::seal_rotation::fixture::{current_classical_statement, exit, node_key};
+        // The only test of this binary that writes the process holder: the
+        // exit it certifies is named by no other circuit here.
+        let rotated = [0x5b; 32];
+        crate::SealRotations::process().adopt(&[current_classical_statement(
+            &node_key(0x5a),
+            0x5a,
+            rotated,
+        )]);
+        let mut rotating = circuit();
+        rotating.exit = exit(0x5a);
+        let config = RouteSessionConfig::new(None);
+
+        let sealed =
+            route_supervisor_config(&rotating, &config, &tokens_only(), IpAssignChannel::new());
+        let unnamed =
+            route_supervisor_config(&circuit(), &config, &tokens_only(), IpAssignChannel::new());
+
+        assert_eq!(sealed.exit_x25519_multihop_pubkey, rotated);
+        assert_eq!(unnamed.exit_x25519_multihop_pubkey, [9; 32]);
     }
 
     #[test]

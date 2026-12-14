@@ -90,6 +90,70 @@ impl SelectedCircuit {
     pub fn signed_mlkem768_pubkey(&self) -> Option<Vec<u8>> {
         warrenguard_multihop::signed_exit_seal_key(&self.operational_pubkey, &self.exit)
     }
+
+    /// The keys every dial of this circuit seals its setups with: those the
+    /// exit list this process holds certifies for the exit under the node key
+    /// its descriptor names, else the descriptor's own
+    /// ([`adopt_seal_rotations`]).
+    #[must_use]
+    pub fn seal_keys(&self) -> SealKeys {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.as_secs());
+        // The shared rule reads the id, the node key and the seal keys of
+        // the exit the directory projects: the dial fields are left empty.
+        let mut view = [warren_discovery_core::VerifiedExit {
+            exit_id: *self.exit.exit_id.as_bytes(),
+            exit_ed25519_pubkey: self.exit.exit_ed25519_pubkey,
+            exit_x25519_multihop_pubkey: self.exit.exit_x25519_multihop_pubkey,
+            endpoint: std::net::SocketAddr::from((std::net::Ipv4Addr::UNSPECIFIED, 0)),
+            endpoint_v6: None,
+            country: String::new(),
+            asn: 0,
+            city: String::new(),
+            weight: 0,
+            dns_disabled: self.exit.dns_disabled,
+            cover_domain: None,
+            tcp_fallback: false,
+            edge_cert_sha256: None,
+            exit_mlkem768_pubkey: self.signed_mlkem768_pubkey(),
+        }];
+        warren_discovery_core::apply_seal_rotations(
+            &mut view,
+            &SEAL_ROTATIONS
+                .read()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+            now,
+        );
+        let [sealed] = view;
+        SealKeys {
+            classical: sealed.exit_x25519_multihop_pubkey,
+            encapsulation_key: sealed.exit_mlkem768_pubkey,
+        }
+    }
+}
+
+const CLASSICAL_KEY_LEN: usize = KemSuite::FROZEN_CLASSICAL.public_key_len();
+
+/// The keys a session seals its setups to an exit with.
+pub struct SealKeys {
+    /// The classical recipient key.
+    pub classical: [u8; CLASSICAL_KEY_LEN],
+    /// The post-quantum encapsulation key, or `None` for the classical seal.
+    pub encapsulation_key: Option<Vec<u8>>,
+}
+
+/// The seal rotation statements of the last `/v3` exit list this process
+/// verified (warrenguard doc 92), which every circuit it dials seals to.
+static SEAL_ROTATIONS: std::sync::RwLock<Vec<Vec<u8>>> = std::sync::RwLock::new(Vec::new());
+
+/// Hold the statements a newly verified exit list carries, in place of the
+/// previous list's: a list that drops an exit's statement returns it to its
+/// directory keys.
+pub fn adopt_seal_rotations(statements: Vec<Vec<u8>>) {
+    *SEAL_ROTATIONS
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = statements;
 }
 
 /// Which of `candidates` (directory indices of entry nodes, in order of
@@ -849,6 +913,49 @@ mod tests {
         );
         circuit.exit.signature = op.sign(&payload).to_bytes();
         assert_eq!(circuit.signed_mlkem768_pubkey(), Some(mlkem_key()));
+    }
+
+    #[test]
+    fn a_circuit_seals_to_the_key_the_exit_list_held_certifies_for_its_exit() {
+        use warrenguard_multihop::directory_chain_v3::TypedKey;
+        use warrenguard_multihop::seal_rotation::{SealRotationStatement, SignedSealRotation};
+        let op = op_key();
+        let d = dir(vec![
+            node(&op, 0x3a, "DE", 1, 1),
+            node(&op, 0x3c, "NL", 2, 1),
+        ]);
+        let node_key = SigningKey::from_bytes(&[0x3d; 32]);
+        let mut rotating = circuit_from(&d, 0, 0);
+        rotating.exit.exit_ed25519_pubkey = node_key.verifying_key().to_bytes();
+        let unnamed = circuit_from(&d, 1, 1);
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("a clock after the epoch")
+            .as_secs();
+        let rotated = [0x3b; 32];
+        // The only test of this crate that writes the process holder: the exit
+        // it certifies is named by no other circuit here.
+        adopt_seal_rotations(vec![
+            SignedSealRotation::sign(
+                SealRotationStatement {
+                    node_id: *rotating.exit.exit_id.as_bytes(),
+                    seal_keys: vec![TypedKey {
+                        id: KemSuite::FROZEN_CLASSICAL.id(),
+                        public_key: rotated.to_vec(),
+                    }],
+                    not_before: now - 60,
+                    not_after: now + 3600,
+                },
+                &node_key,
+            )
+            .to_bytes(),
+        ]);
+
+        assert_eq!(rotating.seal_keys().classical, rotated);
+        assert_eq!(
+            unnamed.seal_keys().classical,
+            unnamed.exit.exit_x25519_multihop_pubkey
+        );
     }
 
     /// A network that routes every entry.

@@ -36,6 +36,50 @@ fn a_migration_never_carries_an_ml_kem_key_the_operational_signature_does_not_co
 }
 
 #[test]
+fn a_migration_seals_to_the_key_the_relay_list_held_certifies_for_the_exit() {
+    use warren_app_routes::seal_rotation::fixture::{current_classical_statement, exit, node_key};
+    // The only test of this binary that writes the process holder: the exit
+    // it certifies is named by no other circuit here.
+    let rotated = [0x6b; 32];
+    warren_app_routes::SealRotations::process().adopt(&[current_classical_statement(
+        &node_key(0x6a),
+        0x6a,
+        rotated,
+    )]);
+    let directory = MultiHopConfig {
+        relay: RelayDescriptorSigned {
+            relay_id: [0xaa; 16],
+            relay_ed25519_pubkey: [0xbb; 32],
+            endpoint: "192.0.2.10:443".parse().unwrap(),
+            endpoint_v6: None,
+            signature: [0xcc; 64],
+            cover_domain: None,
+            tcp_fallback: false,
+        },
+        exit: exit(0x6c),
+        operational_pubkey: SigningKey::from_bytes(&[0x42; 32]).verifying_key(),
+        exit_country: String::new(),
+        exit_city: String::new(),
+        enable_gso: false,
+        use_warren_obfuscation: true,
+        single_node: true,
+    };
+    let rotating = MultiHopConfig {
+        exit: exit(0x6a),
+        ..directory.clone()
+    };
+
+    assert_eq!(
+        migration_target(&rotating).exit_x25519_multihop_pubkey,
+        rotated
+    );
+    assert_eq!(
+        migration_target(&directory).exit_x25519_multihop_pubkey,
+        [0x6c; 32]
+    );
+}
+
+#[test]
 fn a_first_session_refused_for_want_of_a_post_quantum_seal_says_so() {
     let Error::Handshake(reason) = initial_session_closed(SupervisorVerdict::of(
         &MultiHopError::PostQuantumUnavailable,

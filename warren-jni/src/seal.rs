@@ -17,9 +17,52 @@ pub(crate) fn seals_post_quantum(exit_mlkem768_pubkey: Option<&[u8]>) -> bool {
     exit_mlkem768_pubkey.is_some_and(|key| !key.is_empty())
 }
 
+/// The keys the session dials the exit of `exit_node`, a node of `dir`, with:
+/// those the relay list held certifies for it, else its descriptor's
+/// (`warren_app_routes::seal_rotation`). A build without the post-quantum
+/// seal dials the classical key alone.
+#[must_use]
+pub(crate) fn session_seal_keys(
+    dir: &warren_discovery_core::VerifiedMultiHopDirectory,
+    exit_node: &warren_discovery_core::NodeEntry,
+) -> warren_app_routes::SealKeys {
+    let seal = warren_app_routes::exit_seal_keys(&dir.operational_pubkey, &exit_node.exit);
+    warren_app_routes::SealKeys {
+        encapsulation_key: seal.encapsulation_key.filter(|_| cfg!(feature = "pq-hpke")),
+        ..seal
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_session_seals_to_the_key_the_relay_list_held_certifies_for_its_exit() {
+        use warren_app_routes::plan::fixture::{directory, test_node};
+        use warren_app_routes::seal_rotation::fixture::{
+            current_classical_statement, exit, node_key,
+        };
+        // The only test of this crate that writes the process holder: the exit
+        // it certifies is named by no other directory here.
+        let rotated = [0x7b; 32];
+        warren_app_routes::SealRotations::process().adopt(&[current_classical_statement(
+            &node_key(0x7a),
+            0x7a,
+            rotated,
+        )]);
+        let mut rotating = test_node(0x7a, "nl", "Amsterdam", 10);
+        rotating.exit = exit(0x7a);
+        let mut unnamed = test_node(0x7c, "de", "Berlin", 10);
+        unnamed.exit = exit(0x7c);
+        let dir = directory(vec![rotating, unnamed]);
+
+        let sealed = session_seal_keys(&dir, &dir.nodes[0]);
+        let directory_keys = session_seal_keys(&dir, &dir.nodes[1]);
+
+        assert_eq!(sealed.classical, rotated);
+        assert_eq!(directory_keys.classical, [0x7c; 32]);
+    }
 
     #[test]
     fn a_negotiated_ml_kem_key_is_the_post_quantum_seal() {

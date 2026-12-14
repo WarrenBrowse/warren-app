@@ -92,6 +92,38 @@ where
     }
 }
 
+/// The seal rotation statements of the `/v3` exit list, verified under the
+/// server anchor `follower` holds, for the tunnel process, which reads no
+/// list for the location picker: the statements of a fresh verified list, an
+/// empty set when the server serves no `/v3` list (a legacy list carries
+/// none), `None` when no list was taken and the statements held stay.
+#[cfg(any(feature = "tunnel", test))]
+pub async fn read_v3_seal_rotations<G, F>(
+    follower: Option<&AnchorFollower>,
+    get: &G,
+    now_unix: u64,
+) -> Option<Vec<Vec<u8>>>
+where
+    G: Fn(String) -> F,
+    F: Future<Output = Answer>,
+{
+    let lapsed = |list: &VerifiedRelayList| list.is_expired(now_unix);
+    match read_document(
+        follower,
+        get,
+        RELAY_LIST_PATH_V3,
+        verify_relay_list_v3,
+        lapsed,
+        |list: &VerifiedRelayList| list.generation,
+    )
+    .await
+    {
+        DocumentRead::Verified(list) if !list.is_expired(now_unix) => Some(list.seal_rotations),
+        DocumentRead::Legacy => Some(Vec::new()),
+        DocumentRead::Verified(_) | DocumentRead::Refused { .. } | DocumentRead::Unanswered => None,
+    }
+}
+
 fn fresh_projection(
     verified: &VerifiedRelayList,
     now_unix: u64,
@@ -677,6 +709,25 @@ mod tests {
 
         /// [`list_v3`] naming the exits of `evicted` (SS58 ids) as evicted.
         fn list_v3_evicting(key: &AnchorKey, expires_at: u64, evicted: Vec<String>) -> String {
+            list_v3_carrying(key, expires_at, evicted, Vec::new())
+        }
+
+        /// [`list_v3`] carrying the seal rotation statements `seal_rotations`
+        /// (hex).
+        fn list_v3_rotating(
+            key: &AnchorKey,
+            expires_at: u64,
+            seal_rotations: Vec<String>,
+        ) -> String {
+            list_v3_carrying(key, expires_at, Vec::new(), seal_rotations)
+        }
+
+        fn list_v3_carrying(
+            key: &AnchorKey,
+            expires_at: u64,
+            evicted: Vec<String>,
+            seal_rotations: Vec<String>,
+        ) -> String {
             let signed = sign_relay_list_v3(
                 &RelayListV3 {
                     nodes: vec![node(5, "fi", "Helsinki", "198.51.100.1", "ipv4")],
@@ -684,12 +735,68 @@ mod tests {
                     signed_at: 1_700_000_000,
                     expires_at,
                     evicted,
-                    seal_rotations: Vec::new(),
+                    seal_rotations,
                 },
                 &[key],
             )
             .expect("signed list");
             serde_json::to_string(&signed).expect("an envelope")
+        }
+
+        /// The seal rotations one `/v3` read takes over an API answering
+        /// `status` and `body` on `/v3/exits`.
+        async fn read_rotations(
+            key: &AnchorKey,
+            status: u16,
+            body: String,
+        ) -> Option<Vec<Vec<u8>>> {
+            let answers =
+                HashMap::from([(RELAY_LIST_PATH_V3.to_owned(), Answer::Http { status, body })]);
+            let get = |path: String| {
+                let answer = answers.get(&path).cloned().unwrap_or(Answer::Http {
+                    status: 404,
+                    body: String::new(),
+                });
+                async move { answer }
+            };
+            read_v3_seal_rotations(Some(follower(key, None)), &get, NOW).await
+        }
+
+        #[tokio::test]
+        async fn the_tunnel_takes_the_seal_rotations_a_verified_v3_list_carries() {
+            let key = composite(1);
+
+            let rotations = read_rotations(
+                &key,
+                200,
+                list_v3_rotating(&key, FAR_FUTURE, vec!["0a0b".to_owned()]),
+            )
+            .await;
+
+            assert_eq!(rotations, Some(vec![vec![0x0a, 0x0b]]));
+        }
+
+        #[tokio::test]
+        async fn a_v3_list_past_its_expiry_leaves_the_seal_rotations_held() {
+            let key = composite(1);
+
+            let rotations = read_rotations(
+                &key,
+                200,
+                list_v3_rotating(&key, NOW - 1, vec!["0a0b".to_owned()]),
+            )
+            .await;
+
+            assert_eq!(rotations, None);
+        }
+
+        #[tokio::test]
+        async fn a_server_without_the_v3_list_certifies_no_seal_rotation() {
+            let key = composite(1);
+
+            let rotations = read_rotations(&key, 404, String::new()).await;
+
+            assert_eq!(rotations, Some(Vec::new()));
         }
 
         /// One `/v3` read over an API answering `status` and `body` on

@@ -54,14 +54,13 @@ async fn dial(
     let migrate = Arc::new(std::sync::OnceLock::new());
     let assigns = IpAssignChannel::new();
     let exit_node = &dir.nodes[exit];
-    // The Android session's seal: the signed key and the floor it dials under.
-    let seal_key =
-        warren_app_routes::signed_exit_seal_key(&dir.operational_pubkey, &exit_node.exit);
+    // The Android session's seal: its keys and the floor it dials under.
+    let seal = crate::seal::session_seal_keys(dir, exit_node);
     let config = SupervisorConfig {
         relay: Arc::new(dir.nodes[entry].relay.clone()),
         exit_id: exit_node.exit.exit_id,
-        exit_x25519_multihop_pubkey: exit_node.exit.exit_x25519_multihop_pubkey,
-        exit_mlkem768_pubkey: seal_key.clone(),
+        exit_x25519_multihop_pubkey: seal.classical,
+        exit_mlkem768_pubkey: seal.encapsulation_key.clone(),
         operational_pubkey: dir.operational_pubkey,
         client_signing: signing.clone(),
         bind_addr: bind,
@@ -86,7 +85,7 @@ async fn dial(
             Arc::clone(&retarget),
             Arc::clone(&migrate),
             exit,
-            seal_key,
+            seal,
             bind,
         )),
         on_path_rtt: None,

@@ -518,6 +518,10 @@ impl Daemon {
                 .collect::<Vec<_>>(),
         );
         let (warren_relay_selector, warren_signing_key) = {
+            // Each dial reads the window of a statement it seals to, so the
+            // list held at boot serves until a fresher one lands.
+            talpid_warren_tunnel::app_routes::SealRotations::process()
+                .adopt(&warren_bootstrap.seal_rotations);
             let selector = crate::warren_relay_selector::DaemonWarrenRelaySelector::from_bootstrap(
                 warren_bootstrap,
                 warren_bootstrap_read,
@@ -1029,8 +1033,10 @@ impl Daemon {
                 // startup refresh_roster() fetches it. Until it lands (or
                 // when disabled), the live list passes through unfiltered.
                 None,
-                move |list, evicted, expires_at, read| {
+                move |list, evicted, seal_rotations, expires_at, read| {
                     warren_stats_for_updater.set_relay_list(&list);
+                    talpid_warren_tunnel::app_routes::SealRotations::process()
+                        .adopt(&seal_rotations);
                     let pg = warren_pg.clone();
                     let notifier = warren_notifier.clone();
                     let roster_swapped = Arc::clone(&warren_roster_swapped_tx);

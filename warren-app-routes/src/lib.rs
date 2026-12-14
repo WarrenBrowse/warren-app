@@ -27,10 +27,12 @@ pub mod datapath;
 pub mod main_anchor;
 pub mod node_identity;
 pub mod plan;
+pub mod seal_rotation;
 pub mod session;
 pub mod tokens;
 
 pub use circuit::{MultiHopConfig, exits_below_floor, multi_hop_bind_addr, signed_exit_seal_key};
+pub use seal_rotation::{SealKeys, SealRotations, exit_seal_keys};
 pub use tokens::{SessionTokenSource, make_session_token_provider};
 
 #[cfg(test)]

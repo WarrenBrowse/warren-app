@@ -1769,6 +1769,7 @@ fn fetch_relays_or_fallback<T: warren_api::transport::HttpTransport>(
             // reconnect while the kill-switch blocks the network) can reuse the
             // real exit pubkeys instead of falling back to an empty catalogue.
             let json = next.json.clone();
+            warren_app_routes::SealRotations::process().adopt(&next.seal_rotations);
             *held = Some(next);
             (true, json)
         }

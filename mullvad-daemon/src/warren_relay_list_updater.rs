@@ -557,11 +557,18 @@ impl HeldRead {
 /// The delays between failed attempts, restarted after an answer.
 type Backoff = Box<dyn Fn() -> Box<dyn Iterator<Item = Duration> + Send> + Send>;
 
-/// Publishes a verified list, with the exits it names as evicted, its signed
-/// expiry and when it was read from the API (`None` when unknown), to the
-/// daemon; the future resolves once the list is live in the selector.
+/// Publishes a verified list, with the exits it names as evicted, the seal
+/// rotation statements it carries, its signed expiry and when it was read
+/// from the API (`None` when unknown), to the daemon; the future resolves
+/// once the list is live in the selector.
 type OnUpdate = Box<
-    dyn Fn(WarrenRelayList, Vec<WarrenPubkey>, u64, Option<ListRead>) -> BoxFuture<'static, ()>
+    dyn Fn(
+            WarrenRelayList,
+            Vec<WarrenPubkey>,
+            Vec<Vec<u8>>,
+            u64,
+            Option<ListRead>,
+        ) -> BoxFuture<'static, ()>
         + Send
         + 'static,
 >;
@@ -706,6 +713,7 @@ impl WarrenRelayListUpdater {
         on_update: impl Fn(
             WarrenRelayList,
             Vec<WarrenPubkey>,
+            Vec<Vec<u8>>,
             u64,
             Option<ListRead>,
         ) -> BoxFuture<'static, ()>
@@ -1113,7 +1121,14 @@ impl WarrenRelayListUpdater {
                         verified.generation,
                         enf.enforced
                     );
-                    (self.on_update)(enf.list, verified.evicted, expires_at, self.held.read).await;
+                    (self.on_update)(
+                        enf.list,
+                        verified.evicted,
+                        verified.seal_rotations,
+                        expires_at,
+                        self.held.read,
+                    )
+                    .await;
                 } else {
                     log::warn!(
                         "Warren relay list resolved to EMPTY but a non-empty list is already live; keeping last-good (transient drain or roster dropped all exits)"
@@ -1601,8 +1616,11 @@ mod tests {
         routes: tokio::sync::watch::Receiver<u64>,
     ) -> WarrenRelayListUpdaterHandle {
         let (tx, rx) = mpsc::channel(1);
-        let (updater, answers_rx) =
-            bare_updater(fetch, tx.clone(), Box::new(|_, _, _, _| Box::pin(async {})));
+        let (updater, answers_rx) = bare_updater(
+            fetch,
+            tx.clone(),
+            Box::new(|_, _, _, _, _| Box::pin(async {})),
+        );
         tokio::spawn(updater.run(rx, routes));
         WarrenRelayListUpdaterHandle {
             tx,
@@ -1655,7 +1673,7 @@ mod tests {
         let (updater, _) = bare_updater(
             never,
             mpsc::channel(1).0,
-            Box::new(move |_, _, _, read| {
+            Box::new(move |_, _, _, _, read| {
                 recorded.lock().unwrap().push(read);
                 Box::pin(async {})
             }),
@@ -1672,7 +1690,7 @@ mod tests {
         let (mut updater, _) = bare_updater(
             never,
             mpsc::channel(1).0,
-            Box::new(move |_, evicted, _, _| {
+            Box::new(move |_, evicted, _, _, _| {
                 recorded.lock().unwrap().push(evicted);
                 Box::pin(async {})
             }),
@@ -1695,6 +1713,37 @@ mod tests {
             *published.lock().unwrap(),
             vec![vec![WarrenPubkey::from_bytes([9; 32])]]
         );
+    }
+
+    #[tokio::test]
+    async fn the_seal_rotations_the_signed_list_carries_are_published_with_it() {
+        let key = SigningKey::from_bytes(&[0x42; 32]);
+        let published = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let recorded = Arc::clone(&published);
+        let never: Fetch = Arc::new(|_, _| futures::future::pending().boxed());
+        let (mut updater, _) = bare_updater(
+            never,
+            mpsc::channel(1).0,
+            Box::new(move |_, _, seal_rotations, _, _| {
+                recorded.lock().unwrap().push(seal_rotations);
+                Box::pin(async {})
+            }),
+        );
+        let raw = signed_body_full(&key, 5, 2, FAR_FUTURE);
+        let mut verified = verify_signed_relay_list_any(&raw, &[]).expect("must verify");
+        verified.seal_rotations = vec![vec![0x5e; 3]];
+
+        updater
+            .consume(Ok(FetchOutcome::Updated {
+                raw,
+                etag: None,
+                verified,
+                checked_at: now_unix(),
+                anchors: Some(vec![1]),
+            }))
+            .await;
+
+        assert_eq!(*published.lock().unwrap(), vec![vec![vec![0x5e; 3]]]);
     }
 
     #[tokio::test]

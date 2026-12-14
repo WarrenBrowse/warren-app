@@ -74,6 +74,14 @@ impl MultiHopConfig {
     pub fn signed_mlkem768_pubkey(&self) -> Option<Vec<u8>> {
         signed_exit_seal_key(&self.operational_pubkey, &self.exit)
     }
+
+    /// The keys every dial of this circuit seals its setups with: those the
+    /// exit certifies in the relay list this process holds, else its
+    /// descriptor's ([`crate::seal_rotation`]).
+    #[must_use]
+    pub fn seal_keys(&self) -> crate::SealKeys {
+        crate::exit_seal_keys(&self.operational_pubkey, &self.exit)
+    }
 }
 
 /// The exit's post-quantum key, when the operational key signed it under the

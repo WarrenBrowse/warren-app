@@ -172,7 +172,7 @@ pub(crate) fn refusal_hook(
     retarget: std::sync::Arc<parking_lot::Mutex<crate::circuit_retarget::EntryRetarget>>,
     migrate: std::sync::Arc<std::sync::OnceLock<warrenguard_transport::supervisor::MigrateHandle>>,
     exit_idx: usize,
-    exit_mlkem768_pubkey: Option<Vec<u8>>,
+    seal: warren_app_routes::SealKeys,
     bind_addr: std::net::SocketAddr,
 ) -> warrenguard_transport::supervisor::DialRefusedObserver {
     std::sync::Arc::new(move |hop, relay_id: [u8; 16], _exit_id| {
@@ -220,8 +220,8 @@ pub(crate) fn refusal_hook(
             handle.migrate_to(warrenguard_transport::supervisor::CircuitTarget {
                 relay: std::sync::Arc::new(dir.nodes[entry].relay.clone()),
                 exit_id: exit.exit_id,
-                exit_x25519_multihop_pubkey: exit.exit_x25519_multihop_pubkey,
-                exit_mlkem768_pubkey: exit_mlkem768_pubkey.clone(),
+                exit_x25519_multihop_pubkey: seal.classical,
+                exit_mlkem768_pubkey: seal.encapsulation_key.clone(),
             });
         }
     })
@@ -323,7 +323,7 @@ mod tests {
             std::sync::Arc::clone(&retarget),
             std::sync::Arc::new(std::sync::OnceLock::new()),
             3,
-            None,
+            crate::seal::session_seal_keys(&dir, &dir.nodes[3]),
             PINNED_V4.parse().expect("static addr"),
         );
 
@@ -349,7 +349,7 @@ mod tests {
             std::sync::Arc::clone(&retarget),
             std::sync::Arc::new(std::sync::OnceLock::new()),
             3,
-            None,
+            crate::seal::session_seal_keys(&dir, &dir.nodes[3]),
             PINNED_V4.parse().expect("static addr"),
         );
 

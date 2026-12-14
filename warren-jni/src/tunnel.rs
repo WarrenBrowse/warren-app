@@ -490,13 +490,9 @@ async fn run_multi_hop_session(
     );
     // The supervisor's seal floor is `KemSuite::DEFAULT_FLOOR`, so an exit publishing
     // no signed key is refused.
-    #[cfg(feature = "pq-hpke")]
-    let exit_mlkem768_pubkey =
-        warren_app_routes::signed_exit_seal_key(&dir.operational_pubkey, &exit_node.exit);
-    #[cfg(not(feature = "pq-hpke"))]
-    let exit_mlkem768_pubkey: Option<Vec<u8>> = None;
+    let seal = crate::seal::session_seal_keys(&dir, exit_node);
     crate::android_jni::set_post_quantum_seal(crate::seal::seals_post_quantum(
-        exit_mlkem768_pubkey.as_deref(),
+        seal.encapsulation_key.as_deref(),
     ));
 
     // v7 anonymous admission (default). The supervisor calls
@@ -573,8 +569,8 @@ async fn run_multi_hop_session(
         let supervisor_config = SupervisorConfig {
             relay: Arc::new(entry_node.relay.clone()),
             exit_id: exit_node.exit.exit_id,
-            exit_x25519_multihop_pubkey: exit_node.exit.exit_x25519_multihop_pubkey,
-            exit_mlkem768_pubkey: exit_mlkem768_pubkey.clone(),
+            exit_x25519_multihop_pubkey: seal.classical,
+            exit_mlkem768_pubkey: seal.encapsulation_key.clone(),
             operational_pubkey: dir.operational_pubkey,
             client_signing: signing.clone(),
             bind_addr,
@@ -609,7 +605,7 @@ async fn run_multi_hop_session(
                 Arc::clone(&retarget),
                 Arc::clone(&migrate_slot),
                 exit_idx,
-                exit_mlkem768_pubkey.clone(),
+                seal.clone(),
                 bind_addr,
             )),
             on_path_rtt: None,
