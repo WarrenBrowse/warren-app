@@ -13,7 +13,7 @@
 
 use serde::Deserialize;
 use warren_discovery_core::{ExitCandidate, ListJudge, ListRead, NodeMarks, pick_exit};
-use warrenguard_wire::PUBKEY_LEN;
+use warrenguard_wire::{PUBKEY_LEN, WarrenPubkey};
 
 /// What the user pinned in the location picker, as Kotlin's `ExitPin`
 /// crosses the boundary: `{"kind":"automatic"}`,
@@ -57,6 +57,10 @@ pub(crate) struct RelayRow {
     /// withdraws nothing it lists.
     #[serde(default)]
     pub expires_at_unix: Option<u64>,
+    /// The keys (hex) of the exits the list this row came from names as
+    /// evicted, listed or not: withdrawn whatever the list's age or expiry.
+    #[serde(default)]
+    pub evicted: Vec<String>,
 }
 
 /// What a judged row's `active` answers.
@@ -89,6 +93,20 @@ fn list_age_and_expiry(rows: &[RelayRow], now_unix: u64) -> (u64, bool) {
     (age, expired)
 }
 
+/// The exits the list `rows` came from names as evicted; a key Rust cannot
+/// read names nothing.
+fn list_evicted(rows: &[RelayRow]) -> Vec<WarrenPubkey> {
+    rows.iter()
+        .find(|row| !row.evicted.is_empty())
+        .map(|row| {
+            row.evicted
+                .iter()
+                .filter_map(|key| WarrenPubkey::from_hex(key).ok())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// `relays` with each row's `active` replaced by what the contract's judge of
 /// the list says at `now_unix`, as `judgement` asks it. A stale mark
 /// withdraws an exit only while the list is young and most of it is fresh,
@@ -105,6 +123,15 @@ fn judged(mut relays: Vec<RelayRow>, now_unix: u64, judgement: Judgement) -> Vec
         key[..8].copy_from_slice(&(i as u64).to_be_bytes());
         key
     };
+    let evicted = list_evicted(&relays);
+    let evicted_rows: Vec<WarrenPubkey> = relays
+        .iter()
+        .enumerate()
+        .filter(|(_, row)| {
+            WarrenPubkey::from_hex(&row.exit_pubkey_hex).is_ok_and(|key| evicted.contains(&key))
+        })
+        .map(|(i, _)| WarrenPubkey::from_bytes(key(i)))
+        .collect();
     let judge = ListJudge::new(
         (0..relays.len()).map(key),
         relays.iter().enumerate().map(|(i, row)| {
@@ -121,7 +148,8 @@ fn judged(mut relays: Vec<RelayRow>, now_unix: u64, judgement: Judgement) -> Vec
         }),
         age,
         expired,
-    );
+    )
+    .with_evicted(&evicted_rows);
     for (i, row) in relays.iter_mut().enumerate() {
         let candidacy = judge.candidacy(&key(i));
         row.active = match judgement {
@@ -441,19 +469,7 @@ pub(crate) fn withdrawn_nodes(
     else {
         return vec![false; directory_keys.len()];
     };
-    let (age, expired) = list_age_and_expiry(&rows, now_unix);
-    let listed = rows.iter().filter_map(|row| {
-        let key: [u8; PUBKEY_LEN] = hex::decode(&row.exit_pubkey_hex).ok()?.try_into().ok()?;
-        Some((
-            key,
-            NodeMarks {
-                active: row.active,
-                weight: row.weight,
-                stale: row.stale,
-            },
-        ))
-    });
-    let judge = ListJudge::new(directory_keys.iter().copied(), listed, age, expired);
+    let judge = directory_judge(directory_keys.iter().copied(), &rows, now_unix);
     directory_keys
         .iter()
         .map(|key| !judge.candidacy(key).may_dial())
@@ -485,7 +501,7 @@ pub(crate) fn entry_country_serves_a_return(
                 .filter(|&i| fronts(&nodes[i].0, &nodes[i].1))
                 .collect(),
             Some(rows) => {
-                let judge = entry_judge(nodes, &rows, now_unix);
+                let judge = directory_judge(nodes.iter().map(|(key, _)| *key), &rows, now_unix);
                 (0..nodes.len())
                     .filter(|&i| {
                         fronts(&nodes[i].0, &nodes[i].1)
@@ -497,9 +513,9 @@ pub(crate) fn entry_country_serves_a_return(
     !candidates.is_empty() && !reachable(&candidates).is_empty()
 }
 
-/// The judge of `rows` over the directory's `nodes`, as of `now_unix`.
-fn entry_judge(
-    nodes: &[([u8; PUBKEY_LEN], String)],
+/// The judge of `rows` over the directory's exit keys, as of `now_unix`.
+fn directory_judge(
+    directory_keys: impl IntoIterator<Item = [u8; PUBKEY_LEN]>,
     rows: &[RelayRow],
     now_unix: u64,
 ) -> ListJudge {
@@ -515,7 +531,7 @@ fn entry_judge(
             },
         ))
     });
-    ListJudge::new(nodes.iter().map(|(key, _)| *key), listed, age, expired)
+    ListJudge::new(directory_keys, listed, age, expired).with_evicted(&list_evicted(rows))
 }
 
 /// Whether the exit of `exit_pubkey_hex` may still be dialled over the relay
@@ -746,6 +762,7 @@ mod tests {
             stale: false,
             read_at_unix: None,
             expires_at_unix: None,
+            evicted: Vec::new(),
         }
     }
 
@@ -866,6 +883,50 @@ mod tests {
             resolve_exit_pin_json(PIN_COUNTRY_DE, &valid, &[]),
             r#"{"index":0}"#
         );
+    }
+
+    /// `row` as a row of a list that names the exits of `evicted` as evicted.
+    fn evicting(mut row: serde_json::Value, evicted: &[u8]) -> serde_json::Value {
+        row["evicted"] = evicted.iter().map(|n| hex::encode([*n; 32])).collect();
+        row
+    }
+
+    #[test]
+    fn a_dial_never_goes_to_an_exit_the_signed_list_names_as_evicted() {
+        // Past its expiry the list withdraws nothing it lists, except what it
+        // names as evicted.
+        let rows: Vec<serde_json::Value> = [
+            keyed_row(1, true, 10, false, 10),
+            keyed_row(2, true, 30, false, 10),
+        ]
+        .into_iter()
+        .map(|mut row| {
+            row["expires_at_unix"] = serde_json::json!(now_unix() - 1);
+            evicting(row, &[2])
+        })
+        .collect();
+
+        let picked = resolve_exit_pin_json(
+            PIN_COUNTRY_DE,
+            &serde_json::Value::Array(rows).to_string(),
+            &[],
+        );
+
+        assert_eq!(picked, r#"{"index":0}"#);
+    }
+
+    #[test]
+    fn a_directory_node_the_signed_list_names_as_evicted_is_withdrawn_in_the_stall_shape() {
+        // One node of four listed: the stall shape, in which a node the list
+        // does not carry is unknown, unless the list names it as evicted.
+        let directory: Vec<[u8; 32]> = (1..=4).map(|n| [n; 32]).collect();
+        let rows =
+            serde_json::Value::Array(vec![evicting(keyed_row(1, true, 100, false, 10), &[2])])
+                .to_string();
+
+        let withdrawn = withdrawn_nodes(&directory, Some(&rows), now_unix());
+
+        assert_eq!(withdrawn, vec![false, true, false, false]);
     }
 
     /// A fresh connect to a pinned country whose only exit the list drains:

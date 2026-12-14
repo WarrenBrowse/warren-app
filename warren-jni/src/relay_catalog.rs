@@ -3,21 +3,24 @@
 //! because the JNI export that serves it only compiles for Android.
 
 use warren_discovery_core::{Candidacy, ListJudge, ListVersion, VerifiedRelayList, WarrenRelay};
-use warrenguard_wire::PUBKEY_LEN;
+use warrenguard_wire::{PUBKEY_LEN, WarrenPubkey};
 
 /// Projects each verified exit to its Kotlin row: `exit_id`,
 /// `exit_pubkey_hex`, `endpoint` (the first entry address, the Kotlin schema
 /// being single-endpoint), `country`, `city`, `active`, `weight`, `name`,
 /// the fleet name the exit is shown by (`null` for an unnamed node), `stale`,
 /// the list's mark that the API stopped hearing the exit, `read_at_unix`,
-/// when the list was read from the API, and `expires_at_unix`, the list's
-/// signed expiry. The dial judges the rows on the last three
+/// when the list was read from the API, `expires_at_unix`, the list's
+/// signed expiry, and `evicted`, the keys (hex) of the exits the list names
+/// as evicted, listed or not. The dial judges the rows on the last four
 /// (`crate::exit_pin`), at its own time.
 pub(crate) fn project_relays(
     relays: &[WarrenRelay],
+    evicted: &[WarrenPubkey],
     read_at_unix: u64,
     expires_at_unix: u64,
 ) -> Vec<serde_json::Value> {
+    let evicted: Vec<String> = evicted.iter().map(WarrenPubkey::to_hex).collect();
     relays
         .iter()
         .map(|r| {
@@ -39,6 +42,7 @@ pub(crate) fn project_relays(
                 "stale": r.is_stale(),
                 "read_at_unix": read_at_unix,
                 "expires_at_unix": expires_at_unix,
+                "evicted": evicted,
             })
         })
         .collect()
@@ -83,11 +87,13 @@ pub(crate) fn reference_fleet(
 /// known of it when most of the fleet left at once. That shape says the API
 /// stopped recording heartbeats (2026-08-29), not that the exits died, so the
 /// held list keeps serving the dials. A list that lists no exit is its limit
-/// case.
+/// case. An exit the list names as `evicted` left the fleet: its absence is
+/// no sign of a stall.
 pub(crate) fn keeps_held_list(
     fresh: &[WarrenRelay],
     reference: &[[u8; PUBKEY_LEN]],
     expired: bool,
+    evicted: &[WarrenPubkey],
 ) -> bool {
     let listed: std::collections::HashSet<[u8; PUBKEY_LEN]> = fresh
         .iter()
@@ -100,7 +106,8 @@ pub(crate) fn keeps_held_list(
             .map(|relay| (*relay.endpoint_id().as_bytes(), relay.marks())),
         0,
         expired,
-    );
+    )
+    .with_evicted(evicted);
     reference
         .iter()
         .any(|key| !listed.contains(key) && judge.candidacy(key) == Candidacy::Unknown)
@@ -145,10 +152,12 @@ pub(crate) fn admit(
         return Err(Kept::NotNewer);
     }
     let relays = read.relays.relays();
-    if held.is_some() && keeps_held_list(relays, reference, read.is_expired(now_unix)) {
+    if held.is_some()
+        && keeps_held_list(relays, reference, read.is_expired(now_unix), &read.evicted)
+    {
         return Err(Kept::StallShape);
     }
-    let rows = project_relays(relays, now_unix, read.expires_at);
+    let rows = project_relays(relays, &read.evicted, now_unix, read.expires_at);
     Ok(HeldList {
         json: serde_json::Value::Array(rows).to_string(),
         version,
@@ -219,7 +228,7 @@ pub(crate) mod tests {
         let raw = serde_json::to_string(&signed).expect("serialize");
         let verified = verify_signed_relay_list(&raw, None).expect("verifies");
 
-        let rows = project_relays(verified.relays.relays(), 1_700_000_100, 4_000_000_000);
+        let rows = project_relays(verified.relays.relays(), &[], 1_700_000_100, 4_000_000_000);
 
         assert_eq!(rows[0]["name"], "fi-hel-bveh1");
         assert!(rows[1]["name"].is_null());
@@ -242,7 +251,7 @@ pub(crate) mod tests {
         let raw = serde_json::to_string(&signed).expect("serialize");
         let verified = verify_signed_relay_list(&raw, None).expect("verifies");
 
-        let rows = project_relays(verified.relays.relays(), 1_700_000_100, 4_000_000_000);
+        let rows = project_relays(verified.relays.relays(), &[], 1_700_000_100, 4_000_000_000);
 
         assert_eq!(rows[0]["stale"], false);
         assert_eq!(rows[1]["expires_at_unix"], 4_000_000_000_u64);
@@ -282,13 +291,15 @@ pub(crate) mod tests {
         assert!(!keeps_held_list(
             &listed(&[1, 2, 3], &[]),
             &fleet(&[1, 2, 3, 4]),
-            false
+            false,
+            &[]
         ));
         // Exactly half the fleet fresh is still the ordinary case.
         assert!(!keeps_held_list(
             &listed(&[1, 2], &[]),
             &fleet(&[1, 2, 3, 4]),
-            false
+            false,
+            &[]
         ));
     }
 
@@ -299,15 +310,17 @@ pub(crate) mod tests {
         assert!(keeps_held_list(
             &listed(&[1], &[]),
             &fleet(&[1, 2, 3, 4]),
-            false
+            false,
+            &[]
         ));
         assert!(keeps_held_list(
             &listed(&[1, 2, 3], &[2, 3]),
             &fleet(&[1, 2, 3, 4]),
-            false
+            false,
+            &[]
         ));
         // Its limit case: a list with no exit at all.
-        assert!(keeps_held_list(&[], &fleet(&[1, 2]), false));
+        assert!(keeps_held_list(&[], &fleet(&[1, 2]), false, &[]));
     }
 
     #[test]
@@ -315,9 +328,10 @@ pub(crate) mod tests {
         assert!(!keeps_held_list(
             &listed(&[1, 2], &[1, 2]),
             &fleet(&[1, 2]),
-            false
+            false,
+            &[]
         ));
-        assert!(!keeps_held_list(&[], &[], false));
+        assert!(!keeps_held_list(&[], &[], false, &[]));
     }
 
     /// A verified list of the exits of `seeds`, of `generation`, signed at
@@ -389,6 +403,40 @@ pub(crate) mod tests {
             ),
             Err(Kept::StallShape)
         );
+    }
+
+    /// `read` naming the exits of `seeds` as evicted.
+    fn evicting(mut read: VerifiedRelayList, seeds: &[u8]) -> VerifiedRelayList {
+        read.evicted = seeds
+            .iter()
+            .map(|&seed| WarrenPubkey::from_bytes([seed; 32]))
+            .collect();
+        read
+    }
+
+    #[test]
+    fn a_read_that_evicts_the_exits_it_drops_replaces_the_held_list() {
+        let held = held(&read(&[1, 2, 3, 4], 1, 1_700_000_000));
+
+        let verdict = admit(
+            Some(&held),
+            &evicting(read(&[1], 2, 1_700_000_100), &[2, 3, 4]),
+            &fleet(&[1, 2, 3, 4]),
+            1_700_000_200,
+        );
+
+        assert!(verdict.is_ok(), "{verdict:?}");
+    }
+
+    #[test]
+    fn the_rows_served_carry_the_exits_their_list_names_as_evicted() {
+        let served = held(&evicting(read(&[1, 2], 1, 1_700_000_000), &[2, 9]));
+
+        let rows: Vec<serde_json::Value> = serde_json::from_str(&served.json).expect("rows");
+
+        let named = serde_json::json!([hex::encode([2u8; 32]), hex::encode([9u8; 32])]);
+        assert_eq!(rows[0]["evicted"], named);
+        assert_eq!(rows[1]["evicted"], named);
     }
 
     /// A process that starts during a stall has nothing to keep serving: the

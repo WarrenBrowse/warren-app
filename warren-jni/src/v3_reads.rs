@@ -225,6 +225,7 @@ mod tests {
                 generation,
                 signed_at: NOW,
                 expires_at: NOW + 3600,
+                evicted: Vec::new(),
             },
             &[key],
         )

@@ -23,6 +23,7 @@ use std::future::Future;
 use std::net::SocketAddr;
 
 use base64::Engine as _;
+use warren_discovery_core::warren_types::WarrenPubkey;
 use warren_discovery_core::{
     RELAY_LIST_PATH_V3, SignedError, VerifiedRelayList, WarrenRelay, verify_relay_list_v3,
     verify_signed_relay_list_any,
@@ -98,7 +99,7 @@ fn fresh_projection(
     if verified.is_expired(now_unix) {
         return Err(ExitDirectoryError::Expired);
     }
-    Ok(project(verified.relays.relays()))
+    Ok(project(verified.relays.relays(), &verified.evicted))
 }
 
 /// Verifies the raw signed `/v1/exits` body against the pinned server
@@ -125,14 +126,15 @@ pub fn verify_and_project(
     fresh_projection(&verified, now_unix)
 }
 
-fn project(relays: &[WarrenRelay]) -> String {
+fn project(relays: &[WarrenRelay], evicted: &[WarrenPubkey]) -> String {
     // The Swift selector reads `active` alone, so it carries the contract's
     // candidacy rule. The Swift relay cache keeps this projection for an hour
     // and across launches, with no time of the read beside it, so the read
     // time is passed as unknown: a stale mark withdraws nothing, while a
     // drain or a zero weight does.
     // The list is judged over itself: the Swift side holds no directory to
-    // judge it over, and an exit the list dropped is not exported at all.
+    // judge it over, and an exit the list dropped is not exported at all. An
+    // exit the list names as evicted is exported inactive.
     let judge = warren_discovery_core::ListJudge::new(
         relays.iter().map(|relay| *relay.endpoint_id().as_bytes()),
         relays
@@ -140,7 +142,8 @@ fn project(relays: &[WarrenRelay]) -> String {
             .map(|relay| (*relay.endpoint_id().as_bytes(), relay.marks())),
         u64::MAX,
         false,
-    );
+    )
+    .with_evicted(evicted);
     let mut locations = serde_json::Map::new();
     let mut wg_relays: Vec<serde_json::Value> = Vec::with_capacity(relays.len());
 
@@ -669,12 +672,18 @@ mod tests {
         use super::*;
 
         fn list_v3(key: &AnchorKey, expires_at: u64) -> String {
+            list_v3_evicting(key, expires_at, Vec::new())
+        }
+
+        /// [`list_v3`] naming the exits of `evicted` (SS58 ids) as evicted.
+        fn list_v3_evicting(key: &AnchorKey, expires_at: u64, evicted: Vec<String>) -> String {
             let signed = sign_relay_list_v3(
                 &RelayListV3 {
                     nodes: vec![node(5, "fi", "Helsinki", "198.51.100.1", "ipv4")],
                     generation: 12,
                     signed_at: 1_700_000_000,
                     expires_at,
+                    evicted,
                 },
                 &[key],
             )
@@ -765,6 +774,18 @@ mod tests {
                     .len(),
                 1
             );
+        }
+
+        #[tokio::test]
+        async fn an_exit_the_v3_list_names_as_evicted_is_exported_inactive() {
+            let key = composite(1);
+            let evicted = vec![warren_contract::ss58::encode(&[5; 32])];
+
+            let read = read(&key, 200, list_v3_evicting(&key, FAR_FUTURE, evicted)).await;
+
+            let projected = read.expect("not a fallback").expect("verified");
+            let json: serde_json::Value = serde_json::from_str(&projected).expect("valid JSON");
+            assert_eq!(json["wireguard"]["relays"][0]["active"], false);
         }
 
         #[tokio::test]

@@ -257,6 +257,17 @@ class RelayCatalogTest {
     }
 
     @Test
+    fun `ensure the rows handed back to the dial keep the exits their list names as evicted`() =
+        runTest {
+            val evicting =
+                sampleJson.replace("\"weight\":100", "\"weight\":100,\"evicted\":[\"aa\"]")
+
+            val rows = JniExitPinResolver.encodeRelays(RelayCatalog { evicting }.refresh())
+
+            assertTrue(rows.contains("\"evicted\":[\"aa\"]"), rows)
+        }
+
+    @Test
     fun `an undecodable catalogue is logged by its size, never by its content`() = runTest {
         // The whole exit list would land in the log the problem report carries, and a decoder
         // quotes the input it choked on in its own message.

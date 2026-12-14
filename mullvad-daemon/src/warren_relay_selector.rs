@@ -112,6 +112,9 @@ pub struct DaemonWarrenRelaySelector {
     /// judged over; `None` until a directory is held, when the list is
     /// judged over itself.
     directory: Option<Arc<[DirectoryExit]>>,
+    /// The exits the signed list names as evicted: withdrawn whatever the
+    /// list's age or expiry, and out of the fleet it is judged over.
+    evicted: Arc<[WarrenPubkey]>,
 }
 
 /// An exit the signed multihop directory names: its 16-byte id and its
@@ -167,13 +170,14 @@ fn directory_coverage(list: &WarrenRelayList, directory: &[DirectoryExit]) -> (b
 /// A directory newer than the list (a cached list kept because the API is out
 /// of reach at boot) names exits deployed since that list: absent from it,
 /// they are withdrawn while half the fleet is listed fresh, until a list is
-/// read.
+/// read. The exits the list names as `evicted` are withdrawn in every shape.
 #[must_use]
 pub fn judge_list(
     list: &WarrenRelayList,
     directory: Option<&[DirectoryExit]>,
     read: Option<&ListRead>,
     expired: bool,
+    evicted: &[WarrenPubkey],
 ) -> ListJudge {
     let listed = list
         .relays()
@@ -193,6 +197,7 @@ pub fn judge_list(
             expired,
         ),
     }
+    .with_evicted(evicted)
 }
 
 /// Name of the file containing the locally bootstrapped
@@ -214,6 +219,7 @@ impl DaemonWarrenRelaySelector {
             expires_at: None,
             read: None,
             directory: None,
+            evicted: Arc::new([]),
         }
     }
 
@@ -235,11 +241,24 @@ impl DaemonWarrenRelaySelector {
     /// is none for it (a baked list, or a cache an older build wrote).
     #[must_use]
     pub fn from_bootstrap(verified: VerifiedRelayList, read: Option<ListRead>) -> Self {
-        let selector = Self::with_expiry(verified.relays, verified.expires_at);
+        let selector =
+            Self::with_expiry(verified.relays, verified.expires_at).with_evicted(verified.evicted);
         match read {
             Some(read) => selector.read_at(read),
             None => selector,
         }
+    }
+
+    /// The same list, naming the exits of `evicted` as evicted
+    /// ([`VerifiedRelayList::evicted`]): never selected, and withdrawn by its
+    /// judge whatever its age or expiry.
+    #[must_use]
+    pub fn with_evicted(self, evicted: Vec<WarrenPubkey>) -> Self {
+        Self {
+            evicted: evicted.into(),
+            ..self
+        }
+        .rebuilt()
     }
 
     /// The same list, read from the API at `read`: judged by the contract at
@@ -275,12 +294,27 @@ impl DaemonWarrenRelaySelector {
     /// The inner selector over what this one holds. A list of unknown read
     /// time believes no stale mark, and the inner selector picks among
     /// listed exits only, so the directory changes nothing for it then.
+    /// The inner selector has no eviction of its own: it is handed the list
+    /// and the directory without the evicted exits, which is exactly what
+    /// [`ListJudge::with_evicted`] judges.
     fn rebuilt(self) -> Self {
-        let list = (*self.list).clone();
+        let kept = |key: &WarrenPubkey| !self.evicted.contains(key);
+        let list = WarrenRelayList::new(
+            self.list
+                .relays()
+                .iter()
+                .filter(|relay| kept(&relay.endpoint_id()))
+                .cloned()
+                .collect(),
+        );
         let inner = match (self.read, &self.directory) {
             (Some(read), Some(directory)) => WarrenRelaySelector::read_with_directory(
                 list,
-                directory.iter().map(|(_, key)| *key).collect(),
+                directory
+                    .iter()
+                    .map(|(_, key)| *key)
+                    .filter(|key| kept(&WarrenPubkey::from_bytes(*key)))
+                    .collect(),
                 read,
             ),
             (Some(read), None) => WarrenRelaySelector::read_at(list, read),
@@ -313,6 +347,7 @@ impl DaemonWarrenRelaySelector {
             self.read.as_ref(),
             self.expires_at
                 .is_some_and(|expires_at| now_unix >= expires_at),
+            &self.evicted,
         )
     }
 
@@ -629,6 +664,7 @@ mod tests {
         );
         VerifiedRelayList {
             relays: WarrenRelayList::new(vec![inactive]),
+            evicted: Vec::new(),
             generation: 7,
             signed_at: 1_000,
             expires_at,
@@ -650,6 +686,43 @@ mod tests {
             DaemonWarrenRelaySelector::from_bootstrap(bootstrap_with_inactive_nl(2_000), None);
 
         assert_eq!(selector.unavailable_exit_ids(1_999), vec![[2; 16]]);
+    }
+
+    /// A list that still carries the DE exit as live while it names it as
+    /// evicted, as an API that evicts an exit before dropping it signs it.
+    fn bootstrap_evicting_de(expires_at: u64) -> VerifiedRelayList {
+        VerifiedRelayList {
+            relays: WarrenRelayList::new(vec![
+                relay(1, "se", "198.51.100.1:51820"),
+                relay(4, "de", "198.51.100.4:51820"),
+            ]),
+            evicted: vec![endpoint_id(4)],
+            generation: 7,
+            signed_at: 1_000,
+            expires_at,
+            server_pubkey_hex: String::new(),
+        }
+    }
+
+    #[test]
+    fn an_exit_the_signed_list_names_as_evicted_is_never_selected() {
+        let de = WarrenRelayQuery::any().with_location(LocationConstraint::Country("de".into()));
+
+        let selector =
+            DaemonWarrenRelaySelector::from_bootstrap(bootstrap_evicting_de(u64::MAX), None);
+
+        assert!(matches!(
+            selector.select_for_attempt(&de, 0),
+            Err(SelectorError::NoRelayMatch)
+        ));
+    }
+
+    #[test]
+    fn an_exit_the_signed_list_names_as_evicted_stays_unavailable_past_its_expiry() {
+        let selector =
+            DaemonWarrenRelaySelector::from_bootstrap(bootstrap_evicting_de(2_000), None);
+
+        assert_eq!(selector.unavailable_exit_ids(5_000), vec![[4; 16]]);
     }
 
     #[test]
@@ -810,6 +883,7 @@ mod tests {
         // old its marks are, so none is believed.
         let cached = || VerifiedRelayList {
             relays: WarrenRelayList::new(vec![listed(1, false), listed(4, true)]),
+            evicted: Vec::new(),
             generation: 7,
             signed_at: 1_000,
             expires_at: u64::MAX,

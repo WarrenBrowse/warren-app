@@ -323,6 +323,8 @@ data class WarrenRelaySummary(
      * The signed expiry of that list, unix seconds: past it, the list withdraws nothing it lists.
      */
     val expiresAtUnix: Long? = null,
+    /** The keys (hex) of the exits that list names as evicted: never dialled. */
+    val evicted: List<String> = emptyList(),
 )
 
 /**

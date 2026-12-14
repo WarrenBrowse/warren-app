@@ -180,6 +180,7 @@ internal fun RelayInfo.toSummary(): WarrenRelaySummary =
         stale = stale,
         readAtUnix = readAtUnix,
         expiresAtUnix = expiresAtUnix,
+        evicted = evicted,
     )
 
 /** The inverse of [toSummary]: the row back in the wire schema the native side reads. */
@@ -196,4 +197,5 @@ internal fun WarrenRelaySummary.toRelayInfo(): RelayInfo =
         stale = stale,
         readAtUnix = readAtUnix,
         expiresAtUnix = expiresAtUnix,
+        evicted = evicted,
     )

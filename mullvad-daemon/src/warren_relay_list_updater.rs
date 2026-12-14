@@ -29,6 +29,7 @@ use futures::future::{BoxFuture, FusedFuture};
 use futures::{FutureExt, SinkExt, StreamExt};
 
 use talpid_future::retry::{ExponentialBackoff, Jittered};
+use warren_discovery_core::warren_types::WarrenPubkey;
 use warren_discovery_core::{
     ListRead, ListVersion, RELAY_LIST_PATH_V3, RosterError, SignedError, VerifiedRelayList,
     VerifiedRoster, WarrenRelayList, verify_relay_list_v3, verify_roster_any,
@@ -426,6 +427,7 @@ fn verify_cached(
 fn empty_relay_list() -> VerifiedRelayList {
     VerifiedRelayList {
         relays: WarrenRelayList::default(),
+        evicted: Vec::new(),
         generation: 0,
         signed_at: 0,
         expires_at: 0,
@@ -554,11 +556,14 @@ impl HeldRead {
 /// The delays between failed attempts, restarted after an answer.
 type Backoff = Box<dyn Fn() -> Box<dyn Iterator<Item = Duration> + Send> + Send>;
 
-/// Publishes a verified list, with its signed expiry and when it was read
-/// from the API (`None` when unknown), to the daemon; the future resolves
-/// once the list is live in the selector.
-type OnUpdate =
-    Box<dyn Fn(WarrenRelayList, u64, Option<ListRead>) -> BoxFuture<'static, ()> + Send + 'static>;
+/// Publishes a verified list, with the exits it names as evicted, its signed
+/// expiry and when it was read from the API (`None` when unknown), to the
+/// daemon; the future resolves once the list is live in the selector.
+type OnUpdate = Box<
+    dyn Fn(WarrenRelayList, Vec<WarrenPubkey>, u64, Option<ListRead>) -> BoxFuture<'static, ()>
+        + Send
+        + 'static,
+>;
 
 /// Handle to trigger an immediate refresh (e.g. the on-startup fetch, or
 /// a manual `mullvad warren refresh`).
@@ -697,7 +702,12 @@ impl WarrenRelayListUpdater {
         roster_enabled: bool,
         roster_pin: Option<String>,
         initial_roster: Option<VerifiedRoster>,
-        on_update: impl Fn(WarrenRelayList, u64, Option<ListRead>) -> BoxFuture<'static, ()>
+        on_update: impl Fn(
+            WarrenRelayList,
+            Vec<WarrenPubkey>,
+            u64,
+            Option<ListRead>,
+        ) -> BoxFuture<'static, ()>
         + Send
         + 'static,
     ) -> WarrenRelayListUpdaterHandle {
@@ -1102,7 +1112,7 @@ impl WarrenRelayListUpdater {
                         verified.generation,
                         enf.enforced
                     );
-                    (self.on_update)(enf.list, expires_at, self.held.read).await;
+                    (self.on_update)(enf.list, verified.evicted, expires_at, self.held.read).await;
                 } else {
                     log::warn!(
                         "Warren relay list resolved to EMPTY but a non-empty list is already live; keeping last-good (transient drain or roster dropped all exits)"
@@ -1591,7 +1601,7 @@ mod tests {
     ) -> WarrenRelayListUpdaterHandle {
         let (tx, rx) = mpsc::channel(1);
         let (updater, answers_rx) =
-            bare_updater(fetch, tx.clone(), Box::new(|_, _, _| Box::pin(async {})));
+            bare_updater(fetch, tx.clone(), Box::new(|_, _, _, _| Box::pin(async {})));
         tokio::spawn(updater.run(rx, routes));
         WarrenRelayListUpdaterHandle {
             tx,
@@ -1644,12 +1654,46 @@ mod tests {
         let (updater, _) = bare_updater(
             never,
             mpsc::channel(1).0,
-            Box::new(move |_, _, read| {
+            Box::new(move |_, _, _, read| {
                 recorded.lock().unwrap().push(read);
                 Box::pin(async {})
             }),
         );
         (updater, reads)
+    }
+
+    #[tokio::test]
+    async fn the_exits_the_signed_list_names_as_evicted_are_published_with_it() {
+        let key = SigningKey::from_bytes(&[0x42; 32]);
+        let published = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let recorded = Arc::clone(&published);
+        let never: Fetch = Arc::new(|_, _| futures::future::pending().boxed());
+        let (mut updater, _) = bare_updater(
+            never,
+            mpsc::channel(1).0,
+            Box::new(move |_, evicted, _, _| {
+                recorded.lock().unwrap().push(evicted);
+                Box::pin(async {})
+            }),
+        );
+        let raw = signed_body_full(&key, 5, 2, FAR_FUTURE);
+        let mut verified = verify_signed_relay_list_any(&raw, &[]).expect("must verify");
+        verified.evicted = vec![WarrenPubkey::from_bytes([9; 32])];
+
+        updater
+            .consume(Ok(FetchOutcome::Updated {
+                raw,
+                etag: None,
+                verified,
+                checked_at: now_unix(),
+                anchors: Some(vec![1]),
+            }))
+            .await;
+
+        assert_eq!(
+            *published.lock().unwrap(),
+            vec![vec![WarrenPubkey::from_bytes([9; 32])]]
+        );
     }
 
     #[tokio::test]
@@ -2139,6 +2183,7 @@ mod tests {
                     generation,
                     signed_at: 1_700_000_000,
                     expires_at: FAR_FUTURE,
+                    evicted: Vec::new(),
                 },
                 &[key],
             )

@@ -1029,7 +1029,7 @@ impl Daemon {
                 // startup refresh_roster() fetches it. Until it lands (or
                 // when disabled), the live list passes through unfiltered.
                 None,
-                move |list, expires_at, read| {
+                move |list, evicted, expires_at, read| {
                     warren_stats_for_updater.set_relay_list(&list);
                     let pg = warren_pg.clone();
                     let notifier = warren_notifier.clone();
@@ -1042,7 +1042,8 @@ impl Daemon {
                         let selector =
                             crate::warren_relay_selector::DaemonWarrenRelaySelector::with_expiry(
                                 list, expires_at,
-                            );
+                            )
+                            .with_evicted(evicted);
                         let selector = pg
                             .set_warren_relay_selector(match read {
                                 Some(read) => selector.read_at(read),

@@ -32,4 +32,7 @@ data class RelayInfo(
     val stale: Boolean = false,
     @SerialName("read_at_unix") val readAtUnix: Long? = null,
     @SerialName("expires_at_unix") val expiresAtUnix: Long? = null,
+    // The keys (hex) of the exits that list names as evicted, which the dial
+    // withdraws whatever the list's age or expiry.
+    val evicted: List<String> = emptyList(),
 )
