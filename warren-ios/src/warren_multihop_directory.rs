@@ -144,7 +144,7 @@ pub struct SealKeys {
 }
 
 /// The seal rotation statements of the last `/v3` exit list this process
-/// verified (warrenguard doc 92), which every circuit it dials seals to.
+/// verified, which every circuit it dials seals to.
 static SEAL_ROTATIONS: std::sync::RwLock<Vec<Vec<u8>>> = std::sync::RwLock::new(Vec::new());
 
 /// Hold the statements a newly verified exit list carries, in place of the

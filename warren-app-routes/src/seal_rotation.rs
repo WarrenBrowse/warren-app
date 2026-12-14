@@ -1,5 +1,5 @@
-//! The seal keys an exit draws at random and certifies with its node key
-//! (warrenguard doc 92), held for every dial of this process.
+//! The seal keys an exit draws at random and certifies with its node key,
+//! held for every dial of this process.
 //!
 //! The signed `/v3` relay list carries the statements; the verified
 //! multi-hop directory names the node key each one must verify against. The
