@@ -1,6 +1,7 @@
 // Puts tray icons in the notification area through Electron itself, the way
 // the app does on Windows: the image an .ico holds for the size the taskbar
-// draws at, picked by the app's own src/main/tray-icon-size.ts, and followed
+// draws at, picked and made into a tray image by the app's own
+// src/main/tray-icon-size.ts, and followed
 // through display scale changes by the app's own src/main/tray-scale.ts (both
 // built to CommonJS by the workflow). It writes the size it handed the tray
 // to a file, then "<size> hide" and "<size> show" when the follower hides the
@@ -10,7 +11,7 @@ const { app, nativeImage, screen, Tray } = require('electron');
 const fs = require('fs');
 const path = require('path');
 
-const { icoImage, trayIconPixelSize } = require(process.env.TRAY_ICON_SIZE_MODULE);
+const { icoImage, trayIconPixelSize, trayImage } = require(process.env.TRAY_ICON_SIZE_MODULE);
 const { TrayScaleFollower } = require(process.env.TRAY_SCALE_MODULE);
 
 const icons = process.env.TRAY_ICONS.split(';');
@@ -19,7 +20,9 @@ const trays = [];
 
 function show(size) {
   icons.forEach((icon, index) => {
-    trays[index].setImage(nativeImage.createFromBuffer(icoImage(fs.readFileSync(icon), size)));
+    trays[index].setImage(
+      trayImage(nativeImage, 'win32', icoImage(fs.readFileSync(icon), size), size),
+    );
   });
   fs.writeFileSync(shownFile, String(size));
 }

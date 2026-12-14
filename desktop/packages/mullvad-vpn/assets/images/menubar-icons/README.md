@@ -48,7 +48,10 @@ picked again whenever the display scale changes:
     100 %, 20 at 125 %, 24 at 150 %, 80 at 500 %, any size in between for a
     custom scale. Electron's own `LoadImage(SM_CXSMICON)` follows the scale the
     session signed in with, so after a change without signing out the taskbar
-    would stretch it.
+    would stretch it. Electron also copies the colours it keeps multiplied by
+    their opacity into the icon, which Windows multiplies again, so every soft
+    edge would show a dark fringe: the app hands it the pixels with their
+    colours divided back (`trayImage`).
   * Linux: GNOME's AppIndicator extension draws at 16 px per whole scale step,
     Plasma at 22 px per scale step; the other panels are assumed to draw like
     Plasma. Electron hands the panel a single bitmap, which the panel rescales

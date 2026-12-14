@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 
 import { nonProdAssetSegments } from '../shared/constants/product-env';
-import { icoImage, trayIconPixelSize } from './tray-icon-size';
+import { icoImage, trayIconPixelSize, trayImage } from './tray-icon-size';
 
 /**
  * The size the tray draws its icon at, on the primary display, which holds the
@@ -76,7 +76,7 @@ export class TrayIcon {
       if (size !== undefined && this.extension === 'ico') {
         const image = icoImage(fs.readFileSync(this.filePath), size);
         if (image) {
-          return nativeImage.createFromBuffer(image);
+          return trayImage(nativeImage, process.platform, image, size);
         }
       }
       return nativeImage.createFromPath(this.filePath);

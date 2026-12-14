@@ -2,7 +2,12 @@ import fs from 'fs';
 import path from 'path';
 import { describe, expect, it } from 'vitest';
 
-import { icoImage, trayIconPixelSize } from '../../src/main/tray-icon-size';
+import {
+  icoImage,
+  trayIconPixelSize,
+  trayImage,
+  unpremultiplied,
+} from '../../src/main/tray-icon-size';
 import { pngRaster } from './tray-rasters';
 
 const ASSETS_DIR = path.resolve(__dirname, '../../assets/images/menubar-icons');
@@ -66,5 +71,80 @@ describe('an image of a tray .ico', () => {
   it('is missing for a size the icon was not drawn at', () => {
     expect(icoImage(ico, 81)).toBeUndefined();
     expect(icoImage(ico, 15)).toBeUndefined();
+  });
+});
+
+// Electron keeps an image with each colour multiplied by the pixel's opacity,
+// and makes a Windows tray icon by copying those colours into an icon Windows
+// reads as plain colour and multiplies again. On a real taskbar a pixel drawn
+// half covered showed its colour times 0.48 twice over the panel: a dark
+// fringe on every soft edge of the icon.
+describe('the image the tray is handed', () => {
+  const premultiply = ([b, g, r, a]: number[]) => [
+    ...[b, g, r].map((channel) => Math.round((channel * a) / 255)),
+    a,
+  ];
+  const drawn = [
+    [72, 190, 98, 255],
+    [72, 190, 98, 122],
+    [72, 190, 98, 3],
+    [0, 0, 0, 0],
+  ];
+
+  it('has its colours divided back by their opacity, so Windows multiplies them once', () => {
+    const straight = [...unpremultiplied(Buffer.from(drawn.flatMap(premultiply)))];
+
+    expect(straight.slice(0, 4)).toEqual(drawn[0]);
+    expect(straight[7]).toBe(122);
+    expect(straight[11]).toBe(3);
+    expect(straight.slice(12)).toEqual([0, 0, 0, 0]);
+    // What the taskbar shows of each soft pixel, its colour times its opacity,
+    // lands within half a level of the drawing.
+    for (const pixel of [1, 2]) {
+      for (let channel = 0; channel < 3; channel++) {
+        const alpha = drawn[pixel][3] / 255;
+        expect(
+          Math.abs(straight[pixel * 4 + channel] * alpha - drawn[pixel][channel] * alpha),
+          `pixel ${pixel}, channel ${channel}`,
+        ).toBeLessThanOrEqual(0.5);
+      }
+    }
+  });
+
+  function maker() {
+    const calls: string[] = [];
+    const bitmap = Buffer.from(drawn.flatMap(premultiply));
+    return {
+      calls,
+      createFromBuffer: (buffer: Buffer) => {
+        calls.push(`png of ${buffer.length} bytes`);
+        return { name: 'from png', toBitmap: () => bitmap };
+      },
+      createFromBitmap: (buffer: Buffer, options: { width: number; height: number }) => {
+        calls.push(`bitmap ${[...buffer].join(',')} at ${options.width}x${options.height}`);
+        return { name: 'from bitmap', toBitmap: () => buffer };
+      },
+    };
+  }
+
+  it('is built on Windows from the bitmap with its colours divided back', () => {
+    const images = maker();
+
+    const image = trayImage(images, 'win32', Buffer.alloc(7), 2);
+
+    expect(image.name).toBe('from bitmap');
+    expect(images.calls).toEqual([
+      'png of 7 bytes',
+      `bitmap ${[...unpremultiplied(Buffer.from(drawn.flatMap(premultiply)))].join(',')} at 2x2`,
+    ]);
+  });
+
+  it('is the PNG itself on Linux, whose panels read the colours right', () => {
+    const images = maker();
+
+    const image = trayImage(images, 'linux', Buffer.alloc(7), 2);
+
+    expect(image.name).toBe('from png');
+    expect(images.calls).toEqual(['png of 7 bytes']);
   });
 });
