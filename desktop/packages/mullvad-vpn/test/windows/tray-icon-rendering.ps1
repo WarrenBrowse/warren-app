@@ -1,9 +1,10 @@
 # Loads every Windows tray icon the way Electron does (LoadImage at the small
 # icon size of each display scale, 100 to 500 %), fails when Windows would
-# stretch one or hand back a semi-transparent pixel, then steps the display
+# stretch one or hand back other pixels than the drawing, then steps the display
 # through every scale the machine offers and fails unless the real taskbar
-# shows each icon pixel for pixel: icons put there by this process, and, given
-# -Electron, by a real Electron picking its images the way the app does.
+# shows each icon pixel for pixel, its soft edges laid over the taskbar: icons
+# put there by this process, and, given -Electron, by a real Electron picking
+# its images the way the app does.
 # Renders and photographs of the taskbar are left in -Out.
 param(
     [Parameter(Mandatory = $true)][string]$Icons,

@@ -398,8 +398,9 @@ public static class TrayIconRendering
         return result;
     }
 
-    // Empty when Windows hands back exactly the pixels drawn for that size,
-    // every one of them fully opaque or fully transparent.
+    // Empty when Windows hands back exactly the pixels drawn for that size: the
+    // same opacity everywhere, the soft edges included, and the same colour
+    // wherever the icon paints.
     public static string Check(string path, int size)
     {
         Pixels drawn = Entry(path, size);
@@ -412,34 +413,20 @@ public static class TrayIconRendering
         {
             return "Windows handed back " + loaded.Size + " px for " + size;
         }
-        int soft = 0;
         int differ = 0;
         for (int i = 0; i < size * size; i++)
         {
             byte a = loaded.Bgra[i * 4 + 3];
-            if (a != 0 && a != 255)
-            {
-                soft++;
-            }
             if (a != drawn.Bgra[i * 4 + 3])
             {
                 differ++;
             }
-            else if (a == 255 && (loaded.Bgra[i * 4] != drawn.Bgra[i * 4] || loaded.Bgra[i * 4 + 1] != drawn.Bgra[i * 4 + 1] || loaded.Bgra[i * 4 + 2] != drawn.Bgra[i * 4 + 2]))
+            else if (a != 0 && (loaded.Bgra[i * 4] != drawn.Bgra[i * 4] || loaded.Bgra[i * 4 + 1] != drawn.Bgra[i * 4 + 1] || loaded.Bgra[i * 4 + 2] != drawn.Bgra[i * 4 + 2]))
             {
                 differ++;
             }
         }
-        StringBuilder problems = new StringBuilder();
-        if (differ > 0)
-        {
-            problems.Append(differ + " pixels differ from the drawing at " + size + " px. ");
-        }
-        if (soft > 0)
-        {
-            problems.Append(soft + " semi-transparent pixels at " + size + " px. ");
-        }
-        return problems.ToString().Trim();
+        return differ > 0 ? differ + " pixels differ from the drawing at " + size + " px" : "";
     }
 
     // The icons as the taskbar draws them, at the size each display scale asks
@@ -717,8 +704,15 @@ public static class TrayIconRendering
         return hit != IntPtr.Zero && GetAncestor(hit, 2) == taskbar;
     }
 
-    // Whether the screen shows every opaque pixel of a drawing, in its own
-    // colour, somewhere: the image reached the taskbar unscaled.
+    // How far a soft edge pixel on screen may sit from the drawing laid over the
+    // taskbar: the rounding of the blend, and the grain of the taskbar's own
+    // material behind the icon.
+    const int EdgeTolerance = 8;
+
+    // Whether the screen shows a drawing somewhere exactly as drawn: every
+    // opaque pixel in its own colour, and every soft edge pixel as its share of
+    // the icon laid over the taskbar behind it. A stretched image, or one the
+    // taskbar set off the pixel grid, moves both.
     static bool ShowsExactly(Bitmap shot, Pixels drawing)
     {
         BitmapData locked = shot.LockBits(new Rectangle(0, 0, shot.Width, shot.Height), ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
@@ -728,14 +722,25 @@ public static class TrayIconRendering
         shot.UnlockBits(locked);
         int n = drawing.Size;
         List<int[]> ink = new List<int[]>();
+        List<int[]> edge = new List<int[]>();
+        List<int[]> clear = new List<int[]>();
         for (int y = 0; y < n; y++)
         {
             for (int x = 0; x < n; x++)
             {
                 int at = (y * n + x) * 4;
-                if (drawing.Bgra[at + 3] == 255)
+                int[] p = new int[] { x, y, drawing.Bgra[at], drawing.Bgra[at + 1], drawing.Bgra[at + 2], drawing.Bgra[at + 3] };
+                if (p[5] == 255)
                 {
-                    ink.Add(new int[] { x, y, drawing.Bgra[at], drawing.Bgra[at + 1], drawing.Bgra[at + 2] });
+                    ink.Add(p);
+                }
+                else if (p[5] == 0)
+                {
+                    clear.Add(p);
+                }
+                else
+                {
+                    edge.Add(p);
                 }
             }
         }
@@ -753,13 +758,46 @@ public static class TrayIconRendering
                         break;
                     }
                 }
-                if (match)
+                if (match && EdgesMatch(screen, stride, ox, oy, edge, clear))
                 {
                     return true;
                 }
             }
         }
         return false;
+    }
+
+    // The soft pixels of a drawing placed at (ox, oy), against the taskbar
+    // colour read where the drawing is clear.
+    static bool EdgesMatch(byte[] screen, int stride, int ox, int oy, List<int[]> edge, List<int[]> clear)
+    {
+        double[] panel = new double[3];
+        foreach (int[] p in clear)
+        {
+            int at = (oy + p[1]) * stride + (ox + p[0]) * 3;
+            for (int c = 0; c < 3; c++)
+            {
+                panel[c] += screen[at + c];
+            }
+        }
+        for (int c = 0; c < 3; c++)
+        {
+            panel[c] /= Math.Max(1, clear.Count);
+        }
+        foreach (int[] p in edge)
+        {
+            int at = (oy + p[1]) * stride + (ox + p[0]) * 3;
+            double share = p[5] / 255.0;
+            for (int c = 0; c < 3; c++)
+            {
+                double expected = p[2 + c] * share + panel[c] * (1 - share);
+                if (Math.Abs(screen[at + c] - expected) > EdgeTolerance)
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     static string RaiseResolution()

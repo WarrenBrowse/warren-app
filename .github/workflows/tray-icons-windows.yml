@@ -1,13 +1,14 @@
 ---
 name: Tray icons on Windows
 
-# The tray icon is drawn pixel by pixel at every size from 16 to 80 px, and is
-# only sharp when the taskbar shows that drawing unscaled. On a real Windows of
-# each architecture, this loads every tray icon through LoadImage at every
-# small icon size from 100 to 500 % and fails when Windows would stretch an
-# image or hand back a semi-transparent pixel. It then steps the display
-# through every scale the runner offers and fails unless the real taskbar shows
-# each icon pixel for pixel, put there by LoadImage and by the app's own
+# The tray icon is drawn for every size from 16 to 80 px, its edges smoothed
+# for that size, and only stays so when the taskbar shows that drawing
+# unscaled. On a real Windows of each architecture, this loads every tray icon
+# through LoadImage at every small icon size from 100 to 500 % and fails when
+# Windows would stretch an image or hand back other pixels than the drawing. It
+# then steps the display through every scale the runner offers and fails unless
+# the real taskbar shows each icon pixel for pixel, its soft edges laid over
+# the taskbar, put there by LoadImage and by the app's own
 # Electron picking its images and following the scale as the app does (after a
 # scale change the taskbar can lay its notification area out half a pixel off,
 # which the app repairs by hiding its icon a moment). The renders and the
