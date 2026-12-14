@@ -19,10 +19,20 @@
 #   limactl create --tty=false --name=upd --memory=2 --cpus=2 --disk=12 \
 #       --mount-none template://debian-13 && limactl start upd
 #   limactl copy <previous>.deb <candidate>.deb this-script upd:/tmp/
-#   limactl shell upd -- env WARREN_MNEMONIC="$(cat <wallet file>)" \
+#   limactl shell upd -- env -u HTTPS_PROXY -u https_proxy -u HTTP_PROXY \
+#       -u http_proxy -u ALL_PROXY -u all_proxy \
+#       WARREN_MNEMONIC="$(cat <wallet file>)" \
 #       bash /tmp/check-update-while-connected.sh \
 #       --from /tmp/<previous>.deb --to /tmp/<candidate>.deb --runs 5
 #   limactl delete --force upd
+#
+# Lima copies the Mac's proxy variables into the VM, pointed at the Mac. Once
+# the VM is connected its firewall rightly refuses the Mac's address, so every
+# egress probe fails and each run reads "no egress through the tunnel before
+# the update" while the tunnel carries traffic. Hence the `env -u`. When the
+# Mac itself egresses through an exit, keep the VM off that exit
+# (`warren-beta relay set location <another country>`): its egress would then
+# equal the host's own address, which the check counts as no egress.
 #
 # Options:
 #   --from PKG       the release the host runs before the update (.deb). It is
