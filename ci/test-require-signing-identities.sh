@@ -47,7 +47,8 @@ check "a production tag with every identity passes" 0 \
 	"$(status all_set bash "$SCRIPT" prod)"
 # The pkg is signed with the Developer ID Installer identity, a certificate of
 # its own. A signed but unnotarized pkg is still refused by Gatekeeper, and
-# build.sh notarizes only with both the keychain and its profile. The Windows
+# all_set gives build.sh the keychain and its profile as its only notarization
+# credential, so either one missing leaves it none. The Windows
 # installer is signed with the Certum certificate held in SimplySign, which
 # ci/codemagic/simplysign-login.ps1 opens with the account and its TOTP seed and
 # build.sh selects by thumbprint. The keystore is useless without its
@@ -63,6 +64,18 @@ for missing in WARREN_CSC_LINK_MACOS WARREN_CSC_KEY_PASSWORD_MACOS \
 	check "a production tag without $missing is refused" 1 \
 		"$(status all_set env "$missing=" bash "$SCRIPT" prod)"
 done
+# build.sh notarizes with the App Store Connect API key when the job has it,
+# and with the keychain profile otherwise: either one is enough.
+asc=(APPSTORECONNECT_API_KEY_BASE64=x APPSTORECONNECT_API_KEY_ID=x APPSTORECONNECT_API_ISSUER_ID=x)
+check "a production tag notarizing with the App Store Connect API key passes without the keychain profile" 0 \
+	"$(status all_set env WARREN_NOTARIZE_KEYCHAIN= WARREN_NOTARIZE_KEYCHAIN_PROFILE= "${asc[@]}" bash "$SCRIPT" prod)"
+for missing in APPSTORECONNECT_API_KEY_BASE64 APPSTORECONNECT_API_KEY_ID APPSTORECONNECT_API_ISSUER_ID; do
+	check "a production tag without the keychain profile nor $missing is refused" 1 \
+		"$(status all_set env WARREN_NOTARIZE_KEYCHAIN= WARREN_NOTARIZE_KEYCHAIN_PROFILE= "${asc[@]}" "$missing=" bash "$SCRIPT" prod)"
+done
+out=$(all_set env WARREN_NOTARIZE_KEYCHAIN_PROFILE= APPSTORECONNECT_API_KEY_ID= bash "$SCRIPT" prod 2>&1)
+check "and the refusal names both ways to notarize" yes \
+	"$(case "$out" in *APPSTORECONNECT_API_KEY_BASE64*WARREN_NOTARIZE_KEYCHAIN_PROFILE*) echo yes ;; *) echo no ;; esac)"
 out=$(env -u WARREN_CSC_LINK_MACOS bash "$SCRIPT" prod 2>&1)
 check "the refusal names what is missing" yes \
 	"$(case "$out" in *WARREN_CSC_LINK_MACOS*) echo yes ;; *) echo no ;; esac)"

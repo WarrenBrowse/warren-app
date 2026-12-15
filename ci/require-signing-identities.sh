@@ -56,18 +56,18 @@ if awk '!/^#/ && NF > 0 && $1 != "ed25519_legacy" { found = 1 } END { exit !foun
 fi
 
 # macOS: the Developer ID Application certificate for the app, the Developer
-# ID Installer certificate for the pkg, and the notarization keychain and
-# profile (Gatekeeper refuses a signed pkg that is not notarized, and build.sh
-# notarizes only with both). Windows: the Certum SimplySign account and its
-# TOTP seed, which open the cloud certificate on the runner
+# ID Installer certificate for the pkg, and a notarization credential
+# (Gatekeeper refuses a signed pkg that is not notarized): the App Store
+# Connect API key, or the notarytool keychain and profile, since build.sh
+# authenticates with whichever is complete. Windows: the Certum SimplySign
+# account and its TOTP seed, which open the cloud certificate on the runner
 # (ci/codemagic/simplysign-login.ps1), and that certificate's thumbprint, by
-# which build.sh signs. Android: the upload keystore
-# with its passwords and alias, and the Play service account, since the prod
-# app reaches Android users through the store only.
+# which build.sh signs. Android: the upload keystore with its passwords and
+# alias, and the Play service account, since the prod app reaches Android
+# users through the store only.
 if [ "$channel" = prod ]; then
     for name in WARREN_CSC_LINK_MACOS WARREN_CSC_KEY_PASSWORD_MACOS \
         WARREN_CSC_INSTALLER_LINK_MACOS WARREN_CSC_INSTALLER_KEY_PASSWORD_MACOS \
-        WARREN_NOTARIZE_KEYCHAIN WARREN_NOTARIZE_KEYCHAIN_PROFILE \
         SIMPLYSIGN_USER SIMPLYSIGN_TOTP_SECRET SIMPLYSIGN_CERT_SHA1 \
         ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS \
         ANDROID_KEY_PASSWORD GOOGLE_PLAY_SERVICE_ACCOUNT_JSON \
@@ -76,6 +76,18 @@ if [ "$channel" = prod ]; then
             missing+=("$name")
         fi
     done
+
+    notary_key=()
+    for name in APPSTORECONNECT_API_KEY_BASE64 APPSTORECONNECT_API_KEY_ID \
+        APPSTORECONNECT_API_ISSUER_ID; do
+        if [ -z "${!name:-}" ]; then
+            notary_key+=("$name")
+        fi
+    done
+    if [ "${#notary_key[@]}" -gt 0 ] &&
+        { [ -z "${WARREN_NOTARIZE_KEYCHAIN:-}" ] || [ -z "${WARREN_NOTARIZE_KEYCHAIN_PROFILE:-}" ]; }; then
+        missing+=("${notary_key[*]} (or WARREN_NOTARIZE_KEYCHAIN and WARREN_NOTARIZE_KEYCHAIN_PROFILE)")
+    fi
 fi
 
 if [ "${#missing[@]}" -gt 0 ]; then
