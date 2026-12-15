@@ -37,8 +37,18 @@ setup() { # setup <version> <prefix>
 	printf '{}' > "$work/signed/macos.json"
 	cat > "$work/bin/ssh" << 'STUB'
 #!/usr/bin/env bash
-# Records the options, then plays the receiver with the last argument.
+# Records the options and the identity it was handed, refuses a host key alias
+# the pinned file does not carry (as StrictHostKeyChecking=yes would), then
+# plays the receiver with the last argument.
 printf '%s\n' "$*" >> "$STUB_LOG"
+prev="" alias="" known=""
+for a in "$@"; do
+	case "$prev" in -i) cat "$a" >> "$STUB_KEYS" ;; esac
+	case "$a" in HostKeyAlias=*) alias="${a#*=}" ;; UserKnownHostsFile=*) known="${a#*=}" ;; esac
+	prev="$a"
+done
+awk -v a="$alias" '$1 == a { found = 1 } END { exit !found }' "$known" ||
+	{ echo "Host key verification failed." >&2; exit 255; }
 command="${!#}"
 set -- $command
 [ "$1" = warren-updates-receive ] || { echo "not the receiver: $command" >&2; exit 2; }
@@ -64,14 +74,30 @@ STUB
 	chmod +x "$work/bin/ssh"
 }
 
+# Both channels' credentials are always set, each to its own values, so a
+# connection made with the other channel's shows. BETA_* or PROD_* set to an
+# empty string blanks one of them.
 publish() { # publish <channel> <version> <prefix>
 	(
 		cd "$work" &&
-			PATH="$work/bin:$PATH" STUB_LOG="$work/ssh.log" STUB_HOST="$work/host" \
-				WARREN_UPDATES_SSH_KEY="not-a-key" WARREN_UPDATES_SSH_HOST=updates.example \
-				WARREN_UPDATES_SSH_USER=warren-deploy WARREN_CHANNEL="$1" \
+			PATH="$work/bin:$PATH" STUB_LOG="$work/ssh.log" STUB_KEYS="$work/keys.log" STUB_HOST="$work/host" \
+				WARREN_UPDATES_SSH_KEY="${BETA_KEY-beta-not-a-key}" \
+				WARREN_UPDATES_SSH_HOST="${BETA_HOST-beta-updates.example}" \
+				WARREN_UPDATES_SSH_USER="${BETA_USER-beta-deploy}" \
+				WARREN_UPDATES_SSH_KEY_PROD="${PROD_KEY-prod-not-a-key}" \
+				WARREN_UPDATES_SSH_HOST_PROD="${PROD_HOST-prod-updates.example}" \
+				WARREN_UPDATES_SSH_USER_PROD="${PROD_USER-prod-deploy}" \
+				WARREN_CHANNEL="$1" \
 				bash "$SCRIPT" release-files signed "$3" "$2"
 	) > "$work/out" 2>&1
+}
+
+# Every connection of the run went to <user@host> with <key>, pinned to <alias>.
+connected_only_as() { # connected_only_as <user@host> <key> <alias>
+	[ -s "$work/ssh.log" ] &&
+		! grep -v -q -- " $1 warren-updates-receive " "$work/ssh.log" &&
+		! grep -v -q -- "-o HostKeyAlias=$3 " "$work/ssh.log" &&
+		! grep -v -q -x -- "$2" "$work/keys.log"
 }
 
 echo "a beta release lands in desktop/beta, manifests included"
@@ -100,8 +126,8 @@ grep -v -q 'StrictHostKeyChecking=yes' "$work/ssh.log"
 check "every connection checks the host key" 1 "$?"
 grep -q 'accept-new\|StrictHostKeyChecking=no' "$work/ssh.log"
 check "no connection trusts an unknown host key" 1 "$?"
-grep -v -q 'HostKeyAlias=warren-updates' "$work/ssh.log"
-check "every connection pins the update host's key" 1 "$?"
+connected_only_as beta-deploy@beta-updates.example beta-not-a-key warren-updates-beta
+check "every connection uses the beta host, key and host key pin" 0 "$?"
 grep -q -- '-o UserKnownHostsFile=.*update-host.known_hosts' "$work/ssh.log"
 check "the pinned keys come from the repository" 0 "$?"
 grep -q 'not-a-key' "$work/out"
@@ -120,7 +146,7 @@ grep -q 'streamed WarrenVPN-Beta-1.2.3-x86_64.deb' "$work/out"
 check "the missing one is streamed" 0 "$?"
 rm -rf "$work"
 
-echo "a prod release lands in desktop"
+echo "a prod release lands in desktop, on the production host"
 setup 2.0.0 WarrenVPN
 publish prod 2.0.0 WarrenVPN
 check "the script succeeds" 0 "$?"
@@ -128,6 +154,53 @@ check "the script succeeds" 0 "$?"
 check "installer and manifest are in desktop" 0 "$?"
 [ -e "$work/host/desktop/beta" ]
 check "the beta directory is untouched" 1 "$?"
+connected_only_as prod-deploy@prod-updates.example prod-not-a-key warren-updates-prod
+check "every connection uses the production host, key and host key pin" 0 "$?"
+grep -q 'beta-' "$work/ssh.log" "$work/keys.log"
+check "no beta credential is ever used" 1 "$?"
+grep -q 'not-a-key' "$work/out"
+check "the private key never reaches the log" 1 "$?"
+rm -rf "$work"
+
+echo "the two channels pin different host keys"
+pinned="$SCRIPT_DIR/update-host.known_hosts"
+for a in warren-updates-beta warren-updates-prod; do
+	awk -v a="$a" '$1 == a && $2 == "ssh-ed25519" { found = 1 } END { exit !found }' "$pinned"
+	check "$a pins an ed25519 host key" 0 "$?"
+done
+awk '!/^#/ { seen[$2 " " $3] = seen[$2 " " $3] " " $1 } END { for (k in seen) if (split(seen[k], x, " ") > 1) exit 1 }' "$pinned"
+check "no host key is pinned for both channels" 0 "$?"
+
+echo "a prod release with no production key never falls back to the beta one"
+setup 2.0.0 WarrenVPN
+PROD_KEY='' publish prod 2.0.0 WarrenVPN
+check "the run is skipped, not failed" 0 "$?"
+grep -q '::warning::.*WARREN_UPDATES_SSH_KEY_PROD' "$work/out"
+check "a warning names the missing production secret" 0 "$?"
+[ -s "$work/ssh.log" ]
+check "nothing connects" 1 "$?"
+[ -e "$work/host/desktop" ]
+check "nothing is published" 1 "$?"
+rm -rf "$work"
+
+echo "a beta release with no beta key never falls back to the production one"
+setup 1.2.3 WarrenVPN-Beta
+BETA_KEY='' publish beta 1.2.3 WarrenVPN-Beta
+check "the run is skipped, not failed" 0 "$?"
+grep -q '::warning::.*WARREN_UPDATES_SSH_KEY ' "$work/out"
+check "a warning names the missing beta secret" 0 "$?"
+[ -s "$work/ssh.log" ]
+check "nothing connects" 1 "$?"
+rm -rf "$work"
+
+echo "a production key with no production host fails before connecting"
+setup 2.0.0 WarrenVPN
+PROD_HOST='' publish prod 2.0.0 WarrenVPN
+check "the script fails" 1 "$?"
+grep -q '::error::.*WARREN_UPDATES_SSH_HOST_PROD' "$work/out"
+check "the error names the missing production secret" 0 "$?"
+[ -s "$work/ssh.log" ]
+check "nothing connects" 1 "$?"
 rm -rf "$work"
 
 echo "a failed upload publishes no manifest"

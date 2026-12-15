@@ -88,9 +88,10 @@ jobs:
       WARREN_UPDATE_SIGNING_KEY: ${{ secrets.WARREN_UPDATE_SIGNING_KEY }}
       # Absent until the production trust file pins a composite key.
       WARREN_UPDATE_SIGNING_SEED: ${{ secrets.WARREN_UPDATE_SIGNING_SEED_PROD }}
-      WARREN_UPDATES_SSH_KEY: ${{ secrets.WARREN_UPDATES_SSH_KEY }}
-      WARREN_UPDATES_SSH_HOST: ${{ secrets.WARREN_UPDATES_SSH_HOST }}
-      WARREN_UPDATES_SSH_USER: ${{ secrets.WARREN_UPDATES_SSH_USER }}
+      # The production update host and its own deploy key, never beta's.
+      WARREN_UPDATES_SSH_KEY_PROD: ${{ secrets.WARREN_UPDATES_SSH_KEY_PROD }}
+      WARREN_UPDATES_SSH_HOST_PROD: ${{ secrets.WARREN_UPDATES_SSH_HOST_PROD }}
+      WARREN_UPDATES_SSH_USER_PROD: ${{ secrets.WARREN_UPDATES_SSH_USER_PROD }}
 
   beta:
     name: Re-sign + republish beta update metadata

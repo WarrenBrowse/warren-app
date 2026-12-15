@@ -104,11 +104,16 @@
 #     the production trust file pins no composite key, so neither the tag guard
 #     nor the signer asks for it.
 #
-#   WARREN_UPDATES_SSH_KEY / _HOST / _USER  (publish-update-metadata)
-#     Deploy key and target of the update host's receiver
+#   WARREN_UPDATES_SSH_KEY / _HOST / _USER  (publish-update-metadata, beta only)
+#     Deploy key and target of the beta update host's receiver
 #     (ci/publish-to-update-host.sh), which serves the manifests and the
 #     installers beside them. When unset, the signed manifests are only kept
 #     as a run artifact.
+#
+#   WARREN_UPDATES_SSH_KEY_PROD / _HOST_PROD / _USER_PROD  (publish-update-metadata, prod only)
+#     The same for the production update host, with a deploy key of its own,
+#     so a leaked beta secret cannot publish to production clients. A prod
+#     run never falls back to the beta set.
 #
 # Optional repository variables:
 #   WARREN_UPDATE_MIN_VERSION
@@ -1580,6 +1585,10 @@ jobs:
       # composite line of its trust file; until then the secret is absent and
       # the signer, seeing no composite key pinned, signs the legacy entry alone.
       WARREN_UPDATE_SIGNING_SEED: ${{ needs.tag-guard.outputs.channel == 'beta' && secrets.WARREN_UPDATE_SIGNING_SEED_BETA || needs.tag-guard.outputs.channel == 'prod' && secrets.WARREN_UPDATE_SIGNING_SEED_PROD || '' }}
-      WARREN_UPDATES_SSH_KEY: ${{ secrets.WARREN_UPDATES_SSH_KEY }}
-      WARREN_UPDATES_SSH_HOST: ${{ secrets.WARREN_UPDATES_SSH_HOST }}
-      WARREN_UPDATES_SSH_USER: ${{ secrets.WARREN_UPDATES_SSH_USER }}
+      # Each channel's own update host credentials, and only those.
+      WARREN_UPDATES_SSH_KEY: ${{ needs.tag-guard.outputs.channel == 'beta' && secrets.WARREN_UPDATES_SSH_KEY || '' }}
+      WARREN_UPDATES_SSH_HOST: ${{ needs.tag-guard.outputs.channel == 'beta' && secrets.WARREN_UPDATES_SSH_HOST || '' }}
+      WARREN_UPDATES_SSH_USER: ${{ needs.tag-guard.outputs.channel == 'beta' && secrets.WARREN_UPDATES_SSH_USER || '' }}
+      WARREN_UPDATES_SSH_KEY_PROD: ${{ needs.tag-guard.outputs.channel == 'prod' && secrets.WARREN_UPDATES_SSH_KEY_PROD || '' }}
+      WARREN_UPDATES_SSH_HOST_PROD: ${{ needs.tag-guard.outputs.channel == 'prod' && secrets.WARREN_UPDATES_SSH_HOST_PROD || '' }}
+      WARREN_UPDATES_SSH_USER_PROD: ${{ needs.tag-guard.outputs.channel == 'prod' && secrets.WARREN_UPDATES_SSH_USER_PROD || '' }}

@@ -304,7 +304,9 @@ fresh expiry. Its jobs, each holding only what it needs:
    the signed JSON to the host's receiver (`ci/publish-to-update-host.sh`):
    the deploy key can only `list`, `put` a ustar stream into `desktop` or
    `desktop/beta`, and `prune` the installers of other versions, and the host
-   key is pinned in `ci/update-host.known_hosts`.
+   key is pinned in `ci/update-host.known_hosts`. Each channel has its own
+   host, deploy key and pinned host key (`warren-updates-beta`,
+   `warren-updates-prod`), and a run reads only its own channel's secrets.
 4. On a release, `attach-to-release` puts the torrents and
    `SHA256SUMS.sshsig` on the GitHub release, and `swarm` asks the tracker
    whether the release is seeded without being able to fail the run.
@@ -323,9 +325,12 @@ GitHub repo **secrets**
 | Secret | Value |
 | --- | --- |
 | `WARREN_UPDATE_SIGNING_KEY` | the dedicated ed25519 secret (hex) |
-| `WARREN_UPDATES_SSH_USER` | `warren-deploy` |
-| `WARREN_UPDATES_SSH_HOST` | the host that runs the update receiver (the beta host since 2026-11-17) |
-| `WARREN_UPDATES_SSH_KEY` | the CI deploy private key (the `warren-deploy` key) |
+| `WARREN_UPDATES_SSH_USER` | `warren-deploy` (beta) |
+| `WARREN_UPDATES_SSH_HOST` | the beta update host, `ro-buc-bvcf1` since 2026-11-17 |
+| `WARREN_UPDATES_SSH_KEY` | the beta CI deploy private key (`ci-updates-deploy`) |
+| `WARREN_UPDATES_SSH_USER_PROD` | `warren-deploy` (production) |
+| `WARREN_UPDATES_SSH_HOST_PROD` | the production update host, `de-fsn-pvch1` (49.12.220.173) since 2026-12-15 |
+| `WARREN_UPDATES_SSH_KEY_PROD` | the production CI deploy private key (`ci-updates-deploy-prod`), never the beta one |
 
 GitHub repo **variable**
 (https://github.com/WarrenBrowse/warren-app/settings/variables/actions):

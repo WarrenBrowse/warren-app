@@ -266,6 +266,9 @@ Powers in-app updates and the forced-update screen. Full setup and rationale in
     - `WARREN_UPDATES_SSH_HOST`: the host that runs the update receiver
       (`warren-updates-receive`, warren-stack); its host key is pinned in
       `ci/update-host.known_hosts`, so a new host means a new pin
+    - the three above are beta's; production has its own set,
+      `WARREN_UPDATES_SSH_KEY_PROD`, `_HOST_PROD` and `_USER_PROD`, with a
+      deploy key of its own and the pin `warren-updates-prod`
 4. Optional repo **variable** (not a secret): `WARREN_UPDATE_MIN_VERSION` to
    hard-block clients below a version.
 

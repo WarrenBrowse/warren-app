@@ -614,7 +614,8 @@ jobs:
         run: bash ci/test-git-auth-env.sh
 
       # What every client installs reaches the update host through this
-      # script: the receiver's verbs, the pinned host key, manifests only after
+      # script: the receiver's verbs, each channel's own host, deploy key and
+      # pinned host key with no fallback to the other's, manifests only after
       # every installer, and no prune after a failed upload.
       - name: Update host publication
         working-directory: .

@@ -62,11 +62,21 @@ on:
       # channel that pins none.
       WARREN_UPDATE_SIGNING_SEED:
         required: false
+      # The deploy credentials of each channel's own update host: the plain
+      # names are beta's, the _PROD ones production's. A caller passes only the
+      # set of the channel it runs, and ci/publish-to-update-host.sh reads only
+      # that channel's set, never the other's.
       WARREN_UPDATES_SSH_KEY:
         required: false
       WARREN_UPDATES_SSH_HOST:
         required: false
       WARREN_UPDATES_SSH_USER:
+        required: false
+      WARREN_UPDATES_SSH_KEY_PROD:
+        required: false
+      WARREN_UPDATES_SSH_HOST_PROD:
+        required: false
+      WARREN_UPDATES_SSH_USER_PROD:
         required: false
 
 permissions:
@@ -357,17 +367,17 @@ jobs:
           fi
           echo "WARREN_ARTIFACT_PREFIX=$WARREN_ARTIFACT_PREFIX" >> "$GITHUB_ENV"
 
+      # The script picks the channel's own credentials and host key pin, and
+      # skips with a warning when that channel's key is unset.
       - name: Upload installers + metadata to the update host
         env:
           WARREN_UPDATES_SSH_KEY: ${{ secrets.WARREN_UPDATES_SSH_KEY }}
           WARREN_UPDATES_SSH_HOST: ${{ secrets.WARREN_UPDATES_SSH_HOST }}
           WARREN_UPDATES_SSH_USER: ${{ secrets.WARREN_UPDATES_SSH_USER }}
-        run: |
-          if [ -z "$WARREN_UPDATES_SSH_KEY" ]; then
-            echo "::warning::WARREN_UPDATES_SSH_* not set; the signed manifests are only kept as a run artifact."
-            exit 0
-          fi
-          bash ci/publish-to-update-host.sh release-files signed "$WARREN_ARTIFACT_PREFIX" "$VERSION"
+          WARREN_UPDATES_SSH_KEY_PROD: ${{ secrets.WARREN_UPDATES_SSH_KEY_PROD }}
+          WARREN_UPDATES_SSH_HOST_PROD: ${{ secrets.WARREN_UPDATES_SSH_HOST_PROD }}
+          WARREN_UPDATES_SSH_USER_PROD: ${{ secrets.WARREN_UPDATES_SSH_USER_PROD }}
+        run: bash ci/publish-to-update-host.sh release-files signed "$WARREN_ARTIFACT_PREFIX" "$VERSION"
 
   # A magnet link into an empty swarm looks exactly like a healthy one on the
   # download page, so the release asks the tracker. It cannot fail the run: the

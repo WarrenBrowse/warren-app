@@ -3,8 +3,15 @@
 #
 #   ci/publish-to-update-host.sh <release files dir> <signed manifests dir> <artifact prefix> <version>
 #
-# Environment: WARREN_UPDATES_SSH_KEY, WARREN_UPDATES_SSH_HOST,
-# WARREN_UPDATES_SSH_USER, WARREN_CHANNEL (prod or beta).
+# Environment: WARREN_CHANNEL (prod or beta), and that channel's deploy
+# credentials: WARREN_UPDATES_SSH_KEY, _HOST, _USER for beta, the same names
+# suffixed _PROD for prod. With the channel's key unset, nothing is published
+# and the signed manifests stay a run artifact.
+#
+# Each channel has its own host, its own deploy key and its own pinned host
+# key, and a channel never reads the other's credentials: a leaked beta CI
+# secret cannot publish to production clients (shared rule 1 of
+# 50-release-channels.md).
 #
 # The host runs a receiver (warren-updates-receive) behind the deploy key: it
 # answers `list <dir>`, extracts a ustar stream with `put <dir>`, and removes
@@ -20,26 +27,37 @@ prefix="${3:?}"
 version="${4:?}"
 
 case "${WARREN_CHANNEL:-}" in
-prod) dir=desktop ;;
-beta) dir=desktop/beta ;;
+prod) dir=desktop host_alias=warren-updates-prod suffix=_PROD ;;
+beta) dir=desktop/beta host_alias=warren-updates-beta suffix= ;;
 *)
 	echo "::error::WARREN_CHANNEL must be prod or beta, got '${WARREN_CHANNEL:-}'" >&2
 	exit 1
 	;;
 esac
+key_var="WARREN_UPDATES_SSH_KEY$suffix"
+host_var="WARREN_UPDATES_SSH_HOST$suffix"
+user_var="WARREN_UPDATES_SSH_USER$suffix"
+if [ -z "${!key_var:-}" ]; then
+	echo "::warning::$key_var not set; the signed $WARREN_CHANNEL manifests are only kept as a run artifact."
+	exit 0
+fi
+if [ -z "${!host_var:-}" ] || [ -z "${!user_var:-}" ]; then
+	echo "::error::$key_var is set but $host_var or $user_var is not" >&2
+	exit 1
+fi
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 key="$(mktemp)"
 trap 'rm -f "$key"' EXIT
 chmod 600 "$key"
-printf '%s\n' "$WARREN_UPDATES_SSH_KEY" > "$key"
+printf '%s\n' "${!key_var}" > "$key"
 
 # IdentitiesOnly: the runner's ssh-agent keys are offered before -i
 # identities, and the host caps authentication attempts at 3.
 ssh_opts=(-i "$key" -o IdentitiesOnly=yes
 	-o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$here/update-host.known_hosts"
-	-o HostKeyAlias=warren-updates)
-target="${WARREN_UPDATES_SSH_USER}@${WARREN_UPDATES_SSH_HOST}"
+	-o "HostKeyAlias=$host_alias")
+target="${!user_var}@${!host_var}"
 receive() { # receive <verb> <args...>
 	ssh "${ssh_opts[@]}" "$target" "warren-updates-receive $*"
 }

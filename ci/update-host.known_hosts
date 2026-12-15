@@ -1,2 +1,6 @@
-warren-updates ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAtJdtQHOKdtSlP8m4gdZ9sIPPJisPcA9oeu/ydxRn6z
-warren-updates ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBBUNy/YVYZC3fPzy2LEf/rl6wVgCqpRCTz6Ipcsh/y+68YyJWKudxhySjByX4em4y1tCs11rT9zh3Yr6nTWE+Z0=
+# beta update host: ro-buc-bvcf1, 185.146.232.126
+warren-updates-beta ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAtJdtQHOKdtSlP8m4gdZ9sIPPJisPcA9oeu/ydxRn6z
+warren-updates-beta ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBBUNy/YVYZC3fPzy2LEf/rl6wVgCqpRCTz6Ipcsh/y+68YyJWKudxhySjByX4em4y1tCs11rT9zh3Yr6nTWE+Z0=
+# production update host: de-fsn-pvch1, 49.12.220.173
+warren-updates-prod ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIF1SIIcSErDmYhNyML9W5YBuekXC2U6o/lUmDpf2X59n
+warren-updates-prod ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBM7bhgZoKy3jbx4DXynlD6F0rWdzVRdj7FDmkYx57PjnLYHipTZ8Naa/NGQeptc2jRVTRLSW46EjTl4zfP1GlA8=
