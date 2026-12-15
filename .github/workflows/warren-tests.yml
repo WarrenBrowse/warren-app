@@ -658,6 +658,13 @@ jobs:
         shell: bash
         run: bash ci/test-require-signing-identities.sh
 
+      # The macOS pkg notarizes with the App Store Connect API key, falling
+      # back to a notarytool keychain profile.
+      - name: macOS notarization credentials
+        working-directory: .
+        shell: bash
+        run: bash ci/test-macos-notarization.sh
+
       # With only the secrets the repository holds, a beta tag still builds
       # and publishes while a production tag is refused.
       - name: Release guards without signing identities

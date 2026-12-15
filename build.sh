@@ -669,20 +669,15 @@ fi
 
 # notarize installer on macOS
 if [[ "$NOTARIZE" == "true" && "$(uname -s)" == "Darwin" ]]; then
-    # Accept Warren-prefixed env vars in parallel to upstream Mullvad NOTARIZE_*.
-    : "${NOTARIZE_KEYCHAIN:=${WARREN_NOTARIZE_KEYCHAIN:-}}"
-    : "${NOTARIZE_KEYCHAIN_PROFILE:=${WARREN_NOTARIZE_KEYCHAIN_PROFILE:-}}"
-
-    if [[ -z ${NOTARIZE_KEYCHAIN-} || -z ${NOTARIZE_KEYCHAIN_PROFILE-} ]]; then
-        log_error "Neither NOTARIZE_KEYCHAIN/NOTARIZE_KEYCHAIN_PROFILE nor their WARREN_*"
-        log_error "equivalents are set. Apple notarytool needs both to authenticate."
+    source scripts/utils/notarytool-auth.sh
+    if ! notarytool_auth; then
+        log_error "Cannot notarize the pkg."
         exit 1
     fi
 
-    log_info "Notarizing pkg"
+    log_info "Notarizing pkg ($NOTARYTOOL_AUTH_METHOD)"
     xcrun notarytool submit dist/*"$PRODUCT_VERSION"*.pkg \
-        --keychain "$NOTARIZE_KEYCHAIN" \
-        --keychain-profile "$NOTARIZE_KEYCHAIN_PROFILE" \
+        "${NOTARYTOOL_AUTH[@]}" \
         --wait
 
     log_info "Stapling pkg"
