@@ -69,3 +69,15 @@ jobs:
 
       - name: Every action is pinned by commit
         run: pinact run --check
+
+      # macOS mktemp randomizes only trailing X's, and with -t it reads the
+      # template as a prefix, so a template of cert-XXXXXX.p12 comes back as
+      # cert-XXXXXX.p12.<random>. `security import` picks the format from
+      # the extension and refuses that file ("Unknown format in import"),
+      # which failed the first Developer ID build on 2026-12-15.
+      - name: No mktemp template with a suffix after the X's
+        run: |
+          if grep -rnE 'mktemp[^)"]*X{3,}\.[A-Za-z0-9]' .github; then
+            echo "::error::macOS mktemp drops a suffix after the X's: make a directory with mktemp -d and name the file inside it"
+            exit 1
+          fi

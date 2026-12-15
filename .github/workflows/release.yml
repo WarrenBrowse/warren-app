@@ -423,14 +423,14 @@ jobs:
       - name: Decode signing certificate
         if: env.WARREN_CSC_LINK_MACOS_B64 != ''
         run: |
-          tmp=$(mktemp -t warren-csc-XXXXXX.p12)
+          tmp="$(mktemp -d "$RUNNER_TEMP/warren-csc.XXXXXX")/app.p12"
           printf '%s' "$WARREN_CSC_LINK_MACOS_B64" | base64 -d > "$tmp"
           echo "WARREN_CSC_LINK_MACOS=$tmp" >> "$GITHUB_ENV"
 
       - name: Decode installer signing certificate
         if: env.WARREN_CSC_INSTALLER_LINK_MACOS_B64 != ''
         run: |
-          tmp=$(mktemp -t warren-csc-installer-XXXXXX.p12)
+          tmp="$(mktemp -d "$RUNNER_TEMP/warren-csc-installer.XXXXXX")/installer.p12"
           printf '%s' "$WARREN_CSC_INSTALLER_LINK_MACOS_B64" | base64 -d > "$tmp"
           echo "WARREN_CSC_INSTALLER_LINK_MACOS=$tmp" >> "$GITHUB_ENV"
 
@@ -1021,7 +1021,7 @@ jobs:
           channel=$(printf '%s' "$WARREN_PRODUCT_ENV" | tr '[:lower:]' '[:upper:]')
           profiles="$HOME/Library/MobileDevice/Provisioning Profiles"
           mkdir -p "$profiles"
-          tmp_cert=$(mktemp -t warren-ios-cert-XXXXXX.p12)
+          tmp_cert="$(mktemp -d "$RUNNER_TEMP/warren-ios-cert.XXXXXX")/distribution.p12"
           printf '%s' "$IOS_DISTRIBUTION_CERT_B64" | base64 -d > "$tmp_cert"
           security create-keychain -p "" warren-ios.keychain
           security default-keychain -s warren-ios.keychain
@@ -1033,7 +1033,7 @@ jobs:
           # its Name, which the export options map to its bundle id below.
           for role in APP TUNNEL; do
             var="IOS_${role}_PROFILE_${channel}_B64"
-            tmp_prov=$(mktemp -t warren-ios-prov-XXXXXX.mobileprovision)
+            tmp_prov="$(mktemp -d "$RUNNER_TEMP/warren-ios-prov.XXXXXX")/profile.mobileprovision"
             printf '%s' "${!var}" | base64 -d > "$tmp_prov"
             security cms -D -i "$tmp_prov" > "$tmp_prov.plist"
             uuid=$(plutil -extract UUID raw -o - "$tmp_prov.plist")
@@ -1099,17 +1099,15 @@ jobs:
         if: needs.tag-guard.outputs.publish == 'true' && steps.signing.outputs.ready == 'true' && env.APPSTORECONNECT_API_KEY_B64 != ''
         run: |
           set -euo pipefail
-          tmp_key=$(mktemp -t appstore-api-key-XXXXXX.p8)
-          printf '%s' "$APPSTORECONNECT_API_KEY_B64" | base64 -d > "$tmp_key"
           mkdir -p ~/.appstoreconnect/private_keys
-          cp "$tmp_key" ~/.appstoreconnect/private_keys/AuthKey_"$APPSTORECONNECT_API_KEY_ID".p8
+          printf '%s' "$APPSTORECONNECT_API_KEY_B64" | base64 -d > ~/.appstoreconnect/private_keys/AuthKey_"$APPSTORECONNECT_API_KEY_ID".p8
           ipa_path=$(find ios/build/ipa -name '*.ipa' | head -1)
           xcrun altool --upload-app \
             --type ios \
             --file "$ipa_path" \
             --apiKey "$APPSTORECONNECT_API_KEY_ID" \
             --apiIssuer "$APPSTORECONNECT_API_ISSUER_ID"
-          rm -f "$tmp_key" ~/.appstoreconnect/private_keys/AuthKey_"$APPSTORECONNECT_API_KEY_ID".p8
+          rm -f ~/.appstoreconnect/private_keys/AuthKey_"$APPSTORECONNECT_API_KEY_ID".p8
 
       - name: Wipe signing material from runner
         if: always() && steps.signing.outputs.ready == 'true'
@@ -1241,7 +1239,7 @@ jobs:
       - name: Decode upload keystore
         if: env.ANDROID_KEYSTORE_B64 != ''
         run: |
-          tmp=$(mktemp -t warren-android-keystore-XXXXXX.jks)
+          tmp="$(mktemp -d "$RUNNER_TEMP/warren-android-keystore.XXXXXX")/upload.jks"
           printf '%s' "$ANDROID_KEYSTORE_B64" | base64 -d > "$tmp"
           {
             echo "WARREN_KEYSTORE_PATH=$tmp"
