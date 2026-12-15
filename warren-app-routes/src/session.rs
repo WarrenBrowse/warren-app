@@ -320,7 +320,8 @@ pub(crate) fn route_supervisor(
     (
         supervisor
             .with_session_admission(admission)
-            .with_node_identities(node_identities),
+            .with_node_identities(node_identities)
+            .with_seal_key_source(crate::SealRotations::process().source()),
         client_rx,
     )
 }

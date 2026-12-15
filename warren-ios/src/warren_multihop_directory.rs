@@ -34,16 +34,21 @@
 //! change) it re-applies the fresh directory and reconnects onto a freshly
 //! selected circuit, mirroring the daemon's timer-driven updater.
 
+use std::collections::BTreeMap;
+use std::sync::{Arc, PoisonError, RwLock};
+
 use ed25519_dalek::VerifyingKey;
 use warren_discovery_core::suite_types::NodeDescriptorV3;
 use warren_discovery_core::{
     DEFAULT_RTT_TTL_SECS, DirectoryBodyError, DirectoryTrustV3, ExitCandidate, PathAwareParams,
-    RttCache, VerifiedMultiHopDirectory, node_rtt_from, pick_exit, select_circuit_path_aware,
-    valid_circuits, verify_multihop_directory_body, verify_multihop_directory_v3,
+    RttCache, VerifiedExit, VerifiedMultiHopDirectory, node_rtt_from, pick_exit,
+    select_circuit_path_aware, valid_circuits, verify_multihop_directory_body,
+    verify_multihop_directory_v3,
 };
 use warrenguard_multihop::{ExitDescriptorSigned, KemSuite, RelayDescriptorSigned};
 #[cfg(test)]
 use warrenguard_transport::ClientFloors;
+use warrenguard_transport::supervisor::{CircuitTarget, SealKeySource, SealKeys as EngineSealKeys};
 use warrenguard_transport::{
     KxFloor, NodeIdentities, NodeIdentity, SharedClientFloors, SignedFloorOutcome,
 };
@@ -94,43 +99,18 @@ impl SelectedCircuit {
     /// The keys every dial of this circuit seals its setups with: those the
     /// exit list this process holds certifies for the exit under the node key
     /// its descriptor names, else the descriptor's own
-    /// ([`adopt_seal_rotations`]).
+    /// ([`adopt_seal_rotations`]). The exit is remembered for the redials of
+    /// [`seal_key_source`].
     #[must_use]
     pub fn seal_keys(&self) -> SealKeys {
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |elapsed| elapsed.as_secs());
-        // The shared rule reads the id, the node key and the seal keys of
-        // the exit the directory projects: the dial fields are left empty.
-        let mut view = [warren_discovery_core::VerifiedExit {
-            exit_id: *self.exit.exit_id.as_bytes(),
-            exit_ed25519_pubkey: self.exit.exit_ed25519_pubkey,
-            exit_x25519_multihop_pubkey: self.exit.exit_x25519_multihop_pubkey,
-            endpoint: std::net::SocketAddr::from((std::net::Ipv4Addr::UNSPECIFIED, 0)),
-            endpoint_v6: None,
-            country: String::new(),
-            asn: 0,
-            city: String::new(),
-            weight: 0,
-            dns_disabled: self.exit.dns_disabled,
-            cover_domain: None,
-            tcp_fallback: false,
-            edge_cert_sha256: None,
-            exit_mlkem768_pubkey: self.signed_mlkem768_pubkey(),
-        }];
-        warren_discovery_core::apply_seal_rotations(
-            &mut view,
-            &SEAL_ROTATIONS
-                .read()
-                .unwrap_or_else(std::sync::PoisonError::into_inner),
-            now,
-        );
-        let [sealed] = view;
-        SealKeys {
-            classical: sealed.exit_x25519_multihop_pubkey,
-            encapsulation_key: sealed.exit_mlkem768_pubkey,
-        }
+        SEALS.seal(self, unix_now())
     }
+}
+
+fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs())
 }
 
 const CLASSICAL_KEY_LEN: usize = KemSuite::FROZEN_CLASSICAL.public_key_len();
@@ -144,16 +124,111 @@ pub struct SealKeys {
 }
 
 /// The seal rotation statements of the last `/v3` exit list this process
-/// verified, which every circuit it dials seals to.
-static SEAL_ROTATIONS: std::sync::RwLock<Vec<Vec<u8>>> = std::sync::RwLock::new(Vec::new());
+/// verified, which every circuit it dials seals to, and the exits its
+/// circuits sealed to, which every redial of a supervisor reads again.
+struct SealHolder {
+    statements: RwLock<Vec<Vec<u8>>>,
+    sealed_to: RwLock<BTreeMap<[u8; 16], VerifiedExit>>,
+}
+
+static SEALS: SealHolder = SealHolder::new();
+
+impl SealHolder {
+    const fn new() -> Self {
+        Self {
+            statements: RwLock::new(Vec::new()),
+            sealed_to: RwLock::new(BTreeMap::new()),
+        }
+    }
+
+    fn adopt(&self, statements: Vec<Vec<u8>>) {
+        *self
+            .statements
+            .write()
+            .unwrap_or_else(PoisonError::into_inner) = statements;
+    }
+
+    /// The keys to seal to the exit of `circuit` at `now_unix_secs`,
+    /// remembering it.
+    fn seal(&self, circuit: &SelectedCircuit, now_unix_secs: u64) -> SealKeys {
+        let exit = &circuit.exit;
+        // The shared rule reads the id, the node key and the seal keys of
+        // the exit the directory projects: the dial fields are left empty.
+        let view = VerifiedExit {
+            exit_id: *exit.exit_id.as_bytes(),
+            exit_ed25519_pubkey: exit.exit_ed25519_pubkey,
+            exit_x25519_multihop_pubkey: exit.exit_x25519_multihop_pubkey,
+            endpoint: std::net::SocketAddr::from((std::net::Ipv4Addr::UNSPECIFIED, 0)),
+            endpoint_v6: None,
+            country: String::new(),
+            asn: 0,
+            city: String::new(),
+            weight: 0,
+            dns_disabled: exit.dns_disabled,
+            cover_domain: None,
+            tcp_fallback: false,
+            edge_cert_sha256: None,
+            exit_mlkem768_pubkey: circuit.signed_mlkem768_pubkey(),
+        };
+        self.sealed_to
+            .write()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(view.exit_id, view.clone());
+        self.sealed(view, now_unix_secs)
+    }
+
+    /// The keys a redial of `exit_id` seals to at `now_unix_secs`, or `None`
+    /// for an exit no circuit sealed to.
+    fn redial(&self, exit_id: &[u8; 16], now_unix_secs: u64) -> Option<SealKeys> {
+        let view = self
+            .sealed_to
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(exit_id)
+            .cloned()?;
+        Some(self.sealed(view, now_unix_secs))
+    }
+
+    fn sealed(&self, view: VerifiedExit, now_unix_secs: u64) -> SealKeys {
+        let mut view = [view];
+        warren_discovery_core::apply_seal_rotations(
+            &mut view,
+            &self
+                .statements
+                .read()
+                .unwrap_or_else(PoisonError::into_inner),
+            now_unix_secs,
+        );
+        let [sealed] = view;
+        SealKeys {
+            classical: sealed.exit_x25519_multihop_pubkey,
+            encapsulation_key: sealed.exit_mlkem768_pubkey,
+        }
+    }
+}
 
 /// Hold the statements a newly verified exit list carries, in place of the
 /// previous list's: a list that drops an exit's statement returns it to its
 /// directory keys.
 pub fn adopt_seal_rotations(statements: Vec<Vec<u8>>) {
-    *SEAL_ROTATIONS
-        .write()
-        .unwrap_or_else(std::sync::PoisonError::into_inner) = statements;
+    SEALS.adopt(statements);
+}
+
+/// The seal key source of every supervisor of this process: each dial of an
+/// exit a circuit sealed to ([`SelectedCircuit::seal_keys`]) reads the keys
+/// the statements held at that dial certify, so a session that outlives a
+/// statement's window redials with the keys the exit certifies then. A target
+/// whose exit no circuit sealed to keeps its own keys.
+#[must_use]
+pub fn seal_key_source() -> SealKeySource {
+    Arc::new(|target: &CircuitTarget| {
+        SEALS
+            .redial(target.exit_id.as_bytes(), unix_now())
+            .map(|keys| EngineSealKeys {
+                classical: keys.classical,
+                encapsulation_key: keys.encapsulation_key,
+            })
+    })
 }
 
 /// Which of `candidates` (directory indices of entry nodes, in order of
@@ -955,6 +1030,78 @@ mod tests {
         assert_eq!(
             unnamed.seal_keys().classical,
             unnamed.exit.exit_x25519_multihop_pubkey
+        );
+    }
+
+    fn certifying(
+        node_key: &SigningKey,
+        exit: &ExitDescriptorSigned,
+        rotated: [u8; 32],
+    ) -> Vec<u8> {
+        use warrenguard_multihop::directory_chain_v3::TypedKey;
+        use warrenguard_multihop::seal_rotation::{SealRotationStatement, SignedSealRotation};
+        SignedSealRotation::sign(
+            SealRotationStatement {
+                node_id: *exit.exit_id.as_bytes(),
+                seal_keys: vec![TypedKey {
+                    id: KemSuite::FROZEN_CLASSICAL.id(),
+                    public_key: rotated.to_vec(),
+                }],
+                not_before: NOW - 60,
+                not_after: NOW + 3600,
+            },
+            node_key,
+        )
+        .to_bytes()
+    }
+
+    #[test]
+    fn a_redial_of_an_exit_a_circuit_sealed_to_takes_the_key_a_later_list_certifies() {
+        let op = op_key();
+        let d = dir(vec![node(&op, 0x31, "DE", 1, 1)]);
+        let node_key = SigningKey::from_bytes(&[0x32; 32]);
+        let mut circuit = circuit_from(&d, 0, 0);
+        circuit.exit.exit_ed25519_pubkey = node_key.verifying_key().to_bytes();
+        let holder = SealHolder::new();
+        holder.adopt(vec![certifying(&node_key, &circuit.exit, [0x33; 32])]);
+        let _ = holder.seal(&circuit, NOW);
+
+        holder.adopt(vec![certifying(&node_key, &circuit.exit, [0x34; 32])]);
+
+        assert_eq!(
+            holder
+                .redial(circuit.exit.exit_id.as_bytes(), NOW)
+                .map(|keys| keys.classical),
+            Some([0x34; 32]),
+            "the exit erased the key the session began with"
+        );
+    }
+
+    #[test]
+    fn a_redial_of_an_exit_no_circuit_sealed_to_keeps_its_target_keys() {
+        let holder = SealHolder::new();
+
+        assert!(holder.redial(&[0x35; 16], NOW).is_none());
+    }
+
+    #[test]
+    fn the_source_hands_a_supervisor_dial_the_keys_held_for_the_exit_of_a_circuit() {
+        let op = op_key();
+        let d = dir(vec![node(&op, 0x36, "DE", 1, 1)]);
+        let circuit = circuit_from(&d, 0, 0);
+        let target = warrenguard_transport::supervisor::CircuitTarget {
+            relay: std::sync::Arc::new(circuit.relay.clone()),
+            exit_id: circuit.exit.exit_id,
+            exit_x25519_multihop_pubkey: [0x01; 32],
+            exit_mlkem768_pubkey: None,
+        };
+        let source = seal_key_source();
+
+        let _ = circuit.seal_keys();
+
+        assert_eq!(
+            source(&target).map(|keys| keys.classical),
+            Some(circuit.exit.exit_x25519_multihop_pubkey)
         );
     }
 

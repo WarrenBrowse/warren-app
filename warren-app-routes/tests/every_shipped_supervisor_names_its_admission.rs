@@ -1,5 +1,6 @@
-//! Every supervisor the app ships names its session admission, and is handed
-//! the node identities of the verified directory.
+//! Every supervisor the app ships names its session admission, is handed the
+//! node identities of the verified directory, and reads its seal keys again
+//! at every dial.
 //!
 //! The engine's default admission is a policy of the engine's, and it has
 //! moved: wallet-signed fallback until warrenguard `4a47dd8`, tokens only
@@ -41,6 +42,11 @@ const ADMISSION: &str = ".with_session_admission(";
 /// no node for the node proof `/v2`, so a node the `/v3` directory names with
 /// a composite identity would be dialed on its TLS key alone.
 const NODE_IDENTITIES: &str = ".with_node_identities(";
+/// The process's seal key source (`warren_app_routes::SealRotations::source`,
+/// `warren_multihop_directory::seal_key_source` on iOS): a
+/// supervisor built without it redials with the seal keys read when its
+/// session began, which an exit erases at the end of their window.
+const SEAL_KEY_SOURCE: &str = ".with_seal_key_source(";
 
 /// The shipped and test constructions of the repository, and the shipped ones
 /// that do not call `needed` in their statement or the next one.
@@ -106,6 +112,28 @@ fn every_shipped_supervisor_asks_the_nodes_of_the_directory_for_their_identity()
         "a shipped supervisor dials a node the /v3 directory names with a composite \
          identity without asking for its proof; hand it the directory's book with \
          `with_node_identities` right after `MultiHopSupervisor::new`: {unnamed:?}"
+    );
+    for known in KNOWN_SHIPPED {
+        assert!(
+            shipped_sites.contains(known),
+            "the scan no longer finds the shipped supervisor of {known}: {shipped_sites:?}"
+        );
+    }
+}
+
+#[test]
+fn every_shipped_supervisor_redials_with_the_seal_keys_held_at_that_dial() {
+    let Scan {
+        shipped_sites,
+        unnamed,
+        ..
+    } = scan(SEAL_KEY_SOURCE);
+
+    assert!(
+        unnamed.is_empty(),
+        "a shipped supervisor redials with the seal keys read when its session began; \
+         hand it the process's source with `with_seal_key_source` right after \
+         `MultiHopSupervisor::new`: {unnamed:?}"
     );
     for known in KNOWN_SHIPPED {
         assert!(

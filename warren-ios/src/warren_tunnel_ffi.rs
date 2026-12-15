@@ -1820,7 +1820,8 @@ fn spawn_multi_hop(
         // the very connection dialed, the migrations included.
         let supervisor = supervisor
             .with_session_admission(warrenguard_transport::supervisor::SessionAdmission::TokensOnly)
-            .with_node_identities(node_identities);
+            .with_node_identities(node_identities)
+            .with_seal_key_source(crate::warren_multihop_directory::seal_key_source());
         let _ = migrate_slot.set(supervisor.migrate_handle());
         arc_for_task.set_supervisor(supervisor.handle());
         // Publish what the exit actually GRANTED, not what the client asked

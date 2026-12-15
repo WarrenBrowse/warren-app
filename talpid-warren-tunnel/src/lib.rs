@@ -1791,7 +1791,8 @@ impl WarrenTunnelMonitor {
         let (supervisor, mut client_rx) = MultiHopSupervisor::new(supervisor_config);
         let supervisor = supervisor
             .with_session_admission(main_session_admission(params.exit_operator))
-            .with_node_identities(params.node_identities.clone());
+            .with_node_identities(params.node_identities.clone())
+            .with_seal_key_source(warren_app_routes::SealRotations::process().source());
         let supervisor = match &route_anchor {
             Some(anchor) => supervisor.with_route_anchor(anchor.clone()),
             None => supervisor,

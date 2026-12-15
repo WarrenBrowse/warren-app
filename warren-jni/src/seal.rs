@@ -33,6 +33,22 @@ pub(crate) fn session_seal_keys(
     }
 }
 
+/// The seal key source of the session's supervisor: every dial of an exit
+/// [`session_seal_keys`] sealed to reads the keys the relay list held at that
+/// dial certifies (`warren_app_routes::SealRotations::source`), the
+/// classical key alone in a build without the post-quantum seal.
+#[cfg(feature = "tunnel")]
+#[must_use]
+pub(crate) fn session_seal_key_source() -> warrenguard_transport::supervisor::SealKeySource {
+    let source = warren_app_routes::SealRotations::process().source();
+    std::sync::Arc::new(move |target| {
+        source(target).map(|keys| warrenguard_transport::supervisor::SealKeys {
+            encapsulation_key: keys.encapsulation_key.filter(|_| cfg!(feature = "pq-hpke")),
+            ..keys
+        })
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -62,6 +78,37 @@ mod tests {
 
         assert_eq!(sealed.classical, rotated);
         assert_eq!(directory_keys.classical, [0x7c; 32]);
+    }
+
+    #[test]
+    fn the_session_source_hands_a_dial_the_keys_held_for_an_exit_the_session_sealed_to() {
+        use warren_app_routes::plan::fixture::{directory, test_node};
+        use warren_app_routes::seal_rotation::fixture::exit;
+        use warrenguard_transport::supervisor::CircuitTarget;
+
+        let mut node = test_node(0x7d, "fr", "Paris", 10);
+        node.exit = exit(0x7d);
+        let dir = directory(vec![node]);
+        let target = CircuitTarget {
+            relay: std::sync::Arc::new(dir.nodes[0].relay.clone()),
+            exit_id: dir.nodes[0].exit.exit_id,
+            exit_x25519_multihop_pubkey: [0x01; 32],
+            exit_mlkem768_pubkey: None,
+        };
+        let source = session_seal_key_source();
+        assert_eq!(
+            source(&target),
+            None,
+            "an exit the session never sealed to keeps its target keys"
+        );
+
+        let _ = session_seal_keys(&dir, &dir.nodes[0]);
+
+        assert_eq!(
+            source(&target).map(|keys| keys.classical),
+            Some([0x7d; 32]),
+            "a redial seals to the keys the process holds for the exit at that dial"
+        );
     }
 
     #[test]

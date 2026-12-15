@@ -9,15 +9,20 @@
 //! each verified list replaces the statements it holds
 //! ([`SealRotations::adopt`]), and every dial takes its seal keys from
 //! [`exit_seal_keys`], so a session started after a list landed seals to the
-//! keys it certifies. An exit no valid statement names is sealed to with the
-//! keys its directory descriptor carries, as before.
+//! keys it certifies. Every supervisor reads the holder again at each dial
+//! ([`SealRotations::source`]), so a session that outlives a statement's
+//! window redials with the keys the exit certifies then. An exit no valid
+//! statement names is sealed to with the keys its directory descriptor
+//! carries, as before.
 
+use std::collections::HashMap;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::{Arc, OnceLock, PoisonError, RwLock};
 
 use ed25519_dalek::VerifyingKey;
 use warren_discovery_core::{VerifiedExit, apply_seal_rotations};
-use warrenguard_multihop::{ExitDescriptorSigned, KemSuite};
+use warrenguard_multihop::{ExitDescriptorSigned, ExitId, KemSuite};
+use warrenguard_transport::supervisor::{CircuitTarget, SealKeySource, SealKeys as EngineSealKeys};
 
 const CLASSICAL_KEY_LEN: usize = KemSuite::FROZEN_CLASSICAL.public_key_len();
 
@@ -39,10 +44,15 @@ impl std::fmt::Debug for SealKeys {
     }
 }
 
-/// The seal rotation statements of the last verified relay list.
+/// The seal rotation statements of the last verified relay list, and the
+/// exits this holder sealed to.
 #[derive(Default)]
 pub struct SealRotations {
     statements: RwLock<Arc<[Vec<u8>]>>,
+    /// Each exit [`Self::seal_keys`] was asked for, as its directory
+    /// descriptor names it: what a supervisor's redial verifies the
+    /// statements held at that dial against.
+    sealed_to: RwLock<HashMap<ExitId, VerifiedExit>>,
 }
 
 impl SealRotations {
@@ -68,6 +78,9 @@ impl SealRotations {
     /// statement certifies for it under the node key the descriptor names,
     /// else the descriptor's own, its post-quantum key only under the
     /// operational signature ([`crate::signed_exit_seal_key`]).
+    ///
+    /// The exit is remembered, so every later redial of it
+    /// ([`Self::redial_keys`]) reads the statements held then.
     #[must_use]
     pub fn seal_keys(
         &self,
@@ -75,13 +88,52 @@ impl SealRotations {
         exit: &ExitDescriptorSigned,
         now_unix_secs: u64,
     ) -> SealKeys {
+        let view = seal_view(operational_pubkey, exit);
+        self.sealed_to
+            .write()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(exit.exit_id, view.clone());
+        self.sealed(view, now_unix_secs)
+    }
+
+    /// The keys a redial of `exit_id` seals to at `now_unix_secs`, as
+    /// [`Self::seal_keys`] gives them for the descriptor it was last asked
+    /// for, or `None` for an exit it never was.
+    #[must_use]
+    pub fn redial_keys(&self, exit_id: ExitId, now_unix_secs: u64) -> Option<SealKeys> {
+        let view = self
+            .sealed_to
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&exit_id)
+            .cloned()?;
+        Some(self.sealed(view, now_unix_secs))
+    }
+
+    /// A seal key source reading this holder at every dial of a supervisor
+    /// ([`warrenguard_transport::supervisor::SealKeySource`]): a session that
+    /// outlives a statement's window redials with the keys the exit
+    /// certifies then, since the ones it began with are erased. A target
+    /// whose exit this holder never sealed to keeps its own keys.
+    #[must_use]
+    pub fn source(&'static self) -> SealKeySource {
+        Arc::new(move |target: &CircuitTarget| {
+            self.redial_keys(target.exit_id, unix_now())
+                .map(|keys| EngineSealKeys {
+                    classical: keys.classical,
+                    encapsulation_key: keys.encapsulation_key,
+                })
+        })
+    }
+
+    fn sealed(&self, view: VerifiedExit, now_unix_secs: u64) -> SealKeys {
         let statements = Arc::clone(
             &self
                 .statements
                 .read()
                 .unwrap_or_else(PoisonError::into_inner),
         );
-        let mut view = [seal_view(operational_pubkey, exit)];
+        let mut view = [view];
         apply_seal_rotations(&mut view, &statements, now_unix_secs);
         let [sealed] = view;
         SealKeys {
@@ -91,13 +143,16 @@ impl SealRotations {
     }
 }
 
+fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs())
+}
+
 /// [`SealRotations::seal_keys`] of this process's holder, now.
 #[must_use]
 pub fn exit_seal_keys(operational_pubkey: &VerifyingKey, exit: &ExitDescriptorSigned) -> SealKeys {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_secs());
-    SealRotations::process().seal_keys(operational_pubkey, exit, now)
+    SealRotations::process().seal_keys(operational_pubkey, exit, unix_now())
 }
 
 /// `exit` as the exit a verified directory projects
@@ -230,7 +285,12 @@ mod tests {
         KemSuite, MLKEM768_ENCAPS_KEY_LEN, exit_descriptor_signing_payload_pq,
     };
 
-    use super::fixture::{NOW, classical_statement, exit, node_key, statement};
+    use warrenguard_multihop::RelayDescriptorSigned;
+    use warrenguard_transport::supervisor::CircuitTarget;
+
+    use super::fixture::{
+        NOW, classical_statement, current_classical_statement, exit, node_key, statement,
+    };
     use super::*;
 
     const ROTATED: [u8; CLASSICAL_KEY_LEN] = [0x71; CLASSICAL_KEY_LEN];
@@ -275,6 +335,62 @@ mod tests {
 
         let keys = rotations.seal_keys(&operational().verifying_key(), &exit(3), NOW);
         assert_eq!(keys.classical, [3; CLASSICAL_KEY_LEN]);
+    }
+
+    #[test]
+    fn a_redial_of_an_exit_the_process_sealed_to_takes_the_keys_a_later_list_certifies() {
+        let rotations = SealRotations::default();
+        rotations.adopt(&[classical_statement(&node_key(3), 3, ROTATED)]);
+        let _ = rotations.seal_keys(&operational().verifying_key(), &exit(3), NOW);
+        let next = [0x72; CLASSICAL_KEY_LEN];
+
+        rotations.adopt(&[classical_statement(&node_key(3), 3, next)]);
+        let redial = rotations.redial_keys(exit(3).exit_id, NOW);
+
+        assert_eq!(
+            redial.map(|keys| keys.classical),
+            Some(next),
+            "the exit erased the keys the session began with"
+        );
+    }
+
+    #[test]
+    fn the_source_hands_a_supervisor_dial_the_keys_held_for_its_exit_at_that_dial() {
+        let rotations: &'static SealRotations = Box::leak(Box::default());
+        let _ = rotations.seal_keys(&operational().verifying_key(), &exit(3), NOW);
+        let source = rotations.source();
+        let target = CircuitTarget {
+            relay: Arc::new(RelayDescriptorSigned {
+                relay_id: [0xaa; 16],
+                relay_ed25519_pubkey: [0xbb; 32],
+                endpoint: SocketAddr::from((Ipv4Addr::LOCALHOST, 443)),
+                endpoint_v6: None,
+                signature: [0xcc; ed25519_dalek::SIGNATURE_LENGTH],
+                cover_domain: None,
+                tcp_fallback: false,
+            }),
+            exit_id: exit(3).exit_id,
+            exit_x25519_multihop_pubkey: [3; CLASSICAL_KEY_LEN],
+            exit_mlkem768_pubkey: None,
+        };
+
+        rotations.adopt(&[current_classical_statement(&node_key(3), 3, ROTATED)]);
+
+        assert_eq!(
+            source(&target),
+            Some(warrenguard_transport::supervisor::SealKeys {
+                classical: ROTATED,
+                encapsulation_key: None,
+            })
+        );
+    }
+
+    #[test]
+    fn a_redial_of_an_exit_the_process_never_sealed_to_keeps_its_target_keys() {
+        let rotations = SealRotations::default();
+        rotations.adopt(&[classical_statement(&node_key(3), 3, ROTATED)]);
+
+        assert_eq!(rotations.redial_keys(exit(3).exit_id, NOW), None);
     }
 
     #[test]
