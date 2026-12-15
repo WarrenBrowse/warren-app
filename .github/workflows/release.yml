@@ -71,8 +71,18 @@
 #     password, which sign the .pkg itself (build.sh hands them to
 #     electron-builder as CSC_INSTALLER_LINK).
 #
+#   APPSTORECONNECT_API_KEY_BASE64, APPSTORECONNECT_API_KEY_ID,
+#   APPSTORECONNECT_API_ISSUER_ID
+#     App Store Connect team API key (base64 of the .p8, its key id, the
+#     issuer id), role Developer or App Manager. build-macos notarizes the .pkg
+#     with it before stapling (ci/notary-key.sh writes the .p8 to a file
+#     only the runner user can read and wipes it after the build), on any
+#     runner; build-ios uploads to TestFlight with the same key.
+#
 #   WARREN_NOTARIZE_KEYCHAIN, WARREN_NOTARIZE_KEYCHAIN_PROFILE
-#     Apple notarytool credentials for stapling the .pkg installer.
+#     Fallback notarization credential, used only while the API key above is
+#     incomplete: a notarytool keychain profile stored on the self-hosted
+#     Mac, and the path of the keychain holding it.
 #
 #   WARREN_UPDATE_SIGNING_KEY  (publish-update-metadata)
 #     Ed25519 secret (hex) that signs the auto-update manifests and the
@@ -124,8 +134,8 @@
 #     pushing the tag. ci/release-runners.sh resolves it; the Android leg then
 #     signs with the key of ANDROID_FALLBACK_KEYSTORE_BASE64 (the Mac's AGP
 #     debug keystore, the key every published beta carries), and a signed
-#     macOS build is refused there, since notarization needs the Mac's
-#     keychain profile.
+#     macOS build is refused there unless the App Store Connect API key is
+#     set, since the notarytool keychain profile exists on the Mac only.
 #
 #   ANDROID_FALLBACK_KEYSTORE_BASE64  (secret, read on hosted runners only)
 #     The Mac runner's ~/.android/debug.keystore, base64. A hosted runner has
@@ -312,6 +322,9 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
           WARREN_NOTARIZE_KEYCHAIN: ${{ secrets.WARREN_NOTARIZE_KEYCHAIN }}
+          APPSTORECONNECT_API_KEY_BASE64: ${{ secrets.APPSTORECONNECT_API_KEY_BASE64 }}
+          APPSTORECONNECT_API_KEY_ID: ${{ secrets.APPSTORECONNECT_API_KEY_ID }}
+          APPSTORECONNECT_API_ISSUER_ID: ${{ secrets.APPSTORECONNECT_API_ISSUER_ID }}
           WARREN_CHANNEL: ${{ steps.channel.outputs.channel }}
           WARREN_PUBLISH: ${{ steps.channel.outputs.publish }}
         run: bash ci/require-signing-identities.sh "$WARREN_CHANNEL" "$WARREN_PUBLISH"
@@ -375,6 +388,9 @@ jobs:
       WARREN_CSC_INSTALLER_KEY_PASSWORD_MACOS: ${{ secrets.WARREN_CSC_INSTALLER_KEY_PASSWORD_MACOS }}
       WARREN_NOTARIZE_KEYCHAIN: ${{ secrets.WARREN_NOTARIZE_KEYCHAIN }}
       WARREN_NOTARIZE_KEYCHAIN_PROFILE: ${{ secrets.WARREN_NOTARIZE_KEYCHAIN_PROFILE }}
+      APPSTORECONNECT_API_KEY_B64: ${{ secrets.APPSTORECONNECT_API_KEY_BASE64 }}
+      APPSTORECONNECT_API_KEY_ID: ${{ secrets.APPSTORECONNECT_API_KEY_ID }}
+      APPSTORECONNECT_API_ISSUER_ID: ${{ secrets.APPSTORECONNECT_API_ISSUER_ID }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
@@ -388,15 +404,21 @@ jobs:
         with:
           warren-api-url: ${{ needs.tag-guard.outputs.api-url }}
 
-      # Notarization authenticates through a notarytool keychain profile that
-      # exists on the self-hosted Mac only, so a hosted runner can build the
-      # beta (ad-hoc signed, as every beta has been) but not a Developer ID
-      # build. Refused here rather than shipped signed and not notarized.
+      # Notarization authenticates with the App Store Connect API key, which
+      # any runner can use, or else with a notarytool keychain profile that
+      # exists on the self-hosted Mac only. Without the whole key, a hosted
+      # runner can build the beta (ad-hoc signed) but not a Developer ID
+      # build: refused here rather than shipped signed and not notarized.
       - name: Refuse a signed macOS build on a hosted runner
-        if: needs.tag-guard.outputs.pool == 'hosted' && env.WARREN_CSC_LINK_MACOS_B64 != ''
+        if: needs.tag-guard.outputs.pool == 'hosted' && env.WARREN_CSC_LINK_MACOS_B64 != '' && (env.APPSTORECONNECT_API_KEY_B64 == '' || env.APPSTORECONNECT_API_KEY_ID == '' || env.APPSTORECONNECT_API_ISSUER_ID == '')
         run: |
-          echo "::error::a Developer ID build needs the notarytool keychain profile of the self-hosted Mac; unset WARREN_RELEASE_RUNNERS (or dispatch with release-runners self-hosted) for a signed macOS release"
+          echo "::error::a Developer ID build on a hosted runner notarizes with the App Store Connect API key (APPSTORECONNECT_API_KEY_BASE64, APPSTORECONNECT_API_KEY_ID, APPSTORECONNECT_API_ISSUER_ID); set it, or unset WARREN_RELEASE_RUNNERS (or dispatch with release-runners self-hosted) to notarize with the self-hosted Mac's keychain profile"
           exit 1
+
+      # build.sh notarizes with it (scripts/utils/notarytool-auth.sh).
+      - name: Write the App Store Connect API key
+        if: env.APPSTORECONNECT_API_KEY_B64 != ''
+        run: bash ci/notary-key.sh write
 
       - name: Decode signing certificate
         if: env.WARREN_CSC_LINK_MACOS_B64 != ''
@@ -461,6 +483,10 @@ jobs:
       - name: Wipe installer signing certificate from runner
         if: always() && env.WARREN_CSC_INSTALLER_LINK_MACOS != ''
         run: rm -f "$WARREN_CSC_INSTALLER_LINK_MACOS" || true
+
+      - name: Wipe the App Store Connect API key from runner
+        if: always() && env.APPSTORECONNECT_API_KEY_PATH != ''
+        run: bash ci/notary-key.sh wipe || true
 
       # publish-release compares the draft with these hashes before it
       # writes the checksum list (ci/release-asset-sums.sh).

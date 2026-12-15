@@ -93,7 +93,16 @@ Linux `.deb`/`.rpm` are unsigned by convention (users verify via SHA-256 checksu
 2. Once enrolled, generate two signing keys and certificates following `docs/macos-signing.md`:
     - "Developer ID Application" `.p12`
     - "Developer ID Installer" `.p12`
-3. Set up notarytool credentials:
+3. Notarization authenticates with the App Store Connect team API key (App Store Connect,
+   Users and Access, Integrations, App Store Connect API, role Developer or App Manager),
+   the same key the iOS job uploads with (`APPSTORECONNECT_API_KEY_*`, section iOS). Any
+   runner can use it: the release job writes the `.p8` to a file only the runner user can
+   read (`ci/notary-key.sh`) and `build.sh` passes it to `notarytool`
+   (`scripts/utils/notarytool-auth.sh`).
+
+   Fallback, used only while that key is incomplete: a notarytool keychain profile,
+   created in the runner user's own session on the self-hosted Mac (SSH cannot write
+   that keychain):
 
    ```sh
    xcrun notarytool store-credentials warren-notary \
@@ -115,8 +124,11 @@ Linux `.deb`/`.rpm` are unsigned by convention (users verify via SHA-256 checksu
       signs the `.pkg` (a separate certificate; without it the pkg ships unsigned and
       notarization refuses it)
     - `WARREN_CSC_INSTALLER_KEY_PASSWORD_MACOS`: passphrase of that `.p12`
-    - `WARREN_NOTARIZE_KEYCHAIN`: keychain path (default `~/Library/Keychains/login.keychain-db`)
-    - `WARREN_NOTARIZE_KEYCHAIN_PROFILE`: notarytool profile name (`warren-notary` above)
+    - `APPSTORECONNECT_API_KEY_BASE64`, `APPSTORECONNECT_API_KEY_ID`,
+      `APPSTORECONNECT_API_ISSUER_ID`: the notarization key of step 3 (listed again under iOS)
+    - or, as the fallback: `WARREN_NOTARIZE_KEYCHAIN`, the keychain path (default
+      `~/Library/Keychains/login.keychain-db`), and `WARREN_NOTARIZE_KEYCHAIN_PROFILE`, the
+      notarytool profile name (`warren-notary` above)
 
 ## Windows: Authenticode OV (or EV) certificate
 
@@ -292,7 +304,7 @@ attestation-signing task. The code-signing identities above are issued in the co
 ## Total checklist before tagging beta
 
 - [ ] Apple Developer Program active (warrenBrowse SRL)
-- [ ] macOS `.p12` Developer ID Application + Installer + notarytool credentials
+- [ ] macOS `.p12` Developer ID Application + Installer + App Store Connect API key (notarization)
 - [ ] Windows OV `.pfx` certificate
 - [ ] iOS Distribution certificate + provisioning profile + App Store Connect API key
 - [ ] Android upload keystore + Google Play service account

@@ -128,8 +128,11 @@ What differs from a Mac-built release: the macOS binaries are linked by the
 image's Xcode instead of the Mac's command line tools, and the APK is signed
 with the same debug key, installed from the secret
 `ANDROID_FALLBACK_KEYSTORE_BASE64` (the signer check still compares it with
-`android/fallback-signer.sha256`). A signed macOS build is refused there:
-notarization needs the notarytool keychain profile of the Mac.
+`android/fallback-signer.sha256`). A signed macOS build notarizes there with
+the App Store Connect API key (`APPSTORECONNECT_API_KEY_BASE64`,
+`APPSTORECONNECT_API_KEY_ID`, `APPSTORECONNECT_API_ISSUER_ID`), and is
+refused while that key is incomplete, since the fallback notarytool keychain
+profile exists on the Mac only.
 
 To prove a change to the pipeline without releasing anything, dispatch it with
 publish off, from a branch or from `main`:
