@@ -4,38 +4,68 @@
 # build.sh signs the release, and verifies it. Nothing is published. Run it
 # after a change to the login, before a production tag, or to check that the
 # SimplySign account is not locked.
+#
+# The probe mode signs in to nothing: it shows what SimplySign Desktop puts on
+# the runner's screen (ci/codemagic/simplysign-probe.ps1) and uploads the
+# screenshots. It sends no one-time code, so it never counts toward locking
+# the account.
 name: SimplySign check
 
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: "login: sign in and sign a test executable; probe: show the app's windows, send no code"
+        type: choice
+        options:
+          - login
+          - probe
+        default: login
 
 permissions:
   contents: read
 
 jobs:
   check:
-    name: SimplySign login and one signature
+    name: SimplySign ${{ inputs.mode }}
     if: github.ref == 'refs/heads/main'
     runs-on: windows-2025
     timeout-minutes: 20
     concurrency:
       group: simplysign-login
       cancel-in-progress: false
-    env:
-      SIMPLYSIGN_USER: ${{ secrets.SIMPLYSIGN_USER }}
-      SIMPLYSIGN_TOTP_SECRET: ${{ secrets.SIMPLYSIGN_TOTP_SECRET }}
-      SIMPLYSIGN_CERT_SHA1: ${{ secrets.SIMPLYSIGN_CERT_SHA1 }}
     steps:
       - name: Allow long paths
         run: git config --system core.longpaths true
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
 
-      - name: Sign in to SimplySign
+      - name: Probe SimplySign Desktop
+        if: inputs.mode == 'probe'
         shell: pwsh
+        run: pwsh -NoProfile -NonInteractive -File ci/codemagic/simplysign-probe.ps1 "$env:RUNNER_TEMP\simplysign-probe"
+
+      - name: Upload the probe screenshots
+        if: always() && inputs.mode == 'probe'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f  # v6.0.0
+        with:
+          name: simplysign-probe
+          path: ${{ runner.temp }}/simplysign-probe
+          retention-days: 1
+
+      - name: Sign in to SimplySign
+        if: inputs.mode == 'login'
+        shell: pwsh
+        env:
+          SIMPLYSIGN_USER: ${{ secrets.SIMPLYSIGN_USER }}
+          SIMPLYSIGN_TOTP_SECRET: ${{ secrets.SIMPLYSIGN_TOTP_SECRET }}
+          SIMPLYSIGN_CERT_SHA1: ${{ secrets.SIMPLYSIGN_CERT_SHA1 }}
         run: pwsh -NoProfile -NonInteractive -File ci/codemagic/simplysign-login.ps1
 
       - name: Sign and verify a throwaway executable
+        if: inputs.mode == 'login'
         shell: pwsh
+        env:
+          SIMPLYSIGN_CERT_SHA1: ${{ secrets.SIMPLYSIGN_CERT_SHA1 }}
         run: |
           $ErrorActionPreference = 'Stop'
           $work = Join-Path $env:RUNNER_TEMP 'simplysign-check'

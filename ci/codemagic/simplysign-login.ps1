@@ -17,10 +17,7 @@
 #   pwsh -NoProfile -File ci/codemagic/simplysign-login.ps1
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'simplysign-totp.ps1')
-
-$version = '9.4.4.92'
-$msiUrl = "https://files.certum.eu/software/SimplySignDesktop/Windows/$version/SimplySignDesktop-$version-64-bit-en.msi"
-$app = 'C:\Program Files\Certum\SimplySign Desktop\SimplySignDesktop.exe'
+. (Join-Path $PSScriptRoot 'simplysign-install.ps1')
 
 foreach ($name in 'SIMPLYSIGN_USER', 'SIMPLYSIGN_TOTP_SECRET', 'SIMPLYSIGN_CERT_SHA1') {
     if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($name))) {
@@ -28,21 +25,7 @@ foreach ($name in 'SIMPLYSIGN_USER', 'SIMPLYSIGN_TOTP_SECRET', 'SIMPLYSIGN_CERT_
     }
 }
 $thumbprint = ($env:SIMPLYSIGN_CERT_SHA1 -replace '[\s:]', '').ToUpperInvariant()
-
-if (-not (Test-Path $app)) {
-    $msi = Join-Path $env:RUNNER_TEMP "SimplySignDesktop-$version.msi"
-    Invoke-WebRequest -Uri $msiUrl -OutFile $msi -UseBasicParsing
-    # The installer runs as an administrator on the machine that then signs a
-    # release: it must carry Certum's own valid signature.
-    $signature = Get-AuthenticodeSignature -FilePath $msi
-    if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'Asseco|Certum') {
-        throw "SimplySign Desktop $version is not signed by Certum (status $($signature.Status), signer $($signature.SignerCertificate.Subject))"
-    }
-    $install = Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /norestart" -Wait -PassThru
-    if ($install.ExitCode -notin 0, 3010) {
-        throw "msiexec failed with exit code $($install.ExitCode)"
-    }
-}
+$app = Install-SimplySignDesktop
 
 Add-Type -Namespace WarrenSign -Name Win -MemberDefinition @'
 [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc f, System.IntPtr p);

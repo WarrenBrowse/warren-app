@@ -69,13 +69,26 @@ CHECK="$ROOT/.github/workflows/simplysign-check.yml"
 echo "simplysign-check.yml"
 check "it exists" yes "$([ -f "$CHECK" ] && echo yes || echo no)"
 check "it only runs when dispatched" "workflow_dispatch:" \
-	"$(awk '/^on:/ { on = 1; next } on && /^[a-z]/ { exit } on && NF { print $1 }' "$CHECK" 2> /dev/null | tr '\n' ' ' | sed 's/ $//')"
+	"$(awk '/^on:/ { on = 1; next } on && /^[a-z]/ { exit } on && /^  [a-z_]+:/ { print $1 }' "$CHECK" 2> /dev/null | tr '\n' ' ' | sed 's/ $//')"
 check "it signs in with the release login" 1 \
 	"$(grep -cE '^        run: pwsh .*-File ci/codemagic/simplysign-login\.ps1$' "$CHECK" 2> /dev/null)"
 check "it verifies the signature it made" 1 "$(grep -cE 'signtool(\.exe)?"? verify /pa' "$CHECK" 2> /dev/null)"
 check "it allows long paths before its checkout, as the release job does" "core.longpaths actions/checkout" \
 	"$(grep -oE 'core\.longpaths|actions/checkout' "$CHECK" 2> /dev/null | head -2 | tr '\n' ' ' | sed 's/ $//')"
 check "its login never overlaps a release one" 1 "$(grep -cE "^      group: simplysign-login$" "$CHECK" 2> /dev/null)"
+
+# The probe shows what SimplySign Desktop puts on the screen without sending a
+# code: a code Certum refuses counts toward locking the account.
+PROBE="$HERE/codemagic/simplysign-probe.ps1"
+echo "simplysign-probe.ps1"
+check "it exists" yes "$([ -f "$PROBE" ] && echo yes || echo no)"
+check "it never reads the one-time code seed" 0 "$(grep -c 'SIMPLYSIGN_TOTP_SECRET' "$PROBE" 2> /dev/null || true)"
+check "the check workflow runs it when asked" 1 \
+	"$(grep -cE '^        run: pwsh .*-File ci/codemagic/simplysign-probe\.ps1( |$)' "$CHECK" 2> /dev/null)"
+check "the check workflow hands the seed to the login step alone" 1 \
+	"$(grep -c 'secrets.SIMPLYSIGN_TOTP_SECRET' "$CHECK" 2> /dev/null)"
+check "the login step is the one that receives it" 1 \
+	"$(awk '/- name: Sign in to SimplySign/ { on = 1 } on && /- name:/ && !/Sign in to SimplySign/ { on = 0 } on' "$CHECK" 2> /dev/null | grep -c 'secrets.SIMPLYSIGN_TOTP_SECRET')"
 if command -v pwsh > /dev/null 2>&1; then
 	parse="$(pwsh -NoProfile -NonInteractive -Command \
 		"\$e = \$null; [void][System.Management.Automation.Language.Parser]::ParseFile('$LOGIN', [ref]\$null, [ref]\$e); \$e.Count" 2>&1 | tr -d '\r')"
