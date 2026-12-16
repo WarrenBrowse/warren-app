@@ -26,6 +26,8 @@ jobs:
       SIMPLYSIGN_TOTP_SECRET: ${{ secrets.SIMPLYSIGN_TOTP_SECRET }}
       SIMPLYSIGN_CERT_SHA1: ${{ secrets.SIMPLYSIGN_CERT_SHA1 }}
     steps:
+      - name: Allow long paths
+        run: git config --system core.longpaths true
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
 
       - name: Sign in to SimplySign

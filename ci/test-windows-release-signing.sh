@@ -73,6 +73,8 @@ check "it only runs when dispatched" "workflow_dispatch:" \
 check "it signs in with the release login" 1 \
 	"$(grep -cE '^        run: pwsh .*-File ci/codemagic/simplysign-login\.ps1$' "$CHECK" 2> /dev/null)"
 check "it verifies the signature it made" 1 "$(grep -cE 'signtool(\.exe)?"? verify /pa' "$CHECK" 2> /dev/null)"
+check "it allows long paths before its checkout, as the release job does" "core.longpaths actions/checkout" \
+	"$(grep -oE 'core\.longpaths|actions/checkout' "$CHECK" 2> /dev/null | head -2 | tr '\n' ' ' | sed 's/ $//')"
 check "its login never overlaps a release one" 1 "$(grep -cE "^      group: simplysign-login$" "$CHECK" 2> /dev/null)"
 if command -v pwsh > /dev/null 2>&1; then
 	parse="$(pwsh -NoProfile -NonInteractive -Command \
