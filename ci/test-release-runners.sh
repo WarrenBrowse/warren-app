@@ -75,6 +75,17 @@ check "build-android installs the mirror init script on a hosted runner only" 1 
 		| grep -cF "if: env.WARREN_RELEASE_POOL == 'hosted'")"
 check "the init script it installs exists" yes \
 	"$([ -f "$HERE/gradle-maven-central-mirror.gradle" ] && echo yes || echo no)"
+# The Plugin Portal sometimes answers nothing to a cold hosted runner; the
+# plugins are resolved with retries before the build (ci/gradle-warm-plugins.sh).
+check "build-android resolves the Gradle plugins with retries on a hosted runner" 1 \
+	"$(grep -A4 'name: Resolve the Gradle plugins (hosted runner)' "$ROOT/.github/workflows/release.yml" \
+		| grep -cF "if: env.WARREN_RELEASE_POOL == 'hosted'")"
+check "it runs the warm-up script from android/" 1 \
+	"$(grep -A6 'name: Resolve the Gradle plugins (hosted runner)' "$ROOT/.github/workflows/release.yml" \
+		| grep -cE '^        run: bash \.\./ci/gradle-warm-plugins\.sh$')"
+check "the plugins are resolved before either Android build" "warm prod beta" \
+	"$(grep -oE 'name: (Resolve the Gradle plugins \(hosted runner\)|Build signed AAB \+ APK \(prod\)|Build release APK signed with the runner debug key \(beta\))' \
+		"$ROOT/.github/workflows/release.yml" | sed -E 's/.*Resolve.*/warm/; s/.*\(prod\)/prod/; s/.*\(beta\)/beta/' | tr '\n' ' ' | sed 's/ $//')"
 
 echo "the hosted Android leg signs with the key the published betas carry"
 # A first hosted build put the key in ~/.android and AGP signed with another

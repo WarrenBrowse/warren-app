@@ -641,6 +641,11 @@ jobs:
         shell: bash
         run: bash ci/test-release-runners.sh
 
+      - name: Gradle plugin warm-up retries
+        working-directory: .
+        shell: bash
+        run: bash ci/test-gradle-warm-plugins.sh
+
       # The release's checksum list is the build jobs' hashes, never the draft's.
       - name: Release checksum list
         working-directory: .

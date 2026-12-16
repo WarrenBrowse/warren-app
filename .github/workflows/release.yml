@@ -1292,6 +1292,13 @@ jobs:
           echo "WARREN_BETA_VERSION_CODE=$code" >> "$GITHUB_ENV"
           echo "beta versionCode $code for $WARREN_VERSION"
 
+      # Some plugins live on the Gradle Plugin Portal alone, which a cold
+      # hosted runner sometimes gets no answer from.
+      - name: Resolve the Gradle plugins (hosted runner)
+        if: env.WARREN_RELEASE_POOL == 'hosted'
+        working-directory: android
+        run: bash ../ci/gradle-warm-plugins.sh
+
       # ONE flavor per invocation: the variant-agnostic assembleRelease would
       # request prod AND beta in a single Gradle run, which the per-variant
       # WARREN_PRODUCT_ENV guard refuses (cargoBuild compiles the Rust .so
