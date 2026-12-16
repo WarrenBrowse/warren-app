@@ -41,6 +41,8 @@ on:
       - ".github/workflows/ios-checks.yml"
       - ".github/actions/ios/**"
       - "ci/test-ios-release-profiles.sh"
+      - "ci/ios-signing-keychain.sh"
+      - "ci/test-ios-signing-keychain.sh"
   pull_request:
     branches:
       - main
@@ -226,6 +228,9 @@ jobs:
       # resolves are checked here, where every push sees them.
       - name: Signed archive settings
         run: bash ci/test-ios-release-profiles.sh
+
+      - name: Signing keychain never locks
+        run: bash ci/test-ios-signing-keychain.sh
 
       - name: Setup project
         uses: ./.github/actions/ios/setup-project-toolchain

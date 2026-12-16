@@ -1034,7 +1034,7 @@ jobs:
           mkdir -p "$profiles"
           tmp_cert="$(mktemp -d "$RUNNER_TEMP/warren-ios-cert.XXXXXX")/distribution.p12"
           printf '%s' "$IOS_DISTRIBUTION_CERT_B64" | base64 -d > "$tmp_cert"
-          security create-keychain -p "" warren-ios.keychain
+          . ci/ios-signing-keychain.sh && ios_signing_keychain_create warren-ios.keychain
           security default-keychain -s warren-ios.keychain
           security unlock-keychain -p "" warren-ios.keychain
           security import "$tmp_cert" -k warren-ios.keychain -P "$IOS_DISTRIBUTION_PASSWORD" -T /usr/bin/codesign
