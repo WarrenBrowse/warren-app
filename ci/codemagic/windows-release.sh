@@ -38,6 +38,8 @@ case "${1:?usage: windows-release.sh <prepare|sources|build|stage>}" in
         # production build only; without it the build is unsigned.
         sign=()
         if [ -n "${SIMPLYSIGN_USER:-}" ]; then
+            . ci/codemagic/windows-signtool.sh
+            PATH="$(windows_signtool_dir "/c/Program Files (x86)/Windows Kits/10/bin")":"$PATH"
             timed pwsh -NoProfile -NonInteractive -File ci/codemagic/simplysign-login.ps1
             export CERT_HASH="$SIMPLYSIGN_CERT_SHA1"
             sign=(--sign)

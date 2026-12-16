@@ -46,6 +46,28 @@ check "build.sh signs by the certificate's thumbprint" 1 \
 	"$(grep -cE 'CERT_HASH="\$SIMPLYSIGN_CERT_SHA1"' "$SCRIPT")"
 check "build.sh keeps no Azure Trusted Signing backend" 0 \
 	"$(grep -cE 'WARREN_TS_|trusted-signing|AZURE_' "$ROOT/build.sh")"
+# build.sh calls a bare `signtool`, which the hosted runner keeps off PATH
+# (release dry run 49689600751). SimplySign's smart card driver is x64.
+check "it puts the Windows SDK's signtool on PATH before build.sh signs" 1 \
+	"$(grep -cE '^ +PATH="\$\(windows_signtool_dir "/c/Program Files \(x86\)/Windows Kits/10/bin"\)":"\$PATH"$' "$SCRIPT")"
+
+SIGNTOOL="$HERE/codemagic/windows-signtool.sh"
+echo "windows-signtool.sh"
+kits="$(mktemp -d)"
+trap 'rm -rf "$kits"' EXIT
+for version in 10.0.9200.0 10.0.22621.0 10.0.26100.0; do
+	for arch in x86 x64 arm64; do
+		mkdir -p "$kits/sdk/$version/$arch"
+		: > "$kits/sdk/$version/$arch/signtool.exe"
+	done
+done
+mkdir -p "$kits/sdk/10.0.27000.0/x64" "$kits/empty"
+# shellcheck source=ci/codemagic/windows-signtool.sh
+check "it picks the x64 signtool of the newest SDK that ships one" "$kits/sdk/10.0.26100.0/x64" \
+	"$( (. "$SIGNTOOL" && windows_signtool_dir "$kits/sdk") 2> /dev/null)"
+# shellcheck source=ci/codemagic/windows-signtool.sh
+check "it fails when no SDK ships signtool" failed \
+	"$( (. "$SIGNTOOL" && windows_signtool_dir "$kits/empty") > /dev/null 2>&1 && echo found || echo failed)"
 
 echo "simplysign-login.ps1"
 # SimplySign Desktop's own unattended login: a refused code closes the app, an
