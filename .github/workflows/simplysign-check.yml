@@ -1,0 +1,53 @@
+# Proves the production Windows signing path in minutes: SimplySign Desktop
+# signs in with the release login (ci/codemagic/simplysign-login.ps1), then
+# signtool signs a throwaway executable with the Certum certificate, exactly as
+# build.sh signs the release, and verifies it. Nothing is published. Run it
+# after a change to the login, before a production tag, or to check that the
+# SimplySign account is not locked.
+name: SimplySign check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: SimplySign login and one signature
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-2025
+    timeout-minutes: 20
+    concurrency:
+      group: simplysign-login
+      cancel-in-progress: false
+    env:
+      SIMPLYSIGN_USER: ${{ secrets.SIMPLYSIGN_USER }}
+      SIMPLYSIGN_TOTP_SECRET: ${{ secrets.SIMPLYSIGN_TOTP_SECRET }}
+      SIMPLYSIGN_CERT_SHA1: ${{ secrets.SIMPLYSIGN_CERT_SHA1 }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+
+      - name: Sign in to SimplySign
+        shell: pwsh
+        run: pwsh -NoProfile -NonInteractive -File ci/codemagic/simplysign-login.ps1
+
+      - name: Sign and verify a throwaway executable
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $work = Join-Path $env:RUNNER_TEMP 'simplysign-check'
+          New-Item -ItemType Directory -Force -Path $work | Out-Null
+          Set-Content -Path "$work\probe.cs" -Value 'class Probe { static void Main() { } }'
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /out:"$work\probe.exe" "$work\probe.cs"
+          if ($LASTEXITCODE -ne 0) { throw "csc failed ($LASTEXITCODE)" }
+          # The x64 signtool: SimplySign's smart card driver is x64.
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" |
+            Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+          $thumbprint = ($env:SIMPLYSIGN_CERT_SHA1 -replace '[\s:]', '').ToUpperInvariant()
+          & "$signtool" sign -tr http://timestamp.digicert.com -td sha256 -fd sha256 -d "Warren VPN" -sha1 $thumbprint "$work\probe.exe"
+          if ($LASTEXITCODE -ne 0) { throw "signtool sign failed ($LASTEXITCODE)" }
+          & "$signtool" verify /pa /v "$work\probe.exe"
+          if ($LASTEXITCODE -ne 0) { throw "signtool verify failed ($LASTEXITCODE)" }
+          $signer = (Get-AuthenticodeSignature "$work\probe.exe").SignerCertificate
+          Write-Host "signed by $($signer.Subject), thumbprint $($signer.Thumbprint)"

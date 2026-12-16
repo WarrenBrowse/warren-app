@@ -891,6 +891,12 @@ jobs:
     # unsigned; a prod tag is refused without them (tag-guard).
     runs-on: windows-2025
     timeout-minutes: 150
+    # One SimplySign login at a time across runs and workflows: a code sent
+    # by a second login in the same step is refused, and repeated refusals
+    # lock the account. Beta builds never log in and stay in their own group.
+    concurrency:
+      group: ${{ needs.tag-guard.outputs.channel == 'prod' && 'simplysign-login' || format('windows-build-{0}', github.run_id) }}
+      cancel-in-progress: false
     env:
       WARREN_SHA: ${{ github.sha }}
       WARREN_CHANNEL: ${{ needs.tag-guard.outputs.channel }}

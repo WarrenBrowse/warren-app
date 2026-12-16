@@ -59,5 +59,21 @@ out="$(pwsh -NoProfile -NonInteractive -Command ". '$TOTP'; try { Get-SimplySign
 check "a refusal does not repeat the seed" no \
 	"$(case "$out" in *GEZD*) echo yes ;; *) echo no ;; esac)"
 
+# Certum refuses a second code from a 30 s step whose code it already refused,
+# and checks a code some seconds after it is sent, and repeated refusals can
+# lock the account. So the login sends each code from a step no earlier
+# attempt used, with at least 20 s of it left: Get-SimplySignWait says how
+# long to wait for such a step (0: now is fine).
+wait_for() { # wait_for <unix time> <last step used>
+	pwsh -NoProfile -NonInteractive -Command \
+		". '$TOTP'; Get-SimplySignWait -UnixTime $1 -LastStep $2" 2> /dev/null <<< "" | tr -d '\r'
+}
+echo "choosing the step of a code"
+check "a fresh step with 30 s left is used at once" 0 "$(wait_for 60 -1)"
+check "a fresh step with 20 s left is used at once" 0 "$(wait_for 70 -1)"
+check "a step with 15 s left waits for the next one" 15 "$(wait_for 75 -1)"
+check "the step an earlier attempt used waits for the next one" 29 "$(wait_for 61 2)"
+check "a step after the one used is used at once" 0 "$(wait_for 61 1)"
+
 echo "$checks checks, $failures failed"
 [ "$failures" -eq 0 ]

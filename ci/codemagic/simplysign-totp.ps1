@@ -54,3 +54,20 @@ function Get-SimplySignTotp {
         ([int]$digest[$offset + 3])
     return ($binary % 1000000).ToString('D6')
 }
+
+# Seconds to wait before a code may be sent: Certum refuses a second code from
+# a step whose code it refused, checks a code some seconds after receiving it,
+# and locks an account after repeated refusals. So a code comes from a step
+# after LastStep with at least 20 s of it left; 0 means now.
+function Get-SimplySignWait {
+    param(
+        [long]$UnixTime = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds(),
+        [long]$LastStep = -1
+    )
+    $step = [long][Math]::Floor($UnixTime / 30)
+    $left = 30 - ($UnixTime % 30)
+    if ($step -gt $LastStep -and $left -ge 20) {
+        return 0
+    }
+    return $left
+}

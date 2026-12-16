@@ -48,6 +48,32 @@ check "build.sh keeps no Azure Trusted Signing backend" 0 \
 	"$(grep -cE 'WARREN_TS_|trusted-signing|AZURE_' "$ROOT/build.sh")"
 
 echo "simplysign-login.ps1"
+# SimplySign Desktop starts in the tray and shows no login window on its first
+# launch, so typing into a window found by title failed on the first prod dry
+# run (49681192949). Its own unattended login comes first; the dialog, forced
+# open by its registry switch, is the fallback.
+check "it signs in with SimplySign's own /autologin first" 1 \
+	"$(grep -cF "'/autologin'" "$LOGIN")"
+check "its fallback forces the login dialog open on start" 1 \
+	"$(grep -cF 'ShowLoginDialogOnStart' "$LOGIN")"
+check "it takes every code from a step no attempt used" 1 \
+	"$(grep -cE 'Get-SimplySignWait -UnixTime .* -LastStep \$lastStep' "$LOGIN")"
+check "it names the windows it saw when it fails" 1 \
+	"$(grep -cF 'function Show-SimplySignWindows' "$LOGIN")"
+check "SimplySign logins of release runs never overlap" 1 \
+	"$(count "^      group: \\\$\{\{ needs\.tag-guard\.outputs\.channel == 'prod' && 'simplysign-login'")"
+
+# A dispatch-only workflow proves the login and one real signature in minutes,
+# without a whole release run behind it.
+CHECK="$ROOT/.github/workflows/simplysign-check.yml"
+echo "simplysign-check.yml"
+check "it exists" yes "$([ -f "$CHECK" ] && echo yes || echo no)"
+check "it only runs when dispatched" "workflow_dispatch:" \
+	"$(awk '/^on:/ { on = 1; next } on && /^[a-z]/ { exit } on && NF { print $1 }' "$CHECK" 2> /dev/null | tr '\n' ' ' | sed 's/ $//')"
+check "it signs in with the release login" 1 \
+	"$(grep -cE '^        run: pwsh .*-File ci/codemagic/simplysign-login\.ps1$' "$CHECK" 2> /dev/null)"
+check "it verifies the signature it made" 1 "$(grep -cE 'signtool(\.exe)?"? verify /pa' "$CHECK" 2> /dev/null)"
+check "its login never overlaps a release one" 1 "$(grep -cE "^      group: simplysign-login$" "$CHECK" 2> /dev/null)"
 if command -v pwsh > /dev/null 2>&1; then
 	parse="$(pwsh -NoProfile -NonInteractive -Command \
 		"\$e = \$null; [void][System.Management.Automation.Language.Parser]::ParseFile('$LOGIN', [ref]\$null, [ref]\$e); \$e.Count" 2>&1 | tr -d '\r')"
