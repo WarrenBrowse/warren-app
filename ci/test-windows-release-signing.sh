@@ -48,18 +48,21 @@ check "build.sh keeps no Azure Trusted Signing backend" 0 \
 	"$(grep -cE 'WARREN_TS_|trusted-signing|AZURE_' "$ROOT/build.sh")"
 
 echo "simplysign-login.ps1"
-# SimplySign Desktop starts in the tray and shows no login window on its first
-# launch, so typing into a window found by title failed on the first prod dry
-# run (49681192949). Its own unattended login comes first; the dialog, forced
-# open by its registry switch, is the fallback.
-check "it signs in with SimplySign's own /autologin first" 1 \
+# SimplySign Desktop's own unattended login: a refused code closes the app, an
+# accepted one registers the certificates (its decisions are tested in
+# ci/test-simplysign-session.sh). Typing into its login window sent codes for
+# nothing on two runs.
+check "it signs in with SimplySign's own /autologin" 1 \
 	"$(grep -cF "'/autologin'" "$LOGIN")"
-check "its fallback forces the login dialog open on start" 1 \
-	"$(grep -cF 'ShowLoginDialogOnStart' "$LOGIN")"
+check "it never types into a window" 0 "$(grep -cE 'SendKeys|SetForegroundWindow' "$LOGIN")"
+check "it decides from the session verdict" 2 \
+	"$(grep -cF 'Get-SimplySignVerdict -Thumbprint $thumbprint -AppExited' "$LOGIN")"
+check "it sends a second code only after a refusal" 1 \
+	"$(grep -cF "if (\$verdict -ne 'refused')" "$LOGIN")"
 check "it takes every code from a step no attempt used" 1 \
 	"$(grep -cE 'Get-SimplySignWait -UnixTime .* -LastStep \$lastStep' "$LOGIN")"
-check "it names the windows it saw when it fails" 1 \
-	"$(grep -cF 'function Show-SimplySignWindows' "$LOGIN")"
+check "it shows SimplySign's own log, redacted, when it fails" 2 \
+	"$(grep -cE '^        Show-SimplySignLog$' "$LOGIN")"
 check "SimplySign logins of release runs never overlap" 1 \
 	"$(count "^      group: \\\$\{\{ needs\.tag-guard\.outputs\.channel == 'prod' && 'simplysign-login'")"
 

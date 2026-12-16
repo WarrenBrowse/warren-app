@@ -4,13 +4,13 @@
 # signed in, presents it as a virtual smart card, and the certificate then sits
 # in Cert:\CurrentUser\My, where signtool finds it by thumbprint (build.sh).
 #
-# SimplySign Desktop starts in the tray: its first launch shows no window, so
-# finding a login window by title and typing into it failed on the first prod
-# dry run. The app's own unattended login (/autologin <account> <code>) comes
-# first; the login dialog, forced open by its registry switch and filled
-# through the clipboard, is the fallback. Every code comes from a 30 s step no
-# earlier attempt used (Get-SimplySignWait): Certum refuses a step twice and
-# locks an account after repeated refusals, so the attempts are few.
+# The login is the app's own unattended switch, /autologin <account> <code>
+# (read from SimplySign Desktop 9.4.4.92's entry point; Certum's manuals only
+# document the tray menu). A refused code closes the app; an accepted one keeps
+# it running and registers the account's certificates. A second code is sent
+# only after a refusal, from a 30 s step no earlier attempt used: Certum
+# refuses a step twice and locks an account after repeated refusals, and a
+# second /autologin would close an accepted session.
 #
 # Environment: SIMPLYSIGN_USER, SIMPLYSIGN_TOTP_SECRET, SIMPLYSIGN_CERT_SHA1.
 #
@@ -18,6 +18,7 @@
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'simplysign-totp.ps1')
 . (Join-Path $PSScriptRoot 'simplysign-install.ps1')
+. (Join-Path $PSScriptRoot 'simplysign-session.ps1')
 
 foreach ($name in 'SIMPLYSIGN_USER', 'SIMPLYSIGN_TOTP_SECRET', 'SIMPLYSIGN_CERT_SHA1') {
     if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($name))) {
@@ -27,58 +28,21 @@ foreach ($name in 'SIMPLYSIGN_USER', 'SIMPLYSIGN_TOTP_SECRET', 'SIMPLYSIGN_CERT_
 $thumbprint = ($env:SIMPLYSIGN_CERT_SHA1 -replace '[\s:]', '').ToUpperInvariant()
 $app = Install-SimplySignDesktop
 
-Add-Type -Namespace WarrenSign -Name Win -MemberDefinition @'
-[DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc f, System.IntPtr p);
-[DllImport("user32.dll")] public static extern int GetWindowText(System.IntPtr h, System.Text.StringBuilder s, int n);
-[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(System.IntPtr h, out uint pid);
-[DllImport("user32.dll")] public static extern bool IsWindowVisible(System.IntPtr h);
-[DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr h, int cmd);
-[DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr h);
-public delegate bool EnumProc(System.IntPtr h, System.IntPtr p);
-'@
-
-function Find-Certificate {
-    Get-ChildItem Cert:\CurrentUser\My |
-        Where-Object { $_.Thumbprint -eq $thumbprint -and $_.HasPrivateKey } |
-        Select-Object -First 1
+function Get-Store {
+    @(Get-ChildItem Cert:\CurrentUser\My | Select-Object Thumbprint, Issuer, HasPrivateKey)
 }
 
-function Wait-Certificate([int]$Seconds) {
-    $deadline = (Get-Date).AddSeconds($Seconds)
-    do {
-        $found = Find-Certificate
-        if ($found) {
-            return $found
-        }
-        Start-Sleep -Seconds 2
-    } while ((Get-Date) -lt $deadline)
-    return $null
-}
-
-# The visible windows of SimplySign Desktop, dialogs included: a tray app's
-# dialog is not its process's main window.
-function Get-SimplySignWindows {
-    $ids = @(Get-Process SimplySignDesktop -ErrorAction SilentlyContinue | ForEach-Object Id)
-    $found = [System.Collections.Generic.List[object]]::new()
-    [WarrenSign.Win+EnumProc]$visit = {
-        param($handle, $unused)
-        [uint32]$owner = 0
-        [void][WarrenSign.Win]::GetWindowThreadProcessId($handle, [ref]$owner)
-        if ($ids -contains $owner -and [WarrenSign.Win]::IsWindowVisible($handle)) {
-            $title = [Text.StringBuilder]::new(256)
-            [void][WarrenSign.Win]::GetWindowText($handle, $title, 256)
-            $found.Add([pscustomobject]@{ Handle = $handle; Title = $title.ToString() })
-        }
-        $true
+function Show-SimplySignLog {
+    $dir = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'SimplySignLog'
+    $log = Get-ChildItem -LiteralPath $dir -Filter '*log.txt' -File -ErrorAction SilentlyContinue |
+        Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if (-not $log) {
+        Write-Host "SimplySign wrote no log in $dir"
+        return
     }
-    [void][WarrenSign.Win]::EnumWindows($visit, [IntPtr]::Zero)
-    return $found.ToArray()
-}
-
-function Show-SimplySignWindows([string]$When) {
-    $count = @(Get-Process SimplySignDesktop -ErrorAction SilentlyContinue).Count
-    $titles = (Get-SimplySignWindows | ForEach-Object { "'$($_.Title)'" }) -join ', '
-    Write-Host "SimplySign $When`: $count process(es), visible windows: $titles"
+    Write-Host "--- SimplySign log $($log.Name), redacted"
+    Get-Content -LiteralPath $log.FullName -Tail 300 | Format-SimplySignLog |
+        Select-Object -Last 40 | ForEach-Object { Write-Host $_ }
 }
 
 $lastStep = -1L
@@ -97,65 +61,38 @@ function Get-FreshCode {
     return $code
 }
 
-$certificate = Find-Certificate
-
-for ($attempt = 1; $attempt -le 2 -and -not $certificate; $attempt++) {
+$verdict = Get-SimplySignVerdict -Thumbprint $thumbprint -AppExited $false -Store (Get-Store)
+for ($attempt = 1; $attempt -le 2 -and $verdict -in 'waiting', 'refused'; $attempt++) {
     $code = Get-FreshCode
-    Write-Host "SimplySign unattended login, attempt $attempt"
-    Start-Process -FilePath $app -ArgumentList @('/autologin', $env:SIMPLYSIGN_USER, $code)
+    Write-Host "SimplySign /autologin, attempt $attempt"
+    $process = Start-Process -FilePath $app -ArgumentList @('/autologin', $env:SIMPLYSIGN_USER, $code) -PassThru
     $code = $null
-    $certificate = Wait-Certificate 60
-    if (-not $certificate) {
-        Show-SimplySignWindows "after unattended login $attempt"
+    $deadline = (Get-Date).AddSeconds(90)
+    do {
+        Start-Sleep -Seconds 2
+        $verdict = Get-SimplySignVerdict -Thumbprint $thumbprint -AppExited $process.HasExited -Store (Get-Store)
+    } while ($verdict -eq 'waiting' -and (Get-Date) -lt $deadline)
+    Write-Host "SimplySign attempt $attempt`: $verdict"
+    if ($verdict -ne 'refused') {
+        break
     }
 }
 
-if (-not $certificate) {
-    Write-Host 'SimplySign falls back to its login dialog'
-    Get-Process SimplySignDesktop -ErrorAction SilentlyContinue | Stop-Process -Force
-    Start-Sleep -Seconds 3
-    New-Item -Path 'HKCU:\Software\Certum\SimplySign' -Force | Out-Null
-    New-ItemProperty -Path 'HKCU:\Software\Certum\SimplySign' -Name ShowLoginDialogOnStart `
-        -Value 1 -PropertyType DWord -Force | Out-Null
-    $shell = New-Object -ComObject WScript.Shell
-    $dialog = $null
-    # The first launch may only start the tray daemon; a second one opens the
-    # dialog.
-    for ($launch = 1; $launch -le 2 -and -not $dialog; $launch++) {
-        Start-Process -FilePath $app
-        for ($i = 0; $i -lt 20 -and -not $dialog; $i++) {
-            Start-Sleep -Seconds 1
-            $dialog = Get-SimplySignWindows | Where-Object { $_.Title -match 'SimplySign|Log ?in|Sign ?in' } |
-                Select-Object -First 1
-        }
+switch ($verdict) {
+    'open' {
+        $certificate = Get-ChildItem Cert:\CurrentUser\My | Where-Object { $_.Thumbprint -eq $thumbprint } | Select-Object -First 1
+        Write-Host "SimplySign certificate open: $($certificate.Subject), until $($certificate.NotAfter.ToString('yyyy-MM-dd'))"
     }
-    if ($dialog) {
-        $code = Get-FreshCode
-        [void][WarrenSign.Win]::ShowWindow($dialog.Handle, 9)
-        # A key press lets this process move the foreground to another window.
-        $shell.SendKeys('%')
-        [void][WarrenSign.Win]::SetForegroundWindow($dialog.Handle)
-        Start-Sleep -Milliseconds 500
-        Set-Clipboard -Value $env:SIMPLYSIGN_USER
-        $shell.SendKeys('^a'); $shell.SendKeys('{DEL}'); $shell.SendKeys('^v')
-        Start-Sleep -Milliseconds 300
-        $shell.SendKeys('{TAB}')
-        Start-Sleep -Milliseconds 300
-        Set-Clipboard -Value $code
-        $shell.SendKeys('^a'); $shell.SendKeys('{DEL}'); $shell.SendKeys('^v')
-        Start-Sleep -Milliseconds 300
-        $shell.SendKeys('{ENTER}')
-        Set-Clipboard -Value ' '
-        $code = $null
-        $certificate = Wait-Certificate 60
+    'wrong-certificate' {
+        $opened = (Get-Store | Where-Object { $_.Issuer -match 'Certum' } | ForEach-Object Thumbprint) -join ', '
+        throw "SimplySign opened the Certum certificate $opened, but SIMPLYSIGN_CERT_SHA1 names $thumbprint`: set the secret to the SHA-1 of the certificate's DER bytes"
     }
-    if (-not $certificate) {
-        Show-SimplySignWindows 'after the login dialog'
+    'refused' {
+        Show-SimplySignLog
+        throw 'Certum refused the one-time code on every attempt: check SIMPLYSIGN_USER and SIMPLYSIGN_TOTP_SECRET before another run, repeated refusals lock the account'
+    }
+    default {
+        Show-SimplySignLog
+        throw 'SimplySign accepted the login but no certificate reached Cert:\CurrentUser\My within 90 s'
     }
 }
-
-if (-not $certificate) {
-    $present = (Get-ChildItem Cert:\CurrentUser\My | ForEach-Object { $_.Thumbprint }) -join ', '
-    throw "the SimplySign certificate $thumbprint did not reach Cert:\CurrentUser\My (present: $present)"
-}
-Write-Host "SimplySign certificate open: $($certificate.Subject), until $($certificate.NotAfter.ToString('yyyy-MM-dd'))"

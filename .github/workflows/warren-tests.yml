@@ -685,6 +685,11 @@ jobs:
         shell: bash
         run: bash ci/test-simplysign-totp.sh
 
+      - name: SimplySign login decisions
+        working-directory: .
+        shell: bash
+        run: bash ci/test-simplysign-session.sh
+
       # The production upload keystore never signs a beta APK.
       - name: Android release keystore is production's alone
         working-directory: .
