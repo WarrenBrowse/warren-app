@@ -982,6 +982,7 @@ jobs:
     timeout-minutes: 120
     env:
       WARREN_PRODUCT_ENV: ${{ needs.tag-guard.outputs.channel }}
+      WARREN_VERSION: ${{ needs.tag-guard.outputs.version }}
       SOURCE_PACKAGES_PATH: .spm
       IOS_DISTRIBUTION_CERT_B64: ${{ secrets.IOS_DISTRIBUTION_CERT_BASE64 }}
       IOS_DISTRIBUTION_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_PASSWORD }}
@@ -1075,6 +1076,9 @@ jobs:
           printf 'PROVISIONING_PROFILE_SPECIFIER[config=Release] = %s\n' "$IOS_APP_PROFILE_NAME" >> App.xcconfig
           printf 'PROVISIONING_PROFILE_SPECIFIER[config=Release] = %s\n' "$IOS_TUNNEL_PROFILE_NAME" >> PacketTunnel.xcconfig
 
+      # The release version is the build number (X.Y.Z, one to three integers
+      # for Apple): App Store Connect refuses a build number it has seen, and
+      # tag-guard only lets a strictly higher tag through.
       - name: Archive WarrenVPN (signed)
         if: steps.signing.outputs.ready == 'true'
         working-directory: ios
@@ -1089,6 +1093,7 @@ jobs:
             -clonedSourcePackagesDirPath "$SOURCE_PACKAGES_PATH" \
             -disableAutomaticPackageResolution \
             WARREN_PRODUCT_ENV="$WARREN_PRODUCT_ENV" \
+            CURRENT_PROJECT_VERSION="$WARREN_VERSION" \
             DEVELOPMENT_TEAM="$APPLE_DEVELOPER_TEAM_ID" \
             CODE_SIGN_STYLE=Manual 2>&1 | xcbeautify
 

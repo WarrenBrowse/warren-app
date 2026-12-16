@@ -42,10 +42,12 @@ done
 printf 'PROVISIONING_PROFILE_SPECIFIER[config=Release] = %s\n' "Test App Store App" >> "$TMP/Configurations/App.xcconfig"
 printf 'PROVISIONING_PROFILE_SPECIFIER[config=Release] = %s\n' "Test App Store Tunnel" >> "$TMP/Configurations/PacketTunnel.xcconfig"
 
-resolved() { # resolved <target> <setting>
-	xcodebuild -showBuildSettings -project "$TMP/WarrenVPN.xcodeproj" -target "$1" \
-		-configuration Release -sdk iphoneos 2> /dev/null |
-		awk -v key="$2" '$1 == key && $2 == "=" { sub(/^[^=]*= /, ""); print; exit }'
+resolved() { # resolved <target> <setting> [<NAME=value> passed to xcodebuild...]
+	local target="$1" key="$2"
+	shift 2
+	xcodebuild -showBuildSettings -project "$TMP/WarrenVPN.xcodeproj" -target "$target" \
+		-configuration Release -sdk iphoneos "$@" 2> /dev/null |
+		awk -v key="$key" '$1 == key && $2 == "=" { sub(/^[^=]*= /, ""); print; exit }'
 }
 
 echo "project.pbxproj, Release for devices"
@@ -59,6 +61,27 @@ check "the tunnel signs with the Apple Distribution certificate release.yml inst
 	"$(resolved PacketTunnel CODE_SIGN_IDENTITY)"
 check "no Mullvad profile name is left in the project" 0 \
 	"$(grep -c 'Mullvad VPN Release' "$ROOT/ios/WarrenVPN.xcodeproj/project.pbxproj")"
+
+# App Store Connect refuses a second upload under a build number it has seen,
+# and Version.xcconfig holds 1 for every build. The release version is the
+# build number instead: tag-guard only lets a strictly higher tag through.
+echo "build number"
+IOS_JOB="$(sed -n '/^  build-ios:/,/^  build-android:/p' "$WORKFLOW")"
+# shellcheck disable=SC2016 # the workflow's own text
+check "build-ios reads the release version" 1 \
+	"$(printf '%s\n' "$IOS_JOB" | grep -cxF '      WARREN_VERSION: ${{ needs.tag-guard.outputs.version }}')"
+# shellcheck disable=SC2016,SC1003 # the workflow's own text, its line ending in a backslash
+check "the archive takes it as the build number" 1 \
+	"$(printf '%s\n' "$IOS_JOB" | grep -cxF '            CURRENT_PROJECT_VERSION="$WARREN_VERSION" \')"
+for target in WarrenVPN PacketTunnel; do
+	check "$target takes a build number given on the command line" 1.1.72 \
+		"$(resolved "$target" CURRENT_PROJECT_VERSION CURRENT_PROJECT_VERSION=1.1.72)"
+done
+for plist in "WarrenVPN/Supporting Files/Info.plist" "PacketTunnel/Info.plist"; do
+	# shellcheck disable=SC2016 # the plist's own text
+	check "$plist takes its build number from the build settings" 1 \
+		"$(grep -A1 '<key>CFBundleVersion</key>' "$ROOT/ios/$plist" | grep -cF '<string>$(CURRENT_PROJECT_VERSION)</string>')"
+done
 
 echo "$checks checks, $failures failed"
 [ "$failures" -eq 0 ]
