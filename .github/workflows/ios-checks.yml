@@ -40,6 +40,7 @@ on:
       - "fixtures/client-rules/**"
       - ".github/workflows/ios-checks.yml"
       - ".github/actions/ios/**"
+      - "ci/test-ios-release-profiles.sh"
   pull_request:
     branches:
       - main
@@ -220,6 +221,11 @@ jobs:
       - uses: ./.github/actions/mullvad-build-env
         with:
           engine-token: ${{ secrets.WARREN_CORE_RO_TOKEN }}
+
+      # Only a tag builds iOS signed, so the profile and identity each target
+      # resolves are checked here, where every push sees them.
+      - name: Signed archive settings
+        run: bash ci/test-ios-release-profiles.sh
 
       - name: Setup project
         uses: ./.github/actions/ios/setup-project-toolchain
