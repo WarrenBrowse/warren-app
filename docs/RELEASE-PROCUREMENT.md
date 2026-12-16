@@ -97,8 +97,12 @@ Linux `.deb`/`.rpm` are unsigned by convention (users verify via SHA-256 checksu
    Users and Access, Integrations, App Store Connect API, role Developer or App Manager),
    the same key the iOS job uploads with (`APPSTORECONNECT_API_KEY_*`, section iOS). Any
    runner can use it: the release job writes the `.p8` to a file only the runner user can
-   read (`ci/notary-key.sh`) and `build.sh` passes it to `notarytool`
-   (`scripts/utils/notarytool-auth.sh`).
+   read (`ci/notary-key.sh`) and `ci/notarize-pkg.sh` passes it to `notarytool`
+   (`scripts/utils/notarytool-auth.sh`). That script runs after the build, outside its
+   retry, and asks Apple for the verdict until a deadline (60 minutes by default,
+   `WARREN_NOTARY_DEADLINE_MINUTES`). A new team's first submissions can be held a
+   day or two for "additional analysis"; the error then names the submission, which
+   keeps running at Apple (`xcrun notarytool info <id>`).
 
    Fallback, used only while that key is incomplete: a notarytool keychain profile,
    created in the runner user's own session on the self-hosted Mac (SSH cannot write

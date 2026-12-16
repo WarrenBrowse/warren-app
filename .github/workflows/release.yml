@@ -420,7 +420,7 @@ jobs:
           echo "::error::a Developer ID build on a hosted runner notarizes with the App Store Connect API key (APPSTORECONNECT_API_KEY_BASE64, APPSTORECONNECT_API_KEY_ID, APPSTORECONNECT_API_ISSUER_ID); set it, or unset WARREN_RELEASE_RUNNERS (or dispatch with release-runners self-hosted) to notarize with the self-hosted Mac's keychain profile"
           exit 1
 
-      # build.sh notarizes with it (scripts/utils/notarytool-auth.sh).
+      # ci/notarize-pkg.sh notarizes with it (scripts/utils/notarytool-auth.sh).
       - name: Write the App Store Connect API key
         if: env.APPSTORECONNECT_API_KEY_B64 != ''
         run: bash ci/notary-key.sh write
@@ -447,15 +447,21 @@ jobs:
       # serves it for x86 and the website all say universal, so the build is the
       # part that has to agree. `x86_64-apple-darwin` is installed for this by
       # the build-env action.
-      - name: Build (signed + notarized)
+      - name: Build (signed)
         if: env.WARREN_CHANNEL == 'prod' && env.WARREN_CSC_LINK_MACOS != ''
-        run: bash ci/build-with-retry.sh --optimize --universal --sign --notarize
+        run: bash ci/build-with-retry.sh --optimize --universal --sign
 
       - name: Build (unsigned, signing assets missing)
         if: env.WARREN_CHANNEL == 'prod' && env.WARREN_CSC_LINK_MACOS == ''
         run: |
           echo "::warning::WARREN_CSC_LINK_MACOS secret not set; producing unsigned dev build."
           bash ci/build-with-retry.sh --optimize --universal
+
+      # Outside the build retry, which would answer a notary failure with a
+      # full rebuild and a second upload.
+      - name: Notarize and staple the pkg
+        if: env.WARREN_CHANNEL == 'prod' && env.WARREN_CSC_LINK_MACOS != ''
+        run: bash ci/notarize-pkg.sh dist/*.pkg
 
       - name: Stage release assets (harmonized names)
         if: env.WARREN_CHANNEL == 'prod'
@@ -465,17 +471,21 @@ jobs:
       # WARREN_PRODUCT_ENV=beta (own bundle id, product name, API host and
       # update channel; artifacts named WarrenVPN-Beta-*). Same signing
       # posture as the prod build.
-      - name: Build beta (signed + notarized)
+      - name: Build beta (signed)
         if: env.WARREN_CHANNEL == 'beta' && env.WARREN_CSC_LINK_MACOS != ''
         env:
           WARREN_PRODUCT_ENV: beta
-        run: bash ci/build-with-retry.sh --optimize --universal --sign --notarize
+        run: bash ci/build-with-retry.sh --optimize --universal --sign
 
       - name: Build beta (unsigned, signing assets missing)
         if: env.WARREN_CHANNEL == 'beta' && env.WARREN_CSC_LINK_MACOS == ''
         env:
           WARREN_PRODUCT_ENV: beta
         run: bash ci/build-with-retry.sh --optimize --universal
+
+      - name: Notarize and staple the beta pkg
+        if: env.WARREN_CHANNEL == 'beta' && env.WARREN_CSC_LINK_MACOS != ''
+        run: bash ci/notarize-pkg.sh dist/*.pkg
 
       - name: Stage beta release assets
         if: env.WARREN_CHANNEL == 'beta'

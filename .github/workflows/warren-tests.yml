@@ -671,6 +671,11 @@ jobs:
         shell: bash
         run: bash ci/test-macos-notarization.sh
 
+      - name: macOS notarization wait and staple
+        working-directory: .
+        shell: bash
+        run: bash ci/test-notarize-pkg.sh
+
       # With only the secrets the repository holds, a beta tag still builds
       # and publishes while a production tag is refused.
       - name: Release guards without signing identities

@@ -669,19 +669,8 @@ fi
 
 # notarize installer on macOS
 if [[ "$NOTARIZE" == "true" && "$(uname -s)" == "Darwin" ]]; then
-    source scripts/utils/notarytool-auth.sh
-    if ! notarytool_auth; then
-        log_error "Cannot notarize the pkg."
-        exit 1
-    fi
-
-    log_info "Notarizing pkg ($NOTARYTOOL_AUTH_METHOD)"
-    xcrun notarytool submit dist/*"$PRODUCT_VERSION"*.pkg \
-        "${NOTARYTOOL_AUTH[@]}" \
-        --wait
-
-    log_info "Stapling pkg"
-    xcrun stapler staple dist/*"$PRODUCT_VERSION"*.pkg
+    log_info "Notarizing pkg"
+    bash ci/notarize-pkg.sh dist/*"$PRODUCT_VERSION"*.pkg
 fi
 
 log_success "**********************************"

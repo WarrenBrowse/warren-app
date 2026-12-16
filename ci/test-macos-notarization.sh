@@ -72,14 +72,18 @@ check "and carries no credential value" no \
 	"$(case "$out" in *KEYID12345* | */run/key/*) echo yes ;; *) echo no ;; esac)"
 check "it prints nothing when it authenticates" "" "$(auth_output "${key[@]}")"
 
-echo "build.sh"
-check "build.sh reads the helper" 1 \
-	"$(grep -cE '^[[:space:]]*source scripts/utils/notarytool-auth\.sh$' "$ROOT/build.sh")"
-# shellcheck disable=SC2016 # the literal text build.sh carries
-check "build.sh submits the pkg with the arguments the helper picked" 1 \
-	"$(grep -A1 'xcrun notarytool submit' "$ROOT/build.sh" | grep -cF '"${NOTARYTOOL_AUTH[@]}"')"
-check "build.sh names no notarytool credential of its own" 0 \
-	"$(grep -cE -- '--keychain-profile|--key-id|--issuer' "$ROOT/build.sh")"
+echo "ci/notarize-pkg.sh"
+NOTARIZE="$HERE/notarize-pkg.sh"
+# shellcheck disable=SC2016 # the literal text the script carries
+check "it reads the helper" 1 \
+	"$(grep -cxF 'source "$HERE/../scripts/utils/notarytool-auth.sh"' "$NOTARIZE")"
+# shellcheck disable=SC2016 # the literal text the script carries
+check "its three notarytool calls take the arguments the helper picked" 3 \
+	"$(grep -E '(^|\$\()[[:space:]]*xcrun notarytool' "$NOTARIZE" | grep -cF '"${NOTARYTOOL_AUTH[@]}"')"
+check "and it makes no other" 3 \
+	"$(grep -cE '(^|\$\()[[:space:]]*xcrun notarytool' "$NOTARIZE")"
+check "neither it nor build.sh names a notarytool credential of its own" 0 \
+	"$(cat "$NOTARIZE" "$ROOT/build.sh" | grep -cE -- '--keychain-profile|--key-id|--issuer')"
 
 echo "the key file of the release job (ci/notary-key.sh)"
 NOTARY_KEY="$HERE/notary-key.sh"
