@@ -74,6 +74,7 @@ import kotlinx.coroutines.flow.map
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.module.dsl.viewModel
 import org.koin.core.qualifier.named
+import org.koin.core.scope.Scope
 import org.koin.dsl.bind
 import org.koin.dsl.module
 
@@ -88,7 +89,7 @@ val uiModule = module {
         ResolveAppListingUseCaseImpl(
             resources = androidContext().resources,
             packageName = get(),
-            isPlayBuild = IS_PLAY_BUILD,
+            isPlayBuild = playBuild(),
             installSourceProvider = get(),
         )
     }
@@ -232,7 +233,7 @@ val uiModule = module {
     viewModel {
         AppInfoViewModel(
             appVersionInfoRepository = get(),
-            isPlayBuild = IS_PLAY_BUILD,
+            isPlayBuild = playBuild(),
             resolveAppListing = get(),
         )
     }
@@ -245,7 +246,7 @@ val uiModule = module {
             lastKnownLocationUseCase = get(),
             systemVpnSettingsUseCase = get(),
             warrenDisconnect = get(),
-            isPlayBuild = IS_PLAY_BUILD,
+            isPlayBuild = playBuild(),
             resolveAppListing = get(),
             relayProvider = get(),
             pathHealthProvider = get(),
@@ -266,15 +267,15 @@ val uiModule = module {
     // holds the Mnemonic for the entry's lifetime, zeros it in
     // onCleared. Survives config changes; dies on process kill.
     viewModel { WarrenWalletBackupViewModel() }
-    viewModel { PrivacyDisclaimerViewModel(get(), IS_PLAY_BUILD) }
-    viewModel { SettingsViewModel(get(), get(), get(), IS_PLAY_BUILD) }
+    viewModel { PrivacyDisclaimerViewModel(get(), playBuild()) }
+    viewModel { SettingsViewModel(get(), get(), get(), playBuild()) }
     viewModel { ReportProblemViewModel(get()) }
     viewModel { ForumActivityViewModel(get(), get()) }
     viewModel { SplashViewModel(get(), get(), inject(), inject()) }
     viewModel { OutOfTimeGateViewModel(get(), get(), get()) }
     viewModel { NotificationSettingsViewModel(get(), get(), get()) }
     viewModel { LanguageViewModel(get()) }
-    viewModel { AutoConnectAndLockdownModeViewModel(isPlayBuild = IS_PLAY_BUILD) }
+    viewModel { AutoConnectAndLockdownModeViewModel(isPlayBuild = playBuild()) }
     viewModel { params ->
         SplitTunnelingViewModel(
             isModal = params[0],
@@ -299,6 +300,5 @@ const val APP_PREFERENCES_NAME = "${BuildConfig.APPLICATION_ID}.app_preferences"
 const val KERMIT_FILE_LOG_DIR_NAME = "android_app_logs"
 
 private const val BOOT_COMPLETED_RECEIVER_COMPONENT_NAME = "BOOT_COMPLETED_RECEIVER_COMPONENT_NAME"
-// Warren ships a single build with no Play Store in-app purchase billing, so
-// this is always false.
-private const val IS_PLAY_BUILD = false
+
+private fun Scope.playBuild(): Boolean = get<WarrenProductFlags>().isPlayBuild

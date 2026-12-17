@@ -10,4 +10,5 @@ internal fun thisBuildProductFlags(): WarrenProductFlags =
     WarrenProductFlags(
         isBeta = BuildConfig.FLAVOR == "beta",
         offersPurchase = BuildConfig.OFFERS_PURCHASE,
+        isPlayBuild = BuildConfig.PLAY_BUILD,
     )

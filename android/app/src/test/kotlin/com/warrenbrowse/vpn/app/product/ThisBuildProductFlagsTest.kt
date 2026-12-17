@@ -20,4 +20,13 @@ class ThisBuildProductFlagsTest {
 
         assertEquals(!storeBuild, thisBuildProductFlags().offersPurchase)
     }
+
+    @Test
+    fun `only the store flavor is the Play build`() {
+        // The Play build sends updates to its store listing and links no website page that
+        // leads to a purchase; the sideloaded beta and staging APKs keep their website links.
+        val storeBuild = BuildConfig.FLAVOR == "prod"
+
+        assertEquals(storeBuild, thisBuildProductFlags().isPlayBuild)
+    }
 }

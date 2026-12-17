@@ -68,5 +68,13 @@ interface WarrenNetworkStatsProvider {
  * not lead its users to a payment method other than Play Billing there, so that build opens no
  * checkout and its copy asks for no purchase. Vouchers, restoring a subscription and the remaining
  * time stay. It defaults to false so a build that never decides sells nothing.
+ *
+ * [isPlayBuild] is true on the build Google Play distributes: Play alone may update it, so its
+ * update prompts lead to the store listing, and it links no website page that leads to a purchase.
+ * It defaults to true for the same reason [offersPurchase] defaults to false.
  */
-data class WarrenProductFlags(val isBeta: Boolean, val offersPurchase: Boolean = false)
+data class WarrenProductFlags(
+    val isBeta: Boolean,
+    val offersPurchase: Boolean = false,
+    val isPlayBuild: Boolean = true,
+)

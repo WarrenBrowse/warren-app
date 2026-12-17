@@ -182,6 +182,10 @@ android {
             // bought elsewhere and the app only recognises it. The beta and staging APKs
             // are distributed outside the store and keep their purchase entry points.
             buildConfigField("boolean", "OFFERS_PURCHASE", "false")
+            // Play's Device and Network Abuse policy: an app Play distributes is updated by
+            // Play alone, so this flavor's update prompts open the store listing, never the
+            // website download page.
+            buildConfigField("boolean", "PLAY_BUILD", "true")
         }
         // Separate installable beta app (coexists with prod on one device):
         // own applicationId, own label (src/beta res overlay). The endpoint
@@ -196,6 +200,7 @@ android {
             manifestPlaceholders["warrenDeepLinkScheme"] = "warren-beta"
             buildConfigField("String", "DEEP_LINK_SCHEME", "\"warren-beta\"")
             buildConfigField("boolean", "OFFERS_PURCHASE", "true")
+            buildConfigField("boolean", "PLAY_BUILD", "false")
         }
         // Same shape as beta, against the staging backend.
         create(Flavors.STAGING) {
@@ -206,6 +211,7 @@ android {
             manifestPlaceholders["warrenDeepLinkScheme"] = "warren-staging"
             buildConfigField("String", "DEEP_LINK_SCHEME", "\"warren-staging\"")
             buildConfigField("boolean", "OFFERS_PURCHASE", "true")
+            buildConfigField("boolean", "PLAY_BUILD", "false")
         }
     }
 
