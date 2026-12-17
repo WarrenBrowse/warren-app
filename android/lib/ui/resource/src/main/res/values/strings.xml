@@ -468,6 +468,9 @@
     <string name="onboarding_subscription_check_again">Check again</string>
     <string name="onboarding_subscription_check_failed">Could not check subscription status. Please try again.</string>
     <string name="onboarding_subscription_none_found">No active subscription found. Please purchase one first.</string>
+    <!-- The store build's funding step: Google Play forbids naming a purchase outside Play Billing. -->
+    <string name="onboarding_subscription_inactive">You don’t have an active subscription yet.</string>
+    <string name="onboarding_subscription_none_active">No active subscription found.</string>
     <string name="onboarding_subscription_skip">Skip for now</string>
     <string name="onboarding_preferences_title">Privacy preferences</string>
     <string name="onboarding_preferences_body">Pick the defenses you want from day one. You can change all of these later from Settings.</string>
@@ -515,6 +518,8 @@
     <string name="out_of_time_recovery_browser">Either buy credit on our website or redeem a voucher.</string>
     <string name="out_of_time_recovery_disconnect">To add more, you will need to disconnect and access the Internet with an unsecure connection.</string>
     <string name="out_of_time_completed_payment">I’ve completed payment</string>
+    <!-- The store build's re-check of time bought elsewhere, which names no payment. -->
+    <string name="out_of_time_check_again">Check again</string>
     <string name="out_of_time_disconnect_dialog_title">Disconnect to buy credit?</string>
     <string name="out_of_time_disconnect_dialog_message">Warren will stop protecting this device, then open the checkout in your browser.</string>
     <string name="out_of_time_disconnect_dialog_confirm">Disconnect and open checkout</string>

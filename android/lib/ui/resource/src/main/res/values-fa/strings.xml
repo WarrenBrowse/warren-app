@@ -456,6 +456,8 @@
     <string name="onboarding_subscription_check_again">بررسی دوباره</string>
     <string name="onboarding_subscription_check_failed">بررسی وضعیت اشتراک امکان‌پذیر نبود. لطفاً دوباره تلاش کنید.</string>
     <string name="onboarding_subscription_none_found">هیچ اشتراک فعالی یافت نشد. لطفاً ابتدا یک اشتراک تهیه کنید.</string>
+    <string name="onboarding_subscription_inactive">هنوز اشتراک فعالی ندارید.</string>
+    <string name="onboarding_subscription_none_active">هیچ اشتراک فعالی یافت نشد.</string>
     <string name="onboarding_subscription_skip">فعلاً رد شود</string>
     <string name="onboarding_preferences_title">ترجیحات حریم خصوصی</string>
     <string name="onboarding_preferences_body">از همان روز اول دفاع‌های دلخواه خود را انتخاب کنید. می‌توانید همه این موارد را بعداً از بخش تنظیمات تغییر دهید.</string>
@@ -501,6 +503,7 @@
     <string name="out_of_time_recovery_browser">یا از وب‌سایت ما اعتبار بخرید یا یک ووچر را فعال کنید.</string>
     <string name="out_of_time_recovery_disconnect">برای افزودن زمان بیشتر، باید اتصال را قطع کنید و با یک اتصالِ غیرامن به اینترنت دسترسی داشته باشید.</string>
     <string name="out_of_time_completed_payment">پرداخت را تکمیل کردم</string>
+    <string name="out_of_time_check_again">بررسی دوباره</string>
     <string name="out_of_time_disconnect_dialog_title">برای خرید اعتبار قطع شود؟</string>
     <string name="out_of_time_disconnect_dialog_message">Warren محافظت از این دستگاه را متوقف می‌کند و سپس صفحهٔ پرداخت را در مرورگر شما باز می‌کند.</string>
     <string name="out_of_time_disconnect_dialog_confirm">قطع اتصال و باز کردن پرداخت</string>

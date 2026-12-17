@@ -219,10 +219,10 @@ fun InAppNotification.toNotificationData(
                     },
                 message =
                     when {
-                        daysLeft <= 0L -> stringResource(id = R.string.connect_subscription_expired)
+                        daysLeft <= 0L -> stringResource(id = expiredBannerMessage(offersPurchase))
                         else ->
                             pluralStringResource(
-                                id = R.plurals.connect_subscription_expires_in,
+                                id = expiringBannerMessage(offersPurchase),
                                 count = daysLeft.toInt(),
                                 daysLeft,
                             )

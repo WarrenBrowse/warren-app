@@ -452,6 +452,8 @@
     <string name="onboarding_subscription_check_again">ထပ်စစ်ဆေးပါ</string>
     <string name="onboarding_subscription_check_failed">စာရင်းသွင်းမှု အခြေအနေကို စစ်ဆေး၍ မရပါ။ ထပ်ကြိုးစားပါ။</string>
     <string name="onboarding_subscription_none_found">အသက်ဝင်နေသော စာရင်းသွင်းမှု မတွေ့ပါ။ ဦးစွာ တစ်ခု ဝယ်ယူပါ။</string>
+    <string name="onboarding_subscription_inactive">သင့်တွင် အသက်ဝင်နေသော စာရင်းသွင်းမှု မရှိသေးပါ။</string>
+    <string name="onboarding_subscription_none_active">အသက်ဝင်နေသော စာရင်းသွင်းမှု မတွေ့ပါ။</string>
     <string name="onboarding_subscription_skip">ယခုအတွက် ကျော်ရန်</string>
     <string name="onboarding_preferences_title">ကိုယ်ရေးကိုယ်တာ ဦးစားပေးချက်များ</string>
     <string name="onboarding_preferences_body">ပထမနေ့မှစ၍ သင်လိုချင်သော ကာကွယ်မှုများကို ရွေးချယ်ပါ။ ၎င်းအားလုံးကို နောက်ပိုင်းတွင် ဆက်တင်များမှ ပြောင်းလဲနိုင်သည်။</string>
@@ -493,6 +495,7 @@
     <string name="out_of_time_recovery_browser">ကျွန်ုပ်တို့၏ ဝက်ဘ်ဆိုက်တွင် ခရက်ဒစ် ဝယ်ယူပါ သို့မဟုတ် ဘောက်ချာဖြင့် လဲယူပါ။</string>
     <string name="out_of_time_recovery_disconnect">နောက်ထပ် ပေါင်းထည့်ရန်အတွက် ချိတ်ဆက်မှုဖြုတ်ပြီး မလုံခြုံသည့် ချိတ်ဆက်မှုဖြင့် အင်တာနက် ရယူသုံးစွဲရန် လိုပါမည်။</string>
     <string name="out_of_time_completed_payment">ကျွန်ုပ် ငွေပေးချေမှု ပြီးဆုံးပါပြီ</string>
+    <string name="out_of_time_check_again">ထပ်စစ်ဆေးပါ</string>
     <string name="out_of_time_disconnect_dialog_title">ခရက်ဒစ် ဝယ်ရန် ချိတ်ဆက်မှု ဖြုတ်မလား။</string>
     <string name="out_of_time_disconnect_dialog_message">Warren သည် ဤစက်ပစ္စည်းကို ကာကွယ်မှု ရပ်ပြီးနောက် သင့်ဘရောက်ဇာတွင် ငွေပေးချေမှု စာမျက်နှာကို ဖွင့်ပါမည်။</string>
     <string name="out_of_time_disconnect_dialog_confirm">ချိတ်ဆက်မှု ဖြုတ်ပြီး ငွေပေးချေမှု ဖွင့်ရန်</string>

@@ -456,6 +456,8 @@
     <string name="onboarding_subscription_check_again">Tarkista uudelleen</string>
     <string name="onboarding_subscription_check_failed">Tilauksen tilaa ei voitu tarkistaa. Yritä uudelleen.</string>
     <string name="onboarding_subscription_none_found">Aktiivista tilausta ei löytynyt. Osta sellainen ensin.</string>
+    <string name="onboarding_subscription_inactive">Sinulla ei ole vielä aktiivista tilausta.</string>
+    <string name="onboarding_subscription_none_active">Aktiivista tilausta ei löytynyt.</string>
     <string name="onboarding_subscription_skip">Ohita toistaiseksi</string>
     <string name="onboarding_preferences_title">Yksityisyysasetukset</string>
     <string name="onboarding_preferences_body">Valitse haluamasi suojaukset alusta alkaen. Voit muuttaa kaikkia näitä myöhemmin Asetuksista.</string>
@@ -501,6 +503,7 @@
     <string name="out_of_time_recovery_browser">Osta käyttöaikaa verkkosivustoltamme tai lunasta kuponki.</string>
     <string name="out_of_time_recovery_disconnect">Sinun on katkaistava yhteys ja käytettävä internetiä suojaamattoman yhteyden kautta, jotta voit lisätä lisää.</string>
     <string name="out_of_time_completed_payment">Olen suorittanut maksun</string>
+    <string name="out_of_time_check_again">Tarkista uudelleen</string>
     <string name="out_of_time_disconnect_dialog_title">Katkaistaanko yhteys käyttöajan ostoa varten?</string>
     <string name="out_of_time_disconnect_dialog_message">Warren lakkaa suojaamasta tätä laitetta ja avaa sitten kassan selaimessasi.</string>
     <string name="out_of_time_disconnect_dialog_confirm">Katkaise yhteys ja avaa kassa</string>

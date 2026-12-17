@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 class AccountExpiryNotificationUseCase(
     private val localSettings: WarrenLocalSettingsRepository,
     private val betaGrant: BetaAccessGrantState,
+    private val offersPurchase: Boolean,
     private val now: () -> Long = { System.currentTimeMillis() / 1000 },
 ) : InAppNotificationUseCase {
     // A wallet just created in a beta build reads as never activated until its grant lands: the
@@ -25,8 +26,8 @@ class AccountExpiryNotificationUseCase(
     // A live subscription's days left are not a verdict the grant can change, so they still show.
     override operator fun invoke(): Flow<InAppNotification?> =
         combine(localSettings.cachedSubscriptionExpiry, betaGrant.grantPending) { expiry, pending ->
-                closeToExpiryNotification(expiry, now()).takeUnless {
-                    pending && it == InAppNotification.CloseToExpiry(daysLeft = 0)
+                closeToExpiryNotification(expiry, now(), offersPurchase).takeUnless {
+                    pending && it?.daysLeft == 0L
                 }
             }
             .distinctUntilChanged()
@@ -38,15 +39,21 @@ class AccountExpiryNotificationUseCase(
         // inside it, so the banner is what carries the remaining time.
         private const val WARNING_WINDOW_SECS = 3L * DAY_SECS
 
-        fun closeToExpiryNotification(expiryUnixSecs: Long, nowSecs: Long): InAppNotification? =
+        fun closeToExpiryNotification(
+            expiryUnixSecs: Long,
+            nowSecs: Long,
+            offersPurchase: Boolean,
+        ): InAppNotification.CloseToExpiry? =
             when {
                 expiryUnixSecs <= 0L -> null
-                expiryUnixSecs <= nowSecs -> InAppNotification.CloseToExpiry(daysLeft = 0)
+                expiryUnixSecs <= nowSecs ->
+                    InAppNotification.CloseToExpiry(daysLeft = 0, offersPurchase = offersPurchase)
                 expiryUnixSecs - nowSecs <= WARNING_WINDOW_SECS ->
                     InAppNotification.CloseToExpiry(
                         // Rounded up: the last hours of a subscription still
                         // read as a day left rather than as zero.
                         daysLeft = (expiryUnixSecs - nowSecs + DAY_SECS - 1) / DAY_SECS,
+                        offersPurchase = offersPurchase,
                     )
                 else -> null
             }

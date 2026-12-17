@@ -452,6 +452,8 @@
     <string name="onboarding_subscription_check_again">重新檢查</string>
     <string name="onboarding_subscription_check_failed">無法檢查訂閱狀態。請再試一次。</string>
     <string name="onboarding_subscription_none_found">找不到有效的訂閱。請先購買訂閱。</string>
+    <string name="onboarding_subscription_inactive">您還沒有有效的訂閱。</string>
+    <string name="onboarding_subscription_none_active">找不到有效的訂閱。</string>
     <string name="onboarding_subscription_skip">暫時略過</string>
     <string name="onboarding_preferences_title">隱私偏好設定</string>
     <string name="onboarding_preferences_body">從第一天起就選擇您想要的防護。日後皆可在「設定」中變更這些選項。</string>
@@ -493,6 +495,7 @@
     <string name="out_of_time_recovery_browser">在我們網站上購買點數或兌換憑證。</string>
     <string name="out_of_time_recovery_disconnect">若要追加，您需中斷連線並使用不安全的連線來存取網路。</string>
     <string name="out_of_time_completed_payment">我已完成付款</string>
+    <string name="out_of_time_check_again">重新檢查</string>
     <string name="out_of_time_disconnect_dialog_title">中斷連線以購買點數？</string>
     <string name="out_of_time_disconnect_dialog_message">Warren 將停止保護此裝置，然後在您的瀏覽器中開啟結帳頁面。</string>
     <string name="out_of_time_disconnect_dialog_confirm">中斷連線並開啟結帳</string>

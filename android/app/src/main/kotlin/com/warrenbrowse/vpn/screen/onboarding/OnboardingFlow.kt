@@ -1,10 +1,12 @@
 package com.warrenbrowse.vpn.screen.onboarding
 
+import androidx.annotation.StringRes
 import com.warrenbrowse.vpn.core.NavKey2
 import com.warrenbrowse.vpn.core.Navigator
 import com.warrenbrowse.vpn.feature.home.api.ConnectNavKey
 import com.warrenbrowse.vpn.feature.login.api.WarrenWalletNavKey
 import com.warrenbrowse.vpn.lib.repository.WarrenLocalSettingsRepository
+import com.warrenbrowse.vpn.lib.ui.resource.R
 import com.warrenbrowse.vpn.screen.navigation.OnboardingBetaAccessNavKey
 import com.warrenbrowse.vpn.screen.navigation.OnboardingSubscriptionNavKey
 
@@ -89,3 +91,30 @@ internal fun shouldAdvanceFromFundingStep(
     funded: Boolean,
     held: Boolean = false,
 ): Boolean = !alreadyAdvanced && funded && !held
+
+/**
+ * What the funding step offers besides the voucher, the restore check and the skip: the plans in
+ * the browser, with copy that explains buying time, only on a build that sells in the app. The Play
+ * build may not name a purchase outside Play Billing, so its body and its "none found" line state
+ * the account's standing and stop there.
+ */
+internal data class FundingStepOffer(
+    val offersCheckout: Boolean,
+    @param:StringRes val body: Int,
+    @param:StringRes val noneFound: Int,
+)
+
+internal fun fundingStepOffer(offersPurchase: Boolean): FundingStepOffer =
+    if (offersPurchase) {
+        FundingStepOffer(
+            offersCheckout = true,
+            body = R.string.onboarding_subscription_body,
+            noneFound = R.string.onboarding_subscription_none_found,
+        )
+    } else {
+        FundingStepOffer(
+            offersCheckout = false,
+            body = R.string.onboarding_subscription_inactive,
+            noneFound = R.string.onboarding_subscription_none_active,
+        )
+    }

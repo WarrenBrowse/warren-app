@@ -37,9 +37,14 @@ class AccountExpiryNotificationUseCaseTest {
                 this@AccountExpiryNotificationUseCaseTest.grantPending
         }
 
-    private fun useCase(): AccountExpiryNotificationUseCase {
+    private fun useCase(offersPurchase: Boolean = false): AccountExpiryNotificationUseCase {
         every { localSettings.cachedSubscriptionExpiry } returns expiry
-        return AccountExpiryNotificationUseCase(localSettings, betaGrant, now = { NOW })
+        return AccountExpiryNotificationUseCase(
+            localSettings,
+            betaGrant,
+            offersPurchase = offersPurchase,
+            now = { NOW },
+        )
     }
 
     @AfterEach
@@ -137,6 +142,39 @@ class AccountExpiryNotificationUseCaseTest {
         useCase()().test {
             assertEquals(InAppNotification.CloseToExpiry(daysLeft = 2), awaitItem())
         }
+    }
+
+    @Test
+    fun `a build that sells in the app lets its notice ask to buy more credit`() = runTest {
+        expiry.value = NOW + 2 * DAY_SECS
+
+        useCase(offersPurchase = true)().test {
+            assertEquals(
+                InAppNotification.CloseToExpiry(daysLeft = 2, offersPurchase = true),
+                awaitItem(),
+            )
+        }
+    }
+
+    @Test
+    fun `the store build's notice never asks to buy`() = runTest {
+        expiry.value = NOW - DAY_SECS
+
+        useCase(offersPurchase = false)().test {
+            assertEquals(
+                InAppNotification.CloseToExpiry(daysLeft = 0, offersPurchase = false),
+                awaitItem(),
+            )
+        }
+    }
+
+    @Test
+    fun `a beta build's pending grant holds its notice back whatever the build sells`() = runTest {
+        // The beta flavor keeps offersPurchase on, so the hold must not depend on it.
+        grantPending.value = true
+        expiry.value = NEVER_ACTIVATED
+
+        useCase(offersPurchase = true)().test { assertNull(awaitItem()) }
     }
 
     @Test

@@ -164,8 +164,12 @@ sealed class InAppNotification {
      * Subscription running out. [daysLeft] is 0 once the expiry is past, which is the only case
      * coded as an error: an expiry that is merely approaching is a warning, and red is reserved for
      * a tunnel that is failing now.
+     *
+     * [offersPurchase] lets the notice ask to buy more credit. It is false on the Google Play
+     * build, which may not point at a payment method other than Play Billing.
      */
-    data class CloseToExpiry(val daysLeft: Long) : InAppNotification() {
+    data class CloseToExpiry(val daysLeft: Long, val offersPurchase: Boolean = false) :
+        InAppNotification() {
         override val statusLevel = if (daysLeft <= 0L) StatusLevel.Error else StatusLevel.Warning
         override val priority: Long = 1000
     }

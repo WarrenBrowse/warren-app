@@ -452,6 +452,8 @@
     <string name="onboarding_subscription_check_again">ตรวจสอบอีกครั้ง</string>
     <string name="onboarding_subscription_check_failed">ไม่สามารถตรวจสอบสถานะการสมัครสมาชิกได้ กรุณาลองอีกครั้ง</string>
     <string name="onboarding_subscription_none_found">ไม่พบการสมัครสมาชิกที่ใช้งานอยู่ กรุณาซื้อก่อน</string>
+    <string name="onboarding_subscription_inactive">คุณยังไม่มีการสมัครสมาชิกที่ใช้งานอยู่</string>
+    <string name="onboarding_subscription_none_active">ไม่พบการสมัครสมาชิกที่ใช้งานอยู่</string>
     <string name="onboarding_subscription_skip">ข้ามไปก่อน</string>
     <string name="onboarding_preferences_title">การตั้งค่าความเป็นส่วนตัว</string>
     <string name="onboarding_preferences_body">เลือกระบบป้องกันที่คุณต้องการตั้งแต่วันแรก คุณสามารถเปลี่ยนทั้งหมดนี้ได้ภายหลังจากการตั้งค่า</string>
@@ -493,6 +495,7 @@
     <string name="out_of_time_recovery_browser">ซื้อเครดิตบนเว็บไซต์ของเรา หรือแลกรับบัตรกำนัล</string>
     <string name="out_of_time_recovery_disconnect">ในการเพิ่ม คุณจำเป็นจะต้องตัดการเชื่อมต่อ และเข้าใช้อินเทอร์เน็ตผ่านการเชื่อมต่อที่ไม่ปลอดภัย</string>
     <string name="out_of_time_completed_payment">ฉันชำระเงินเสร็จแล้ว</string>
+    <string name="out_of_time_check_again">ตรวจสอบอีกครั้ง</string>
     <string name="out_of_time_disconnect_dialog_title">ตัดการเชื่อมต่อเพื่อซื้อเครดิตหรือไม่</string>
     <string name="out_of_time_disconnect_dialog_message">Warren จะหยุดปกป้องอุปกรณ์นี้ แล้วเปิดหน้าชำระเงินในเบราว์เซอร์ของคุณ</string>
     <string name="out_of_time_disconnect_dialog_confirm">ตัดการเชื่อมต่อและเปิดหน้าชำระเงิน</string>

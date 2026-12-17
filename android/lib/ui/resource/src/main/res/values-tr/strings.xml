@@ -456,6 +456,8 @@
     <string name="onboarding_subscription_check_again">Tekrar kontrol et</string>
     <string name="onboarding_subscription_check_failed">Abonelik durumu kontrol edilemedi. Lütfen tekrar dene.</string>
     <string name="onboarding_subscription_none_found">Etkin abonelik bulunamadı. Lütfen önce bir abonelik satın al.</string>
+    <string name="onboarding_subscription_inactive">Henüz etkin bir aboneliğiniz yok.</string>
+    <string name="onboarding_subscription_none_active">Etkin abonelik bulunamadı.</string>
     <string name="onboarding_subscription_skip">Şimdilik atla</string>
     <string name="onboarding_preferences_title">Gizlilik tercihleri</string>
     <string name="onboarding_preferences_body">İlk günden itibaren istediğin korumaları seç. Bunların hepsini daha sonra Ayarlar\'dan değiştirebilirsin.</string>
@@ -501,6 +503,7 @@
     <string name="out_of_time_recovery_browser">Web sitemizden kredi satın alın veya kupon kullanın.</string>
     <string name="out_of_time_recovery_disconnect">Daha fazla süre eklemek için, bağlantıyı keserek güvenli olmayan bir bağlantıyla internete erişmeniz gerekir.</string>
     <string name="out_of_time_completed_payment">Ödemeyi tamamladım</string>
+    <string name="out_of_time_check_again">Tekrar kontrol et</string>
     <string name="out_of_time_disconnect_dialog_title">Kredi satın almak için bağlantı kesilsin mi?</string>
     <string name="out_of_time_disconnect_dialog_message">Warren bu cihazı korumayı bırakır, ardından ödeme sayfasını tarayıcınızda açar.</string>
     <string name="out_of_time_disconnect_dialog_confirm">Bağlantıyı kes ve ödemeyi aç</string>

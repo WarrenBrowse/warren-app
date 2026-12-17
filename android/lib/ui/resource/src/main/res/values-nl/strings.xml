@@ -456,6 +456,8 @@
     <string name="onboarding_subscription_check_again">Opnieuw controleren</string>
     <string name="onboarding_subscription_check_failed">Kon abonnementsstatus niet controleren. Probeer het opnieuw.</string>
     <string name="onboarding_subscription_none_found">Geen actief abonnement gevonden. Schaf er eerst een aan.</string>
+    <string name="onboarding_subscription_inactive">Je hebt nog geen actief abonnement.</string>
+    <string name="onboarding_subscription_none_active">Geen actief abonnement gevonden.</string>
     <string name="onboarding_subscription_skip">Voorlopig overslaan</string>
     <string name="onboarding_preferences_title">Privacyvoorkeuren</string>
     <string name="onboarding_preferences_body">Kies de verdedigingen die je vanaf dag één wilt. Je kunt deze later allemaal wijzigen in Instellingen.</string>
@@ -501,6 +503,7 @@
     <string name="out_of_time_recovery_browser">Koop krediet op onze website of wissel een voucher in.</string>
     <string name="out_of_time_recovery_disconnect">Om meer toe te voegen, moet je de verbinding verbreken en het internet gebruiken via een onveilige verbinding.</string>
     <string name="out_of_time_completed_payment">Ik heb de betaling voltooid</string>
+    <string name="out_of_time_check_again">Opnieuw controleren</string>
     <string name="out_of_time_disconnect_dialog_title">Verbinding verbreken om krediet te kopen?</string>
     <string name="out_of_time_disconnect_dialog_message">Warren stopt met het beschermen van dit apparaat en opent daarna de betaalpagina in je browser.</string>
     <string name="out_of_time_disconnect_dialog_confirm">Verbinding verbreken en betaling openen</string>

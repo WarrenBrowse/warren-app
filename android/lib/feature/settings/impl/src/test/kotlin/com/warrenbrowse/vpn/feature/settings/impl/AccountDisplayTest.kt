@@ -1,6 +1,7 @@
 package com.warrenbrowse.vpn.feature.settings.impl
 
 import com.warrenbrowse.vpn.lib.repository.NEVER_ACTIVATED_EXPIRY_UNIX_SECS
+import com.warrenbrowse.vpn.lib.repository.WarrenProductFlags
 import java.time.ZoneOffset
 import java.util.Locale
 import kotlin.test.assertEquals
@@ -170,18 +171,29 @@ class AccountDisplayTest {
     @Test
     fun `a beta build offers no payment and names the free capped network`() {
         // Payments are closed on beta; the three clients show the same account screen.
-        val beta = accountOffer(isBeta = true)
+        val beta = accountOffer(WarrenProductFlags(isBeta = true, offersPurchase = true))
 
-        assertFalse(beta.offersPayment)
+        assertFalse(beta.offersPurchase)
+        assertFalse(beta.offersVoucher)
         assertTrue(beta.showsBetaNotice)
     }
 
     @Test
-    fun `a prod build offers payment and names no beta`() {
-        val prod = accountOffer(isBeta = false)
+    fun `a build that sells in the app offers purchase and voucher and names no beta`() {
+        val staging = accountOffer(WarrenProductFlags(isBeta = false, offersPurchase = true))
 
-        assertTrue(prod.offersPayment)
-        assertFalse(prod.showsBetaNotice)
+        assertTrue(staging.offersPurchase)
+        assertTrue(staging.offersVoucher)
+        assertFalse(staging.showsBetaNotice)
+    }
+
+    @Test
+    fun `the store build offers a voucher and no purchase`() {
+        val store = accountOffer(WarrenProductFlags(isBeta = false, offersPurchase = false))
+
+        assertFalse(store.offersPurchase)
+        assertTrue(store.offersVoucher)
+        assertFalse(store.showsBetaNotice)
     }
 
     @Test

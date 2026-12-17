@@ -464,6 +464,8 @@
     <string name="onboarding_subscription_check_again">Sprawdź ponownie</string>
     <string name="onboarding_subscription_check_failed">Nie udało się sprawdzić statusu subskrypcji. Spróbuj ponownie.</string>
     <string name="onboarding_subscription_none_found">Nie znaleziono aktywnej subskrypcji. Najpierw kup subskrypcję.</string>
+    <string name="onboarding_subscription_inactive">Nie masz jeszcze aktywnej subskrypcji.</string>
+    <string name="onboarding_subscription_none_active">Nie znaleziono aktywnej subskrypcji.</string>
     <string name="onboarding_subscription_skip">Pomiń na razie</string>
     <string name="onboarding_preferences_title">Preferencje prywatności</string>
     <string name="onboarding_preferences_body">Wybierz zabezpieczenia, których chcesz od pierwszego dnia. Wszystkie te ustawienia możesz później zmienić w Ustawieniach.</string>
@@ -517,6 +519,7 @@
     <string name="out_of_time_recovery_browser">Doładuj w naszej witrynie internetowej lub zrealizuj kupon.</string>
     <string name="out_of_time_recovery_disconnect">Aby dodać więcej, musisz rozłączyć się i uzyskać dostęp do Internetu za pomocą niezabezpieczonego połączenia.</string>
     <string name="out_of_time_completed_payment">Zakończyłem płatność</string>
+    <string name="out_of_time_check_again">Sprawdź ponownie</string>
     <string name="out_of_time_disconnect_dialog_title">Rozłączyć, aby doładować konto?</string>
     <string name="out_of_time_disconnect_dialog_message">Warren przestanie chronić to urządzenie, a następnie otworzy stronę płatności w przeglądarce.</string>
     <string name="out_of_time_disconnect_dialog_confirm">Rozłącz i otwórz płatność</string>

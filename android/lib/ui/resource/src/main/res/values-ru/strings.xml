@@ -464,6 +464,8 @@
     <string name="onboarding_subscription_check_again">Проверить снова</string>
     <string name="onboarding_subscription_check_failed">Не удалось проверить статус подписки. Попробуйте снова.</string>
     <string name="onboarding_subscription_none_found">Активная подписка не найдена. Сначала приобретите её.</string>
+    <string name="onboarding_subscription_inactive">У вас пока нет активной подписки.</string>
+    <string name="onboarding_subscription_none_active">Активная подписка не найдена.</string>
     <string name="onboarding_subscription_skip">Пока пропустить</string>
     <string name="onboarding_preferences_title">Настройки конфиденциальности</string>
     <string name="onboarding_preferences_body">Выберите защиту, которая нужна вам с первого дня. Все эти параметры можно изменить позже в Настройках.</string>
@@ -517,6 +519,7 @@
     <string name="out_of_time_recovery_browser">Пополните баланс у нас на сайте или погасите ваучер.</string>
     <string name="out_of_time_recovery_disconnect">Чтобы добавить время, необходимо отключиться, а затем выйти в Интернет по незащищенному соединению.</string>
     <string name="out_of_time_completed_payment">Я завершил оплату</string>
+    <string name="out_of_time_check_again">Проверить снова</string>
     <string name="out_of_time_disconnect_dialog_title">Отключиться, чтобы пополнить баланс?</string>
     <string name="out_of_time_disconnect_dialog_message">Warren перестанет защищать это устройство и откроет страницу оплаты в браузере.</string>
     <string name="out_of_time_disconnect_dialog_confirm">Отключиться и открыть оплату</string>

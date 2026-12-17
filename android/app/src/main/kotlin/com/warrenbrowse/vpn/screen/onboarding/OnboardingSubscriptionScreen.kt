@@ -20,13 +20,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.warrenbrowse.vpn.common.compose.safeOpenUri
 import com.warrenbrowse.vpn.core.Navigator
 import com.warrenbrowse.vpn.feature.home.api.ConnectNavKey
 import com.warrenbrowse.vpn.feature.settings.impl.RedeemVoucherDialog
+import com.warrenbrowse.vpn.feature.settings.impl.openCheckout
 import com.warrenbrowse.vpn.lib.common.util.runCatchingCancellable
 import com.warrenbrowse.vpn.lib.model.wallet.WalletState
-import com.warrenbrowse.vpn.lib.model.wallet.shortWarrenAddress
 import com.warrenbrowse.vpn.lib.repository.PurchaseClaim
 import com.warrenbrowse.vpn.lib.repository.WalletRepository
 import com.warrenbrowse.vpn.lib.repository.WarrenLocalSettingsRepository
@@ -44,7 +43,8 @@ import org.koin.compose.koinInject
 /**
  * First-run onboarding "Your subscription" step. Mirrors the desktop OnboardingSubscriptionView:
  * four converging ways forward (checkout, voucher, restore of an existing subscription, skip), and
- * the step advances by itself the moment the account is funded, whatever credited it.
+ * the step advances by itself the moment the account is funded, whatever credited it. The Play
+ * build drops the checkout and the copy about buying ([fundingStepOffer]).
  *
  * Reuses the same purchase plumbing as the account screen ([WarrenSubscriptionInvoker]
  * + the purchase-claim checkout poll) so there is no new backend.
@@ -59,6 +59,7 @@ fun OnboardingSubscriptionScreen(navigator: Navigator) {
     val subscriptionInvoker = koinInject<WarrenSubscriptionInvoker>()
     val settings = koinInject<WarrenLocalSettingsRepository>()
     val productFlags = koinInject<WarrenProductFlags>()
+    val offer = fundingStepOffer(productFlags.offersPurchase)
     val scope = rememberCoroutineScope()
 
     val cachedExpiry by settings.cachedSubscriptionExpiry.collectAsStateWithLifecycle()
@@ -121,7 +122,7 @@ fun OnboardingSubscriptionScreen(navigator: Navigator) {
                     fetched.isFailure ->
                         context.getString(R.string.onboarding_subscription_check_failed)
                     funded -> null
-                    else -> context.getString(R.string.onboarding_subscription_none_found)
+                    else -> context.getString(offer.noneFound)
                 }
         }
         Unit
@@ -137,11 +138,7 @@ fun OnboardingSubscriptionScreen(navigator: Navigator) {
         Text(
             text =
                 stringResource(
-                    if (isSubscribed) {
-                        R.string.onboarding_subscription_active
-                    } else {
-                        R.string.onboarding_subscription_body
-                    },
+                    if (isSubscribed) R.string.onboarding_subscription_active else offer.body,
                 ),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -173,29 +170,22 @@ fun OnboardingSubscriptionScreen(navigator: Navigator) {
             WarrenHelpLink()
         }
 
-        VariantButton(
-            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-            onClick = {
-                // App-initiated purchase: mint a purchase claim, open
-                // the checkout bound to its wpid and pull-secret hash, arm the
-                // redeem poll for the return.
-                val claim = PurchaseClaim.mint()
-                pendingPurchase = claim
-                val acct =
-                    pubkey
-                        ?.let {
-                            java.net.URLEncoder.encode(it.shortWarrenAddress(), "UTF-8")
-                        }
-                        .orEmpty()
-                uriHandler.safeOpenUri("${claim.checkoutUrl(checkoutUrl)}#acct=$acct")
-            },
-            text = stringResource(R.string.onboarding_subscription_view_plans),
-        )
+        if (offer.offersCheckout) {
+            VariantButton(
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                onClick = {
+                    pendingPurchase = uriHandler.openCheckout(productFlags, checkoutUrl, pubkey)
+                },
+                text = stringResource(R.string.onboarding_subscription_view_plans),
+            )
+        }
         // Same gating as the account page: beta builds expose no voucher or
         // payment surface, access is granted by the server-side auto-voucher.
         if (!productFlags.isBeta) {
             VariantButton(
-                modifier = Modifier.fillMaxWidth(),
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .padding(top = if (offer.offersCheckout) 0.dp else 12.dp),
                 onClick = { showVoucherDialog = true },
                 text = stringResource(R.string.subscription_redeem_voucher),
             )

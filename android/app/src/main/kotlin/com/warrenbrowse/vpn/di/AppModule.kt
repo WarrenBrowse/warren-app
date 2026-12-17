@@ -33,6 +33,7 @@ import com.warrenbrowse.vpn.app.forum.WarrenForumLoginUseCase
 import com.warrenbrowse.vpn.app.forum.WarrenSupportReporterImpl
 import com.warrenbrowse.vpn.app.network.WarrenNetworkInfoUseCase
 import com.warrenbrowse.vpn.app.notices.WarrenNoticePoller
+import com.warrenbrowse.vpn.app.product.thisBuildProductFlags
 import com.warrenbrowse.vpn.app.service.WarrenQuinnStateProxy
 import com.warrenbrowse.vpn.app.standing.WarrenAccountStandingPoller
 import com.warrenbrowse.vpn.feature.language.impl.LanguageRepository
@@ -420,8 +421,8 @@ val appModule = module {
     } binds arrayOf(NotificationProvider::class, AccountStrikeAlerts::class)
     // Compile-time product facts for lib modules (they cannot read the
     // app BuildConfig): the beta flavor drives the BETA banner and the
-    // payment-surface masking.
-    single { WarrenProductFlags(isBeta = BuildConfig.FLAVOR == "beta") }
+    // payment-surface masking, the store flavor closes every purchase entry.
+    single<WarrenProductFlags> { thisBuildProductFlags() }
 
     // Public /v1/network descriptor feed (display data: the beta banner
     // reads the live bandwidth cap from it).

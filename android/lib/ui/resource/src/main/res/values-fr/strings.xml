@@ -459,6 +459,8 @@
     <string name="onboarding_subscription_check_again">Vérifier à nouveau</string>
     <string name="onboarding_subscription_check_failed">Impossible de vérifier l\'état de l\'abonnement. Veuillez réessayer.</string>
     <string name="onboarding_subscription_none_found">Aucun abonnement actif trouvé. Veuillez en acheter un d\'abord.</string>
+    <string name="onboarding_subscription_inactive">Vous n\'avez pas encore d\'abonnement actif.</string>
+    <string name="onboarding_subscription_none_active">Aucun abonnement actif trouvé.</string>
     <string name="onboarding_subscription_skip">Ignorer pour le moment</string>
     <string name="onboarding_preferences_title">Préférences de confidentialité</string>
     <string name="onboarding_preferences_body">Choisissez dès le départ les défenses que vous souhaitez. Vous pourrez toutes les modifier plus tard depuis les Paramètres.</string>
@@ -505,6 +507,7 @@
     <string name="out_of_time_recovery_browser">Achetez du crédit sur notre site web ou échangez un bon.</string>
     <string name="out_of_time_recovery_disconnect">Pour en ajouter d\'autres, vous devrez vous déconnecter et accéder à internet avec une connexion non sécurisée.</string>
     <string name="out_of_time_completed_payment">J\'ai effectué le paiement</string>
+    <string name="out_of_time_check_again">Vérifier à nouveau</string>
     <string name="out_of_time_disconnect_dialog_title">Se déconnecter pour acheter des crédits ?</string>
     <string name="out_of_time_disconnect_dialog_message">Warren cessera de protéger cet appareil, puis ouvrira la page de paiement dans votre navigateur.</string>
     <string name="out_of_time_disconnect_dialog_confirm">Se déconnecter et ouvrir le paiement</string>

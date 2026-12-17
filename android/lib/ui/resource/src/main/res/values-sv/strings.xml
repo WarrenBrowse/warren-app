@@ -456,6 +456,8 @@
     <string name="onboarding_subscription_check_again">Kontrollera igen</string>
     <string name="onboarding_subscription_check_failed">Det gick inte att kontrollera prenumerationsstatusen. Försök igen.</string>
     <string name="onboarding_subscription_none_found">Ingen aktiv prenumeration hittades. Köp en först.</string>
+    <string name="onboarding_subscription_inactive">Du har inget aktivt abonnemang än.</string>
+    <string name="onboarding_subscription_none_active">Inget aktivt abonnemang hittades.</string>
     <string name="onboarding_subscription_skip">Hoppa över tills vidare</string>
     <string name="onboarding_preferences_title">Integritetsinställningar</string>
     <string name="onboarding_preferences_body">Välj de skydd du vill ha från första dagen. Du kan ändra alla dessa senare i Inställningar.</string>
@@ -501,6 +503,7 @@
     <string name="out_of_time_recovery_browser">Du kan antingen köpa kredit på vår webbplats eller lösa in en kupong.</string>
     <string name="out_of_time_recovery_disconnect">Om du vill lägga till mer måste du koppla från och öppna internet med en oskyddad anslutning.</string>
     <string name="out_of_time_completed_payment">Jag har slutfört betalningen</string>
+    <string name="out_of_time_check_again">Kontrollera igen</string>
     <string name="out_of_time_disconnect_dialog_title">Koppla från för att köpa kredit?</string>
     <string name="out_of_time_disconnect_dialog_message">Warren slutar skydda den här enheten och öppnar sedan kassan i din webbläsare.</string>
     <string name="out_of_time_disconnect_dialog_confirm">Koppla från och öppna kassan</string>

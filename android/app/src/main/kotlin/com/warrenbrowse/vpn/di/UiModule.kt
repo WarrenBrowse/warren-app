@@ -41,6 +41,7 @@ import com.warrenbrowse.vpn.lib.repository.SplitTunnelingRepository
 import com.warrenbrowse.vpn.lib.repository.UserPreferencesRepository
 import com.warrenbrowse.vpn.lib.repository.WarrenConnectedInfo
 import com.warrenbrowse.vpn.lib.repository.WarrenLocalSettingsRepository
+import com.warrenbrowse.vpn.lib.repository.WarrenProductFlags
 import com.warrenbrowse.vpn.lib.repository.WarrenQuinnDisconnectInvoker
 import com.warrenbrowse.vpn.lib.repository.WarrenTunnelStateProvider
 import com.warrenbrowse.vpn.lib.usecase.LastKnownLocationUseCase
@@ -141,7 +142,13 @@ val uiModule = module {
     single { ExitSwitchedNotificationUseCase(get()) } bind InAppNotificationUseCase::class
     // Expiry competes for the single banner slot instead of drawing its own
     // strip above it.
-    single { AccountExpiryNotificationUseCase(get(), get()) } bind InAppNotificationUseCase::class
+    single {
+        AccountExpiryNotificationUseCase(
+            get(),
+            get(),
+            offersPurchase = get<WarrenProductFlags>().offersPurchase,
+        )
+    } bind InAppNotificationUseCase::class
     single {
         VersionNotificationUseCase(get(), BuildConfig.ENABLE_IN_APP_VERSION_NOTIFICATIONS)
     } bind InAppNotificationUseCase::class

@@ -459,6 +459,8 @@
     <string name="onboarding_subscription_check_again">Verificar novamente</string>
     <string name="onboarding_subscription_check_failed">Não foi possível verificar o estado da subscrição. Tenta novamente.</string>
     <string name="onboarding_subscription_none_found">Nenhuma subscrição ativa encontrada. Adquire uma primeiro.</string>
+    <string name="onboarding_subscription_inactive">Ainda não tens uma subscrição ativa.</string>
+    <string name="onboarding_subscription_none_active">Nenhuma subscrição ativa encontrada.</string>
     <string name="onboarding_subscription_skip">Ignorar por agora</string>
     <string name="onboarding_preferences_title">Preferências de privacidade</string>
     <string name="onboarding_preferences_body">Escolhe as defesas que queres desde o primeiro dia. Podes alterá-las todas mais tarde nas Definições.</string>
@@ -505,6 +507,7 @@
     <string name="out_of_time_recovery_browser">Compre crédito no nosso sítio da web ou reclame um voucher.</string>
     <string name="out_of_time_recovery_disconnect">Além disso, tem de se desligar e aceder à Internet através de uma ligação não segura.</string>
     <string name="out_of_time_completed_payment">Concluí o pagamento</string>
+    <string name="out_of_time_check_again">Verificar novamente</string>
     <string name="out_of_time_disconnect_dialog_title">Desligar para comprar crédito?</string>
     <string name="out_of_time_disconnect_dialog_message">A Warren deixará de proteger este dispositivo e abrirá o pagamento no seu navegador.</string>
     <string name="out_of_time_disconnect_dialog_confirm">Desligar e abrir o pagamento</string>

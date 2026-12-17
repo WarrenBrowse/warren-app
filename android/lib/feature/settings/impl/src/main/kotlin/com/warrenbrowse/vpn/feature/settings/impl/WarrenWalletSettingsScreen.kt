@@ -47,7 +47,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.dropUnlessResumed
 import co.touchlab.kermit.Logger
 import com.warrenbrowse.vpn.common.compose.createCopyToClipboardHandle
-import com.warrenbrowse.vpn.common.compose.safeOpenUri
 import com.warrenbrowse.vpn.common.compose.unlessIsDetail
 import com.warrenbrowse.vpn.core.Navigator
 import com.warrenbrowse.vpn.feature.login.api.WarrenKeysNavKey
@@ -92,8 +91,8 @@ import org.koin.compose.koinInject
 /**
  * Warren account screen, mirroring the desktop `AccountView` element list and order: a subscription
  * card (big remaining time while active, then the paid-until row), the public-key card with an
- * inline copy confirmation, then the action stack (buy credit, redeem voucher, backup row) with the
- * destructive erase as a ghost red link at the very bottom.
+ * inline copy confirmation, then the action stack (buy credit where this build sells, redeem
+ * voucher, backup row) with the destructive erase as a ghost red link at the very bottom.
  *
  * Warren has no email/password account: the BIP39 wallet is the identity, and the action that
  * removes it from the device carries the desktop wording ("Log out") so the button, the dialog
@@ -120,8 +119,10 @@ fun WarrenWalletSettings(navigator: Navigator) {
     val betaGrantPending by
         koinInject<BetaAccessGrantState>().grantPending.collectAsStateWithLifecycle()
     // Beta program surfaces: payments are masked and the badge explains
-    // the free degraded network. Gated on the COMPILED flavor.
-    val offer = accountOffer(isBeta = koinInject<WarrenProductFlags>().isBeta)
+    // the free degraded network. The Play build keeps the voucher and sells
+    // nothing. Gated on the COMPILED flavor.
+    val productFlags = koinInject<WarrenProductFlags>()
+    val offer = accountOffer(productFlags)
     val networkInfoProvider = koinInject<WarrenNetworkInfoProvider>()
     val networkInfo by networkInfoProvider.networkInfo.collectAsStateWithLifecycle()
     // The badge holds its note until the cap is known (live feed or the cached
@@ -264,27 +265,12 @@ fun WarrenWalletSettings(navigator: Navigator) {
                 Spacer(modifier = Modifier.weight(1f).heightIn(min = Dimens.mediumPadding))
 
                 Column(verticalArrangement = Arrangement.spacedBy(Dimens.smallPadding)) {
-                    if (offer.offersPayment) {
+                    if (offer.offersPurchase) {
                         VariantButton(
                             modifier = Modifier.fillMaxWidth(),
                             onClick = {
-                                // App-initiated purchase: mint a purchase claim
-                                // and open the checkout bound to its wpid and pull-secret
-                                // hash (short pubkey rides in the fragment for the landing
-                                // page only, never sent to the server). The signed redeem
-                                // poll is armed here but only fires when the user returns
-                                // to the app (see the LifecycleResumeEffect), so the unlock
-                                // prompt appears after payment, not before.
-                                val claim = PurchaseClaim.mint()
-                                val acct =
-                                    java.net.URLEncoder.encode(
-                                        pubkey.shortWarrenAddress(),
-                                        "UTF-8",
-                                    )
-                                pendingPurchase = claim
-                                uriHandler.safeOpenUri(
-                                    "${claim.checkoutUrl(checkoutUrl)}#acct=$acct",
-                                )
+                                pendingPurchase =
+                                    uriHandler.openCheckout(productFlags, checkoutUrl, pubkey)
                             },
                             text = stringResource(R.string.account_buy_more_credit),
                             icon = {
@@ -294,7 +280,8 @@ fun WarrenWalletSettings(navigator: Navigator) {
                                 )
                             },
                         )
-
+                    }
+                    if (offer.offersVoucher) {
                         PrimaryButton(
                             modifier = Modifier.fillMaxWidth(),
                             onClick = { showVoucherDialog = true },
@@ -637,5 +624,3 @@ internal fun voucherLabel(
     }
 
 private const val COPIED_ICON_DURATION_MS = 2_000L
-
-// Hosted Stripe checkout funnel (matches desktop `urls.purchase`).

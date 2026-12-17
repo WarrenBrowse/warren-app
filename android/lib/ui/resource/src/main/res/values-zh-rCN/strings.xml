@@ -452,6 +452,8 @@
     <string name="onboarding_subscription_check_again">重新检查</string>
     <string name="onboarding_subscription_check_failed">无法检查订阅状态。请重试。</string>
     <string name="onboarding_subscription_none_found">未找到有效订阅。请先购买订阅。</string>
+    <string name="onboarding_subscription_inactive">您还没有有效的订阅。</string>
+    <string name="onboarding_subscription_none_active">未找到有效订阅。</string>
     <string name="onboarding_subscription_skip">暂时跳过</string>
     <string name="onboarding_preferences_title">隐私偏好设置</string>
     <string name="onboarding_preferences_body">从第一天起就选择您想要的防护措施。这些设置之后都可以在“设置”中更改。</string>
@@ -493,6 +495,7 @@
     <string name="out_of_time_recovery_browser">在我们的网站上购买额度或兑换优惠券。</string>
     <string name="out_of_time_recovery_disconnect">要添加更多时间，您需要断开连接并使用不安全的连接访问网络。</string>
     <string name="out_of_time_completed_payment">我已完成付款</string>
+    <string name="out_of_time_check_again">重新检查</string>
     <string name="out_of_time_disconnect_dialog_title">断开连接以购买额度？</string>
     <string name="out_of_time_disconnect_dialog_message">Warren 将停止保护此设备，然后在您的浏览器中打开结账页面。</string>
     <string name="out_of_time_disconnect_dialog_confirm">断开连接并打开结账</string>

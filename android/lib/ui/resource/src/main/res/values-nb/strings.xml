@@ -456,6 +456,8 @@
     <string name="onboarding_subscription_check_again">Sjekk på nytt</string>
     <string name="onboarding_subscription_check_failed">Kunne ikke sjekke abonnementsstatus. Prøv igjen.</string>
     <string name="onboarding_subscription_none_found">Fant ingen aktivt abonnement. Kjøp et først.</string>
+    <string name="onboarding_subscription_inactive">Du har ikke et aktivt abonnement ennå.</string>
+    <string name="onboarding_subscription_none_active">Fant ikke noe aktivt abonnement.</string>
     <string name="onboarding_subscription_skip">Hopp over for nå</string>
     <string name="onboarding_preferences_title">Personverninnstillinger</string>
     <string name="onboarding_preferences_body">Velg forsvarene du vil ha fra første dag. Du kan endre alle disse senere fra Innstillinger.</string>
@@ -501,6 +503,7 @@
     <string name="out_of_time_recovery_browser">Du kan enten kjøpe kreditt på nettsiden vår eller løse inn en kupong.</string>
     <string name="out_of_time_recovery_disconnect">For å legge til mer, må du koble fra og koble til internettet med en usikker tilkobling.</string>
     <string name="out_of_time_completed_payment">Jeg har fullført betalingen</string>
+    <string name="out_of_time_check_again">Sjekk på nytt</string>
     <string name="out_of_time_disconnect_dialog_title">Koble fra for å kjøpe kreditt?</string>
     <string name="out_of_time_disconnect_dialog_message">Warren slutter å beskytte denne enheten og åpner deretter betalingssiden i nettleseren din.</string>
     <string name="out_of_time_disconnect_dialog_confirm">Koble fra og åpne betaling</string>

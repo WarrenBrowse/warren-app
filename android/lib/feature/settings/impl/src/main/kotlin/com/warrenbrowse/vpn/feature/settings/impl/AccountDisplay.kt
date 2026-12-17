@@ -1,5 +1,6 @@
 package com.warrenbrowse.vpn.feature.settings.impl
 
+import com.warrenbrowse.vpn.lib.repository.WarrenProductFlags
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -47,12 +48,21 @@ internal fun paidUntilDisplay(
 /**
  * What the account screen offers on this build, the same on the three clients. Payments are closed
  * on beta, where access comes from the server-side auto-voucher: a beta build offers neither
- * purchase nor voucher and names the free capped network under its BETA chip instead.
+ * purchase nor voucher and names the free capped network under its BETA chip instead. The Play
+ * build sells nothing in the app ([WarrenProductFlags.offersPurchase]) and keeps the voucher.
  */
-internal data class AccountOffer(val offersPayment: Boolean, val showsBetaNotice: Boolean)
+internal data class AccountOffer(
+    val offersPurchase: Boolean,
+    val offersVoucher: Boolean,
+    val showsBetaNotice: Boolean,
+)
 
-internal fun accountOffer(isBeta: Boolean): AccountOffer =
-    AccountOffer(offersPayment = !isBeta, showsBetaNotice = isBeta)
+internal fun accountOffer(flags: WarrenProductFlags): AccountOffer =
+    AccountOffer(
+        offersPurchase = !flags.isBeta && flags.offersPurchase,
+        offersVoucher = !flags.isBeta,
+        showsBetaNotice = flags.isBeta,
+    )
 
 /**
  * The big remaining-time headline on the subscription card: whole days (floored), "less than a day"

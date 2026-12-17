@@ -464,6 +464,8 @@
     <string name="onboarding_subscription_check_again">Verificați din nou</string>
     <string name="onboarding_subscription_check_failed">Nu s-a putut verifica starea abonamentului. Vă rugăm să încercați din nou.</string>
     <string name="onboarding_subscription_none_found">Nu s-a găsit niciun abonament activ. Vă rugăm să achiziționați unul mai întâi.</string>
+    <string name="onboarding_subscription_inactive">Încă nu aveți un abonament activ.</string>
+    <string name="onboarding_subscription_none_active">Nu s-a găsit niciun abonament activ.</string>
     <string name="onboarding_subscription_skip">Omiteți deocamdată</string>
     <string name="onboarding_preferences_title">Preferințe de confidențialitate</string>
     <string name="onboarding_preferences_body">Alegeți opțiunile de securitate dorite încă din prima zi. Le puteți modifica ulterior din secțiunea Setări.</string>
@@ -513,6 +515,7 @@
     <string name="out_of_time_recovery_browser">Puteți cumpăra credit de pe site-ul nostru sau puteți valorifica un voucher.</string>
     <string name="out_of_time_recovery_disconnect">În plus, va trebui să vă deconectați și să accesați internetul printr-o conexiune nesecurizată.</string>
     <string name="out_of_time_completed_payment">Am finalizat plata</string>
+    <string name="out_of_time_check_again">Verificați din nou</string>
     <string name="out_of_time_disconnect_dialog_title">Vă deconectați pentru a cumpăra credit?</string>
     <string name="out_of_time_disconnect_dialog_message">Warren va înceta să protejeze acest dispozitiv, apoi va deschide pagina de plată în browser.</string>
     <string name="out_of_time_disconnect_dialog_confirm">Deconectați și deschideți plata</string>

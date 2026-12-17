@@ -9,6 +9,7 @@ import com.warrenbrowse.vpn.feature.home.api.ConnectNavKey
 import com.warrenbrowse.vpn.feature.login.api.OnboardingNavKey
 import com.warrenbrowse.vpn.feature.login.api.WarrenWalletNavKey
 import com.warrenbrowse.vpn.lib.repository.WarrenLocalSettingsRepository
+import com.warrenbrowse.vpn.lib.ui.resource.R
 import com.warrenbrowse.vpn.screen.navigation.OnboardingBetaAccessNavKey
 import com.warrenbrowse.vpn.screen.navigation.OnboardingSubscriptionNavKey
 import io.mockk.mockk
@@ -139,6 +140,31 @@ class OnboardingFlowTest {
         // Holding must not burn the one-shot: the advance still happens on close.
         assertTrue(
             shouldAdvanceFromFundingStep(alreadyAdvanced = false, funded = true, held = false),
+        )
+    }
+
+    @Test
+    fun `a build that sells in the app offers the plans and explains buying time`() {
+        assertEquals(
+            FundingStepOffer(
+                offersCheckout = true,
+                body = R.string.onboarding_subscription_body,
+                noneFound = R.string.onboarding_subscription_none_found,
+            ),
+            fundingStepOffer(offersPurchase = true),
+        )
+    }
+
+    @Test
+    fun `the store build's funding step neither offers nor asks for a purchase`() {
+        // Voucher, restore and skip stay; the copy names no purchase, renewal or plan.
+        assertEquals(
+            FundingStepOffer(
+                offersCheckout = false,
+                body = R.string.onboarding_subscription_inactive,
+                noneFound = R.string.onboarding_subscription_none_active,
+            ),
+            fundingStepOffer(offersPurchase = false),
         )
     }
 }

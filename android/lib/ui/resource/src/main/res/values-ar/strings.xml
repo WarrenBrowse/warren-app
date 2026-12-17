@@ -472,6 +472,8 @@
     <string name="onboarding_subscription_check_again">تحقق مرة أخرى</string>
     <string name="onboarding_subscription_check_failed">تعذّر التحقق من حالة الاشتراك. يرجى المحاولة مرة أخرى.</string>
     <string name="onboarding_subscription_none_found">لم يُعثر على اشتراك نشط. يرجى شراء اشتراك أولاً.</string>
+    <string name="onboarding_subscription_inactive">ليس لديك اشتراك نشط بعد.</string>
+    <string name="onboarding_subscription_none_active">لم يُعثر على اشتراك نشط.</string>
     <string name="onboarding_subscription_skip">التخطي الآن</string>
     <string name="onboarding_preferences_title">تفضيلات الخصوصية</string>
     <string name="onboarding_preferences_body">اختر وسائل الحماية التي تريدها منذ اليوم الأول. يمكنك تغييرها جميعاً لاحقاً من الإعدادات.</string>
@@ -533,6 +535,7 @@
     <string name="out_of_time_recovery_browser">يمكنك إما شراء رصيد على موقعنا أو استرداد القسيمة.</string>
     <string name="out_of_time_recovery_disconnect">لإضافة المزيد، ستحتاج إلى قطع الاتصال بالإنترنت والوصول إليه عبر اتصال غير آمن.</string>
     <string name="out_of_time_completed_payment">لقد أكملت الدفع</string>
+    <string name="out_of_time_check_again">تحقق مرة أخرى</string>
     <string name="out_of_time_disconnect_dialog_title">قطع الاتصال لشراء رصيد؟</string>
     <string name="out_of_time_disconnect_dialog_message">سيتوقف Warren عن حماية هذا الجهاز، ثم يفتح صفحة الدفع في متصفحك.</string>
     <string name="out_of_time_disconnect_dialog_confirm">قطع الاتصال وفتح صفحة الدفع</string>

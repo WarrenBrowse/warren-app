@@ -452,6 +452,8 @@
     <string name="onboarding_subscription_check_again">再確認</string>
     <string name="onboarding_subscription_check_failed">サブスクリプションの状態を確認できませんでした。もう一度お試しください。</string>
     <string name="onboarding_subscription_none_found">有効なサブスクリプションが見つかりません。まずご購入ください。</string>
+    <string name="onboarding_subscription_inactive">まだ有効なサブスクリプションがありません。</string>
+    <string name="onboarding_subscription_none_active">有効なサブスクリプションが見つかりません。</string>
     <string name="onboarding_subscription_skip">今はスキップ</string>
     <string name="onboarding_preferences_title">プライバシー設定</string>
     <string name="onboarding_preferences_body">最初から有効にしたい防御機能を選んでください。これらはすべて、後から設定で変更できます。</string>
@@ -493,6 +495,7 @@
     <string name="out_of_time_recovery_browser">当社ウェブサイトでクレジットを購入するか、バウチャーを使用してください。</string>
     <string name="out_of_time_recovery_disconnect">時間を追加するには、いったん接続を解除し、セキュリティ保護されていない接続でインターネットにアクセスする必要があります。</string>
     <string name="out_of_time_completed_payment">支払いを完了しました</string>
+    <string name="out_of_time_check_again">再確認</string>
     <string name="out_of_time_disconnect_dialog_title">クレジットを購入するために接続を解除しますか？</string>
     <string name="out_of_time_disconnect_dialog_message">Warren はこの端末の保護を停止し、ブラウザーで購入ページを開きます。</string>
     <string name="out_of_time_disconnect_dialog_confirm">接続を解除して購入ページを開く</string>

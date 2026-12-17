@@ -456,6 +456,8 @@
     <string name="onboarding_subscription_check_again">Erneut prüfen</string>
     <string name="onboarding_subscription_check_failed">Abonnementstatus konnte nicht überprüft werden. Bitte erneut versuchen.</string>
     <string name="onboarding_subscription_none_found">Kein aktives Abonnement gefunden. Bitte zuerst eines erwerben.</string>
+    <string name="onboarding_subscription_inactive">Sie haben noch kein aktives Abonnement.</string>
+    <string name="onboarding_subscription_none_active">Kein aktives Abonnement gefunden.</string>
     <string name="onboarding_subscription_skip">Vorerst überspringen</string>
     <string name="onboarding_preferences_title">Datenschutzeinstellungen</string>
     <string name="onboarding_preferences_body">Wählen Sie die Schutzmaßnahmen, die Sie von Anfang an möchten. Alle können später in den Einstellungen geändert werden.</string>
@@ -501,6 +503,7 @@
     <string name="out_of_time_recovery_browser">Kaufen Sie entweder Guthaben über unsere Seite oder lösen Sie einen Gutschein ein.</string>
     <string name="out_of_time_recovery_disconnect">Um mehr hinzuzufügen, müssen Sie Ihre Verbindung trennen und mit einer unsicheren Verbindung auf das Internet zugreifen.</string>
     <string name="out_of_time_completed_payment">Ich habe die Zahlung abgeschlossen</string>
+    <string name="out_of_time_check_again">Erneut prüfen</string>
     <string name="out_of_time_disconnect_dialog_title">Trennen, um Guthaben zu kaufen?</string>
     <string name="out_of_time_disconnect_dialog_message">Warren schützt dieses Gerät dann nicht mehr und öffnet die Kasse in Ihrem Browser.</string>
     <string name="out_of_time_disconnect_dialog_confirm">Trennen und Kasse öffnen</string>

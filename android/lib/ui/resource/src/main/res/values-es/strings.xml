@@ -459,6 +459,8 @@
     <string name="onboarding_subscription_check_again">Comprobar de nuevo</string>
     <string name="onboarding_subscription_check_failed">No se pudo comprobar el estado de la suscripción. Inténtalo de nuevo.</string>
     <string name="onboarding_subscription_none_found">No se encontró ninguna suscripción activa. Por favor, adquiere una primero.</string>
+    <string name="onboarding_subscription_inactive">Aún no tienes una suscripción activa.</string>
+    <string name="onboarding_subscription_none_active">No se encontró ninguna suscripción activa.</string>
     <string name="onboarding_subscription_skip">Omitir por ahora</string>
     <string name="onboarding_preferences_title">Preferencias de privacidad</string>
     <string name="onboarding_preferences_body">Elige las defensas que quieres desde el primer día. Puedes cambiarlas todas más tarde desde Ajustes.</string>
@@ -505,6 +507,7 @@
     <string name="out_of_time_recovery_browser">Compre crédito en nuestro sitio web o canjee un cupón.</string>
     <string name="out_of_time_recovery_disconnect">Para agregar tiempo, tendrá que desconectarse y acceder a Internet a través de una conexión no segura.</string>
     <string name="out_of_time_completed_payment">He completado el pago</string>
+    <string name="out_of_time_check_again">Comprobar de nuevo</string>
     <string name="out_of_time_disconnect_dialog_title">¿Desconectar para comprar créditos?</string>
     <string name="out_of_time_disconnect_dialog_message">Warren dejará de proteger este dispositivo y abrirá la página de pago en tu navegador.</string>
     <string name="out_of_time_disconnect_dialog_confirm">Desconectar y abrir el pago</string>

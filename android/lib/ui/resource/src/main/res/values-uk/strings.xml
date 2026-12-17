@@ -464,6 +464,8 @@
     <string name="onboarding_subscription_check_again">Перевірити знову</string>
     <string name="onboarding_subscription_check_failed">Не вдалося перевірити статус підписки. Спробуйте знову.</string>
     <string name="onboarding_subscription_none_found">Активну підписку не знайдено. Спочатку придбайте її.</string>
+    <string name="onboarding_subscription_inactive">У вас ще немає активної підписки.</string>
+    <string name="onboarding_subscription_none_active">Активну підписку не знайдено.</string>
     <string name="onboarding_subscription_skip">Поки пропустити</string>
     <string name="onboarding_preferences_title">Налаштування приватності</string>
     <string name="onboarding_preferences_body">Виберіть захист, який потрібен вам з першого дня. Усі ці параметри можна змінити пізніше в Налаштуваннях.</string>
@@ -517,6 +519,7 @@
     <string name="out_of_time_recovery_browser">Поповніть баланс на вебсайті або використайте ваучер.</string>
     <string name="out_of_time_recovery_disconnect">Щоб додати час, вам доведеться відключитись і підключитися до Інтернету через незахищене підключення.</string>
     <string name="out_of_time_completed_payment">Я завершив оплату</string>
+    <string name="out_of_time_check_again">Перевірити знову</string>
     <string name="out_of_time_disconnect_dialog_title">Відключитися, щоб поповнити баланс?</string>
     <string name="out_of_time_disconnect_dialog_message">Warren припинить захищати цей пристрій, а потім відкриє сторінку оплати у вашому браузері.</string>
     <string name="out_of_time_disconnect_dialog_confirm">Відключитися та відкрити оплату</string>

@@ -63,5 +63,10 @@ interface WarrenNetworkStatsProvider {
 /**
  * Compile-time product facts of this build, surfaced to lib modules that cannot read the app's
  * BuildConfig. Bound in the app DI from the Gradle flavor.
+ *
+ * [offersPurchase] is false on the Google Play build: an app that sells a digital subscription may
+ * not lead its users to a payment method other than Play Billing there, so that build opens no
+ * checkout and its copy asks for no purchase. Vouchers, restoring a subscription and the remaining
+ * time stay. It defaults to false so a build that never decides sells nothing.
  */
-data class WarrenProductFlags(val isBeta: Boolean)
+data class WarrenProductFlags(val isBeta: Boolean, val offersPurchase: Boolean = false)

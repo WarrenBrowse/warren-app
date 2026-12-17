@@ -33,14 +33,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.warrenbrowse.vpn.common.compose.safeOpenUri
 import com.warrenbrowse.vpn.core.Navigator
 import com.warrenbrowse.vpn.feature.settings.api.SettingsNavKey
 import com.warrenbrowse.vpn.feature.settings.api.WarrenWalletSettingsNavKey
 import com.warrenbrowse.vpn.feature.settings.impl.RedeemVoucherDialog
+import com.warrenbrowse.vpn.feature.settings.impl.openCheckout
 import com.warrenbrowse.vpn.lib.common.util.runCatchingCancellable
 import com.warrenbrowse.vpn.lib.model.wallet.WalletState
-import com.warrenbrowse.vpn.lib.model.wallet.shortWarrenAddress
 import com.warrenbrowse.vpn.lib.repository.PurchaseClaim
 import com.warrenbrowse.vpn.lib.repository.WalletRepository
 import com.warrenbrowse.vpn.lib.repository.WarrenConnectedInfo
@@ -64,10 +63,10 @@ import org.koin.compose.koinInject
  * Full-screen out-of-time gate, mirroring the desktop `ExpiredAccountErrorView`: the negative
  * badge, the "Out of time" message with a recovery hint, then Disconnect (only while the kill
  * switch blocks), Buy more credit, a manual "I've completed payment" re-check, and Redeem voucher;
- * a beta build replaces the buying paths and their hint with the beta refresh
- * ([outOfTimeRecoveryHint]). Shown by [com.warrenbrowse.vpn.app.WarrenApp] when
- * [outOfTimeGateActive] raises; it dismisses itself reactively because every refresh path writes
- * the shared cached expiry.
+ * a beta build replaces the buying paths and their hint with the beta refresh, and the Play build
+ * keeps the voucher and a plain re-check ([outOfTimeActions], [outOfTimeRecoveryHint]). Shown by
+ * [com.warrenbrowse.vpn.app.WarrenApp] when [outOfTimeGateActive] raises; it dismisses itself
+ * reactively because every refresh path writes the shared cached expiry.
  *
  * The gate is a navigation destination rather than a branch that swaps the whole UI out, so it
  * keeps the main header with both actions: a user whose credit lapsed can still reach the account
@@ -83,7 +82,8 @@ fun OutOfTimeScreen(navigator: Navigator) {
     val disconnectInvoker = koinInject<WarrenQuinnDisconnectInvoker>()
     val walletRepository = koinInject<WalletRepository>()
     // Beta builds never expose payment flows: the recovery is the free,
-    // idempotent auto-voucher re-register (empty voucher = auto-redeem).
+    // idempotent auto-voucher re-register (empty voucher = auto-redeem). The
+    // Play build sells nothing in the app either.
     val productFlags = koinInject<WarrenProductFlags>()
     val scope = rememberCoroutineScope()
 
@@ -107,19 +107,7 @@ fun OutOfTimeScreen(navigator: Navigator) {
         }
 
     val openCheckout = {
-        // App-initiated purchase, same plumbing as the account screen:
-        // mint a purchase claim, open the checkout bound to its wpid and
-        // pull-secret hash, and arm the signed redeem poll for the return to
-        // the app.
-        val claim = PurchaseClaim.mint()
-        val acct =
-            pubkey
-                ?.let {
-                    java.net.URLEncoder.encode(it.shortWarrenAddress(), "UTF-8")
-                }
-                .orEmpty()
-        pendingPurchase = claim
-        uriHandler.safeOpenUri("${claim.checkoutUrl(checkoutUrl)}#acct=$acct")
+        pendingPurchase = uriHandler.openCheckout(productFlags, checkoutUrl, pubkey)
     }
 
     LifecycleResumeEffect(Unit) {
@@ -171,7 +159,8 @@ fun OutOfTimeScreen(navigator: Navigator) {
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(top = Dimens.mediumPadding),
             )
-            val recoveryHint = outOfTimeRecoveryHint(productFlags.isBeta, isBlocked)
+            val recoveryHint = outOfTimeRecoveryHint(productFlags, isBlocked)
+            val actions = outOfTimeActions(productFlags, isBlocked)
             Text(
                 text =
                     listOfNotNull(
@@ -187,76 +176,42 @@ fun OutOfTimeScreen(navigator: Navigator) {
 
             Spacer(modifier = Modifier.weight(1f).height(Dimens.largePadding))
 
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(Dimens.smallPadding),
-            ) {
-                if (isBlocked) {
-                    NegativeButton(
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = { disconnectInvoker.disconnect() },
-                        text = stringResource(R.string.disconnect),
-                    )
-                }
-                if (productFlags.isBeta) {
-                    BetaRefreshAccess(
-                        refreshFailed = refreshFailed,
-                        checking = checking,
-                        onRefresh = {
-                            checking = true
-                            refreshFailed = false
-                            scope.launch {
-                                // Empty voucher = redeem the server's beta
-                                // auto-voucher, idempotent for an already
-                                // active wallet; then refresh the cached
-                                // expiry the gate observes.
-                                val redeemed = runCatchingCancellable {
-                                    subscriptionInvoker.redeemVoucher("")
-                                }
-                                    .getOrNull()
-                                runCatchingCancellable { subscriptionInvoker.fetch() }
-                                refreshFailed = redeemed !is WarrenVoucherOutcome.Success
-                                checking = false
-                            }
-                        },
-                    )
-                } else {
-                    VariantButton(
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = {
-                            // Desktop parity: while blocked the click routes through
-                            // the unblocking step instead of a dead browser tab.
-                            if (isBlocked) showDisconnectAndBuy = true else openCheckout()
-                        },
-                        text = stringResource(R.string.account_buy_more_credit),
-                        icon = {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                                contentDescription = null,
-                            )
-                        },
-                    )
-                    if (!isBlocked) {
-                        PrimaryButton(
-                            modifier = Modifier.fillMaxWidth(),
-                            onClick = {
-                                checking = true
-                                scope.launch {
-                                    runCatchingCancellable { subscriptionInvoker.fetch() }
-                                    checking = false
-                                }
-                            },
-                            text = stringResource(R.string.out_of_time_completed_payment),
-                            isLoading = checking,
-                        )
+            OutOfTimeActionButtons(
+                actions = actions,
+                showsDisconnect = isBlocked,
+                checking = checking,
+                refreshFailed = refreshFailed,
+                onDisconnect = { disconnectInvoker.disconnect() },
+                onRefreshBetaAccess = {
+                    checking = true
+                    refreshFailed = false
+                    scope.launch {
+                        // Empty voucher = redeem the server's beta auto-voucher,
+                        // idempotent for an already active wallet; then refresh
+                        // the cached expiry the gate observes.
+                        val redeemed = runCatchingCancellable {
+                            subscriptionInvoker.redeemVoucher("")
+                        }
+                            .getOrNull()
+                        runCatchingCancellable { subscriptionInvoker.fetch() }
+                        refreshFailed = redeemed !is WarrenVoucherOutcome.Success
+                        checking = false
                     }
-                    VariantButton(
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = { showVoucherDialog = true },
-                        text = stringResource(R.string.subscription_redeem_voucher),
-                    )
-                }
-            }
+                },
+                onBuyCredit = {
+                    // Desktop parity: while blocked the click routes through the
+                    // unblocking step instead of a dead browser tab.
+                    if (isBlocked) showDisconnectAndBuy = true else openCheckout()
+                },
+                onRecheck = {
+                    checking = true
+                    scope.launch {
+                        runCatchingCancellable { subscriptionInvoker.fetch() }
+                        checking = false
+                    }
+                },
+                onRedeemVoucher = { showVoucherDialog = true },
+            )
         }
     }
 
@@ -294,6 +249,67 @@ fun OutOfTimeScreen(navigator: Navigator) {
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun OutOfTimeActionButtons(
+    actions: OutOfTimeActions,
+    showsDisconnect: Boolean,
+    checking: Boolean,
+    refreshFailed: Boolean,
+    onDisconnect: () -> Unit,
+    onRefreshBetaAccess: () -> Unit,
+    onBuyCredit: () -> Unit,
+    onRecheck: () -> Unit,
+    onRedeemVoucher: () -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(Dimens.smallPadding),
+    ) {
+        if (showsDisconnect) {
+            NegativeButton(
+                modifier = Modifier.fillMaxWidth(),
+                onClick = onDisconnect,
+                text = stringResource(R.string.disconnect),
+            )
+        }
+        if (actions.refreshesBetaAccess) {
+            BetaRefreshAccess(
+                refreshFailed = refreshFailed,
+                checking = checking,
+                onRefresh = onRefreshBetaAccess,
+            )
+        }
+        if (actions.buysCredit) {
+            VariantButton(
+                modifier = Modifier.fillMaxWidth(),
+                onClick = onBuyCredit,
+                text = stringResource(R.string.account_buy_more_credit),
+                icon = {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                        contentDescription = null,
+                    )
+                },
+            )
+        }
+        actions.recheckLabel?.let { label ->
+            PrimaryButton(
+                modifier = Modifier.fillMaxWidth(),
+                onClick = onRecheck,
+                text = stringResource(label),
+                isLoading = checking,
+            )
+        }
+        if (actions.redeemsVoucher) {
+            VariantButton(
+                modifier = Modifier.fillMaxWidth(),
+                onClick = onRedeemVoucher,
+                text = stringResource(R.string.subscription_redeem_voucher),
+            )
+        }
     }
 }
 
@@ -338,5 +354,3 @@ private val OUT_OF_TIME_BADGE_SIZE = 56.dp
 
 private const val REFRESH_INTERVAL_MS = 60_000L
 private const val DISCONNECT_SETTLE_MS = 1_000L
-
-// Hosted Stripe checkout funnel (matches desktop `urls.purchase`).
