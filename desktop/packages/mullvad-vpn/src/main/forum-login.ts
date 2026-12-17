@@ -43,9 +43,19 @@ export const FORUM_DEEP_LINK_SCHEME = productAnchors.deepLinkScheme;
 // home). These are deliberate, user-initiated requests to our own connect
 // host, so they use an isolated session the default block filter does not
 // touch. Shared with the attach-logs flow (forum-attach.ts).
+//
+// Electron's default User-Agent names the app and its version, Chrome,
+// Electron and the system, and its Accept-Language the user's languages.
+// The session sends the token every Warren client sends
+// (`warren_contract::product::USER_AGENT`) and no language instead. No window
+// renders a page on it: the sign-in pages open in the user's browser.
+export const WARREN_USER_AGENT = 'warren-app';
 let forumSession: Session | undefined;
 export function getForumSession(): Session {
-  forumSession ??= session.fromPartition('warren-forum-login');
+  if (forumSession === undefined) {
+    forumSession = session.fromPartition('warren-forum-login');
+    forumSession.setUserAgent(WARREN_USER_AGENT, '*');
+  }
   return forumSession;
 }
 
