@@ -59,6 +59,10 @@ final class OutOfTimeInteractor: Sendable {
         tunnelManager.stopTunnel()
     }
 
+    func updateAccountData() {
+        tunnelManager.updateAccountData()
+    }
+
     /// Redeems the empty voucher, the beta grant the wallet's creation and the
     /// onboarding step ask for too, then refreshes the account data so a
     /// granted expiry dismisses the gate. `completion` says whether it was

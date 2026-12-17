@@ -148,8 +148,31 @@ struct OnboardingWalletStepView: View {
 
 // MARK: - Step 3 : Subscription
 
+/// What the subscription step says and offers. The App Store build sells
+/// nothing (guidelines 3.1.1 and 3.1.3): it states the account's standing in
+/// the Play build's words and keeps the voucher and the re-check.
+struct OnboardingFundingOffer {
+    let offersPurchase: Bool
+
+    var body: String {
+        offersPurchase
+            ? String(
+                localized: "You don't have an active subscription yet. You buy VPN time in advance, with no account to create. If you choose automatic monthly renewal, you can turn it off at any time, at no cost.",
+                table: "Onboarding"
+            )
+            : String(localized: "You don't have an active subscription yet.", table: "Onboarding")
+    }
+
+    var noneFound: String {
+        offersPurchase
+            ? String(localized: "No active subscription found. Please purchase one first.", table: "Onboarding")
+            : String(localized: "No active subscription found.", table: "Onboarding")
+    }
+}
+
 struct OnboardingSubscriptionStepView: View {
     @ObservedObject var model: OnboardingWizardModel
+    var offer: OnboardingFundingOffer
     var onPurchase: () -> Void
     var onOpenWeb: () -> Void
     var onRedeemVoucher: () -> Void
@@ -159,10 +182,7 @@ struct OnboardingSubscriptionStepView: View {
     var body: some View {
         OnboardingStepLayout(
             title: String(localized: "Your subscription", table: "Onboarding"),
-            description: String(
-                localized: "You don't have an active subscription yet. You buy VPN time in advance, with no account to create. If you choose automatic monthly renewal, you can turn it off at any time, at no cost.",
-                table: "Onboarding"
-            ),
+            description: offer.body,
             onSkip: onSkip
         ) {
             if let error = model.subscriptionError {
@@ -174,16 +194,18 @@ struct OnboardingSubscriptionStepView: View {
                 }
             }
         } actions: {
-            OnboardingPrimaryButton(
-                title: String(localized: "Buy VPN time", table: "Onboarding"),
-                disabled: model.subscriptionChecking,
-                action: onPurchase
-            )
-            OnboardingSecondaryButton(
-                title: String(localized: "Pay by card on the web", table: "Onboarding"),
-                disabled: model.subscriptionChecking,
-                action: onOpenWeb
-            )
+            if offer.offersPurchase {
+                OnboardingPrimaryButton(
+                    title: String(localized: "Buy VPN time", table: "Onboarding"),
+                    disabled: model.subscriptionChecking,
+                    action: onPurchase
+                )
+                OnboardingSecondaryButton(
+                    title: String(localized: "Pay by card on the web", table: "Onboarding"),
+                    disabled: model.subscriptionChecking,
+                    action: onOpenWeb
+                )
+            }
             OnboardingSecondaryButton(
                 title: String(localized: "Redeem voucher", table: "Onboarding"),
                 identifier: .onboardingSubscriptionRedeemVoucher,

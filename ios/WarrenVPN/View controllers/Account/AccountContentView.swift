@@ -117,7 +117,8 @@ class AccountContentView: UIView {
     }()
 
     lazy var buttonStackView: UIStackView = {
-        let payment: [UIView] = isBeta ? [] : [purchaseButton, redeemVoucherButton]
+        let payment: [UIView] =
+            if isBeta { [] } else if offersPurchase { [purchaseButton, redeemVoucherButton] } else { [redeemVoucherButton] }
         let arrangedSubviews: [UIView] = payment + [
             devicesRow,
             backupKeysButton,
@@ -136,21 +137,27 @@ class AccountContentView: UIView {
     /// network is named under the BETA chip instead.
     let isBeta: Bool
 
+    /// The App Store build sells nothing (guidelines 3.1.1 and 3.1.3), so
+    /// it keeps the voucher and leaves the purchase out.
+    let offersPurchase: Bool
+
     let betaNoticeRow: BetaNoticeRow = {
         let row = BetaNoticeRow()
         row.setAccessibilityIdentifier(.accountBetaNotice)
         return row
     }()
 
-    init(isBeta: Bool) {
+    init(isBeta: Bool, offersPurchase: Bool) {
         self.isBeta = isBeta
+        self.offersPurchase = offersPurchase
         super.init(frame: .zero)
         setAccessibilityIdentifier(.accountView)
         addScrollView()
     }
 
     convenience init() {
-        self.init(isBeta: WarrenProductAnchors.current.name == "beta")
+        let anchors = WarrenProductAnchors.current
+        self.init(isBeta: anchors.name == "beta", offersPurchase: anchors.offersPurchase)
     }
 
     /// Names the cap under the BETA chip once the server has said what it is.

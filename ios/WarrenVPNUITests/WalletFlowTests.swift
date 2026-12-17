@@ -511,13 +511,14 @@ final class WalletBetaCreateGrantTests: WalletFlowUITestCase {
 
 /// The account screen is the same on the three clients: a beta build names the
 /// free capped network under its BETA chip and offers no payment (payments are
-/// closed on beta), a prod build offers both and names no beta. The wallet is
+/// closed on beta), the App Store build keeps the voucher alone, a build that
+/// sells in the app offers both, and neither names the beta. The wallet is
 /// the public all-"abandon" test vector. The language and the text size come
 /// from `TEST_RUNNER_WARREN_QA_LANGUAGE`, `_LOCALE` and `_TEXT_SIZE`, and the
 /// screen is kept as `TEST_RUNNER_WARREN_QA_SHOT_NAME` in
 /// `TEST_RUNNER_WARREN_QA_SHOT_DIR`.
 final class AccountScreenTests: WalletFlowUITestCase {
-    func testTheAccountScreenOffersPaymentOnProdOnlyAndNamesTheBetaOnBetaOnly() throws {
+    func testTheAccountScreenOffersWhatItsBuildSellsAndNamesTheBetaOnBetaOnly() throws {
         XCTAssertTrue(landsOnWalletLoginChooser(), "the login chooser is not the first screen")
         WalletLoginPage(app).tapRestoreWalletButton()
         WalletMnemonicInputPage(app)
@@ -546,10 +547,14 @@ final class AccountScreenTests: WalletFlowUITestCase {
             _ = XCTWaiter.wait(for: [expectation(for: answered, evaluatedWith: notice)], timeout: 15)
             XCTAssertFalse(purchase.exists, "a beta build offers a purchase")
             XCTAssertFalse(redeem.exists, "a beta build offers a voucher")
+        } else if isStoreBuild {
+            XCTAssertTrue(redeem.existsAfterWait(), "the App Store build offers no voucher")
+            XCTAssertFalse(purchase.exists, "the App Store build offers a purchase")
+            XCTAssertFalse(notice.exists, "the App Store build names the beta")
         } else {
-            XCTAssertTrue(purchase.existsAfterWait(), "a prod build offers no purchase")
-            XCTAssertTrue(redeem.exists, "a prod build offers no voucher")
-            XCTAssertFalse(notice.exists, "a prod build names the beta")
+            XCTAssertTrue(purchase.existsAfterWait(), "a build that sells in the app offers no purchase")
+            XCTAssertTrue(redeem.exists, "a build that sells in the app offers no voucher")
+            XCTAssertFalse(notice.exists, "a build that sells in the app names the beta")
         }
         keepScreen()
         app.otherElements[.accountView].swipeUp()

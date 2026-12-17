@@ -61,6 +61,22 @@ final class WarrenProductAnchorsTests: XCTestCase {
         }
     }
 
+    /// The App Store distributes the production build, and Warren sells no
+    /// in-app purchase there: guidelines 3.1.1 and 3.1.3 then forbid any way to
+    /// buy, the web checkout included. So that row sells nothing in the app and
+    /// is the store build; beta and staging are distributed outside the store.
+    func testOnlyTheProductionRowIsTheStoreBuildThatSellsNothingInTheApp() throws {
+        let fixture = try ClientRulesFixtures.load("product_env.json")
+        let environments = try ClientRulesFixtures.object(fixture, "environments")
+        for (name, row) in environments {
+            let data = try JSONSerialization.data(withJSONObject: row)
+            let decoded = try XCTUnwrap(WarrenProductAnchors.decode(String(decoding: data, as: UTF8.self)))
+
+            XCTAssertEqual(decoded.offersPurchase, name != "prod", name)
+            XCTAssertEqual(decoded.isStoreBuild, name == "prod", name)
+        }
+    }
+
     /// The list a build watches for coexistence: the environments that
     /// OUTRANK it, strongest first. It is the one thing the compiled row
     /// cannot answer, since it names another install, so it comes from the

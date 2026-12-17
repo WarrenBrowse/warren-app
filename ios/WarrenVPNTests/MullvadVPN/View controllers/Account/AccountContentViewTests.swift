@@ -103,7 +103,7 @@ final class AccountContentViewTests: XCTestCase {
     /// closed on beta, so a beta build offers neither purchase nor voucher and
     /// names the free capped network under its chip instead.
     func testABetaBuildOffersNoPaymentAndNamesTheFreeCappedNetwork() {
-        let contentView = AccountContentView(isBeta: true)
+        let contentView = AccountContentView(isBeta: true, offersPurchase: true)
         let actions = contentView.buttonStackView.arrangedSubviews
 
         XCTAssertFalse(actions.contains(contentView.purchaseButton))
@@ -131,8 +131,8 @@ final class AccountContentViewTests: XCTestCase {
         )
     }
 
-    func testAProdBuildOffersPaymentAndNamesNoBeta() {
-        let contentView = AccountContentView(isBeta: false)
+    func testABuildThatSellsInTheAppOffersPurchaseAndVoucherAndNamesNoBeta() {
+        let contentView = AccountContentView(isBeta: false, offersPurchase: true)
         let actions = contentView.buttonStackView.arrangedSubviews
 
         XCTAssertTrue(actions.contains(contentView.purchaseButton))
@@ -140,10 +140,22 @@ final class AccountContentViewTests: XCTestCase {
         XCTAssertFalse(contentView.contentStackView.arrangedSubviews.contains(contentView.betaNoticeRow))
     }
 
+    /// The App Store build sells nothing (guidelines 3.1.1 and 3.1.3): the
+    /// voucher stays, the purchase goes.
+    func testTheStoreBuildOffersAVoucherAndNoPurchase() {
+        let contentView = AccountContentView(isBeta: false, offersPurchase: false)
+        let actions = contentView.buttonStackView.arrangedSubviews
+
+        XCTAssertFalse(actions.contains(contentView.purchaseButton))
+        XCTAssertTrue(actions.contains(contentView.redeemVoucherButton))
+        XCTAssertTrue(actions.contains(contentView.deleteButton), "guideline 5.1.1(v): deletion stays on every build")
+        XCTAssertFalse(contentView.contentStackView.arrangedSubviews.contains(contentView.betaNoticeRow))
+    }
+
     /// Android and desktop name the entry after the phrase it opens, never
     /// after keys.
     func testTheRecoveryPhraseEntryCarriesTheNameTheOtherClientsUse() {
-        let contentView = AccountContentView(isBeta: false)
+        let contentView = AccountContentView(isBeta: false, offersPurchase: true)
 
         XCTAssertEqual(
             contentView.backupKeysButton.accessibilityLabel,

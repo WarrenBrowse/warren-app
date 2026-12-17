@@ -40,7 +40,7 @@ final class ApplicationCoordinator: Coordinator, Presenting, @preconcurrency Roo
     private var splitLocationCoordinator: LocationCoordinator?
 
     private let tunnelManager: TunnelManager
-    private let storePaymentManager: StorePaymentManager
+    private let purchaseEntry: WarrenPurchaseEntry?
     private let relayCacheTracker: RelayCacheTracker
 
     private let apiProxy: APIQuerying
@@ -71,7 +71,7 @@ final class ApplicationCoordinator: Coordinator, Presenting, @preconcurrency Roo
 
     init(
         tunnelManager: TunnelManager,
-        storePaymentManager: StorePaymentManager,
+        purchaseEntry: WarrenPurchaseEntry?,
         relayCacheTracker: RelayCacheTracker,
         apiProxy: APIQuerying,
         appPreferences: AppPreferencesDataSource,
@@ -81,7 +81,7 @@ final class ApplicationCoordinator: Coordinator, Presenting, @preconcurrency Roo
         breadcrumbsProvider: BreadcrumbsProvider
     ) {
         self.tunnelManager = tunnelManager
-        self.storePaymentManager = storePaymentManager
+        self.purchaseEntry = purchaseEntry
         self.relayCacheTracker = relayCacheTracker
         self.apiProxy = apiProxy
         self.appPreferences = appPreferences
@@ -456,7 +456,7 @@ final class ApplicationCoordinator: Coordinator, Presenting, @preconcurrency Roo
     ) {
         let coordinator = OnboardingWizardCoordinator(
             tunnelManager: tunnelManager,
-            storePaymentManager: storePaymentManager
+            purchaseEntry: purchaseEntry
         )
         coordinator.delegate = self
 
@@ -692,7 +692,7 @@ final class ApplicationCoordinator: Coordinator, Presenting, @preconcurrency Roo
         let coordinator = OutOfTimeCoordinator(
             navigationController: navigationContainer,
             tunnelManager: tunnelManager,
-            storePaymentManager: storePaymentManager
+            purchaseEntry: purchaseEntry
         )
 
         coordinator.didFinishPayment = { [weak self] _ in
@@ -842,7 +842,7 @@ final class ApplicationCoordinator: Coordinator, Presenting, @preconcurrency Roo
         let coordinator = AccountCoordinator(
             navigationController: CustomNavigationController(),
             interactor: accountInteractor,
-            storePaymentManager: storePaymentManager
+            purchaseEntry: purchaseEntry
         )
 
         coordinator.didFinish = { [weak self] _, reason in

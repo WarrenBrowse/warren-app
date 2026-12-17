@@ -20,7 +20,7 @@ enum AccountDismissReason: Equatable, Sendable {
 
 final class AccountCoordinator: Coordinator, Presentable, Presenting, @unchecked Sendable {
     private let interactor: AccountInteractor
-    private let storePaymentManager: StorePaymentManager
+    private let purchaseEntry: WarrenPurchaseEntry?
     private var accountController: AccountViewController?
 
     let navigationController: UINavigationController
@@ -33,11 +33,11 @@ final class AccountCoordinator: Coordinator, Presentable, Presenting, @unchecked
     init(
         navigationController: UINavigationController,
         interactor: AccountInteractor,
-        storePaymentManager: StorePaymentManager
+        purchaseEntry: WarrenPurchaseEntry?
     ) {
         self.navigationController = navigationController
         self.interactor = interactor
-        self.storePaymentManager = storePaymentManager
+        self.purchaseEntry = purchaseEntry
     }
 
     /// `showingDevices` opens the account's devices over the account, as the
@@ -86,10 +86,9 @@ final class AccountCoordinator: Coordinator, Presentable, Presenting, @unchecked
     /// account number to pass (the backend identifies the wallet from the
     /// request signature).
     private func didRequestShowInAppPurchase(paymentAction: PaymentAction) {
-        let coordinator = InAppPurchaseCoordinator(
-            storePaymentManager: storePaymentManager,
-            paymentAction: paymentAction
-        )
+        guard let coordinator = purchaseEntry?.makePurchaseCoordinator(paymentAction: paymentAction) else {
+            return
+        }
         coordinator.didFinish = { coordinator in
             coordinator.dismiss(animated: true)
         }

@@ -64,6 +64,17 @@ public struct WarrenProductAnchors: Equatable, Sendable {
     /// environment name so a new row needs no second table to be added to.
     public var environmentBadge: String? { isProd ? nil : name.uppercased() }
 
+    /// The production build is the one the App Store distributes, so it
+    /// keeps App Review's rules for an app that sells nothing in the app: no
+    /// update banner, no link to a sales page and the store listing as the
+    /// only update path.
+    public var isStoreBuild: Bool { isProd }
+
+    /// Whether this build sells time itself (StoreKit, the web checkout). The
+    /// App Store build does not (guidelines 3.1.1 and 3.1.3): it redeems a
+    /// voucher, restores a wallet and shows the time left, nothing more.
+    public var offersPurchase: Bool { !isStoreBuild }
+
     /// Decodes the JSON object the FFI returns. `nil` when a column is
     /// missing, which the crate's own tests rule out for the live table; the
     /// unit test decodes the fixture rows through the same path.

@@ -7,14 +7,13 @@
 //
 
 import Routing
-import SafariServices
 import UIKit
 import WarrenRustRuntime
 
 class OutOfTimeCoordinator: Coordinator, Presenting, @preconcurrency OutOfTimeViewControllerDelegate, Poppable {
     let navigationController: RootContainerViewController
     let tunnelManager: TunnelManager
-    private let storePaymentManager: StorePaymentManager
+    private let purchaseEntry: WarrenPurchaseEntry?
 
     nonisolated(unsafe) var didFinishPayment: (@Sendable (OutOfTimeCoordinator) -> Void)?
 
@@ -28,11 +27,11 @@ class OutOfTimeCoordinator: Coordinator, Presenting, @preconcurrency OutOfTimeVi
     init(
         navigationController: RootContainerViewController,
         tunnelManager: TunnelManager,
-        storePaymentManager: StorePaymentManager
+        purchaseEntry: WarrenPurchaseEntry?
     ) {
         self.navigationController = navigationController
         self.tunnelManager = tunnelManager
-        self.storePaymentManager = storePaymentManager
+        self.purchaseEntry = purchaseEntry
     }
 
     func start(animated: Bool) {
@@ -47,7 +46,8 @@ class OutOfTimeCoordinator: Coordinator, Presenting, @preconcurrency OutOfTimeVi
 
         let controller = OutOfTimeViewController(
             interactor: interactor,
-            isBeta: WarrenProductAnchors.current.name == "beta"
+            isBeta: WarrenProductAnchors.current.name == "beta",
+            offersPurchase: purchaseEntry != nil
         )
 
         controller.delegate = self
@@ -78,10 +78,9 @@ class OutOfTimeCoordinator: Coordinator, Presenting, @preconcurrency OutOfTimeVi
     /// wallet through warren-api (the backend identifies the wallet from
     /// the signed payment session, no account number is passed).
     func didRequestShowInAppPurchase() {
-        let coordinator = InAppPurchaseCoordinator(
-            storePaymentManager: storePaymentManager,
-            paymentAction: .purchase
-        )
+        guard let coordinator = purchaseEntry?.makePurchaseCoordinator(paymentAction: .purchase) else {
+            return
+        }
         coordinator.didFinish = { coordinator in
             coordinator.dismiss(animated: true)
         }
@@ -91,14 +90,9 @@ class OutOfTimeCoordinator: Coordinator, Presenting, @preconcurrency OutOfTimeVi
 
     /// Secondary path: the Stripe checkout funnel of this build's channel
     /// on the web. The user buys a plan there, receives a voucher, and
-    /// redeems it in-app. The funnel is stateless, so no wallet identifier
-    /// is passed in the URL.
+    /// redeems it in-app.
     func didRequestOpenWebCheckout() {
-        guard let url = URL(string: WarrenProductAnchors.current.checkoutURL + "/") else { return }
-        let safari = SFSafariViewController(url: url)
-        safari.preferredBarTintColor = .Warren.navy
-        safari.preferredControlTintColor = .Warren.yellow
-        navigationController.present(safari, animated: true)
+        purchaseEntry?.presentWebCheckout(from: navigationController)
     }
 
     /// Voucher path: the same in-app redemption flow reachable from the

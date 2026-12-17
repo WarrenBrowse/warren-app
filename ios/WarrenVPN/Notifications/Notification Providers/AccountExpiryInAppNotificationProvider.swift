@@ -7,6 +7,7 @@
 //
 
 import Foundation
+import WarrenRustRuntime
 import WarrenSettings
 import WarrenTypes
 
@@ -16,8 +17,10 @@ final class AccountExpiryInAppNotificationProvider: NotificationProvider, InAppN
     private var accountExpiry = AccountExpiry()
     private var tunnelObserver: TunnelBlockObserver?
     private var timer: DispatchSourceTimer?
+    private let offersPurchase: Bool
 
-    init(tunnelManager: TunnelManager) {
+    init(tunnelManager: TunnelManager, offersPurchase: Bool = WarrenProductAnchors.current.offersPurchase) {
+        self.offersPurchase = offersPurchase
         super.init()
 
         let tunnelObserver = TunnelBlockObserver(
@@ -55,11 +58,17 @@ final class AccountExpiryInAppNotificationProvider: NotificationProvider, InAppN
             identifier: identifier,
             style: .warning,
             title: durationText,
-            body: NSAttributedString(
-                string: NSLocalizedString(
-                    "You can add more time via the account view or website to continue using the VPN.",
-                    comment: ""
-                ))
+            body: NSAttributedString(string: Self.body(offersPurchase: offersPurchase))
+        )
+    }
+
+    /// The App Store build may not point at a purchase outside the app, so its
+    /// banner states the remaining time alone, as the Play build's does.
+    static func body(offersPurchase: Bool) -> String {
+        guard offersPurchase else { return "" }
+        return NSLocalizedString(
+            "You can add more time via the account view or website to continue using the VPN.",
+            comment: ""
         )
     }
 

@@ -320,4 +320,10 @@ extension BaseUITestCase {
     var isBetaBuild: Bool {
         Bundle(for: BaseUITestCase.self).infoDictionary?["WarrenProductEnv"] as? String == "beta"
     }
+
+    /// Whether the app under test is the App Store build, which sells nothing
+    /// in the app and keeps only the voucher.
+    var isStoreBuild: Bool {
+        Bundle(for: BaseUITestCase.self).infoDictionary?["WarrenProductEnv"] as? String == "prod"
+    }
 }

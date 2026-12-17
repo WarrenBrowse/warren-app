@@ -15,7 +15,6 @@
 //
 
 import Routing
-import SafariServices
 import SwiftUI
 import UIKit
 import WarrenLogging
@@ -147,7 +146,8 @@ final class OnboardingWizardCoordinator: Coordinator, Presentable, Presenting {
     let navigationController: UINavigationController
     private let tunnelManager: TunnelManager
     private let interactor: WarrenWalletInteractor
-    private let storePaymentManager: StorePaymentManager
+    private let purchaseEntry: WarrenPurchaseEntry?
+    private let fundingOffer: OnboardingFundingOffer
     private let accessStep: OnboardingAccessStep
     private let model = OnboardingWizardModel()
     /// One per wizard, so going back and forth over the step does not ask
@@ -162,13 +162,14 @@ final class OnboardingWizardCoordinator: Coordinator, Presentable, Presenting {
 
     init(
         tunnelManager: TunnelManager,
-        storePaymentManager: StorePaymentManager,
+        purchaseEntry: WarrenPurchaseEntry?,
         navigationController: UINavigationController = UINavigationController(),
         interactor: WarrenWalletInteractor = WarrenWalletInteractor(),
         productEnvironment: String = WarrenProductAnchors.current.name
     ) {
         self.tunnelManager = tunnelManager
-        self.storePaymentManager = storePaymentManager
+        self.purchaseEntry = purchaseEntry
+        self.fundingOffer = OnboardingFundingOffer(offersPurchase: purchaseEntry != nil)
         self.navigationController = navigationController
         self.interactor = interactor
         self.accessStep = OnboardingAccessStep(productEnvironment: productEnvironment)
@@ -239,6 +240,7 @@ final class OnboardingWizardCoordinator: Coordinator, Presentable, Presenting {
         model.subscriptionError = nil
         let step = OnboardingSubscriptionStepView(
             model: model,
+            offer: fundingOffer,
             onPurchase: { [weak self] in self?.presentInAppPurchase() },
             onOpenWeb: { [weak self] in self?.presentSubscriptionLink() },
             onRedeemVoucher: { [weak self] in self?.presentRedeemVoucher() },
@@ -270,10 +272,9 @@ final class OnboardingWizardCoordinator: Coordinator, Presentable, Presenting {
     /// purchase sheet closes, quietly re-check the subscription so a
     /// successful purchase advances the wizard without another tap.
     private func presentInAppPurchase() {
-        let coordinator = InAppPurchaseCoordinator(
-            storePaymentManager: storePaymentManager,
-            paymentAction: .purchase
-        )
+        guard let coordinator = purchaseEntry?.makePurchaseCoordinator(paymentAction: .purchase) else {
+            return
+        }
         coordinator.didFinish = { [weak self] coordinator in
             coordinator.dismiss(animated: true)
             self?.verifySubscription(quiet: true)
@@ -285,11 +286,7 @@ final class OnboardingWizardCoordinator: Coordinator, Presentable, Presenting {
     /// Secondary payment path: the Stripe checkout funnel of this build's
     /// channel on the web (buy a plan, receive a voucher, redeem it in-app).
     private func presentSubscriptionLink() {
-        guard let url = URL(string: WarrenProductAnchors.current.checkoutURL + "/") else { return }
-        let safari = SFSafariViewController(url: url)
-        safari.preferredBarTintColor = .Warren.navy
-        safari.preferredControlTintColor = .Warren.yellow
-        navigationController.present(safari, animated: true)
+        purchaseEntry?.presentWebCheckout(from: navigationController)
     }
 
     /// Voucher path: buy on the web, receive a voucher, redeem it in-app.
@@ -345,10 +342,7 @@ final class OnboardingWizardCoordinator: Coordinator, Presentable, Presenting {
                     self.pushPreferences()
                 case .success:
                     if !quiet {
-                        self.model.subscriptionError = String(
-                            localized: "No active subscription found. Please purchase one first.",
-                            table: "Onboarding"
-                        )
+                        self.model.subscriptionError = self.fundingOffer.noneFound
                     }
                 case .failure(let error):
                     self.logger.error("Subscription check failed: \(error)")

@@ -161,3 +161,23 @@ final class NotificationBannerTests: XCTestCase {
         XCTAssertEqual(descriptor.button?.title, "Install")
     }
 }
+
+/// The line under the days-left title of the expiry banner. Only a build that
+/// sells in the app sends the user to add time on the website; the App Store
+/// build may not point at a purchase outside the app, so its title states the
+/// remaining time alone, as the Play build's banner does.
+final class AccountExpiryBannerCopyTests: XCTestCase {
+    func testABuildThatSellsInTheAppPointsAtTheAccountViewOrTheWebsite() {
+        XCTAssertEqual(
+            AccountExpiryInAppNotificationProvider.body(offersPurchase: true),
+            NSLocalizedString(
+                "You can add more time via the account view or website to continue using the VPN.",
+                comment: ""
+            )
+        )
+    }
+
+    func testTheStoreBuildStatesTheRemainingTimeWithoutAskingToBuy() {
+        XCTAssertEqual(AccountExpiryInAppNotificationProvider.body(offersPurchase: false), "")
+    }
+}

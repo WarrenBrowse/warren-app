@@ -70,6 +70,14 @@ class OutOfTimeContentView: UIView {
         return button
     }()
 
+    lazy var recheckButton: AppButton = {
+        let button = AppButton(style: .default)
+        button.translatesAutoresizingMaskIntoConstraints = false
+        button.setTitle(NSLocalizedString("Check again", comment: ""), for: .normal)
+        button.isHidden = true
+        return button
+    }()
+
     // The beta lines carry the desktop wording, shared with Android.
     lazy var betaMessageLabel: UILabel = {
         let label = UILabel()
@@ -106,7 +114,7 @@ class OutOfTimeContentView: UIView {
         let stackView = UIStackView(
             arrangedSubviews: [
                 disconnectButton, betaMessageLabel, betaRefreshButton,
-                purchaseButton, webCheckoutButton, redeemVoucherButton,
+                purchaseButton, webCheckoutButton, redeemVoucherButton, recheckButton,
             ]
         )
         stackView.translatesAutoresizingMaskIntoConstraints = false
@@ -142,18 +150,18 @@ class OutOfTimeContentView: UIView {
         // is gated the same way: while the kill switch holds (secured) the
         // request cannot get out.
         redeemVoucherButton.isEnabled = enabled
-        // The beta refresh reaches the API the same way.
+        // The beta refresh and the re-check reach the API the same way.
         betaRefreshButton.isEnabled = enabled
+        recheckButton.isEnabled = enabled
     }
 
-    /// A beta build sells nothing: the refresh of its free access replaces
-    /// the purchase and voucher paths, as on desktop and Android.
-    func showBetaAccess(_ isBeta: Bool) {
-        betaMessageLabel.isHidden = !isBeta
-        betaRefreshButton.isHidden = !isBeta
-        purchaseButton.isHidden = isBeta
-        webCheckoutButton.isHidden = isBeta
-        redeemVoucherButton.isHidden = isBeta
+    func showActions(_ actions: OutOfTimeActions) {
+        betaMessageLabel.isHidden = !actions.refreshesBetaAccess
+        betaRefreshButton.isHidden = !actions.refreshesBetaAccess
+        purchaseButton.isHidden = !actions.buysCredit
+        webCheckoutButton.isHidden = !actions.buysCredit
+        redeemVoucherButton.isHidden = !actions.redeemsVoucher
+        recheckButton.isHidden = !actions.rechecks
     }
 
     /// The beta line turns into the failure, and back on the next attempt.

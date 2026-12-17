@@ -213,6 +213,10 @@ FILES_TO_ADD = {
   "WarrenRustRuntimeTests/WarrenProblemReportTests.swift" => "WarrenRustRuntimeTests",
   "WarrenRustRuntimeTests/WarrenForumAttachUploadTests.swift" => "WarrenRustRuntimeTests",
 
+  # The one way into a purchase, which the App Store build never makes.
+  "WarrenVPN/Classes/WarrenPurchaseEntry.swift" => "WarrenVPN",
+  "WarrenVPNTests/MullvadVPN/Classes/WarrenPurchaseEntryTests.swift" => "WarrenVPNTests",
+
   # Coexistence: this build stands down when a higher-priority product
   # environment (prod, then staging) is installed beside it.
   "WarrenVPN/Classes/WarrenEnvStandDown.swift" => "WarrenVPN",

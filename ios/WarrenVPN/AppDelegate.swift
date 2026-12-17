@@ -29,7 +29,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
 
     private(set) var tunnelStore: TunnelStore!
     nonisolated(unsafe) private(set) var tunnelManager: TunnelManager!
-    nonisolated(unsafe) private(set) var storePaymentManager: StorePaymentManager!
+    nonisolated(unsafe) private(set) var purchaseEntry: WarrenPurchaseEntry?
 
     private var proxyFactory: ProxyFactoryProtocol!
     private(set) var apiProxy: APIQuerying!
@@ -174,13 +174,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
         })
         tunnelManager.addObserver(settingsObserver)
 
-        // Warren has no Mullvad account number: the StoreKit credit goes
-        // through warren-api signed with the wallet key (the interactor
-        // talks to WarrenWalletInteractor), NOT the deleted apiProxy /
-        // accountProxy.
-        storePaymentManager = StorePaymentManager(
-            interactor: StorePaymentManagerInteractor(tunnelManager: tunnelManager)
-        )
+        purchaseEntry = WarrenPurchaseEntry(tunnelManager: tunnelManager)
 
         let apiRequestFactory = MullvadApiRequestFactory(
             apiContext: apiContext,
@@ -889,7 +883,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
                 NotificationManager.shared.updateNotifications()
 
                 Task {
-                    await self.storePaymentManager.start()
+                    await self.purchaseEntry?.start()
                     finish(nil)
                 }
             }

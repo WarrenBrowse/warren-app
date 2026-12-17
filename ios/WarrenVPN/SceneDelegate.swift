@@ -68,7 +68,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate, @preconcurrency Setting
 
         appCoordinator = ApplicationCoordinator(
             tunnelManager: tunnelManager,
-            storePaymentManager: appDelegate.storePaymentManager,
+            purchaseEntry: appDelegate.purchaseEntry,
             relayCacheTracker: appDelegate.relayCacheTracker,
             apiProxy: appDelegate.apiProxy,
             appPreferences: appDelegate.appPreferences,

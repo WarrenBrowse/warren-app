@@ -24,6 +24,27 @@ final class OnboardingBetaAccessTests: XCTestCase {
         XCTAssertEqual(OnboardingAccessStep(productEnvironment: "beta"), .betaAccess)
     }
 
+    /// The App Store build sells nothing (guidelines 3.1.1 and 3.1.3): its
+    /// subscription step states the account's standing and stops there, in the
+    /// Play build's words.
+    func testTheStoreBuildSubscriptionStepNamesNoPurchase() {
+        let offer = OnboardingFundingOffer(offersPurchase: false)
+
+        XCTAssertFalse(offer.offersPurchase)
+        XCTAssertEqual(offer.body, String(localized: "You don't have an active subscription yet.", table: "Onboarding"))
+        XCTAssertEqual(offer.noneFound, String(localized: "No active subscription found.", table: "Onboarding"))
+    }
+
+    func testABuildThatSellsInTheAppExplainsBuyingTime() {
+        let offer = OnboardingFundingOffer(offersPurchase: true)
+
+        XCTAssertTrue(offer.offersPurchase)
+        XCTAssertEqual(
+            offer.noneFound,
+            String(localized: "No active subscription found. Please purchase one first.", table: "Onboarding")
+        )
+    }
+
     func testAWalletThatAlreadyHoldsTimeIsShownItAndNotGrantedAgain() async {
         let account = FakeAccount(expiry: granted, grants: [])
         let model = OnboardingWizardModel()
