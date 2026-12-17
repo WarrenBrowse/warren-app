@@ -347,6 +347,7 @@ val appModule = module {
             tunnelState = get(),
             wallet = get(),
             clientVersion = BuildConfig.VERSION_NAME,
+            isPlayBuild = get<WarrenProductFlags>().isPlayBuild,
         )
     }
     single { ForumActivityOpenRequests() }

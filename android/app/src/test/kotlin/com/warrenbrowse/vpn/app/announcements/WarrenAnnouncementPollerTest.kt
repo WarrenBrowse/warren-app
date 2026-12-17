@@ -55,7 +55,8 @@ class WarrenAnnouncementPollerTest {
             tunnel,
             wallet,
             VERSION,
-            UnconfinedTestDispatcher(scheduler),
+            isPlayBuild = false,
+            io = UnconfinedTestDispatcher(scheduler),
         )
 
     @Test
@@ -304,6 +305,7 @@ class WarrenAnnouncementPollerTest {
                 """{"announcements":[{"id":"a1","headline":"one \" quote","body":"b",""" +
                     """"level":"error","cta":null,"voucher_campaign_id":null}],""" +
                     """"fetch":"rejected"}""",
+                isPlayBuild = false,
             )
 
         assertEquals("rejected", fetch)
@@ -321,8 +323,19 @@ class WarrenAnnouncementPollerTest {
     }
 
     @Test
+    fun the_play_build_keeps_the_card_and_drops_a_call_to_action_it_may_not_open() {
+        // The launch card's call to action is the download page, which offers the APK.
+        val (announcements, _) = parseAnnouncementsEnvelope(LAUNCH_CARD, isPlayBuild = true)
+
+        val card = announcements!!.single()
+        assertEquals("Production is open", card.headline)
+        assertNull(card.cta)
+    }
+
+    @Test
     fun the_envelope_parser_reports_an_unreadable_answer_as_no_answer_at_all() {
-        val (announcements, fetch) = parseAnnouncementsEnvelope("""{"announcements":42}""")
+        val (announcements, fetch) =
+            parseAnnouncementsEnvelope("""{"announcements":42}""", isPlayBuild = false)
 
         assertNull(announcements, "an empty set and an unreadable answer must not look the same")
         assertEquals("transport", fetch)

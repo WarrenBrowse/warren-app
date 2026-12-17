@@ -1,6 +1,7 @@
 package com.warrenbrowse.vpn.app.announcements
 
 import co.touchlab.kermit.Logger
+import com.warrenbrowse.vpn.lib.common.util.isPlayRestrictedLink
 import com.warrenbrowse.vpn.lib.model.WarrenAnnouncement
 import com.warrenbrowse.vpn.lib.model.WarrenAnnouncementCta
 import com.warrenbrowse.vpn.lib.model.WarrenNoticeLevel
@@ -81,6 +82,7 @@ class WarrenAnnouncementPoller(
     private val tunnelState: WarrenTunnelStateProvider,
     private val wallet: WalletRepository,
     private val clientVersion: String,
+    private val isPlayBuild: Boolean,
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) {
     /** Runs until cancelled: the caller scopes it to the visible lifecycle. */
@@ -137,7 +139,7 @@ class WarrenAnnouncementPoller(
         return if (raw == null) {
             WarrenAnnouncementCadence.FETCH_TRANSPORT
         } else {
-            val (announcements, fetch) = parseAnnouncementsEnvelope(raw)
+            val (announcements, fetch) = parseAnnouncementsEnvelope(raw, isPlayBuild)
             // Published on every readable cycle, the empty list included: that
             // is what takes the card down when the announcement is withdrawn or
             // lapses. An unreadable envelope publishes nothing at all, so a
@@ -263,7 +265,10 @@ class WarrenAnnouncementPoller(
  * erase a live announcement. A single unreadable ROW is dropped and the rest of the set still
  * shows, for the same reason in the other direction.
  */
-internal fun parseAnnouncementsEnvelope(rawJson: String): Pair<List<WarrenAnnouncement>?, String> =
+internal fun parseAnnouncementsEnvelope(
+    rawJson: String,
+    isPlayBuild: Boolean,
+): Pair<List<WarrenAnnouncement>?, String> =
     try {
         val root = Json.parseToJsonElement(rawJson).jsonObject
         val fetch =
@@ -284,7 +289,7 @@ internal fun parseAnnouncementsEnvelope(rawJson: String): Pair<List<WarrenAnnoun
                             WarrenNoticeLevel.of(
                                 row["level"]?.jsonPrimitive?.contentOrNull.orEmpty(),
                             ),
-                        cta = cta(row["cta"]),
+                        cta = cta(row["cta"], isPlayBuild),
                         voucherCampaignId =
                             row["voucher_campaign_id"]?.jsonPrimitive?.contentOrNull,
                     )
@@ -298,16 +303,21 @@ internal fun parseAnnouncementsEnvelope(rawJson: String): Pair<List<WarrenAnnoun
 
 /**
  * The call to action of one row, `null` when there is none. Rust has already refused a URL that is
- * not safe to render as a link, so nothing is checked again here beyond the two fields being there.
+ * not safe to render as a link. The Play build also drops one that leads to a checkout, a sales
+ * page or a download ([isPlayRestrictedLink]): the operator writes one document for every channel,
+ * and the card itself still shows.
  */
-private fun cta(element: kotlinx.serialization.json.JsonElement?): WarrenAnnouncementCta? {
+private fun cta(
+    element: kotlinx.serialization.json.JsonElement?,
+    isPlayBuild: Boolean,
+): WarrenAnnouncementCta? {
     val row = (element as? kotlinx.serialization.json.JsonObject) ?: return null
     val label = row["label"]?.jsonPrimitive?.contentOrNull
     val url = row["url"]?.jsonPrimitive?.contentOrNull
     return if (label.isNullOrEmpty() || url.isNullOrEmpty()) {
         null
     } else {
-        WarrenAnnouncementCta(label, url)
+        WarrenAnnouncementCta(label, url).takeUnless { isPlayBuild && isPlayRestrictedLink(url) }
     }
 }
 
