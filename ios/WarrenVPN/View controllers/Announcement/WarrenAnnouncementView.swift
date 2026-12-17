@@ -153,7 +153,7 @@ enum WarrenAnnouncementPresenter {
                 // The same external-link path every other Warren screen takes.
                 // Rust already refused a URL that is not safe to render as a
                 // link, so what arrives here is https with a plain host.
-                UIApplication.shared.open(url, options: [:], completionHandler: nil)
+                UIApplication.shared.open(WarrenWebsitePage.link(url), options: [:], completionHandler: nil)
             },
             onDismiss: { controller?.dismiss(animated: true) }
         )

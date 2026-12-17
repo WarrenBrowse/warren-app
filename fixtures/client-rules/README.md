@@ -36,6 +36,7 @@ everywhere is the definition of parity.
 | `incident_reports.json` | `mullvad-daemon` `warren_report_budget.rs` (the two budget constants, which the storm outcomes are a pure function of), `warren-jni` `incidents.rs` (every storm replayed through the Android copy of the bucket, and the exit-down reason code through the payload builder) | none (the reports are built and sent in Rust) | none (the daemon is the desktop's engine) | none (no incident reports on iOS yet) |
 | `forum_activity.json` | none (the digest's signature and freshness are `warren-forum`'s; how one user's badge is read out of it is per platform) | `ForumActivityFixtureTest` (`unreadForSlot`, `unreadLabel`, `forumHeaderButton`, `showsForumActivity`, `forumActivityWording`, and every monitor storm through `ForumActivityMonitor`) | `forum-activity-client-rules.spec.ts` (the same six, and the storms through `main/forum-activity-monitor.ts`) | `WarrenForumActivityTests` (`WarrenForumActivity` and the storms through `WarrenForumActivityMonitor`) |
 | `tall_script_languages.json` | none (text is laid out per platform) | `LineSpacingTest` (`WarrenLineSpacing.tallScriptLanguages` and `WarrenLineSpacing.of` over every case; the styles of `HomeTextStyles` and `warrenMaterial3Typography` in grown lines); the instrumented `TallScriptLinesTest` measures every shipped language on a device | none (the desktop sets CSS line boxes, which a mark overflows without moving the next line; Burmese measured clear on 2026-12-10) | `WarrenFontsTests` (`WarrenTextFace.tallScriptLanguages` and `WarrenTextFace.of` over every case; the shipped localizations measured against the system's own line pitch) |
+| `store_website_links.json` | none (links are opened per platform) | `StoreWebsiteLinkTest` (`appendHideNavOnPlayBuild` over every case, on the Play build and off it); `WebsiteLinkTest` in `:test:arch` holds every link a screen opens to `MainActivity.startActivity`, which applies it | none (no store distributes the desktop app) | `WarrenWebsitePageTests` (`WarrenWebsitePage.link` over every case, on the App Store build and off it; every screen reaches the site through `WarrenWebsitePage`) |
 | `scenery_framing.json` | none (the hero is drawn per platform, so no crate computes this) | `SceneryFramingFixtureTest` (`SceneryFraming.frame` over every case, the span bounds, `SceneryFraming.span` against the `skyFraming` column of the generated scenery table, `thumbnailTopRow`) | `scenery-framing.spec.ts` (`frameScenery` over every case, the span bounds, `framingSpan` against the `framing` column of `scenery.json`, `thumbnailTopRow`) | `SceneryFramingTests` (`SceneryFraming.frame` over every case in points, the span bounds, the `framings` rows and `feather_rows`, `SceneryViewController.framingSpan` against the generated `framing` column of `scenery.json`, `thumbnailTopRow`) |
 
 The exit choice has its vector in the contract sibling rather than here:
@@ -167,6 +168,19 @@ protector covers, so a tunnel between states swallows the lookup.
   `disconnecting_to_reconnect`, `blocking`, `failed_released`) and `expect` is
   `{verdict, class?}`. A state only one platform has stays out of the file and
   is covered by that platform's own test.
+
+### `store_website_links.json`
+
+The links a store build opens to the website (the Play build, the App Store
+build) carry the marker the website reads in its `src/app.html` to paint none
+of its chrome, which links the pricing page.
+
+- `marker`: the query parameter, `hide_nav`.
+- `cases[]`: `{name, url, store_build}`, where `store_build` is what a store
+  build opens for `url`. Every reader also holds every `url` unchanged on a
+  build outside the stores. A link is the website's when its scheme is http or
+  https and its host is `warren.ro` or one of its subdomains; the marker ends
+  the query, before any fragment, and is never added twice.
 
 ### `tall_script_languages.json`
 

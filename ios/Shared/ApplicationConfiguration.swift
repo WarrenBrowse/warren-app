@@ -62,31 +62,6 @@ enum ApplicationConfiguration {
     // Maximum file size for writing and reading logs.
     static let logMaximumFileSize: UInt64 = 131_072  // 128 kB.
 
-    // The website auto-detects the browser language, so the URLs below carry
-    // no language path segment; the `language` parameters are kept for call
-    // sites but unused.
-
-    /// Privacy policy URL.
-    static func privacyPolicyLink(for _: String) -> String {
-        "https://warren.ro/confidentialite"
-    }
-
-    /// Privacy first-steps guide URL.
-    static func privacyGuidesURL(for _: String) -> URL {
-        URL(string: "https://warren.ro/no-log")!
-    }
-
-    /// FAQ & Guides URL.
-    static func faqAndGuidesURL(for _: String) -> URL {
-        URL(string: "https://warren.ro/faq")!
-    }
-
-    /// Public help page (guest triage form, no account needed). Shown
-    /// under onboarding and login errors, matching the desktop app.
-    static var helpURL: URL {
-        URL(string: "https://warren.ro/aide")!
-    }
-
     /// Maximum number of simultaneously connected devices per account,
     /// matching the backend session-lease cap (warren-config
     /// MAX_DEVICES_PER_ACCOUNT) and the published terms.

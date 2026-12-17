@@ -23,8 +23,8 @@ enum WarrenAccountStandingText {
     static let abuseContact = "abuse@warrenbrowse.com"
 
     /// The page that states the strike rule and how to contest a warning or a
-    /// revocation, the one the desktop and Android link.
-    static let reportsURL = WarrenProductAnchors.current.websiteURL + "/signalements"
+    /// revocation, the one the desktop and Android link, as text quotes it.
+    static let reportsURL = WarrenWebsitePage.reports.address
 
     /// A day as the reader writes it. A strike is recorded at day precision,
     /// as midnight UTC, and a ban lapses on a day too, so both are formatted

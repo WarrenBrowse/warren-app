@@ -470,7 +470,7 @@ struct OnboardingStepLayout<Content: View, Actions: View>: View {
 /// (desktop `OnboardingForumHint`).
 struct OnboardingHelpLink: View {
     var body: some View {
-        Link(destination: ApplicationConfiguration.helpURL) {
+        Link(destination: WarrenWebsitePage.help.url) {
             HStack(spacing: 4) {
                 Text(String(localized: "Having trouble? Visit our help page", table: "Onboarding"))
                     .font(.warrenMicroSemiBold)

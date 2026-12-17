@@ -268,7 +268,7 @@ val uiModule = module {
     // holds the Mnemonic for the entry's lifetime, zeros it in
     // onCleared. Survives config changes; dies on process kill.
     viewModel { WarrenWalletBackupViewModel() }
-    viewModel { PrivacyDisclaimerViewModel(get(), playBuild()) }
+    viewModel { PrivacyDisclaimerViewModel(get()) }
     viewModel { SettingsViewModel(get(), get(), get(), playBuild()) }
     viewModel { ReportProblemViewModel(get()) }
     viewModel { ForumActivityViewModel(get(), get()) }

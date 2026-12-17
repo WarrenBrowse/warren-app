@@ -577,8 +577,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
             source: { [weak feed] in feed?.standing },
             dismissStore: appPreferences,
             openContestPage: {
-                guard let url = URL(string: WarrenAccountStandingText.reportsURL) else { return }
-                MainActor.assumeIsolated { UIApplication.shared.open(url) }
+                MainActor.assumeIsolated { UIApplication.shared.open(WarrenWebsitePage.reports.url) }
             }
         )
         feed.didChange = {

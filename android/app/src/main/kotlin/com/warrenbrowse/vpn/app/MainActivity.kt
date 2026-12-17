@@ -11,6 +11,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.core.net.toUri
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.util.Consumer
 import androidx.lifecycle.Lifecycle
@@ -49,6 +50,7 @@ import com.warrenbrowse.vpn.lib.common.constant.InternalIntentToken
 import com.warrenbrowse.vpn.lib.common.constant.KEY_OPEN_FORUM_ACTIVITY
 import com.warrenbrowse.vpn.lib.common.constant.KEY_REQUEST_VPN_PROFILE
 import com.warrenbrowse.vpn.lib.common.util.CreateVpnProfile
+import com.warrenbrowse.vpn.lib.common.util.appendHideNavOnPlayBuild
 import com.warrenbrowse.vpn.lib.common.util.prepareVpnSafe
 import com.warrenbrowse.vpn.lib.common.util.runCatchingCancellable
 import com.warrenbrowse.vpn.lib.model.PrepareError
@@ -58,6 +60,7 @@ import com.warrenbrowse.vpn.lib.repository.ForumIdentityRepository
 import com.warrenbrowse.vpn.lib.repository.SplashCompleteRepository
 import com.warrenbrowse.vpn.lib.repository.UserPreferencesRepository
 import com.warrenbrowse.vpn.lib.repository.WarrenLocalSettingsRepository
+import com.warrenbrowse.vpn.lib.repository.WarrenProductFlags
 import com.warrenbrowse.vpn.lib.repository.WarrenQuinnConnectInvoker
 import com.warrenbrowse.vpn.lib.ui.theme.AppTheme
 import com.warrenbrowse.vpn.lib.usecase.inappnotification.EnvStandDownUseCase
@@ -101,6 +104,7 @@ class MainActivity : AppCompatActivity(), AndroidScopeComponent {
     private val forumActivityOpenRequests by inject<ForumActivityOpenRequests>()
     private val localSettings by inject<WarrenLocalSettingsRepository>()
     private val forumIdentityRepository by inject<ForumIdentityRepository>()
+    private val productFlags by inject<WarrenProductFlags>()
 
     private fun dispatchWarrenConnect() {
         // Route the post-VPN-profile-grant connect (and the already-prepared
@@ -274,6 +278,21 @@ class MainActivity : AppCompatActivity(), AndroidScopeComponent {
         super.onDestroy()
     }
 
+    // Every link a screen opens starts here, from a dialog too: Compose gives
+    // each dialog window its own LocalUriHandler, so a handler provided at the
+    // root of the content would miss the links opened from one.
+    override fun startActivity(intent: Intent, options: Bundle?) {
+        val link = intent.dataString?.takeIf { intent.action == Intent.ACTION_VIEW }
+        val opened = link?.appendHideNavOnPlayBuild(productFlags.isPlayBuild)
+        val started =
+            if (opened != null && opened != link) {
+                Intent(intent).setDataAndType(opened.toUri(), intent.type)
+            } else {
+                intent
+            }
+        super.startActivity(started, options)
+    }
+
     private fun handleIntent(intent: Intent) {
         when (val action = intent.action) {
             // The activity is exported, so any app may send this action: only
@@ -376,22 +395,22 @@ class MainActivity : AppCompatActivity(), AndroidScopeComponent {
             Prepared -> dispatchWarrenConnect()
         }
     }
-
-    private fun ComponentActivity.intents() =
-        callbackFlow<Intent> {
-            send(intent)
-            // The launching intent is consumed once. A rotation or a low-memory
-            // recreation re-delivers it otherwise, and a `forum-login` link that
-            // was already approved (or expired) came back as a fresh prompt whose
-            // approval could only meet "unknown session".
-            if (intent.action == Intent.ACTION_VIEW) {
-                setIntent(Intent(Intent.ACTION_MAIN))
-            }
-
-            val listener = Consumer<Intent> { intent -> trySend(intent) }
-
-            addOnNewIntentListener(listener)
-
-            awaitClose { removeOnNewIntentListener(listener) }
-        }
 }
+
+internal fun ComponentActivity.intents() =
+    callbackFlow<Intent> {
+        send(intent)
+        // The launching intent is consumed once. A rotation or a low-memory
+        // recreation re-delivers it otherwise, and a `forum-login` link that
+        // was already approved (or expired) came back as a fresh prompt whose
+        // approval could only meet "unknown session".
+        if (intent.action == Intent.ACTION_VIEW) {
+            setIntent(Intent(Intent.ACTION_MAIN))
+        }
+
+        val listener = Consumer<Intent> { intent -> trySend(intent) }
+
+        addOnNewIntentListener(listener)
+
+        awaitClose { removeOnNewIntentListener(listener) }
+    }

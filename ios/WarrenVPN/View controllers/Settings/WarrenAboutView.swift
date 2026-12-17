@@ -78,18 +78,18 @@ public struct WarrenAboutView: View {
             if WarrenWebsitePage.home.isLinked {
                 linkRow(
                     label: String(localized: "Visit warren.ro", table: "Settings", comment: "About → marketing site link"),
-                    url: WarrenProductAnchors.current.websiteURL,
+                    page: .home,
                     icon: "safari"
                 )
             }
             linkRow(
                 label: String(localized: "Privacy policy", table: "Settings", comment: ""),
-                url: WarrenProductAnchors.current.websiteURL + "/confidentialite",
+                page: .privacyPolicy,
                 icon: "lock.shield"
             )
             linkRow(
                 label: String(localized: "Terms of use", table: "Settings", comment: ""),
-                url: WarrenProductAnchors.current.websiteURL + "/cgu",
+                page: .termsOfUse,
                 icon: "doc.text"
             )
             Button(action: { showsLicenses = true }) {
@@ -129,8 +129,12 @@ public struct WarrenAboutView: View {
         )
     }
 
+    private func linkRow(label: String, page: WarrenWebsitePage, icon: String) -> some View {
+        linkRow(label: label, url: page.url.absoluteString, spokenAddress: page.address, icon: icon)
+    }
+
     @ViewBuilder
-    private func linkRow(label: String, url: String, icon: String) -> some View {
+    private func linkRow(label: String, url: String, spokenAddress: String? = nil, icon: String) -> some View {
         Button(action: { Self.openURL(url) }) {
             HStack {
                 Image(systemName: icon)
@@ -155,7 +159,7 @@ public struct WarrenAboutView: View {
                 table: "Settings",
                 comment: "VoiceOver hint formatted with the URL"
             )
-            .replacingOccurrences(of: "%@", with: url)
+            .replacingOccurrences(of: "%@", with: spokenAddress ?? url)
         )
     }
 

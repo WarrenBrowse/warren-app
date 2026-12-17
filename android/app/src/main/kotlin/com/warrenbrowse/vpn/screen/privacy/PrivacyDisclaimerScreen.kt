@@ -36,7 +36,6 @@ import com.warrenbrowse.vpn.app.MainActivity
 import com.warrenbrowse.vpn.common.compose.CollectSideEffectWithLifecycle
 import com.warrenbrowse.vpn.core.Navigator
 import com.warrenbrowse.vpn.feature.login.api.OnboardingNavKey
-import com.warrenbrowse.vpn.lib.common.util.appendHideNavOnPlayBuild
 import com.warrenbrowse.vpn.lib.ui.component.ScaffoldWithTopBar
 import com.warrenbrowse.vpn.lib.ui.component.drawVerticalScrollbar
 import com.warrenbrowse.vpn.lib.ui.designsystem.PrimaryButton
@@ -56,7 +55,7 @@ import org.koin.androidx.compose.koinViewModel
 private fun PreviewPrivacyDisclaimerScreen() {
     AppTheme {
         PrivacyDisclaimerScreen(
-            state = PrivacyDisclaimerViewState(isStartingService = false, isPlayBuild = false),
+            state = PrivacyDisclaimerViewState(isStartingService = false),
             onAcceptClicked = {},
         )
     }
@@ -119,7 +118,7 @@ fun PrivacyDisclaimerScreen(state: PrivacyDisclaimerViewState, onAcceptClicked: 
                 ),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            Content(state.isPlayBuild)
+            Content()
 
             ButtonPanel(state.isStartingService, onAcceptClicked)
         }
@@ -127,7 +126,7 @@ fun PrivacyDisclaimerScreen(state: PrivacyDisclaimerViewState, onAcceptClicked: 
 }
 
 @Composable
-private fun Content(isPlayBuild: Boolean) {
+private fun Content() {
     Column {
         Text(
             text = stringResource(id = R.string.privacy_disclaimer_title),
@@ -155,7 +154,7 @@ private fun Content(isPlayBuild: Boolean) {
 
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = buildPrivacyPolicyAnnotatedString(isPlayBuild),
+                text = buildPrivacyPolicyAnnotatedString(),
                 modifier = Modifier.padding(end = Dimens.miniPadding),
                 style = MaterialTheme.typography.bodyMedium,
             )
@@ -172,12 +171,8 @@ private fun Content(isPlayBuild: Boolean) {
 }
 
 @Composable
-private fun buildPrivacyPolicyAnnotatedString(isPlayBuild: Boolean) = buildAnnotatedString {
-    withLink(
-        LinkAnnotation.Url(
-            stringResource(R.string.privacy_policy_url).appendHideNavOnPlayBuild(isPlayBuild),
-        ),
-    ) {
+private fun buildPrivacyPolicyAnnotatedString() = buildAnnotatedString {
+    withLink(LinkAnnotation.Url(stringResource(R.string.privacy_policy_url))) {
         withStyle(
             style =
                 SpanStyle(

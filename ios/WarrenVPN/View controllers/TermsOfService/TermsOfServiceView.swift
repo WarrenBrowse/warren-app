@@ -44,7 +44,7 @@ struct TermsOfServiceView: View {
                 Text(
                     LocalizedStringKey(
                         stringLiteral:
-                            "[\(privacyPolicyText)](\(ApplicationConfiguration.privacyPolicyLink(for :ApplicationLanguage.currentLanguage.id)))"
+                            "[\(privacyPolicyText)](\(WarrenWebsitePage.privacyPolicy.url.absoluteString))"
                     )
                 )
                 .font(.warrenSmall)

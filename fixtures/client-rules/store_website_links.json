@@ -1,0 +1,32 @@
+{
+  "_comment": "The links to the Warren website a store build opens (the Play build on Android, the App Store build on iOS) carry the `hide_nav` query parameter, which makes the site paint no menu, install button, breadcrumb or footer: that chrome links the pricing page, and both stores forbid an in-app path to a purchase. The website is warren.ro and its subdomains, over http or https. Every other link, and every link on a build outside the stores, opens exactly as written. `store_build` is what a store build opens for `url`; a reader also holds every `url` unchanged on a build outside the stores.",
+  "version": 1,
+  "marker": "hide_nav",
+  "cases": [
+    { "name": "page", "url": "https://warren.ro/confidentialite", "store_build": "https://warren.ro/confidentialite?hide_nav" },
+    { "name": "fragment_kept_after_the_marker", "url": "https://warren.ro/en/privacy#rights", "store_build": "https://warren.ro/en/privacy?hide_nav#rights" },
+    { "name": "query_kept", "url": "https://warren.ro/aide?topic=dns", "store_build": "https://warren.ro/aide?topic=dns&hide_nav" },
+    { "name": "query_and_fragment_kept", "url": "https://warren.ro/aide?topic=dns#form", "store_build": "https://warren.ro/aide?topic=dns&hide_nav#form" },
+    { "name": "fragment_with_a_question_mark", "url": "https://warren.ro/faq#why?", "store_build": "https://warren.ro/faq?hide_nav#why?" },
+    { "name": "empty_query", "url": "https://warren.ro/cgu?", "store_build": "https://warren.ro/cgu?hide_nav" },
+    { "name": "already_marked", "url": "https://warren.ro/cgu?hide_nav", "store_build": "https://warren.ro/cgu?hide_nav" },
+    { "name": "already_marked_with_a_value", "url": "https://warren.ro/cgu?lang=en&hide_nav=1", "store_build": "https://warren.ro/cgu?lang=en&hide_nav=1" },
+    { "name": "a_parameter_that_only_starts_like_the_marker", "url": "https://warren.ro/aide?hide_navigation=1", "store_build": "https://warren.ro/aide?hide_navigation=1&hide_nav" },
+    { "name": "site_root", "url": "https://warren.ro/", "store_build": "https://warren.ro/?hide_nav" },
+    { "name": "site_origin", "url": "https://warren.ro", "store_build": "https://warren.ro?hide_nav" },
+    { "name": "beta_site", "url": "https://beta.warren.ro/signalements", "store_build": "https://beta.warren.ro/signalements?hide_nav" },
+    { "name": "host_in_capitals", "url": "https://WARREN.ro/cgu", "store_build": "https://WARREN.ro/cgu?hide_nav" },
+    { "name": "plain_http", "url": "http://warren.ro/cgu", "store_build": "http://warren.ro/cgu?hide_nav" },
+    { "name": "explicit_port", "url": "https://warren.ro:443/cgu", "store_build": "https://warren.ro:443/cgu?hide_nav" },
+    { "name": "forum", "url": "https://forum.warrenbrowse.com/t/help/12", "store_build": "https://forum.warrenbrowse.com/t/help/12" },
+    { "name": "api", "url": "https://api.warrenbrowse.com/updates/desktop/ios.json", "store_build": "https://api.warrenbrowse.com/updates/desktop/ios.json" },
+    { "name": "checkout", "url": "https://checkout.warrenbrowse.com/", "store_build": "https://checkout.warrenbrowse.com/" },
+    { "name": "app_store_listing", "url": "https://apps.apple.com/app/id6846878515", "store_build": "https://apps.apple.com/app/id6846878515" },
+    { "name": "play_listing", "url": "https://play.google.com/store/apps/details?id=com.warrenbrowse.vpn", "store_build": "https://play.google.com/store/apps/details?id=com.warrenbrowse.vpn" },
+    { "name": "play_market", "url": "market://details?id=com.warrenbrowse.vpn", "store_build": "market://details?id=com.warrenbrowse.vpn" },
+    { "name": "mail_to_the_site_domain", "url": "mailto:support@warren.ro", "store_build": "mailto:support@warren.ro" },
+    { "name": "lookalike_host", "url": "https://notwarren.ro/cgu", "store_build": "https://notwarren.ro/cgu" },
+    { "name": "site_name_as_a_subdomain_elsewhere", "url": "https://warren.ro.example.com/cgu", "store_build": "https://warren.ro.example.com/cgu" },
+    { "name": "site_name_as_userinfo", "url": "https://warren.ro@example.com/cgu", "store_build": "https://warren.ro@example.com/cgu" }
+  ]
+}

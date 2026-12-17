@@ -14,27 +14,22 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-data class PrivacyDisclaimerViewState(val isStartingService: Boolean, val isPlayBuild: Boolean)
+data class PrivacyDisclaimerViewState(val isStartingService: Boolean)
 
-class PrivacyDisclaimerViewModel(
-    private val userPreferencesRepository: UserPreferencesRepository,
-    isPlayBuild: Boolean,
-) : ViewModel() {
+class PrivacyDisclaimerViewModel(private val userPreferencesRepository: UserPreferencesRepository) :
+    ViewModel() {
 
     private val _isStartingService = MutableStateFlow(false)
 
     val uiState =
         _isStartingService
             .map { isStartingService ->
-                PrivacyDisclaimerViewState(
-                    isStartingService = isStartingService,
-                    isPlayBuild = isPlayBuild,
-                )
+                PrivacyDisclaimerViewState(isStartingService = isStartingService)
             }
             .stateIn(
                 viewModelScope,
                 SharingStarted.WhileSubscribed(VIEW_MODEL_STOP_TIMEOUT),
-                PrivacyDisclaimerViewState(false, isPlayBuild),
+                PrivacyDisclaimerViewState(false),
             )
 
     private val _uiSideEffect = Channel<PrivacyDisclaimerUiSideEffect>()

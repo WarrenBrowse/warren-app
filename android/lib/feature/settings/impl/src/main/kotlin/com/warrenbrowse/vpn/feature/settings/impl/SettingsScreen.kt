@@ -44,7 +44,6 @@ import com.warrenbrowse.vpn.feature.settings.api.WarrenWalletSettingsNavKey
 import com.warrenbrowse.vpn.feature.splittunneling.api.SplitTunnelingNavKey
 import com.warrenbrowse.vpn.lib.common.Lc
 import com.warrenbrowse.vpn.lib.common.util.WebsitePage
-import com.warrenbrowse.vpn.lib.common.util.appendHideNavOnPlayBuild
 import com.warrenbrowse.vpn.lib.model.ThemePreference
 import com.warrenbrowse.vpn.lib.repository.WarrenLocalSettingsRepository
 import com.warrenbrowse.vpn.lib.repository.WarrenNetworkInfoProvider
@@ -340,7 +339,7 @@ private fun LazyListScope.content(
                 WebsitePage.FAQ -> FaqAndGuides()
                 WebsitePage.TERMS_OF_USE -> TermsOfUse()
                 WebsitePage.REFUND_POLICY -> RefundPolicy()
-                WebsitePage.PRIVACY_POLICY -> PrivacyPolicy(state)
+                WebsitePage.PRIVACY_POLICY -> PrivacyPolicy()
             }
         }
     }
@@ -435,13 +434,11 @@ private fun TermsOfUse() {
 }
 
 @Composable
-private fun PrivacyPolicy(state: SettingsUiState) {
+private fun PrivacyPolicy() {
     val privacyPolicyLabel = stringResource(id = R.string.privacy_policy_label)
 
     val openPrivacyPolicy =
-        LocalUriHandler.current.createUriHook(
-            stringResource(R.string.privacy_policy_url).appendHideNavOnPlayBuild(state.isPlayBuild),
-        )
+        LocalUriHandler.current.createUriHook(stringResource(R.string.privacy_policy_url))
 
     ExternalLinkListItem(
         title = privacyPolicyLabel,

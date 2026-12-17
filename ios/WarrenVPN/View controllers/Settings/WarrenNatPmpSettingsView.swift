@@ -257,12 +257,10 @@ public struct WarrenNatPmpSettingsView: View {
     private var abuseNotice: some View {
         Text(String(localized: "A forwarded port is reachable from the internet. If a third party reports abuse coming from it, Warren closes the port and records a warning on the account; three warnings within 90 days revoke access.", table: "Settings"))
             .foregroundColor(.white.opacity(0.7))
-        if let url = URL(string: Self.abuseReportsURL) {
-            Button(String(localized: "Details, and how to contest a warning", table: "Settings")) {
-                openURL(url)
-            }
-            .font(.warrenMicro)
+        Button(String(localized: "Details, and how to contest a warning", table: "Settings")) {
+            openURL(WarrenWebsitePage.reports.url)
         }
+        .font(.warrenMicro)
     }
 
     private var preferredPortRow: some View {
@@ -423,10 +421,6 @@ public struct WarrenNatPmpSettingsView: View {
     static func hasStandingToShow(_ standing: WarrenAccountStanding) -> Bool {
         standing.ban?.inForce == true || !standing.strikes.isEmpty
     }
-
-    /// The page that states the strike rule and the way to contest one, the
-    /// same the Android screen links.
-    static let abuseReportsURL = WarrenAccountStandingText.reportsURL
 
     private static func lifetimeLabel(_ seconds: UInt32) -> String {
         let formatter = DateComponentsFormatter()
