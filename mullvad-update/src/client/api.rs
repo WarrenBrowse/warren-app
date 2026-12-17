@@ -398,6 +398,50 @@ mod test {
         server.abort();
     }
 
+    /// The store listings promise that the version check sends no identifier,
+    /// no app version and no system version. Android fetches its manifest
+    /// through this client, so the header names it puts on the wire are that
+    /// promise: a User-Agent would carry the client and its version.
+    #[tokio::test]
+    async fn the_metadata_request_carries_no_user_agent_and_no_identifying_header() {
+        let sent = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+        let mut server = mockito::Server::new_async().await;
+        let recorded = Arc::clone(&sent);
+        let _mock = server
+            .mock("GET", "/android.json")
+            .match_request(move |request| {
+                let mut names = recorded.lock().unwrap();
+                names.extend(
+                    request
+                        .headers()
+                        .keys()
+                        .map(|name| name.as_str().to_owned()),
+                );
+                true
+            })
+            .with_status(404)
+            .create_async()
+            .await;
+
+        let url = format!("{}/android.json", server.url());
+        HttpVersionInfoProvider::get(&url, None, None, None)
+            .await
+            .expect_err("the stand-in serves no manifest");
+
+        let names = sent.lock().unwrap().clone();
+        assert!(
+            names.contains(&"host".to_owned()),
+            "no request reached the server"
+        );
+        let shared_by_every_install = ["host", "accept", "accept-encoding"];
+        for name in &names {
+            assert!(
+                shared_by_every_install.contains(&name.as_str()),
+                "the version check sent `{name}`"
+            );
+        }
+    }
+
     /// Test HTTP version info provider
     ///
     /// We're not testing the correctness of [version] here, only the HTTP client
