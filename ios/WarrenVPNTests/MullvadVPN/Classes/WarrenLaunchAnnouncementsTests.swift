@@ -357,13 +357,59 @@ final class WarrenLaunchAnnouncementsTests: XCTestCase {
         XCTAssertNil(feed.announcements.first?.voucherCode)
     }
 
+    /// The operator writes one document for every channel. The App Store build
+    /// may not open a checkout, a sales page or a download (guidelines 3.1.1,
+    /// 3.1.3 and 2.5.2), so it drops such a call to action and keeps the card.
+    func testTheStoreBuildKeepsTheCardAndDropsACallToActionItMayNotOpen() async {
+        let feed = makeFeed(read: { _ in .verified(Self.launchCards) }, isStoreBuild: true)
+
+        await feed.refresh()
+
+        XCTAssertEqual(feed.announcements.map(\.id), ["download", "blog"])
+        XCTAssertNil(feed.announcements[0].cta)
+        XCTAssertEqual(feed.announcements[1].cta, Self.launchCards.announcements[1].cta)
+    }
+
+    func testABuildOutsideTheStoreKeepsEveryCallToAction() async {
+        let feed = makeFeed(read: { _ in .verified(Self.launchCards) }, isStoreBuild: false)
+
+        await feed.refresh()
+
+        XCTAssertEqual(feed.announcements, Self.launchCards.announcements)
+    }
+
+    private static let launchCards = WarrenVerifiedAnnouncements(
+        announcements: [
+            WarrenAnnouncement(
+                id: "download",
+                headline: "Production is open",
+                body: "Get the production app.",
+                level: .warning,
+                cta: WarrenAnnouncementCta(label: "Get Warren", url: URL(string: "https://warren.ro/telecharger")!)
+            ),
+            WarrenAnnouncement(
+                id: "blog",
+                headline: "What changed",
+                body: "The release notes.",
+                level: .info,
+                cta: WarrenAnnouncementCta(
+                    label: "Read",
+                    url: URL(string: "https://warren.ro/blog/production-is-open")!
+                )
+            ),
+        ],
+        activeUntil: Date().addingTimeInterval(3600)
+    )
+
     private func makeFeed(
         read: @escaping (String) async -> WarrenAnnouncementsRead,
         voucher: @escaping (String) async -> WarrenCampaignVoucherAnswer = { _ in .outside },
-        address: @escaping () async -> String? = { "wbAAAA" }
+        address: @escaping () async -> String? = { "wbAAAA" },
+        isStoreBuild: Bool = false
     ) -> WarrenLaunchAnnouncements {
         WarrenLaunchAnnouncements(
             currentVersion: "2026.3",
+            isStoreBuild: isStoreBuild,
             backend: WarrenLaunchAnnouncements.Backend(
                 read: read,
                 address: address,

@@ -317,7 +317,10 @@ final class SettingsDataSource: UITableViewDiffableDataSource<SettingsDataSource
         if WarrenWalletKeychain.exists() {
             miscItems.append(.warrenForumSignInCode)
         }
-        miscItems += [.faq, .warrenTheme, .language]
+        if WarrenWebsitePage.faq.isLinked {
+            miscItems.append(.faq)
+        }
+        miscItems += [.warrenTheme, .language]
         snapshot.appendItems(miscItems, toSection: .misc)
         #if DEBUG
             snapshot.appendItems([.debugOptions], toSection: .misc)

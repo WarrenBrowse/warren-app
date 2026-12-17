@@ -103,6 +103,7 @@ final class WarrenLaunchAnnouncements: @unchecked Sendable {
 
     private let logger = Logger(label: "WarrenLaunchAnnouncements")
     private let currentVersion: String
+    private let isStoreBuild: Bool
     private let backend: Backend
     private let lock = NSLock()
     private var held: WarrenHeldAnnouncements = .empty
@@ -126,9 +127,11 @@ final class WarrenLaunchAnnouncements: @unchecked Sendable {
 
     init(
         currentVersion: String = Bundle.main.productVersion,
+        isStoreBuild: Bool = WarrenProductAnchors.current.isStoreBuild,
         backend: Backend
     ) {
         self.currentVersion = currentVersion
+        self.isStoreBuild = isStoreBuild
         self.backend = backend
     }
 
@@ -206,9 +209,26 @@ final class WarrenLaunchAnnouncements: @unchecked Sendable {
         }
         publish(
             WarrenHeldAnnouncements(
-                announcements: await withCodes(verified.announcements),
+                announcements: await withCodes(verified.announcements.map(openable)),
                 activeUntil: verified.activeUntil
             )
+        )
+    }
+
+    /// The operator writes one document for every channel. The App Store
+    /// build drops a call to action it may not open (`isStoreRestrictedLink`)
+    /// and still shows the card.
+    private func openable(_ announcement: WarrenAnnouncement) -> WarrenAnnouncement {
+        guard isStoreBuild, let cta = announcement.cta, isStoreRestrictedLink(cta.url.absoluteString) else {
+            return announcement
+        }
+        return WarrenAnnouncement(
+            id: announcement.id,
+            headline: announcement.headline,
+            body: announcement.body,
+            level: announcement.level,
+            voucherCampaignID: announcement.voucherCampaignID,
+            voucherCode: announcement.voucherCode
         )
     }
 

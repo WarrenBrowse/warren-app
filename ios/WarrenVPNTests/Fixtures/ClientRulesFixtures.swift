@@ -7,6 +7,8 @@
 
 import Foundation
 
+@testable import WarrenRustRuntime
+
 /// The cross-platform client-rule fixtures (`fixtures/client-rules/README.md`
 /// at the repository root), read here the way the Rust crates, the JVM suite
 /// and the desktop suite read them: one file, several readers, no copy.
@@ -75,5 +77,16 @@ enum ClientRulesFixtures {
     /// A field the fixture may leave out, defaulting to `fallback`.
     static func bool(_ object: [String: Any], _ key: String, or fallback: Bool) -> Bool {
         object[key] as? Bool ?? fallback
+    }
+
+    /// One row of `product_env.json` (`prod`, `staging`, `beta`), decoded the
+    /// way the compiled table is.
+    static func productRow(_ name: String) throws -> WarrenProductAnchors {
+        let environments = try object(try load("product_env.json"), "environments")
+        let data = try JSONSerialization.data(withJSONObject: try object(environments, name))
+        guard let row = WarrenProductAnchors.decode(String(decoding: data, as: UTF8.self)) else {
+            throw Failure.notAnObject(name)
+        }
+        return row
     }
 }

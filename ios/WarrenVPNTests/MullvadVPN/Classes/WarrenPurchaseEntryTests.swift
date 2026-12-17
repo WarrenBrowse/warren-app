@@ -31,7 +31,7 @@ final class WarrenPurchaseEntryTests: XCTestCase {
     func testTheStoreBuildMakesNoPurchaseEntryAndNoStoreKitManager() throws {
         var made = 0
 
-        let entry = WarrenPurchaseEntry(anchors: try Self.row("prod")) {
+        let entry = WarrenPurchaseEntry(anchors: try ClientRulesFixtures.productRow("prod")) {
             made += 1
             return Self.makeStorePaymentManager()
         }
@@ -41,7 +41,7 @@ final class WarrenPurchaseEntryTests: XCTestCase {
     }
 
     func testABuildThatSellsInTheAppOpensTheCheckoutOfItsOwnChannel() throws {
-        let staging = try Self.row("staging")
+        let staging = try ClientRulesFixtures.productRow("staging")
 
         let entry = try XCTUnwrap(WarrenPurchaseEntry(anchors: staging) { Self.makeStorePaymentManager() })
 
@@ -90,14 +90,6 @@ final class WarrenPurchaseEntryTests: XCTestCase {
     private static func swiftFiles(under directory: URL) throws -> [URL] {
         let enumerator = try XCTUnwrap(FileManager.default.enumerator(at: directory, includingPropertiesForKeys: nil))
         return enumerator.compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
-    }
-
-    private static func row(_ name: String) throws -> WarrenProductAnchors {
-        let fixture = try ClientRulesFixtures.load("product_env.json")
-        let environments = try ClientRulesFixtures.object(fixture, "environments")
-        let row = try ClientRulesFixtures.object(environments, name)
-        let data = try JSONSerialization.data(withJSONObject: row)
-        return try XCTUnwrap(WarrenProductAnchors.decode(String(decoding: data, as: UTF8.self)))
     }
 
     private static func makeStorePaymentManager() -> StorePaymentManager {

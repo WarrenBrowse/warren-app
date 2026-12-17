@@ -216,6 +216,12 @@ FILES_TO_ADD = {
   # The one way into a purchase, which the App Store build never makes.
   "WarrenVPN/Classes/WarrenPurchaseEntry.swift" => "WarrenVPN",
   "WarrenVPNTests/MullvadVPN/Classes/WarrenPurchaseEntryTests.swift" => "WarrenVPNTests",
+  # The website pages a build may link, none that sells on the App Store build.
+  "WarrenVPN/Classes/WarrenWebsitePage.swift" => "WarrenVPN",
+  "WarrenVPNTests/MullvadVPN/Classes/WarrenWebsitePageTests.swift" => "WarrenVPNTests",
+  # The links the App Store build may not open, the rule Android's Play build keeps.
+  "WarrenVPN/Classes/WarrenStoreRestrictedLink.swift" => "WarrenVPN",
+  "WarrenVPNTests/MullvadVPN/Classes/WarrenStoreRestrictedLinkTests.swift" => "WarrenVPNTests",
 
   # Coexistence: this build stands down when a higher-priority product
   # environment (prod, then staging) is installed beside it.

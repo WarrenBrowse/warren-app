@@ -29,12 +29,23 @@ import WarrenTypes
 /// Where the forced-update gate and the "update available" notice send the
 /// user to get a newer build.
 ///
-/// Warren has no App Store listing yet, so this is the download page, the
-/// same one Android ships as `download_url`. It was the Mullvad VPN listing
-/// id inherited from upstream, which sent a user the gate had locked out of
-/// Warren to another company's app.
+/// The App Store updates the build it distributes, and App Review refuses an
+/// app that sends its users elsewhere for one, so that build opens its own
+/// listing and raises no update banner (the Play build does the same). The
+/// other builds are installed from their channel's download page, the one
+/// Android ships as `download_url`.
 enum WarrenAppStoreListing {
-    static let url = URL(string: WarrenProductAnchors.current.downloadURL)!
+    static let appleID = "6846878515"
+
+    static let url = url(for: .current)
+
+    static func url(for anchors: WarrenProductAnchors) -> URL {
+        URL(string: anchors.isStoreBuild ? "https://apps.apple.com/app/id\(appleID)" : anchors.downloadURL)!
+    }
+
+    static func raisesUpdateBanner(for anchors: WarrenProductAnchors) -> Bool {
+        !anchors.isStoreBuild
+    }
 }
 
 /// Last verified manifest verdict, persisted across launches.

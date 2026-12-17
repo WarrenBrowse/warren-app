@@ -442,11 +442,18 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
         tunnelSettingsUpdater: SettingsUpdater
 
     ) {
-        let appVersionService = AppVersionService(
-            urlSession: URLSession.shared,
-            appPreferences: appPreferences,
-            mainAppBundleIdentifier: ApplicationTarget.mainApp.bundleIdentifier
-        )
+        let updateBanner: [NotificationProvider] =
+            WarrenAppStoreListing.raisesUpdateBanner(for: .current)
+            ? [
+                NewAppVersionInAppNotificationProvider(
+                    tunnelManager: tunnelManager,
+                    appVersionService: AppVersionService(
+                        urlSession: URLSession.shared,
+                        appPreferences: appPreferences,
+                        mainAppBundleIdentifier: ApplicationTarget.mainApp.bundleIdentifier
+                    )
+                )
+            ] : []
 
         NotificationManager.shared.notificationProviders = [
             LatestChangesNotificationProvider(appPreferences: appPreferences),
@@ -457,10 +464,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
                 isNotificationEnabled: appPreferences.notificationSettings.isAccountNotificationEnabled,
                 notificationSettingsUpdater: notificationSettingsUpdater, tunnelManager: tunnelManager),
             AccountExpiryInAppNotificationProvider(tunnelManager: tunnelManager),
-            NewAppVersionInAppNotificationProvider(
-                tunnelManager: tunnelManager,
-                appVersionService: appVersionService
-            ),
+        ] + updateBanner + [
             WarrenFailoverNotificationProvider(acknowledgeStore: appPreferences),
             makeEnvStandDownNotificationProvider(),
             makeAnnouncementNotificationProvider(),

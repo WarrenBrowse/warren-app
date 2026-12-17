@@ -174,6 +174,25 @@ final class WarrenAppVersionGateTests: XCTestCase {
         .deletingLastPathComponent()
         .deletingLastPathComponent()
 
+    // MARK: - Where an update comes from
+
+    /// The App Store updates the build it distributes, and App Review refuses
+    /// an app that sends its users elsewhere for one: the gate opens the store
+    /// listing there, and the update banner is never raised.
+    func testTheStoreBuildUpdatesFromItsAppStoreListingOnly() throws {
+        let prod = try ClientRulesFixtures.productRow("prod")
+
+        XCTAssertEqual(WarrenAppStoreListing.url(for: prod).absoluteString, "https://apps.apple.com/app/id6846878515")
+        XCTAssertFalse(WarrenAppStoreListing.raisesUpdateBanner(for: prod))
+    }
+
+    func testABuildOutsideTheStoreUpdatesFromItsChannelDownloadPage() throws {
+        let beta = try ClientRulesFixtures.productRow("beta")
+
+        XCTAssertEqual(WarrenAppStoreListing.url(for: beta).absoluteString, beta.downloadURL)
+        XCTAssertTrue(WarrenAppStoreListing.raisesUpdateBanner(for: beta))
+    }
+
     // MARK: - Soft update-available path
 
     func testUpdateAvailableWhenManifestListsNewerVersion() {

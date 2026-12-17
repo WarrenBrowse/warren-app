@@ -75,11 +75,13 @@ public struct WarrenAboutView: View {
                 url: WarrenProductAnchors.current.forumPublicURL,
                 icon: "bubble.left.and.bubble.right"
             )
-            linkRow(
-                label: String(localized: "Visit warren.ro", table: "Settings", comment: "About → marketing site link"),
-                url: WarrenProductAnchors.current.websiteURL,
-                icon: "safari"
-            )
+            if WarrenWebsitePage.home.isLinked {
+                linkRow(
+                    label: String(localized: "Visit warren.ro", table: "Settings", comment: "About → marketing site link"),
+                    url: WarrenProductAnchors.current.websiteURL,
+                    icon: "safari"
+                )
+            }
             linkRow(
                 label: String(localized: "Privacy policy", table: "Settings", comment: ""),
                 url: WarrenProductAnchors.current.websiteURL + "/confidentialite",
