@@ -7,6 +7,7 @@
 //
 
 import Foundation
+import WarrenRustRuntime
 import WarrenSettings
 import WarrenTypes
 import UserNotifications
@@ -19,12 +20,15 @@ final class AccountExpirySystemNotificationProvider: NotificationProvider, Syste
     private var notificationSettingsObserver: NotificationSettingsObserver?
     private var accountHasExpired = false
     private var isNotificationEnabled: Bool = true
+    private let offersPurchase: Bool
 
     init(
         isNotificationEnabled: Bool,
         notificationSettingsUpdater: NotificationSettingsUpdater,
-        tunnelManager: TunnelManager
+        tunnelManager: TunnelManager,
+        offersPurchase: Bool = WarrenProductAnchors.current.offersPurchase
     ) {
+        self.offersPurchase = offersPurchase
         super.init()
         self.isNotificationEnabled = isNotificationEnabled
 
@@ -152,47 +156,55 @@ extension AccountExpirySystemNotificationProvider {
     }
 
     private var formattedRemainingDurationBody: String? {
-        guard !accountHasExpired else { return expiredText }
+        Self.body(
+            expired: accountHasExpired,
+            daysLeft: accountExpiry.daysRemaining(for: .system)?.day,
+            timeLeft: timeLeft,
+            offersPurchase: offersPurchase
+        )
+    }
 
-        switch accountExpiry.daysRemaining(for: .system)?.day {
+    /// The notification's body: the time left when the account is close to
+    /// expiry (`daysLeft` whole days, `timeLeft` as words), or that it ran out.
+    /// The App Store build may not point at a purchase outside the app, so it
+    /// states the fact alone, in the out-of-time screen's words once expired.
+    static func body(expired: Bool, daysLeft: Int?, timeLeft: String?, offersPurchase: Bool) -> String? {
+        if expired {
+            guard offersPurchase else {
+                return NSLocalizedString("You have no more VPN time left on this account. ", comment: "")
+                    .trimmingCharacters(in: .whitespaces)
+            }
+            return NSLocalizedString(
+                "Blocking internet: Your time on this account has expired. "
+                    + "To continue using the internet, please add more time or disconnect the VPN.",
+                comment: ""
+            )
+        }
+        switch daysLeft {
         case .none:
             return nil
-        case 1:
-            return singleDayText
+        case 1 where offersPurchase:
+            return NSLocalizedString(
+                "You have one day left on this account. Please add more time to continue using the VPN.",
+                comment: ""
+            )
         default:
-            return multipleDaysText
+            return timeLeft.map {
+                String(format: NSLocalizedString("You have %@ left on this account.", comment: ""), $0.lowercased())
+            }
         }
     }
 
-    private var expiredText: String {
-        NSLocalizedString(
-            "Blocking internet: Your time on this account has expired. "
-                + "To continue using the internet, please add more time or disconnect the VPN.",
-            comment: ""
-        )
-    }
-
-    private var singleDayText: String {
-        NSLocalizedString(
-            "You have one day left on this account. Please add more time to continue using the VPN.",
-            comment: ""
-        )
-    }
-
-    private var multipleDaysText: String? {
+    private var timeLeft: String? {
         guard
             let expiryDate = accountExpiry.expiryDate,
-            let nextTriggerDate = accountExpiry.nextTriggerDate(for: .system),
-            let duration = CustomDateComponentsFormatting.localizedString(
-                from: nextTriggerDate,
-                to: expiryDate,
-                unitsStyle: .full
-            )
+            let nextTriggerDate = accountExpiry.nextTriggerDate(for: .system)
         else { return nil }
 
-        return String(
-            format: NSLocalizedString("You have %@ left on this account.", comment: ""),
-            duration.lowercased()
+        return CustomDateComponentsFormatting.localizedString(
+            from: nextTriggerDate,
+            to: expiryDate,
+            unitsStyle: .full
         )
     }
 }

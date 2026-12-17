@@ -181,3 +181,48 @@ final class AccountExpiryBannerCopyTests: XCTestCase {
         XCTAssertEqual(AccountExpiryInAppNotificationProvider.body(offersPurchase: false), "")
     }
 }
+
+/// The system notification raised as the account runs out. A build that sells
+/// in the app asks for more time; the App Store build states that the access
+/// ends soon or has ended, in the words of the Play build's banner and of the
+/// out-of-time screen, and asks for nothing.
+final class AccountExpirySystemNotificationCopyTests: XCTestCase {
+    private typealias Provider = AccountExpirySystemNotificationProvider
+
+    func testABuildThatSellsInTheAppAsksForMoreTime() {
+        XCTAssertEqual(
+            Provider.body(expired: true, daysLeft: nil, timeLeft: nil, offersPurchase: true),
+            NSLocalizedString(
+                "Blocking internet: Your time on this account has expired. "
+                    + "To continue using the internet, please add more time or disconnect the VPN.",
+                comment: ""
+            )
+        )
+        XCTAssertEqual(
+            Provider.body(expired: false, daysLeft: 1, timeLeft: "1 day", offersPurchase: true),
+            NSLocalizedString(
+                "You have one day left on this account. Please add more time to continue using the VPN.",
+                comment: ""
+            )
+        )
+    }
+
+    func testTheStoreBuildStatesThatTheAccessEndsOrEndedWithoutAskingToBuy() {
+        XCTAssertEqual(
+            Provider.body(expired: true, daysLeft: nil, timeLeft: nil, offersPurchase: false),
+            "You have no more VPN time left on this account."
+        )
+        XCTAssertEqual(
+            Provider.body(expired: false, daysLeft: 1, timeLeft: "1 day", offersPurchase: false),
+            "You have 1 day left on this account."
+        )
+        XCTAssertEqual(
+            Provider.body(expired: false, daysLeft: 3, timeLeft: "3 days", offersPurchase: false),
+            "You have 3 days left on this account."
+        )
+    }
+
+    func testNoBodyBeforeTheAccountIsCloseToExpiry() {
+        XCTAssertNil(Provider.body(expired: false, daysLeft: nil, timeLeft: nil, offersPurchase: false))
+    }
+}
