@@ -2733,7 +2733,8 @@ pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_accountClosed<'lo
 
 /// Deletes the account of `mnemonic`'s wallet from the server (signed
 /// `DELETE /v1/account`): its subscription and every record tied to its key.
-/// `true` once the server holds nothing of it ([`crate::account_deletion`]).
+/// `true` once the server holds nothing of it
+/// ([`warren_standing::account_deletion::deleted`]).
 /// Rides the protected transport, so it leaves with the tunnel up, down or
 /// blocking. Blocks on a network call: invoke off the main thread.
 #[unsafe(no_mangle)]
@@ -2751,7 +2752,7 @@ pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_deleteAccount<'lo
     drop(phrase);
     let answer =
         runtime.block_on(async { warren_standing::api_auth::noted(client.delete_account().await) });
-    let deleted = crate::account_deletion::deleted(&answer);
+    let deleted = warren_standing::account_deletion::deleted(&answer);
     if !deleted {
         // The class only: the error's body may echo identity material.
         match answer {

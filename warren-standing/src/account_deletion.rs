@@ -1,13 +1,15 @@
 //! Deleting the wallet's account from the server (signed `DELETE /v1/account`):
-//! what its answer means for the app, host-tested; the signed call is
-//! Android-gated in `android_jni`.
+//! what its answer means for the app. Shared by both mobile FFIs, which make
+//! the signed call and then log the device out only once this says the
+//! account is gone, so a refused deletion leaves the wallet in place.
 
 use warren_api::ClientError;
 
 /// Whether the server's answer leaves the account deleted. A 404 counts: the
 /// server held no subscription for this key but purged every other record tied
 /// to it before answering.
-pub(crate) fn deleted(answer: &Result<(), ClientError>) -> bool {
+#[must_use]
+pub fn deleted(answer: &Result<(), ClientError>) -> bool {
     matches!(
         answer,
         Ok(()) | Err(ClientError::ServerStatus { status: 404, .. })

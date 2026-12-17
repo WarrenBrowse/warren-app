@@ -16,6 +16,45 @@ protocol AccountDeletionBackEnd: Sendable {
     func deleteAccount(accountNumber: String) async throws
 }
 
+/// Why an account deletion stopped short, in the words Android uses.
+enum AccountDeletionError: LocalizedError, Equatable {
+    /// The server kept the account: nothing changed, on the server or on this
+    /// device.
+    case notDeleted
+    /// The server deleted the account but its wallet is still on this device.
+    /// A logout finishes the job.
+    case deletedWalletKept
+
+    var errorDescription: String? {
+        switch self {
+        case .notDeleted:
+            NSLocalizedString("Could not delete the account. Nothing was changed. Try again.", comment: "")
+        case .deletedWalletKept:
+            NSLocalizedString(
+                "The account was deleted from Warren's servers, but this device is still logged in. Log out to finish.",
+                comment: ""
+            )
+        }
+    }
+}
+
+/// Deleting the account removes it from the server first (signed
+/// `DELETE /v1/account`, whose answer the Rust FFI reads with the rule Android
+/// shares, a 404 included), then logs this device out: a server that kept the
+/// account leaves the wallet in place, so the user can still reach what they
+/// paid for.
+struct WarrenAccountDeletion: Sendable {
+    /// Whether the server holds nothing of the account any more.
+    var deleteOnServer: @Sendable () async -> Bool
+    /// The normal device logout; whether the wallet left the Keychain.
+    var logOut: @Sendable () async -> Bool
+
+    func run() async throws {
+        guard await deleteOnServer() else { throw AccountDeletionError.notDeleted }
+        guard await logOut() else { throw AccountDeletionError.deletedWalletKept }
+    }
+}
+
 struct TunnelManagerAccountDeletionBackEnd: AccountDeletionBackEnd {
     let tunnelManager: TunnelManager
 
@@ -23,28 +62,18 @@ struct TunnelManagerAccountDeletionBackEnd: AccountDeletionBackEnd {
         tunnelManager.deviceState.accountData?.number
     }
 
-    /// Warren account deletion: delete the subscription server-side
-    /// (signed `DELETE /v1/account`), then wipe the local wallet. A 404
-    /// means the wallet has no subscription bound, which is the desired
-    /// end state, so we proceed to the local wipe. Any other server /
-    /// transport failure aborts before the wallet is wiped, so the user
-    /// does not lose their identity while the subscription record
-    /// lingers.
     func deleteAccount(accountNumber: String) async throws {
-        let walletInteractor = WarrenWalletInteractor()
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Swift.Error>) in
-            walletInteractor.deleteServerAccount { result in
-                switch result {
-                case .success:
-                    continuation.resume()
-                case let .failure(.account(.server(status, _))) where status == 404:
-                    continuation.resume()
-                case let .failure(error):
-                    continuation.resume(throwing: error)
+        let tunnelManager = tunnelManager
+        try await WarrenAccountDeletion(
+            deleteOnServer: {
+                await withCheckedContinuation { continuation in
+                    WarrenWalletInteractor().deleteServerAccount { result in
+                        continuation.resume(returning: (try? result.get()) != nil)
+                    }
                 }
-            }
-        }
-        await WarrenWalletLogout.perform(tunnelManager: tunnelManager)
+            },
+            logOut: { await WarrenWalletLogout.perform(tunnelManager: tunnelManager) }
+        ).run()
     }
 }
 

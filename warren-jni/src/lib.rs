@@ -101,11 +101,6 @@ mod flow_owner;
 #[cfg(any(test, target_os = "android"))]
 mod purchase_claim;
 
-// What the server's answer to an account deletion means (host-tested); the
-// signed call is Android-gated in `android_jni`.
-#[cfg(any(test, target_os = "android"))]
-mod account_deletion;
-
 // Moving a session off a node that refuses its dials or announces a drain:
 // the pure reaction, host-tested; the supervisor hook and the drain channel
 // that feed it are Android-gated in `tunnel`.

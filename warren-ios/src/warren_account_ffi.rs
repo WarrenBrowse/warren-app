@@ -28,7 +28,7 @@
 //! (documented type-agnostic: it reclaims any `CString` this crate
 //! produces). Envelope shapes:
 //! - `{"ok":true,"expires_at":<u64>}`            (subscription / voucher)
-//! - `{"ok":true}`                               (delete)
+//! - `{"ok":true}`                               (delete, a 404 included)
 //! - `{"ok":true,"code":"<code>"|null}`          (campaign lookup)
 //! - `{"ok":false,"error":"<msg>"}`              (input / transport error)
 //! - `{"ok":false,"error":"<msg>","status":<u16>}` (server non-2xx; the
@@ -379,11 +379,19 @@ pub unsafe extern "C" fn warren_account_delete(seed: *const u8) -> *mut c_char {
             Err(error) => return err_input_json(&format!("runtime unavailable: {error}")),
         };
         let client = client_for_seed(&seed);
-        match handle.block_on(client.delete_account()) {
-            Ok(()) => into_cstring(json!({ "ok": true }).to_string()),
-            Err(error) => err_client_json(&error),
-        }
+        deletion_envelope(&handle.block_on(client.delete_account()))
     })
+}
+
+/// `{"ok":true}` once the server holds nothing of the account, a 404
+/// included (the rule Android reads too,
+/// [`warren_standing::account_deletion::deleted`]); the error envelope of the
+/// refusal otherwise, on which the app keeps the wallet.
+fn deletion_envelope(answer: &Result<(), ClientError>) -> *mut c_char {
+    match answer {
+        Err(error) if !warren_standing::account_deletion::deleted(answer) => err_client_json(error),
+        _ => into_cstring(json!({ "ok": true }).to_string()),
+    }
 }
 
 /// Reads the ledger directory argument of the standing calls.
@@ -471,4 +479,37 @@ fn now_unix_secs() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn envelope(answer: &Result<(), ClientError>) -> serde_json::Value {
+        let raw = deletion_envelope(answer);
+        assert!(!raw.is_null());
+        // SAFETY: `raw` was produced by `into_cstring` and is reclaimed once.
+        let text = unsafe { CString::from_raw(raw) };
+        serde_json::from_str(text.to_str().expect("utf-8")).expect("json")
+    }
+
+    fn status(status: u16) -> Result<(), ClientError> {
+        Err(ClientError::ServerStatus {
+            status,
+            body: String::new(),
+        })
+    }
+
+    #[test]
+    fn an_account_the_server_held_no_subscription_for_reads_as_deleted() {
+        assert_eq!(envelope(&status(404)), json!({ "ok": true }));
+    }
+
+    #[test]
+    fn a_refused_deletion_carries_the_server_status_and_nothing_reads_it_as_deleted() {
+        let refused = envelope(&status(503));
+
+        assert_eq!(refused["ok"], json!(false));
+        assert_eq!(refused["status"], json!(503));
+    }
 }

@@ -331,3 +331,72 @@ final class AccountDeletionViewModelTests: XCTestCase {
         XCTAssertThrowsError(try viewModel.validate(input: wrong).get())
     }
 }
+
+/// The account leaves the server first and this device after: a deletion the
+/// server refuses leaves the wallet in place, so the user keeps what they paid
+/// for, and the words of each stop are Android's.
+final class WarrenAccountDeletionTests: XCTestCase {
+    private final class Calls: @unchecked Sendable {
+        var logOuts = 0
+    }
+
+    func test_aDeletionTheServerRefusesLogsNothingOutAndSaysNothingChanged() async {
+        let calls = Calls()
+        let deletion = WarrenAccountDeletion(
+            deleteOnServer: { false },
+            logOut: {
+                calls.logOuts += 1
+                return true
+            }
+        )
+
+        await assertDeletion(deletion, stopsWith: .notDeleted)
+        XCTAssertEqual(calls.logOuts, 0, "a refused deletion must leave the wallet on this device")
+        XCTAssertEqual(
+            AccountDeletionError.notDeleted.errorDescription,
+            NSLocalizedString("Could not delete the account. Nothing was changed. Try again.", comment: "")
+        )
+    }
+
+    func test_aDeletionTheServerTookLogsThisDeviceOut() async throws {
+        let calls = Calls()
+        let deletion = WarrenAccountDeletion(
+            deleteOnServer: { true },
+            logOut: {
+                calls.logOuts += 1
+                return true
+            }
+        )
+
+        try await deletion.run()
+
+        XCTAssertEqual(calls.logOuts, 1)
+    }
+
+    func test_aWalletThatStaysAfterTheServerDeletedTheAccountAsksToLogOut() async {
+        let deletion = WarrenAccountDeletion(deleteOnServer: { true }, logOut: { false })
+
+        await assertDeletion(deletion, stopsWith: .deletedWalletKept)
+        XCTAssertEqual(
+            AccountDeletionError.deletedWalletKept.errorDescription,
+            NSLocalizedString(
+                "The account was deleted from Warren's servers, but this device is still logged in. Log out to finish.",
+                comment: ""
+            )
+        )
+    }
+
+    private func assertDeletion(
+        _ deletion: WarrenAccountDeletion,
+        stopsWith expected: AccountDeletionError,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) async {
+        do {
+            try await deletion.run()
+            XCTFail("the deletion went through", file: file, line: line)
+        } catch {
+            XCTAssertEqual(error as? AccountDeletionError, expected, file: file, line: line)
+        }
+    }
+}

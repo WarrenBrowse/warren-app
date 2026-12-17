@@ -16173,6 +16173,148 @@
         }
       }
     },
+    "Could not delete the account. Nothing was changed. Try again.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذّر حذف الحساب. لم يتغير أي شيء. حاول مرة أخرى."
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kunne ikke slette kontoen. Intet blev ændret. Prøv igen."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Konto konnte nicht gelöscht werden. Es wurde nichts geändert. Versuchen Sie es erneut."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se ha podido eliminar la cuenta. No se ha cambiado nada. Inténtalo de nuevo."
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حذف حساب ممکن نشد. چیزی تغییر نکرد. دوباره تلاش کنید."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tilin poistaminen epäonnistui. Mitään ei muutettu. Yritä uudelleen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de supprimer le compte. Rien n'a été modifié. Réessayez."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile eliminare l'account. Non è stato modificato nulla. Riprova."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アカウントを削除できませんでした。何も変更されていません。もう一度お試しください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "계정을 삭제하지 못했습니다. 아무것도 변경되지 않았습니다. 다시 시도하세요."
+          }
+        },
+        "my": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "အကောင့်ကို ဖျက်၍ မရပါ။ ဘာမှ မပြောင်းလဲပါ။ ထပ်ကြိုးစားပါ။"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kunne ikke slette kontoen. Ingenting ble endret. Prøv igjen."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kan het account niet verwijderen. Er is niets gewijzigd. Probeer het opnieuw."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie udało się usunąć konta. Nic nie zostało zmienione. Spróbuj ponownie."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível eliminar a conta. Nada foi alterado. Tente novamente."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contul nu a putut fi șters. Nu s-a modificat nimic. Încercați din nou."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось удалить учётную запись. Ничего не изменилось. Попробуйте ещё раз."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Det gick inte att radera kontot. Inget ändrades. Försök igen."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ไม่สามารถลบบัญชีได้ ไม่มีการเปลี่ยนแปลงใดๆ ลองอีกครั้ง"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hesap silinemedi. Hiçbir şey değiştirilmedi. Yeniden deneyin."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не вдалося видалити обліковий запис. Нічого не змінено. Спробуйте ще раз."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法删除账户。未做任何更改。请重试。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法刪除帳戶。未進行任何變更。請重試。"
+          }
+        }
+      }
+    },
     "Could not disconnect the device. Try again.": {
       "localizations": {
         "ar": {
@@ -82283,6 +82425,148 @@
           "stringUnit": {
             "state": "translated",
             "value": "Warren 支援服務無法接收記錄檔。您這邊沒有問題，請稍後再試。"
+          }
+        }
+      }
+    },
+    "The account was deleted from Warren's servers, but this device is still logged in. Log out to finish.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حُذف الحساب من خوادم Warren، لكن هذا الجهاز لا يزال مسجّل الدخول. سجّل الخروج للإنهاء."
+          }
+        },
+        "da": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kontoen blev slettet fra Warrens servere, men denne enhed er stadig logget ind. Log af for at afslutte."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Konto wurde von den Servern von Warren gelöscht, aber dieses Gerät ist noch angemeldet. Melden Sie sich ab, um den Vorgang abzuschließen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La cuenta se ha eliminado de los servidores de Warren, pero la sesión sigue abierta en este dispositivo. Cierra sesión para terminar."
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حساب از سرورهای Warren حذف شد، اما این دستگاه هنوز وارد حساب است. برای پایان کار از حساب خارج شوید."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tili poistettiin Warrenin palvelimilta, mutta tämä laite on yhä kirjautuneena. Kirjaudu ulos viimeistelläksesi."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le compte a été supprimé des serveurs de Warren, mais la session reste ouverte sur cet appareil. Déconnectez-vous pour terminer."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'account è stato eliminato dai server di Warren, ma questo dispositivo ha ancora la sessione aperta. Esci per completare."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アカウントは Warren のサーバーから削除されましたが、この端末はまだログインしたままです。ログアウトして完了してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "계정이 Warren 서버에서 삭제되었지만 이 기기는 아직 로그인되어 있습니다. 완료하려면 로그아웃하세요."
+          }
+        },
+        "my": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "အကောင့်ကို Warren ဆာဗာများမှ ဖျက်ပြီးပါပြီ၊ သို့သော် ဤစက်ပစ္စည်းတွင် ဝင်ထားဆဲဖြစ်သည်။ အပြီးသတ်ရန် ထွက်ပါ။"
+          }
+        },
+        "nb": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kontoen ble slettet fra Warrens servere, men denne enheten er fortsatt logget inn. Logg ut for å fullføre."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het account is van de servers van Warren verwijderd, maar dit apparaat is nog aangemeld. Meld je af om te voltooien."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konto zostało usunięte z serwerów Warren, ale to urządzenie jest nadal zalogowane. Wyloguj się, aby zakończyć."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A conta foi eliminada dos servidores da Warren, mas a sessão continua iniciada neste dispositivo. Termine a sessão para concluir."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contul a fost șters de pe serverele Warren, dar acest dispozitiv este încă conectat la cont. Deconectați-vă pentru a finaliza."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Учётная запись удалена с серверов Warren, но на этом устройстве вы всё ещё в системе. Выйдите, чтобы завершить."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kontot raderades från Warrens servrar, men den här enheten är fortfarande inloggad. Logga ut för att slutföra."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ลบบัญชีออกจากเซิร์ฟเวอร์ของ Warren แล้ว แต่อุปกรณ์นี้ยังคงลงชื่อเข้าใช้อยู่ ลงชื่อออกเพื่อดำเนินการให้เสร็จ"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hesap Warren sunucularından silindi, ancak bu cihazda oturum hâlâ açık. Tamamlamak için oturumu kapatın."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обліковий запис видалено із серверів Warren, але на цьому пристрої ви досі в системі. Вийдіть, щоб завершити."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "账户已从 Warren 的服务器上删除，但此设备仍处于登录状态。请退出以完成操作。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "帳戶已從 Warren 的伺服器上刪除，但此裝置仍在登入狀態。請登出以完成操作。"
           }
         }
       }
