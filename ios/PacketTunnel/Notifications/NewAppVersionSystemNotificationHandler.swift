@@ -6,44 +6,50 @@
 //  Copyright © 2026 Mullvad VPN AB. All rights reserved.
 //
 
+import UserNotifications
 import WarrenLogging
 import WarrenREST
 import WarrenSettings
 import WarrenTypes
-import UserNotifications
 
 final class NewAppVersionSystemNotificationHandler {
     private let appVersionService: AppVersionService
     private let settingsUpdater: SettingsUpdater
-    private var tunnelSettings: LatestTunnelSettings
     private var observer: SettingsObserverBlock!
+    // The extension runs for days and "Force all apps" can be toggled meanwhile.
+    // Settings arrive on the tunnel's queue, the version check reads from its task.
+    private let lock = NSLock()
+    private var forceAllApps: Bool
 
     init(
         appVersionService: AppVersionService,
         settingsUpdater: SettingsUpdater,
-        tunnelSettings: LatestTunnelSettings
+        tunnelSettings: LatestTunnelSettings,
+        notify: @escaping () -> Void = NewAppVersionSystemNotificationHandler.sendSystemNotification
     ) {
         self.settingsUpdater = settingsUpdater
         self.appVersionService = appVersionService
-        self.tunnelSettings = tunnelSettings
+        self.forceAllApps = tunnelSettings.includeAllNetworks.includeAllNetworksIsEnabled
 
         self.observer = SettingsObserverBlock(
             didUpdateSettings: { [weak self] latestTunnelSettings in
-                self?.tunnelSettings = latestTunnelSettings
+                guard let self else { return }
+                lock.withLock {
+                    forceAllApps = latestTunnelSettings.includeAllNetworks.includeAllNetworksIsEnabled
+                }
             }
         )
         self.settingsUpdater.addObserver(observer)
 
         self.appVersionService.onNewAppVersion = { [weak self] in
-            if tunnelSettings.includeAllNetworks.includeAllNetworksIsEnabled {
-                self?.sendSystemNotification()
-            }
+            guard let self, lock.withLock({ forceAllApps }) else { return }
+            notify()
         }
 
         appVersionService.scheduleTimer(deadline: .nextCheck)
     }
 
-    private func sendSystemNotification() {
+    static func sendSystemNotification() {
         let content = UNMutableNotificationContent()
         content.title = NSLocalizedString("Update available", comment: "")
         content.body = String(

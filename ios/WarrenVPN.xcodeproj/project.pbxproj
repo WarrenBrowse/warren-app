@@ -657,6 +657,8 @@
 		7A9CCCC32A96302800DD6A34 /* ApplicationCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A9CCCB12A96302800DD6A34 /* ApplicationCoordinator.swift */; };
 		7A9CCCC42A96302800DD6A34 /* TunnelCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A9CCCB22A96302800DD6A34 /* TunnelCoordinator.swift */; };
 		7A9ED2A72F3CA781005BC0D9 /* NewAppVersionSystemNotificationHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A9ED2A62F3CA77B005BC0D9 /* NewAppVersionSystemNotificationHandler.swift */; };
+		C9D1A93DAE44B3DE358B660A /* NewAppVersionSystemNotificationHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A9ED2A62F3CA77B005BC0D9 /* NewAppVersionSystemNotificationHandler.swift */; };
+		031D2CF29738F8883AD50FA8 /* NewAppVersionSystemNotificationHandlerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7382DB9225B605E4205793AD /* NewAppVersionSystemNotificationHandlerTests.swift */; };
 		7A9F29352CAA8829005F2089 /* AccessMethodsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A9F29342CAA8823005F2089 /* AccessMethodsTests.swift */; };
 		7A9F29392CABFAFC005F2089 /* InfoHeaderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A9F29382CABFAEC005F2089 /* InfoHeaderView.swift */; };
 		7A9F293B2CAC4443005F2089 /* InfoHeaderConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A9F293A2CAC4420005F2089 /* InfoHeaderConfig.swift */; };
@@ -2316,6 +2318,7 @@
 		7A9CCCB12A96302800DD6A34 /* ApplicationCoordinator.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ApplicationCoordinator.swift; sourceTree = "<group>"; };
 		7A9CCCB22A96302800DD6A34 /* TunnelCoordinator.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = TunnelCoordinator.swift; sourceTree = "<group>"; };
 		7A9ED2A62F3CA77B005BC0D9 /* NewAppVersionSystemNotificationHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewAppVersionSystemNotificationHandler.swift; sourceTree = "<group>"; };
+		7382DB9225B605E4205793AD /* NewAppVersionSystemNotificationHandlerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewAppVersionSystemNotificationHandlerTests.swift; sourceTree = "<group>"; };
 		7A9F29342CAA8823005F2089 /* AccessMethodsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessMethodsTests.swift; sourceTree = "<group>"; };
 		7A9F29382CABFAEC005F2089 /* InfoHeaderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InfoHeaderView.swift; sourceTree = "<group>"; };
 		7A9F293A2CAC4420005F2089 /* InfoHeaderConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InfoHeaderConfig.swift; sourceTree = "<group>"; };
@@ -3123,6 +3126,7 @@
 				B952F23DA76E69854876D1B5 /* WarrenConnectingStuckNotificationProviderTests.swift */,
 				1CC92EF81A4B7C459704C600 /* WarrenPathHealthNotificationProviderTests.swift */,
 				0A016154A670BFC75F77FB5B /* NotificationBannerTests.swift */,
+				7382DB9225B605E4205793AD /* NewAppVersionSystemNotificationHandlerTests.swift */,
 			);
 			path = Notifications;
 			sourceTree = "<group>";
@@ -6278,6 +6282,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				44DD7D272B6D18FB0005F67F /* MockTunnelInteractor.swift in Sources */,
+				C9D1A93DAE44B3DE358B660A /* NewAppVersionSystemNotificationHandler.swift in Sources */,
+				031D2CF29738F8883AD50FA8 /* NewAppVersionSystemNotificationHandlerTests.swift in Sources */,
 				7AF36A9A2CA2964200E1D497 /* AnyIPAddressTests.swift in Sources */,
 				7A5869C32B5820CE00640D27 /* IPOverrideRepositoryTests.swift in Sources */,
 				F0A086902C22D6A700BF83E7 /* TunnelSettingsStrategyTests.swift in Sources */,
