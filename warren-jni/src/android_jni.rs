@@ -2731,6 +2731,39 @@ pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_accountClosed<'lo
     jboolean::from(warren_standing::api_auth::closed_accounts().is_address_closed(&address))
 }
 
+/// Deletes the account of `mnemonic`'s wallet from the server (signed
+/// `DELETE /v1/account`): its subscription and every record tied to its key.
+/// `true` once the server holds nothing of it ([`crate::account_deletion`]).
+/// Rides the protected transport, so it leaves with the tunnel up, down or
+/// blocking. Blocks on a network call: invoke off the main thread.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_warrenbrowse_vpn_jni_WarrenJni_deleteAccount<'local>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    mnemonic: JString<'local>,
+) -> jboolean {
+    let jnix_env = JnixEnv::from(env);
+    let phrase = Zeroizing::new(String::from_java(&jnix_env, mnemonic));
+    let (Some(runtime), Ok(client)) = (runtime(), protected_client(&phrase)) else {
+        log::warn!("deleteAccount: no runtime or no wallet");
+        return jboolean::from(false);
+    };
+    drop(phrase);
+    let answer =
+        runtime.block_on(async { warren_standing::api_auth::noted(client.delete_account().await) });
+    let deleted = crate::account_deletion::deleted(&answer);
+    if !deleted {
+        // The class only: the error's body may echo identity material.
+        match answer {
+            Err(warren_api::ClientError::ServerStatus { status, .. }) => {
+                log::warn!("deleteAccount: refused by the server ({status})");
+            }
+            _ => log::warn!("deleteAccount: transport failed"),
+        }
+    }
+    jboolean::from(deleted)
+}
+
 /// Redeem a subscription voucher (`POST /v1/register`). Binds the wallet
 /// pubkey to a new subscription. The request is unsigned (the pubkey is
 /// carried in the body), so only the wallet pubkey is derived from the

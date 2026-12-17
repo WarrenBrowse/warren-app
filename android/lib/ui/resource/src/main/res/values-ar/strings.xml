@@ -415,6 +415,12 @@
     <string name="wallet_settings_done">تم</string>
     <string name="wallet_settings_erase_confirm_action">تسجيل الخروج</string>
     <string name="wallet_settings_erase_failed">تعذّر إزالة المحفظة من هذا الجهاز. حاول مرة أخرى.</string>
+    <string name="account_delete">حذف الحساب</string>
+    <string name="account_delete_confirm_title">حذف هذا الحساب؟</string>
+    <string name="account_delete_body">يحذف هذا الإجراء الحساب من خوادم Warren، مع الوقت المتبقي فيه والأجهزة المرتبطة به، ثم يسجّل خروج هذا الجهاز. لا يمكن التراجع عن ذلك.</string>
+    <string name="account_delete_ack">أفهم أن الوقت المتبقي في هذا الحساب سيُفقد نهائيًا.</string>
+    <string name="account_delete_failed">تعذّر حذف الحساب. لم يتغير أي شيء. حاول مرة أخرى.</string>
+    <string name="account_deleted_logout_failed">حُذف الحساب من خوادم Warren، لكن هذا الجهاز لا يزال مسجّل الدخول. سجّل الخروج للإنهاء.</string>
     <string name="settings_warren_tunnel">إعدادات شبكة VPN</string>
     <string name="subscription_redeem_voucher">استبدال القسيمة</string>
     <string name="subscription_authorization_cancelled">تم إلغاء التفويض.</string>

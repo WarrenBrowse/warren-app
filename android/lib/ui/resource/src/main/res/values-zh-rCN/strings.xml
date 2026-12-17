@@ -395,6 +395,12 @@
     <string name="wallet_settings_done">完成</string>
     <string name="wallet_settings_erase_confirm_action">退出</string>
     <string name="wallet_settings_erase_failed">无法从此设备移除钱包。请重试。</string>
+    <string name="account_delete">删除账户</string>
+    <string name="account_delete_confirm_title">删除此账户？</string>
+    <string name="account_delete_body">这会将账户连同剩余时间和关联的设备一并从 Warren 的服务器上删除，然后让此设备退出。此操作无法撤销。</string>
+    <string name="account_delete_ack">我明白此账户的剩余时间将永久失去。</string>
+    <string name="account_delete_failed">无法删除账户。未做任何更改。请重试。</string>
+    <string name="account_deleted_logout_failed">账户已从 Warren 的服务器上删除，但此设备仍处于登录状态。请退出以完成操作。</string>
     <string name="settings_warren_tunnel">VPN 设置</string>
     <string name="subscription_redeem_voucher">兑换</string>
     <string name="subscription_authorization_cancelled">授权已取消。</string>

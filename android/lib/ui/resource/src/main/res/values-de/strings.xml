@@ -399,6 +399,12 @@
     <string name="wallet_settings_done">Fertig</string>
     <string name="wallet_settings_erase_confirm_action">Abmelden</string>
     <string name="wallet_settings_erase_failed">Die Wallet konnte nicht von diesem Gerät entfernt werden. Versuchen Sie es erneut.</string>
+    <string name="account_delete">Konto löschen</string>
+    <string name="account_delete_confirm_title">Dieses Konto löschen?</string>
+    <string name="account_delete_body">Dadurch wird das Konto samt verbleibender Zeit und verknüpften Geräten von den Servern von Warren gelöscht und dieses Gerät anschließend abgemeldet. Dies kann nicht rückgängig gemacht werden.</string>
+    <string name="account_delete_ack">Mir ist bewusst, dass die verbleibende Zeit dieses Kontos endgültig verloren geht.</string>
+    <string name="account_delete_failed">Das Konto konnte nicht gelöscht werden. Es wurde nichts geändert. Versuchen Sie es erneut.</string>
+    <string name="account_deleted_logout_failed">Das Konto wurde von den Servern von Warren gelöscht, aber dieses Gerät ist noch angemeldet. Melden Sie sich ab, um den Vorgang abzuschließen.</string>
     <string name="settings_warren_tunnel">VPN-Einstellungen</string>
     <string name="subscription_redeem_voucher">Gutschein einlösen</string>
     <string name="subscription_authorization_cancelled">Autorisierung abgebrochen.</string>

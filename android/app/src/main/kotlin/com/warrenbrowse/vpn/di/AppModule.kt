@@ -74,6 +74,7 @@ import com.warrenbrowse.vpn.lib.repository.UserPreferencesMigration
 import com.warrenbrowse.vpn.lib.repository.UserPreferencesRepository
 import com.warrenbrowse.vpn.lib.repository.UserPreferencesSerializer
 import com.warrenbrowse.vpn.lib.repository.WalletRepository
+import com.warrenbrowse.vpn.lib.repository.WarrenAccountDeletionBridge
 import com.warrenbrowse.vpn.lib.repository.WarrenAccountStandingRepository
 import com.warrenbrowse.vpn.lib.repository.WarrenAccountStandingState
 import com.warrenbrowse.vpn.lib.repository.WarrenAnnouncementRepository
@@ -106,6 +107,7 @@ import com.warrenbrowse.vpn.lib.repository.WarrenSubscriptionInvoker
 import com.warrenbrowse.vpn.lib.repository.WarrenSupportReporter
 import com.warrenbrowse.vpn.lib.repository.WarrenTunnelStateProvider
 import com.warrenbrowse.vpn.lib.usecase.DeviceRevocationUseCase
+import com.warrenbrowse.vpn.lib.usecase.WarrenDeleteAccountUseCase
 import com.warrenbrowse.vpn.lib.usecase.WarrenLogoutUseCase
 import com.warrenbrowse.vpn.repository.UserPreferences
 import kotlinx.coroutines.CoroutineScope
@@ -133,6 +135,10 @@ val appModule = module {
         val logOut = get<WarrenLogoutUseCase>()
         DeviceRevocationUseCase(devices = get(), wallet = get(), logOut = { logOut() })
     }
+    single {
+        val logOut = get<WarrenLogoutUseCase>()
+        WarrenDeleteAccountUseCase(bridge = get(), wallet = get(), logOut = { logOut() })
+    }
     single { UserPreferencesRepository(get(), get()) }
     // ConnectionProxy reads live tunnel state from WarrenTunnelStateProvider.
     single { ConnectionProxy(tunnelStateProvider = get()) }
@@ -142,7 +148,12 @@ val appModule = module {
     // lives in `:app/jni/WarrenJniBridgeImpl` so the `lib/<x>` modules
     // never reach into `:app`.
     single { WarrenJniBridgeImpl() } binds
-        arrayOf(WarrenJniBridge::class, WarrenStandingBridge::class, WarrenDeviceBridge::class)
+        arrayOf(
+            WarrenJniBridge::class,
+            WarrenStandingBridge::class,
+            WarrenDeviceBridge::class,
+            WarrenAccountDeletionBridge::class,
+        )
 
     // Resolved lazily: the subscription use case signs through this very
     // repository, so it cannot be a constructor dependency of it.

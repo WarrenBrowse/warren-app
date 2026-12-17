@@ -407,6 +407,12 @@
     <string name="wallet_settings_done">Готово</string>
     <string name="wallet_settings_erase_confirm_action">Выйти</string>
     <string name="wallet_settings_erase_failed">Не удалось удалить кошелёк с этого устройства. Попробуйте ещё раз.</string>
+    <string name="account_delete">Удалить учётную запись</string>
+    <string name="account_delete_confirm_title">Удалить эту учётную запись?</string>
+    <string name="account_delete_body">Учётная запись будет удалена с серверов Warren вместе с оставшимся временем и привязанными устройствами, после чего на этом устройстве будет выполнен выход. Это действие нельзя отменить.</string>
+    <string name="account_delete_ack">Я понимаю, что оставшееся время на этой учётной записи будет потеряно навсегда.</string>
+    <string name="account_delete_failed">Не удалось удалить учётную запись. Ничего не изменилось. Попробуйте ещё раз.</string>
+    <string name="account_deleted_logout_failed">Учётная запись удалена с серверов Warren, но на этом устройстве вы всё ещё в системе. Выйдите, чтобы завершить.</string>
     <string name="settings_warren_tunnel">Настройки VPN</string>
     <string name="subscription_redeem_voucher">Активировать ваучер</string>
     <string name="subscription_authorization_cancelled">Авторизация отменена.</string>

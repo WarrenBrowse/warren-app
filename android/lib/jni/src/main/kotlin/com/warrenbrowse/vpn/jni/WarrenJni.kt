@@ -458,6 +458,13 @@ object WarrenJni {
     external fun accountClosed(walletAddress: String): Boolean
 
     /**
+     * Deletes the account of the wallet [mnemonic] derives from the server (signed `DELETE
+     * /v1/account`), over the VpnService-protected transport. `true` once the server holds nothing
+     * of it. Blocks on a network call: invoke off the main thread. Never log the mnemonic.
+     */
+    external fun deleteAccount(mnemonic: String): Boolean
+
+    /**
      * Returns a JSON-encoded array of relay descriptors. Each entry is a `RelayInfo`-shaped object
      * with fields:
      * - `exit_id` : 16-byte stable identifier, lowercase hex

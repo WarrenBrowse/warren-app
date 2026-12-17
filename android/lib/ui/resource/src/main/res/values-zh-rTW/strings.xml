@@ -395,6 +395,12 @@
     <string name="wallet_settings_done">完成</string>
     <string name="wallet_settings_erase_confirm_action">登出</string>
     <string name="wallet_settings_erase_failed">無法從此裝置移除錢包。請重試。</string>
+    <string name="account_delete">刪除帳戶</string>
+    <string name="account_delete_confirm_title">刪除此帳戶？</string>
+    <string name="account_delete_body">這會將帳戶連同剩餘時間和連結的裝置一併從 Warren 的伺服器上刪除，然後登出此裝置。此操作無法復原。</string>
+    <string name="account_delete_ack">我了解此帳戶的剩餘時間將永久失去。</string>
+    <string name="account_delete_failed">無法刪除帳戶。未進行任何變更。請重試。</string>
+    <string name="account_deleted_logout_failed">帳戶已從 Warren 的伺服器上刪除，但此裝置仍在登入狀態。請登出以完成操作。</string>
     <string name="settings_warren_tunnel">VPN 設定</string>
     <string name="subscription_redeem_voucher">兌換優惠券</string>
     <string name="subscription_authorization_cancelled">已取消授權。</string>

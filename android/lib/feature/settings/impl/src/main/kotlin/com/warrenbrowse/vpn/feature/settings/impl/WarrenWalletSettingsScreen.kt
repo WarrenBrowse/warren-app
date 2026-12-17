@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -71,6 +72,7 @@ import com.warrenbrowse.vpn.lib.repository.WarrenVoucherOutcome
 import com.warrenbrowse.vpn.lib.ui.component.BetaBadge
 import com.warrenbrowse.vpn.lib.ui.component.ScaffoldWithSmallTopBar
 import com.warrenbrowse.vpn.lib.ui.component.button.NavigateBackIconButton
+import com.warrenbrowse.vpn.lib.ui.component.dialog.DeleteAccountConfirmationDialog
 import com.warrenbrowse.vpn.lib.ui.component.dialog.LogoutConfirmationDialog
 import com.warrenbrowse.vpn.lib.ui.component.wallet.BiometricPromptAuthorizer
 import com.warrenbrowse.vpn.lib.ui.component.wallet.PhraseScreenTypography
@@ -82,6 +84,7 @@ import com.warrenbrowse.vpn.lib.ui.theme.Dimens
 import com.warrenbrowse.vpn.lib.ui.theme.WarrenFonts
 import com.warrenbrowse.vpn.lib.ui.theme.color.Alpha20
 import com.warrenbrowse.vpn.lib.ui.theme.color.positive
+import com.warrenbrowse.vpn.lib.usecase.WarrenDeleteAccountUseCase
 import com.warrenbrowse.vpn.lib.usecase.WarrenLogoutOutcome
 import com.warrenbrowse.vpn.lib.usecase.WarrenLogoutUseCase
 import kotlinx.coroutines.delay
@@ -92,7 +95,9 @@ import org.koin.compose.koinInject
  * Warren account screen, mirroring the desktop `AccountView` element list and order: a subscription
  * card (big remaining time while active, then the paid-until row), the public-key card with an
  * inline copy confirmation, then the action stack (buy credit where this build sells, redeem
- * voucher, backup row) with the destructive erase as a ghost red link at the very bottom.
+ * voucher, backup row) with the destructive logout and account deletion as ghost red links at the
+ * very bottom. The deletion is the in-app path Play's User Data policy asks of an app that creates
+ * accounts.
  *
  * Warren has no email/password account: the BIP39 wallet is the identity, and the action that
  * removes it from the device carries the desktop wording ("Log out") so the button, the dialog
@@ -109,6 +114,7 @@ fun WarrenWalletSettings(navigator: Navigator) {
     val activity = LocalContext.current as FragmentActivity
     val walletRepository = koinInject<WalletRepository>()
     val logOut = koinInject<WarrenLogoutUseCase>()
+    val deleteAccount = koinInject<WarrenDeleteAccountUseCase>()
     val forumIdentityRepository = koinInject<ForumIdentityRepository>()
     val forumIdentity by forumIdentityRepository.identity.collectAsStateWithLifecycle()
     val subscriptionInvoker = koinInject<WarrenSubscriptionInvoker>()
@@ -145,6 +151,9 @@ fun WarrenWalletSettings(navigator: Navigator) {
     var showVoucherDialog by remember { mutableStateOf(false) }
     var viewError by remember { mutableStateOf<String?>(null) }
     var confirmErase by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    // The deletion waits on the server: a second tap would send it twice.
+    var deleting by remember { mutableStateOf(false) }
     // Purchase awaiting its redeem poll: set when the user opens the checkout,
     // then consumed on the next return to the app (see LifecycleResumeEffect
     // below).
@@ -295,21 +304,18 @@ fun WarrenWalletSettings(navigator: Navigator) {
                     )
                     BackupPhraseRow(onClick = revealPhrase)
 
-                    // Rare and destructive: a ghost red link kept visually apart
+                    // Rare and destructive: ghost red links kept visually apart
                     // from the everyday actions above (desktop LogoutButton).
-                    WarrenTextButton(
-                        modifier = Modifier.align(Alignment.CenterHorizontally),
-                        colors =
-                            ButtonDefaults.textButtonColors(
-                                contentColor = MaterialTheme.colorScheme.error,
-                            ),
+                    DestructiveLink(
+                        text = stringResource(R.string.wallet_settings_erase),
+                        enabled = !deleting,
                         onClick = { confirmErase = true },
-                    ) {
-                        Text(
-                            text = stringResource(R.string.wallet_settings_erase),
-                            style = MaterialTheme.typography.titleSmall,
-                        )
-                    }
+                    )
+                    DestructiveLink(
+                        text = stringResource(R.string.account_delete),
+                        enabled = !deleting,
+                        onClick = { confirmDelete = true },
+                    )
                 }
             }
         }
@@ -351,6 +357,44 @@ fun WarrenWalletSettings(navigator: Navigator) {
                 onDismiss = dismiss,
             )
         }
+
+        if (confirmDelete) {
+            val dismiss = { confirmDelete = false }
+            DeleteAccountConfirmationDialog(
+                onDelete = {
+                    dismiss()
+                    deleting = true
+                    scope.launch {
+                        val outcome = deleteAccount()
+                        deleting = false
+                        val error = accountDeletionError(outcome)
+                        if (error == null) {
+                            navigator.navigate(WarrenWalletNavKey(), clearBackStack = true)
+                        } else {
+                            Logger.w { "account deletion incomplete: ${outcome::class.simpleName}" }
+                            viewError = activity.getString(error)
+                        }
+                    }
+                },
+                onDismiss = dismiss,
+            )
+        }
+    }
+}
+
+/** A ghost red link for a rare, destructive account action. */
+@Composable
+private fun ColumnScope.DestructiveLink(text: String, enabled: Boolean, onClick: () -> Unit) {
+    WarrenTextButton(
+        modifier = Modifier.align(Alignment.CenterHorizontally),
+        enabled = enabled,
+        colors =
+            ButtonDefaults.textButtonColors(
+                contentColor = MaterialTheme.colorScheme.error,
+            ),
+        onClick = onClick,
+    ) {
+        Text(text = text, style = MaterialTheme.typography.titleSmall)
     }
 }
 

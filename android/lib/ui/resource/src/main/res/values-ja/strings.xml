@@ -395,6 +395,12 @@
     <string name="wallet_settings_done">完了</string>
     <string name="wallet_settings_erase_confirm_action">ログアウト</string>
     <string name="wallet_settings_erase_failed">この端末からウォレットを削除できませんでした。もう一度お試しください。</string>
+    <string name="account_delete">アカウントを削除</string>
+    <string name="account_delete_confirm_title">このアカウントを削除しますか？</string>
+    <string name="account_delete_body">アカウントを残り時間と紐付けられた端末とともに Warren のサーバーから削除し、この端末からログアウトします。この操作は元に戻せません。</string>
+    <string name="account_delete_ack">このアカウントの残り時間が完全に失われることを理解しました。</string>
+    <string name="account_delete_failed">アカウントを削除できませんでした。何も変更されていません。もう一度お試しください。</string>
+    <string name="account_deleted_logout_failed">アカウントは Warren のサーバーから削除されましたが、この端末はまだログインしたままです。ログアウトして完了してください。</string>
     <string name="settings_warren_tunnel">VPN設定</string>
     <string name="subscription_redeem_voucher">バウチャーを引き換える</string>
     <string name="subscription_authorization_cancelled">承認がキャンセルされました。</string>

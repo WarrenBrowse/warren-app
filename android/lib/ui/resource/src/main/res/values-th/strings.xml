@@ -395,6 +395,12 @@
     <string name="wallet_settings_done">เสร็จสิ้น</string>
     <string name="wallet_settings_erase_confirm_action">ลงชื่อออก</string>
     <string name="wallet_settings_erase_failed">ไม่สามารถลบกระเป๋าเงินออกจากอุปกรณ์นี้ได้ ลองอีกครั้ง</string>
+    <string name="account_delete">ลบบัญชี</string>
+    <string name="account_delete_confirm_title">ลบบัญชีนี้หรือไม่</string>
+    <string name="account_delete_body">การดำเนินการนี้จะลบบัญชีพร้อมเวลาที่เหลือและอุปกรณ์ที่เชื่อมโยงออกจากเซิร์ฟเวอร์ของ Warren แล้วลงชื่อออกจากอุปกรณ์นี้ ไม่สามารถย้อนกลับได้</string>
+    <string name="account_delete_ack">ฉันเข้าใจว่าเวลาที่เหลือของบัญชีนี้จะสูญหายไปอย่างถาวร</string>
+    <string name="account_delete_failed">ไม่สามารถลบบัญชีได้ ไม่มีการเปลี่ยนแปลงใดๆ ลองอีกครั้ง</string>
+    <string name="account_deleted_logout_failed">ลบบัญชีออกจากเซิร์ฟเวอร์ของ Warren แล้ว แต่อุปกรณ์นี้ยังคงลงชื่อเข้าใช้อยู่ ลงชื่อออกเพื่อดำเนินการให้เสร็จ</string>
     <string name="settings_warren_tunnel">การตั้งค่า VPN</string>
     <string name="subscription_redeem_voucher">แลกบัตรกำนัล</string>
     <string name="subscription_authorization_cancelled">ยกเลิกการอนุญาตแล้ว</string>

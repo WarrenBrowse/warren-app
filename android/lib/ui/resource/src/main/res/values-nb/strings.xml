@@ -399,6 +399,12 @@
     <string name="wallet_settings_done">Ferdig</string>
     <string name="wallet_settings_erase_confirm_action">Logg ut</string>
     <string name="wallet_settings_erase_failed">Kunne ikke fjerne lommeboken fra denne enheten. Prøv igjen.</string>
+    <string name="account_delete">Slett konto</string>
+    <string name="account_delete_confirm_title">Slette denne kontoen?</string>
+    <string name="account_delete_body">Dette sletter kontoen fra Warrens servere, sammen med gjenværende tid og tilknyttede enheter, og logger deretter ut denne enheten. Dette kan ikke angres.</string>
+    <string name="account_delete_ack">Jeg forstår at gjenværende tid på denne kontoen går tapt for godt.</string>
+    <string name="account_delete_failed">Kunne ikke slette kontoen. Ingenting ble endret. Prøv igjen.</string>
+    <string name="account_deleted_logout_failed">Kontoen ble slettet fra Warrens servere, men denne enheten er fortsatt logget inn. Logg ut for å fullføre.</string>
     <string name="settings_warren_tunnel">VPN-innstillinger</string>
     <string name="subscription_redeem_voucher">Løs inn kupong</string>
     <string name="subscription_authorization_cancelled">Autorisasjon avbrutt.</string>

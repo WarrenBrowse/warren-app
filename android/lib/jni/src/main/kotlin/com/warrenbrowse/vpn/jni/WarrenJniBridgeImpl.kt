@@ -1,5 +1,6 @@
 package com.warrenbrowse.vpn.jni
 
+import com.warrenbrowse.vpn.lib.repository.WarrenAccountDeletionBridge
 import com.warrenbrowse.vpn.lib.repository.WarrenDeviceBridge
 import com.warrenbrowse.vpn.lib.repository.WarrenJniBridge
 import com.warrenbrowse.vpn.lib.repository.WarrenStandingBridge
@@ -23,7 +24,8 @@ import kotlinx.serialization.json.jsonPrimitive
  * appear here; they stay app-private.
  */
 @Suppress("TooManyFunctions") // one delegation per JNI export: the count is the surface's size
-class WarrenJniBridgeImpl : WarrenJniBridge, WarrenStandingBridge, WarrenDeviceBridge {
+class WarrenJniBridgeImpl :
+    WarrenJniBridge, WarrenStandingBridge, WarrenDeviceBridge, WarrenAccountDeletionBridge {
     override fun accountStanding(mnemonic: String): String = ready {
         WarrenJni.accountStanding(mnemonic)
     }
@@ -48,6 +50,10 @@ class WarrenJniBridgeImpl : WarrenJniBridge, WarrenStandingBridge, WarrenDeviceB
 
     override fun accountClosed(walletAddress: String): Boolean = ready {
         WarrenJni.accountClosed(walletAddress)
+    }
+
+    override fun deleteAccount(mnemonic: String): Boolean = ready {
+        WarrenJni.deleteAccount(mnemonic)
     }
 
     override fun forgetAccountStanding() = ready { WarrenJni.forgetAccountStanding() }

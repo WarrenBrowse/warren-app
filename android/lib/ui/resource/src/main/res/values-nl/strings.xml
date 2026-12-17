@@ -399,6 +399,12 @@
     <string name="wallet_settings_done">Klaar</string>
     <string name="wallet_settings_erase_confirm_action">Afmelden</string>
     <string name="wallet_settings_erase_failed">Kan de wallet niet van dit apparaat verwijderen. Probeer het opnieuw.</string>
+    <string name="account_delete">Account verwijderen</string>
+    <string name="account_delete_confirm_title">Dit account verwijderen?</string>
+    <string name="account_delete_body">Hiermee wordt het account van de servers van Warren verwijderd, samen met de resterende tijd en de gekoppelde apparaten, en wordt dit apparaat daarna afgemeld. Dit kan niet ongedaan worden gemaakt.</string>
+    <string name="account_delete_ack">Ik begrijp dat de resterende tijd van dit account definitief verloren gaat.</string>
+    <string name="account_delete_failed">Kan het account niet verwijderen. Er is niets gewijzigd. Probeer het opnieuw.</string>
+    <string name="account_deleted_logout_failed">Het account is van de servers van Warren verwijderd, maar dit apparaat is nog aangemeld. Meld je af om te voltooien.</string>
     <string name="settings_warren_tunnel">VPN-instellingen</string>
     <string name="subscription_redeem_voucher">Voucher inwisselen</string>
     <string name="subscription_authorization_cancelled">Autorisatie geannuleerd.</string>

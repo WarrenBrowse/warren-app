@@ -399,6 +399,12 @@
     <string name="wallet_settings_done">Klar</string>
     <string name="wallet_settings_erase_confirm_action">Logga ut</string>
     <string name="wallet_settings_erase_failed">Det gick inte att ta bort plånboken från den här enheten. Försök igen.</string>
+    <string name="account_delete">Radera konto</string>
+    <string name="account_delete_confirm_title">Radera det här kontot?</string>
+    <string name="account_delete_body">Detta raderar kontot från Warrens servrar, tillsammans med återstående tid och kopplade enheter, och loggar sedan ut den här enheten. Det går inte att ångra.</string>
+    <string name="account_delete_ack">Jag förstår att den återstående tiden på det här kontot går förlorad för alltid.</string>
+    <string name="account_delete_failed">Det gick inte att radera kontot. Inget ändrades. Försök igen.</string>
+    <string name="account_deleted_logout_failed">Kontot raderades från Warrens servrar, men den här enheten är fortfarande inloggad. Logga ut för att slutföra.</string>
     <string name="settings_warren_tunnel">VPN-inställningar</string>
     <string name="subscription_redeem_voucher">Lös in värdebevis</string>
     <string name="subscription_authorization_cancelled">Auktoriseringen avbröts.</string>

@@ -411,6 +411,12 @@
     <string name="wallet_settings_done">Done</string>
     <string name="wallet_settings_erase_confirm_action">Log out</string>
     <string name="wallet_settings_erase_failed">Could not remove the wallet from this device. Try again.</string>
+    <string name="account_delete">Delete account</string>
+    <string name="account_delete_confirm_title">Delete this account?</string>
+    <string name="account_delete_body">This deletes the account from Warren\'s servers, with the time left on it and the devices tied to it, then logs this device out. This cannot be undone.</string>
+    <string name="account_delete_ack">I understand that the time left on this account is lost for good.</string>
+    <string name="account_delete_failed">Could not delete the account. Nothing was changed. Try again.</string>
+    <string name="account_deleted_logout_failed">The account was deleted from Warren\'s servers, but this device is still logged in. Log out to finish.</string>
     <string name="settings_warren_tunnel">VPN settings</string>
     <string name="subscription_redeem_voucher">Redeem voucher</string>
     <string name="subscription_authorization_cancelled">Authorization canceled.</string>

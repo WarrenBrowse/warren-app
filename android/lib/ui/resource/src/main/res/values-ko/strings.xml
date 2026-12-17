@@ -395,6 +395,12 @@
     <string name="wallet_settings_done">완료</string>
     <string name="wallet_settings_erase_confirm_action">로그아웃</string>
     <string name="wallet_settings_erase_failed">이 기기에서 지갑을 삭제하지 못했습니다. 다시 시도하세요.</string>
+    <string name="account_delete">계정 삭제</string>
+    <string name="account_delete_confirm_title">이 계정을 삭제하시겠습니까?</string>
+    <string name="account_delete_body">계정을 남은 시간 및 연결된 기기와 함께 Warren 서버에서 삭제한 다음 이 기기에서 로그아웃합니다. 이 작업은 되돌릴 수 없습니다.</string>
+    <string name="account_delete_ack">이 계정의 남은 시간이 영구적으로 사라진다는 것을 이해합니다.</string>
+    <string name="account_delete_failed">계정을 삭제하지 못했습니다. 아무것도 변경되지 않았습니다. 다시 시도하세요.</string>
+    <string name="account_deleted_logout_failed">계정이 Warren 서버에서 삭제되었지만 이 기기는 아직 로그인되어 있습니다. 완료하려면 로그아웃하세요.</string>
     <string name="settings_warren_tunnel">VPN 설정</string>
     <string name="subscription_redeem_voucher">바우처 사용</string>
     <string name="subscription_authorization_cancelled">인증이 취소되었습니다.</string>

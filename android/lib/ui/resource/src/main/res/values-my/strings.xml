@@ -395,6 +395,12 @@
     <string name="wallet_settings_done">ပြီးပါပြီ</string>
     <string name="wallet_settings_erase_confirm_action">ထွက်ရန်</string>
     <string name="wallet_settings_erase_failed">ဤစက်ပစ္စည်းမှ ပိုက်ဆံအိတ်ကို ဖယ်ရှား၍ မရပါ။ ထပ်ကြိုးစားပါ။</string>
+    <string name="account_delete">အကောင့်ကို ဖျက်ရန်</string>
+    <string name="account_delete_confirm_title">ဤအကောင့်ကို ဖျက်မလား။</string>
+    <string name="account_delete_body">ဤလုပ်ဆောင်ချက်သည် အကောင့်ကို ကျန်ရှိသောအချိန်နှင့် ချိတ်ဆက်ထားသော စက်ပစ္စည်းများနှင့်အတူ Warren ဆာဗာများမှ ဖျက်ပြီး ဤစက်ပစ္စည်းမှ ထွက်ပါမည်။ ပြန်ပြင်၍ မရပါ။</string>
+    <string name="account_delete_ack">ဤအကောင့်ရှိ ကျန်ရှိသောအချိန် အပြီးတိုင် ဆုံးရှုံးမည်ကို နားလည်ပါသည်။</string>
+    <string name="account_delete_failed">အကောင့်ကို ဖျက်၍ မရပါ။ ဘာမှ မပြောင်းလဲပါ။ ထပ်ကြိုးစားပါ။</string>
+    <string name="account_deleted_logout_failed">အကောင့်ကို Warren ဆာဗာများမှ ဖျက်ပြီးပါပြီ၊ သို့သော် ဤစက်ပစ္စည်းတွင် ဝင်ထားဆဲဖြစ်သည်။ အပြီးသတ်ရန် ထွက်ပါ။</string>
     <string name="settings_warren_tunnel">VPN ဆက်တင်များ</string>
     <string name="subscription_redeem_voucher">Voucher အသုံးပြုရန်</string>
     <string name="subscription_authorization_cancelled">authorization ပယ်ဖျက်ပြီးပါပြီ။</string>

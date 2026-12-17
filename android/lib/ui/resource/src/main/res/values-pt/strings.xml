@@ -402,6 +402,12 @@
     <string name="wallet_settings_done">Concluído</string>
     <string name="wallet_settings_erase_confirm_action">Terminar sessão</string>
     <string name="wallet_settings_erase_failed">Não foi possível remover a carteira deste dispositivo. Tente novamente.</string>
+    <string name="account_delete">Eliminar conta</string>
+    <string name="account_delete_confirm_title">Eliminar esta conta?</string>
+    <string name="account_delete_body">Isto elimina a conta dos servidores da Warren, com o tempo que lhe resta e os dispositivos associados, e depois termina a sessão neste dispositivo. Não é possível anular.</string>
+    <string name="account_delete_ack">Compreendo que o tempo restante desta conta será perdido definitivamente.</string>
+    <string name="account_delete_failed">Não foi possível eliminar a conta. Nada foi alterado. Tente novamente.</string>
+    <string name="account_deleted_logout_failed">A conta foi eliminada dos servidores da Warren, mas a sessão continua iniciada neste dispositivo. Termine a sessão para concluir.</string>
     <string name="settings_warren_tunnel">Definições de VPN</string>
     <string name="subscription_redeem_voucher">Resgatar voucher</string>
     <string name="subscription_authorization_cancelled">Autorização cancelada.</string>

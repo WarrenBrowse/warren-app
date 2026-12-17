@@ -399,6 +399,12 @@
     <string name="wallet_settings_done">Færdig</string>
     <string name="wallet_settings_erase_confirm_action">Log af</string>
     <string name="wallet_settings_erase_failed">Kunne ikke fjerne tegnebogen fra denne enhed. Prøv igen.</string>
+    <string name="account_delete">Slet konto</string>
+    <string name="account_delete_confirm_title">Slet denne konto?</string>
+    <string name="account_delete_body">Dette sletter kontoen fra Warrens servere sammen med den resterende tid og de tilknyttede enheder og logger derefter denne enhed af. Det kan ikke fortrydes.</string>
+    <string name="account_delete_ack">Jeg forstår, at den resterende tid på denne konto går tabt for altid.</string>
+    <string name="account_delete_failed">Kunne ikke slette kontoen. Intet blev ændret. Prøv igen.</string>
+    <string name="account_deleted_logout_failed">Kontoen blev slettet fra Warrens servere, men denne enhed er stadig logget ind. Log af for at afslutte.</string>
     <string name="settings_warren_tunnel">VPN-indstillinger</string>
     <string name="subscription_redeem_voucher">Indløs værdikupon</string>
     <string name="subscription_authorization_cancelled">Godkendelse annulleret.</string>
