@@ -114,6 +114,18 @@ final class WarrenAppVersionGate: @unchecked Sendable {
     private static var manifestURL: URL {
         URL(string: "\(WarrenProductAnchors.current.apiURL)/updates/desktop/ios.json")!
     }
+
+    /// The store listings promise that the check sends no identifier, no app
+    /// version and no system version, so every header URLSession would fill in
+    /// from the device is set here to a value all installs share, and the
+    /// cookie store and the cache (whose validators can tag one install) stay out.
+    private static var manifestRequest: URLRequest {
+        var request = URLRequest(url: manifestURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+        request.httpShouldHandleCookies = false
+        request.setValue("Warren", forHTTPHeaderField: "User-Agent")
+        request.setValue("*", forHTTPHeaderField: "Accept-Language")
+        return request
+    }
     private static let checkInterval: TimeInterval = Duration.days(1).timeInterval
     private static let snapshotKey = "WarrenVersionGateSnapshot"
     private static let lastCheckKey = "WarrenVersionGateLastCheck"
@@ -122,15 +134,18 @@ final class WarrenAppVersionGate: @unchecked Sendable {
     private let defaults: UserDefaults
     private let currentAppVersion: String
     private let accountRefused: @Sendable () -> Bool
+    private let fetch: @Sendable (URLRequest) async throws -> Data
 
     init(
         defaults: UserDefaults = .standard,
         currentAppVersion: String = Bundle.main.productVersion,
-        accountRefused: @escaping @Sendable () -> Bool = { warren_account_update_required() }
+        accountRefused: @escaping @Sendable () -> Bool = { warren_account_update_required() },
+        fetch: @escaping @Sendable (URLRequest) async throws -> Data = { try await URLSession.shared.data(for: $0).0 }
     ) {
         self.defaults = defaults
         self.currentAppVersion = currentAppVersion
         self.accountRefused = accountRefused
+        self.fetch = fetch
     }
 
     /// Whether the API refused this build's sign-in with `update_required`:
@@ -165,9 +180,7 @@ final class WarrenAppVersionGate: @unchecked Sendable {
         guard due else { return isBlocked }
 
         do {
-            var request = URLRequest(url: Self.manifestURL)
-            request.timeoutInterval = 15
-            let (data, _) = try await URLSession.shared.data(for: request)
+            let data = try await fetch(Self.manifestRequest)
 
             if let verified = WarrenVersionManifestVerifier.verify(
                 manifest: data,

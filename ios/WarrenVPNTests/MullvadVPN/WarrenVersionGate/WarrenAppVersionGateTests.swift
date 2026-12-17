@@ -174,6 +174,38 @@ final class WarrenAppVersionGateTests: XCTestCase {
         .deletingLastPathComponent()
         .deletingLastPathComponent()
 
+    // MARK: - What the manifest request tells the server
+
+    /// The store listings promise that the version check sends no identifier,
+    /// no app version and no system version. URLSession fills in what a request
+    /// leaves unset: its default User-Agent names the app, its build number and
+    /// the CFNetwork and Darwin versions, its Accept-Language the user's
+    /// languages, the cookie store and the cache add cookies and validators.
+    func testTheManifestRequestNamesNoVersionNoDeviceAndCarriesNoCookieOrValidator() async throws {
+        let sent = SentRequests()
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "WarrenAppVersionGateTests.\(UUID())"))
+        let gate = WarrenAppVersionGate(
+            defaults: defaults,
+            currentAppVersion: "2026.3",
+            accountRefused: { false },
+            fetch: { request in
+                sent.append(request)
+                throw URLError(.notConnectedToInternet)
+            }
+        )
+
+        _ = await gate.refreshIfDue()
+
+        let request = try XCTUnwrap(sent.only)
+        XCTAssertEqual(
+            request.url?.absoluteString,
+            "\(WarrenProductAnchors.current.apiURL)/updates/desktop/ios.json"
+        )
+        XCTAssertEqual(request.allHTTPHeaderFields, ["User-Agent": "Warren", "Accept-Language": "*"])
+        XCTAssertFalse(request.httpShouldHandleCookies)
+        XCTAssertEqual(request.cachePolicy, .reloadIgnoringLocalCacheData)
+    }
+
     // MARK: - Where an update comes from
 
     /// The App Store updates the build it distributes, and App Review refuses
@@ -292,5 +324,18 @@ final class WarrenAppVersionGateTests: XCTestCase {
                 currentVersion: "2026.3"
             )
         )
+    }
+}
+
+private final class SentRequests: @unchecked Sendable {
+    private let lock = NSLock()
+    private var requests: [URLRequest] = []
+
+    func append(_ request: URLRequest) {
+        lock.withLock { requests.append(request) }
+    }
+
+    var only: URLRequest? {
+        lock.withLock { requests.count == 1 ? requests.first : nil }
     }
 }
