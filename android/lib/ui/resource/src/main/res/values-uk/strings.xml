@@ -28,6 +28,7 @@
     <string name="auto_connect_carousel_second_slide_bottom_text">2. Щоб увімкнути автопідключення, натисніть перемикач поруч із пунктом «Завжди увімкнений VPN».</string>
     <string name="auto_connect_carousel_third_slide_top_text">У системних налаштуваннях Android режим блокування називається «Блокувати з’єднання без VPN». Він допомагає мінімізувати витоки, хоча має деякі обмеження, про які ви можете прочитати</string>
     <string name="auto_connect_carousel_third_slide_top_text_website_link">тут</string>
+    <string name="auto_connect_carousel_third_slide_top_text_unlinked">У системних налаштуваннях Android режим блокування називається «Блокувати з’єднання без VPN». Він допомагає мінімізувати витоки, хоча має деякі відомі обмеження.</string>
     <string name="auto_connect_carousel_third_slide_bottom_text">3. Щоб увімкнути режим блокування, натисніть перемикач поряд із пунктом «Блокувати з’єднання без VPN».<br /><br /><b>Увага: цей параметр блокує застосунки, до яких застосовано роздільне тунелювання, і функцію «Обмін даними в локальній мережі».</b></string>
     <string name="mtu">MTU</string>
     <string name="mtu_x">Значення: %1$s</string>

@@ -60,7 +60,7 @@ import androidx.lifecycle.compose.dropUnlessResumed
 import com.warrenbrowse.vpn.common.compose.unlessIsDetail
 import com.warrenbrowse.vpn.core.Navigator
 import com.warrenbrowse.vpn.feature.autoconnect.impl.PAGES.Companion.annotatedTopText
-import com.warrenbrowse.vpn.lib.common.util.appendHideNavOnPlayBuild
+import com.warrenbrowse.vpn.lib.common.util.WebsitePage
 import com.warrenbrowse.vpn.lib.common.util.openVpnSettings
 import com.warrenbrowse.vpn.lib.ui.component.ScaffoldWithSmallTopBar
 import com.warrenbrowse.vpn.lib.ui.component.button.NavigateBackIconButton
@@ -312,16 +312,21 @@ private fun buildTopText(@StringRes id: Int) = buildAnnotatedString {
     append(stringResource(id = id))
 }
 
+/** A build that may not link the FAQ ends the sentence without pointing to it. */
 @Composable
-private fun buildLockdownTopText(isPlayBuild: Boolean) = buildAnnotatedString {
+private fun buildLockdownTopText(isPlayBuild: Boolean): AnnotatedString =
+    if (WebsitePage.FAQ.linkedOn(isPlayBuild)) {
+        buildLinkedLockdownTopText()
+    } else {
+        buildTopText(id = R.string.auto_connect_carousel_third_slide_top_text_unlinked)
+    }
+
+@Composable
+private fun buildLinkedLockdownTopText() = buildAnnotatedString {
     append(buildTopText(id = R.string.auto_connect_carousel_third_slide_top_text))
     append(" ")
 
-    withLink(
-        LinkAnnotation.Url(
-            stringResource(id = R.string.lockdown_url).appendHideNavOnPlayBuild(isPlayBuild),
-        ),
-    ) {
+    withLink(LinkAnnotation.Url(stringResource(id = R.string.lockdown_url))) {
         withStyle(
             style =
                 SpanStyle(

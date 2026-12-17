@@ -28,6 +28,7 @@
     <string name="auto_connect_carousel_second_slide_bottom_text">2. Pour activer la connexion automatique, cliquez sur l\'interrupteur situé à côté de « Toujours exiger un VPN ».</string>
     <string name="auto_connect_carousel_third_slide_top_text">Le mode Verrouillage est appelé « Bloquer les connexions sans VPN » dans les paramètres système d\'Android. Il permet de minimiser les fuites, mais présente des limites connues sur lesquelles vous pouvez en savoir plus</string>
     <string name="auto_connect_carousel_third_slide_top_text_website_link">ici</string>
+    <string name="auto_connect_carousel_third_slide_top_text_unlinked">Le mode Verrouillage est appelé « Bloquer les connexions sans VPN » dans les paramètres système d\'Android. Il permet de minimiser les fuites, mais présente des limites connues.</string>
     <string name="auto_connect_carousel_third_slide_bottom_text">3. Pour activer le mode Verrouillage, cliquez sur l\'interrupteur situé à côté de « Bloquer les connexions sans VPN ».<br /><br /><b>Avertissement : ce paramètre bloque les applications fractionnées et la fonctionnalité de partage du réseau local.</b></string>
     <string name="mtu">MTU</string>
     <string name="mtu_x">Valeur : %1$s</string>

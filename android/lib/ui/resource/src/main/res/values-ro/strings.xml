@@ -28,6 +28,7 @@
     <string name="auto_connect_carousel_second_slide_bottom_text">2. Pentru a activa Conectarea automată, apăsați comutatorul de lângă \"VPN permanent\".</string>
     <string name="auto_connect_carousel_third_slide_top_text">Modul blocare se numește \"Blocați conexiunile fără VPN\" în setările de sistem Android. Ajută la reducerea scurgerilor de date, însă are unele limitări cunoscute despre care puteți citi mai multe</string>
     <string name="auto_connect_carousel_third_slide_top_text_website_link">aici</string>
+    <string name="auto_connect_carousel_third_slide_top_text_unlinked">Modul blocare se numește \"Blocați conexiunile fără VPN\" în setările de sistem Android. Ajută la reducerea scurgerilor de date, însă are unele limitări cunoscute.</string>
     <string name="auto_connect_carousel_third_slide_bottom_text">
         <![CDATA[3. Pentru a activa Modul blocare, apăsați comutatorul de lângă \"Blocați conexiunile fără VPN\".<br /><br /><b>Avertisment: Această setare blochează aplicațiile excluse și funcția de partajare în rețeaua locală.</b>]]>
     </string>
