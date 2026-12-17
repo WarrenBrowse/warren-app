@@ -23,6 +23,7 @@
 
 import Foundation
 import WarrenLogging
+import WarrenREST
 import WarrenRustRuntime
 import WarrenTypes
 
@@ -116,15 +117,9 @@ final class WarrenAppVersionGate: @unchecked Sendable {
     }
 
     /// The store listings promise that the check sends no identifier, no app
-    /// version and no system version, so every header URLSession would fill in
-    /// from the device is set here to a value all installs share, and the
-    /// cookie store and the cache (whose validators can tag one install) stay out.
+    /// version and no system version.
     private static var manifestRequest: URLRequest {
-        var request = URLRequest(url: manifestURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
-        request.httpShouldHandleCookies = false
-        request.setValue("Warren", forHTTPHeaderField: "User-Agent")
-        request.setValue("*", forHTTPHeaderField: "Accept-Language")
-        return request
+        WarrenHostRequest.get(manifestURL, timeout: 15)
     }
     private static let checkInterval: TimeInterval = Duration.days(1).timeInterval
     private static let snapshotKey = "WarrenVersionGateSnapshot"

@@ -10,12 +10,14 @@ import WarrenTypes
 
 class URLSessionStub: URLSessionProtocol {
     var response: (Data, URLResponse)
+    private(set) var requests: [URLRequest] = []
 
     init(response: (Data, URLResponse)) {
         self.response = response
     }
 
     func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+        requests.append(request)
         return response
     }
 }

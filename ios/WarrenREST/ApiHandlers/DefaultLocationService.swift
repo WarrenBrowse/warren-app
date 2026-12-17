@@ -27,7 +27,7 @@ public struct DefaultLocationService {
         let serverLocation: REST.ServerLocation
         do {
             let data = try await urlSession.data(
-                for: URLRequest(url: url, timeoutInterval: REST.defaultAPINetworkTimeout.timeInterval))
+                for: WarrenHostRequest.get(url, timeout: REST.defaultAPINetworkTimeout.timeInterval))
             serverLocation = try JSONDecoder().decode(REST.ServerLocation.self, from: data.0)
         } catch {
             logger.log(level: .error, "Could not fetch server location: \(error.description)")

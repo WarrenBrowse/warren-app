@@ -61,6 +61,9 @@
 		06799AE528F98E4800ACD94E /* HTTP.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06FAE67128F83CA40033DD93 /* HTTP.swift */; };
 		06799AE628F98E4800ACD94E /* ServerRelaysResponse.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06FAE67728F83CA40033DD93 /* ServerRelaysResponse.swift */; };
 		06799AE728F98E4800ACD94E /* RESTURLSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06FAE66528F83CA30033DD93 /* RESTURLSession.swift */; };
+		A2AF50245407750D398BF7C3 /* WarrenHostRequest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55E2FFCA00483EA059813BB1 /* WarrenHostRequest.swift */; };
+		BCBDC3F273B1B88E7797CB7C /* WarrenHostRequestTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D39AE792439B9E8C18C5464 /* WarrenHostRequestTests.swift */; };
+		A35E42314FC0190BCEC3A364 /* WarrenMultihopDirectoryRequestTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B0435C7F2416FBB18EFE50F /* WarrenMultihopDirectoryRequestTests.swift */; };
 		06799AEA28F98E4800ACD94E /* RESTProxy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06FAE66E28F83CA40033DD93 /* RESTProxy.swift */; };
 		06799AEC28F98E4800ACD94E /* RESTTaskIdentifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06FAE67528F83CA40033DD93 /* RESTTaskIdentifier.swift */; };
 		06799AEF28F98E4800ACD94E /* RetryStrategy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06FAE67628F83CA40033DD93 /* RetryStrategy.swift */; };
@@ -1719,6 +1722,9 @@
 		06AC114028F841390037AF9A /* AddressCacheUpdateScheduler.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AddressCacheUpdateScheduler.swift; sourceTree = "<group>"; };
 		06AC115628F848D00037AF9A /* IPAddress+Codable.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = "IPAddress+Codable.swift"; sourceTree = "<group>"; };
 		06FAE66528F83CA30033DD93 /* RESTURLSession.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = RESTURLSession.swift; sourceTree = "<group>"; };
+		55E2FFCA00483EA059813BB1 /* WarrenHostRequest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WarrenHostRequest.swift; sourceTree = "<group>"; };
+		1D39AE792439B9E8C18C5464 /* WarrenHostRequestTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WarrenHostRequestTests.swift; sourceTree = "<group>"; };
+		0B0435C7F2416FBB18EFE50F /* WarrenMultihopDirectoryRequestTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WarrenMultihopDirectoryRequestTests.swift; sourceTree = "<group>"; };
 		06FAE66628F83CA30033DD93 /* RESTResponseHandler.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = RESTResponseHandler.swift; sourceTree = "<group>"; };
 		06FAE66728F83CA30033DD93 /* RESTProxyFactory.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = RESTProxyFactory.swift; sourceTree = "<group>"; };
 		06FAE66928F83CA30033DD93 /* RESTError.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = RESTError.swift; sourceTree = "<group>"; };
@@ -4130,6 +4136,7 @@
 				58EC067D2A8D2B0700BEB973 /* Mocks */,
 				58092E532A8B832E00C3CC72 /* TunnelMonitorTests.swift */,
 				F062B94C2C16E09700B6D47A /* TunnelSettingsManagerTests.swift */,
+				0B0435C7F2416FBB18EFE50F /* WarrenMultihopDirectoryRequestTests.swift */,
 				3B1E45B64802388842609561 /* WarrenQuinnActorTests.swift */,
 			);
 			path = PacketTunnelCoreTests;
@@ -4486,6 +4493,7 @@
 				F924C4522D706929001F4660 /* MullvadApiTests.swift */,
 				A91EBED92C1337040004A84D /* RetryStrategyTests.swift */,
 				F924C65E2DAE4554001F4660 /* ServerRelayTests.swift */,
+				1D39AE792439B9E8C18C5464 /* WarrenHostRequestTests.swift */,
 			);
 			path = WarrenRESTTests;
 			sourceTree = "<group>";
@@ -5046,6 +5054,7 @@
 				06FAE66528F83CA30033DD93 /* RESTURLSession.swift */,
 				06FAE67728F83CA40033DD93 /* ServerRelaysResponse.swift */,
 				06FAE66B28F83CA30033DD93 /* SSLPinningURLSessionDelegate.swift */,
+				55E2FFCA00483EA059813BB1 /* WarrenHostRequest.swift */,
 			);
 			path = ApiHandlers;
 			sourceTree = "<group>";
@@ -6198,6 +6207,7 @@
 				F05F39972B21C735006E60A7 /* RelayCache.swift in Sources */,
 				7AD63A392CD520FD00445268 /* RelayObfuscator.swift in Sources */,
 				06799AE728F98E4800ACD94E /* RESTURLSession.swift in Sources */,
+				A2AF50245407750D398BF7C3 /* WarrenHostRequest.swift in Sources */,
 				7A2C0E8C2D8B13F0003D8048 /* MullvadAPIProxy.swift in Sources */,
 				7A964BBC2E699C8500C6A4EC /* QuicObfuscator.swift in Sources */,
 				06799AEC28F98E4800ACD94E /* RESTTaskIdentifier.swift in Sources */,
@@ -6517,6 +6527,7 @@
 				7A3FD1B52AD4465A0042BEA6 /* AppMessageHandlerTests.swift in Sources */,
 				F062B94D2C16E09700B6D47A /* TunnelSettingsManagerTests.swift in Sources */,
 				B82E29EE6A35B4062DA6E211 /* WarrenQuinnActorTests.swift in Sources */,
+				A35E42314FC0190BCEC3A364 /* WarrenMultihopDirectoryRequestTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -7152,6 +7163,7 @@
 				44A6D4382F50AB960085A50A /* InMemorySettingsStore.swift in Sources */,
 				58FBFBE9291622580020E046 /* ExponentialBackoffTests.swift in Sources */,
 				F924C4532D70692E001F4660 /* MullvadApiTests.swift in Sources */,
+				BCBDC3F273B1B88E7797CB7C /* WarrenHostRequestTests.swift in Sources */,
 				F924C65F2DAE4554001F4660 /* ServerRelayTests.swift in Sources */,
 				0107F4222F5B97F30012451B /* RelayListCacheTests.swift in Sources */,
 				A91EBEDA2C1337040004A84D /* RetryStrategyTests.swift in Sources */,

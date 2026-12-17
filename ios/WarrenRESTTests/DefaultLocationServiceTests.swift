@@ -36,4 +36,21 @@ class DefaultLocationServiceTests: XCTestCase {
         XCTAssertEqual(identifier?.country, "us")
         XCTAssertEqual(identifier?.city, "dal")
     }
+
+    /// The location check asks a Warren host where the device egresses, so it
+    /// names no app, build or system version and carries no cookie or cache
+    /// validator, like every request to a Warren host (`WarrenHostRequest`).
+    func testTheLocationRequestNamesNoVersionNoDeviceAndCarriesNoCookieOrValidator() async throws {
+        let session = URLSessionStub(response: (Data(), URLResponse()))
+        let locationService = DefaultLocationService(urlSession: session, relayCache: try MockRelayCache().read())
+
+        _ = try await locationService.fetchCurrentLocationIdentifier()
+
+        XCTAssertEqual(session.requests.count, 1)
+        let request = try XCTUnwrap(session.requests.first)
+        XCTAssertEqual(request.url?.absoluteString, REST.amIWarrenHostname)
+        XCTAssertEqual(request.allHTTPHeaderFields, ["User-Agent": "Warren", "Accept-Language": "*"])
+        XCTAssertFalse(request.httpShouldHandleCookies)
+        XCTAssertEqual(request.cachePolicy, .reloadIgnoringLocalCacheData)
+    }
 }

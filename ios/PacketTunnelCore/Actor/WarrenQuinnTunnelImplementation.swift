@@ -493,20 +493,23 @@ public final class WarrenQuinnTunnelImplementation: TunnelImplementation, @unche
     }
 
     /// One directory request: a 200 body, another status, or no answer.
-    private enum DirectoryAnswer {
+    enum DirectoryAnswer {
         case body(String)
         case status
         case unreachable
     }
 
-    private static func fetchDirectory(atPath path: String) async -> DirectoryAnswer {
+    static func fetchDirectory(
+        atPath path: String,
+        fetch: @Sendable (URLRequest) async throws -> (Data, URLResponse) = {
+            try await URLSession.shared.data(for: $0)
+        }
+    ) async -> DirectoryAnswer {
         guard let url = URL(string: "\(warrenApiBaseURL)\(path)") else {
             return .status
         }
-        var request = URLRequest(url: url, timeoutInterval: 15)
-        request.httpMethod = "GET"
         do {
-            let (data, response) = try await URLSession.shared.data(for: request)
+            let (data, response) = try await fetch(WarrenHostRequest.get(url, timeout: 15))
             guard let http = response as? HTTPURLResponse, http.statusCode == 200,
                   let body = String(data: data, encoding: .utf8)
             else {
