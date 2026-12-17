@@ -29,7 +29,7 @@ final class WarrenMultihopDirectoryRequestTests: XCTestCase {
             "\(WarrenProductAnchors.current.apiURL)/v2/multihop/directory"
         )
         XCTAssertEqual(request.httpMethod, "GET")
-        XCTAssertEqual(request.allHTTPHeaderFields, ["User-Agent": "Warren", "Accept-Language": "*"])
+        XCTAssertEqual(request.allHTTPHeaderFields, ["User-Agent": "warren-app", "Accept-Language": "*"])
         XCTAssertFalse(request.httpShouldHandleCookies)
         XCTAssertEqual(request.cachePolicy, .reloadIgnoringLocalCacheData)
     }

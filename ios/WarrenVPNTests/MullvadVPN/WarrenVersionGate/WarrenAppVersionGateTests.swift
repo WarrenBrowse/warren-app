@@ -201,7 +201,7 @@ final class WarrenAppVersionGateTests: XCTestCase {
             request.url?.absoluteString,
             "\(WarrenProductAnchors.current.apiURL)/updates/desktop/ios.json"
         )
-        XCTAssertEqual(request.allHTTPHeaderFields, ["User-Agent": "Warren", "Accept-Language": "*"])
+        XCTAssertEqual(request.allHTTPHeaderFields, ["User-Agent": "warren-app", "Accept-Language": "*"])
         XCTAssertFalse(request.httpShouldHandleCookies)
         XCTAssertEqual(request.cachePolicy, .reloadIgnoringLocalCacheData)
     }

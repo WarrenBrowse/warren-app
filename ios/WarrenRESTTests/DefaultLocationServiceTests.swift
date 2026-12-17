@@ -49,7 +49,7 @@ class DefaultLocationServiceTests: XCTestCase {
         XCTAssertEqual(session.requests.count, 1)
         let request = try XCTUnwrap(session.requests.first)
         XCTAssertEqual(request.url?.absoluteString, REST.amIWarrenHostname)
-        XCTAssertEqual(request.allHTTPHeaderFields, ["User-Agent": "Warren", "Accept-Language": "*"])
+        XCTAssertEqual(request.allHTTPHeaderFields, ["User-Agent": "warren-app", "Accept-Language": "*"])
         XCTAssertFalse(request.httpShouldHandleCookies)
         XCTAssertEqual(request.cachePolicy, .reloadIgnoringLocalCacheData)
     }

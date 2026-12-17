@@ -14,6 +14,10 @@ import XCTest
 /// unset: its default User-Agent names the app, its build number and the
 /// CFNetwork and Darwin versions, its Accept-Language the user's languages,
 /// the cookie store and the cache add cookies and validators.
+///
+/// The User-Agent is the token the Rust paths send
+/// (`warren_contract::product::USER_AGENT`), so a server cannot tell a request
+/// Swift built from one Rust built.
 final class WarrenHostRequestTests: XCTestCase {
     func testARequestToAWarrenHostNamesNoVersionNoDeviceAndCarriesNoCookieOrValidator() throws {
         let url = try XCTUnwrap(URL(string: "https://api.warrenbrowse.com/v2/multihop/directory"))
@@ -22,7 +26,7 @@ final class WarrenHostRequestTests: XCTestCase {
 
         XCTAssertEqual(request.url, url)
         XCTAssertEqual(request.httpMethod, "GET")
-        XCTAssertEqual(request.allHTTPHeaderFields, ["User-Agent": "Warren", "Accept-Language": "*"])
+        XCTAssertEqual(request.allHTTPHeaderFields, ["User-Agent": "warren-app", "Accept-Language": "*"])
         XCTAssertFalse(request.httpShouldHandleCookies)
         XCTAssertEqual(request.cachePolicy, .reloadIgnoringLocalCacheData)
         XCTAssertEqual(request.timeoutInterval, 15)
