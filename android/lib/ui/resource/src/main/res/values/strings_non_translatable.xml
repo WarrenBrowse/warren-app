@@ -4,6 +4,8 @@
          overlay their own (android/app/src/<flavor>/res). -->
     <string name="download_url" translatable="false">https://warren.ro/telecharger</string>
     <string name="market_uri" translatable="false">market://details?id=%s</string>
+    <!-- The same listing on the web, for a device with no app that opens market:// links. -->
+    <string name="play_web_listing_uri" translatable="false">https://play.google.com/store/apps/details?id=%s</string>
     <string name="faqs_and_guides_url" translatable="false">https://warren.ro/faq</string>
     <string name="privacy_policy_url" translatable="false">https://warren.ro/confidentialite</string>
     <string name="terms_of_use_url" translatable="false">https://warren.ro/cgu</string>

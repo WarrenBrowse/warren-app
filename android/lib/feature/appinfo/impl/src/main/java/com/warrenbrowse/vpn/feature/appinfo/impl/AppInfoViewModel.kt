@@ -40,6 +40,7 @@ class AppInfoViewModel(
             AppInfoSideEffect.OpenUri(
                 uri = target.listingUri.toUri(),
                 errorMessage = target.errorMessage,
+                fallbackUri = target.fallbackUri?.toUri(),
             )
         _uiSideEffect.send(sideEffect)
     }

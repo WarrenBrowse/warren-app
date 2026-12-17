@@ -1,7 +1,5 @@
 package com.warrenbrowse.vpn.screen.unsupportedversion
 
-import android.content.ActivityNotFoundException
-import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
@@ -17,12 +15,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.core.app.ActivityCompat.finishAffinity
-import androidx.core.net.toUri
 import com.warrenbrowse.vpn.R
+import com.warrenbrowse.vpn.common.compose.safeOpenUri
 import com.warrenbrowse.vpn.feature.applisting.api.ResolveAppListingUseCase
 import com.warrenbrowse.vpn.lib.ui.component.WarrenWordmarkLockup
 import com.warrenbrowse.vpn.lib.ui.designsystem.PrimaryButton
@@ -44,6 +43,7 @@ import org.koin.compose.koinInject
 @Composable
 fun UnsupportedVersionBlocked(accountUpdateRequired: Boolean) {
     val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
     val resolveAppListing = koinInject<ResolveAppListingUseCase>()
 
     val quit = { finishAffinity(context.getActivity()!!) }
@@ -55,11 +55,8 @@ fun UnsupportedVersionBlocked(accountUpdateRequired: Boolean) {
         description = blockedUpdateDescription(accountUpdateRequired),
         onUpdate = {
             val target = resolveAppListing()
-            try {
-                context.startActivity(Intent(Intent.ACTION_VIEW, target.listingUri.toUri()))
-            } catch (_: ActivityNotFoundException) {
-                // No store / browser to handle the link; nothing else the gate can do.
-            }
+            // With no store and no browser to take the link, the gate has nothing else to do.
+            uriHandler.safeOpenUri(target.listingUri, target.fallbackUri)
         },
         onQuit = quit,
     )

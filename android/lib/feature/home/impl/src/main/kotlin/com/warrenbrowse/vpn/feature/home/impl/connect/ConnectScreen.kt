@@ -497,9 +497,11 @@ fun Connect(navigator: Navigator, animatedVisibilityScope: AnimatedVisibilitySco
             }
 
             is ConnectViewModel.UiSideEffect.OpenUri ->
-                uriHandler.safeOpenUri(sideEffect.uri.toString()).onLeft {
-                    snackbarHostState.showSnackbarImmediately(message = sideEffect.errorMessage)
-                }
+                uriHandler
+                    .safeOpenUri(sideEffect.uri.toString(), sideEffect.fallbackUri?.toString())
+                    .onLeft {
+                        snackbarHostState.showSnackbarImmediately(message = sideEffect.errorMessage)
+                    }
         }
     }
 

@@ -76,9 +76,11 @@ fun AppInfo(navigator: Navigator) {
     CollectSideEffectWithLifecycle(vm.uiSideEffect) { sideEffect ->
         when (sideEffect) {
             is AppInfoSideEffect.OpenUri -> {
-                uriHandler.safeOpenUri(sideEffect.uri.toString()).onLeft {
-                    snackbarHostState.showSnackbarImmediately(message = sideEffect.errorMessage)
-                }
+                uriHandler
+                    .safeOpenUri(sideEffect.uri.toString(), sideEffect.fallbackUri?.toString())
+                    .onLeft {
+                        snackbarHostState.showSnackbarImmediately(message = sideEffect.errorMessage)
+                    }
             }
         }
     }

@@ -160,6 +160,7 @@ val uiModule = module {
             userPreferencesRepository = get(),
             isVersionInfoNotificationEnabled = BuildConfig.ENABLE_IN_APP_VERSION_NOTIFICATIONS,
             isInstalledFromStore = installSourceProvider::isInstalledFromStore,
+            isPlayBuild = playBuild(),
         )
     } bind InAppNotificationUseCase::class
     // Ranked first of all: an announcement steps aside the moment the reader

@@ -242,6 +242,7 @@ class ConnectViewModel(
             UiSideEffect.OpenUri(
                 uri = target.listingUri.toUri(),
                 errorMessage = target.errorMessage,
+                fallbackUri = target.fallbackUri?.toUri(),
             )
         _uiSideEffect.send(sideEffect)
     }
@@ -292,7 +293,8 @@ class ConnectViewModel(
     fun reEnableAfterStandDown() = envStandDownUseCase.reEnable()
 
     sealed interface UiSideEffect {
-        data class OpenUri(val uri: Uri, val errorMessage: String) : UiSideEffect
+        data class OpenUri(val uri: Uri, val errorMessage: String, val fallbackUri: Uri? = null) :
+            UiSideEffect
 
         // ConnectScreen performs the connect dispatch and surfaces its outcome.
         data object RequestWarrenConnect : UiSideEffect

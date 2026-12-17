@@ -43,13 +43,25 @@ class UpdateAvailableNotificationUseCaseTest {
         unmockkAll()
     }
 
-    private fun useCase(isInstalledFromStore: Boolean) =
+    private fun useCase(isInstalledFromStore: Boolean, isPlayBuild: Boolean = false) =
         UpdateAvailableNotificationUseCase(
             appVersionInfoRepository = mockAppVersionInfoRepository,
             userPreferencesRepository = mockUserPreferencesRepository,
             isVersionInfoNotificationEnabled = true,
             isInstalledFromStore = { isInstalledFromStore },
+            isPlayBuild = isPlayBuild,
         )
+
+    @Test
+    fun `the Play build raises no update prompt, even installed from outside the store`() =
+        runTest {
+            versionInfo.value =
+                VersionInfo(currentVersion = "1.0", isSupported = true, availableUpgrade = "1.3.0")
+
+            useCase(isInstalledFromStore = false, isPlayBuild = true)().test {
+                assertNull(awaitItem())
+            }
+        }
 
     @Test
     fun `sideload with available upgrade should emit UpdateAvailable`() = runTest {
@@ -87,6 +99,7 @@ class UpdateAvailableNotificationUseCaseTest {
                 userPreferencesRepository = mockUserPreferencesRepository,
                 isVersionInfoNotificationEnabled = false,
                 isInstalledFromStore = { false },
+                isPlayBuild = false,
             )()
             .test { assertNull(awaitItem()) }
     }

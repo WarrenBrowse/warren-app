@@ -6,6 +6,16 @@ import co.touchlab.kermit.Logger
 
 fun UriHandler.createUriHook(uri: String): () -> Unit = { safeOpenUri(uri) }
 
+/** [uri], else [fallbackUri] when no app opens [uri]; the first failure when both fail. */
+fun UriHandler.safeOpenUri(uri: String, fallbackUri: String?): Either<Exception, Unit> =
+    safeOpenUri(uri)
+        .fold(
+            ifLeft = { error ->
+                fallbackUri?.let(::safeOpenUri)?.mapLeft { error } ?: Either.Left(error)
+            },
+            ifRight = { Either.Right(it) },
+        )
+
 fun UriHandler.safeOpenUri(uri: String): Either<Exception, Unit> =
     try {
         Either.Right(openUri(uri))

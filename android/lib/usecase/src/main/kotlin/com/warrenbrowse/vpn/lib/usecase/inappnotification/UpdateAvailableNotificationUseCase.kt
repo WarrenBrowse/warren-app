@@ -15,7 +15,13 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  * - in-app version notifications are enabled ([isVersionInfoNotificationEnabled]),
  * - the signed manifest reported a newer stable version ([VersionInfo.availableUpgrade] is
  *   non-null), and
- * - the app was NOT installed from a store ([isInstalledFromStore] returns false).
+ * - the app was NOT installed from a store ([isInstalledFromStore] returns false), and
+ * - this is not the build Google Play distributes ([isPlayBuild]).
+ *
+ * The Play build never raises it, whatever installed it: Play alone may update that build, and the
+ * signed manifest can name a version Play has not yet rolled out to this user, so the prompt would
+ * open a listing that offers no update. Its forced-update gate and its app info row still open the
+ * store listing.
  *
  * The forced-update gate ([UnsupportedVersion]) is a separate, install-source agnostic concern
  * handled by [VersionNotificationUseCase] and is unaffected.
@@ -33,6 +39,7 @@ class UpdateAvailableNotificationUseCase(
     private val userPreferencesRepository: UserPreferencesRepository,
     private val isVersionInfoNotificationEnabled: Boolean,
     private val isInstalledFromStore: () -> Boolean,
+    private val isPlayBuild: Boolean,
 ) : InAppNotificationUseCase {
 
     override operator fun invoke() =
@@ -48,7 +55,7 @@ class UpdateAvailableNotificationUseCase(
         versionInfo: VersionInfo,
         dismissedVersion: String,
     ): InAppNotification? {
-        if (!isVersionInfoNotificationEnabled) {
+        if (!isVersionInfoNotificationEnabled || isPlayBuild) {
             return null
         }
         val upgrade = versionInfo.availableUpgrade ?: return null
