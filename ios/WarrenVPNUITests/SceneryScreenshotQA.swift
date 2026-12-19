@@ -20,6 +20,7 @@
 //
 
 import Foundation
+import UIKit
 import XCTest
 
 class ScreenshotSweepTestCase: WalletFlowUITestCase {
@@ -123,6 +124,7 @@ final class StoreScreenshots: ScreenshotSweepTestCase {
         }
         shotDir = dir
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        useFullScreenAppsOnIPad()
 
         XCTAssertTrue(landsOnWalletLoginChooser(), "the login chooser is not the first screen")
         WalletLoginPage(app).tapCreateWalletButton()
@@ -173,6 +175,27 @@ final class StoreScreenshots: ScreenshotSweepTestCase {
         AccountPage(app)
         pause(1.5)
         snap("05-account")
+    }
+
+    /// A new iPad simulator runs windowed apps, which put the app's name in
+    /// the status bar and a resize handle in the window's corner. The store
+    /// shows the app full screen, so the system setting is switched first
+    /// (the labels are the English ones) and the app launched again.
+    private func useFullScreenAppsOnIPad() {
+        guard UIDevice.current.userInterfaceIdiom == .pad else { return }
+        let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+        settings.launch()
+        let section = settings.staticTexts["Multitasking & Gestures"]
+        for _ in 0..<6 where !section.isHittable {
+            settings.swipeUp()
+        }
+        section.tapWhenHittable(timeout: .long, description: "Settings has no Multitasking & Gestures")
+        settings.staticTexts["Full Screen Apps"].firstMatch.tapWhenHittable(
+            timeout: .long, description: "Multitasking & Gestures offers no Full Screen Apps")
+        pause(1.0)
+        settings.terminate()
+        app.launch()
+        agreeToTermsOfServiceIfShown()
     }
 
     /// Redeems from the access screen a new wallet lands on, or from the
