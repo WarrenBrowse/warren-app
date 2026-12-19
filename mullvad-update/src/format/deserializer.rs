@@ -26,7 +26,7 @@ impl SignedResponse {
     /// If successful, the deserialized data is returned.
     ///
     /// This is typically only used for testing. Prefer [deserialize_and_verify].
-    pub(crate) fn deserialize_and_verify_with_trust(
+    pub fn deserialize_and_verify_with_trust(
         trust: &MetadataTrust,
         bytes: &[u8],
         min_metadata_version: usize,

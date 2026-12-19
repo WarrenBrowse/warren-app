@@ -1,0 +1,12 @@
+{
+  "metadata_version": 14,
+  "metadata_expiry": "2999-01-01T00:00:00Z",
+  "minimum_supported_version": "2026.3",
+  "releases": [
+    {
+      "version": "2026.3",
+      "changelog": "",
+      "installers": []
+    }
+  ]
+}

@@ -1,8 +1,8 @@
 //! Signed update-manifest verification for the iOS version gate.
 //!
 //! The Swift side fetches `ios.json` from the update host with URLSession and
-//! hands the raw bytes here. This module verifies the Ed25519 signature
-//! against the pinned trusted metadata key, rejects expired metadata, and
+//! hands the raw bytes here. This module verifies the signatures against the
+//! channel's pinned trust and its policy, rejects expired metadata, and
 //! applies the shared `minimum_supported_version` rule, so every platform
 //! (desktop daemon, Android via warren-jni, iOS via this FFI) enforces the
 //! exact same forced-update policy from the exact same verifier
@@ -11,6 +11,7 @@
 use std::ffi::{CStr, CString, c_char};
 
 use mullvad_update::format::response::SignedResponse;
+use mullvad_update::format::trust::MetadataTrust;
 use mullvad_update::version::{MIN_VERIFY_METADATA_VERSION, is_current_version_supported};
 
 /// Verify a signed update manifest and evaluate it against the running app
@@ -75,11 +76,24 @@ pub unsafe extern "C" fn warren_version_check_free(ptr: *mut c_char) {
     drop(unsafe { CString::from_raw(ptr) });
 }
 
-/// Pure core: verify + evaluate, `None` on any verification failure.
+/// Pure core: verify against the channel's compiled trust, then evaluate.
 fn verify_manifest(manifest: &[u8], current_version: &str) -> Option<String> {
-    let response = SignedResponse::deserialize_and_verify(manifest, MIN_VERIFY_METADATA_VERSION)
-        .ok()?
-        .signed;
+    verify_manifest_with(&mullvad_update::TRUSTED_METADATA, manifest, current_version)
+}
+
+/// Verify + evaluate, `None` on any verification failure.
+fn verify_manifest_with(
+    trust: &MetadataTrust,
+    manifest: &[u8],
+    current_version: &str,
+) -> Option<String> {
+    let response = SignedResponse::deserialize_and_verify_with_trust(
+        trust,
+        manifest,
+        MIN_VERIFY_METADATA_VERSION,
+    )
+    .ok()?
+    .signed;
 
     let supported = match current_version.parse::<mullvad_version::Version>() {
         Ok(current) => is_current_version_supported(&current, &response),
@@ -105,22 +119,49 @@ fn verify_manifest(manifest: &[u8], current_version: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::verify_manifest;
+    use super::{verify_manifest, verify_manifest_with};
+    use mullvad_update::format::trust::{MetadataTrust, UpdatePolicy};
 
-    /// Real production manifest snapshot, signed by the pinned trusted
-    /// metadata key. Refresh from
-    /// `https://api.warrenbrowse.com/updates/desktop/ios.json` when its
-    /// `metadata_expiry` passes (the success-path tests then start failing
-    /// on expiry, by design).
-    const FIXTURE: &str = include_str!("../tests/fixtures/ios-manifest.json");
+    /// `ios-manifest-unsigned.json` signed with both published test keys
+    /// (`mullvad-update/update-testdata.sh` shows the command), so it carries
+    /// the legacy and the composite signature and never expires.
+    const FIXTURE: &str = include_str!("../tests/fixtures/ios-manifest-hybrid.json");
+
+    /// A manifest of the old shared channel, signed by the legacy key alone.
+    const LEGACY_ONLY: &str = include_str!("../tests/fixtures/ios-manifest.json");
+
+    /// The test keys, with the composite signature required as on prod.
+    fn trust() -> MetadataTrust {
+        MetadataTrust::parse(
+            include_str!("../../mullvad-update/test-trust"),
+            UpdatePolicy::CompositeRequired,
+        )
+        .unwrap()
+    }
+
+    fn verify(manifest: &[u8], current_version: &str) -> Option<String> {
+        verify_manifest_with(&trust(), manifest, current_version)
+    }
 
     fn parse(json: &str) -> serde_json::Value {
         serde_json::from_str(json).unwrap()
     }
 
+    /// The legacy key is shared with beta's pipeline, so a channel that
+    /// requires the composite must refuse a manifest it signed alone.
+    #[test]
+    fn the_compiled_trust_refuses_the_legacy_signature_alone_where_the_composite_is_required() {
+        let required = mullvad_update::TRUSTED_METADATA.policy() == UpdatePolicy::CompositeRequired;
+        assert_eq!(
+            verify_manifest(LEGACY_ONLY.as_bytes(), "2026.3").is_none(),
+            required,
+            "a legacy-only manifest verifies exactly where the channel accepts either form"
+        );
+    }
+
     #[test]
     fn accepts_signed_manifest_and_reports_supported_version() {
-        let out = verify_manifest(FIXTURE.as_bytes(), "2026.3").expect("manifest must verify");
+        let out = verify(FIXTURE.as_bytes(), "2026.3").expect("manifest must verify");
         let v = parse(&out);
         // The fixture pins minimum_supported_version 2026.3.
         assert_eq!(v["supported"], true);
@@ -130,21 +171,20 @@ mod tests {
     #[test]
     fn blocks_version_below_minimum() {
         // A pre-stable of the minimum orders below it (2026.3-alpha1 < 2026.3).
-        let out =
-            verify_manifest(FIXTURE.as_bytes(), "2026.3-alpha1").expect("manifest must verify");
+        let out = verify(FIXTURE.as_bytes(), "2026.3-alpha1").expect("manifest must verify");
         assert_eq!(parse(&out)["supported"], false);
     }
 
     #[test]
     fn dev_build_is_always_supported() {
-        let out = verify_manifest(FIXTURE.as_bytes(), "2026.3-alpha1-dev-abc123")
-            .expect("manifest must verify");
+        let out =
+            verify(FIXTURE.as_bytes(), "2026.3-alpha1-dev-abc123").expect("manifest must verify");
         assert_eq!(parse(&out)["supported"], true);
     }
 
     #[test]
     fn unparseable_current_version_fails_open() {
-        let out = verify_manifest(FIXTURE.as_bytes(), "???").expect("manifest must verify");
+        let out = verify(FIXTURE.as_bytes(), "???").expect("manifest must verify");
         assert_eq!(parse(&out)["supported"], true);
     }
 
@@ -156,13 +196,13 @@ mod tests {
             "\"minimum_supported_version\": \"9999.0.0\"",
         );
         assert_ne!(tampered, FIXTURE, "fixture must contain the minimum field");
-        assert!(verify_manifest(tampered.as_bytes(), "2026.3").is_none());
+        assert!(verify(tampered.as_bytes(), "2026.3").is_none());
     }
 
     #[test]
     fn rejects_garbage_input() {
-        assert!(verify_manifest(b"not json at all", "2026.3").is_none());
-        assert!(verify_manifest(b"{}", "2026.3").is_none());
-        assert!(verify_manifest(b"", "2026.3").is_none());
+        assert!(verify(b"not json at all", "2026.3").is_none());
+        assert!(verify(b"{}", "2026.3").is_none());
+        assert!(verify(b"", "2026.3").is_none());
     }
 }
