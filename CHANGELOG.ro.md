@@ -12,6 +12,10 @@ extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`
 `[Windows]`, `[linux]`) este citit de aplicație, păstrați-l ca atare.
 
 ## [Unreleased]
+### Reparat
+- [iOS] Fereastra de valorificare a voucherului, deschisă din ecranul Timp expirat, se închide după
+  ce voucherul e valorificat. Rămânea deschisă pe formular, fără confirmare și cu un buton Anulare
+  care nu făcea nimic, până la repornirea aplicației.
 
 ## [1.1.75] - 2026-12-19
 ### Adăugat

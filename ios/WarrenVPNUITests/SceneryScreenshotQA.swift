@@ -217,35 +217,27 @@ final class StoreScreenshots: ScreenshotSweepTestCase {
         app.buttons[NSLocalizedString("Redeem", comment: "")].tapWhenHittable(
             timeout: .long, description: "the Redeem button cannot be reached")
         let confirmation = app.buttons[NSLocalizedString("Got it!", comment: "")]
+        XCTAssertTrue(
+            confirmation.existsAfterWait(timeout: .longerThanMullvadAPITimeout),
+            "the voucher sheet shows no confirmation")
         let gate = app.otherElements[.outOfTimeView]
-        let deadline = Date().addingTimeInterval(60)
-        while !confirmation.exists, fromAccount || gate.exists, Date() < deadline {
-            pause(0.5)
-        }
-        if !confirmation.exists, !fromAccount {
-            XCTAssertFalse(gate.exists, "the voucher was not redeemed")
-            // The credit lifts the out-of-time gate, and the coordinator that owns the voucher sheet
-            // goes with it: the sheet stays on its form, without a confirmation.
-            try closeOrphanedVoucherSheet()
-            return
-        }
-        confirmation.tapWhenHittable(timeout: .long, description: "the voucher was not redeemed")
+        // The credit lands before the confirmation shows, and the App Store reviewer takes this
+        // path: the out-of-time screen has to stay under the sheet until the sheet is closed.
+        XCTAssertEqual(gate.exists, !fromAccount, "the out-of-time screen left from under the voucher sheet")
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = "voucher confirmation"
+        shot.lifetime = .keepAlways
+        add(shot)
+        confirmation.tapWhenHittable(timeout: .long, description: "the voucher confirmation cannot be reached")
+        XCTAssertTrue(confirmation.notExistsAfterWait(timeout: .long), "the voucher sheet stays open")
         if fromAccount {
             app.navigationBars.buttons[NSLocalizedString("Done", comment: "")].tapWhenHittable(
                 timeout: .long, description: "the account screen cannot be closed")
         }
-    }
-
-    /// Cancel first, as a user would; a relaunch when Cancel no longer answers.
-    private func closeOrphanedVoucherSheet() throws {
-        app.buttons[NSLocalizedString("Cancel", comment: "")].tapWhenHittable(
-            timeout: .long, description: "the voucher sheet has no Cancel button")
-        pause(2.0)
-        guard app.textFields.firstMatch.exists else {
-            print("StoreScreenshots: Cancel closed the voucher sheet left open by the credit")
-            return
-        }
-        print("StoreScreenshots: the voucher sheet left open by the credit ignores Cancel, relaunching")
-        try app.relaunch()
+        XCTAssertTrue(gate.notExistsAfterWait(timeout: .long), "the out-of-time screen outlives the credit")
+        XCTAssertTrue(
+            app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "days left")).firstMatch
+                .existsAfterWait(timeout: .long),
+            "the home does not show the time the voucher added")
     }
 }

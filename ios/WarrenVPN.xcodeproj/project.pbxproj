@@ -802,6 +802,7 @@
 		8EB9F11D2612ECB8CB1A030D /* WarrenConnectingStuckNotificationProviderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B952F23DA76E69854876D1B5 /* WarrenConnectingStuckNotificationProviderTests.swift */; };
 		8F830607221D0D58D3F3B2B9 /* WarrenForumPreflightTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2132D2C8A57AF456CF08231 /* WarrenForumPreflightTests.swift */; };
 		8FAF453AA4F8D9506A401747 /* DeviceBannerRoutingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4F92CB3274341C41C7740FD /* DeviceBannerRoutingTests.swift */; };
+		917973350DAA7E5E1409FE8D /* OutOfTimeCoordinatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4B477C8102A88752F8B2960 /* OutOfTimeCoordinatorTests.swift */; };
 		92156EF8457FF82E5F901976 /* WarrenForumActivityClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C87E74CA05FA6A6754C098A /* WarrenForumActivityClientTests.swift */; };
 		9324B35E56227AC4B4509941 /* WarrenWalletInteractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56FDC9BBE11AC3F00C6C8C07 /* WarrenWalletInteractor.swift */; };
 		94A2CB81BF7D98FA59F5D078 /* WarrenForumCodeFlowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADB2A6685CB387A0251C9DED /* WarrenForumCodeFlowTests.swift */; };
@@ -2474,6 +2475,7 @@
 		A379249210236791E335E8EB /* DeviceManagementViewModelTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DeviceManagementViewModelTests.swift; sourceTree = "<group>"; };
 		A436FEFD79CF74A9A98F5160 /* WarrenTunnelStatisticsViewTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WarrenTunnelStatisticsViewTests.swift; sourceTree = "<group>"; };
 		A45BE64B798A6066591292F3 /* WarrenMnemonicText.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WarrenMnemonicText.swift; sourceTree = "<group>"; };
+		A4B477C8102A88752F8B2960 /* OutOfTimeCoordinatorTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OutOfTimeCoordinatorTests.swift; sourceTree = "<group>"; };
 		A4C6B4898BF24641DF177E10 /* WarrenSecureMnemonicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WarrenSecureMnemonicTests.swift; sourceTree = "<group>"; };
 		A71069C7E93506C38E2442C3 /* WarrenForumDigestPollerTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WarrenForumDigestPollerTests.swift; sourceTree = "<group>"; };
 		A7C3E0B15D2F4E6A8B9C0D22 /* OutOfTimeBetaCopyTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OutOfTimeBetaCopyTests.swift; sourceTree = "<group>"; };
@@ -3047,6 +3049,15 @@
 			path = Home;
 			sourceTree = "<group>";
 		};
+		14FB9B1BE225B8D8533D3C0D /* Coordinators */ = {
+			isa = PBXGroup;
+			children = (
+				A4B477C8102A88752F8B2960 /* OutOfTimeCoordinatorTests.swift */,
+			);
+			name = Coordinators;
+			path = Coordinators;
+			sourceTree = "<group>";
+		};
 		19D2A9A30235F06A4322DBA6 /* Settings */ = {
 			isa = PBXGroup;
 			children = (
@@ -3113,6 +3124,7 @@
 				C88DCB1427A33DCEA541DA19 /* Wallet */,
 				0E784BFE1182FCAA1D56F004 /* DeviceList */,
 				EF73966ED8F1A44614CF2570 /* UI appearance */,
+				14FB9B1BE225B8D8533D3C0D /* Coordinators */,
 			);
 			path = MullvadVPN;
 			sourceTree = "<group>";
@@ -6408,6 +6420,7 @@
 				B9E1DD2739A712DB0010EB23 /* WarrenPurchaseEntryTests.swift in Sources */,
 				2EB12F954C9DF4B8BFC101D9 /* WarrenWebsitePageTests.swift in Sources */,
 				8302A1873D476F29A3175CFC /* WarrenStoreRestrictedLinkTests.swift in Sources */,
+				917973350DAA7E5E1409FE8D /* OutOfTimeCoordinatorTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

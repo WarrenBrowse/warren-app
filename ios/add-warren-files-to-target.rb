@@ -348,6 +348,9 @@ FILES_TO_ADD = {
   "WarrenVPNTests/MullvadVPN/DeviceList/DeviceListCopyTests.swift" => "WarrenVPNTests",
   "WarrenVPNTests/MullvadVPN/DeviceList/DeviceBannerRoutingTests.swift" => "WarrenVPNTests",
   "WarrenVPNTests/MullvadVPN/DeviceList/DeviceScreenshotTests.swift" => "WarrenVPNTests",
+
+  # The out-of-time route outlives the voucher sheet it opens.
+  "WarrenVPNTests/MullvadVPN/Coordinators/OutOfTimeCoordinatorTests.swift" => "WarrenVPNTests",
 }.freeze
 
 # Files that need to live in MULTIPLE targets (mirrors the Mullvad

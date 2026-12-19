@@ -40,8 +40,10 @@ class OutOfTimeCoordinator: Coordinator, Presenting, @preconcurrency OutOfTimeVi
         )
 
         interactor.didAddMoreCredit = { [weak self] in
-            guard let self else { return }
-            didFinishPayment?(self)
+            // TunnelManager notifies its observers on the main queue.
+            MainActor.assumeIsolated {
+                self?.accountDidGainTime()
+            }
         }
 
         let controller = OutOfTimeViewController(
@@ -72,6 +74,32 @@ class OutOfTimeCoordinator: Coordinator, Presenting, @preconcurrency OutOfTimeVi
         )
     }
 
+    /// A credit that lands while a payment or voucher sheet is open waits for
+    /// the sheet to close: the sheet's coordinator is a child of this one, and
+    /// leaving the out-of-time route under it would release it with the route.
+    func accountDidGainTime() {
+        guard !isMakingPayment else { return }
+        didFinishPayment?(self)
+    }
+
+    private func presentPayment(
+        _ child: some Presentable,
+        configuration: ModalPresentationConfiguration = ModalPresentationConfiguration()
+    ) {
+        isMakingPayment = true
+        presentChild(child, animated: true, configuration: configuration)
+    }
+
+    /// The route is handed back only once the sheet is gone, so a credit that
+    /// arrived meanwhile closes the out-of-time screen after the sheet.
+    private func finishPayment(_ child: some Presentable) {
+        child.dismiss(animated: true) { [weak self] in
+            guard let self else { return }
+            isMakingPayment = false
+            didFinishPayment?(self)
+        }
+    }
+
     // MARK: - OutOfTimeViewControllerDelegate
 
     /// Primary path: the native Apple StoreKit purchase, credited to the
@@ -81,11 +109,11 @@ class OutOfTimeCoordinator: Coordinator, Presenting, @preconcurrency OutOfTimeVi
         guard let coordinator = purchaseEntry?.makePurchaseCoordinator(paymentAction: .purchase) else {
             return
         }
-        coordinator.didFinish = { coordinator in
-            coordinator.dismiss(animated: true)
+        coordinator.didFinish = { [weak self] coordinator in
+            self?.finishPayment(coordinator)
         }
         coordinator.start()
-        presentChild(coordinator, animated: true)
+        presentPayment(coordinator)
     }
 
     /// Secondary path: the Stripe checkout funnel of this build's channel
@@ -97,24 +125,23 @@ class OutOfTimeCoordinator: Coordinator, Presenting, @preconcurrency OutOfTimeVi
 
     /// Voucher path: the same in-app redemption flow reachable from the
     /// account screen (desktop parity: the expired view offers a Redeem
-    /// voucher button). A successful redemption credits the wallet and the
-    /// account-expiry refresh routes the user off the out-of-time gate.
+    /// voucher button). A successful redemption credits the wallet, and the
+    /// out-of-time gate lifts once the sheet's confirmation is dismissed.
     func didRequestRedeemVoucher() {
         let coordinator = ProfileVoucherCoordinator(
             navigationController: CustomNavigationController(),
             interactor: RedeemVoucherInteractor(tunnelManager: tunnelManager)
         )
-        coordinator.didFinish = { coordinator in
-            coordinator.dismiss(animated: true)
+        coordinator.didFinish = { [weak self] coordinator in
+            self?.finishPayment(coordinator)
         }
-        coordinator.didCancel = { coordinator in
-            coordinator.dismiss(animated: true)
+        coordinator.didCancel = { [weak self] coordinator in
+            self?.finishPayment(coordinator)
         }
 
         coordinator.start()
-        presentChild(
+        presentPayment(
             coordinator,
-            animated: true,
             configuration: ModalPresentationConfiguration(
                 preferredContentSize: UIMetrics.SettingsRedeemVoucher.preferredContentSize,
                 modalPresentationStyle: .custom,

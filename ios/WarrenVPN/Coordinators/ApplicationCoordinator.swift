@@ -284,19 +284,19 @@ final class ApplicationCoordinator: Coordinator, Presenting, @preconcurrency Roo
         _ router: ApplicationRouter<RouteType>,
         shouldDismissWithContext context: RouteDismissalContext<RouteType>
     ) -> Bool {
-        context.dismissedRoutes.allSatisfy { dismissedRoute in
-            /*
-             Prevent dismissal of "out of time" route in response to device state change when
-             making payment. It will dismiss itself once done.
-             */
-            if dismissedRoute.route == .outOfTime {
-                guard let coordinator = dismissedRoute.coordinator as? OutOfTimeCoordinator else {
-                    return false
-                }
-                return !coordinator.isMakingPayment
-            }
+        Self.mayDismiss(context)
+    }
 
-            return true
+    /// The out-of-time route stays while one of its payment or voucher sheets
+    /// is open: the sheet's coordinator is a child of the route's, and the
+    /// route dismisses itself once the sheet is done.
+    static func mayDismiss(_ context: RouteDismissalContext<RouteType>) -> Bool {
+        context.dismissedRoutes.allSatisfy { dismissedRoute in
+            guard dismissedRoute.route == .outOfTime else { return true }
+            guard let coordinator = dismissedRoute.coordinator as? OutOfTimeCoordinator else {
+                return false
+            }
+            return !coordinator.isMakingPayment
         }
     }
 
@@ -714,6 +714,10 @@ final class ApplicationCoordinator: Coordinator, Presenting, @preconcurrency Roo
 
     private func shouldDismissOutOfTime() -> Bool {
         !(tunnelManager.deviceState.accountData?.isExpired ?? false)
+    }
+
+    private var isOutOfTimeMakingPayment: Bool {
+        childCoordinators.contains { ($0 as? OutOfTimeCoordinator)?.isMakingPayment == true }
     }
 
     private func presentSelectLocation(animated: Bool, completion: @escaping (Coordinator) -> Void) {
@@ -1137,6 +1141,9 @@ final class ApplicationCoordinator: Coordinator, Presenting, @preconcurrency Roo
             // add more credit
             case (true, false):
                 updateOutOfTimeTimer(accountData: accountData)
+                // Nothing moves under an open payment or voucher sheet: the
+                // out-of-time screen moves on by itself once the sheet closes.
+                guard !isOutOfTimeMakingPayment else { break }
                 continueFlow(animated: true)
                 router.dismiss(.outOfTime, animated: true)
             // account was expired
