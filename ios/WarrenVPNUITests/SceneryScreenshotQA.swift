@@ -216,11 +216,36 @@ final class StoreScreenshots: ScreenshotSweepTestCase {
         field.paste(code, in: app)
         app.buttons[NSLocalizedString("Redeem", comment: "")].tapWhenHittable(
             timeout: .long, description: "the Redeem button cannot be reached")
-        app.buttons[NSLocalizedString("Got it!", comment: "")].tapWhenHittable(
-            timeout: .longerThanMullvadAPITimeout, description: "the voucher was not redeemed")
+        let confirmation = app.buttons[NSLocalizedString("Got it!", comment: "")]
+        let gate = app.otherElements[.outOfTimeView]
+        let deadline = Date().addingTimeInterval(60)
+        while !confirmation.exists, fromAccount || gate.exists, Date() < deadline {
+            pause(0.5)
+        }
+        if !confirmation.exists, !fromAccount {
+            XCTAssertFalse(gate.exists, "the voucher was not redeemed")
+            // The credit lifts the out-of-time gate, and the coordinator that owns the voucher sheet
+            // goes with it: the sheet stays on its form, without a confirmation.
+            try closeOrphanedVoucherSheet()
+            return
+        }
+        confirmation.tapWhenHittable(timeout: .long, description: "the voucher was not redeemed")
         if fromAccount {
             app.navigationBars.buttons[NSLocalizedString("Done", comment: "")].tapWhenHittable(
                 timeout: .long, description: "the account screen cannot be closed")
         }
+    }
+
+    /// Cancel first, as a user would; a relaunch when Cancel no longer answers.
+    private func closeOrphanedVoucherSheet() throws {
+        app.buttons[NSLocalizedString("Cancel", comment: "")].tapWhenHittable(
+            timeout: .long, description: "the voucher sheet has no Cancel button")
+        pause(2.0)
+        guard app.textFields.firstMatch.exists else {
+            print("StoreScreenshots: Cancel closed the voucher sheet left open by the credit")
+            return
+        }
+        print("StoreScreenshots: the voucher sheet left open by the credit ignores Cancel, relaunching")
+        try app.relaunch()
     }
 }
