@@ -82,7 +82,7 @@ impl ProductEnv {
     /// a release tag is refused, and the daily watch opens an issue.
     pub const fn api_fallback_ipv4(self) -> std::net::Ipv4Addr {
         match self {
-            ProductEnv::Prod => std::net::Ipv4Addr::new(204, 168, 244, 76),
+            ProductEnv::Prod => std::net::Ipv4Addr::new(49, 12, 220, 173),
             ProductEnv::Staging => std::net::Ipv4Addr::new(37, 27, 198, 240),
             ProductEnv::Beta => std::net::Ipv4Addr::new(185, 146, 232, 126),
         }
@@ -802,7 +802,7 @@ mod tests {
                 api_host: "api.warrenbrowse.com",
                 update_url: "https://api.warrenbrowse.com/updates/desktop",
                 unix_dir: "warren-vpn",
-                api_fallback: [204, 168, 244, 76],
+                api_fallback: [49, 12, 220, 173],
                 display: "Warren VPN",
                 scheme: "warren",
                 app_id: "com.warrenbrowse.vpn",

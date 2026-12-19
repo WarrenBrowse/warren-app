@@ -61,7 +61,7 @@ WARREN_APPICON_NAME = $(WARREN_APPICON_NAME_$(WARREN_PRODUCT_ENV))
 // environment rather than on the build configuration: `Api.xcconfig` used to
 // key it on Debug / Release / MockRelease, so a beta build resolved
 // api.beta.warrenbrowse.com and then seeded itself with the production box.
-WARREN_API_ENDPOINT_prod = 204.168.244.76:443
+WARREN_API_ENDPOINT_prod = 49.12.220.173:443
 WARREN_API_ENDPOINT_staging = 37.27.198.240:443
 WARREN_API_ENDPOINT_beta = 185.146.232.126:443
 WARREN_API_ENDPOINT = $(WARREN_API_ENDPOINT_$(WARREN_PRODUCT_ENV))

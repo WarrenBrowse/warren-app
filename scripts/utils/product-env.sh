@@ -73,7 +73,7 @@ warren_env_api_host() {
 # api_fallback_ipv4). ci/check-api-fallback-address.sh compares it with DNS.
 warren_env_api_fallback_ipv4() {
     case "${1:-}" in
-        prod)    echo "204.168.244.76" ;;
+        prod)    echo "49.12.220.173" ;;
         beta)    echo "185.146.232.126" ;;
         staging) echo "37.27.198.240" ;;
         *) return 1 ;;
