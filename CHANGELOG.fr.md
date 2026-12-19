@@ -13,7 +13,11 @@ version. Le préfixe de plateforme (`[macOS]`, `[Windows]`, `[linux]`) est lu
 par l'application, gardez-le tel quel.
 
 ## [Unreleased]
+
+## [1.1.74] - 2026-12-19
 ### Ajouté
+- [Android] Supprimer son compte depuis l'app : le compte est supprimé sur le serveur d'abord, puis
+  sur l'appareil.
 - [iOS] Un thème clair pour l'écran de connexion, et un réglage Thème : Système, Sombre ou Clair.
   Système suit l'apparence de l'appareil, et reste sombre quand l'appareil n'en indique aucune.
 - [iOS] Afficher les avertissements enregistrés sur votre compte quand un port redirigé est fermé
@@ -30,8 +34,18 @@ par l'application, gardez-le tel quel.
 ### Modifié
 - [iOS] Confirmer la suppression d'un compte avec les quatre derniers caractères de son adresse de
   portefeuille, et appeler la ligne du compte adresse du portefeuille, comme l'application desktop.
+- [Android, iOS] Les versions Google Play et App Store ne proposent aucun achat : elles appliquent
+  des vouchers, restaurent un portefeuille qui a déjà du temps, affichent le temps restant, et se
+  mettent à jour par leur store uniquement.
+- [Android, iOS] Les versions des stores ouvrent les pages du site sans son menu, son bouton
+  d'installation ni son pied de page.
 
 ### Corrigé
+- [Windows, macOS, Linux, Android, iOS] Se reconnecter avec les clés de chiffrement que le serveur
+  certifie à ce moment-là, pour qu'une reconnexion après un renouvellement de ses clés n'échoue
+  plus.
+- [iOS] Appliquer un changement du réglage Forcer toutes les apps fait après le démarrage du VPN
+  quand une mise à jour est trouvée.
 - [iOS] Présenter un droit de port avec chaque demande de port redirigé, comme les autres
   plateformes, pour que les serveurs qui l'exigent accordent le port au lieu de le refuser.
 - [iOS] Signer la connexion avec le portefeuille affiché dans l'application. Elle utilisait une clé
@@ -71,6 +85,13 @@ par l'application, gardez-le tel quel.
   portefeuille.
 - [iOS] Garder l'échange de clés post-quantique obligatoire quand les réglages ne peuvent pas être
   lus.
+- [Windows, macOS, Linux] Envoyer les requêtes du forum avec un user agent générique et sans langue,
+  au lieu des versions de l'app, de Chrome, d'Electron et du système.
+- [iOS] Envoyer la vérification de version, l'annuaire multi-hop et la localisation avec un user
+  agent générique, sans version de l'app, du build ou du système, ni langue de l'appareil, cookies
+  ou validateurs de cache.
+- [Windows, macOS, Linux] N'accepter une mise à jour de production que si elle porte la signature
+  de la clé de mise à jour de production, qu'aucun autre canal ne détient.
 
 ## [1.1.73] - 2026-12-14
 ### Corrigé

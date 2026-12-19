@@ -1,6 +1,71 @@
+### Adăugat
+- [Android] Contul se poate șterge din aplicație: întâi pe server, apoi de pe dispozitiv.
+- [iOS] O temă luminoasă pentru ecranul de conectare și o setare Temă: Sistem, Întunecată sau
+  Luminoasă. Sistem urmează aspectul dispozitivului și rămâne întunecată când dispozitivul nu indică
+  niciunul.
+- [iOS] Vezi avertismentele înregistrate pe contul tău când un port redirecționat e închis după o
+  raportare de abuz: o notificare pentru fiecare avertisment, un banner cu referința dosarului care
+  deschide pagina despre contestare, și lista completă în ecranul port forwarding cu adresa la care
+  să scrii. Avertismentele apar imediat ce actualizarea de server corespunzătoare e activă.
+- [iOS] Vezi revocarea contului, cu ziua în care se încheie când există una, în loc de o simplă
+  deconectare, iar conexiunea se oprește când revocarea e aflată în timpul unei sesiuni.
+- [iOS] Află când serverul refuză un port redirecționat din lipsă de drept de port, iar aplicația
+  cere din nou automat în loc să se oprească la primul refuz.
+
+### Modificat
+- [iOS] Ștergerea unui cont se confirmă cu ultimele patru caractere ale adresei portofelului, iar
+  rândul contului se numește adresa portofelului, ca în aplicația desktop.
+- [Android, iOS] Versiunile din Google Play și App Store nu oferă nicio achiziție: aplică vouchere,
+  restaurează un portofel care are deja timp, arată timpul rămas și se actualizează doar din
+  magazinul lor.
+- [Android, iOS] Versiunile din magazine deschid paginile site-ului fără meniul, butonul de
+  instalare și subsolul acestuia.
+
 ### Reparat
-- [Windows, macOS, Linux] Pictograma din bara de sistem și din bara de meniu are margini netede.
-  Versiunea 1.1.72 o desena doar din pixeli întregi, ceea ce transforma fiecare diagonală și curbă
-  a lui W într-o scară. Fiecare dimensiune e acum desenată cu marginile netezite pentru dimensiunea
-  ei, cum își desenează sistemul propriile pictograme, iar bara primește în continuare dimensiunea
-  pe care o afișează.
+- [Windows, macOS, Linux, Android, iOS] Reconectarea folosește cheile de criptare pe care serverul
+  le certifică în acel moment, așa că o reconectare după reînnoirea cheilor lui nu mai eșuează.
+- [iOS] O schimbare a setării Forțează toate aplicațiile, făcută după pornirea VPN-ului, se aplică
+  atunci când e găsită o actualizare.
+- [iOS] Prezintă un drept de port cu fiecare cerere de port redirecționat, ca pe celelalte
+  platforme, astfel încât serverele care îl cer acordă portul în loc să-l refuze.
+- [iOS] Semnează conexiunea cu portofelul afișat în aplicație. Folosea o cheie derivată din aceeași
+  frază de recuperare, dar diferită de adresa afișată, așa că serverele nu vedeau abonamentul pe ea.
+- [iOS] Vezi revocarea când un voucher sau o achiziție App Store e refuzată pentru un cont revocat.
+  Nicio achiziție nu pornește, iar o achiziție deja plătită rămâne în așteptare, ca să fie creditată
+  după încheierea revocării.
+- [iOS] Aplicația spune că acest cont folosește deja numărul maxim de dispozitive simultane când
+  celelalte dispozitive ale lui ocupă toate conexiunile la care are dreptul, în loc de o simplă
+  deconectare.
+- [iOS] Deconectează VPN-ul și elimină configurația lui la ieșirea din cont sau la ștergerea
+  portofelului, ca tunelul să nu poată nici rămâne deschis, nici reporni la cerere pentru un
+  portofel care a părăsit dispozitivul.
+- [iOS] Port forwarding-ul, tokenurile de sesiune și ecranul contului funcționează și pe un
+  dispozitiv al cărui ceas are o abatere de peste un minut: fiecare cerere semnată ia acum ceasul
+  serverelor de la primul refuz întâlnit.
+- [iOS] Aplicația spune că ceasul acestui dispozitiv nu e corect, cu câte secunde și în ce sens,
+  când serverele refuză port forwarding-ul din acest motiv, în loc să spună că drepturile de port
+  s-au epuizat.
+- [iOS] Aplicația alege un server de intrare pe care rețeaua folosită îl poate atinge, adică pe o
+  rețea doar IPv6 un server care răspunde pe IPv6.
+- [iOS] Păstrarea aceleiași identități de sesiune de la o pornire a VPN-ului la următoarea, astfel
+  încât tunelul își regăsește adresa și portul ales după o repornire.
+- [iOS] Aplicația arată protecția post-cuantică pe care conexiunea o folosește efectiv, în locul
+  setării.
+- [iOS] VPN-ul pornește când sistemul îl pornește la cerere, lista de servere e cerută din nou la
+  pornire cu revenire la ultima copie verificată, iar sesiunea se încheie când VPN-ul se oprește.
+- [iOS] Aplicația semnalează o eroare în loc să se închidă când motorul tunelului sau portofelul
+  eșuează, iar fraza de recuperare poate fi afișată cu Face ID.
+
+### Securitate
+- [iOS] Tastaturile terțe sunt refuzate, iar fraza de recuperare e ascunsă cât timp ecranul e
+  înregistrat sau oglindit.
+- [iOS] App Transport Security rămâne activ, iar cu extensia VPN se partajează doar sămânța
+  portofelului.
+- [iOS] Schimbul de chei post-cuantic rămâne obligatoriu când setările nu pot fi citite.
+- [Windows, macOS, Linux] Cererile către forum pleacă cu un user agent generic și fără limbă, în
+  locul versiunilor aplicației, Chrome, Electron și ale sistemului.
+- [iOS] Verificarea versiunii, directorul multi-hop și localizarea pleacă cu un user agent generic,
+  fără versiunea aplicației, a build-ului sau a sistemului, fără limba dispozitivului, cookie-uri
+  sau validatori de cache.
+- [Windows, macOS, Linux] O actualizare de producție e acceptată doar dacă poartă semnătura cheii de
+  actualizare de producție, pe care niciun alt canal nu o deține.

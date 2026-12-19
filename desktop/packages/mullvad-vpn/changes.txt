@@ -1,5 +1,68 @@
+### Added
+- [Android] Add account deletion from the app: the account is deleted on the server first, then
+  from the device.
+- [iOS] Add a light theme for the connect screen, and a Theme setting: System, Dark or Light. System
+  follows the appearance of the device, and stays dark when the device states none.
+- [iOS] Show the warnings recorded against your account when a forwarded port is closed after an
+  abuse report: a notification for each warning, a banner with its case reference that opens the
+  page on contesting it, and the full list in the port forwarding screen with the address to write
+  to. The warnings show up as soon as the matching server update is live.
+- [iOS] Show an account's revocation, with the day it ends when there is one, instead of a plain
+  disconnection, and stop the connection when the revocation is learned during a session.
+- [iOS] Say when the server refuses a forwarded port for want of an entitlement, and ask again
+  automatically instead of stopping on the first refusal.
+
+### Changed
+- [iOS] Confirm the deletion of an account with the last four characters of its wallet address, and
+  call the account row the wallet address, as the desktop app does.
+- [Android, iOS] Make the Google Play and App Store builds offer no purchase: they redeem vouchers,
+  restore a wallet that already has time, show the remaining time, and update from their store
+  listing only.
+- [Android, iOS] Open the website pages from the store builds without the site's menu, install
+  button and footer.
+
 ### Fixed
-- [Windows, macOS, Linux] Draw the tray icon with smooth edges. 1.1.72 drew it with whole pixels
-  only, which turned every diagonal and curve of the W into a staircase. Each size is now drawn with
-  its edges smoothed for that size, the way the system draws its own icons, and the tray still gets
-  the size it shows.
+- [Windows, macOS, Linux, Android, iOS] Reconnect with the sealing keys the server certifies at that
+  moment, so a reconnection after the server renewed its keys no longer fails.
+- [iOS] Apply a change of the Force all apps setting made after the VPN started when an update is
+  found.
+- [iOS] Present a port entitlement with each forwarded port request, as the other platforms do, so
+  the servers that require one grant the port instead of refusing it.
+- [iOS] Sign the connection with the wallet shown in the app. It used a key derived from the same
+  recovery phrase but different from the displayed address, so the servers did not see the
+  subscription on it.
+- [iOS] Show the revocation when a voucher or an App Store purchase is refused for a revoked
+  account. No purchase starts, and a purchase already paid stays pending, to be credited once the
+  revocation ends.
+- [iOS] Say that the account already uses its maximum number of simultaneous devices when its other
+  devices hold every connection it is entitled to, instead of showing a plain disconnection.
+- [iOS] Disconnect and remove the VPN configuration when logging out or erasing the wallet, so the
+  tunnel can neither stay up nor come back on demand for a wallet that left the device.
+- [iOS] Keep port forwarding, session tokens and the account screen working on a device whose clock
+  is more than a minute off: every signed request now takes the servers' clock from the first
+  refusal any request meets.
+- [iOS] Say that the clock of this device is off, by how many seconds and in which direction, when
+  the servers refuse port forwarding for it, instead of saying that the port entitlements are used
+  up.
+- [iOS] Choose an entry server the network in use can reach, which on an IPv6-only network means one
+  that answers on IPv6.
+- [iOS] Keep the same session identity from one start of the VPN to the next, so the tunnel gets its
+  address and its chosen forwarded port back after a restart.
+- [iOS] Show the post-quantum protection the connection actually uses instead of the setting.
+- [iOS] Start the VPN when the system starts it on demand, retry the server list at start and fall
+  back to the last verified copy, and end the session when the VPN stops.
+- [iOS] Report an error instead of closing when the tunnel engine or the wallet fails, and reveal
+  the recovery phrase with Face ID.
+
+### Security
+- [iOS] Refuse third-party keyboards and hide the recovery phrase while the screen is recorded or
+  mirrored.
+- [iOS] Keep App Transport Security on, and share only the wallet seed with the VPN extension.
+- [iOS] Keep the post-quantum key exchange required when the settings cannot be read.
+- [Windows, macOS, Linux] Send the forum requests with a generic user agent and no language, instead
+  of the app, Chrome, Electron and system versions.
+- [iOS] Send the version check, the multi-hop directory and the location requests with a generic
+  user agent, without the app, build or system version, the device language, cookies or cache
+  validators.
+- [Windows, macOS, Linux] Accept a production update only when it carries the signature of the
+  production update key, which no other release channel holds.

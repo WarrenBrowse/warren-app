@@ -22,7 +22,11 @@ Line wrap the file at 100 chars.                                              Th
 * **Security**: in case of vulnerabilities.
 
 ## [Unreleased]
+
+## [1.1.74] - 2026-12-19
 ### Added
+- [Android] Add account deletion from the app: the account is deleted on the server first, then
+  from the device.
 - [iOS] Add a light theme for the connect screen, and a Theme setting: System, Dark or Light. System
   follows the appearance of the device, and stays dark when the device states none.
 - [iOS] Show the warnings recorded against your account when a forwarded port is closed after an
@@ -37,8 +41,17 @@ Line wrap the file at 100 chars.                                              Th
 ### Changed
 - [iOS] Confirm the deletion of an account with the last four characters of its wallet address, and
   call the account row the wallet address, as the desktop app does.
+- [Android, iOS] Make the Google Play and App Store builds offer no purchase: they redeem vouchers,
+  restore a wallet that already has time, show the remaining time, and update from their store
+  listing only.
+- [Android, iOS] Open the website pages from the store builds without the site's menu, install
+  button and footer.
 
 ### Fixed
+- [Windows, macOS, Linux, Android, iOS] Reconnect with the sealing keys the server certifies at that
+  moment, so a reconnection after the server renewed its keys no longer fails.
+- [iOS] Apply a change of the Force all apps setting made after the VPN started when an update is
+  found.
 - [iOS] Present a port entitlement with each forwarded port request, as the other platforms do, so
   the servers that require one grant the port instead of refusing it.
 - [iOS] Sign the connection with the wallet shown in the app. It used a key derived from the same
@@ -72,6 +85,13 @@ Line wrap the file at 100 chars.                                              Th
   mirrored.
 - [iOS] Keep App Transport Security on, and share only the wallet seed with the VPN extension.
 - [iOS] Keep the post-quantum key exchange required when the settings cannot be read.
+- [Windows, macOS, Linux] Send the forum requests with a generic user agent and no language, instead
+  of the app, Chrome, Electron and system versions.
+- [iOS] Send the version check, the multi-hop directory and the location requests with a generic
+  user agent, without the app, build or system version, the device language, cookies or cache
+  validators.
+- [Windows, macOS, Linux] Accept a production update only when it carries the signature of the
+  production update key, which no other release channel holds.
 
 ## [1.1.73] - 2026-12-14
 ### Fixed

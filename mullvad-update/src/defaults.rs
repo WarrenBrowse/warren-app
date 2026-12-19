@@ -99,13 +99,16 @@ pub fn trusted_metadata(env: warren_product_env::ProductEnv) -> MetadataTrust {
         .expect("the trust file compiled for every channel parses")
 }
 
-/// Which signatures `env`'s clients require on its update metadata. Every channel accepts
-/// either form until its clients have installed updates whose composite signature verified;
-/// the release that requires the composite switches its channel here.
+/// Which signatures `env`'s clients require on its update metadata. A channel accepts either
+/// form until its clients have installed updates whose composite signature verified; the
+/// release that requires the composite switches its channel here. Prod requires it from its
+/// first release, since its legacy key is shared with beta's pipeline and no prod client
+/// predates the switch.
 pub fn update_policy(env: warren_product_env::ProductEnv) -> UpdatePolicy {
     use warren_product_env::ProductEnv;
     match env {
-        ProductEnv::Prod | ProductEnv::Beta | ProductEnv::Staging => UpdatePolicy::EitherForm,
+        ProductEnv::Prod => UpdatePolicy::CompositeRequired,
+        ProductEnv::Beta | ProductEnv::Staging => UpdatePolicy::EitherForm,
     }
 }
 
@@ -412,11 +415,27 @@ mod trusted_key_tests {
         assert!(!trusted_metadata(ProductEnv::Prod).legacy_keys().is_empty());
     }
 
-    /// Until a channel's clients have installed updates whose composite signature verified,
-    /// the legacy signature alone must still install, so every channel accepts either form.
+    /// Prod requires the composite signature from its first release: its legacy key is the one
+    /// beta's pipeline also holds, so accepting the legacy form would let a beta-signed manifest
+    /// update prod clients. No prod client predates the switch, so none is stranded by it.
     #[test]
-    fn every_channel_accepts_either_form_until_its_switch() {
-        for env in warren_product_env::ALL {
+    fn prod_clients_require_the_composite_signature() {
+        assert_eq!(
+            update_policy(ProductEnv::Prod),
+            UpdatePolicy::CompositeRequired,
+            "a prod client must refuse update metadata signed by the shared legacy key alone"
+        );
+        assert_eq!(
+            trusted_metadata(ProductEnv::Prod).policy(),
+            UpdatePolicy::CompositeRequired
+        );
+    }
+
+    /// Until beta and staging clients have installed updates whose composite signature
+    /// verified, the legacy signature alone must still install on them.
+    #[test]
+    fn beta_and_staging_accept_either_form_until_their_switch() {
+        for env in [ProductEnv::Beta, ProductEnv::Staging] {
             assert_eq!(
                 update_policy(env),
                 UpdatePolicy::EitherForm,

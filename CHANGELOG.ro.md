@@ -12,7 +12,10 @@ extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`
 `[Windows]`, `[linux]`) este citit de aplicație, păstrați-l ca atare.
 
 ## [Unreleased]
+
+## [1.1.74] - 2026-12-19
 ### Adăugat
+- [Android] Contul se poate șterge din aplicație: întâi pe server, apoi de pe dispozitiv.
 - [iOS] O temă luminoasă pentru ecranul de conectare și o setare Temă: Sistem, Întunecată sau
   Luminoasă. Sistem urmează aspectul dispozitivului și rămâne întunecată când dispozitivul nu indică
   niciunul.
@@ -28,8 +31,17 @@ extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`
 ### Modificat
 - [iOS] Ștergerea unui cont se confirmă cu ultimele patru caractere ale adresei portofelului, iar
   rândul contului se numește adresa portofelului, ca în aplicația desktop.
+- [Android, iOS] Versiunile din Google Play și App Store nu oferă nicio achiziție: aplică vouchere,
+  restaurează un portofel care are deja timp, arată timpul rămas și se actualizează doar din
+  magazinul lor.
+- [Android, iOS] Versiunile din magazine deschid paginile site-ului fără meniul, butonul de
+  instalare și subsolul acestuia.
 
 ### Reparat
+- [Windows, macOS, Linux, Android, iOS] Reconectarea folosește cheile de criptare pe care serverul
+  le certifică în acel moment, așa că o reconectare după reînnoirea cheilor lui nu mai eșuează.
+- [iOS] O schimbare a setării Forțează toate aplicațiile, făcută după pornirea VPN-ului, se aplică
+  atunci când e găsită o actualizare.
 - [iOS] Prezintă un drept de port cu fiecare cerere de port redirecționat, ca pe celelalte
   platforme, astfel încât serverele care îl cer acordă portul în loc să-l refuze.
 - [iOS] Semnează conexiunea cu portofelul afișat în aplicație. Folosea o cheie derivată din aceeași
@@ -66,6 +78,13 @@ extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`
 - [iOS] App Transport Security rămâne activ, iar cu extensia VPN se partajează doar sămânța
   portofelului.
 - [iOS] Schimbul de chei post-cuantic rămâne obligatoriu când setările nu pot fi citite.
+- [Windows, macOS, Linux] Cererile către forum pleacă cu un user agent generic și fără limbă, în
+  locul versiunilor aplicației, Chrome, Electron și ale sistemului.
+- [iOS] Verificarea versiunii, directorul multi-hop și localizarea pleacă cu un user agent generic,
+  fără versiunea aplicației, a build-ului sau a sistemului, fără limba dispozitivului, cookie-uri
+  sau validatori de cache.
+- [Windows, macOS, Linux] O actualizare de producție e acceptată doar dacă poartă semnătura cheii de
+  actualizare de producție, pe care niciun alt canal nu o deține.
 
 ## [1.1.73] - 2026-12-14
 ### Reparat
