@@ -1,0 +1,6 @@
+self-hosted-runner:
+  # GitHub-hosted image labels newer than the actionlint release this repo
+  # pins: `xcode-27` is the hosted Xcode 27 image (actions/runner-images
+  # issue 15397), which the iOS jobs need for the iOS 27 SDK.
+  labels:
+    - xcode-27

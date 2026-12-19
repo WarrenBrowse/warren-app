@@ -68,10 +68,12 @@ permissions:
 jobs:
   unit-tests:
     name: iOS unit tests
-    # macos-26, not macos-15: the test sources use `SendableMetatype`, a Swift
-    # 6.2 type, and the Xcode 16.4 the shared setup action pins cannot compile
-    # it. CI has to build with the toolchain the app is actually written for.
-    runs-on: macos-26
+    # The Xcode 27 image, the toolchain release.yml ships with: App Store
+    # Connect refuses uploads built with an SDK older than iOS 27 from April
+    # 2027 (ITMS-90725), and CI has to build with the toolchain the app is
+    # actually shipped with. Xcode 27.2, not the image's default 27.1: the
+    # iOS 27.1 runtime carries no "iPhone 17" simulator.
+    runs-on: xcode-27
     # A cold run compiles warren-ios for the simulator target from scratch,
     # which takes most of an hour on a hosted macOS runner. The build-env
     # action warms Swatinem/rust-cache, so a warm run is a fraction of that;
@@ -118,8 +120,7 @@ jobs:
       - name: Setup project
         uses: ./.github/actions/ios/setup-project-toolchain
         with:
-          # Empty keeps the image's own Xcode, which carries Swift 6.2.
-          xcode_version: ''
+          xcode_version: '27.2'
 
       # `WarrenVPNCI` is the plan the release job already runs: the six unit
       # test targets, no UI suite, no booted app.
@@ -197,7 +198,7 @@ jobs:
   # unseen, so it is built here on every push, unsigned.
   device-release:
     name: iOS device build (Release) and tunnel FFI tests
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 120
     env:
       SOURCE_PACKAGES_PATH: .spm
@@ -236,7 +237,7 @@ jobs:
         uses: ./.github/actions/ios/setup-project-toolchain
         with:
           ios_rust_target: aarch64-apple-ios
-          xcode_version: ''
+          xcode_version: '27.2'
 
       - name: Clippy for the device target
         run: |

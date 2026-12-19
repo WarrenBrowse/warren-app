@@ -959,8 +959,9 @@ jobs:
     # iOS as non-blocking either way.
     #
     # Built the way ios-checks.yml builds on every push, so turning it on does
-    # not meet a step nobody ran: macos-26 with the image's Xcode (App Store
-    # Connect refuses uploads made with an SDK older than iOS 26), the pinned
+    # not meet a step nobody ran: the xcode-27 image with Xcode 27.2 (App Store
+    # Connect refuses uploads built with an SDK older than iOS 27 from April
+    # 2027, ITMS-90725), the pinned
     # sibling engines, the vectors submodule alone (the recursive checkout
     # reaches git.netfilter.org, which no hosted runner can).
     #
@@ -978,7 +979,7 @@ jobs:
     # (ci/ios-signing-ready.sh).
     if: ${{ vars.WARREN_ENABLE_IOS == 'true' }}
     needs: [tag-guard, tests]
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 120
     env:
       WARREN_PRODUCT_ENV: ${{ needs.tag-guard.outputs.channel }}
@@ -1034,7 +1035,7 @@ jobs:
         uses: ./.github/actions/ios/setup-project-toolchain
         with:
           ios_rust_target: aarch64-apple-ios
-          xcode_version: ''
+          xcode_version: '27.2'
 
       - name: Install the signing certificate and both provisioning profiles
         if: steps.signing.outputs.ready == 'true'
