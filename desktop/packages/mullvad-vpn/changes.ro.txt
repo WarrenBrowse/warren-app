@@ -1,3 +1,7 @@
+### Modificat
+- [Windows, macOS, Linux, Android] Nicio schimbare față de 1.1.75. Această versiune aduce în App
+  Store corecția iOS de mai jos.
+
 ### Reparat
 - [iOS] Fereastra de valorificare a voucherului, deschisă din ecranul Timp expirat, se închide după
   ce voucherul e valorificat. Rămânea deschisă pe formular, fără confirmare și cu un buton Anulare

@@ -13,6 +13,10 @@ version. Le préfixe de plateforme (`[macOS]`, `[Windows]`, `[linux]`) est lu
 par l'application, gardez-le tel quel.
 
 ## [1.1.76] - 2026-12-19
+### Modifié
+- [Windows, macOS, Linux, Android] Aucun changement depuis la 1.1.75. Cette version apporte sur
+  l'App Store le correctif iOS ci-dessous.
+
 ### Corrigé
 - [iOS] Fermer la fenêtre d'échange de bon ouverte depuis l'écran Plus de temps une fois le bon
   échangé. Elle restait ouverte sur son formulaire, sans confirmation et avec un bouton Annuler sans
