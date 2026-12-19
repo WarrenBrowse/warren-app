@@ -43,6 +43,10 @@ final class WarrenHostRequestTests: XCTestCase {
         let appStoreLookup = "AppVersionService.swift"
         // A request built by hand, or one URLSession builds from a bare URL.
         let spellings = [#"(?<!\w)URLRequest\("#, #"\.(data|bytes|download)\(from:"#]
+        // Text every spelling contains, so the regex runs only on the few lines
+        // that can match: run on every line it took 70 s once on a hosted
+        // runner, past the test plan's 60 s allowance.
+        let needles = ["URLRequest(", "(from:"]
 
         var offenders: [String] = []
         var scanned = 0
@@ -59,7 +63,7 @@ final class WarrenHostRequestTests: XCTestCase {
                 let name = file.lastPathComponent
                 guard name != builder else { continue }
                 let text = try String(contentsOf: file, encoding: .utf8)
-                for line in text.split(separator: "\n") {
+                for line in text.split(separator: "\n") where needles.contains(where: { line.contains($0) }) {
                     let code = line.drop { $0 == " " }
                     if code.hasPrefix("//") || code.hasPrefix("*") { continue }
                     guard spellings.contains(where: { line.range(of: $0, options: .regularExpression) != nil })
