@@ -22,10 +22,10 @@
 import Foundation
 import XCTest
 
-final class SceneryScreenshotQA: WalletFlowUITestCase {
-    private var shotDir: String!
+class ScreenshotSweepTestCase: WalletFlowUITestCase {
+    var shotDir: String!
 
-    private func snap(_ name: String) {
+    func snap(_ name: String) {
         let data = XCUIScreen.main.screenshot().pngRepresentation
         let url = URL(fileURLWithPath: shotDir).appendingPathComponent("\(name).png")
         XCTAssertNoThrow(try data.write(to: url), "Failed writing \(url.path)")
@@ -33,12 +33,14 @@ final class SceneryScreenshotQA: WalletFlowUITestCase {
 
     /// Sleeps without blocking the run loop, so in-flight UI animations
     /// (crossfade, blur, zoom) actually progress while we wait.
-    private func pause(_ seconds: TimeInterval) {
+    func pause(_ seconds: TimeInterval) {
         let expectation = XCTestExpectation(description: "pause")
         DispatchQueue.global().asyncAfter(deadline: .now() + seconds) { expectation.fulfill() }
         _ = XCTWaiter.wait(for: [expectation], timeout: seconds + 2)
     }
+}
 
+final class SceneryScreenshotQA: ScreenshotSweepTestCase {
     func testSceneryPhaseSweep() throws {
         guard let dir = ProcessInfo.processInfo.environment["WARREN_QA_SHOT_DIR"] else {
             throw XCTSkip("WARREN_QA_SHOT_DIR not set; this sweep is on-demand visual QA only")
@@ -94,5 +96,108 @@ final class SceneryScreenshotQA: WalletFlowUITestCase {
         snap("06-disconnecting")
         pause(1.7)
         snap("07-disconnected-again")
+    }
+}
+
+/// The App Store screenshots of the build under test, on demand: on a new
+/// wallet, the location picker, the connected home (the simulator fakes the
+/// tunnel), the home once disconnected, the settings and the account, written
+/// at the device's native resolution to the directory given in
+/// WARREN_STORE_SHOT_DIR. Run
+/// the Release configuration, the one the store receives:
+///
+///    xcodebuild test -scheme WarrenVPNUITests -configuration Release \
+///      -only-testing:WarrenVPNUITests/StoreScreenshots \
+///      TEST_RUNNER_WARREN_STORE_SHOT_DIR=/tmp/store-shots
+///
+/// TEST_RUNNER_WARREN_STORE_VOUCHER_FILE names a file holding a voucher to
+/// redeem first, so the shots show an account with time. The code is pasted,
+/// never typed: a typed string lands in the test's activity log.
+/// TEST_RUNNER_WARREN_STORE_COUNTRY names the location to connect to, by its
+/// name in the picker; without it the shot shows the default location.
+final class StoreScreenshots: ScreenshotSweepTestCase {
+    func testStoreScreenshots() throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let dir = environment["WARREN_STORE_SHOT_DIR"] else {
+            throw XCTSkip("WARREN_STORE_SHOT_DIR not set; the store screenshots are taken on demand only")
+        }
+        shotDir = dir
+        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+
+        XCTAssertTrue(landsOnWalletLoginChooser(), "the login chooser is not the first screen")
+        WalletLoginPage(app).tapCreateWalletButton()
+        WalletMnemonicDisplayPage(app).tapConfirmWrittenDownButton()
+        if app.otherElements[.notificationPromptView].existsAfterWait(timeout: .default) {
+            NotificationPromptPage(app).tapSkipButton()
+        }
+
+        if let path = environment["WARREN_STORE_VOUCHER_FILE"] {
+            try redeemVoucher(fromFile: path)
+        }
+
+        TunnelControlPage(app).tapSelectLocationButton()
+        SelectLocationPage(app)
+        pause(2.0)
+        snap("02-locations")
+        if let country = environment["WARREN_STORE_COUNTRY"], !country.isEmpty {
+            // Picking a location connects to it.
+            SelectLocationPage(app).tapLocationCell(withName: country)
+        } else {
+            SelectLocationPage(app).tapDoneButton()
+            TunnelControlPage(app).tapConnectButton()
+        }
+        TunnelControlPage(app).waitForConnectedLabel()
+        pause(2.5)
+        snap("03-connected")
+
+        // The home is shot after the connection, so it names the location
+        // the connected shot shows.
+        TunnelControlPage(app).tapDisconnectButton()
+        XCTAssertTrue(
+            app.staticTexts[AccessibilityIdentifier.connectionStatusNotConnectedLabel]
+                .existsAfterWait(timeout: .long),
+            "the tunnel did not come down"
+        )
+        pause(2.5)
+        snap("01-home")
+
+        HeaderBar(app).settingsButton.tapWhenHittable(
+            timeout: .long, description: "the settings button cannot be reached on the main screen")
+        SettingsPage(app)
+        pause(1.5)
+        snap("04-settings")
+        SettingsPage(app).tapDoneButton()
+
+        HeaderBar(app).accountButton.tapWhenHittable(
+            timeout: .long, description: "the account button cannot be reached on the main screen")
+        AccountPage(app)
+        pause(1.5)
+        snap("05-account")
+    }
+
+    /// Redeems from the access screen a new wallet lands on, or from the
+    /// account screen when the home shows first.
+    private func redeemVoucher(fromFile path: String) throws {
+        let code = try String(contentsOfFile: path, encoding: .utf8)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let fromAccount = !app.otherElements[.outOfTimeView].existsAfterWait(timeout: .long)
+        if fromAccount {
+            HeaderBar(app).accountButton.tapWhenHittable(
+                timeout: .long, description: "the account button cannot be reached on the main screen")
+            AccountPage(app)
+        }
+        app.buttons[AccessibilityIdentifier.redeemVoucherButton.asString].tapWhenHittable(
+            timeout: .long, description: "no Redeem voucher button")
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.existsAfterWait(timeout: .long), "the voucher field is missing")
+        field.paste(code, in: app)
+        app.buttons[NSLocalizedString("Redeem", comment: "")].tapWhenHittable(
+            timeout: .long, description: "the Redeem button cannot be reached")
+        app.buttons[NSLocalizedString("Got it!", comment: "")].tapWhenHittable(
+            timeout: .longerThanMullvadAPITimeout, description: "the voucher was not redeemed")
+        if fromAccount {
+            app.navigationBars.buttons[NSLocalizedString("Done", comment: "")].tapWhenHittable(
+                timeout: .long, description: "the account screen cannot be closed")
+        }
     }
 }
