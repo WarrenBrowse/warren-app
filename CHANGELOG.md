@@ -21,7 +21,7 @@ Line wrap the file at 100 chars.                                              Th
 * **Fixed**: for any bug fixes.
 * **Security**: in case of vulnerabilities.
 
-## [Unreleased]
+## [1.1.76] - 2026-12-19
 ### Fixed
 - [iOS] Close the voucher sheet opened from the out-of-time screen once the voucher is redeemed. It
   stayed open on its form, with no confirmation and a Cancel button that did nothing, until the app

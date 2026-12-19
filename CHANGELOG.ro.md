@@ -11,7 +11,7 @@ Titlurile `## [X.Y.Z]` trebuie să rămână identice cu cele din `CHANGELOG.md`
 extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`,
 `[Windows]`, `[linux]`) este citit de aplicație, păstrați-l ca atare.
 
-## [Unreleased]
+## [1.1.76] - 2026-12-19
 ### Reparat
 - [iOS] Fereastra de valorificare a voucherului, deschisă din ecranul Timp expirat, se închide după
   ce voucherul e valorificat. Rămânea deschisă pe formular, fără confirmare și cu un buton Anulare
