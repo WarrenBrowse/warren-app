@@ -270,11 +270,13 @@ final class WarrenAppVersionGateTests: XCTestCase {
 
     // MARK: - Manifest verification through the Rust FFI
 
-    /// Real production `ios.json` snapshot, signed by the pinned trusted
-    /// metadata key (minimum_supported_version 2026.3, latest release
-    /// 2026.3). Refresh from
-    /// `https://api.warrenbrowse.com/updates/desktop/ios.json` when its
-    /// `metadata_expiry` (2027-01-06) passes.
+    /// Real `ios.json` snapshot carrying the legacy signature alone
+    /// (minimum_supported_version 2026.3, latest release 2026.3,
+    /// `metadata_expiry` 2027-01-06). Every channel pins that legacy key; only
+    /// prod also requires the composite signature. The accepting and blocking
+    /// paths are covered in Rust (`warren_version_ffi` tests) against a test
+    /// trust, since a manifest signed by the real composite key would be a
+    /// replayable production artifact.
     private var fixtureManifest: Data {
         get throws {
             let url = try XCTUnwrap(
@@ -285,22 +287,36 @@ final class WarrenAppVersionGateTests: XCTestCase {
         }
     }
 
-    func testVerifierAcceptsSignedManifest() throws {
-        let verified = try XCTUnwrap(
-            WarrenVersionManifestVerifier.verify(manifest: fixtureManifest, currentVersion: "2026.3")
+    func testTheLegacySignatureAloneIsTrustedOnlyWhereTheChannelAcceptsIt() throws {
+        let verified = WarrenVersionManifestVerifier.verify(
+            manifest: try fixtureManifest,
+            currentVersion: "2026.3"
         )
-        XCTAssertTrue(verified.supported)
-        XCTAssertEqual(verified.latestVersion, "2026.3")
+        if WarrenProductAnchors.current.isProd {
+            XCTAssertNil(verified, "prod requires the composite signature beside the legacy one")
+        } else {
+            let info = try XCTUnwrap(verified)
+            XCTAssertTrue(info.supported)
+            XCTAssertEqual(info.latestVersion, "2026.3")
+        }
     }
 
-    func testVerifierBlocksVersionBelowMinimum() throws {
-        let verified = try XCTUnwrap(
-            WarrenVersionManifestVerifier.verify(
-                manifest: fixtureManifest,
-                currentVersion: "2026.3-alpha1"
-            )
+    func testTheVerifierResultDecodesBothVerdictsOfTheRustSide() throws {
+        let decoder = JSONDecoder()
+        XCTAssertEqual(
+            try decoder.decode(
+                WarrenVerifiedVersionInfo.self,
+                from: Data(#"{"supported":true,"latest_version":"2026.3"}"#.utf8)
+            ),
+            WarrenVerifiedVersionInfo(supported: true, latestVersion: "2026.3")
         )
-        XCTAssertFalse(verified.supported)
+        XCTAssertEqual(
+            try decoder.decode(
+                WarrenVerifiedVersionInfo.self,
+                from: Data(#"{"supported":false}"#.utf8)
+            ),
+            WarrenVerifiedVersionInfo(supported: false, latestVersion: nil)
+        )
     }
 
     func testVerifierRejectsTamperedManifest() throws {
