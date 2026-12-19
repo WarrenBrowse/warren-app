@@ -258,6 +258,10 @@ jobs:
           test -n "$bin"
           udid=$(xcrun simctl list devices available --json \
             | jq -r '[.devices[][] | select(.name == "iPhone 17")][0].udid')
+          # Shut down once the tests end: left booted on the xcode-27 image, the
+          # simulator starved the Release build that follows (8 min on macos-26,
+          # past the 120 min timeout there).
+          trap 'xcrun simctl shutdown "$udid" || true' EXIT
           xcrun simctl boot "$udid" || true
           xcrun simctl bootstatus "$udid" -b
           xcrun simctl spawn "$udid" "$bin"
