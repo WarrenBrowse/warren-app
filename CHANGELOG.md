@@ -23,7 +23,7 @@ Line wrap the file at 100 chars.                                              Th
 
 ## [Unreleased]
 
-## [1.1.74] - 2026-12-19
+## [1.1.75] - 2026-12-19
 ### Added
 - [Android] Add account deletion from the app: the account is deleted on the server first, then
   from the device.

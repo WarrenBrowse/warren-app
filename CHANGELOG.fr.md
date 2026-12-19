@@ -14,7 +14,7 @@ par l'application, gardez-le tel quel.
 
 ## [Unreleased]
 
-## [1.1.74] - 2026-12-19
+## [1.1.75] - 2026-12-19
 ### Ajouté
 - [Android] Supprimer son compte depuis l'app : le compte est supprimé sur le serveur d'abord, puis
   sur l'appareil.

@@ -13,7 +13,7 @@ extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`
 
 ## [Unreleased]
 
-## [1.1.74] - 2026-12-19
+## [1.1.75] - 2026-12-19
 ### Adăugat
 - [Android] Contul se poate șterge din aplicație: întâi pe server, apoi de pe dispozitiv.
 - [iOS] O temă luminoasă pentru ecranul de conectare și o setare Temă: Sistem, Întunecată sau
