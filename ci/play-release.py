@@ -130,8 +130,10 @@ def newest_code(releases: list[dict], statuses: set[str]) -> int | None:
     return max(codes) if codes else None
 
 
-def promote(play, package: str, source: str, target: str, notes_for, listed: bool) -> bool:
-    if not listed:
+def promote(play, package: str, source: str, target: str, notes_for, listed: bool,
+            dry_run: bool = False) -> bool:
+    """Returns whether `source` holds a build to move; a dry run reports it and deletes its edit."""
+    if not listed and not dry_run:
         print(f"{package} has no public listing yet: Google's first review is still pending, nothing to do")
         return False
     edits = f"/androidpublisher/v3/applications/{package}/edits"
@@ -146,6 +148,11 @@ def promote(play, package: str, source: str, target: str, notes_for, listed: boo
         return False
     version = version_name(candidate)
     notes = notes_for(version)
+    if dry_run:
+        play.call("DELETE", f"{edits}/{edit}")
+        print(f"dry run: would move {version} ({candidate}) from {source} to {target} "
+              f"(listing public: {listed}), notes in {', '.join(notes)}")
+        return True
     play.call("PUT", f"{edits}/{edit}/tracks/{target}", {"track": target, "releases": [{
         "name": version, "versionCodes": [str(candidate)], "status": "completed",
         "releaseNotes": [{"language": lang, "text": text} for lang, text in notes.items()],
@@ -185,6 +192,8 @@ def main() -> None:
     move.add_argument("--package", required=True)
     move.add_argument("--from", dest="source", default="internal")
     move.add_argument("--to", dest="target", default="production")
+    move.add_argument("--dry-run", action="store_true",
+                      help="read the tracks and report the decision, then delete the edit")
     pick = commands.add_parser("track")
     pick.add_argument("--package", required=True)
     args = parser.parse_args()
@@ -198,7 +207,7 @@ def main() -> None:
     account = json.loads(raw)
     token = access_token(account)
     promote(Play(token=lambda: token), args.package, args.source, args.target, play_notes,
-            listed=is_listed(args.package))
+            listed=is_listed(args.package), dry_run=args.dry_run)
 
 
 if __name__ == "__main__":

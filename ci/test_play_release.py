@@ -130,6 +130,14 @@ class Promote(unittest.TestCase):
                              {"language": "fr-FR", "text": "• Français."}],
         }])
 
+    def test_a_dry_run_reads_the_tracks_even_unlisted_and_never_commits(self):
+        play = FakePlay({"internal": [release(1019076)], "production": [release(1019075)]})
+        self.assertTrue(pr.promote(play, PACKAGE, "internal", "production", lambda _v: NOTES,
+                                   listed=False, dry_run=True))
+        self.assertFalse(play.committed)
+        self.assertTrue(play.deleted)
+        self.assertEqual(play.tracks["production"], [release(1019075)])
+
     def test_ignores_an_internal_release_that_is_not_completed(self):
         play = FakePlay({"internal": [release(1019077, "draft"), release(1019076)],
                          "production": [release(1019075)]})

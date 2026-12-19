@@ -15,6 +15,11 @@ on:
   schedule:
     - cron: '17 */6 * * *'
   workflow_dispatch:
+    inputs:
+      dry-run:
+        description: "Read the tracks and report the decision without changing Play"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -35,4 +40,9 @@ jobs:
       - name: Promote
         env:
           GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
-        run: python3 ci/play-release.py promote --package com.warrenbrowse.vpn
+          DRY_RUN: ${{ inputs.dry-run }}
+        run: |
+          set -euo pipefail
+          args=(promote --package com.warrenbrowse.vpn)
+          if [ "$DRY_RUN" = true ]; then args+=(--dry-run); fi
+          python3 ci/play-release.py "${args[@]}"
