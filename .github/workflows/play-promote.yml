@@ -1,0 +1,38 @@
+---
+name: Play promote
+
+# Moves the newest internal-track build of the Play app to production, so a
+# build no human promoted still reaches Play users.
+#
+# A production tag uploads straight to the production track once the Play
+# listing is public. Before that, while Google's first review is pending, the
+# tag's bundle waits on the internal track (a production change would replace
+# the release under review), and this moves it as soon as the listing is
+# public. Every other run finds production already holding the newest build
+# and does nothing (ci/play-release.py).
+
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: play-promote
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    name: Internal to production
+    if: github.repository == 'WarrenBrowse/warren-app'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+
+      - name: Promote
+        env:
+          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+        run: python3 ci/play-release.py promote --package com.warrenbrowse.vpn

@@ -587,6 +587,17 @@ jobs:
         shell: bash
         run: python3 ci/test_check_swarm.py
 
+      # A production tag reaches App Review and the Play production track with
+      # no human in either console: these decide the App Store version, the
+      # build in review, the Play track and every store's release notes.
+      - name: Store release unit tests
+        working-directory: .
+        shell: bash
+        run: |
+          python3 ci/test_store_release_notes.py
+          python3 ci/test_appstore_release.py
+          python3 ci/test_play_release.py
+
       # The macOS release refuses a binary dyld would not load: beta 1.1.60
       # shipped one and its menu bar icon stopped answering clicks.
       - name: Mach-O loadability checker unit tests

@@ -981,6 +981,9 @@ jobs:
     needs: [tag-guard, tests]
     runs-on: xcode-27
     timeout-minutes: 120
+    outputs:
+      marketing-version: ${{ steps.marketing.outputs.version }}
+      uploaded: ${{ steps.testflight.outputs.uploaded }}
     env:
       WARREN_PRODUCT_ENV: ${{ needs.tag-guard.outputs.channel }}
       WARREN_VERSION: ${{ needs.tag-guard.outputs.version }}
@@ -1077,6 +1080,30 @@ jobs:
           printf 'PROVISIONING_PROFILE_SPECIFIER[config=Release] = %s\n' "$IOS_APP_PROFILE_NAME" >> App.xcconfig
           printf 'PROVISIONING_PROFILE_SPECIFIER[config=Release] = %s\n' "$IOS_TUNNEL_PROFILE_NAME" >> PacketTunnel.xcconfig
 
+      # App Store Connect closes a version's build train once it is released,
+      # so a release that follows one takes the next calendar version; a
+      # version still in preparation or in review is reused. A run that
+      # uploads nothing keeps the project's own MARKETING_VERSION.
+      - name: Pick the App Store version
+        id: marketing
+        if: steps.signing.outputs.ready == 'true'
+        env:
+          PUBLISH: ${{ needs.tag-guard.outputs.publish }}
+        run: |
+          set -euo pipefail
+          default=$(sed -n 's/^MARKETING_VERSION *= *//p' ios/Configurations/Version.xcconfig)
+          version="$default"
+          if [ "$PUBLISH" = true ] && [ "$WARREN_PRODUCT_ENV" = prod ] && [ -n "$APPSTORECONNECT_API_KEY_B64" ]; then
+            key_dir="$(mktemp -d "$RUNNER_TEMP/warren-asc-key.XXXXXX")"
+            export APPSTORECONNECT_API_KEY_PATH="$key_dir/AuthKey.p8"
+            trap 'rm -f "$APPSTORECONNECT_API_KEY_PATH"' EXIT
+            printf '%s' "$APPSTORECONNECT_API_KEY_B64" | base64 -d > "$APPSTORECONNECT_API_KEY_PATH"
+            version=$(python3 ci/appstore-release.py marketing-version \
+              --bundle-id com.warrenbrowse.vpn.ios --default "$default")
+          fi
+          echo "iOS marketing version: $version (project default $default)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
       # The release version is the build number (X.Y.Z, one to three integers
       # for Apple): App Store Connect refuses a build number it has seen, and
       # tag-guard only lets a strictly higher tag through.
@@ -1094,6 +1121,7 @@ jobs:
             -clonedSourcePackagesDirPath "$SOURCE_PACKAGES_PATH" \
             -disableAutomaticPackageResolution \
             WARREN_PRODUCT_ENV="$WARREN_PRODUCT_ENV" \
+            MARKETING_VERSION="${{ steps.marketing.outputs.version }}" \
             CURRENT_PROJECT_VERSION="$WARREN_VERSION" \
             DEVELOPMENT_TEAM="$APPLE_DEVELOPER_TEAM_ID" \
             CODE_SIGN_STYLE=Manual 2>&1 | xcbeautify
@@ -1123,6 +1151,7 @@ jobs:
             -exportOptionsPlist "$plist"
 
       - name: Upload to TestFlight
+        id: testflight
         if: needs.tag-guard.outputs.publish == 'true' && steps.signing.outputs.ready == 'true' && env.APPSTORECONNECT_API_KEY_B64 != ''
         run: |
           set -euo pipefail
@@ -1135,6 +1164,7 @@ jobs:
             --apiKey "$APPSTORECONNECT_API_KEY_ID" \
             --apiIssuer "$APPSTORECONNECT_API_ISSUER_ID"
           rm -f ~/.appstoreconnect/private_keys/AuthKey_"$APPSTORECONNECT_API_KEY_ID".p8
+          echo "uploaded=true" >> "$GITHUB_OUTPUT"
 
       - name: Wipe signing material from runner
         if: always() && steps.signing.outputs.ready == 'true'
@@ -1153,8 +1183,48 @@ jobs:
           if-no-files-found: warn
           retention-days: 1
 
+  # The uploaded build goes to App Review with no human in App Store Connect:
+  # wait for Apple's processing, attach the build to its App Store version
+  # (replacing one still in review), release on approval, write each locale's
+  # "What's New" from the changelogs, submit (ci/appstore-release.py). On a
+  # Linux runner, since it only waits on Apple.
+  submit-ios:
+    name: Submit the iOS build to App Review
+    needs: [tag-guard, build-ios]
+    if: needs.build-ios.outputs.uploaded == 'true' && needs.tag-guard.outputs.channel == 'prod'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      WARREN_VERSION: ${{ needs.tag-guard.outputs.version }}
+      MARKETING_VERSION: ${{ needs.build-ios.outputs.marketing-version }}
+      APPSTORECONNECT_API_KEY_B64: ${{ secrets.APPSTORECONNECT_API_KEY_BASE64 }}
+      APPSTORECONNECT_API_KEY_ID: ${{ secrets.APPSTORECONNECT_API_KEY_ID }}
+      APPSTORECONNECT_API_ISSUER_ID: ${{ secrets.APPSTORECONNECT_API_ISSUER_ID }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+        with:
+          submodules: false
+
+      - name: Render the App Store release notes
+        run: python3 ci/store-release-notes.py ios "$WARREN_VERSION" "$RUNNER_TEMP/appstore-notes" --style appstore
+
+      - name: Submit for review
+        run: |
+          set -euo pipefail
+          key_dir="$(mktemp -d "$RUNNER_TEMP/warren-asc-key.XXXXXX")"
+          export APPSTORECONNECT_API_KEY_PATH="$key_dir/AuthKey.p8"
+          trap 'rm -f "$APPSTORECONNECT_API_KEY_PATH"' EXIT
+          printf '%s' "$APPSTORECONNECT_API_KEY_B64" | base64 -d > "$APPSTORECONNECT_API_KEY_PATH"
+          python3 ci/appstore-release.py submit \
+            --bundle-id com.warrenbrowse.vpn.ios \
+            --build-number "$WARREN_VERSION" \
+            --marketing-version "$MARKETING_VERSION" \
+            --notes-dir "$RUNNER_TEMP/appstore-notes" \
+            --timeout-minutes 100
+
   build-android:
-    name: Build Android APK/AAB + Play Store internal-test upload
+    name: Build Android APK/AAB + Google Play upload
     permissions:
       contents: write
     outputs:
@@ -1356,16 +1426,32 @@ jobs:
             android/fallback-signer.sha256
 
       # Prod only: the Play listing is the prod applicationId; the beta app is
-      # distributed as a direct APK and never uploaded.
-      - name: Upload to Google Play internal-test
+      # distributed as a direct APK and never uploaded. The bundle goes to the
+      # production track with its notes, where Play reviews it and publishes
+      # on approval. While Google's first review is pending (no public
+      # listing), a production change would replace the release under review,
+      # so the bundle waits on the internal track and play-promote.yml moves
+      # it once the listing is public.
+      - name: Choose the Play track and render its release notes
+        id: play
         if: needs.tag-guard.outputs.publish == 'true' && env.WARREN_CHANNEL == 'prod' && env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON != '' && env.ANDROID_KEYSTORE_B64 != ''
+        run: |
+          set -euo pipefail
+          track=$(python3 ci/play-release.py track --package com.warrenbrowse.vpn)
+          python3 ci/store-release-notes.py android "$WARREN_VERSION" "$RUNNER_TEMP/play-whatsnew" --style play
+          echo "Play track: $track"
+          echo "track=$track" >> "$GITHUB_OUTPUT"
+
+      - name: Upload to Google Play
+        if: steps.play.outputs.track != ''
         uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5  # v1.1.5
         with:
           serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: com.warrenbrowse.vpn
           releaseFiles: android/app/build/outputs/bundle/prodRelease/app-prod-release.aab
-          track: internal
+          track: ${{ steps.play.outputs.track }}
           status: completed
+          whatsNewDirectory: ${{ runner.temp }}/play-whatsnew
 
       - name: Wipe keystore from runner
         if: always() && env.WARREN_KEYSTORE_PATH != ''

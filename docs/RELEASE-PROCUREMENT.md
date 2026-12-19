@@ -202,6 +202,23 @@ Linux `.deb`/`.rpm` are unsigned by convention (users verify via SHA-256 checksu
    whose certificate, team id or two beta profiles are missing skips the iOS build with a notice;
    a production tag missing its own set fails the iOS job (`ci/ios-signing-ready.sh`).
 
+## What a production tag does in the stores
+
+No console step is left per release:
+
+- **App Store**: `build-ios` archives under the App Store version `ci/appstore-release.py
+  marketing-version` picks (the in-flight version, or the next calendar number once the last one is
+  released, since Apple closes a released version's build train), uploads to TestFlight, then
+  `submit-ios` waits for Apple's processing, attaches the build (cancelling the review of an older
+  build of the same version), sets the release to happen on approval, writes each locale's
+  "What's New" from the changelogs (`ci/store-release-notes.py`, from the second version on) and
+  submits the version for review.
+- **Google Play**: the bundle goes to the production track with its release notes, which Play
+  reviews and publishes on approval. While the listing is not public yet (Google's first review),
+  it goes to the internal track instead, and `play-promote.yml` (every six hours) moves the newest
+  internal build to production once the listing is public. Managed publishing stays off: it would
+  hold every approved release for a manual publish.
+
 ## Android: Upload keystore + Play Console
 
 1. Subscribe to https://play.google.com/console (25 USD one-time, individual or organization).
