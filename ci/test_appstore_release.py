@@ -122,11 +122,18 @@ class MarketingVersion(unittest.TestCase):
 class FakeConnect:
     """App Store Connect's API, as far as the script uses it."""
 
-    def __init__(self, versions=(), builds=(), localizations=("en-US",)):
+    def __init__(self, versions=(), builds=(), localizations=("en-US",), review_notes="Reviewer voucher."):
         self.versions = {}
+        # version id -> App Review information. A version the API creates has
+        # none: the script cannot count on App Store Connect copying it.
+        self.review = {}
         for i, (string, state, build) in enumerate(versions):
             self.versions[f"v{i}"] = {"versionString": string, "state": state, "build": build,
                                       "releaseType": "MANUAL"}
+            if review_notes is not None:
+                self.review[f"v{i}"] = {"id": f"rd-v{i}", "attributes": {
+                    "contactEmail": "support@example.com", "demoAccountRequired": False,
+                    "notes": review_notes}}
         # build id -> {"version", "marketing", "states": [processingState per poll]}
         self.builds = {b["id"]: dict(b) for b in builds}
         self.locales = list(localizations)
@@ -134,9 +141,9 @@ class FakeConnect:
         self.submissions = {}
         self.calls = []
 
-    def add_submission(self, state, version_id):
+    def add_submission(self, state, version_id, item_state="READY_FOR_REVIEW"):
         sid = f"s{len(self.submissions)}"
-        self.submissions[sid] = {"state": state, "items": [version_id]}
+        self.submissions[sid] = {"state": state, "items": [version_id], "item_states": {version_id: item_state}}
         return sid
 
     def call(self, method, path, body=None):
@@ -173,7 +180,22 @@ class FakeConnect:
             return {"data": {"type": "builds", "id": version["build"]} if version["build"] else None}
         if rest[1:] == ["appStoreVersionLocalizations"]:
             return {"data": [{"id": f"{rest[0]}-{loc}", "attributes": {"locale": loc}} for loc in self.locales]}
+        if rest[1:] == ["appStoreReviewDetail"]:
+            if rest[0] not in self.review:
+                raise asr.ApiError(404, "NOT_FOUND", "There is no resource of type 'appStoreReviewDetails'")
+            detail = self.review[rest[0]]
+            return {"data": {"id": detail["id"], "attributes": dict(detail["attributes"])}}
         return {"data": {"id": rest[0], "attributes": {"appVersionState": version["state"]}}}
+
+    def post_appStoreReviewDetails(self, rest, query, body):
+        vid = body["data"]["relationships"]["appStoreVersion"]["data"]["id"]
+        self.review[vid] = {"id": f"rd-{vid}", "attributes": dict(body["data"]["attributes"])}
+        return {"data": {"id": f"rd-{vid}"}}
+
+    def patch_appStoreReviewDetails(self, rest, query, body):
+        detail = next(d for d in self.review.values() if d["id"] == rest[0])
+        detail["attributes"].update(body["data"]["attributes"])
+        return {"data": {"id": rest[0]}}
 
     def post_appStoreVersions(self, rest, query, body):
         attributes = body["data"]["attributes"]
@@ -199,10 +221,11 @@ class FakeConnect:
 
     def get_reviewSubmissions(self, rest, query, body):
         if rest and rest[1] == "items":
+            submission = self.submissions[rest[0]]
             return {"data": [
-                {"id": f"{rest[0]}-{vid}",
+                {"id": f"{rest[0]}-{vid}", "attributes": {"state": submission["item_states"][vid]},
                  "relationships": {"appStoreVersion": {"data": {"type": "appStoreVersions", "id": vid}}}}
-                for vid in self.submissions[rest[0]]["items"]
+                for vid in submission["items"]
             ]}
         wanted = set(query["filter[state]"].split(","))
         return {"data": [{"id": sid, "attributes": {"state": s["state"]}}
@@ -210,7 +233,7 @@ class FakeConnect:
 
     def post_reviewSubmissions(self, rest, query, body):
         sid = f"s{len(self.submissions)}"
-        self.submissions[sid] = {"state": "READY_FOR_REVIEW", "items": []}
+        self.submissions[sid] = {"state": "READY_FOR_REVIEW", "items": [], "item_states": {}}
         return {"data": {"id": sid}}
 
     def post_reviewSubmissionItems(self, rest, query, body):
@@ -218,13 +241,22 @@ class FakeConnect:
         sid = relationships["reviewSubmission"]["data"]["id"]
         vid = relationships["appStoreVersion"]["data"]["id"]
         self.submissions[sid]["items"].append(vid)
+        self.submissions[sid]["item_states"][vid] = "READY_FOR_REVIEW"
         self.versions[vid]["state"] = "READY_FOR_REVIEW"
         return {"data": {"id": f"{sid}-{vid}"}}
+
+    def patch_reviewSubmissionItems(self, rest, query, body):
+        sid, vid = rest[0].split("-", 1)
+        if body["data"]["attributes"].get("resolved"):
+            self.submissions[sid]["item_states"][vid] = "READY_FOR_REVIEW"
+        return {"data": {"id": rest[0]}}
 
     def patch_reviewSubmissions(self, rest, query, body):
         submission = self.submissions[rest[0]]
         attributes = body["data"]["attributes"]
         if attributes.get("submitted"):
+            if "REJECTED" in submission["item_states"].values():
+                raise asr.ApiError(409, "STATE_ERROR", "a rejected item must be resolved before resubmission")
             submission["state"] = "WAITING_FOR_REVIEW"
             for vid in submission["items"]:
                 self.versions[vid]["state"] = "WAITING_FOR_REVIEW"
@@ -313,6 +345,42 @@ class Submit(unittest.TestCase):
         self.assertEqual(list(api.submissions), [draft])
         self.assertEqual(api.submissions[draft]["items"], ["v0"])
         self.assertEqual(api.submissions[draft]["state"], "WAITING_FOR_REVIEW")
+
+    def test_a_rejected_version_takes_the_new_build_and_goes_back_to_review(self):
+        api = FakeConnect(
+            versions=[("2026.4", "REJECTED", "b79")],
+            builds=[{"id": "b80", "version": "1.1.80", "marketing": "2026.4", "states": ["VALID"]}],
+        )
+        rejected = api.add_submission("UNRESOLVED_ISSUES", "v0", item_state="REJECTED")
+        run_submit(api)
+        self.assertEqual(list(api.submissions), [rejected])
+        self.assertEqual(api.versions["v0"]["build"], "b80")
+        self.assertEqual(api.submissions[rejected]["state"], "WAITING_FOR_REVIEW")
+        self.assertEqual(api.versions["v0"]["state"], "WAITING_FOR_REVIEW")
+
+    def test_a_new_version_takes_the_review_information_of_the_latest_one(self):
+        api = FakeConnect(
+            versions=[("2026.3", "READY_FOR_SALE", "b76"), ("2026.10", "READY_FOR_SALE", "b79")],
+            builds=[{"id": "b80", "version": "1.1.80", "marketing": "2026.11", "states": ["VALID"]}],
+        )
+        api.review["v0"]["attributes"]["notes"] = "Old voucher."
+        api.review["v1"]["attributes"]["notes"] = "Current voucher."
+        run_submit(api, marketing="2026.11")
+        created = next(vid for vid, v in api.versions.items() if v["versionString"] == "2026.11")
+        self.assertEqual(api.review[created]["attributes"],
+                         {"contactEmail": "support@example.com", "demoAccountRequired": False,
+                          "notes": "Current voucher."})
+        self.assertEqual(api.versions[created]["state"], "WAITING_FOR_REVIEW")
+
+    def test_a_version_with_no_review_notes_anywhere_is_not_submitted(self):
+        api = FakeConnect(
+            versions=[("2026.4", "PREPARE_FOR_SUBMISSION", None)],
+            builds=[{"id": "b80", "version": "1.1.80", "marketing": "2026.4", "states": ["VALID"]}],
+            review_notes=None,
+        )
+        with self.assertRaisesRegex(SystemExit, "App Review notes"):
+            run_submit(api)
+        self.assertFalse(api.submissions)
 
     def test_a_build_apple_could_not_process_stops_the_release(self):
         api = FakeConnect(

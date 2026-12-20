@@ -211,8 +211,13 @@ No console step is left per release:
   released, since Apple closes a released version's build train), uploads to TestFlight, then
   `submit-ios` waits for Apple's processing, attaches the build (cancelling the review of an older
   build of the same version), sets the release to happen on approval, writes each locale's
-  "What's New" from the changelogs (`ci/store-release-notes.py`, from the second version on) and
-  submits the version for review.
+  "What's New" from the changelogs (`ci/store-release-notes.py`, from the second version on),
+  copies the App Review information (contact, reviewer voucher, the VPN data answers App Review
+  asked for on 2026-12-19) from the latest version onto a new version that lacks it, and submits
+  the version for review. A tag cut after a rejection resubmits the rejected version with the new
+  build, marking its rejected item resolved. A question from App Review still needs a human: the
+  reply goes in the submission's messages and, when Apple asks for it, in the App Review notes,
+  which the next versions then inherit.
 - **Google Play**: the bundle goes to the production track with its release notes, which Play
   reviews and publishes on approval. While the listing is not public yet (Google's first review),
   it goes to the internal track instead, and `play-promote.yml` (every six hours) moves the newest

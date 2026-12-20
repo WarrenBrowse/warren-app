@@ -14,7 +14,9 @@ the new year's .1). A version still in preparation or in review is reused.
 build, opens the App Store version if needed, attaches the build (replacing
 one still in review), sets the release to happen on approval, writes each
 locale's "What's New" from `<dir>/<locale>.txt` (ci/store-release-notes.py),
-and submits the version for review.
+gives a version without App Review notes those of the latest version that has
+them, and submits the version for review. A version App Review rejected goes
+back with its rejected item marked resolved.
 
 Authentication is the App Store Connect API key the TestFlight upload and the
 notarization use: APPSTORECONNECT_API_KEY_ID, APPSTORECONNECT_API_ISSUER_ID and
@@ -52,6 +54,14 @@ OPEN_TRAIN = EDITABLE | IN_REVIEW
 
 ACTIVE_SUBMISSIONS = "WAITING_FOR_REVIEW,IN_REVIEW,UNRESOLVED_ISSUES"
 REUSABLE_SUBMISSIONS = "READY_FOR_REVIEW,UNRESOLVED_ISSUES"
+
+# App Review information carried from one version to the next. The notes hold
+# the reviewer voucher and the VPN data answers App Review asked for, which
+# live nowhere else.
+REVIEW_FIELDS = (
+    "contactFirstName", "contactLastName", "contactPhone", "contactEmail",
+    "demoAccountName", "demoAccountPassword", "demoAccountRequired", "notes",
+)
 
 POLL_SECONDS = 30
 
@@ -245,6 +255,40 @@ def cancel_review(api, app: str, version: str, timeout: float, sleep, clock) -> 
         sleep(POLL_SECONDS)
 
 
+def review_detail(api, version: str) -> dict | None:
+    try:
+        answer = api.call("GET", f"/v1/appStoreVersions/{version}/appStoreReviewDetail")
+    except ApiError as error:
+        if error.status == 404:
+            return None
+        raise
+    return (answer or {}).get("data")
+
+
+def ensure_review_notes(api, target: str, versions: list[dict]) -> None:
+    current = review_detail(api, target)
+    if current and current["attributes"].get("notes"):
+        return
+    earlier = sorted((v for v in versions if v["id"] != target),
+                     key=lambda v: version_tuple(v["versionString"]), reverse=True)
+    for version in earlier:
+        source = review_detail(api, version["id"])
+        if source and source["attributes"].get("notes"):
+            break
+    else:
+        raise SystemExit("no App Store version carries App Review notes (the reviewer voucher): "
+                         "write them once in App Store Connect, App Review Information")
+    attributes = {k: source["attributes"][k] for k in REVIEW_FIELDS if source["attributes"].get(k) is not None}
+    if current:
+        api.call("PATCH", f"/v1/appStoreReviewDetails/{current['id']}", {"data": {
+            "type": "appStoreReviewDetails", "id": current["id"], "attributes": attributes}})
+    else:
+        api.call("POST", "/v1/appStoreReviewDetails", {"data": {
+            "type": "appStoreReviewDetails", "attributes": attributes,
+            "relationships": {"appStoreVersion": {"data": {"type": "appStoreVersions", "id": target}}}}})
+    print(f"copied the App Review information of {version['versionString']}", flush=True)
+
+
 def submit(api, bundle_id: str, build_number: str, marketing: str, notes: dict[str, str],
            timeout: float, sleep=time.sleep, clock=time.monotonic) -> None:
     app = app_id(api, bundle_id)
@@ -289,13 +333,23 @@ def submit(api, bundle_id: str, build_number: str, marketing: str, notes: dict[s
                     "attributes": {"whatsNew": text}}})
                 print(f"wrote What's New for {localization['attributes']['locale']}", flush=True)
 
+    ensure_review_notes(api, target["id"], versions)
+
     drafts = api.call("GET", path("/v1/reviewSubmissions", **{
         "filter[app]": app, "filter[platform]": "IOS", "filter[state]": REUSABLE_SUBMISSIONS}))["data"]
     if drafts:
         submission = drafts[0]["id"]
         items = api.call("GET", path(f"/v1/reviewSubmissions/{submission}/items",
                                      include="appStoreVersion"))["data"]
-        holds = any(i["relationships"]["appStoreVersion"]["data"]["id"] == target["id"] for i in items)
+        mine = [i for i in items if i["relationships"]["appStoreVersion"]["data"]["id"] == target["id"]]
+        holds = bool(mine)
+        # A rejected submission goes back to review only once its rejected
+        # item is marked resolved ("Update Review" in App Store Connect).
+        for item in mine:
+            if (item.get("attributes") or {}).get("state") == "REJECTED":
+                api.call("PATCH", f"/v1/reviewSubmissionItems/{item['id']}", {"data": {
+                    "type": "reviewSubmissionItems", "id": item["id"], "attributes": {"resolved": True}}})
+                print(f"marked the rejected {marketing} resolved", flush=True)
     else:
         created = api.call("POST", "/v1/reviewSubmissions", {"data": {
             "type": "reviewSubmissions", "attributes": {"platform": "IOS"},
