@@ -21,6 +21,9 @@ par l'application, gardez-le tel quel.
 - [Windows, macOS, Linux] Garder un nouveau compte dans l'assistant de démarrage pendant l'achat de
   sa première offre. Après l'achat, l'application rouvrait l'assistant à sa première étape et
   montrait une deuxième fois la phrase de récupération, comme si un autre compte était créé.
+- [iOS] Passer de l'étape d'accueil de l'assistant de démarrage directement à l'étape d'abonnement
+  après la création d'un compte. L'assistant remontrait la phrase de récupération juste après sa
+  sauvegarde, comme si un autre compte était créé.
 
 ## [1.1.76] - 2026-12-19
 ### Modifié

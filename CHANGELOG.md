@@ -30,6 +30,9 @@ Line wrap the file at 100 chars.                                              Th
 - [Windows, macOS, Linux] Keep a new account inside the onboarding wizard while it buys its first
   plan. After the purchase the app opened the wizard again at its first step and showed the
   recovery phrase a second time, as if another account were being created.
+- [iOS] Go from the welcome step of the onboarding wizard straight to the subscription step after
+  creating an account. The wizard showed the recovery phrase again right after it was backed up,
+  as if another account were being created.
 
 ## [1.1.76] - 2026-12-19
 ### Changed

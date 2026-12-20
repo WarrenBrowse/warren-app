@@ -20,6 +20,9 @@ extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`
 - [Windows, macOS, Linux] Un cont nou rămâne în asistentul de pornire cât timp cumpără primul
   abonament. După cumpărare, aplicația redeschidea asistentul de la primul pas și arăta a doua oară
   fraza de recuperare, ca și cum s-ar fi creat un alt cont.
+- [iOS] După crearea unui cont, asistentul de pornire trece de la pasul de bun venit direct la
+  pasul de abonament. Asistentul arăta din nou fraza de recuperare imediat după salvarea ei, ca și
+  cum s-ar fi creat un alt cont.
 
 ## [1.1.76] - 2026-12-19
 ### Modificat
