@@ -84,6 +84,13 @@ public final class WarrenQuinnTunnelImplementation: TunnelImplementation, @unche
     /// and deinit.
     private var directoryRefreshTask: Task<Void, Never>?
 
+    /// Asks the API for the account's expiry while a session is connected and
+    /// ends the session once the time is out. Armed again at each
+    /// `.connected` event, which arrives on the Rust dispatcher thread, hence
+    /// the lock; cancelled in `stopTunnel` and deinit.
+    private let expiryWatchLock = NSLock()
+    private var expiryWatchTask: Task<Void, Never>?
+
     /// The trusted directory `generation` the current session was started
     /// with. A periodic refresh that observes a strictly higher generation
     /// triggers a re-selection. `-1` until the first fetch.
@@ -157,6 +164,9 @@ public final class WarrenQuinnTunnelImplementation: TunnelImplementation, @unche
                     Self.broadcastPinMismatch(mismatch, into: defaults)
                 }
                 weakActor.applyEvent(event)
+                if case .connected = event {
+                    self?.watchExpiry()
+                }
             },
             ipAssignCallback: ipAssignCallback
         )
@@ -195,6 +205,48 @@ public final class WarrenQuinnTunnelImplementation: TunnelImplementation, @unche
     deinit {
         statsBroadcastTask?.cancel()
         directoryRefreshTask?.cancel()
+        expiryWatchTask?.cancel()
+    }
+
+    private func watchExpiry() {
+        guard let group = appGroupSuiteName else { return }
+        let tunnelActor = _actor
+        let watch = WarrenExpiryWatch(
+            read: { Self.readExpiry(accessGroup: group) },
+            now: { Date() },
+            sleep: { try? await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000)) }
+        )
+        let task = Task.detached(priority: .background) {
+            guard await watch.run(), !Task.isCancelled else { return }
+            tunnelActor.endSessionOutOfTime()
+        }
+        let previous = expiryWatchLock.withLock {
+            defer { expiryWatchTask = task }
+            return expiryWatchTask
+        }
+        previous?.cancel()
+    }
+
+    private func stopWatchingExpiry() {
+        expiryWatchLock.withLock {
+            expiryWatchTask?.cancel()
+            expiryWatchTask = nil
+        }
+    }
+
+    /// Signed `GET /v1/subscription` under the seed the app shares with the
+    /// extension, read for each request and wiped after it, as
+    /// [`bindWalletSeed()`] does.
+    private static func readExpiry(accessGroup: String) -> WarrenExpiryReading {
+        guard var seed = try? WarrenTunnelSeedKeychain.load(accessGroup: accessGroup) else {
+            return .unknown
+        }
+        defer {
+            seed.withUnsafeMutableBytes { buffer in
+                memset_s(buffer.baseAddress, buffer.count, 0, buffer.count)
+            }
+        }
+        return WarrenExpiryReading(WarrenAccountClient.subscription(seed: seed))
     }
 
     /// Spawn the periodic stats snapshot task that drives
@@ -524,6 +576,7 @@ public final class WarrenQuinnTunnelImplementation: TunnelImplementation, @unche
     public func stopTunnel() async {
         directoryRefreshTask?.cancel()
         directoryRefreshTask = nil
+        stopWatchingExpiry()
         actor.stop()
         await actor.waitUntilDisconnected()
         // Clear the flag synchronously instead of relying on the next
@@ -737,5 +790,61 @@ struct MultihopDirectoryLoader: Sendable {
             await sleep(pause)
         }
         return readCache().flatMap { verify($0) ? .legacy($0) : nil }
+    }
+}
+
+/// What the API says about the time of the account the tunnel runs for.
+enum WarrenExpiryReading: Equatable, Sendable {
+    case expiresAt(Date)
+    case noSubscription
+    /// No answer, or an error: says nothing about the account.
+    case unknown
+
+    init(_ result: Result<WarrenSubscriptionStatus, WarrenAccountError>) {
+        switch result {
+        case let .success(.active(expiry)):
+            self = .expiresAt(expiry)
+        case .success(.none):
+            self = .noSubscription
+        case .failure:
+            self = .unknown
+        }
+    }
+}
+
+/// Asks the API for the account's expiry for as long as the session runs, as
+/// the desktop daemon does: the session tokens a tunnel holds outlast the
+/// account's time, so the exit keeps admitting a session whose time ran out
+/// or was ended by a refund.
+struct WarrenExpiryWatch: Sendable {
+    /// The longest a refund that ends the time goes unseen.
+    static let interval: TimeInterval = 600
+    private static let pastExpiry: TimeInterval = 1
+
+    var read: @Sendable () async -> WarrenExpiryReading
+    var now: @Sendable () -> Date
+    var sleep: @Sendable (TimeInterval) async -> Void
+
+    static func nextCheck(expiry: Date, now: Date) -> TimeInterval {
+        min(max(expiry.timeIntervalSince(now), 0) + pastExpiry, interval)
+    }
+
+    /// `true` once the account is out of time, `false` when cancelled first.
+    func run() async -> Bool {
+        while !Task.isCancelled {
+            let pause: TimeInterval
+            switch await read() {
+            case .noSubscription:
+                return true
+            case let .expiresAt(expiry):
+                let now = now()
+                if expiry < now { return true }
+                pause = Self.nextCheck(expiry: expiry, now: now)
+            case .unknown:
+                pause = Self.interval
+            }
+            await sleep(pause)
+        }
+        return false
     }
 }

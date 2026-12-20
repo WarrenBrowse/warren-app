@@ -404,6 +404,61 @@ final class WarrenQuinnActorTests: XCTestCase {
         XCTAssertEqual(mock.startCount, 1, ".current must not start a second session")
     }
 
+    // MARK: - endSessionOutOfTime
+
+    /// The session tokens a tunnel holds outlast the account's time, so the
+    /// exit keeps admitting it: the engine has to stop on the extension's
+    /// word, and the app is told why as it is for an exit's refusal.
+    func test_endSessionOutOfTime_stopsTheEngineAndNamesTheExpiredAccount() async {
+        let mock = MockWarrenQuinnAdapter()
+        let actor = makeStartedActor(adapter: mock)
+        actor.applyEvent(.connected)
+
+        actor.endSessionOutOfTime()
+
+        XCTAssertEqual(mock.stopCount, 1, "no packet may leave through the exit once the time is out")
+        let state = await actor.observedState
+        XCTAssertEqual(state, .error(ObservedBlockedState(reason: .accountExpired)))
+    }
+
+    /// Stopping the engine makes it report a plain disconnect, which would
+    /// take the out-of-time screen away and leave a dead tunnel unexplained.
+    func test_endSessionOutOfTime_keepsTheExpiredAccountThroughTheEnginesDisconnect() async {
+        let actor = makeStartedActor()
+        actor.applyEvent(.connected)
+        actor.endSessionOutOfTime()
+
+        actor.applyEvent(.disconnected)
+
+        let state = await actor.observedState
+        XCTAssertEqual(state, .error(ObservedBlockedState(reason: .accountExpired)))
+    }
+
+    /// Once the account has time again the app reconnects on the same relays,
+    /// which re-handshakes a live session and does nothing to a stopped one.
+    func test_reconnect_toCurrent_afterTheSessionEndedOutOfTime_startsTheEngineAgain() async {
+        let mock = MockWarrenQuinnAdapter()
+        let actor = makeStartedActor(adapter: mock)
+        actor.endSessionOutOfTime()
+
+        actor.reconnect(to: .current, reconnectReason: .userInitiated)
+
+        XCTAssertEqual(mock.startCount, 2, "the stopped session has to be started again")
+        actor.applyEvent(.disconnected)
+        await assertObservedState(actor, equals: .disconnected)
+    }
+
+    /// `stopTunnel` waits for the disconnect, so a stop must not be held in
+    /// the out-of-time state.
+    func test_stop_afterTheSessionEndedOutOfTime_disconnects() async {
+        let actor = makeStartedActor()
+        actor.endSessionOutOfTime()
+
+        actor.stop()
+
+        await assertObservedState(actor, equals: .disconnected)
+    }
+
     func test_applyEvent_connected_withoutStart_staysInitial() async {
         // No start() means no captured connection context, so a stray
         // `.connected` event must not fabricate a relay.
@@ -802,5 +857,136 @@ final class MultihopDirectoryLoaderTests: XCTestCase {
 
         XCTAssertNil(directory)
         XCTAssertEqual(script.cached, "stale")
+    }
+}
+
+/// A tunnel connected before the account ran out of time, or before a refund
+/// ended it, carried traffic for as long as the session tokens it held lasted,
+/// up to 48 hours: nothing asked the API again while it was up.
+final class WarrenExpiryWatchTests: XCTestCase {
+    /// Answers each reading from a script on a clock that only the watch's
+    /// pauses move.
+    private final class Script: @unchecked Sendable {
+        private let lock = NSLock()
+        private var readings: [WarrenExpiryReading]
+        private var clock: Date
+        private var pausesTaken: [TimeInterval] = []
+
+        init(_ readings: [WarrenExpiryReading], now: Date) {
+            self.readings = readings
+            self.clock = now
+        }
+
+        var pauses: [TimeInterval] { lock.withLock { pausesTaken } }
+
+        func watch() -> WarrenExpiryWatch {
+            WarrenExpiryWatch(
+                read: { self.lock.withLock { self.readings.isEmpty ? .unknown : self.readings.removeFirst() } },
+                now: { self.lock.withLock { self.clock } },
+                sleep: { pause in
+                    self.lock.withLock {
+                        self.pausesTaken.append(pause)
+                        self.clock = self.clock.addingTimeInterval(pause)
+                    }
+                }
+            )
+        }
+    }
+
+    private let now = Date(timeIntervalSince1970: 1_797_811_200)
+
+    func test_nextCheck_comesJustAfterAnExpiryInsideTheInterval() {
+        XCTAssertEqual(WarrenExpiryWatch.nextCheck(expiry: now.addingTimeInterval(30), now: now), 31)
+    }
+
+    func test_nextCheck_comesAfterOneIntervalForADistantExpiry() {
+        XCTAssertEqual(
+            WarrenExpiryWatch.nextCheck(expiry: now.addingTimeInterval(86_400), now: now),
+            WarrenExpiryWatch.interval
+        )
+    }
+
+    func test_nextCheck_comesAtOnceForAnExpiryAlreadyReached() {
+        XCTAssertEqual(WarrenExpiryWatch.nextCheck(expiry: now.addingTimeInterval(-5), now: now), 1)
+    }
+
+    func test_run_endsTheSessionOfAnAccountAlreadyOutOfTime() async {
+        let script = Script([.expiresAt(now.addingTimeInterval(-1))], now: now)
+
+        let expired = await script.watch().run()
+
+        XCTAssertTrue(expired)
+        XCTAssertEqual(script.pauses, [])
+    }
+
+    func test_run_endsTheSessionOfAnAccountWithNoSubscription() async {
+        let script = Script([.noSubscription], now: now)
+
+        let expired = await script.watch().run()
+
+        XCTAssertTrue(expired)
+    }
+
+    func test_run_asksAgainJustAfterTheExpiryAndEndsTheSessionThen() async {
+        let expiry = now.addingTimeInterval(30)
+        let script = Script([.expiresAt(expiry), .expiresAt(expiry)], now: now)
+
+        let expired = await script.watch().run()
+
+        XCTAssertTrue(expired)
+        XCTAssertEqual(script.pauses, [31], "the second reading comes one second past the expiry")
+    }
+
+    /// A refund that ends the time while the expiry still reads tomorrow is
+    /// seen at the next reading, one interval later at most.
+    func test_run_keepsAskingWhileTheExpiryIsAhead() async {
+        let script = Script([
+            .expiresAt(now.addingTimeInterval(86_400)),
+            .expiresAt(now.addingTimeInterval(-60)),
+        ], now: now)
+
+        let expired = await script.watch().run()
+
+        XCTAssertTrue(expired)
+        XCTAssertEqual(script.pauses, [WarrenExpiryWatch.interval])
+    }
+
+    /// An API that does not answer, or answers an error, never ends a session
+    /// that may well be paid for: the watch asks again one interval later.
+    func test_run_asksAgainOneIntervalAfterAnUnansweredReading() async {
+        let script = Script([.unknown, .expiresAt(now.addingTimeInterval(-1))], now: now)
+
+        let expired = await script.watch().run()
+
+        XCTAssertTrue(expired)
+        XCTAssertEqual(script.pauses, [WarrenExpiryWatch.interval])
+    }
+
+    func test_run_endsNoSessionOnceCancelled() async {
+        let watch = WarrenExpiryWatch(
+            read: { .expiresAt(Date().addingTimeInterval(86_400)) },
+            now: { Date() },
+            sleep: { _ in try? await Task.sleep(nanoseconds: 10_000_000_000) }
+        )
+        let task = Task { await watch.run() }
+
+        task.cancel()
+
+        let expired = await task.value
+        XCTAssertFalse(expired)
+    }
+
+    func test_reading_ofAnActiveSubscription_isItsExpiry() {
+        let expiry = now.addingTimeInterval(3_600)
+        XCTAssertEqual(WarrenExpiryReading(.success(.active(expiry: expiry))), .expiresAt(expiry))
+    }
+
+    func test_reading_ofAnAccountTheAPIKnowsNoSubscriptionFor_isNoSubscription() {
+        XCTAssertEqual(WarrenExpiryReading(.success(.none)), .noSubscription)
+    }
+
+    func test_reading_ofAFailedRequest_isUnknown() {
+        XCTAssertEqual(WarrenExpiryReading(.failure(.transport("offline"))), .unknown)
+        XCTAssertEqual(WarrenExpiryReading(.failure(.server(status: 503, message: ""))), .unknown)
     }
 }

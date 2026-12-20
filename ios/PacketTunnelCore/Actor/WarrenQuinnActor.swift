@@ -106,6 +106,11 @@ public final class WarrenQuinnActor: PacketTunnelActorProtocol, @unchecked Senda
     /// viable path).
     private var networkReachability: NetworkReachability = .reachable
 
+    /// Set by [`endSessionOutOfTime()`] until the next start or stop, so the
+    /// disconnect the stopped engine reports keeps the out-of-time state and a
+    /// reconnect starts the engine again. Guarded by `stateLock`.
+    private var sessionEndedOutOfTime = false
+
     public var observedState: ObservedState {
         get async { snapshotState() }
     }
@@ -244,6 +249,9 @@ public final class WarrenQuinnActor: PacketTunnelActorProtocol, @unchecked Senda
         case .reconnecting, .failover:
             nextState = connectionContext
                 .map { .reconnecting(observedConnectionState(from: $0)) } ?? .initial
+        case .disconnected where sessionEndedOutOfTime:
+            stateLock.unlock()
+            return
         case .disconnected:
             nextState = .disconnected
         case .tokensRefused where activeSubscription:
@@ -351,6 +359,7 @@ public final class WarrenQuinnActor: PacketTunnelActorProtocol, @unchecked Senda
         let (config, context) = makeConfigAndContext(selectedRelays: selectedRelays, seed: seed)
         stateLock.lock()
         connectionContext = context
+        sessionEndedOutOfTime = false
         stateLock.unlock()
 
         do {
@@ -478,6 +487,7 @@ public final class WarrenQuinnActor: PacketTunnelActorProtocol, @unchecked Senda
         }
         self.walletSigningSeed = nil
         self.connectionContext = nil
+        self.sessionEndedOutOfTime = false
         stateLock.unlock()
         adapter?.stop()
         // The adapter's `stop()` triggers a Disconnected event on the
@@ -599,8 +609,14 @@ public final class WarrenQuinnActor: PacketTunnelActorProtocol, @unchecked Senda
             // `.preSelected` from the app.
             stateLock.lock()
             let adapter = self.adapter
+            let endedOutOfTime = sessionEndedOutOfTime
             stateLock.unlock()
-            adapter?.reconnect()
+            if endedOutOfTime {
+                // No live session to re-handshake.
+                restartWithCurrentRelays()
+            } else {
+                adapter?.reconnect()
+            }
         }
     }
 
@@ -630,6 +646,7 @@ public final class WarrenQuinnActor: PacketTunnelActorProtocol, @unchecked Senda
         let (config, context) = makeConfigAndContext(selectedRelays: selectedRelays, seed: seed)
         stateLock.lock()
         connectionContext = context
+        sessionEndedOutOfTime = false
         stateLock.unlock()
 
         adapter.stop()
@@ -640,6 +657,21 @@ public final class WarrenQuinnActor: PacketTunnelActorProtocol, @unchecked Senda
             logger.error("WarrenQuinnAdapter.start (relay change) failed: \(error)")
             applyEvent(.disconnected)
         }
+    }
+
+    /// The account ran out of time, or a refund ended it, while the session
+    /// was up: the exit still admits the tokens the session holds, so the
+    /// engine stops here, and the app is told as it is for an exit's refusal
+    /// (`ApplicationCoordinator` opens the out-of-time screen). The system
+    /// tunnel stays up with no engine behind it, so nothing leaves outside it.
+    public func endSessionOutOfTime() {
+        stateLock.lock()
+        let adapter = self.adapter
+        sessionEndedOutOfTime = true
+        stateLock.unlock()
+        logger.info("The account is out of time; ending the session")
+        adapter?.stop()
+        setErrorState(reason: .accountExpired)
     }
 
     public func notifyKeyRotation(date: Date?) {
