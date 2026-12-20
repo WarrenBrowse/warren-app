@@ -98,6 +98,10 @@ for workflow in release.yml release-daemon.yml sign-release.yml simplysign-check
 	check "$workflow takes the login group" yes "$([ "${logins:-0}" -ge 1 ] && echo yes || echo no)"
 	check "$workflow queues every login it takes" "$logins" \
 		"$(grep -A2 -E "^      group: (simplysign-login|.*'simplysign-login')" "$file" 2> /dev/null | grep -cE '^      queue: max$')"
+	# This repository's paths outgrow MAX_PATH: a Windows checkout without
+	# long paths fails before the job does anything.
+	check "$workflow allows long paths on each Windows runner" \
+		"$(grep -cE '^    runs-on: windows-' "$file")" "$(grep -cE 'git config --system core\.longpaths true$' "$file")"
 done
 
 # A dispatch-only workflow proves the login and one real signature in minutes,
