@@ -66,7 +66,9 @@ check "no Mullvad profile name is left in the project" 0 \
 # and Version.xcconfig holds 1 for every build. The release version is the
 # build number instead: tag-guard only lets a strictly higher tag through.
 echo "build number"
-IOS_JOB="$(sed -n '/^  build-ios:/,/^  build-android:/p' "$WORKFLOW")"
+# The job ends at the next job of the workflow, whichever it is: submit-ios
+# follows it and names the same version.
+IOS_JOB="$(sed -n '/^  build-ios:/,/^  [a-z][a-z0-9-]*:$/p' "$WORKFLOW")"
 # shellcheck disable=SC2016 # the workflow's own text
 check "build-ios reads the release version" 1 \
 	"$(printf '%s\n' "$IOS_JOB" | grep -cxF '      WARREN_VERSION: ${{ needs.tag-guard.outputs.version }}')"
