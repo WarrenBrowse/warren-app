@@ -1388,6 +1388,7 @@ impl Daemon {
             tx: internal_event_tx,
             restart_lockdown_armed: false,
             reconnection_job: None,
+            warren_expiry_recheck: Default::default(),
             management_interface,
             migration_complete,
             settings,

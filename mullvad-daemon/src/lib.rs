@@ -70,6 +70,8 @@ mod warren_devices;
 /// down by itself. Holds the decision as pure functions and the watcher that
 /// observes the foreign daemons over their own management sockets.
 pub mod warren_env_arbitration;
+/// The account's expiry asked for again while a tunnel is wanted.
+mod warren_expiry_recheck;
 mod warren_forum_digest_updater;
 /// The forum login approval, sent by the daemon under forum login v3.
 mod warren_forum_login;
@@ -1161,6 +1163,9 @@ pub struct Daemon {
     /// tell an armed lockdown from a daemon that never had one.
     restart_lockdown_armed: bool,
     reconnection_job: Option<AbortHandle>,
+    /// The next expiry check of a wanted tunnel, so one already up ends
+    /// when the paid time does rather than at its next reconnect.
+    warren_expiry_recheck: warren_expiry_recheck::ExpiryRecheck,
     management_interface: ManagementInterfaceServer,
     migration_complete: migrations::MigrationComplete,
     settings: SettingsPersister,
@@ -2433,7 +2438,22 @@ impl Daemon {
                 self.block_for_revoked_device();
             }
             AccountEvent::Expiry(expiry) if *self.target_state == TargetState::Secured => {
-                if expiry >= &chrono::Utc::now() {
+                let now = chrono::Utc::now();
+                if expiry >= &now {
+                    let account_manager = self.account_manager.clone();
+                    self.warren_expiry_recheck.arm(
+                        warren_expiry_recheck::next_recheck_in(*expiry, now),
+                        move || {
+                            let account_manager = account_manager.clone();
+                            async move {
+                                account_manager
+                                    .check_expiry()
+                                    .await
+                                    .map(|_| ())
+                                    .map_err(|_| ())
+                            }
+                        },
+                    );
                     if let TunnelState::Error(ref state) = self.tunnel_state
                         && matches!(state.cause(), ErrorStateCause::AuthFailed(_))
                     {
@@ -4766,6 +4786,7 @@ impl Daemon {
 
     fn disconnect_tunnel(&mut self) {
         self.warren_blocked_for_ban = false;
+        self.warren_expiry_recheck.disarm();
         self.send_tunnel_command(TunnelCommand::Disconnect);
     }
 
