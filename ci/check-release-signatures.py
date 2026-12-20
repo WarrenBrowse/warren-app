@@ -190,7 +190,11 @@ class Gate:
 
     def pe(self, path, label):
         if Path(path).name in THIRD_PARTY_PE:
-            code, _ = run("osslsigncode", "extract-signature", "-in", str(path), "-out", os.devnull)
+            # osslsigncode refuses an -out that exists, /dev/null included.
+            with tempfile.TemporaryDirectory() as tmp:
+                code, _ = run(
+                    "osslsigncode", "extract-signature", "-in", str(path), "-out", str(Path(tmp) / "sig.der")
+                )
             if code != 0:
                 self.fail(label, "carries no Authenticode signature (its vendor signs it)")
             else:

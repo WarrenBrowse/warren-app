@@ -189,8 +189,11 @@ OUT
 {UNSIGNED_PE}
 OUT
 extract-signature)
-    f="$3"
+    # As osslsigncode 2.x: an existing -out (even /dev/null) is refused.
+    f="$3"; out="$5"
+    [ -e "$out" ] && {{ echo "Overwriting an existing file is not supported."; echo Failed; exit 255; }}
     grep -qE 'SIGNED' "$f" || {{ echo "Unable to extract existing signature"; exit 1; }}
+    echo signature > "$out"
     exit 0 ;;
 esac
 exit 99
