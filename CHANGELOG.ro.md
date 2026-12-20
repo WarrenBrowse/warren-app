@@ -11,6 +11,16 @@ Titlurile `## [X.Y.Z]` trebuie să rămână identice cu cele din `CHANGELOG.md`
 extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`,
 `[Windows]`, `[linux]`) este citit de aplicație, păstrați-l ca atare.
 
+## [1.1.77] - 2026-12-20
+### Adăugat
+- [Windows, macOS, Linux, Android, iOS] Elveția și Suedia au propriul peisaj pe ecranul de
+  conectare odată conectat, în locul câmpiei cu camerele.
+
+### Reparat
+- [Windows, macOS, Linux] Un cont nou rămâne în asistentul de pornire cât timp cumpără primul
+  abonament. După cumpărare, aplicația redeschidea asistentul de la primul pas și arăta a doua oară
+  fraza de recuperare, ca și cum s-ar fi creat un alt cont.
+
 ## [1.1.76] - 2026-12-19
 ### Modificat
 - [Windows, macOS, Linux, Android] Nicio schimbare față de 1.1.75. Această versiune aduce în App

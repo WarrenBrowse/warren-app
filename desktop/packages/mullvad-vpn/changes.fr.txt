@@ -1,8 +1,8 @@
-### Modifié
-- [Windows, macOS, Linux, Android] Aucun changement depuis la 1.1.75. Cette version apporte sur
-  l'App Store le correctif iOS ci-dessous.
+### Ajouté
+- [Windows, macOS, Linux, Android, iOS] Afficher la Suisse et la Suède sur l'écran de connexion
+  avec leur propre paysage une fois connecté, à la place de la plaine aux caméras.
 
 ### Corrigé
-- [iOS] Fermer la fenêtre d'échange de bon ouverte depuis l'écran Plus de temps une fois le bon
-  échangé. Elle restait ouverte sur son formulaire, sans confirmation et avec un bouton Annuler sans
-  effet, jusqu'au redémarrage de l'application.
+- [Windows, macOS, Linux] Garder un nouveau compte dans l'assistant de démarrage pendant l'achat de
+  sa première offre. Après l'achat, l'application rouvrait l'assistant à sa première étape et
+  montrait une deuxième fois la phrase de récupération, comme si un autre compte était créé.

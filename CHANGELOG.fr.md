@@ -12,6 +12,16 @@ notes du tout. Les en-têtes `## [X.Y.Z]` doivent rester identiques à ceux de
 version. Le préfixe de plateforme (`[macOS]`, `[Windows]`, `[linux]`) est lu
 par l'application, gardez-le tel quel.
 
+## [1.1.77] - 2026-12-20
+### Ajouté
+- [Windows, macOS, Linux, Android, iOS] Afficher la Suisse et la Suède sur l'écran de connexion
+  avec leur propre paysage une fois connecté, à la place de la plaine aux caméras.
+
+### Corrigé
+- [Windows, macOS, Linux] Garder un nouveau compte dans l'assistant de démarrage pendant l'achat de
+  sa première offre. Après l'achat, l'application rouvrait l'assistant à sa première étape et
+  montrait une deuxième fois la phrase de récupération, comme si un autre compte était créé.
+
 ## [1.1.76] - 2026-12-19
 ### Modifié
 - [Windows, macOS, Linux, Android] Aucun changement depuis la 1.1.75. Cette version apporte sur

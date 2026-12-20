@@ -21,6 +21,16 @@ Line wrap the file at 100 chars.                                              Th
 * **Fixed**: for any bug fixes.
 * **Security**: in case of vulnerabilities.
 
+## [1.1.77] - 2026-12-20
+### Added
+- [Windows, macOS, Linux, Android, iOS] Show Switzerland and Sweden on the connect screen with
+  their own landscape once connected, instead of the plain with the cameras.
+
+### Fixed
+- [Windows, macOS, Linux] Keep a new account inside the onboarding wizard while it buys its first
+  plan. After the purchase the app opened the wizard again at its first step and showed the
+  recovery phrase a second time, as if another account were being created.
+
 ## [1.1.76] - 2026-12-19
 ### Changed
 - [Windows, macOS, Linux, Android] No change since 1.1.75. This version brings the iOS fix below to

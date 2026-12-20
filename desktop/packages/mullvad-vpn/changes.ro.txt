@@ -1,8 +1,8 @@
-### Modificat
-- [Windows, macOS, Linux, Android] Nicio schimbare față de 1.1.75. Această versiune aduce în App
-  Store corecția iOS de mai jos.
+### Adăugat
+- [Windows, macOS, Linux, Android, iOS] Elveția și Suedia au propriul peisaj pe ecranul de
+  conectare odată conectat, în locul câmpiei cu camerele.
 
 ### Reparat
-- [iOS] Fereastra de valorificare a voucherului, deschisă din ecranul Timp expirat, se închide după
-  ce voucherul e valorificat. Rămânea deschisă pe formular, fără confirmare și cu un buton Anulare
-  care nu făcea nimic, până la repornirea aplicației.
+- [Windows, macOS, Linux] Un cont nou rămâne în asistentul de pornire cât timp cumpără primul
+  abonament. După cumpărare, aplicația redeschidea asistentul de la primul pas și arăta a doua oară
+  fraza de recuperare, ca și cum s-ar fi creat un alt cont.
