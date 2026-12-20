@@ -33,6 +33,9 @@ Line wrap the file at 100 chars.                                              Th
 - [iOS] Go from the welcome step of the onboarding wizard straight to the subscription step after
   creating an account. The wizard showed the recovery phrase again right after it was backed up,
   as if another account were being created.
+- [Windows, macOS, Linux, Android] Stop a connected tunnel as soon as the account runs out of time
+  or a refund ends its time, and show that the account is out of time. The tunnel stayed up until
+  its next reconnect.
 
 ## [1.1.76] - 2026-12-19
 ### Changed

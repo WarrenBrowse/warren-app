@@ -23,6 +23,9 @@ extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`
 - [iOS] După crearea unui cont, asistentul de pornire trece de la pasul de bun venit direct la
   pasul de abonament. Asistentul arăta din nou fraza de recuperare imediat după salvarea ei, ca și
   cum s-ar fi creat un alt cont.
+- [Windows, macOS, Linux, Android] Tunelul conectat se oprește imediat ce contul rămâne fără timp
+  sau o rambursare îi încheie timpul, iar aplicația arată că contul nu mai are timp. Tunelul
+  rămânea activ până la următoarea reconectare.
 
 ## [1.1.76] - 2026-12-19
 ### Modificat

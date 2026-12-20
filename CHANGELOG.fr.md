@@ -24,6 +24,9 @@ par l'application, gardez-le tel quel.
 - [iOS] Passer de l'étape d'accueil de l'assistant de démarrage directement à l'étape d'abonnement
   après la création d'un compte. L'assistant remontrait la phrase de récupération juste après sa
   sauvegarde, comme si un autre compte était créé.
+- [Windows, macOS, Linux, Android] Arrêter le tunnel connecté dès que le compte n'a plus de temps
+  ou qu'un remboursement met fin à son temps, et indiquer que le compte n'a plus de temps. Le
+  tunnel restait actif jusqu'à la reconnexion suivante.
 
 ## [1.1.76] - 2026-12-19
 ### Modifié
