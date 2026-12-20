@@ -55,6 +55,11 @@ final class ApplicationCoordinator: Coordinator, Presenting, @preconcurrency Roo
 
     private var outOfTimeTimer: Timer?
 
+    /// Set when the login flow that just finished created the wallet, and
+    /// handed to the wizard it opens, which then leaves out the phrase the
+    /// user has just backed up.
+    private var walletJustCreated = false
+
     private lazy var outOfTimeGate: WarrenOutOfTimeGate = makeOutOfTimeGate()
 
     /// The forum activity badge, computed once so the header slot, the local
@@ -456,8 +461,10 @@ final class ApplicationCoordinator: Coordinator, Presenting, @preconcurrency Roo
     ) {
         let coordinator = OnboardingWizardCoordinator(
             tunnelManager: tunnelManager,
-            purchaseEntry: purchaseEntry
+            purchaseEntry: purchaseEntry,
+            walletJustCreated: walletJustCreated
         )
+        walletJustCreated = false
         coordinator.delegate = self
 
         addChild(coordinator)
@@ -741,8 +748,9 @@ final class ApplicationCoordinator: Coordinator, Presenting, @preconcurrency Roo
             ))
         )
 
-        coordinator.didFinish = { [weak self] _ in
+        coordinator.didFinish = { [weak self] coordinator in
             guard let self else { return }
+            walletJustCreated = coordinator.createdWallet
             appPreferences.hasDoneFirstTimeLogin = true
             appPreferences.isShownOnboarding = true
             promoteWalletToDeviceState()

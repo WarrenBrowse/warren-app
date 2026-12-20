@@ -5,8 +5,9 @@
 //  Copyright © 2026 Warren Browse. All rights reserved.
 //
 //  First-launch onboarding wizard (desktop parity): the wizard runs
-//  AFTER the wallet login, as Welcome -> Wallet backup reminder ->
-//  Subscription -> Preferences -> Done, pushed on a navigation stack
+//  AFTER the wallet login, as Welcome -> Wallet backup reminder (left out
+//  for a wallet just created) -> Subscription -> Preferences -> Done,
+//  pushed on a navigation stack
 //  with the native back chevron, plus a "Skip wizard" escape on every
 //  step but the last. Fully client-side up to the subscription step,
 //  so no partner API is needed.
@@ -52,34 +53,25 @@ final class OnboardingWizardTests: WalletFlowUITestCase {
         )
     }
 
-    /// The back chevron works on every pushed step: subscription ->
-    /// wallet reminder -> welcome, then forward again.
-    func testWizardStepsNavigateBackAndForward() throws {
+    /// A wallet just created goes from Welcome straight to its access step:
+    /// its phrase was written down a moment ago, and showing it again read as
+    /// a second account being created. The back chevron returns to Welcome,
+    /// and forward reaches the access step again.
+    func testAWalletJustCreatedGoesFromWelcomeToItsAccessStepAndBack() throws {
         createWalletAndEnterWizard()
 
         snap("onboarding-01-welcome")
         app.buttons[AccessibilityIdentifier.onboardingWelcomeNextButton].tap()
 
-        // Wallet backup reminder: acknowledge, continue.
-        let ackToggle = app.buttons[AccessibilityIdentifier.onboardingWalletAcknowledgeToggle]
-        XCTAssertTrue(ackToggle.existsAfterWait(timeout: .long), "Backup reminder step missing")
-        snap("onboarding-02-wallet-reminder")
-        let continueButton = app.buttons[AccessibilityIdentifier.onboardingWalletContinueButton]
-        XCTAssertFalse(
-            continueButton.isEnabled,
-            "Continue must be gated behind the backup acknowledgement"
-        )
-        ackToggle.tap()
-        XCTAssertTrue(continueButton.isEnabled, "Continue should unlock after acknowledging")
-        continueButton.tap()
-
-        // The access step reached (the beta build grants, any other sells);
-        // go back twice with the nav chevron.
+        // The beta build grants, any other sells.
         let accessStep =
             isBetaBuild
             ? app.buttons[AccessibilityIdentifier.onboardingBetaAccessContinueButton]
             : app.buttons[AccessibilityIdentifier.onboardingSubscriptionLaterCheck]
         XCTAssertTrue(accessStep.existsAfterWait(timeout: .long), "Access step missing")
+        XCTAssertFalse(
+            app.buttons[AccessibilityIdentifier.onboardingWalletAcknowledgeToggle].exists,
+            "The wizard shows again the phrase the user has just backed up")
         XCTAssertNotEqual(
             app.buttons[AccessibilityIdentifier.onboardingSubscriptionLaterCheck].exists, isBetaBuild,
             "The beta build must replace the subscription step, and no other build may")
@@ -89,20 +81,14 @@ final class OnboardingWizardTests: WalletFlowUITestCase {
         XCTAssertTrue(backButton.existsAfterWait(timeout: .short), "Back chevron missing on the access step")
         backButton.tap()
         XCTAssertTrue(
-            app.buttons[AccessibilityIdentifier.onboardingWalletContinueButton].existsAfterWait(timeout: .long),
-            "Back from subscription should return to the wallet reminder"
-        )
-        app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(
             app.buttons[AccessibilityIdentifier.onboardingWelcomeNextButton].existsAfterWait(timeout: .long),
-            "Back from the wallet reminder should return to welcome"
+            "Back from the access step should return to welcome"
         )
 
-        // Forward again: the acknowledgement is remembered by the model.
         app.buttons[AccessibilityIdentifier.onboardingWelcomeNextButton].tap()
         XCTAssertTrue(
-            app.buttons[AccessibilityIdentifier.onboardingWalletContinueButton].existsAfterWait(timeout: .long),
-            "Forward navigation should still reach the wallet reminder"
+            accessStep.existsAfterWait(timeout: .long),
+            "Forward navigation should reach the access step again"
         )
     }
 
@@ -281,10 +267,6 @@ final class OnboardingBetaAccessStepTests: WalletFlowUITestCase {
         let welcome = app.buttons[AccessibilityIdentifier.onboardingWelcomeNextButton]
         XCTAssertTrue(welcome.existsAfterWait(timeout: .extremelyLong), "The wizard does not follow the creation")
         welcome.tap()
-        let acknowledge = app.buttons[AccessibilityIdentifier.onboardingWalletAcknowledgeToggle]
-        XCTAssertTrue(acknowledge.existsAfterWait(timeout: .long), "Backup reminder step missing")
-        acknowledge.tap()
-        app.buttons[AccessibilityIdentifier.onboardingWalletContinueButton].tap()
 
         let expiry = app.staticTexts[AccessibilityIdentifier.onboardingBetaAccessExpiry]
         XCTAssertTrue(expiry.existsAfterWait(timeout: .extremelyLong), "The step shows no granted time")

@@ -24,6 +24,10 @@ final class WarrenWalletLoginCoordinator: Coordinator, Presentable {
     /// Fired once a wallet exists in the Keychain (created or restored).
     var didFinish: (@MainActor @Sendable (WarrenWalletLoginCoordinator) -> Void)?
 
+    /// Whether the wallet that finished this flow was created here, its phrase
+    /// just backed up, rather than restored.
+    private(set) var createdWallet = false
+
     var presentedViewController: UIViewController {
         navigationController
     }
@@ -69,6 +73,7 @@ final class WarrenWalletLoginCoordinator: Coordinator, Presentable {
             guard let self else { return }
             coord.removeFromParent()
             if success {
+                self.createdWallet = entryPoint == .generate
                 self.finish()
             } else {
                 // User backed out of the wallet flow; restore the chooser.

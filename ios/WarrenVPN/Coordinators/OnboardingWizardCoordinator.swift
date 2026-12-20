@@ -8,8 +8,9 @@
 //  Coordinator for the first-launch onboarding wizard, mirroring the
 //  desktop flow (`views/onboarding/*`): the wallet already exists (the
 //  login screen created or restored it), so the steps are Welcome ->
-//  Wallet backup reminder -> Subscription -> Privacy preferences ->
-//  Done, pushed on this coordinator's own UINavigationController for
+//  Wallet backup reminder (left out for a wallet just created) ->
+//  Subscription -> Privacy preferences -> Done, pushed on this
+//  coordinator's own UINavigationController for
 //  native back navigation. Skipping (the "Skip wizard" link) marks the
 //  onboarding complete, same as the desktop skip.
 //
@@ -30,6 +31,19 @@ enum OnboardingAccessStep: Equatable {
 
     init(productEnvironment: String) {
         self = productEnvironment == "beta" ? .betaAccess : .subscription
+    }
+}
+
+/// The step after Welcome. A wallet the login flow has just created had its
+/// phrase written down and typed back a moment ago: the backup reminder would
+/// show it again and read as a second account being created, so it goes
+/// straight to its access step. A restored wallet and a replay keep it.
+enum OnboardingStepAfterWelcome: Equatable {
+    case wallet
+    case access
+
+    init(walletJustCreated: Bool) {
+        self = walletJustCreated ? .access : .wallet
     }
 }
 
@@ -149,6 +163,7 @@ final class OnboardingWizardCoordinator: Coordinator, Presentable, Presenting {
     private let purchaseEntry: WarrenPurchaseEntry?
     private let fundingOffer: OnboardingFundingOffer
     private let accessStep: OnboardingAccessStep
+    private let stepAfterWelcome: OnboardingStepAfterWelcome
     private let model = OnboardingWizardModel()
     /// One per wizard, so going back and forth over the step does not ask
     /// for the grant again.
@@ -165,7 +180,8 @@ final class OnboardingWizardCoordinator: Coordinator, Presentable, Presenting {
         purchaseEntry: WarrenPurchaseEntry?,
         navigationController: UINavigationController = UINavigationController(),
         interactor: WarrenWalletInteractor = WarrenWalletInteractor(),
-        productEnvironment: String = WarrenProductAnchors.current.name
+        productEnvironment: String = WarrenProductAnchors.current.name,
+        walletJustCreated: Bool = false
     ) {
         self.tunnelManager = tunnelManager
         self.purchaseEntry = purchaseEntry
@@ -173,6 +189,7 @@ final class OnboardingWizardCoordinator: Coordinator, Presentable, Presenting {
         self.navigationController = navigationController
         self.interactor = interactor
         self.accessStep = OnboardingAccessStep(productEnvironment: productEnvironment)
+        self.stepAfterWelcome = OnboardingStepAfterWelcome(walletJustCreated: walletJustCreated)
     }
 
     func start(animated: Bool) {
@@ -180,13 +197,22 @@ final class OnboardingWizardCoordinator: Coordinator, Presentable, Presenting {
         seedPreferences()
 
         let welcome = OnboardingWelcomeStepView(
-            onContinue: { [weak self] in self?.pushWallet() },
+            onContinue: { [weak self] in self?.pushStepAfterWelcome() },
             onSkip: { [weak self] in self?.finish() }
         )
         navigationController.setViewControllers([host(welcome)], animated: false)
     }
 
     // MARK: - Steps
+
+    private func pushStepAfterWelcome() {
+        switch stepAfterWelcome {
+        case .wallet:
+            pushWallet()
+        case .access:
+            pushAccessStep()
+        }
+    }
 
     private func pushWallet() {
         model.mnemonicError = nil

@@ -186,3 +186,16 @@ private actor Waits {
         delays.append(delay)
     }
 }
+
+/// The step after Welcome. A wallet the login flow just created has had its
+/// phrase written down and typed back: showing it again there reads as a second
+/// account being created, as it did on desktop after a first purchase.
+final class OnboardingStepAfterWelcomeTests: XCTestCase {
+    func testAWalletJustCreatedGoesFromWelcomeStraightToItsAccessStep() {
+        XCTAssertEqual(OnboardingStepAfterWelcome(walletJustCreated: true), .access)
+    }
+
+    func testARestoredWalletOrAReplayKeepsTheBackupReminder() {
+        XCTAssertEqual(OnboardingStepAfterWelcome(walletJustCreated: false), .wallet)
+    }
+}
