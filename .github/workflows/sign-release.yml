@@ -186,9 +186,12 @@ jobs:
           set -euo pipefail
           evidence="$RUNNER_TEMP/evidence.txt"
           : > "$evidence"
+          # curl, because gh refuses to print a log that carries terminal
+          # escape sequences; it drops the token on the redirect to storage.
           for job in $(gh api --paginate "repos/$SOURCE_REPO/actions/runs/$RUN_ID/jobs?per_page=100" \
             --jq '.jobs[] | select(.conclusion == "success") | .id'); do
-            gh api "repos/$SOURCE_REPO/actions/jobs/$job/logs" >> "$evidence"
+            curl -fsSL --retry 3 -H "Authorization: Bearer $GH_TOKEN" \
+              "$GITHUB_API_URL/repos/$SOURCE_REPO/actions/jobs/$job/logs" >> "$evidence"
           done
           # warren-sdk-rs hands its builds to the publishing job as artifacts.
           if [ "$REPO" = warren-sdk-rs ] &&
