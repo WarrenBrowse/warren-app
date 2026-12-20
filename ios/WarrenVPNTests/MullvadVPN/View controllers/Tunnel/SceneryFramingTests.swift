@@ -232,7 +232,7 @@ final class SceneryFramingTests: XCTestCase {
             SceneryViewController.framingSpan(.protected, country: "nl"),
             SceneryFraming.Span(top: 100, bottom: 680))
         XCTAssertEqual(
-            SceneryViewController.framingSpan(.protected, country: "Sweden"),
+            SceneryViewController.framingSpan(.protected, country: "Japan"),
             SceneryFraming.Span(top: 313, bottom: 680))
         // The kill switch shows the watched plain whatever the exit.
         XCTAssertEqual(SceneryViewController.framingSpan(.blocked, country: "Finland"), SceneryFraming.groundSpan)
@@ -241,9 +241,11 @@ final class SceneryFramingTests: XCTestCase {
     func testOnlyTheCountriesWithArtHaveALandscapeOfTheirOwn() {
         XCTAssertEqual(SceneryViewController.landscapeImageName(forCountry: "Finland"), "SceneryFinland")
         XCTAssertEqual(SceneryViewController.landscapeImageName(forCountry: " SG "), "ScenerySingapore")
-        XCTAssertEqual(SceneryViewController.landscapeImageName(forCountry: "Sweden"), "SceneryPlaine")
+        XCTAssertEqual(SceneryViewController.landscapeImageName(forCountry: "Sweden"), "ScenerySweden")
+        XCTAssertEqual(SceneryViewController.landscapeImageName(forCountry: "ch"), "ScenerySwitzerland")
+        XCTAssertEqual(SceneryViewController.landscapeImageName(forCountry: "Japan"), "SceneryPlaine")
         XCTAssertEqual(SceneryViewController.landscapeImageName(forCountry: nil), "SceneryPlaine")
         XCTAssertTrue(SceneryViewController.hasCountryArt("france"))
-        XCTAssertFalse(SceneryViewController.hasCountryArt("se"))
+        XCTAssertFalse(SceneryViewController.hasCountryArt("jp"))
     }
 }
