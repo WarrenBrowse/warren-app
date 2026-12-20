@@ -186,11 +186,26 @@ jobs:
           set -euo pipefail
           evidence="$RUNNER_TEMP/evidence.txt"
           : > "$evidence"
+          # The job list of a full app release answers 502 now and then, and
+          # an error body must never be read as job ids.
+          jobs=""
+          for attempt in 1 2 3 4 5; do
+            if jobs="$(gh api --paginate "repos/$SOURCE_REPO/actions/runs/$RUN_ID/jobs?per_page=100" \
+              --jq '.jobs[] | select(.conclusion == "success") | .id')"; then
+              break
+            fi
+            jobs=""
+            echo "::warning::listing the jobs of run $RUN_ID failed (attempt $attempt)"
+            sleep 20
+          done
+          if [ -z "$jobs" ] || printf '%s\n' "$jobs" | grep -qv '^[0-9][0-9]*$'; then
+            echo "::error::no successful job ids for run $RUN_ID"
+            exit 1
+          fi
           # curl, because gh refuses to print a log that carries terminal
           # escape sequences; it drops the token on the redirect to storage.
-          for job in $(gh api --paginate "repos/$SOURCE_REPO/actions/runs/$RUN_ID/jobs?per_page=100" \
-            --jq '.jobs[] | select(.conclusion == "success") | .id'); do
-            curl -fsSL --retry 3 -H "Authorization: Bearer $GH_TOKEN" \
+          for job in $jobs; do
+            curl -fsSL --retry 5 --retry-all-errors -H "Authorization: Bearer $GH_TOKEN" \
               "$GITHUB_API_URL/repos/$SOURCE_REPO/actions/jobs/$job/logs" >> "$evidence"
           done
           # warren-sdk-rs hands its builds to the publishing job as artifacts.
