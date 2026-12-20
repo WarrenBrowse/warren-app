@@ -441,6 +441,8 @@ jobs:
   verify-published:
     name: The published bytes, downloaded anonymously, pass the gate
     needs: [resolve, publish]
+    # The default condition would skip it behind a skipped sums-signature.
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
     runs-on: macos-26
     timeout-minutes: 30
     env:
