@@ -1,14 +1,8 @@
-### Ajouté
-- [Windows, macOS, Linux, Android, iOS] Afficher la Suisse et la Suède sur l'écran de connexion
-  avec leur propre paysage une fois connecté, à la place de la plaine aux caméras.
+### Modifié
+- [Windows, macOS, Linux, Android] Aucun changement depuis la 1.1.77. Cette version apporte sur
+  l'App Store le correctif iOS ci-dessous.
 
 ### Corrigé
-- [Windows, macOS, Linux] Garder un nouveau compte dans l'assistant de démarrage pendant l'achat de
-  sa première offre. Après l'achat, l'application rouvrait l'assistant à sa première étape et
-  montrait une deuxième fois la phrase de récupération, comme si un autre compte était créé.
-- [iOS] Passer de l'étape d'accueil de l'assistant de démarrage directement à l'étape d'abonnement
-  après la création d'un compte. L'assistant remontrait la phrase de récupération juste après sa
-  sauvegarde, comme si un autre compte était créé.
-- [Windows, macOS, Linux, Android] Arrêter le tunnel connecté dès que le compte n'a plus de temps
-  ou qu'un remboursement met fin à son temps, et indiquer que le compte n'a plus de temps. Le
-  tunnel restait actif jusqu'à la reconnexion suivante.
+- [iOS] Arrêter le tunnel connecté dès que le compte n'a plus de temps ou qu'un remboursement met
+  fin à son temps, et indiquer que le compte n'a plus de temps. Le tunnel restait actif tant que
+  duraient ses jetons de session, jusqu'à deux jours.

@@ -11,7 +11,11 @@ Titlurile `## [X.Y.Z]` trebuie să rămână identice cu cele din `CHANGELOG.md`
 extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`,
 `[Windows]`, `[linux]`) este citit de aplicație, păstrați-l ca atare.
 
-## [Unreleased]
+## [1.1.78] - 2026-12-20
+### Modificat
+- [Windows, macOS, Linux, Android] Nicio schimbare față de 1.1.77. Această versiune aduce în App
+  Store corecția iOS de mai jos.
+
 ### Reparat
 - [iOS] Tunelul conectat se oprește imediat ce contul rămâne fără timp sau o rambursare îi încheie
   timpul, iar aplicația arată că contul nu mai are timp. Tunelul rămânea activ cât timp îi țineau

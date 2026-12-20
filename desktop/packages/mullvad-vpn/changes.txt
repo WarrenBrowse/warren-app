@@ -1,14 +1,8 @@
-### Added
-- [Windows, macOS, Linux, Android, iOS] Show Switzerland and Sweden on the connect screen with
-  their own landscape once connected, instead of the plain with the cameras.
+### Changed
+- [Windows, macOS, Linux, Android] No change since 1.1.77. This version brings the iOS fix below to
+  the App Store.
 
 ### Fixed
-- [Windows, macOS, Linux] Keep a new account inside the onboarding wizard while it buys its first
-  plan. After the purchase the app opened the wizard again at its first step and showed the
-  recovery phrase a second time, as if another account were being created.
-- [iOS] Go from the welcome step of the onboarding wizard straight to the subscription step after
-  creating an account. The wizard showed the recovery phrase again right after it was backed up,
-  as if another account were being created.
-- [Windows, macOS, Linux, Android] Stop a connected tunnel as soon as the account runs out of time
-  or a refund ends its time, and show that the account is out of time. The tunnel stayed up until
-  its next reconnect.
+- [iOS] Stop a connected tunnel as soon as the account runs out of time or a refund ends its time,
+  and show that the account is out of time. The tunnel stayed up for as long as its session tokens
+  lasted, up to two days.
