@@ -70,6 +70,7 @@ import { WarrenPubKeyWarning } from './features/warren-pubkey-warning';
 import { Theme } from './lib/components';
 import { applyDocumentLocale } from './lib/document-locale';
 import { getNavigationBase } from './lib/functions/navigation-base';
+import { isOnboardingPath } from './lib/functions/onboarding-route';
 import History from './lib/history';
 import { loadTranslations } from './lib/load-translations';
 import IpcOutput from './lib/logging';
@@ -1017,7 +1018,14 @@ export default class AppRenderer {
   }
 
   private resetNavigation() {
-    this.history.reset(this.navigationBase());
+    const base = this.navigationBase();
+    // A wizard still owed keeps the step the user reached: the window is
+    // hidden while they pay in the browser, and starting over from the
+    // welcome step after the purchase reads as a second account creation.
+    if (base === RoutePath.onboardingWelcome && isOnboardingPath(this.history.location.pathname)) {
+      return;
+    }
+    this.history.reset(base);
   }
 
   // If the installer has just been downloaded and verified we want to automatically

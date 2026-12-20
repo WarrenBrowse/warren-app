@@ -38,13 +38,33 @@ describe('getNavigationBase Warren onboarding redirect', () => {
     expect(path).toBe(RoutePath.login);
   });
 
-  it('does not redirect to onboarding when the account is expired (user must resolve billing first)', () => {
+  // On production a created wallet has no time until it buys some, and the
+  // wizard has its own step for that purchase. Routing it to the inherited
+  // out-of-time screen first ran a second first-run flow, after which the
+  // wizard, still owed, started over and showed the recovery phrase again.
+  it('routes a new account to the wizard before it has bought any time', () => {
+    const expiredLogin: LoginState = { type: 'ok', method: 'new_account', expiredState: 'expired' };
+    const path = getNavigationBase(true, expiredLogin, true);
+    expect(path).toBe(RoutePath.onboardingWelcome);
+  });
+
+  it('keeps a wizard that is owed in front of the time-added screen', () => {
+    const fundedLogin: LoginState = {
+      type: 'ok',
+      method: 'new_account',
+      expiredState: 'time_added',
+    };
+    const path = getNavigationBase(true, fundedLogin, true);
+    expect(path).toBe(RoutePath.onboardingWelcome);
+  });
+
+  it('routes an account out of time to the expired screen once no wizard is owed', () => {
     const expiredLogin: LoginState = {
       type: 'ok',
       method: 'existing_account',
       expiredState: 'expired',
     };
-    const path = getNavigationBase(true, expiredLogin, true);
+    const path = getNavigationBase(true, expiredLogin, false);
     expect(path).toBe(RoutePath.expired);
   });
 });

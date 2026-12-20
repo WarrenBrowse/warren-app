@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 
 import { RoutePath } from '../../shared/routes';
 import { getNavigationBase } from '../lib/functions/navigation-base';
+import { isOnboardingPath } from '../lib/functions/onboarding-route';
 import { TransitionType, useHistory } from '../lib/history';
 import { useEffectEvent } from '../lib/utility-hooks';
 import { useSelector } from '../redux/store';
@@ -54,11 +55,8 @@ export default function StateTriggeredNavigation() {
     // so ignore these state-triggered redirects while the user is within it.
     // Genuine interrupts (logout -> login, daemon disconnect -> launch, device
     // revoked) are not in this set and still go through.
-    const inOnboarding =
-      currentPath === RoutePath.onboardingWelcome ||
-      currentPath.startsWith(`${RoutePath.onboardingWelcome}/`);
     if (
-      inOnboarding &&
+      isOnboardingPath(currentPath) &&
       (nextPath === RoutePath.expired ||
         nextPath === RoutePath.timeAdded ||
         nextPath === RoutePath.onboardingWelcome)

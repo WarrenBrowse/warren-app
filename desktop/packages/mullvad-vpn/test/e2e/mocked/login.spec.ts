@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { Page } from 'playwright';
 
 import { NEVER_ACTIVATED_EXPIRY } from '../../../src/shared/account-expiry';
+import { RoutePath } from '../../../src/shared/routes';
 import { RoutesObjectModel } from '../route-object-models';
 import { MockedTestUtils, startMockedApp } from './mocked-utils';
 
@@ -102,10 +103,10 @@ test.describe('Login view', () => {
     await expect(routes.login.selectors.backupCheckMismatch()).toBeVisible();
 
     // The right words finish the backup, and the brand-new (no-subscription)
-    // account routes to the expired / buy-plan screen.
+    // account opens the wizard, whose subscription step sells its first plan.
     await routes.login.answerBackupCheck(RECOVERY_PHRASE);
     await page.clock.fastForward(1000);
-    await routes.expired.waitForRoute();
+    await util.expectRoute(RoutePath.onboardingWelcome);
   });
 
   // A user who taps "Create a new account" when they meant to restore one must

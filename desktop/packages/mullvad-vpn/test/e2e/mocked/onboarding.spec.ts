@@ -42,13 +42,13 @@ test.describe('Onboarding wizard', () => {
     await util?.closePage();
   });
 
-  test('Should return to its first step on a navigation reset while it is still owed', async () => {
+  test('Should keep its step on a navigation reset while it is still owed', async () => {
     await page.getByTestId('onboarding-welcome-next').click();
     await util.expectRoute(RoutePath.onboardingWallet);
 
     await notifyNavigationReset();
 
-    await util.expectRoute(RoutePath.onboardingWelcome);
+    await util.expectRoute(RoutePath.onboardingWallet);
   });
 
   // The wizard is a boot destination, so it sits at the bottom of the

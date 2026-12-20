@@ -21,17 +21,20 @@ export function getNavigationBase(
       loginState.type === 'failed'
     ) {
       return RoutePath.login;
-    } else if (loginState.type === 'ok' && loginState.expiredState === 'expired') {
-      return RoutePath.expired;
-    } else if (loginState.type === 'ok' && loginState.expiredState === 'time_added') {
-      return RoutePath.timeAdded;
     } else if (loginState.type === 'ok' && onboardingPending === true) {
       // A wizard run is owed to this user: the account was just created
       // here, or the wizard was replayed from Settings. Finishing or
       // skipping it clears the flag in `IGuiSettingsState` and the boot
       // falls through to `RoutePath.main`. An account restored from a
       // recovery phrase never sets the flag, so it is never sent here.
+      // It comes before the out-of-time and time-added screens: a wallet
+      // created on production has no time yet, and buying its first plan is
+      // the wizard's own subscription step.
       return RoutePath.onboardingWelcome;
+    } else if (loginState.type === 'ok' && loginState.expiredState === 'expired') {
+      return RoutePath.expired;
+    } else if (loginState.type === 'ok' && loginState.expiredState === 'time_added') {
+      return RoutePath.timeAdded;
     } else {
       return RoutePath.main;
     }

@@ -1,4 +1,4 @@
-import { test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { Page } from 'playwright';
 
 import { RoutePath } from '../../../src/shared/routes';
@@ -84,13 +84,12 @@ test.describe('Account expiry', () => {
     });
   });
 
-  // A new wallet goes on to the onboarding wizard, which its creation owes.
-  async function startUsingNewAccount() {
-    await routes.setupFinished.selectors.startUsingTheAppButton().click();
-    await util.expectRoute(RoutePath.onboardingWelcome);
-  }
+  test.describe('Has expired', () => {
+    test.beforeEach(async () => {
+      await util.ipc.account[''].notify(PASSED_EXPIRY);
+      await routes.expired.waitForRoute();
+    });
 
-  function addTimeTests(newAccount: boolean) {
     test('Should respond to time added', async () => {
       await page.clock.fastForward('02:00');
 
@@ -100,13 +99,7 @@ test.describe('Account expiry', () => {
       ]);
 
       await routes.timeAdded.gotoNext();
-
-      if (newAccount) {
-        await routes.setupFinished.waitForRoute();
-        await startUsingNewAccount();
-      } else {
-        await routes.main.waitForRoute();
-      }
+      await routes.main.waitForRoute();
     });
 
     test('Should redeem voucher', async () => {
@@ -127,23 +120,8 @@ test.describe('Account expiry', () => {
       await routes.redeemVoucher.redeemVoucher();
       await routes.voucherSuccess.waitForRoute(FUTURE_EXPIRY.expiry, secondsAdded);
       await routes.voucherSuccess.gotoNext();
-
-      if (newAccount) {
-        await routes.setupFinished.waitForRoute();
-        await startUsingNewAccount();
-      } else {
-        await routes.main.waitForRoute();
-      }
+      await routes.main.waitForRoute();
     });
-  }
-
-  test.describe('Has expired', () => {
-    test.beforeEach(async () => {
-      await util.ipc.account[''].notify(PASSED_EXPIRY);
-      await routes.expired.waitForRoute();
-    });
-
-    addTimeTests(false);
   });
 
   test.describe('New account', () => {
@@ -156,8 +134,8 @@ test.describe('Account expiry', () => {
       await routes.login.waitForRoute();
     };
 
-    // A new wallet reaches the buy-plan screen only once its recovery phrase
-    // has been backed up and checked.
+    // A new wallet buys its first plan inside the onboarding wizard its
+    // creation owes, once its recovery phrase has been backed up and checked.
     test.beforeEach(async () => {
       await logout();
       await util.ipc.account.create.handle(NEW_PUBKEY);
@@ -174,9 +152,31 @@ test.describe('Account expiry', () => {
       await routes.login.confirmBackup();
       await routes.login.answerBackupCheck(RECOVERY_PHRASE);
       await page.clock.fastForward(1000);
-      await routes.expired.waitForRoute();
+      await util.expectRoute(RoutePath.onboardingWelcome);
+      await page.getByTestId('onboarding-welcome-next').click();
+      await util.expectRoute(RoutePath.onboardingSubscription);
     });
 
-    addTimeTests(true);
+    test('Should redeem a voucher in the wizard and go on once it is read', async () => {
+      const secondsAdded = FUTURE_EXPIRY_DIFF / 1000;
+
+      await util.ipc.account.submitVoucher.handle({
+        type: 'success',
+        newExpiry: FUTURE_EXPIRY.expiry,
+        secondsAdded,
+      });
+
+      await page.getByTestId('onboarding-subscription-redeem-voucher').click();
+      await routes.redeemVoucher.fillVoucherInput('1234-5678-90AB-CDEF');
+      await page.clock.fastForward('02:00');
+      await routes.redeemVoucher.redeemVoucher();
+      await util.ipc.account[''].notify(FUTURE_EXPIRY);
+
+      await expect(page.getByText('Voucher was successfully redeemed.')).toBeVisible();
+      await util.expectRoute(RoutePath.onboardingSubscription);
+
+      await page.getByRole('button', { name: 'Got it!' }).click();
+      await util.expectRoute(RoutePath.onboardingPreferences);
+    });
   });
 });

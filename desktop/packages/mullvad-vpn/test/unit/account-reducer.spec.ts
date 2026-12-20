@@ -143,13 +143,16 @@ describe('account reducer - the beta grant pending state', () => {
     expect(getNavigationBase(true, reread.status, true)).toBe(RoutePath.onboardingWelcome);
   });
 
-  it('routes to the out-of-time view once the grant ends without access', () => {
+  it('marks the account out of time once the grant ends without access', () => {
     const created = createdWhilePending(neverActivated);
 
     const ended = accountReducer(created, accountActions.updateBetaGrantPending(false));
 
     expect(ended.status).toMatchObject({ expiredState: 'expired' });
-    expect(getNavigationBase(true, ended.status, true)).toBe(RoutePath.expired);
+    // The wizard owed to the new wallet shows that verdict in its own access
+    // step; out of the wizard it is the out-of-time view.
+    expect(getNavigationBase(true, ended.status, true)).toBe(RoutePath.onboardingWelcome);
+    expect(getNavigationBase(true, ended.status, false)).toBe(RoutePath.expired);
   });
 
   it('lands a granted access without the time-added screen', () => {
