@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# Notarizes one signed pkg and staples its ticket.
+# Notarizes one signed pkg and staples its ticket, or one zip of signed
+# binaries, whose ticket nothing can carry: Apple staples no ticket to a zip
+# nor to a bare binary, and Gatekeeper fetches it online by the code hash.
 #
 #   bash ci/notarize-pkg.sh dist/*.pkg
+#   bash ci/notarize-pkg.sh warren-binaries.zip
 #
 # It asks for the verdict itself rather than through `notarytool submit
 # --wait`, whose single connection one network blip ends: a new team's
@@ -25,10 +28,18 @@ pause="${WARREN_NOTARY_RETRY_SECONDS:-20}"
 attempts=3
 
 if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then
-	echo "::error::notarize-pkg.sh takes exactly one pkg that exists, got: $*"
+	echo "::error::notarize-pkg.sh takes exactly one pkg or zip that exists, got: $*"
 	exit 1
 fi
 pkg="$1"
+case "$pkg" in
+*.pkg) staple=true ;;
+*.zip) staple=false ;;
+*)
+	echo "::error::the notary service takes a pkg or a zip, not $(basename "$pkg")"
+	exit 1
+	;;
+esac
 
 # shellcheck source=../scripts/utils/notarytool-auth.sh disable=SC1091
 source "$HERE/../scripts/utils/notarytool-auth.sh"
@@ -85,6 +96,7 @@ while :; do
 	sleep "$poll"
 done
 echo "notary submission $id: Accepted"
+[ "$staple" = true ] || exit 0
 
 for attempt in $(seq 1 "$attempts"); do
 	if xcrun stapler staple "$pkg"; then

@@ -160,7 +160,20 @@ scenario staple-dead Accepted 0 3
 check "it fails" 1 "$(run "$PKG")"
 check "after three attempts" 3 "$(calls 'stapler staple')"
 
+echo "a zip of bare binaries"
+touch "$TMP/warren-binaries.zip"
+scenario zip "$(printf 'In Progress\nAccepted')"
+check "it succeeds" 0 "$(run "$TMP/warren-binaries.zip")"
+check "it submits the zip" 1 "$(grep -c "^notarytool submit $TMP/warren-binaries.zip " "$FAKE/calls")"
+# Apple staples no ticket to a zip nor to a bare binary: Gatekeeper fetches it
+# online by the binary's code hash.
+check "it staples nothing" 0 "$(calls 'stapler')"
+
 echo "what it is handed"
+touch "$TMP/warren-binaries.tar.gz"
+scenario other-format Accepted
+check "a file the notary service does not take is refused" 1 "$(run "$TMP/warren-binaries.tar.gz")"
+check "before any upload" 0 "$(calls 'notarytool')"
 scenario two-pkgs Accepted
 check "two pkgs are refused" 1 "$(run "$PKG" "$TMP/Other-1.2.3.pkg")"
 check "before any upload" 0 "$(calls 'notarytool')"

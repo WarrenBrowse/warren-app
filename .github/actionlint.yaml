@@ -4,3 +4,10 @@ self-hosted-runner:
   # issue 15397), which the iOS jobs need for the iOS 27 SDK.
   labels:
     - xcode-27
+paths:
+  # `queue: max` keeps every pending SimplySign login waiting its turn instead
+  # of cancelling all but one (GitHub's concurrency docs); actionlint 1.7.12
+  # predates the key.
+  .github/workflows/**/*.yml:
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'

@@ -368,6 +368,16 @@ jobs:
       WARREN_CORE_RO_TOKEN: ${{ secrets.WARREN_CORE_RO_TOKEN }}
       WARREN_CLI_RELEASE_TOKEN: ${{ secrets.WARREN_CLI_RELEASE_TOKEN }}
       WARREN_UPDATE_SIGNING_KEY: ${{ secrets.WARREN_UPDATE_SIGNING_KEY }}
+      WARREN_CSC_LINK_MACOS: ${{ secrets.WARREN_CSC_LINK_MACOS }}
+      WARREN_CSC_KEY_PASSWORD_MACOS: ${{ secrets.WARREN_CSC_KEY_PASSWORD_MACOS }}
+      WARREN_CSC_INSTALLER_LINK_MACOS: ${{ secrets.WARREN_CSC_INSTALLER_LINK_MACOS }}
+      WARREN_CSC_INSTALLER_KEY_PASSWORD_MACOS: ${{ secrets.WARREN_CSC_INSTALLER_KEY_PASSWORD_MACOS }}
+      APPSTORECONNECT_API_KEY_BASE64: ${{ secrets.APPSTORECONNECT_API_KEY_BASE64 }}
+      APPSTORECONNECT_API_KEY_ID: ${{ secrets.APPSTORECONNECT_API_KEY_ID }}
+      APPSTORECONNECT_API_ISSUER_ID: ${{ secrets.APPSTORECONNECT_API_ISSUER_ID }}
+      SIMPLYSIGN_USER: ${{ secrets.SIMPLYSIGN_USER }}
+      SIMPLYSIGN_TOTP_SECRET: ${{ secrets.SIMPLYSIGN_TOTP_SECRET }}
+      SIMPLYSIGN_CERT_SHA1: ${{ secrets.SIMPLYSIGN_CERT_SHA1 }}
 
   build-macos:
     name: Build macOS DMG/PKG
@@ -904,9 +914,12 @@ jobs:
     # One SimplySign login at a time across runs and workflows: a code sent
     # by a second login in the same step is refused, and repeated refusals
     # lock the account. Beta builds never log in and stay in their own group.
+    # `queue: max` keeps every waiting login pending: by default a third one
+    # cancels the job already waiting.
     concurrency:
       group: ${{ needs.tag-guard.outputs.channel == 'prod' && 'simplysign-login' || format('windows-build-{0}', github.run_id) }}
       cancel-in-progress: false
+      queue: max
     env:
       WARREN_SHA: ${{ github.sha }}
       WARREN_CHANNEL: ${{ needs.tag-guard.outputs.channel }}

@@ -289,6 +289,18 @@ jobs:
           "$core" split_tunnel::imp::forwarded split_tunnel::imp::tun::kernel_answer_tests
           sudo "$core" reassert_kernel_tests --ignored --test-threads=1
 
+  release-signing-macos:
+    name: Release signing keychain on macOS
+    # The keychain the Developer ID identities are imported into, against the
+    # real `security` and `codesign`, with throwaway identities.
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+      - name: Signing keychain create and delete
+        run: bash ci/test-macos-signing-keychain.sh
+
   talpid-dns-macos:
     name: talpid-dns on macOS (cargo test)
     # talpid-dns picks its implementation by target, so on the Linux job above
@@ -604,6 +616,19 @@ jobs:
         working-directory: .
         shell: bash
         run: python3 ci/test_check_macho_loadable.py
+
+      # Every release Warren publishes for macOS and Windows goes through these:
+      # the gate that refuses an unsigned artifact, the two signers that
+      # rewrite assets in place, and the check that a draft's bytes are the
+      # ones its source run built before anything is signed.
+      - name: Release signing unit tests
+        working-directory: .
+        shell: bash
+        run: |
+          python3 ci/test_check_release_signatures.py
+          python3 ci/test_sign_macos_assets.py
+          python3 ci/test_sign_windows_assets.py
+          python3 ci/test_release_provenance.py
 
       # The macOS pkg scripts only ever run inside a real install, so a wrong
       # abort there is invisible until a user double-clicks the installer. It

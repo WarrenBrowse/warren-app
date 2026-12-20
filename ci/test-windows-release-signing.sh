@@ -88,6 +88,18 @@ check "it shows SimplySign's own log, redacted, when it fails" 2 \
 check "SimplySign logins of release runs never overlap" 1 \
 	"$(count "^      group: \\\$\{\{ needs\.tag-guard\.outputs\.channel == 'prod' && 'simplysign-login'")"
 
+# The app, the headless bundle, the siblings' releases and the check all sign
+# in to the one Certum account. A concurrency group holds one pending job by
+# default and cancels it when a third arrives, so each login queues instead.
+echo "every SimplySign login waits its turn"
+for workflow in release.yml release-daemon.yml sign-release.yml simplysign-check.yml; do
+	file="$ROOT/.github/workflows/$workflow"
+	logins="$(grep -cE "^      group: (simplysign-login|.*'simplysign-login')" "$file" 2> /dev/null)"
+	check "$workflow takes the login group" yes "$([ "${logins:-0}" -ge 1 ] && echo yes || echo no)"
+	check "$workflow queues every login it takes" "$logins" \
+		"$(grep -A2 -E "^      group: (simplysign-login|.*'simplysign-login')" "$file" 2> /dev/null | grep -cE '^      queue: max$')"
+done
+
 # A dispatch-only workflow proves the login and one real signature in minutes,
 # without a whole release run behind it.
 CHECK="$ROOT/.github/workflows/simplysign-check.yml"

@@ -11,6 +11,14 @@
 #   Windows        warren-headless[-<env>]-<ver>-windows-x64.zip
 #   SHA256SUMS, SHA256SUMS.sshsig
 #
+# The macOS binaries are signed with the Developer ID Application identity and
+# notarized on every channel (ci/sign-macos-assets.py). The Windows executables
+# are signed by WARRENBROWSE S.R.L. through SimplySign on a production run
+# only, as the app's installer, in a job of their own (windows-sign) so the
+# login lock is held for minutes rather than for a whole build. The release is
+# published only once ci/check-release-signatures.py has passed every macOS
+# and, in production, every Windows artifact.
+#
 # The installers refuse a release whose SHA256SUMS does not carry a signature
 # by the Warren update key (ci/sign-headless-sums.sh), so the finalise job
 # signs it before the release is published, and fails rather than publish it
@@ -38,6 +46,7 @@
 #   WARREN_CORE_RO_TOKEN       read access to the sibling repos, as release.yml
 #   WARREN_CLI_RELEASE_TOKEN   contents:write on WarrenBrowse/warren-cli
 #   WARREN_UPDATE_SIGNING_KEY  the Warren update key, signs SHA256SUMS
+#   WARREN_CSC_*_MACOS, APPSTORECONNECT_API_*, SIMPLYSIGN_*  as release.yml
 
 name: release-daemon
 
@@ -72,6 +81,26 @@ on:
       WARREN_CLI_RELEASE_TOKEN:
         required: false
       WARREN_UPDATE_SIGNING_KEY:
+        required: false
+      WARREN_CSC_LINK_MACOS:
+        required: false
+      WARREN_CSC_KEY_PASSWORD_MACOS:
+        required: false
+      WARREN_CSC_INSTALLER_LINK_MACOS:
+        required: false
+      WARREN_CSC_INSTALLER_KEY_PASSWORD_MACOS:
+        required: false
+      APPSTORECONNECT_API_KEY_BASE64:
+        required: false
+      APPSTORECONNECT_API_KEY_ID:
+        required: false
+      APPSTORECONNECT_API_ISSUER_ID:
+        required: false
+      SIMPLYSIGN_USER:
+        required: false
+      SIMPLYSIGN_TOTP_SECRET:
+        required: false
+      SIMPLYSIGN_CERT_SHA1:
         required: false
   push:
     tags:
@@ -423,6 +452,13 @@ jobs:
     env:
       WARREN_PRODUCT_ENV: ${{ needs.resolve.outputs.channel }}
       WARREN_VERSION: ${{ needs.resolve.outputs.version }}
+      WARREN_CSC_LINK_MACOS_B64: ${{ secrets.WARREN_CSC_LINK_MACOS }}
+      WARREN_CSC_KEY_PASSWORD_MACOS: ${{ secrets.WARREN_CSC_KEY_PASSWORD_MACOS }}
+      WARREN_CSC_INSTALLER_LINK_MACOS_B64: ${{ secrets.WARREN_CSC_INSTALLER_LINK_MACOS }}
+      WARREN_CSC_INSTALLER_KEY_PASSWORD_MACOS: ${{ secrets.WARREN_CSC_INSTALLER_KEY_PASSWORD_MACOS }}
+      APPSTORECONNECT_API_KEY_B64: ${{ secrets.APPSTORECONNECT_API_KEY_BASE64 }}
+      APPSTORECONNECT_API_KEY_ID: ${{ secrets.APPSTORECONNECT_API_KEY_ID }}
+      APPSTORECONNECT_API_ISSUER_ID: ${{ secrets.APPSTORECONNECT_API_ISSUER_ID }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
       - name: Stamp the release version
@@ -455,6 +491,24 @@ jobs:
           done
       - name: Assemble the universal bundle
         run: bash ci/build-headless-bundle.sh macos "${WARREN_VERSION:-0.0.0}" warren-cli
+      - name: Write the App Store Connect API key
+        if: env.APPSTORECONNECT_API_KEY_B64 != ''
+        run: bash ci/notary-key.sh write
+      - name: Create the signing keychain
+        run: bash ci/macos-signing-keychain.sh create
+      # Developer ID, hardened runtime and a secure timestamp on every binary
+      # of the tarball, then notarized: Gatekeeper runs a downloaded
+      # `warren` with no warning and no right click.
+      - name: Sign and notarize the bundle's binaries
+        run: python3 -I ci/sign-macos-assets.py release-assets
+      - name: Delete the signing keychain
+        if: always()
+        run: bash ci/macos-signing-keychain.sh delete
+      - name: Wipe the App Store Connect API key
+        if: always()
+        run: bash ci/notary-key.sh wipe
+      - name: Refuse an unsigned macOS artifact
+        run: python3 -I ci/check-release-signatures.py --platform macos --require macos release-assets/*
       # The bundle as a user unpacks it, both slices launched where the runner
       # can (Rosetta for x86_64). Hosted only: the self-hosted Mac is a
       # person's machine, which never runs a build it did not install.
@@ -546,6 +600,77 @@ jobs:
             (cd release-assets && sha256sum -- *)
             echo 'SUMS_EOF'
           } >> "$GITHUB_OUTPUT"
+      # A production bundle reaches the draft from windows-sign, signed.
+      - name: Publish artifacts to the warren-cli release (draft)
+        if: needs.resolve.outputs.publish == 'true' && needs.resolve.outputs.channel == 'beta'
+        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3  # v3.0.4
+        with:
+          repository: WarrenBrowse/warren-cli
+          token: ${{ secrets.WARREN_CLI_RELEASE_TOKEN }}
+          target_commitish: main
+          tag_name: ${{ needs.resolve.outputs.cli-tag }}
+          draft: true
+          files: release-assets/*
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f  # v6.0.0
+        with:
+          name: warren-headless-windows
+          path: release-assets/*
+          if-no-files-found: error
+          retention-days: 7
+
+  # The bundle's own executables (warren, warren-daemon, warren-setup,
+  # warren-problem-report, winfw.dll) signed by WARRENBROWSE S.R.L.; wintun.dll
+  # and the split-tunnel driver keep their vendors' signatures.
+  windows-sign:
+    name: Sign the Windows bundle
+    needs: [resolve, windows]
+    if: needs.resolve.outputs.channel == 'prod'
+    outputs:
+      sums: ${{ steps.sums.outputs.sums }}
+    runs-on: windows-2025
+    timeout-minutes: 45
+    # Every SimplySign login of every Warren release waits its turn
+    # (release.yml build-windows, sign-release.yml).
+    concurrency:
+      group: simplysign-login
+      cancel-in-progress: false
+      queue: max
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: warren-headless-windows
+          path: release-assets
+      - name: Sign in to SimplySign
+        shell: pwsh
+        env:
+          SIMPLYSIGN_USER: ${{ secrets.SIMPLYSIGN_USER }}
+          SIMPLYSIGN_TOTP_SECRET: ${{ secrets.SIMPLYSIGN_TOTP_SECRET }}
+          SIMPLYSIGN_CERT_SHA1: ${{ secrets.SIMPLYSIGN_CERT_SHA1 }}
+        run: pwsh -NoProfile -NonInteractive -File ci/codemagic/simplysign-login.ps1
+      - name: Sign
+        timeout-minutes: 20
+        env:
+          SIMPLYSIGN_CERT_SHA1: ${{ secrets.SIMPLYSIGN_CERT_SHA1 }}
+          WARREN_SIGN_DESCRIPTION: Warren VPN
+          WARREN_SIGN_URL: https://github.com/WarrenBrowse/warren-cli
+        run: |
+          set -euo pipefail
+          . ci/codemagic/windows-signtool.sh
+          WARREN_SIGNTOOL="$(cygpath -w "$(windows_signtool_dir "/c/Program Files (x86)/Windows Kits/10/bin")/signtool.exe")"
+          export WARREN_SIGNTOOL
+          python ci/sign-windows-assets.py release-assets
+      - name: Checksums of what this job signed
+        id: sums
+        run: |
+          {
+            echo 'sums<<SUMS_EOF'
+            (cd release-assets && sha256sum -- *)
+            echo 'SUMS_EOF'
+          } >> "$GITHUB_OUTPUT"
       - name: Publish artifacts to the warren-cli release (draft)
         if: needs.resolve.outputs.publish == 'true'
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3  # v3.0.4
@@ -557,15 +682,33 @@ jobs:
           draft: true
           files: release-assets/*
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f  # v6.0.0
-        continue-on-error: true
         with:
-          name: warren-headless-windows
+          name: warren-headless-windows-signed
           path: release-assets/*
+          if-no-files-found: error
           retention-days: 7
+
+  # osslsigncode and the macOS trust store, as for every other release: a
+  # production bundle with one unsigned executable is never published.
+  windows-gate:
+    name: Refuse an unsigned Windows artifact
+    needs: [resolve, windows-sign]
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: warren-headless-windows-signed
+          path: release-assets
+      - name: Install osslsigncode
+        run: brew install --quiet osslsigncode
+      - name: Refuse an unsigned Windows artifact
+        run: python3 -I ci/check-release-signatures.py --platform windows --require windows release-assets/*
 
   finalise:
     name: Publish the warren-cli release
-    needs: [resolve, linux, linux-arm64, macos, windows]
+    needs: [resolve, linux, linux-arm64, macos, windows, windows-sign, windows-gate]
     runs-on: ubuntu-24.04
     # It signs the checksum list with the update key, so it runs where every
     # job reading that key runs (update-metadata.yml).
@@ -584,7 +727,9 @@ jobs:
       needs.linux.result == 'success' &&
       needs.linux-arm64.result == 'success' &&
       needs.macos.result == 'success' &&
-      needs.windows.result == 'success'
+      needs.windows.result == 'success' &&
+      (needs.resolve.outputs.channel == 'beta' ||
+       (needs.windows-sign.result == 'success' && needs.windows-gate.result == 'success'))
     env:
       GH_TOKEN: ${{ secrets.WARREN_CLI_RELEASE_TOKEN }}
       CLI_REPO: WarrenBrowse/warren-cli
@@ -640,7 +785,7 @@ jobs:
           SUMS_LINUX: ${{ needs.linux.outputs.sums }}
           SUMS_LINUX_ARM64: ${{ needs.linux-arm64.outputs.sums }}
           SUMS_MACOS: ${{ needs.macos.outputs.sums }}
-          SUMS_WINDOWS: ${{ needs.windows.outputs.sums }}
+          SUMS_WINDOWS: ${{ needs.resolve.outputs.channel == 'prod' && needs.windows-sign.outputs.sums || needs.windows.outputs.sums }}
         run: |
           set -euo pipefail
           # Git Bash's sha256sum marks every file binary ("hash *name").
