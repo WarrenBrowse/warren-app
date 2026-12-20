@@ -80,6 +80,26 @@
       "iosImageset": "ScenerySingapore",
       "skylineTopRow": 350,
       "topFill": "#fcf7f1"
+    },
+    {
+      "slug": "switzerland",
+      "role": "country",
+      "country": "CH",
+      "countryName": "Switzerland",
+      "master": "INTERFACE SUISSE V1.jpg",
+      "iosImageset": "ScenerySwitzerland",
+      "skylineTopRow": 74,
+      "topFill": "#f0f1f4"
+    },
+    {
+      "slug": "sweden",
+      "role": "country",
+      "country": "SE",
+      "countryName": "Sweden",
+      "master": "INTERFACE SUEDE V1.jpg",
+      "iosImageset": "ScenerySweden",
+      "skylineTopRow": 83,
+      "topFill": "#f0f2f8"
     }
   ],
   "phases": {

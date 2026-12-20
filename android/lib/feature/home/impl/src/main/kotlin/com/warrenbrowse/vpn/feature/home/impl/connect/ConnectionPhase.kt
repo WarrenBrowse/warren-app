@@ -121,6 +121,10 @@ internal object SceneryTable {
             "romania" to R.drawable.scenery_romania,
             "sg" to R.drawable.scenery_singapore,
             "singapore" to R.drawable.scenery_singapore,
+            "ch" to R.drawable.scenery_switzerland,
+            "switzerland" to R.drawable.scenery_switzerland,
+            "se" to R.drawable.scenery_sweden,
+            "sweden" to R.drawable.scenery_sweden,
         )
 
     /** Keyed by the drawable of the landscape. */
@@ -133,6 +137,8 @@ internal object SceneryTable {
             R.drawable.scenery_netherlands to SceneryLandscape(100, 0xFFEFF2F3),
             R.drawable.scenery_romania to SceneryLandscape(138, 0xFFF8F7F6),
             R.drawable.scenery_singapore to SceneryLandscape(350, 0xFFFCF7F1),
+            R.drawable.scenery_switzerland to SceneryLandscape(74, 0xFFF0F1F4),
+            R.drawable.scenery_sweden to SceneryLandscape(83, 0xFFF0F2F8),
         )
 
     fun row(phase: ConnectionPhase): SceneryRow =

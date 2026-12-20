@@ -172,7 +172,7 @@ describe('scenery framing (fixtures/client-rules/scenery_framing.json)', () => {
       bottom: fixture.framings.sky.bottom_row,
     });
     // An exit without bespoke art is framed on the plain's own skyline.
-    expect(framingSpan('protected', 'sweden')).toEqual({
+    expect(framingSpan('protected', 'japan')).toEqual({
       top: 313,
       bottom: fixture.framings.sky.bottom_row,
     });

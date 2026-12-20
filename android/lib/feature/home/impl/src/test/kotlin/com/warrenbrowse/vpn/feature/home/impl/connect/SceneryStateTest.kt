@@ -60,13 +60,21 @@ class SceneryStateTest {
             R.drawable.scenery_romania,
             resolveScenery(ConnectionPhase.Connecting, "RO").landscape,
         )
+        assertEquals(
+            R.drawable.scenery_switzerland,
+            resolveScenery(ConnectionPhase.Protected, "ch").landscape,
+        )
+        assertEquals(
+            R.drawable.scenery_sweden,
+            resolveScenery(ConnectionPhase.Protected, "Sweden").landscape,
+        )
     }
 
     @Test
     fun `an exit with no bespoke art falls back to the plain`() {
         assertEquals(
             R.drawable.scenery_plaine,
-            resolveScenery(ConnectionPhase.Protected, "Sweden").landscape,
+            resolveScenery(ConnectionPhase.Protected, "Japan").landscape,
         )
         assertEquals(
             R.drawable.scenery_plaine,

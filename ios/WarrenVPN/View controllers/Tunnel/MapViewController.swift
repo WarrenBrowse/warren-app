@@ -345,6 +345,10 @@ final class SceneryViewController: UIViewController {
         "romania": "SceneryRomania",
         "sg": "ScenerySingapore",
         "singapore": "ScenerySingapore",
+        "ch": "ScenerySwitzerland",
+        "switzerland": "ScenerySwitzerland",
+        "se": "ScenerySweden",
+        "sweden": "ScenerySweden",
     ]
     private static let plainImageName = "SceneryPlaine"
     private static let burrowImageName = "SceneryTerrier"
@@ -359,6 +363,8 @@ final class SceneryViewController: UIViewController {
         "SceneryNetherlands": (skylineTopRow: 100, topFill: 0xFFEFF2F3),
         "SceneryRomania": (skylineTopRow: 138, topFill: 0xFFF8F7F6),
         "ScenerySingapore": (skylineTopRow: 350, topFill: 0xFFFCF7F1),
+        "ScenerySwitzerland": (skylineTopRow: 74, topFill: 0xFFF0F1F4),
+        "ScenerySweden": (skylineTopRow: 83, topFill: 0xFFF0F2F8),
     ]
 
     // Which landscape a phase shows (the exit country, or the plain), and the other two layers.

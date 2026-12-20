@@ -99,10 +99,14 @@ describe('resolveCountryImage', () => {
     expect(resolveCountryImage('France')).toMatch(/france\.webp$/);
     expect(resolveCountryImage('Romania')).toMatch(/romania\.webp$/);
     expect(resolveCountryImage('ro')).toMatch(/romania\.webp$/);
+    expect(resolveCountryImage('Switzerland')).toMatch(/switzerland\.webp$/);
+    expect(resolveCountryImage('ch')).toMatch(/switzerland\.webp$/);
+    expect(resolveCountryImage('Sweden')).toMatch(/sweden\.webp$/);
+    expect(resolveCountryImage('SE')).toMatch(/sweden\.webp$/);
   });
 
   it('falls back to the plain for unknown or missing countries', () => {
-    expect(resolveCountryImage('Sweden')).toBe(PLAINE_IMAGE);
+    expect(resolveCountryImage('Japan')).toBe(PLAINE_IMAGE);
     expect(resolveCountryImage(undefined)).toBe(PLAINE_IMAGE);
     expect(resolveCountryImage('')).toBe(PLAINE_IMAGE);
   });
@@ -145,7 +149,7 @@ describe('resolveScenery', () => {
   });
 
   it('the country phases fall back to the plain for an exit with no art', () => {
-    expect(resolveScenery('connecting', 'Sweden').image).toBe(PLAINE_IMAGE);
+    expect(resolveScenery('connecting', 'Japan').image).toBe(PLAINE_IMAGE);
     expect(resolveScenery('protected', undefined).image).toBe(PLAINE_IMAGE);
   });
 });

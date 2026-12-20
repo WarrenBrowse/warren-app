@@ -124,7 +124,7 @@ class SceneryFramingFixtureTest {
         val plain = SceneryTable.landscapes.getValue(R.drawable.scenery_plaine)
         assertEquals(
             SceneryFraming.Span(plain.skylineTopRow.toFloat(), SceneryFraming.SKY_BOTTOM_ROW),
-            SceneryFraming.span(ConnectionPhase.Protected, "se"),
+            SceneryFraming.span(ConnectionPhase.Protected, "jp"),
         )
     }
 
