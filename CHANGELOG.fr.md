@@ -12,6 +12,12 @@ notes du tout. Les en-têtes `## [X.Y.Z]` doivent rester identiques à ceux de
 version. Le préfixe de plateforme (`[macOS]`, `[Windows]`, `[linux]`) est lu
 par l'application, gardez-le tel quel.
 
+## [Unreleased]
+### Corrigé
+- [iOS] Arrêter le tunnel connecté dès que le compte n'a plus de temps ou qu'un remboursement met
+  fin à son temps, et indiquer que le compte n'a plus de temps. Le tunnel restait actif tant que
+  duraient ses jetons de session, jusqu'à deux jours.
+
 ## [1.1.77] - 2026-12-20
 ### Ajouté
 - [Windows, macOS, Linux, Android, iOS] Afficher la Suisse et la Suède sur l'écran de connexion

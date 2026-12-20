@@ -21,6 +21,12 @@ Line wrap the file at 100 chars.                                              Th
 * **Fixed**: for any bug fixes.
 * **Security**: in case of vulnerabilities.
 
+## [Unreleased]
+### Fixed
+- [iOS] Stop a connected tunnel as soon as the account runs out of time or a refund ends its time,
+  and show that the account is out of time. The tunnel stayed up for as long as its session tokens
+  lasted, up to two days.
+
 ## [1.1.77] - 2026-12-20
 ### Added
 - [Windows, macOS, Linux, Android, iOS] Show Switzerland and Sweden on the connect screen with
