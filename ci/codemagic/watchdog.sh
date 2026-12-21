@@ -37,6 +37,8 @@ exec < /dev/null
 
 [ $# -gt 0 ] || { echo "usage: watchdog.sh <command> [args...]" >&2; exit 2; }
 
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
 IDLE_AFTER="${WATCHDOG_IDLE_AFTER:-300}"
 SILENT_MAX="${WATCHDOG_SILENT_MAX:-1800}"
 IDLE_CPU="${WATCHDOG_IDLE_CPU:-5}"
@@ -82,13 +84,12 @@ msys_winpids() { # msys_winpids <msys pid>
 # "<CPU milliseconds> <process count>" of <pid>'s whole tree: the Windows
 # processes of its MSYS subtree, and every native process below any of them
 # (Windows parent ids hold between native processes: cargo, rustc, link.exe).
-# The PowerShell script carries no double quote: Windows PowerShell 5.1 strips
-# them from a native command's arguments.
 tree_cpu_ms() { # tree_cpu_ms <msys pid>
     local roots
-    roots="$(msys_winpids "$1" | awk 'NF { printf "%s%s = $true", (n++ ? "; " : ""), $1 }')"
+    roots="$(msys_winpids "$1" | awk 'NF { printf "%s%s", (n++ ? "," : ""), $1 }')"
     [ -n "$roots" ] || return 1
-    powershell.exe -NoProfile -NonInteractive -Command "\$all = Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,KernelModeTime,UserModeTime; \$in = @{ $roots }; do { \$added = 0; foreach (\$p in \$all) { if (\$in.ContainsKey([int]\$p.ParentProcessId) -and -not \$in.ContainsKey([int]\$p.ProcessId)) { \$in[[int]\$p.ProcessId] = \$true; \$added++ } } } while (\$added); \$t = 0; \$n = 0; foreach (\$p in \$all) { if (\$in.ContainsKey([int]\$p.ProcessId)) { \$t += \$p.KernelModeTime + \$p.UserModeTime; \$n++ } }; Write-Output ([string][int64](\$t / 10000) + ' ' + \$n)" < /dev/null 2> /dev/null | tr -d '\r'
+    powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass \
+        -File "$(cygpath -w "$here/tree-cpu.ps1")" -Roots "$roots" < /dev/null 2> /dev/null | tr -d '\r'
 }
 
 # Called on every tick of a silence. Exit 0 once the silence is long enough and

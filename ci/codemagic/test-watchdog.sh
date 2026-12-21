@@ -105,6 +105,39 @@ check "returns when the command exits, whatever it left running" \
     "[ $rc -eq 0 ] && [ $((SECONDS - start)) -lt 15 ] && grep -q '^started$' '$tmp/out'"
 pkill -f 'sleep 40' 2> /dev/null
 
+# The CPU probe's tree walk, on a process table, by whichever PowerShell this
+# machine has (Windows PowerShell 5.1 on the release machines). Pid 300 is
+# wininit: its parent id names an smss instance gone since boot, whose pid
+# the guarded command (100) was given. Followed, that stale link adopted the
+# whole system (125 processes), whose background CPU hid a hung command. Root
+# 150 exited before the table was read, so nothing proves 700 its child.
+pwsh_bin=""
+for candidate in powershell.exe pwsh; do
+    command -v "$candidate" > /dev/null 2>&1 && { pwsh_bin="$candidate"; break; }
+done
+if [ -n "$pwsh_bin" ]; then
+    cat > "$tmp/processes.csv" << 'EOF'
+ProcessId,ParentProcessId,CreationDate,KernelModeTime,UserModeTime
+4,0,,900000000,0
+300,100,2026-12-21T00:00:01,40000000,10000000
+400,300,2026-12-21T00:00:02,30000000,20000000
+100,77,2026-12-21T00:10:00,500000,500000
+200,100,2026-12-21T00:10:05,1000000,1000000
+500,200,2026-12-21T00:10:06,2000000,1000000
+700,150,2026-12-21T00:00:03,90000000,10000000
+EOF
+    table="$tmp/processes.csv" walker="$here/tree-cpu.ps1"
+    if command -v cygpath > /dev/null 2>&1; then
+        table="$(cygpath -w "$table")" walker="$(cygpath -w "$walker")"
+    fi
+    "$pwsh_bin" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$walker" \
+        -Roots 100,150 -ProcessList "$table" < /dev/null 2>&1 | tr -d '\r' > "$tmp/out"
+    check "counts the command's native tree, never a process whose parent id was reused" \
+        "[ \"\$(cat '$tmp/out')\" = '600 3' ]"
+else
+    echo "skip: no PowerShell here to run the tree walk"
+fi
+
 # On the Codemagic machine itself, a native Windows tree must die too.
 if case "$(uname -s)" in MINGW* | MSYS*) true ;; *) false ;; esac; then
     start=$SECONDS
