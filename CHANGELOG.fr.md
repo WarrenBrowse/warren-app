@@ -12,7 +12,7 @@ notes du tout. Les en-têtes `## [X.Y.Z]` doivent rester identiques à ceux de
 version. Le préfixe de plateforme (`[macOS]`, `[Windows]`, `[linux]`) est lu
 par l'application, gardez-le tel quel.
 
-## [Unreleased]
+## [1.1.80] - 2026-12-21
 ### Sécurité
 - [macOS] Garder la phrase de récupération dans le trousseau système, chiffrée et remise au seul
   service Warren, au lieu d'un fichier en clair que toute copie ou sauvegarde du disque emportait

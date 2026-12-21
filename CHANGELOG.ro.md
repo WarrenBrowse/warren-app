@@ -11,7 +11,7 @@ Titlurile `## [X.Y.Z]` trebuie să rămână identice cu cele din `CHANGELOG.md`
 extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`,
 `[Windows]`, `[linux]`) este citit de aplicație, păstrați-l ca atare.
 
-## [Unreleased]
+## [1.1.80] - 2026-12-21
 ### Securitate
 - [macOS] Fraza de recuperare este păstrată în keychain-ul sistemului, criptată și dată doar
   serviciului Warren, în locul unui fișier în clar pe care orice copie sau backup al discului îl

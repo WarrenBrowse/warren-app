@@ -1,19 +1,5 @@
-### Modificat
-- [Windows] Dezinstalatorul spune, acolo unde propune ștergerea setărilor, că ele conțin copia
-  frazei de recuperare a contului păstrată pe acest computer și că, după ștergerea lor, doar fraza
-  notată restaurează contul.
-
-### Reparat
-- [Windows, macOS, Linux] `warren account get` spune că abonamentul a expirat odată ce timpul
-  contului s-a terminat, și cum se adaugă timp. Afișa „active” lângă o dată de expirare deja
-  trecută.
-- [macOS] Contul rămâne când aplicația e mutată în Coș, astfel încât o reinstalare găsește același
-  cont. Dezinstalarea care urma ștergea fraza de recuperare salvată pe Mac, și odată cu ea contul,
-  dacă fraza nu fusese notată.
-- [Windows, macOS, Linux] Nu mai anunța „Contul a expirat” pentru un cont abia creat, care nu a avut
-  încă timp. Notificarea apărea în mijlocul asistentului de configurare.
-- [Windows, macOS, Linux] „Conectați-vă” și „Reconectați-vă” devin inactive în meniul din bara de
-  sistem odată ce contul nu mai are timp. Un clic lăsa internetul blocat de kill switch în loc să
-  conecteze.
-- [Android] Asistentul de configurare se reia la pasul abonamentului când aplicația a fost închisă
-  acolo și redeschisă. Mergea direct la ecranul principal, iar asistentul nu mai era oferit.
+### Securitate
+- [macOS] Fraza de recuperare este păstrată în keychain-ul sistemului, criptată și dată doar
+  serviciului Warren, în locul unui fișier în clar pe care orice copie sau backup al discului îl
+  lua ca atare. Actualizarea mută singură fraza acolo și șterge fișierul, iar contul rămâne
+  conectat.
