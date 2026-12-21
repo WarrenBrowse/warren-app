@@ -21,6 +21,11 @@ Line wrap the file at 100 chars.                                              Th
 * **Fixed**: for any bug fixes.
 * **Security**: in case of vulnerabilities.
 
+## [Unreleased]
+### Fixed
+- [Windows, macOS, Linux] Make `warren account get` say that the account has expired once its time
+  has run out, and how to add time. It read "active" next to an expiry date already past.
+
 ## [1.1.78] - 2026-12-20
 ### Changed
 - [Windows, macOS, Linux, Android] No change since 1.1.77. This version brings the iOS fix below to

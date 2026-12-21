@@ -12,6 +12,12 @@ notes du tout. Les en-têtes `## [X.Y.Z]` doivent rester identiques à ceux de
 version. Le préfixe de plateforme (`[macOS]`, `[Windows]`, `[linux]`) est lu
 par l'application, gardez-le tel quel.
 
+## [Unreleased]
+### Corrigé
+- [Windows, macOS, Linux] Faire dire à `warren account get` que le compte a expiré une fois son
+  temps écoulé, et comment ajouter du temps. Il affichait « active » à côté d'une date d'expiration
+  déjà passée.
+
 ## [1.1.78] - 2026-12-20
 ### Modifié
 - [Windows, macOS, Linux, Android] Aucun changement depuis la 1.1.77. Cette version apporte sur
