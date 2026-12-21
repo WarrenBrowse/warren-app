@@ -9,8 +9,6 @@ use talpid_macos::process::{
 };
 use tokio::{fs::File, process::Command};
 
-use crate::device::AccountManagerHandle;
-
 /// Warren app install path, per product environment (the beta app installs
 /// as its own bundle next to prod).
 const APP_PATH: &str = match warren_product_env::CURRENT {
@@ -27,8 +25,8 @@ const UNINSTALL_SCRIPT: &str = include_str!("../../dist-assets/uninstall_macos.s
 const UNINSTALL_SCRIPT_ARGS: &[&str] = &[
     // Don't prompt for confirmation.
     "--yes",
-    // The daemon resets the firewall and logs out itself, and the script must not run anything
-    // from the app bundle as root.
+    // The daemon resets the firewall itself, and the script must not run anything from the app
+    // bundle as root. It also keeps the settings, which hold the account (see the script).
     "--from-daemon",
 ];
 
@@ -187,8 +185,10 @@ fn raised_filehandle_limit(current: u64, hard: u64) -> Option<u64> {
 }
 
 /// Detect when the app bundle is deleted
+///
+/// The account stays logged in: moving the app to the Trash is also how a Mac user reinstalls
+/// it, and a reinstall resumes the account the kept settings hold.
 pub async fn handle_app_bundle_removal(
-    account_manager_handle: AccountManagerHandle,
     commands: crate::DaemonEventSender<crate::DaemonCommand>,
 ) -> anyhow::Result<()> {
     /// Path to extract the uninstall script to.
@@ -282,12 +282,6 @@ pub async fn handle_app_bundle_removal(
     log(format_args!("Resetting firewall"));
     if let Err(error) = reset_firewall() {
         log(format_args!("{error:#?}"));
-    }
-
-    // Remove the current device from the account
-    log(format_args!("Logging out"));
-    if let Err(error) = account_manager_handle.logout().await {
-        log(format_args!("Failed to remove device: {error:#?}"));
     }
 
     // This will kill the daemon.

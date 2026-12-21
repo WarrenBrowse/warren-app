@@ -33,7 +33,7 @@ DAEMON_PLIST_PATH="/Library/LaunchDaemons/com.warrenbrowse.vpn.beta.daemon.plist
 sudo launchctl unload -w "$DAEMON_PLIST_PATH"
 sudo rm -f "$DAEMON_PLIST_PATH"
 
-# The daemon has already reset the firewall and logged out itself. Run as root from the daemon,
+# The daemon has already reset the firewall itself. Run as root from the daemon,
 # executing anything in the app bundle would let an admin user, who can write to /Applications,
 # gain root.
 if [[ $FROMDAEMON == "n" ]]; then
@@ -74,16 +74,25 @@ if [[ $ASSUMEYES == "y" || "$REPLY" =~ [Yy]$ ]]; then
     done
 fi
 
-[[ $ASSUMEYES == "y" ]] || read -r -p "Do you want to delete the Warren VPN Beta settings? (y/n) "
-if [[ $ASSUMEYES == "y" || "$REPLY" =~ [Yy]$ ]]; then
-    sudo rm -rf /etc/warren-vpn-beta
-    for user in /Users/*; do
-        user_settings_dir="$user/Library/Application Support/Warren VPN Beta"
-        if [[ -d "$user_settings_dir" ]]; then
-            echo "Deleting GUI settings at $user_settings_dir"
-            sudo rm -rf "$user_settings_dir"
-        fi
-    done
+# The daemon runs this script when the app is moved to the Trash, which is how a Mac user
+# reinstalls it as often as how they remove it. The settings hold the wallet's recovery phrase,
+# the account itself, so only an uninstall the user runs and confirms deletes them: a reinstall
+# then finds the same account.
+if [[ $FROMDAEMON == "y" ]]; then
+    echo "Keeping the settings and the account they hold for a reinstall"
+else
+    echo "The settings hold this Mac's copy of the account's recovery phrase. Once they are deleted, only the phrase you wrote down restores the account."
+    [[ $ASSUMEYES == "y" ]] || read -r -p "Do you want to delete the Warren VPN Beta settings? (y/n) "
+    if [[ $ASSUMEYES == "y" || "$REPLY" =~ [Yy]$ ]]; then
+        sudo rm -rf /etc/warren-vpn-beta
+        for user in /Users/*; do
+            user_settings_dir="$user/Library/Application Support/Warren VPN Beta"
+            if [[ -d "$user_settings_dir" ]]; then
+                echo "Deleting GUI settings at $user_settings_dir"
+                sudo rm -rf "$user_settings_dir"
+            fi
+        done
+    fi
 fi
 
 # When run from a non-standard directory, like when detecting that the app bundle is gone,

@@ -639,6 +639,14 @@ jobs:
         shell: bash
         run: scripts/ci/test-macos-pkg-preinstall.sh
 
+      # The daemon runs the macOS uninstaller by itself when the app is moved
+      # to the Trash, which is also how a Mac user reinstalls it: deleting the
+      # settings there erased a paid account once.
+      - name: macOS uninstaller behaviour
+        working-directory: .
+        shell: bash
+        run: scripts/ci/test-macos-uninstall.sh
+
       # The build-env action hands every job its WarrenBrowse credential
       # through `ci/git-auth-env.sh`. A regression there either writes the
       # credential back into the runners' persistent ~/.gitconfig or sends two

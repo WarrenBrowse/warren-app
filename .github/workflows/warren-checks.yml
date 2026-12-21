@@ -142,6 +142,9 @@ on:
       # in this scope.
       - "dist-assets/pkg-scripts/**"
       - "scripts/ci/test-macos-pkg-preinstall.sh"
+      - "dist-assets/uninstall_macos.sh"
+      - "fixtures/uninstall-macos/**"
+      - "scripts/ci/test-macos-uninstall.sh"
       # The bundled what's-new screen is generated from the changelog and keyed
       # on the committed desktop version, and the desktop unit suite refuses a
       # changes.txt that disagrees with them. Both files sat outside this
