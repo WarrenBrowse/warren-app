@@ -21,13 +21,20 @@
 //! abstraction:
 //!
 //! - **macOS**: `/Library/Keychains/System.keychain` entry under
-//!   service `"net.warrenvpn.daemon"`, account `"warren_mnemonic"`.
+//!   the daemon's signing identifier as service
+//!   (`"com.warrenbrowse.vpn.daemon"` in production), account
+//!   `"warren_mnemonic"`.
 //! - **Windows**: DPAPI ciphertext blob at
 //!   `<settings_dir>/secrets/warren_mnemonic.dpapi`.
-//! - **Linux** (and macOS / Windows fallback when the OS-native
-//!   store is unavailable): plaintext file at
+//! - **Linux** without `systemd-creds`, Windows without DPAPI, and every
+//!   platform under `WARREN_USE_PLAINTEXT_STORAGE`: plaintext file at
 //!   `<settings_dir>/secrets/warren_mnemonic.txt` with mode `0o600`
 //!   root-only.
+//!
+//! A phrase found in that plaintext file while a native store is in use
+//! (every macOS release before the System Keychain wrote it there) is
+//! moved into the native store and the file erased: see
+//! [`migrate_clear_copy`].
 //!
 //! ### Legacy compatibility
 //!
@@ -52,7 +59,7 @@ use std::path::Path;
 use ed25519_dalek::SigningKey;
 use zeroize::Zeroizing;
 
-use crate::os_secret_storage::{SecretStorage, get_storage};
+use crate::os_secret_storage::{SecretStorage, clear_copy, get_storage};
 
 /// Legacy file name for the BIP39 mnemonic, used by versions of
 /// Warren prior to the introduction of [`crate::os_secret_storage`].
@@ -90,7 +97,7 @@ pub fn load_seed(settings_dir: &Path) -> Option<Zeroizing<[u8; 32]>> {
             settings_dir.join("secrets").display()
         );
     }
-    let mnemonic = load_mnemonic_via_storage(&*storage, settings_dir)?;
+    let mnemonic = load_mnemonic_via_storage(&*storage, &*clear_copy(settings_dir), settings_dir)?;
 
     match warren_identity::seed_from_mnemonic(&mnemonic) {
         Ok(seed) => Some(seed),
@@ -175,6 +182,93 @@ fn migrate_legacy_mnemonic(storage: &dyn SecretStorage, settings_dir: &Path) {
     }
 }
 
+/// Moves the phrase out of the clear file `clear` into the native store
+/// `storage`, and erases the file once `storage` gives the phrase back.
+///
+/// The clear copy wins over what `storage` held: every macOS release before
+/// the System Keychain wrote only the clear file, and every writer since
+/// erases it, so a clear copy is always the newer one. Until the move
+/// succeeds the file stays, and stays the phrase in use.
+fn migrate_clear_copy(storage: &dyn SecretStorage, clear: &dyn SecretStorage) {
+    if storage.is_plaintext() {
+        return;
+    }
+    let phrase = match clear.load(MNEMONIC_KEY) {
+        Ok(Some(phrase)) => phrase,
+        Ok(None) => return,
+        Err(e) => {
+            log::warn!("a recovery phrase in the clear could not be read ({e}); left in place");
+            return;
+        }
+    };
+    if let Err(e) = storage.store(MNEMONIC_KEY, &phrase) {
+        log::error!(
+            "moving the recovery phrase into {} failed ({e}); it stays in the clear file \
+             until the next start",
+            storage.backend_name()
+        );
+        return;
+    }
+    if !matches!(storage.load(MNEMONIC_KEY), Ok(Some(back)) if *back == *phrase) {
+        log::error!(
+            "{} did not give the recovery phrase back; it stays in the clear file until \
+             the next start",
+            storage.backend_name()
+        );
+        return;
+    }
+    match clear.delete(MNEMONIC_KEY) {
+        Ok(()) => log::info!(
+            "moved the recovery phrase from the clear file into {}",
+            storage.backend_name()
+        ),
+        Err(e) => log::error!(
+            "the recovery phrase is in {} but its clear file could not be erased: {e}",
+            storage.backend_name()
+        ),
+    }
+}
+
+/// Reads the stored phrase, after moving any older copy into `storage`.
+fn read_mnemonic(
+    storage: &dyn SecretStorage,
+    clear: &dyn SecretStorage,
+    settings_dir: &Path,
+) -> io::Result<Option<Zeroizing<Vec<u8>>>> {
+    migrate_legacy_mnemonic(storage, settings_dir);
+    migrate_clear_copy(storage, clear);
+    if !storage.is_plaintext()
+        && let Ok(Some(phrase)) = clear.load(MNEMONIC_KEY)
+    {
+        return Ok(Some(phrase));
+    }
+    storage.load(MNEMONIC_KEY)
+}
+
+/// Stores `phrase` as the identity, and erases any clear copy, which would
+/// otherwise win over it at the next start and bring the previous identity
+/// back.
+fn store_mnemonic(
+    storage: &dyn SecretStorage,
+    clear: &dyn SecretStorage,
+    phrase: &[u8],
+) -> io::Result<()> {
+    storage.store(MNEMONIC_KEY, phrase)?;
+    if storage.is_plaintext() {
+        return Ok(());
+    }
+    clear.delete(MNEMONIC_KEY)
+}
+
+/// Erases the identity from `storage` and any clear copy of it.
+fn erase_mnemonic(storage: &dyn SecretStorage, clear: &dyn SecretStorage) -> io::Result<()> {
+    storage.delete(MNEMONIC_KEY)?;
+    if storage.is_plaintext() {
+        return Ok(());
+    }
+    clear.delete(MNEMONIC_KEY)
+}
+
 /// Loads the mnemonic from the active storage backend, if present.
 /// Read-only: an empty storage is the normal pre-onboarding state and
 /// returns `None` silently; only genuine backend failures warn.
@@ -183,13 +277,10 @@ fn migrate_legacy_mnemonic(storage: &dyn SecretStorage, settings_dir: &Path) {
 /// at the call site once the seed has been derived.
 fn load_mnemonic_via_storage(
     storage: &dyn SecretStorage,
+    clear: &dyn SecretStorage,
     settings_dir: &Path,
 ) -> Option<Zeroizing<String>> {
-    // Migrate first so any subsequent `storage.load` sees the moved
-    // entry.
-    migrate_legacy_mnemonic(storage, settings_dir);
-
-    match storage.load(MNEMONIC_KEY) {
+    match read_mnemonic(storage, clear, settings_dir) {
         Ok(Some(bytes)) => match std::str::from_utf8(&bytes) {
             Ok(s) => Some(Zeroizing::new(s.trim().to_string())),
             Err(e) => {
@@ -246,7 +337,11 @@ pub fn set_warren_mnemonic(settings_dir: &Path, mnemonic: &str) -> io::Result<()
     })?;
 
     let storage = get_storage(settings_dir);
-    storage.store(MNEMONIC_KEY, mnemonic.trim().as_bytes())?;
+    store_mnemonic(
+        &*storage,
+        &*clear_copy(settings_dir),
+        mnemonic.trim().as_bytes(),
+    )?;
 
     // Remove any leftover legacy file so we never keep two persistent copies
     // after a successful overwrite.
@@ -325,7 +420,7 @@ fn remove_legacy_mnemonic_file(settings_dir: &Path, storage: &dyn SecretStorage)
 pub fn generate_and_store_mnemonic(settings_dir: &Path) -> io::Result<Zeroizing<String>> {
     let phrase = generate_fresh_mnemonic();
     let storage = get_storage(settings_dir);
-    storage.store(MNEMONIC_KEY, phrase.as_bytes())?;
+    store_mnemonic(&*storage, &*clear_copy(settings_dir), phrase.as_bytes())?;
     remove_legacy_mnemonic_file(settings_dir, &*storage);
     log::info!(
         "generate_and_store_mnemonic: new identity minted via {} (content NEVER logged)",
@@ -349,7 +444,7 @@ pub fn generate_and_store_mnemonic(settings_dir: &Path) -> io::Result<Zeroizing<
 /// Only the backend name is logged, never any content.
 pub fn clear_warren_mnemonic(settings_dir: &Path) -> io::Result<()> {
     let storage = get_storage(settings_dir);
-    storage.delete(MNEMONIC_KEY)?;
+    erase_mnemonic(&*storage, &*clear_copy(settings_dir))?;
     remove_legacy_mnemonic_file(settings_dir, &*storage);
     log::info!(
         "clear_warren_mnemonic: identity erased from {} (true sign-out)",
@@ -378,28 +473,37 @@ pub fn clear_warren_mnemonic(settings_dir: &Path) -> io::Result<()> {
 #[must_use]
 pub fn get_warren_mnemonic(settings_dir: &Path) -> Option<Zeroizing<String>> {
     let storage = get_storage(settings_dir);
-    // Surface any pending migration so a freshly-installed daemon
-    // reading legacy files via this code path also gets cleaned up.
-    migrate_legacy_mnemonic(&*storage, settings_dir);
-
-    let bytes = storage.load(MNEMONIC_KEY).ok().flatten()?;
+    let bytes = read_mnemonic(&*storage, &*clear_copy(settings_dir), settings_dir)
+        .ok()
+        .flatten()?;
     let s = std::str::from_utf8(&bytes).ok()?;
     Some(Zeroizing::new(s.trim().to_string()))
 }
 
 /// Whether a wallet may be stored for this daemon: an entry in the secret
-/// storage, a legacy file, or a storage that cannot tell.
+/// storage, a copy in the clear, a legacy file, or a storage that cannot
+/// tell.
 ///
 /// Read-only. Deliberately not "a wallet loaded": a stored mnemonic that fails
 /// to load is still somebody's wallet, and deciding who may reach it must not
 /// treat it as absent.
 #[must_use]
 pub fn mnemonic_may_be_stored(settings_dir: &Path) -> bool {
-    mnemonic_may_be_stored_in(&*get_storage(settings_dir), settings_dir)
+    mnemonic_may_be_stored_in(
+        &*get_storage(settings_dir),
+        &*clear_copy(settings_dir),
+        settings_dir,
+    )
 }
 
-fn mnemonic_may_be_stored_in(storage: &dyn SecretStorage, settings_dir: &Path) -> bool {
-    settings_dir.join(MNEMONIC_FILENAME).exists() || !matches!(storage.load(MNEMONIC_KEY), Ok(None))
+fn mnemonic_may_be_stored_in(
+    storage: &dyn SecretStorage,
+    clear: &dyn SecretStorage,
+    settings_dir: &Path,
+) -> bool {
+    settings_dir.join(MNEMONIC_FILENAME).exists()
+        || !matches!(clear.load(MNEMONIC_KEY), Ok(None))
+        || !matches!(storage.load(MNEMONIC_KEY), Ok(None))
 }
 
 /// Decide whether `device.json` must be re-aligned to the active signer.
@@ -458,13 +562,203 @@ mod tests {
         let empty = FixedStorage(|| Ok(None));
         let stored = FixedStorage(|| Ok(Some(Zeroizing::new(b"abandon".to_vec()))));
         let unreadable = FixedStorage(|| Err(io::Error::other("keychain locked")));
+        let no_clear_copy = MemoryStorage::default();
 
-        assert!(!mnemonic_may_be_stored_in(&empty, &dir));
-        assert!(mnemonic_may_be_stored_in(&stored, &dir));
-        assert!(mnemonic_may_be_stored_in(&unreadable, &dir));
+        assert!(!mnemonic_may_be_stored_in(&empty, &no_clear_copy, &dir));
+        assert!(mnemonic_may_be_stored_in(&stored, &no_clear_copy, &dir));
+        assert!(mnemonic_may_be_stored_in(&unreadable, &no_clear_copy, &dir));
 
         std::fs::write(dir.join(MNEMONIC_FILENAME), b"legacy").unwrap();
-        assert!(mnemonic_may_be_stored_in(&empty, &dir));
+        assert!(mnemonic_may_be_stored_in(&empty, &no_clear_copy, &dir));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    const OLDER_PHRASE: &str = "abandon abandon abandon abandon abandon abandon \
+                                abandon abandon abandon abandon abandon about";
+    const NEWER_PHRASE: &str = "legal winner thank year wave sausage worth useful \
+                                legal winner thank yellow";
+
+    /// An in-memory secret store, standing in for the native one or for the
+    /// file in the clear.
+    #[derive(Default)]
+    struct MemoryStorage {
+        entry: std::sync::Mutex<Option<Vec<u8>>>,
+        refuses_writes: bool,
+        gives_back: Option<&'static [u8]>,
+        plaintext: bool,
+    }
+
+    impl MemoryStorage {
+        fn holding(phrase: &str) -> Self {
+            Self {
+                entry: std::sync::Mutex::new(Some(phrase.as_bytes().to_vec())),
+                ..Self::default()
+            }
+        }
+
+        fn entry(&self) -> Option<Vec<u8>> {
+            self.entry.lock().unwrap().clone()
+        }
+    }
+
+    impl SecretStorage for MemoryStorage {
+        fn store(&self, key: &str, value: &[u8]) -> io::Result<()> {
+            assert_eq!(key, MNEMONIC_KEY);
+            if self.refuses_writes {
+                return Err(io::Error::other("System Keychain error (OSStatus=-61)"));
+            }
+            *self.entry.lock().unwrap() = Some(value.to_vec());
+            Ok(())
+        }
+        fn load(&self, key: &str) -> io::Result<Option<Zeroizing<Vec<u8>>>> {
+            assert_eq!(key, MNEMONIC_KEY);
+            if let Some(other) = self.gives_back {
+                return Ok(Some(Zeroizing::new(other.to_vec())));
+            }
+            Ok(self.entry().map(Zeroizing::new))
+        }
+        fn delete(&self, key: &str) -> io::Result<()> {
+            assert_eq!(key, MNEMONIC_KEY);
+            *self.entry.lock().unwrap() = None;
+            Ok(())
+        }
+        fn is_plaintext(&self) -> bool {
+            self.plaintext
+        }
+        fn backend_name(&self) -> &'static str {
+            "memory"
+        }
+    }
+
+    fn read(storage: &MemoryStorage, clear: &MemoryStorage) -> Option<Vec<u8>> {
+        let dir = isolated_tempdir();
+        let phrase = read_mnemonic(storage, clear, &dir)
+            .expect("read")
+            .map(|p| p.to_vec());
+        let _ = std::fs::remove_dir_all(&dir);
+        phrase
+    }
+
+    #[test]
+    fn a_clear_copy_moves_into_the_native_store_and_is_erased() {
+        let native = MemoryStorage::default();
+        let clear = MemoryStorage::holding(OLDER_PHRASE);
+
+        assert_eq!(
+            read(&native, &clear).as_deref(),
+            Some(OLDER_PHRASE.as_bytes())
+        );
+        assert_eq!(native.entry().as_deref(), Some(OLDER_PHRASE.as_bytes()));
+        assert_eq!(clear.entry(), None, "no copy in the clear may remain");
+    }
+
+    /// No release wrote the phrase anywhere but the clear file before the
+    /// native store, and every writer erases the clear file, so a clear copy
+    /// is always the newer of the two.
+    #[test]
+    fn a_clear_copy_replaces_what_the_native_store_held() {
+        let native = MemoryStorage::holding(NEWER_PHRASE);
+        let clear = MemoryStorage::holding(OLDER_PHRASE);
+
+        assert_eq!(
+            read(&native, &clear).as_deref(),
+            Some(OLDER_PHRASE.as_bytes())
+        );
+        assert_eq!(native.entry().as_deref(), Some(OLDER_PHRASE.as_bytes()));
+        assert_eq!(clear.entry(), None);
+    }
+
+    #[test]
+    fn a_native_store_refusing_the_phrase_leaves_the_clear_copy_in_use() {
+        let native = MemoryStorage {
+            refuses_writes: true,
+            ..MemoryStorage::default()
+        };
+        let clear = MemoryStorage::holding(OLDER_PHRASE);
+
+        assert_eq!(
+            read(&native, &clear).as_deref(),
+            Some(OLDER_PHRASE.as_bytes())
+        );
+        assert_eq!(clear.entry().as_deref(), Some(OLDER_PHRASE.as_bytes()));
+    }
+
+    #[test]
+    fn a_native_store_giving_back_another_phrase_leaves_the_clear_copy_in_use() {
+        let native = MemoryStorage {
+            gives_back: Some(NEWER_PHRASE.as_bytes()),
+            ..MemoryStorage::default()
+        };
+        let clear = MemoryStorage::holding(OLDER_PHRASE);
+
+        assert_eq!(
+            read(&native, &clear).as_deref(),
+            Some(OLDER_PHRASE.as_bytes())
+        );
+        assert_eq!(clear.entry().as_deref(), Some(OLDER_PHRASE.as_bytes()));
+    }
+
+    /// Under the development override the active store is the clear file
+    /// itself, which must not be erased as a leftover of itself.
+    #[test]
+    fn the_clear_file_in_use_is_never_moved_onto_itself() {
+        let in_use = MemoryStorage {
+            plaintext: true,
+            ..MemoryStorage::holding(OLDER_PHRASE)
+        };
+        let clear = MemoryStorage::holding(OLDER_PHRASE);
+
+        assert_eq!(
+            read(&in_use, &clear).as_deref(),
+            Some(OLDER_PHRASE.as_bytes())
+        );
+        assert_eq!(clear.entry().as_deref(), Some(OLDER_PHRASE.as_bytes()));
+        store_mnemonic(&in_use, &clear, NEWER_PHRASE.as_bytes()).expect("store");
+        assert_eq!(clear.entry().as_deref(), Some(OLDER_PHRASE.as_bytes()));
+    }
+
+    /// A clear copy left behind would win over the new phrase at the next
+    /// start and bring the previous identity back.
+    #[test]
+    fn a_new_phrase_erases_the_clear_copy_left_behind() {
+        let native = MemoryStorage::default();
+        let clear = MemoryStorage::holding(OLDER_PHRASE);
+
+        store_mnemonic(&native, &clear, NEWER_PHRASE.as_bytes()).expect("store");
+
+        assert_eq!(clear.entry(), None);
+        assert_eq!(
+            read(&native, &clear).as_deref(),
+            Some(NEWER_PHRASE.as_bytes())
+        );
+    }
+
+    #[test]
+    fn signing_out_erases_the_clear_copy_too() {
+        let native = MemoryStorage::holding(NEWER_PHRASE);
+        let clear = MemoryStorage::holding(OLDER_PHRASE);
+
+        erase_mnemonic(&native, &clear).expect("erase");
+
+        assert_eq!(native.entry(), None);
+        assert_eq!(clear.entry(), None);
+    }
+
+    #[test]
+    fn a_clear_copy_alone_counts_as_a_stored_wallet() {
+        let dir = isolated_tempdir();
+        let empty = MemoryStorage::default();
+
+        assert!(!mnemonic_may_be_stored_in(
+            &empty,
+            &MemoryStorage::default(),
+            &dir
+        ));
+        assert!(mnemonic_may_be_stored_in(
+            &empty,
+            &MemoryStorage::holding(OLDER_PHRASE),
+            &dir
+        ));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

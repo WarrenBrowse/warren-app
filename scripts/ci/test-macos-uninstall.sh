@@ -45,7 +45,7 @@ esac
 exec "$@"
 STUB
 
-    for tool in launchctl pkill pkgutil osascript; do
+    for tool in launchctl pkill pkgutil osascript security; do
         printf '#!/usr/bin/env bash\necho "%s $*" >> "$WARREN_TEST_SANDBOX/tool-calls"\n' \
             "$tool" > "$dir/bin/$tool"
     done
@@ -90,6 +90,12 @@ asked_to_delete_gui_settings() {
     grep -q "/Library/Application Support/Warren VPN\$" "$1/rm-calls"
 }
 
+# The recovery phrase lives in the System Keychain, out of the settings directory.
+asked_to_erase_phrase() {
+    grep -qsxF "security delete-generic-password -s com.warrenbrowse.vpn.daemon -a warren_mnemonic /Library/Keychains/System.keychain" \
+        "$1/tool-calls"
+}
+
 dir=$(make_sandbox from-daemon)
 status=$(run_uninstall "$dir" "" --yes --from-daemon)
 if [ "$status" = 0 ]; then
@@ -106,6 +112,11 @@ if asked_to_delete_gui_settings "$dir"; then
     fail "an app moved to the Trash keeps the GUI settings" "$dir"
 else
     pass "an app moved to the Trash keeps the GUI settings"
+fi
+if asked_to_erase_phrase "$dir"; then
+    fail "an app moved to the Trash keeps the recovery phrase in the keychain" "$dir"
+else
+    pass "an app moved to the Trash keeps the recovery phrase in the keychain"
 fi
 if asked_to_delete "$dir" /Library/LaunchDaemons/com.warrenbrowse.vpn.daemon.plist \
     && asked_to_delete "$dir" "/Applications/Warren VPN.app" \
@@ -127,6 +138,11 @@ if asked_to_delete "$dir" /etc/warren-vpn; then
 else
     fail "an uninstall the user confirms deletes the settings" "$dir"
 fi
+if asked_to_erase_phrase "$dir"; then
+    pass "an uninstall the user confirms erases the recovery phrase from the keychain"
+else
+    fail "an uninstall the user confirms erases the recovery phrase from the keychain" "$dir"
+fi
 if grep -q "recovery phrase" "$dir/output.log"; then
     pass "the settings prompt says the recovery phrase goes with them"
 else
@@ -139,6 +155,11 @@ if asked_to_delete "$dir" /etc/warren-vpn; then
     fail "an uninstall that declines the settings prompt keeps them" "$dir"
 else
     pass "an uninstall that declines the settings prompt keeps them"
+fi
+if asked_to_erase_phrase "$dir"; then
+    fail "an uninstall that declines the settings prompt keeps the recovery phrase" "$dir"
+else
+    pass "an uninstall that declines the settings prompt keeps the recovery phrase"
 fi
 
 if [ "$failures" -ne 0 ]; then

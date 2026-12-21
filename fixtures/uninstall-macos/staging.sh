@@ -85,6 +85,9 @@ else
     [[ $ASSUMEYES == "y" ]] || read -r -p "Do you want to delete the Warren VPN Staging settings? (y/n) "
     if [[ $ASSUMEYES == "y" || "$REPLY" =~ [Yy]$ ]]; then
         sudo rm -rf /etc/warren-vpn-staging
+        # The phrase itself is in the System Keychain, under the daemon's signing identifier.
+        sudo security delete-generic-password -s com.warrenbrowse.vpn.staging.daemon -a warren_mnemonic \
+            /Library/Keychains/System.keychain > /dev/null 2>&1 || true
         for user in /Users/*; do
             user_settings_dir="$user/Library/Application Support/Warren VPN Staging"
             if [[ -d "$user_settings_dir" ]]; then

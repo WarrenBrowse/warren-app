@@ -2,33 +2,31 @@
 //!
 //! Uses the **file-based legacy** Keychain API (`SecKeychainOpen` +
 //! `SecKeychainAddGenericPassword`) deliberately, targeting
-//! `/Library/Keychains/System.keychain`. The modern Data Protection
-//! Keychain (`SecItemAdd` with default keychain) requires the
-//! `keychain-access-groups` entitlement and a signed app bundle,
-//! neither of which we have for the Warren daemon binary - Apple
-//! still recommends the legacy path for non-bundled daemons (see
-//! Apple Developer Forums thread 657874 + 759976).
+//! `/Library/Keychains/System.keychain`. The Data Protection Keychain
+//! (`SecItemAdd`) needs the `keychain-access-groups` entitlement and a
+//! provisioning profile, which a bare launch daemon has no way to carry;
+//! Apple recommends the System Keychain for daemons.
 //!
 //! ### What this gives us vs raw `0o600` plaintext
 //!
-//! - `/Library/Keychains/System.keychain` is **excluded from Time
-//!   Machine backups** by default - protects against user-initiated
-//!   backup leaks.
-//! - Its file is encrypted at rest with a key derived from
-//!   `/var/db/SystemKey`, itself `0o600 root:root`. An attacker who
-//!   only steals one of the two files cannot decrypt.
-//! - The Keychain item is bound to the writer's `uid` (root) by
-//!   `securityd`, so a process running as a regular user cannot
-//!   open it even if it could read the raw file.
+//! - The keychain file is encrypted at rest with a key derived from
+//!   `/var/db/SystemKey`, itself `0o600 root:root`: a copy of the
+//!   keychain alone, in a backup or off a disk, does not decrypt.
+//! - `securityd` hands the secret only to the code the item's access
+//!   list trusts: the daemon binary that stored it, by its designated
+//!   requirement (signing identifier and Developer ID team).
 //!
 //! ### Requirements
 //!
 //! - The daemon process MUST run as root. Without root,
 //!   `securityd` returns `errSecWrPerm (-61)` on write attempts.
-//! - The binary should be at minimum ad-hoc signed on Apple
-//!   Silicon (`codesign -s -`), but **no Apple Developer ID nor
-//!   notarization is required** for Keychain access - only for
-//!   Gatekeeper distribution UX.
+//! - The daemon MUST be signed with the Developer ID under a stable
+//!   identifier. The next release, signed the same way, then reads
+//!   the item its predecessor stored, and any other binary is refused
+//!   with `errSecInteractionNotAllowed (-25308)`: both proven on a real
+//!   Mac by `ci/macos-keychain-acl`. An ad hoc build changes its
+//!   requirement with every build, which is why development builds run
+//!   with `WARREN_USE_PLAINTEXT_STORAGE`.
 //!
 //! ### Pitfalls deliberately avoided
 //!
@@ -55,15 +53,15 @@ use super::SecretStorage;
 /// Absolute path of the macOS System Keychain. Writable only by root.
 const SYSTEM_KEYCHAIN_PATH: &str = "/Library/Keychains/System.keychain";
 
-/// `service` argument passed to all generic-password operations.
-/// Reverse-DNS convention so the Keychain UI groups Warren entries
-/// together and so that a future second daemon component can pick
-/// a distinct service without collision. Per product environment: a
-/// beta install keeps its own wallet identity, never prod's.
+/// `service` argument passed to all generic-password operations: the
+/// daemon's signing identifier, one per product environment, so a beta
+/// install keeps its own wallet identity, never prod's. The
+/// `net.warrenvpn.daemon` services of the pre-launch builds hold items
+/// the release cannot read, which it therefore never looks at.
 const SERVICE_NAME: &str = match warren_product_env::CURRENT {
-    warren_product_env::ProductEnv::Prod => "net.warrenvpn.daemon",
-    warren_product_env::ProductEnv::Staging => "net.warrenvpn.daemon.staging",
-    warren_product_env::ProductEnv::Beta => "net.warrenvpn.daemon.beta",
+    warren_product_env::ProductEnv::Prod => "com.warrenbrowse.vpn.daemon",
+    warren_product_env::ProductEnv::Staging => "com.warrenbrowse.vpn.staging.daemon",
+    warren_product_env::ProductEnv::Beta => "com.warrenbrowse.vpn.beta.daemon",
 };
 
 pub struct MacOsKeychainStorage {
@@ -195,6 +193,14 @@ fn map_sec_error(e: SecError) -> io::Error {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_keychain_service_is_the_daemon_signing_identifier() {
+        assert_eq!(
+            SERVICE_NAME,
+            format!("{}.daemon", warren_product_env::CURRENT.application_id())
+        );
+    }
 
     /// We can't unit-test the actual System Keychain without `sudo`
     /// in CI. The integration test runs ONLY when the env var
