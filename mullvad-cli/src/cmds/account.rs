@@ -211,9 +211,9 @@ impl Account {
                 match rpc.get_account_data(pubkey).await {
                     Ok(data) => {
                         println!(
-                            "{:<14}active, expires {}",
+                            "{:<14}{}",
                             "Subscription:",
-                            data.expiry.with_timezone(&chrono::Local)
+                            subscription_row(data.expiry, chrono::Utc::now(), BETA_BUILD)
                         );
                         if verbose {
                             println!("{:<14}{}", "Account id:", data.id);
@@ -283,6 +283,23 @@ fn beta_access_lines(
             format!("Beta access not granted yet: {error}"),
             format!("Ask for it again with: {BIN_NAME} account beta-access"),
         ],
+    }
+}
+
+/// The subscription row of `account get` for an account the API knows.
+fn subscription_row(
+    expiry: chrono::DateTime<chrono::Utc>,
+    now: chrono::DateTime<chrono::Utc>,
+    beta_build: bool,
+) -> String {
+    let local = expiry.with_timezone(&chrono::Local);
+    if expiry > now {
+        return format!("active, expires {local}");
+    }
+    if beta_build {
+        format!("expired {local}, run `{BIN_NAME} account beta-access` to renew")
+    } else {
+        format!("expired {local}, redeem a voucher to add time")
     }
 }
 
@@ -419,6 +436,61 @@ mod tests {
 
         assert_eq!(voucher, (String::from("wxyz9876"), VoucherSource::Argument));
         assert_eq!(input.position(), 0);
+    }
+
+    fn utc(rfc3339: &str) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::parse_from_rfc3339(rfc3339)
+            .unwrap()
+            .with_timezone(&chrono::Utc)
+    }
+
+    #[test]
+    fn a_subscription_whose_expiry_is_ahead_reads_active() {
+        let row = subscription_row(
+            utc("2026-12-21T00:00:00Z"),
+            utc("2026-12-20T23:59:59Z"),
+            false,
+        );
+
+        assert!(row.starts_with("active, expires "), "{row}");
+    }
+
+    #[test]
+    fn a_subscription_whose_expiry_has_passed_reads_expired_and_says_how_to_add_time() {
+        let row = subscription_row(
+            utc("2026-12-21T00:00:00Z"),
+            utc("2026-12-21T00:00:01Z"),
+            false,
+        );
+
+        assert!(row.starts_with("expired "), "{row}");
+        assert!(row.ends_with(", redeem a voucher to add time"), "{row}");
+    }
+
+    #[test]
+    fn a_subscription_expiring_this_very_second_reads_expired() {
+        let row = subscription_row(
+            utc("2026-12-21T00:00:00Z"),
+            utc("2026-12-21T00:00:00Z"),
+            false,
+        );
+
+        assert!(row.starts_with("expired "), "{row}");
+    }
+
+    #[test]
+    fn an_expired_beta_subscription_points_at_the_beta_access() {
+        let row = subscription_row(
+            utc("2026-12-21T00:00:00Z"),
+            utc("2026-12-22T00:00:00Z"),
+            true,
+        );
+
+        assert!(row.starts_with("expired "), "{row}");
+        assert!(
+            row.ends_with(&format!(", run `{BIN_NAME} account beta-access` to renew")),
+            "{row}"
+        );
     }
 
     #[test]
