@@ -49,23 +49,63 @@ use security_framework::os::macos::keychain::SecKeychain;
 use zeroize::Zeroizing;
 
 use super::SecretStorage;
+use super::keychain_services::{Passwords, ServiceStore};
 
 /// Absolute path of the macOS System Keychain. Writable only by root.
 const SYSTEM_KEYCHAIN_PATH: &str = "/Library/Keychains/System.keychain";
 
 /// `service` argument passed to all generic-password operations: the
 /// daemon's signing identifier, one per product environment, so a beta
-/// install keeps its own wallet identity, never prod's. The
-/// `net.warrenvpn.daemon` services of the pre-launch builds hold items
-/// the release cannot read, which it therefore never looks at.
+/// install keeps its own wallet identity, never prod's. A fresh name
+/// keeps clear of the items ad hoc builds left under
+/// [`PRE_RELEASE_SERVICE_NAME`], which no release can read and which
+/// would refuse an update in place.
 const SERVICE_NAME: &str = match warren_product_env::CURRENT {
     warren_product_env::ProductEnv::Prod => "com.warrenbrowse.vpn.daemon",
     warren_product_env::ProductEnv::Staging => "com.warrenbrowse.vpn.staging.daemon",
     warren_product_env::ProductEnv::Beta => "com.warrenbrowse.vpn.beta.daemon",
 };
 
-pub struct MacOsKeychainStorage {
-    keychain: SecKeychain,
+/// The service the headless client stored its phrase under until 1.1.79,
+/// adopted once by [`ServiceStore`].
+const PRE_RELEASE_SERVICE_NAME: &str = match warren_product_env::CURRENT {
+    warren_product_env::ProductEnv::Prod => "net.warrenvpn.daemon",
+    warren_product_env::ProductEnv::Staging => "net.warrenvpn.daemon.staging",
+    warren_product_env::ProductEnv::Beta => "net.warrenvpn.daemon.beta",
+};
+
+pub type MacOsKeychainStorage = ServiceStore<SystemKeychain>;
+
+pub struct SystemKeychain(SecKeychain);
+
+impl Passwords for SystemKeychain {
+    fn find(&self, service: &str, account: &str) -> io::Result<Option<Zeroizing<Vec<u8>>>> {
+        match self.0.find_generic_password(service, account) {
+            // The `SecKeychainItemPassword` wipes the Security framework's
+            // buffer as it drops.
+            Ok((password, _item)) => Ok(Some(Zeroizing::new(password.as_ref().to_vec()))),
+            Err(e) if is_item_not_found(&e) => Ok(None),
+            Err(e) => Err(map_sec_error(e)),
+        }
+    }
+
+    fn set(&self, service: &str, account: &str, value: &[u8]) -> io::Result<()> {
+        // Finds and updates, or adds: no `errSecDuplicateItem` to handle.
+        self.0
+            .set_generic_password(service, account, value)
+            .map_err(map_sec_error)
+    }
+
+    fn remove(&self, service: &str, account: &str) -> io::Result<()> {
+        match self.0.find_generic_password(service, account) {
+            Ok((_password, item)) => {
+                item.delete();
+                Ok(())
+            }
+            Err(e) if is_item_not_found(&e) => Ok(()),
+            Err(e) => Err(map_sec_error(e)),
+        }
+    }
 }
 
 /// Key name used during the open-time write probe. Picked to be
@@ -84,12 +124,16 @@ impl MacOsKeychainStorage {
     /// fallback opportunity has passed.
     ///
     /// We therefore do a write+delete round-trip on a sentinel key
-    /// here. If either step fails, the caller (in `mod.rs`) falls
-    /// back to the plaintext backend with a loud warning. The probe
-    /// value is wiped from memory via `Zeroizing` on drop.
+    /// here. If either step fails, the caller (in `mod.rs`) refuses
+    /// every operation until a later open succeeds.
     pub fn open() -> io::Result<Self> {
         let keychain = SecKeychain::open(Path::new(SYSTEM_KEYCHAIN_PATH)).map_err(map_sec_error)?;
-        let storage = Self { keychain };
+        let storage = ServiceStore {
+            passwords: SystemKeychain(keychain),
+            service: SERVICE_NAME,
+            pre_release_service: PRE_RELEASE_SERVICE_NAME,
+            name: "macOS System Keychain (file-based)",
+        };
 
         // Best-effort cleanup of a leftover probe from a previous
         // aborted run (= probe written but not deleted because the
@@ -118,57 +162,6 @@ impl MacOsKeychainStorage {
     }
 }
 
-impl SecretStorage for MacOsKeychainStorage {
-    fn store(&self, key: &str, value: &[u8]) -> io::Result<()> {
-        // `set_generic_password` is the find-then-update / add helper,
-        // so it correctly handles both "first store" and "overwrite"
-        // without the caller having to disambiguate `errSecDuplicateItem`.
-        self.keychain
-            .set_generic_password(SERVICE_NAME, key, value)
-            .map_err(map_sec_error)
-    }
-
-    fn load(&self, key: &str) -> io::Result<Option<Zeroizing<Vec<u8>>>> {
-        match self.keychain.find_generic_password(SERVICE_NAME, key) {
-            Ok((password, _item)) => {
-                // `password` is a `SecKeychainItemPassword` which
-                // derefs to `&[u8]`. We copy into a `Zeroizing<Vec>`
-                // and let the original `SecKeychainItemPassword`
-                // drop trigger `SecKeychainItemFreeContent` to wipe
-                // the Security framework's internal buffer.
-                let bytes: &[u8] = password.as_ref();
-                Ok(Some(Zeroizing::new(bytes.to_vec())))
-            }
-            Err(e) if is_item_not_found(&e) => Ok(None),
-            Err(e) => Err(map_sec_error(e)),
-        }
-    }
-
-    fn delete(&self, key: &str) -> io::Result<()> {
-        match self.keychain.find_generic_password(SERVICE_NAME, key) {
-            Ok((_password, item)) => {
-                // `SecKeychainItem::delete()` returns `()` (the
-                // underlying FFI panics on error, by design - it
-                // happens only on programmer error like passing a
-                // dangling pointer). The match arm therefore just
-                // calls it and returns Ok.
-                item.delete();
-                Ok(())
-            }
-            Err(e) if is_item_not_found(&e) => Ok(()),
-            Err(e) => Err(map_sec_error(e)),
-        }
-    }
-
-    fn is_plaintext(&self) -> bool {
-        false
-    }
-
-    fn backend_name(&self) -> &'static str {
-        "macOS System Keychain (file-based)"
-    }
-}
-
 /// `errSecItemNotFound` value as documented by Apple. The
 /// `security-framework` crate does not re-export a typed constant
 /// for this so we match on the raw OSStatus.
@@ -181,7 +174,10 @@ fn is_item_not_found(e: &SecError) -> bool {
 fn map_sec_error(e: SecError) -> io::Error {
     let kind = match e.code() {
         ERR_SEC_ITEM_NOT_FOUND => io::ErrorKind::NotFound,
-        -61 => io::ErrorKind::PermissionDenied, // errSecWrPerm
+        // errSecWrPerm, and the refusals of an item to a binary its
+        // access list does not trust: errSecInteractionNotAllowed (a daemon
+        // has no session to ask the user in) and errSecAuthFailed.
+        -61 | -25308 | -25293 => io::ErrorKind::PermissionDenied,
         _ => io::ErrorKind::Other,
     };
     io::Error::new(

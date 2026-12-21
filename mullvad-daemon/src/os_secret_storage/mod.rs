@@ -12,11 +12,11 @@
 //!
 //! ## Threat model improvements vs raw `0o600 root:root` plaintext
 //!
-//! - macOS: System Keychain is excluded from Time Machine backups
-//!   by default, protecting against backup leak. Its file is
-//!   encrypted at rest with a key derived from `/var/db/SystemKey`,
-//!   which is also `0o600 root:root` - defending against offline
-//!   disk theft on unencrypted volumes.
+//! - macOS: the System Keychain file is encrypted at rest with a key
+//!   derived from `/var/db/SystemKey`, which is `0o600 root:root`, so
+//!   a copy of the keychain in a backup or off a disk does not decrypt
+//!   on its own, and `securityd` hands the item only to the signed
+//!   daemon (see `macos.rs`).
 //! - Windows: DPAPI with `CRYPTPROTECT_LOCAL_MACHINE` ties the
 //!   ciphertext to the machine's master key, so a copy taken to another
 //!   machine does not decrypt. On the same machine the machine scope
@@ -57,6 +57,9 @@ pub(crate) fn is_valid_storage_key(key: &str) -> bool {
 }
 
 mod plaintext;
+
+#[cfg(any(target_os = "macos", test))]
+mod keychain_services;
 
 #[cfg(target_os = "linux")]
 mod linux;
