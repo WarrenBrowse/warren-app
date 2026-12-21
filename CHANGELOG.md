@@ -28,6 +28,10 @@ Line wrap the file at 100 chars.                                              Th
 - [macOS] Keep the account when the app is moved to the Trash, so that installing it again finds
   the same account. The uninstall that followed erased the recovery phrase stored on the Mac, and
   with it the account, unless the phrase had been written down.
+- [Windows, macOS, Linux] Stop announcing "Account is out of time" for an account just created,
+  which has not had any time yet. The notification came up in the middle of the setup wizard.
+- [Windows, macOS, Linux] Grey out Connect and Reconnect in the tray menu once the account is out
+  of time. A click there left the internet blocked by the kill switch instead of connecting.
 
 ## [1.1.78] - 2026-12-20
 ### Changed

@@ -19,6 +19,11 @@ extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`
 - [macOS] Contul rămâne când aplicația e mutată în Coș, astfel încât o reinstalare găsește același
   cont. Dezinstalarea care urma ștergea fraza de recuperare salvată pe Mac, și odată cu ea contul,
   dacă fraza nu fusese notată.
+- [Windows, macOS, Linux] Nu mai anunța „Contul a expirat” pentru un cont abia creat, care nu a avut
+  încă timp. Notificarea apărea în mijlocul asistentului de configurare.
+- [Windows, macOS, Linux] „Conectați-vă” și „Reconectați-vă” devin inactive în meniul din bara de
+  sistem odată ce contul nu mai are timp. Un clic lăsa internetul blocat de kill switch în loc să
+  conecteze.
 
 ## [1.1.78] - 2026-12-20
 ### Modificat

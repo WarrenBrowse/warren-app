@@ -20,6 +20,12 @@ par l'application, gardez-le tel quel.
 - [macOS] Garder le compte quand l'app est mise à la corbeille, pour qu'une réinstallation retrouve
   le même compte. La désinstallation qui suivait effaçait la phrase de récupération enregistrée sur
   le Mac, et avec elle le compte, sauf si la phrase avait été notée.
+- [Windows, macOS, Linux] Ne plus annoncer « Le compte n'a plus de temps » pour un compte qui vient
+  d'être créé et n'a encore jamais eu de temps. La notification apparaissait en plein assistant de
+  démarrage.
+- [Windows, macOS, Linux] Griser « Connexion » et « Reconnexion » dans le menu de la barre système
+  une fois que le compte n'a plus de temps. Un clic laissait Internet bloqué par le kill switch au
+  lieu de connecter.
 
 ## [1.1.78] - 2026-12-20
 ### Modifié
