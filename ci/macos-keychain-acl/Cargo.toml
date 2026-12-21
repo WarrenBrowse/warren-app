@@ -1,0 +1,11 @@
+[package]
+name = "macos-keychain-acl-probe"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# The daemon's own version: check.sh refuses to run when the two drift.
+[dependencies]
+security-framework = "=3.7.0"
+
+[workspace]

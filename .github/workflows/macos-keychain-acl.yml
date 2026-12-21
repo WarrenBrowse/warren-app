@@ -1,0 +1,56 @@
+# Proves that the System Keychain item holding a Mac's recovery phrase survives an update: the
+# copy one release stores is read by the next one signed with the same Developer ID, and refused
+# to a copy signed otherwise (ci/macos-keychain-acl/check.sh). Nothing is published. It runs on
+# every change to the daemon's secret storage or to the pkg scripts, and before a production tag.
+name: macOS keychain across releases
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'mullvad-daemon/src/os_secret_storage/**'
+      - 'dist-assets/pkg-scripts/**'
+      - 'ci/macos-keychain-acl/**'
+      - 'ci/macos-signing-keychain.sh'
+      - '.github/workflows/macos-keychain-acl.yml'
+      - 'Cargo.lock'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-keychain-acl-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Keychain item across two signed releases
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      WARREN_CSC_LINK_MACOS_B64: ${{ secrets.WARREN_CSC_LINK_MACOS }}
+      WARREN_CSC_KEY_PASSWORD_MACOS: ${{ secrets.WARREN_CSC_KEY_PASSWORD_MACOS }}
+      WARREN_CSC_INSTALLER_LINK_MACOS_B64: ${{ secrets.WARREN_CSC_INSTALLER_LINK_MACOS }}
+      WARREN_CSC_INSTALLER_KEY_PASSWORD_MACOS: ${{ secrets.WARREN_CSC_INSTALLER_KEY_PASSWORD_MACOS }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+
+      - name: Signing keychain
+        run: bash ci/macos-signing-keychain.sh create
+
+      - name: Store with one release, read with the next
+        run: |
+          identity="$(security find-identity -v -p codesigning "$WARREN_SIGN_KEYCHAIN" \
+            | awk -F'"' '/Developer ID Application/ { print $2; exit }')"
+          if [ -z "$identity" ]; then
+            echo "::error::no Developer ID Application identity in the signing keychain" >&2
+            exit 1
+          fi
+          bash ci/macos-keychain-acl/check.sh "$identity" | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "${PIPESTATUS[0]}"
+
+      - name: Delete the signing keychain
+        if: always()
+        run: bash ci/macos-signing-keychain.sh delete
