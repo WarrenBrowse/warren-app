@@ -21,6 +21,12 @@ Line wrap the file at 100 chars.                                              Th
 * **Fixed**: for any bug fixes.
 * **Security**: in case of vulnerabilities.
 
+## [Unreleased]
+### Security
+- [macOS] Keep the recovery phrase in the System Keychain, encrypted and handed only to the Warren
+  service, instead of a file in the clear that any copy or backup of the disk carried as is. The
+  update moves the phrase there by itself and erases the file, and the account stays signed in.
+
 ## [1.1.79] - 2026-12-21
 ### Changed
 - [Windows] Say in the uninstaller, where it offers to delete the settings, that they hold this

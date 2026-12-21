@@ -220,7 +220,8 @@ Useful dev behavior details:
   `0600 root:root` file under `<settings_dir>/secrets/` instead of the macOS Keychain / Windows
   DPAPI. On an unsigned dev build, the binary hash changes on every `cargo build`, which would
   trigger a macOS authorization prompt on every launch; this variable keeps the dev loop
-  friction-free. A signed release build (stable Developer ID) should leave it unset.
+  friction-free. A release, signed with the Developer ID, never sets it: it keeps the phrase in the
+  System Keychain, moves there any copy an earlier release left in the clear, and erases that file.
 - Management socket: `/var/run/warren-vpn`. The GUI warns if the daemon is not up yet.
 - Background daemon: logs to `/tmp/warren-daemon-dev.log`, PID in `/tmp/warren-daemon-dev.pid`.
 
@@ -473,7 +474,7 @@ machine. See `mullvad-paths/tests/warren_collision_safety.rs`.
 
 | File | Role |
 |---|---|
-| `secrets/warren_mnemonic.txt` | BIP39 12-word mnemonic: only the Linux/plaintext fallback (perms 0600, owner root); on macOS/Windows it lives in the Keychain/DPAPI. A legacy `<settings_dir>/warren_mnemonic.txt` file is migrated then deleted at boot. |
+| `secrets/warren_mnemonic.txt` | BIP39 mnemonic: only the Linux/plaintext fallback and the dev override (perms 0600, owner root); on macOS it lives in the System Keychain, on Windows in DPAPI. A copy found there while a native store is in use, and a legacy `<settings_dir>/warren_mnemonic.txt`, are moved into it then deleted at boot. |
 
 #### Warren-only files under `<cache_dir>/`
 

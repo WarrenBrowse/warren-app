@@ -12,6 +12,13 @@ notes du tout. Les en-têtes `## [X.Y.Z]` doivent rester identiques à ceux de
 version. Le préfixe de plateforme (`[macOS]`, `[Windows]`, `[linux]`) est lu
 par l'application, gardez-le tel quel.
 
+## [Unreleased]
+### Sécurité
+- [macOS] Garder la phrase de récupération dans le trousseau système, chiffrée et remise au seul
+  service Warren, au lieu d'un fichier en clair que toute copie ou sauvegarde du disque emportait
+  tel quel. La mise à jour y déplace la phrase d'elle-même et efface le fichier, et le compte reste
+  connecté.
+
 ## [1.1.79] - 2026-12-21
 ### Modifié
 - [Windows] Indiquer dans le désinstalleur, là où il propose de supprimer les réglages, qu'ils

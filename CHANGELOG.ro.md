@@ -11,6 +11,13 @@ Titlurile `## [X.Y.Z]` trebuie să rămână identice cu cele din `CHANGELOG.md`
 extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`,
 `[Windows]`, `[linux]`) este citit de aplicație, păstrați-l ca atare.
 
+## [Unreleased]
+### Securitate
+- [macOS] Fraza de recuperare este păstrată în keychain-ul sistemului, criptată și dată doar
+  serviciului Warren, în locul unui fișier în clar pe care orice copie sau backup al discului îl
+  lua ca atare. Actualizarea mută singură fraza acolo și șterge fișierul, iar contul rămâne
+  conectat.
+
 ## [1.1.79] - 2026-12-21
 ### Modificat
 - [Windows] Dezinstalatorul spune, acolo unde propune ștergerea setărilor, că ele conțin copia
