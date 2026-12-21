@@ -1,0 +1,43 @@
+# Updates a hosted Mac from one released production pkg to another and checks that the account
+# survives with its recovery phrase out of the clear (ci/macos-keychain-migration.sh). Nothing is
+# published. Run it after a production release that touches the daemon's secret storage, from the
+# previous release to the new one.
+name: macOS update keeps the account
+
+on:
+  workflow_dispatch:
+    inputs:
+      from:
+        description: "Released version installed first (e.g. 1.1.79)"
+        required: true
+      to:
+        description: "Released version the Mac then updates to"
+        required: true
+      expect_red:
+        description: "RED proof: a line the failing check prints (fixed string). Empty: a normal run."
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    name: Update ${{ inputs.from }} to ${{ inputs.to }}
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      EXPECT_RED: ${{ inputs.expect_red }}
+      GH_TOKEN: ${{ github.token }}
+    defaults:
+      run:
+        shell: bash scripts/ci/expect_red.sh {0}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+
+      - name: Install one release, then update to the next
+        env:
+          FROM: ${{ inputs.from }}
+          TO: ${{ inputs.to }}
+        run: bash ci/macos-keychain-migration.sh "$FROM" "$TO" | tee -a "$GITHUB_STEP_SUMMARY"
