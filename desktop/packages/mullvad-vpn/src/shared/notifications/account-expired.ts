@@ -15,8 +15,6 @@ export { isNeverActivatedExpiry, NEVER_ACTIVATED_EXPIRY };
 interface AccountExpiredNotificaitonContext {
   accountExpiry: string;
   tunnelState: TunnelState;
-  // Injectable for tests; the build constant elsewhere.
-  betaBuild?: boolean;
 }
 
 export class AccountExpiredNotificationProvider implements SystemNotificationProvider {
@@ -28,14 +26,12 @@ export class AccountExpiredNotificationProvider implements SystemNotificationPro
     if (this.context.tunnelState.state !== 'disconnected') {
       return false;
     }
-    // A beta wallet that never registered is not out of time, it is not
-    // activated yet: the wizard (or the "refresh beta access" button) does
-    // that, and a toast saying the account has run out sent a first-run
-    // user to uninstall (topic 195). A lapsed beta access still warns.
-    if (
-      (this.context.betaBuild ?? isBetaBuild) &&
-      isNeverActivatedExpiry(this.context.accountExpiry)
-    ) {
+    // A wallet that never had time is not out of time: the wizard's plan
+    // step (or, on beta, the "refresh beta access" button) gives it its
+    // first. A toast saying the account has run out sent a beta first-run
+    // user to uninstall (topic 195), and greeted a production account the
+    // wizard had just created. An access that lapsed still warns.
+    if (isNeverActivatedExpiry(this.context.accountExpiry)) {
       return false;
     }
     return hasExpired(this.context.accountExpiry);

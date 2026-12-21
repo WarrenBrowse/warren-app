@@ -331,7 +331,6 @@ export default class Account {
       const expiredNotification = new AccountExpiredNotificationProvider({
         accountExpiry: this.accountData.expiry,
         tunnelState: this.delegate.getTunnelState(),
-        betaBuild: this.options.betaBuild,
       });
       const closeToExpiryNotification = new CloseToAccountExpiryNotificationProvider({
         accountExpiry: this.accountData.expiry,
@@ -343,8 +342,8 @@ export default class Account {
         this.firstExpiryNotificationScheduler.cancel();
         this.delegate.notify(expiredNotification.getSystemNotification());
       } else if (hasExpired(this.accountData.expiry)) {
-        // Expired but not announced (tunnel not disconnected, or a beta
-        // wallet not yet activated): nothing to schedule. The branches
+        // Expired but not announced (tunnel not disconnected, or a wallet
+        // that never had time): nothing to schedule. The branches
         // below compute a delay from a future expiry; on a past one it is
         // negative, setTimeout clamps it to 1 ms, and this method re-ran
         // itself about a thousand times a second until the state changed.
