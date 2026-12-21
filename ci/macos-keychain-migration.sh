@@ -57,14 +57,15 @@ install_app() {
 	sudo installer -pkg "$pkg" -target / > /dev/null
 }
 
+# The installer refuses a bundle in a tree another account can change, which a runner's home is.
 install_headless() {
 	local version="$1" name="warren-headless-$1-macos-universal"
-	local dir="$work/headless-$version"
-	mkdir -p "$dir"
-	chmod 0700 "$dir"
+	local dir="/private/var/tmp/warren-keychain-migration/headless-$version"
 	gh release download "daemon-v$version" --repo WarrenBrowse/warren-cli --pattern "$name.tar.gz" \
-		--dir "$dir" --clobber
-	tar -xzf "$dir/$name.tar.gz" -C "$dir"
+		--dir "$work" --clobber
+	sudo install -d -m 0755 -o root -g wheel /private/var/tmp/warren-keychain-migration "$dir"
+	sudo tar -xzf "$work/$name.tar.gz" -C "$dir"
+	sudo chown -R root:wheel "$dir"
 	(cd "$dir/$name" && sudo ./install.sh > /dev/null)
 }
 
