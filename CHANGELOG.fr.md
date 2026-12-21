@@ -17,6 +17,9 @@ par l'application, gardez-le tel quel.
 - [Windows, macOS, Linux] Faire dire à `warren account get` que le compte a expiré une fois son
   temps écoulé, et comment ajouter du temps. Il affichait « active » à côté d'une date d'expiration
   déjà passée.
+- [macOS] Garder le compte quand l'app est mise à la corbeille, pour qu'une réinstallation retrouve
+  le même compte. La désinstallation qui suivait effaçait la phrase de récupération enregistrée sur
+  le Mac, et avec elle le compte, sauf si la phrase avait été notée.
 
 ## [1.1.78] - 2026-12-20
 ### Modifié

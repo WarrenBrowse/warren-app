@@ -25,6 +25,9 @@ Line wrap the file at 100 chars.                                              Th
 ### Fixed
 - [Windows, macOS, Linux] Make `warren account get` say that the account has expired once its time
   has run out, and how to add time. It read "active" next to an expiry date already past.
+- [macOS] Keep the account when the app is moved to the Trash, so that installing it again finds
+  the same account. The uninstall that followed erased the recovery phrase stored on the Mac, and
+  with it the account, unless the phrase had been written down.
 
 ## [1.1.78] - 2026-12-20
 ### Changed

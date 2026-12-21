@@ -16,6 +16,9 @@ extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`
 - [Windows, macOS, Linux] `warren account get` spune că abonamentul a expirat odată ce timpul
   contului s-a terminat, și cum se adaugă timp. Afișa „active” lângă o dată de expirare deja
   trecută.
+- [macOS] Contul rămâne când aplicația e mutată în Coș, astfel încât o reinstalare găsește același
+  cont. Dezinstalarea care urma ștergea fraza de recuperare salvată pe Mac, și odată cu ea contul,
+  dacă fraza nu fusese notată.
 
 ## [1.1.78] - 2026-12-20
 ### Modificat
