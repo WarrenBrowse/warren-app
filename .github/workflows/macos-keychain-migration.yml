@@ -1,5 +1,6 @@
-# Updates a hosted Mac from one released production pkg to another and checks that the account
-# survives with its recovery phrase out of the clear (ci/macos-keychain-migration.sh). Nothing is
+# Updates a hosted Mac from one released production client (the app pkg or the headless bundle) to
+# another and checks that the account survives with its recovery phrase in the System Keychain under
+# the daemon's signing identifier (ci/macos-keychain-migration.sh). Nothing is
 # published. Run it after a production release that touches the daemon's secret storage, from the
 # previous release to the new one.
 name: macOS update keeps the account
@@ -7,6 +8,11 @@ name: macOS update keeps the account
 on:
   workflow_dispatch:
     inputs:
+      kind:
+        description: "Which client: the app pkg or the headless bundle"
+        type: choice
+        options: [app, headless]
+        default: app
       from:
         description: "Released version installed first (e.g. 1.1.79)"
         required: true
@@ -23,7 +29,7 @@ permissions:
 
 jobs:
   update:
-    name: Update ${{ inputs.from }} to ${{ inputs.to }}
+    name: Update the ${{ inputs.kind }} from ${{ inputs.from }} to ${{ inputs.to }}
     if: github.ref == 'refs/heads/main'
     runs-on: macos-26
     timeout-minutes: 30
@@ -38,6 +44,7 @@ jobs:
 
       - name: Install one release, then update to the next
         env:
+          KIND: ${{ inputs.kind }}
           FROM: ${{ inputs.from }}
           TO: ${{ inputs.to }}
-        run: bash ci/macos-keychain-migration.sh "$FROM" "$TO" | tee -a "$GITHUB_STEP_SUMMARY"
+        run: bash ci/macos-keychain-migration.sh "$KIND" "$FROM" "$TO" | tee -a "$GITHUB_STEP_SUMMARY"

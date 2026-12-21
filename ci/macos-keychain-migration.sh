@@ -1,24 +1,44 @@
 #!/usr/bin/env bash
-# Updates a real Mac from one released production pkg to another and proves the account survives
-# with its recovery phrase moved out of the clear: the address before and after is the same, the
-# clear file is gone, the System Keychain holds the phrase, and a restart of the daemon still reads
-# it. Nothing is printed that names the account: only whether two addresses match.
+# Updates a real Mac from one released production client to another and proves the account
+# survives with its recovery phrase in the System Keychain under the daemon's signing identifier:
+# the address before and after is the same, and a restart of the daemon still reads it. The app
+# (pkg) moves the phrase out of the clear file its releases up to 1.1.79 kept it in; the headless
+# bundle (warren-cli releases) moves it from the keychain service its releases up to 1.1.79 used.
+# Nothing is printed that names the account: only whether two addresses match.
 #
-#   bash ci/macos-keychain-migration.sh <from-version> <to-version>
+#   bash ci/macos-keychain-migration.sh <app|headless> <from-version> <to-version>
 #
 # Needs passwordless sudo and a Mac nobody uses: a hosted macOS runner.
 set -euo pipefail
 
-from="${1:?usage: $0 <from-version> <to-version>}"
-to="${2:?usage: $0 <from-version> <to-version>}"
+kind="${1:?usage: $0 <app|headless> <from-version> <to-version>}"
+from="${2:?usage: $0 <app|headless> <from-version> <to-version>}"
+to="${3:?usage: $0 <app|headless> <from-version> <to-version>}"
 repo="${GITHUB_REPOSITORY:-WarrenBrowse/warren-app}"
 work="${RUNNER_TEMP:-/tmp}/keychain-migration"
 mkdir -p "$work"
 
-clear_file=/etc/warren-vpn/secrets/warren_mnemonic.txt
-plist=/Library/LaunchDaemons/com.warrenbrowse.vpn.daemon.plist
 service=com.warrenbrowse.vpn.daemon
-cli=/usr/local/bin/warren
+pre_release_service=net.warrenvpn.daemon
+clear_file=/etc/warren-vpn/secrets/warren_mnemonic.txt
+case "$kind" in
+app)
+	cli=/usr/local/bin/warren
+	label=com.warrenbrowse.vpn.daemon
+	plist=/Library/LaunchDaemons/com.warrenbrowse.vpn.daemon.plist
+	log=/var/log/warren-vpn/daemon.log
+	;;
+headless)
+	cli=/opt/warren/bin/warren
+	label=com.warren.daemon
+	plist=/Library/LaunchDaemons/com.warren.daemon.plist
+	log=/var/log/warren-daemon.log
+	;;
+*)
+	echo "unknown client kind: $kind" >&2
+	exit 2
+	;;
+esac
 
 failed=0
 expect() {
@@ -30,11 +50,26 @@ expect() {
 	fi
 }
 
-install_pkg() {
+install_app() {
 	local version="$1" pkg="$work/WarrenVPN-$1-macos-universal.pkg"
 	gh release download "v$version" --repo "$repo" --pattern "WarrenVPN-$version-macos-universal.pkg" \
 		--dir "$work" --clobber
 	sudo installer -pkg "$pkg" -target / > /dev/null
+}
+
+install_headless() {
+	local version="$1" name="warren-headless-$1-macos-universal"
+	local dir="$work/headless-$version"
+	mkdir -p "$dir"
+	chmod 0700 "$dir"
+	gh release download "daemon-v$version" --repo WarrenBrowse/warren-cli --pattern "$name.tar.gz" \
+		--dir "$dir" --clobber
+	tar -xzf "$dir/$name.tar.gz" -C "$dir"
+	(cd "$dir/$name" && sudo ./install.sh > /dev/null)
+}
+
+install_release() {
+	"install_$kind" "$1"
 	wait_for_daemon
 }
 
@@ -47,7 +82,7 @@ wait_for_daemon() {
 		sleep 2
 	done
 	echo "::error::the daemon did not answer within three minutes" >&2
-	sudo tail -40 /var/log/warren-vpn/daemon.log >&2 || true
+	sudo tail -40 "$log" >&2 || true
 	exit 1
 }
 
@@ -58,25 +93,38 @@ address_hash() {
 account_get() { "$cli" account get; }
 account_create() { "$cli" account create; }
 
+# Attributes only: `security` prints the phrase with -w or -g, neither of which is passed.
+keychain_holds() {
+	sudo security find-generic-password -s "$1" -a warren_mnemonic /Library/Keychains/System.keychain \
+		> /dev/null 2>&1 && echo yes || echo no
+}
+
 no_address="$(printf '' | shasum -a 256 | cut -c1-16)"
 
-install_pkg "$from"
+install_release "$from"
 created="$(address_hash account_create)"
 if [[ "$created" == "$no_address" ]]; then
 	echo "::error::$from created no account" >&2
 	exit 1
 fi
-expect "$from keeps the phrase in the clear file" "yes" "$(sudo test -s "$clear_file" && echo yes || echo no)"
+if [[ "$kind" == app ]]; then
+	expect "$from keeps the phrase in the clear file" "yes" "$(sudo test -s "$clear_file" && echo yes || echo no)"
+else
+	expect "$from keeps the phrase under the pre-release keychain service" "yes" "$(keychain_holds "$pre_release_service")"
+fi
 
-install_pkg "$to"
+install_release "$to"
 expect "$to signs in the same account" "$created" "$(address_hash account_get)"
-expect "$to erased the clear file" "gone" "$(sudo test -e "$clear_file" && echo present || echo gone)"
-expect "$to holds the phrase in the System Keychain" "yes" \
-	"$(sudo security find-generic-password -s "$service" -a warren_mnemonic /Library/Keychains/System.keychain > /dev/null 2>&1 && echo yes || echo no)"
-expect "$to starts its daemon without the plaintext override" "0" \
-	"$(sudo plutil -p "$plist" | grep -c WARREN_USE_PLAINTEXT_STORAGE || true)"
+expect "$to holds the phrase under its signing identifier" "yes" "$(keychain_holds "$service")"
+if [[ "$kind" == app ]]; then
+	expect "$to erased the clear file" "gone" "$(sudo test -e "$clear_file" && echo present || echo gone)"
+	expect "$to starts its daemon without the plaintext override" "0" \
+		"$(sudo plutil -p "$plist" | grep -c WARREN_USE_PLAINTEXT_STORAGE || true)"
+else
+	expect "$to removed the item under the pre-release service" "no" "$(keychain_holds "$pre_release_service")"
+fi
 
-sudo launchctl kickstart -k "system/$service"
+sudo launchctl kickstart -k "system/$label"
 sleep 3
 wait_for_daemon
 expect "a restarted $to daemon reads the same account from the keychain" "$created" "$(address_hash account_get)"
