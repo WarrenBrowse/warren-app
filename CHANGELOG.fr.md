@@ -12,7 +12,12 @@ notes du tout. Les en-têtes `## [X.Y.Z]` doivent rester identiques à ceux de
 version. Le préfixe de plateforme (`[macOS]`, `[Windows]`, `[linux]`) est lu
 par l'application, gardez-le tel quel.
 
-## [Unreleased]
+## [1.1.79] - 2026-12-21
+### Modifié
+- [Windows] Indiquer dans le désinstalleur, là où il propose de supprimer les réglages, qu'ils
+  contiennent la copie de la phrase de récupération du compte gardée sur cet ordinateur, et
+  qu'une fois supprimés seule la phrase notée restaure le compte.
+
 ### Corrigé
 - [Windows, macOS, Linux] Faire dire à `warren account get` que le compte a expiré une fois son
   temps écoulé, et comment ajouter du temps. Il affichait « active » à côté d'une date d'expiration

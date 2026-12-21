@@ -1,8 +1,17 @@
 ### Changed
-- [Windows, macOS, Linux, Android] No change since 1.1.77. This version brings the iOS fix below to
-  the App Store.
+- [Windows] Say in the uninstaller, where it offers to delete the settings, that they hold this
+  computer's copy of the account's recovery phrase, and that only a written-down phrase restores
+  the account once they are gone.
 
 ### Fixed
-- [iOS] Stop a connected tunnel as soon as the account runs out of time or a refund ends its time,
-  and show that the account is out of time. The tunnel stayed up for as long as its session tokens
-  lasted, up to two days.
+- [Windows, macOS, Linux] Make `warren account get` say that the account has expired once its time
+  has run out, and how to add time. It read "active" next to an expiry date already past.
+- [macOS] Keep the account when the app is moved to the Trash, so that installing it again finds
+  the same account. The uninstall that followed erased the recovery phrase stored on the Mac, and
+  with it the account, unless the phrase had been written down.
+- [Windows, macOS, Linux] Stop announcing "Account is out of time" for an account just created,
+  which has not had any time yet. The notification came up in the middle of the setup wizard.
+- [Windows, macOS, Linux] Grey out Connect and Reconnect in the tray menu once the account is out
+  of time. A click there left the internet blocked by the kill switch instead of connecting.
+- [Android] Resume the setup wizard at its plan step when the app is closed there and opened again.
+  It went straight to the home screen, and the wizard was never offered again.

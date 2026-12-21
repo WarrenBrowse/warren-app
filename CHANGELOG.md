@@ -21,7 +21,12 @@ Line wrap the file at 100 chars.                                              Th
 * **Fixed**: for any bug fixes.
 * **Security**: in case of vulnerabilities.
 
-## [Unreleased]
+## [1.1.79] - 2026-12-21
+### Changed
+- [Windows] Say in the uninstaller, where it offers to delete the settings, that they hold this
+  computer's copy of the account's recovery phrase, and that only a written-down phrase restores
+  the account once they are gone.
+
 ### Fixed
 - [Windows, macOS, Linux] Make `warren account get` say that the account has expired once its time
   has run out, and how to add time. It read "active" next to an expiry date already past.

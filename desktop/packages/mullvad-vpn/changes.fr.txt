@@ -1,8 +1,20 @@
 ### Modifié
-- [Windows, macOS, Linux, Android] Aucun changement depuis la 1.1.77. Cette version apporte sur
-  l'App Store le correctif iOS ci-dessous.
+- [Windows] Indiquer dans le désinstalleur, là où il propose de supprimer les réglages, qu'ils
+  contiennent la copie de la phrase de récupération du compte gardée sur cet ordinateur, et
+  qu'une fois supprimés seule la phrase notée restaure le compte.
 
 ### Corrigé
-- [iOS] Arrêter le tunnel connecté dès que le compte n'a plus de temps ou qu'un remboursement met
-  fin à son temps, et indiquer que le compte n'a plus de temps. Le tunnel restait actif tant que
-  duraient ses jetons de session, jusqu'à deux jours.
+- [Windows, macOS, Linux] Faire dire à `warren account get` que le compte a expiré une fois son
+  temps écoulé, et comment ajouter du temps. Il affichait « active » à côté d'une date d'expiration
+  déjà passée.
+- [macOS] Garder le compte quand l'app est mise à la corbeille, pour qu'une réinstallation retrouve
+  le même compte. La désinstallation qui suivait effaçait la phrase de récupération enregistrée sur
+  le Mac, et avec elle le compte, sauf si la phrase avait été notée.
+- [Windows, macOS, Linux] Ne plus annoncer « Le compte n'a plus de temps » pour un compte qui vient
+  d'être créé et n'a encore jamais eu de temps. La notification apparaissait en plein assistant de
+  démarrage.
+- [Windows, macOS, Linux] Griser « Connexion » et « Reconnexion » dans le menu de la barre système
+  une fois que le compte n'a plus de temps. Un clic laissait Internet bloqué par le kill switch au
+  lieu de connecter.
+- [Android] Reprendre l'assistant de démarrage à l'étape de l'offre quand l'app y a été fermée puis
+  rouverte. Elle allait directement à l'écran d'accueil, et l'assistant n'était plus jamais proposé.

@@ -11,7 +11,12 @@ Titlurile `## [X.Y.Z]` trebuie să rămână identice cu cele din `CHANGELOG.md`
 extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`,
 `[Windows]`, `[linux]`) este citit de aplicație, păstrați-l ca atare.
 
-## [Unreleased]
+## [1.1.79] - 2026-12-21
+### Modificat
+- [Windows] Dezinstalatorul spune, acolo unde propune ștergerea setărilor, că ele conțin copia
+  frazei de recuperare a contului păstrată pe acest computer și că, după ștergerea lor, doar fraza
+  notată restaurează contul.
+
 ### Reparat
 - [Windows, macOS, Linux] `warren account get` spune că abonamentul a expirat odată ce timpul
   contului s-a terminat, și cum se adaugă timp. Afișa „active” lângă o dată de expirare deja
