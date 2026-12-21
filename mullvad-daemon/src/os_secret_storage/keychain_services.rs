@@ -199,7 +199,10 @@ mod tests {
     /// Only a release writes its own service, so its item is always the newer one.
     #[test]
     fn the_release_service_wins_over_the_pre_release_one() {
-        let storage = store(FakeKeychain::with(&[(SERVICE, NEWER), (PRE_RELEASE, OLDER)]));
+        let storage = store(FakeKeychain::with(&[
+            (SERVICE, NEWER),
+            (PRE_RELEASE, OLDER),
+        ]));
 
         assert_eq!(
             storage.load(KEY).unwrap().as_deref().map(Vec::as_slice),
@@ -236,7 +239,10 @@ mod tests {
     /// A pre-release item left behind would be adopted again at the next load.
     #[test]
     fn signing_out_erases_the_phrase_under_both_services() {
-        let storage = store(FakeKeychain::with(&[(SERVICE, NEWER), (PRE_RELEASE, OLDER)]));
+        let storage = store(FakeKeychain::with(&[
+            (SERVICE, NEWER),
+            (PRE_RELEASE, OLDER),
+        ]));
 
         storage.delete(KEY).unwrap();
 
@@ -247,7 +253,10 @@ mod tests {
 
     #[test]
     fn signing_out_goes_past_a_pre_release_item_the_release_may_not_read() {
-        let storage = store(unreadable_pre_release(&[(SERVICE, NEWER), (PRE_RELEASE, OLDER)]));
+        let storage = store(unreadable_pre_release(&[
+            (SERVICE, NEWER),
+            (PRE_RELEASE, OLDER),
+        ]));
 
         storage.delete(KEY).unwrap();
 
