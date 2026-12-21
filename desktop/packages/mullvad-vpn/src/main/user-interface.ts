@@ -4,6 +4,7 @@ import path from 'path';
 import { sprintf } from 'sprintf-js';
 import { promisify } from 'util';
 
+import { accountOutOfTime } from '../shared/account-expiry';
 import { connectEnabled, disconnectEnabled, reconnectEnabled } from '../shared/connect-helper';
 import { productAnchors } from '../shared/constants/product-env';
 import { DisconnectSource, IAccountData, ILocation, TunnelState } from '../shared/daemon-rpc-types';
@@ -735,6 +736,7 @@ export default class UserInterface implements WindowControllerDelegate {
     loggedIn: boolean,
     tunnelState: TunnelState,
   ) {
+    const outOfTime = accountOutOfTime(this.delegate.getAccountData());
     const template: Electron.MenuItemConstructorOptions[] = [
       {
         label: sprintf(messages.pgettext('tray-icon-context-menu', 'Open %(appName)s'), {
@@ -746,13 +748,13 @@ export default class UserInterface implements WindowControllerDelegate {
       {
         id: 'connect',
         label: messages.gettext('Connect'),
-        enabled: connectEnabled(connectedToDaemon, loggedIn, tunnelState.state),
+        enabled: connectEnabled(connectedToDaemon, loggedIn, tunnelState.state, outOfTime),
         click: this.delegate.connectTunnel,
       },
       {
         id: 'reconnect',
         label: messages.gettext('Reconnect'),
-        enabled: reconnectEnabled(connectedToDaemon, loggedIn, tunnelState.state),
+        enabled: reconnectEnabled(connectedToDaemon, loggedIn, tunnelState.state, outOfTime),
         click: this.delegate.reconnectTunnel,
       },
       {

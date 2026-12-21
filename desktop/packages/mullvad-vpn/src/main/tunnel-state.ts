@@ -91,12 +91,12 @@ export default class TunnelStateHandler {
     }
   }
 
-  public allowConnect(connectToDaemon: boolean, isLoggedIn: boolean) {
-    return connectEnabled(connectToDaemon, isLoggedIn, this.tunnelState.state);
+  public allowConnect(connectToDaemon: boolean, isLoggedIn: boolean, outOfTime: boolean) {
+    return connectEnabled(connectToDaemon, isLoggedIn, this.tunnelState.state, outOfTime);
   }
 
-  public allowReconnect(connectToDaemon: boolean, isLoggedIn: boolean) {
-    return reconnectEnabled(connectToDaemon, isLoggedIn, this.tunnelState.state);
+  public allowReconnect(connectToDaemon: boolean, isLoggedIn: boolean, outOfTime: boolean) {
+    return reconnectEnabled(connectToDaemon, isLoggedIn, this.tunnelState.state, outOfTime);
   }
 
   public allowDisconnect(connectToDaemon: boolean) {

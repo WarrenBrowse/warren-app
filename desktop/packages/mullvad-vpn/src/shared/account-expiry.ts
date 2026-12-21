@@ -10,6 +10,12 @@ export function hasExpired(expiry: DateType): boolean {
   return new Date(expiry).getTime() < Date.now();
 }
 
+// Unknown account data is not out of time: the daemon decides when the API
+// could not be read.
+export function accountOutOfTime(accountData: { expiry: DateType } | undefined): boolean {
+  return accountData !== undefined && hasExpired(accountData.expiry);
+}
+
 // The expiry the account-data cache synthesises when the API answers 404
 // for the wallet: no subscription row exists yet. Distinct from a real
 // past expiry, which means an access that lapsed.

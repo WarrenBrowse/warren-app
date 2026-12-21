@@ -16,7 +16,7 @@ import * as path from 'path';
 import util from 'util';
 import { gzipSync } from 'zlib';
 
-import { hasExpired } from '../shared/account-expiry';
+import { accountOutOfTime, hasExpired } from '../shared/account-expiry';
 import { banInForce } from '../shared/account-standing';
 import {
   ISplitTunnelingApplication,
@@ -566,7 +566,13 @@ class ApplicationMain
   }
 
   public connectTunnel = async (): Promise<void> => {
-    if (this.tunnelState.allowConnect(this.daemonRpc.isConnected, this.account.isLoggedIn())) {
+    if (
+      this.tunnelState.allowConnect(
+        this.daemonRpc.isConnected,
+        this.account.isLoggedIn(),
+        accountOutOfTime(this.account.accountData),
+      )
+    ) {
       this.tunnelState.expectNextTunnelState('connecting');
       await connectHandlingRefusal({
         connect: () => this.daemonRpc.connectTunnel(),
@@ -580,7 +586,13 @@ class ApplicationMain
   };
 
   public reconnectTunnel = async (): Promise<void> => {
-    if (this.tunnelState.allowReconnect(this.daemonRpc.isConnected, this.account.isLoggedIn())) {
+    if (
+      this.tunnelState.allowReconnect(
+        this.daemonRpc.isConnected,
+        this.account.isLoggedIn(),
+        accountOutOfTime(this.account.accountData),
+      )
+    ) {
       this.tunnelState.expectNextTunnelState('connecting');
       await this.daemonRpc.reconnectTunnel();
     }
@@ -2500,6 +2512,10 @@ class ApplicationMain
   }
 
   public onAccountData = () => {
+    // The tray's Connect follows the expiry. Linux keeps a built menu rather
+    // than building it at each click, so a credit would leave it greyed.
+    this.userInterface?.updateTray(this.account.isLoggedIn(), this.tunnelState.tunnelState);
+
     // Fresh expiry data: re-evaluate the renewal window right away.
     // Without this, sessions shorter than the 6h recheck would never
     // remind nor charge (the expiry is unknown at resume() time).
