@@ -26,6 +26,8 @@ par l'application, gardez-le tel quel.
 - [Windows, macOS, Linux] Griser « Connexion » et « Reconnexion » dans le menu de la barre système
   une fois que le compte n'a plus de temps. Un clic laissait Internet bloqué par le kill switch au
   lieu de connecter.
+- [Android] Reprendre l'assistant de démarrage à l'étape de l'offre quand l'app y a été fermée puis
+  rouverte. Elle allait directement à l'écran d'accueil, et l'assistant n'était plus jamais proposé.
 
 ## [1.1.78] - 2026-12-20
 ### Modifié

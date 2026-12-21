@@ -24,6 +24,8 @@ extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`
 - [Windows, macOS, Linux] „Conectați-vă” și „Reconectați-vă” devin inactive în meniul din bara de
   sistem odată ce contul nu mai are timp. Un clic lăsa internetul blocat de kill switch în loc să
   conecteze.
+- [Android] Asistentul de configurare se reia la pasul abonamentului când aplicația a fost închisă
+  acolo și redeschisă. Mergea direct la ecranul principal, iar asistentul nu mai era oferit.
 
 ## [1.1.78] - 2026-12-20
 ### Modificat

@@ -32,6 +32,8 @@ Line wrap the file at 100 chars.                                              Th
   which has not had any time yet. The notification came up in the middle of the setup wizard.
 - [Windows, macOS, Linux] Grey out Connect and Reconnect in the tray menu once the account is out
   of time. A click there left the internet blocked by the kill switch instead of connecting.
+- [Android] Resume the setup wizard at its plan step when the app is closed there and opened again.
+  It went straight to the home screen, and the wizard was never offered again.
 
 ## [1.1.78] - 2026-12-20
 ### Changed
