@@ -26,11 +26,17 @@ API host; only a development build (`api-override` feature) honours
 - No identity exists until the user creates or imports one: the onboarding
   actions (`CreateNewAccount`, `SetWarrenMnemonic`) are the only writers of a
   recovery phrase. Loading at boot is read-only.
-- Storage (`warren_signer`, `os_secret_storage`): macOS System Keychain,
-  Windows DPAPI blob at `<settings_dir>/secrets/warren_mnemonic.dpapi`, Linux
-  plaintext file `<settings_dir>/secrets/warren_mnemonic.txt` (mode 0600,
-  root). A file left at the older `<settings_dir>/warren_mnemonic.txt` is
-  migrated on boot.
+- Storage (`warren_signer`, `os_secret_storage`): macOS System Keychain under
+  the daemon's signing identifier (`com.warrenbrowse.vpn[.beta].daemon`), with
+  no plaintext fallback; Windows DPAPI blob at
+  `<settings_dir>/secrets/warren_mnemonic.dpapi`; Linux `systemd-creds`. Where
+  neither Windows nor Linux store opens, the plaintext file
+  `<settings_dir>/secrets/warren_mnemonic.txt` (mode 0600, root) is used, with
+  a warning. At boot the daemon moves a phrase it finds in that clear file, or
+  at the older `<settings_dir>/warren_mnemonic.txt`, into the native store and
+  erases the file once the store gives the same bytes back; the macOS app kept
+  the clear file up to 1.1.79. On macOS a phrase the headless client stored
+  under the pre-release `net.warrenvpn.daemon` service is adopted the same way.
 - `warren_identity_manager` is the single surface that swaps the in-memory
   identity (create, restore, logout), keeping the request signer and the SDK
   seed in step without a daemon restart.
