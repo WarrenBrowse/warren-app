@@ -44,6 +44,8 @@ fun OnboardingBetaAccessScreen(navigator: Navigator) {
     val subscriptionInvoker = koinInject<WarrenSubscriptionInvoker>()
     val settings = koinInject<WarrenLocalSettingsRepository>()
     val networkInfoProvider = koinInject<WarrenNetworkInfoProvider>()
+    // A cold start before the wizard is left comes back here (SplashViewModel).
+    LaunchedEffect(Unit) { settings.setOnboardingResumesAtFunding(true) }
 
     val cachedExpiry by settings.cachedSubscriptionExpiry.collectAsStateWithLifecycle()
     val networkInfo by networkInfoProvider.networkInfo.collectAsStateWithLifecycle()

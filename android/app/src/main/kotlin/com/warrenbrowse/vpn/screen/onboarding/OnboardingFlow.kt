@@ -29,13 +29,13 @@ internal fun enterWalletStep(
     isBeta: Boolean = false,
 ) {
     val next: NavKey2 =
-        when {
-            !walletPresent -> WarrenWalletNavKey(onboarding = true)
-            isBeta -> OnboardingBetaAccessNavKey
-            else -> OnboardingSubscriptionNavKey
-        }
+        if (walletPresent) fundingStep(isBeta) else WarrenWalletNavKey(onboarding = true)
     navigator.navigate(next)
 }
+
+/** The wizard's step after the wallet: the beta access grant, or the plans everywhere else. */
+internal fun fundingStep(isBeta: Boolean): NavKey2 =
+    if (isBeta) OnboardingBetaAccessNavKey else OnboardingSubscriptionNavKey
 
 /**
  * Where the welcome step's skip link lands.
@@ -61,6 +61,7 @@ internal fun leaveWizard(
     destination: NavKey2,
 ) {
     settings.setOnboardingCompleted(true)
+    settings.setOnboardingResumesAtFunding(false)
     navigator.navigate(destination, clearBackStack = true)
 }
 

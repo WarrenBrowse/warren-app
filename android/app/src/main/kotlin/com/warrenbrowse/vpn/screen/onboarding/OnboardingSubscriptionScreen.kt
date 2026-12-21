@@ -61,6 +61,8 @@ fun OnboardingSubscriptionScreen(navigator: Navigator) {
     val productFlags = koinInject<WarrenProductFlags>()
     val offer = fundingStepOffer(productFlags.offersPurchase)
     val scope = rememberCoroutineScope()
+    // A cold start before the wizard is left comes back here (SplashViewModel).
+    LaunchedEffect(Unit) { settings.setOnboardingResumesAtFunding(true) }
 
     val cachedExpiry by settings.cachedSubscriptionExpiry.collectAsStateWithLifecycle()
     val walletState by walletRepository.state.collectAsStateWithLifecycle()

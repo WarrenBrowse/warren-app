@@ -95,6 +95,21 @@ class OnboardingFlowTest {
     }
 
     @Test
+    fun `leaving the wizard clears its funding-step resume mark`() {
+        val navigator = navigatorAt(OnboardingSubscriptionNavKey)
+
+        leaveWizard(settings, navigator, ConnectNavKey)
+
+        verify(exactly = 1) { settings.setOnboardingResumesAtFunding(false) }
+    }
+
+    @Test
+    fun `the funding step of each flavor is the one the wallet step leads to`() {
+        assertEquals(OnboardingBetaAccessNavKey, fundingStep(isBeta = true))
+        assertEquals(OnboardingSubscriptionNavKey, fundingStep(isBeta = false))
+    }
+
+    @Test
     fun `leaving the wizard roots the destination so the wizard is not walkable back into`() {
         val navigator = navigatorAt(OnboardingNavKey, WarrenWalletNavKey(onboarding = true))
 

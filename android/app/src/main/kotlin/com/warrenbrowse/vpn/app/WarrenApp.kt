@@ -75,8 +75,6 @@ import com.warrenbrowse.vpn.lib.repository.ForumActivityOpenRequests
 import com.warrenbrowse.vpn.lib.repository.WarrenLocalSettingsRepository
 import com.warrenbrowse.vpn.lib.repository.WarrenProductFlags
 import com.warrenbrowse.vpn.screen.devicerevoked.showsRevokedScreen
-import com.warrenbrowse.vpn.screen.navigation.OnboardingBetaAccessNavKey
-import com.warrenbrowse.vpn.screen.navigation.OnboardingSubscriptionNavKey
 import com.warrenbrowse.vpn.screen.navigation.OutOfTimeNavKey
 import com.warrenbrowse.vpn.screen.navigation.SplashNavKey
 import com.warrenbrowse.vpn.screen.navigation.onboardingBetaAccessEntry
@@ -88,6 +86,7 @@ import com.warrenbrowse.vpn.screen.navigation.outOfTimeEntry
 import com.warrenbrowse.vpn.screen.navigation.privacyDisclaimerEntry
 import com.warrenbrowse.vpn.screen.navigation.reachedFromSplash
 import com.warrenbrowse.vpn.screen.navigation.splashEntry
+import com.warrenbrowse.vpn.screen.onboarding.fundingStep
 import com.warrenbrowse.vpn.screen.onboarding.leaveAfterImport
 import com.warrenbrowse.vpn.screen.outoftime.OutOfTimeGateAction
 import com.warrenbrowse.vpn.screen.outoftime.OutOfTimeGateViewModel
@@ -200,11 +199,7 @@ fun WarrenApp(serviceConnectionManager: ServiceConnectionManager) {
                 walletEntry(
                     navigator = nav3,
                     postWalletDestination = { onboarding ->
-                        when {
-                            onboarding && productFlags.isBeta -> OnboardingBetaAccessNavKey
-                            onboarding -> OnboardingSubscriptionNavKey
-                            else -> ConnectNavKey
-                        }
+                        if (onboarding) fundingStep(productFlags.isBeta) else ConnectNavKey
                     },
                     reachedByRootSwap = { nav3.reachedFromSplash() },
                     onPhraseImported = { leaveAfterImport(localSettings, nav3) },

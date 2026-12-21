@@ -22,10 +22,12 @@ data class SplashScreenState(val splashComplete: Boolean = false)
  * 1. Privacy disclosure not accepted → [PrivacyDisclaimer]
  * 2. Wallet absent & onboarding not done → [Onboarding] (welcome, once)
  * 3. Wallet absent → [Wallet]
- * 4. Wallet ready or locked → [Connect]
+ * 4. Wallet present, the wizard reached its funding step and was never left → that step
+ * 5. Wallet ready or locked → [Connect]
  *
  * The onboarding welcome is gated on a wallet still being absent, so existing users (who already
- * have a wallet) never see it on update.
+ * have a wallet) never see it on update. Branch 4 is gated on a mark only the funding step writes,
+ * so it resumes a run the user did not finish (killed at the plan step) and never starts one.
  *
  * The splash itself has no "out of time" branch: an expired subscription is handled by the
  * app-level gate in `WarrenApp` (`outOfTimeGateActive`), which overlays the main flow after this
@@ -57,10 +59,13 @@ class SplashViewModel(
         }
         return withContext(Dispatchers.IO) {
             val walletAbsent = walletRepository.value.state.value is WalletState.Absent
+            val settings = localSettings.value
+            val wizardLeft = settings.onboardingCompleted.value
             when {
-                walletAbsent && !localSettings.value.onboardingCompleted.value ->
-                    SplashUiSideEffect.NavigateToOnboarding
+                walletAbsent && !wizardLeft -> SplashUiSideEffect.NavigateToOnboarding
                 walletAbsent -> SplashUiSideEffect.NavigateToWallet
+                !wizardLeft && settings.onboardingResumesAtFunding.value ->
+                    SplashUiSideEffect.NavigateToOnboardingFunding
                 else -> SplashUiSideEffect.NavigateToConnect
             }
         }
@@ -75,4 +80,6 @@ sealed interface SplashUiSideEffect {
     data object NavigateToWallet : SplashUiSideEffect
 
     data object NavigateToOnboarding : SplashUiSideEffect
+
+    data object NavigateToOnboardingFunding : SplashUiSideEffect
 }

@@ -136,6 +136,15 @@ class WarrenLocalSettingsRepository(context: Context) : WarrenEnvStandDownStore 
         MutableStateFlow(prefs.getBoolean(KEY_ONBOARDING_DONE, false))
     val onboardingCompleted: StateFlow<Boolean> = _onboardingCompleted.asStateFlow()
 
+    /**
+     * Whether the wizard has reached its funding step and not been left since. A cold start with a
+     * wallet resumes the wizard there: a first run killed at the plan step otherwise lands its
+     * unfunded wallet on Connect, and the wizard is never offered again.
+     */
+    private val _onboardingResumesAtFunding =
+        MutableStateFlow(prefs.getBoolean(KEY_ONBOARDING_RESUMES_AT_FUNDING, false))
+    val onboardingResumesAtFunding: StateFlow<Boolean> = _onboardingResumesAtFunding.asStateFlow()
+
     /** TUN interface MTU (clamped to [MTU_MIN]..[MTU_MAX]). */
     private val _tunnelMtu = MutableStateFlow(prefs.getInt(KEY_TUNNEL_MTU, MTU_MAX))
     val tunnelMtu: StateFlow<Int> = _tunnelMtu.asStateFlow()
@@ -720,6 +729,11 @@ class WarrenLocalSettingsRepository(context: Context) : WarrenEnvStandDownStore 
         _onboardingCompleted.value = done
     }
 
+    fun setOnboardingResumesAtFunding(resumes: Boolean) {
+        prefs.edit().putBoolean(KEY_ONBOARDING_RESUMES_AT_FUNDING, resumes).apply()
+        _onboardingResumesAtFunding.value = resumes
+    }
+
     override fun readEnvStandDown(): WarrenEnvStandDown =
         WarrenEnvStandDown(
             higherEnvironmentSeen = prefs.getBoolean(KEY_ENV_STAND_DOWN_SEEN, false),
@@ -907,6 +921,7 @@ class WarrenLocalSettingsRepository(context: Context) : WarrenEnvStandDownStore 
         private const val SPLIT_MODE_EXCLUDE = "exclude"
         private const val SPLIT_MODE_INCLUDE_ONLY = "include_only"
         private const val KEY_ONBOARDING_DONE = "onboarding_completed"
+        private const val KEY_ONBOARDING_RESUMES_AT_FUNDING = "onboarding_resumes_at_funding"
         private const val KEY_TUNNEL_MTU = "tunnel_mtu"
         const val MTU_MIN = 576
         const val MTU_MAX = 1280

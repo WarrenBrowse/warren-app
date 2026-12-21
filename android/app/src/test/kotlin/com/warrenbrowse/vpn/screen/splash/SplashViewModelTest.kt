@@ -32,6 +32,7 @@ class SplashViewModelTest {
         privacyAccepted: Boolean = true,
         walletState: WalletState = WalletState.Absent,
         onboardingCompleted: Boolean = true,
+        resumesAtFunding: Boolean = false,
     ): SplashViewModel {
         val prefs: UserPreferences = mockk {
             every { isPrivacyDisclosureAccepted } returns privacyAccepted
@@ -40,6 +41,8 @@ class SplashViewModelTest {
         every { mockWalletRepository.state } returns MutableStateFlow(walletState)
         every { mockLocalSettings.onboardingCompleted } returns
             MutableStateFlow(onboardingCompleted)
+        every { mockLocalSettings.onboardingResumesAtFunding } returns
+            MutableStateFlow(resumesAtFunding)
         return SplashViewModel(
             userPreferencesRepository = mockPrefs,
             splashCompleteRepository = mockSplashComplete,
@@ -130,6 +133,36 @@ class SplashViewModelTest {
             )
         val side = vm.uiSideEffect.first()
         assertEquals(SplashUiSideEffect.NavigateToConnect, side)
+    }
+
+    // A first run killed at the plan step: the wallet exists, the wizard was never left. Connect
+    // would land the unfunded wallet on the out-of-time screen and never offer the wizard again.
+    @Test
+    fun `a wallet the wizard left at its funding step resumes the wizard there`() = runTest {
+        val vm =
+            makeVm(
+                walletState =
+                    WalletState.Ready(
+                        WalletAddress("wb7kgy8FF4rx4tamkksPfoymeeeZVXLrnSjbBxCun3XhP9DnB"),
+                    ),
+                onboardingCompleted = false,
+                resumesAtFunding = true,
+            )
+        assertEquals(SplashUiSideEffect.NavigateToOnboardingFunding, vm.uiSideEffect.first())
+    }
+
+    @Test
+    fun `a wizard already left never resumes, whatever its funding mark says`() = runTest {
+        val vm =
+            makeVm(
+                walletState =
+                    WalletState.Ready(
+                        WalletAddress("wb7kgy8FF4rx4tamkksPfoymeeeZVXLrnSjbBxCun3XhP9DnB"),
+                    ),
+                onboardingCompleted = true,
+                resumesAtFunding = true,
+            )
+        assertEquals(SplashUiSideEffect.NavigateToConnect, vm.uiSideEffect.first())
     }
 
     @Test

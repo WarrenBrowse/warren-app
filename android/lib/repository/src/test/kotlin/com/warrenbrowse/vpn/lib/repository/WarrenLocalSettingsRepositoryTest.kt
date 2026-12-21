@@ -50,6 +50,18 @@ class WarrenLocalSettingsRepositoryTest {
     }
 
     @Test
+    fun `the wizard's funding-step resume mark defaults to off and persists`() {
+        every { mockPrefs.getBoolean("onboarding_resumes_at_funding", false) } returns false
+        val repo = WarrenLocalSettingsRepository(mockContext)
+        assertFalse(repo.onboardingResumesAtFunding.value)
+
+        repo.setOnboardingResumesAtFunding(true)
+
+        assertTrue(repo.onboardingResumesAtFunding.value)
+        verify { mockEditor.putBoolean("onboarding_resumes_at_funding", true) }
+    }
+
+    @Test
     fun `state flows seed from disk on construction`() {
         every { mockPrefs.getBoolean("daita_enabled", false) } returns true
         every { mockPrefs.getBoolean("nat_pmp_enabled", false) } returns false

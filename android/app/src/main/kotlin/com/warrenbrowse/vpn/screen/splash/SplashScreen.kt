@@ -22,14 +22,17 @@ import com.warrenbrowse.vpn.feature.home.api.ConnectNavKey
 import com.warrenbrowse.vpn.feature.home.impl.connect.SceneryBitmaps
 import com.warrenbrowse.vpn.feature.login.api.OnboardingNavKey
 import com.warrenbrowse.vpn.feature.login.api.WarrenWalletNavKey
+import com.warrenbrowse.vpn.lib.repository.WarrenProductFlags
 import com.warrenbrowse.vpn.lib.ui.component.ScaffoldWithTopBar
 import com.warrenbrowse.vpn.lib.ui.component.WarrenWordmarkLockup
 import com.warrenbrowse.vpn.lib.ui.theme.AppTheme
 import com.warrenbrowse.vpn.lib.ui.theme.Dimens
 import com.warrenbrowse.vpn.screen.navigation.PrivacyDisclaimerNavKey
+import com.warrenbrowse.vpn.screen.onboarding.fundingStep
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.koinInject
 
 @Preview
 @Composable
@@ -41,6 +44,7 @@ private fun PreviewLoadingScreen() {
 @Composable
 fun Splash(navigator: Navigator) {
     val viewModel: SplashViewModel = koinViewModel()
+    val productFlags = koinInject<WarrenProductFlags>()
 
     // The first home frame draws three 7.8 MB masters; decoding them here, on
     // IO, while the splash reads its preferences means that frame finds them
@@ -60,6 +64,8 @@ fun Splash(navigator: Navigator) {
                 navigator.navigate(WarrenWalletNavKey(), clearBackStack = true)
             SplashUiSideEffect.NavigateToOnboarding ->
                 navigator.navigate(OnboardingNavKey, clearBackStack = true)
+            SplashUiSideEffect.NavigateToOnboardingFunding ->
+                navigator.navigate(fundingStep(productFlags.isBeta), clearBackStack = true)
         }
     }
 
