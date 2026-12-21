@@ -1132,7 +1132,7 @@ ManifestSupportedOS "{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}"
 
 		${RemoveLogsAndCache}
 		${If} $Silent != 1
-			MessageBox MB_ICONQUESTION|MB_YESNO "Would you like to remove settings files as well?" IDNO customRemoveFiles_after_remove_settings
+			MessageBox MB_ICONQUESTION|MB_YESNO "Would you like to remove settings files as well?$\n$\nThey hold this computer's copy of the account's recovery phrase. Once they are deleted, only the phrase you wrote down restores the account." IDNO customRemoveFiles_after_remove_settings
 		${ElseIf} ${isUpdated}
 			Goto customRemoveFiles_after_remove_settings
 		${EndIf}
