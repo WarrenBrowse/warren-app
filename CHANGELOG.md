@@ -21,7 +21,7 @@ Line wrap the file at 100 chars.                                              Th
 * **Fixed**: for any bug fixes.
 * **Security**: in case of vulnerabilities.
 
-## [1.1.82] - 2026-12-22
+## [1.1.83] - 2026-12-22
 ### Fixed
 - [Windows, macOS, Linux] Connect in about a second when the Warren service has just started. The
   first connection could take more than fifteen seconds, or stay blocked until the next attempt.

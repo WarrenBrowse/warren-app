@@ -11,7 +11,7 @@ Titlurile `## [X.Y.Z]` trebuie să rămână identice cu cele din `CHANGELOG.md`
 extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`,
 `[Windows]`, `[linux]`) este citit de aplicație, păstrați-l ca atare.
 
-## [1.1.82] - 2026-12-22
+## [1.1.83] - 2026-12-22
 ### Reparat
 - [Windows, macOS, Linux] Conectarea durează cam o secundă când serviciul Warren abia a pornit.
   Prima conectare putea dura peste cincisprezece secunde sau rămânea blocată până la încercarea
