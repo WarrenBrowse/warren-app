@@ -16,7 +16,6 @@
 //! serial the exit admitted this session on, the only one it would renew.
 
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
 
 use warren_api::{HttpTransport, SerialLease, TokenClientError, TokenManager};
 use warrenguard_transport::supervisor::SessionTokenProvider;
@@ -218,7 +217,7 @@ pub fn announce_minted<T: HttpTransport>(
 
 /// Says when to report that the issuer served the current epoch to another
 /// batch of the wallet.
-/// Once per epoch: refresh rounds run every [`REFRESH_PERIOD`], and the state
+/// Once per epoch: refresh rounds run several times an epoch, and the state
 /// lasts the whole epoch.
 #[derive(Default)]
 pub struct IssuedElsewhereNotice {
@@ -258,83 +257,9 @@ fn issued_elsewhere<T: HttpTransport>(manager: &TokenManager<T>, now: u64) -> bo
         .is_some_and(|epoch| manager.issued_to_another_batch(epoch))
 }
 
-/// The coarse refresh period of a wallet's credentials, and the first wait
-/// after a failed round. A failure doubles the wait, up to the period: the
-/// first round runs as the first tunnel connects, and a round lost then left
-/// route sessions without a token for the whole period.
-pub const REFRESH_PERIOD: Duration = Duration::from_secs(600);
-/// See [`REFRESH_PERIOD`].
-pub const FIRST_RETRY: Duration = Duration::from_secs(15);
-/// How often a running round is looked at for the current epoch's tokens,
-/// which a waiting first tunnel can take before the round ends.
-pub const MINTED_POLL: Duration = Duration::from_millis(100);
-
-/// How one refresh round of a wallet's credentials ended.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Round {
-    /// The round went through: the next one runs a whole period later.
-    Refreshed,
-    /// The round was lost and runs again soon.
-    Lost,
-    /// The wallet's manager will never be served again (its device was
-    /// revoked from another device of the account): no round runs again.
-    Over,
-}
-
-/// Runs `refresh` now and after each wait: [`REFRESH_PERIOD`] once a round
-/// succeeds, from [`FIRST_RETRY`] doubling up to the period after a failure.
-///
-/// A failed round also ends its wait when `online` moves, the daemon's
-/// offline-to-online edge. A desktop daemon's first round runs before the
-/// host has a route, so it always fails, and the network typically comes up
-/// seconds later: without the edge, the first tunnel waited out the whole
-/// [`FIRST_RETRY`] for its tokens on every start. A round that went through
-/// never runs early, so minting keeps its coarse timer.
-pub async fn refresh_forever<F, R>(
-    mut refresh: F,
-    mut online: Option<tokio::sync::watch::Receiver<u64>>,
-) where
-    F: FnMut() -> R,
-    R: std::future::Future<Output = Round>,
-{
-    let mut retry = FIRST_RETRY;
-    loop {
-        match refresh().await {
-            Round::Refreshed => {
-                retry = FIRST_RETRY;
-                tokio::time::sleep(REFRESH_PERIOD).await;
-            }
-            Round::Lost => {
-                let wait = retry;
-                retry = (retry * 2).min(REFRESH_PERIOD);
-                sleep_or_online(wait, &mut online).await;
-            }
-            Round::Over => return,
-        }
-    }
-}
-
-/// Sleeps `wait`, or less if `online` moves first. A closed edge, whose
-/// sender is gone, only sleeps.
-async fn sleep_or_online(wait: Duration, online: &mut Option<tokio::sync::watch::Receiver<u64>>) {
-    let edge = async {
-        let moved = match online.as_mut() {
-            Some(rx) => rx.changed().await.is_ok(),
-            None => false,
-        };
-        if !moved {
-            std::future::pending::<()>().await;
-        }
-    };
-    tokio::select! {
-        () = tokio::time::sleep(wait) => {}
-        () = edge => {}
-    }
-}
-
 /// Runs one refresh round of `manager` and announces the current epoch's
-/// tokens as soon as the round has minted them ([`announce_minted`]), every
-/// [`MINTED_POLL`], without waiting for the later epochs of its horizon. The
+/// tokens the moment the round has minted them ([`announce_minted`]), without
+/// waiting for the later epochs of its horizon. The
 /// round's end is the caller's to announce ([`announce_refresh`]), once what
 /// it keeps of the round (the route admission block, a persisted bundle) is
 /// in force.
@@ -347,17 +272,11 @@ pub async fn refresh_announcing_mints<T: HttpTransport>(
     credentials: &tokio::sync::watch::Sender<crate::Credentials>,
     now: &(dyn Fn() -> u64 + Sync),
 ) -> Result<(), TokenClientError> {
-    let refresh = manager.refresh(now());
-    tokio::pin!(refresh);
-    let mut minted = false;
-    loop {
-        tokio::select! {
-            refreshed = &mut refresh => return refreshed,
-            () = tokio::time::sleep(MINTED_POLL), if !minted => {
-                minted = announce_minted(credentials, manager, now());
-            }
-        }
-    }
+    manager
+        .refresh_announcing(now(), || {
+            announce_minted(credentials, manager, now());
+        })
+        .await
 }
 
 /// Every token of the epoch `now` falls in, held or not, read from a copy of
@@ -376,7 +295,6 @@ fn epoch_batch<T: HttpTransport>(
 mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicU64, Ordering};
-    use std::time::Duration;
 
     use base64::Engine;
     use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -705,127 +623,6 @@ mod tests {
         let manager = restored_manager(&[(EPOCH, &[1])]);
 
         assert!(!super::IssuedElsewhereNotice::default().due(&manager, NOW));
-    }
-
-    /// When each round of a refresh task runs, in seconds from its start,
-    /// given whether each round succeeds.
-    async fn refresh_rounds(outcomes: &[bool]) -> Vec<u64> {
-        let (mut rounds, task) = rounds_over(outcomes, None);
-        let rounds = take_rounds(&mut rounds, 5).await;
-        task.abort();
-        rounds
-    }
-
-    /// Runs `refresh_forever` over `outcomes` (then successes), with
-    /// `online` as its online edge, reporting each round's start in seconds.
-    fn rounds_over(
-        outcomes: &[bool],
-        online: Option<tokio::sync::watch::Receiver<u64>>,
-    ) -> (
-        tokio::sync::mpsc::UnboundedReceiver<u64>,
-        tokio::task::JoinHandle<()>,
-    ) {
-        let rounds: Vec<super::Round> = outcomes
-            .iter()
-            .map(|&went_through| {
-                if went_through {
-                    super::Round::Refreshed
-                } else {
-                    super::Round::Lost
-                }
-            })
-            .collect();
-        rounds_ending(&rounds, online)
-    }
-
-    /// [`rounds_over`], each round ending as `outcomes` says.
-    fn rounds_ending(
-        outcomes: &[super::Round],
-        online: Option<tokio::sync::watch::Receiver<u64>>,
-    ) -> (
-        tokio::sync::mpsc::UnboundedReceiver<u64>,
-        tokio::task::JoinHandle<()>,
-    ) {
-        let start = tokio::time::Instant::now();
-        let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
-        let mut outcomes = Vec::from(outcomes).into_iter();
-        let task = tokio::spawn(super::refresh_forever(
-            move || {
-                let _ = tx.send(start.elapsed().as_secs());
-                let outcome = outcomes.next().unwrap_or(super::Round::Refreshed);
-                async move { outcome }
-            },
-            online,
-        ));
-        (rx, task)
-    }
-
-    async fn take_rounds(rx: &mut tokio::sync::mpsc::UnboundedReceiver<u64>, n: usize) -> Vec<u64> {
-        let mut rounds = Vec::new();
-        while rounds.len() < n {
-            rounds.push(rx.recv().await.expect("the task runs"));
-        }
-        rounds
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn a_failed_round_runs_again_as_soon_as_the_host_comes_back_online() {
-        let (online, edge) = tokio::sync::watch::channel(0u64);
-        let (mut rx, task) = rounds_over(&[false, true], Some(edge));
-        assert_eq!(rx.recv().await, Some(0));
-
-        tokio::time::sleep(Duration::from_secs(4)).await;
-        online.send_modify(|n| *n += 1);
-
-        assert_eq!(rx.recv().await, Some(4));
-        task.abort();
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn a_round_that_went_through_waits_its_period_whatever_the_network_does() {
-        let (online, edge) = tokio::sync::watch::channel(0u64);
-        let (mut rx, task) = rounds_over(&[true, true], Some(edge));
-        assert_eq!(rx.recv().await, Some(0));
-
-        tokio::time::sleep(Duration::from_secs(4)).await;
-        online.send_modify(|n| *n += 1);
-
-        assert_eq!(rx.recv().await, Some(600));
-        task.abort();
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn a_closed_online_edge_leaves_the_retry_schedule_as_it_is() {
-        let (online, edge) = tokio::sync::watch::channel(0u64);
-        drop(online);
-        let (mut rx, task) = rounds_over(&[false, false, true], Some(edge));
-
-        assert_eq!(take_rounds(&mut rx, 3).await, [0, 15, 45]);
-        task.abort();
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn a_failed_refresh_is_retried_soon_and_sooner_than_the_period() {
-        let rounds = refresh_rounds(&[false, false, true, true, true]).await;
-
-        assert_eq!(rounds, [0, 15, 45, 645, 1245]);
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn a_round_that_ends_the_wallet_runs_no_other() {
-        let (mut rx, task) = rounds_ending(&[super::Round::Lost, super::Round::Over], None);
-
-        assert_eq!(take_rounds(&mut rx, 2).await, [0, 15]);
-        let later = tokio::time::timeout(super::REFRESH_PERIOD * 3, rx.recv()).await;
-        assert_eq!(later, Ok(None), "the loop ended and dropped its refresh");
-        task.await.expect("the loop returns");
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn retries_back_off_up_to_the_period() {
-        let rounds = refresh_rounds(&[false; 5]).await;
-
-        assert_eq!(rounds, [0, 15, 45, 105, 225]);
     }
 
     fn batch_of_three() -> SessionTokenSource {

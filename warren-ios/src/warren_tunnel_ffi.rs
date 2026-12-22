@@ -1715,17 +1715,22 @@ fn spawn_multi_hop(
         let rotation_dir = pin_store_path
             .as_deref()
             .and_then(|path| std::path::Path::new(path).parent());
-        let session_token_provider = Some(crate::warren_token_provider::provider_for(
+        let session_tokens = crate::warren_token_provider::provider_for(
             &wallet_seed,
             session_blinding,
             rotation_dir,
-        ));
+        );
         // Port entitlements ride the same wallet and the same coarse refresh.
         // Built even when port forwarding is off, so
         // issuance timing never mirrors the moment the user turns it on.
         let port_entitlements =
             crate::warren_port_entitlements::provider_for(&wallet_seed, entitlement_blinding);
         drop(wallet_seed);
+        warren_app_routes::main_anchor::first_refresh(
+            session_tokens.credentials,
+            warren_app_routes::main_anchor::FIRST_REFRESH_WAIT,
+        )
+        .await;
         // ADR-0006 idle cover: resolved from the same `WARREN_IDLE_COVER` knob the
         // desktop daemon reads, coupled to DAITA (off on this path) so the two
         // covers never both run. This single bool drives BOTH the dial config
@@ -1800,7 +1805,7 @@ fn spawn_multi_hop(
                 pin_store_path.clone(),
                 exit_country.clone(),
             )),
-            session_token_provider,
+            session_token_provider: Some(session_tokens.provider),
             ip_assign_channel: Some(ip_assign_channel.clone()),
             wants_ipv6: false,
             // Single connection on iOS: the NetworkExtension memory cap

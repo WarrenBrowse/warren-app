@@ -11,6 +11,16 @@ Titlurile `## [X.Y.Z]` trebuie să rămână identice cu cele din `CHANGELOG.md`
 extragerea se face după numărul de versiune. Prefixul de platformă (`[macOS]`,
 `[Windows]`, `[linux]`) este citit de aplicație, păstrați-l ca atare.
 
+## [Unreleased]
+### Reparat
+- [Windows, macOS, Linux] Conectarea durează cam o secundă când serviciul Warren abia a pornit.
+  Prima conectare putea dura peste cincisprezece secunde sau rămânea blocată până la încercarea
+  următoare.
+- [Linux] Un tunel care funcționează nu mai este reconectat la vreo cincisprezece secunde după ce
+  s-a stabilit. Serviciul credea că sistemul este offline cât timp se configurau rutele tunelului.
+- [Windows, macOS, Linux, Android] Datele de acces ale unui cont nu mai sunt reînnoite după ce alt
+  cont s-a conectat.
+
 ## [1.1.81] - 2026-12-21
 ### Securitate
 - [macOS] Fraza de recuperare este păstrată în keychain-ul sistemului, criptată și dată doar

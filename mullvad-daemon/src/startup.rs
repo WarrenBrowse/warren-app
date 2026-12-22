@@ -882,8 +882,14 @@ impl Daemon {
         // (notably on sleep/wake), instead of sitting on a stale set until
         // their next coarse periodic tick.
         let (warren_online_edge_tx, warren_online_edge_rx) = tokio::sync::watch::channel(0u64);
-        warren_token_provider::wake_on_online(warren_online_edge_rx.clone());
-        warren_port_entitlements::wake_on_online(warren_online_edge_rx.clone());
+        // A credential round lost while the tunnel took the routes runs again
+        // on the routes it left, as it does once the host is back online.
+        let credential_retry_edge = warren_api_transport::any_of([
+            warren_online_edge_rx.clone(),
+            warren_api_transport::route_changes().subscribe(),
+        ]);
+        warren_token_provider::retry_on(credential_retry_edge.clone());
+        warren_port_entitlements::retry_on(credential_retry_edge);
         api::forward_offline_state(
             api_availability.clone(),
             offline_state_rx,
@@ -1193,6 +1199,7 @@ impl Daemon {
                 .set_warren_standing_monitor(monitor.clone())
                 .await;
         }
+        parameters_generator.stock_credentials().await;
 
         // Dynamic multi-hop: a background updater fetches the signed
         // directory from warren-api, verifies the full trust chain

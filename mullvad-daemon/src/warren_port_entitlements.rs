@@ -17,7 +17,7 @@ use warren_identity::WarrenIdentity;
 use warren_standing::entitlements::EntitlementMint;
 
 use crate::warren_account_standing::StandingMonitor;
-use crate::warren_api_transport::WarrenApiTransport;
+use crate::warren_api_transport::{WarrenApiTransport, route_changes};
 use crate::warren_sdk_client::SharedWarrenSeed;
 use crate::warren_wallet_activity::WalletActivity;
 
@@ -25,14 +25,15 @@ use crate::warren_wallet_activity::WalletActivity;
 /// already spent for it rather than a fresh one.
 static MINT: OnceLock<EntitlementMint<WarrenApiTransport>> = OnceLock::new();
 
-/// The daemon's offline-to-online edge, installed once it exists.
-static ONLINE_EDGE: OnceLock<tokio::sync::watch::Receiver<u64>> = OnceLock::new();
+/// Moves when the API may answer again (the host came online, the tunnel's
+/// routes moved), installed once it exists.
+static RETRY_EDGE: OnceLock<tokio::sync::watch::Receiver<u64>> = OnceLock::new();
 
 /// Runs a lost entitlement round again on every bump of `edge`, so the first
 /// tunnel of a daemon started before the network gets its forwarded port as
 /// soon as the network is up.
-pub(crate) fn wake_on_online(edge: tokio::sync::watch::Receiver<u64>) {
-    let _ = ONLINE_EDGE.set(edge);
+pub(crate) fn retry_on(edge: tokio::sync::watch::Receiver<u64>) {
+    let _ = RETRY_EDGE.set(edge);
 }
 
 fn now_unix_secs() -> u64 {
@@ -80,8 +81,9 @@ pub(crate) fn provider_for(
             Some(device) => mint.with_device(device.clone()),
             None => mint,
         };
-        match ONLINE_EDGE.get() {
-            Some(edge) => mint.with_online_edge(edge.clone()),
+        let mint = mint.with_route_changes(route_changes().subscribe());
+        match RETRY_EDGE.get() {
+            Some(edge) => mint.with_retry_edge(edge.clone()),
             None => mint,
         }
     });

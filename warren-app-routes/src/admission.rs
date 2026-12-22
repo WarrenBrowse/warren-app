@@ -183,7 +183,9 @@ mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicU64, Ordering};
 
-    use warren_api::{BlindingKey, CompositeServer, TokenManager, WarrenApiClient};
+    use warren_api::{
+        BlindingKey, CompositeServer, TokenClientError, TokenManager, WarrenApiClient,
+    };
     use warren_identity::WarrenIdentity;
 
     use super::{
@@ -289,6 +291,19 @@ mod tests {
         )
     }
 
+    /// A round over [`Directory`]: the block is read, and the round ends on
+    /// the key it lacks to mint with.
+    async fn read_directory(manager: &TokenManager<Directory>) {
+        let ended = manager.refresh(NOW).await;
+        assert!(
+            matches!(
+                ended,
+                Err(TokenClientError::MissingEpochKey { epoch: EPOCH })
+            ),
+            "{ended:?}"
+        );
+    }
+
     fn admission_over(
         manager: Arc<TokenManager<Directory>>,
         remembered_at: Option<std::path::PathBuf>,
@@ -316,7 +331,7 @@ mod tests {
         block: Option<serde_json::Value>,
     ) -> DirectoryRouteAdmission<Directory> {
         let manager = manager_over(block);
-        manager.refresh(NOW).await.expect("the directory is read");
+        read_directory(&manager).await;
         admission_over(manager, None)
     }
 
@@ -359,7 +374,7 @@ mod tests {
     async fn kept_block(dir: &std::path::Path, block: serde_json::Value) -> std::path::PathBuf {
         let path = dir.join(REMEMBERED_ROUTE_ADMISSION);
         let manager = manager_over(Some(block));
-        manager.refresh(NOW).await.expect("the directory is read");
+        read_directory(&manager).await;
         remember_route_admission(&path, manager.route_admission().as_ref());
         path
     }
@@ -408,7 +423,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = kept_block(dir.path(), signed_block(&route_kem(), NOW + 60)).await;
         let fetched = manager_over(Some(signed_block(&route_kem(), NOW + 60)));
-        fetched.refresh(NOW).await.expect("the directory is read");
+        read_directory(&fetched).await;
         let clock = Arc::new(AtomicU64::new(NOW));
         let from_the_kept_block = admission_at(manager_over(None), Some(path), Arc::clone(&clock));
         let from_the_directory = admission_at(fetched, None, Arc::clone(&clock));
@@ -428,7 +443,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = kept_block(dir.path(), signed_block(&route_kem(), NOW + 60)).await;
         let manager = manager_over(None);
-        manager.refresh(NOW).await.expect("the directory is read");
+        read_directory(&manager).await;
 
         let admission = admission_over(Arc::clone(&manager), Some(path.clone()));
 

@@ -288,6 +288,8 @@ struct InnerParametersGenerator {
     /// is logged in. Captured by the token and entitlement managers the first
     /// time a wallet is seen, so it is wired at boot, before any tunnel.
     warren_wallet_activity: crate::warren_wallet_activity::WalletActivity,
+    /// The session tokens of the wallet logged in, and their refresh.
+    warren_token_wallet: crate::warren_token_provider::TokenWallet,
     /// The API server keys the daemon pins, which alone may vouch for the
     /// route KEM key of the token directory, and
     /// where the last signed block is kept. Fixed at construction,
@@ -524,6 +526,7 @@ impl ParametersGenerator {
             warren_api_transport: None,
             warren_standing: None,
             warren_wallet_activity: crate::warren_wallet_activity::WalletActivity::new(true),
+            warren_token_wallet: Default::default(),
             warren_route_kem_trust,
             warren_pinned_exit_pubkeys: mullvad_types::settings::WarrenPinnedExitPubkeys::default(),
             warren_pin_update_tx: None,
@@ -608,6 +611,37 @@ impl ParametersGenerator {
         monitor: crate::warren_account_standing::StandingMonitor,
     ) {
         self.0.lock().await.warren_standing = Some(monitor);
+    }
+
+    /// Starts the refresh of the logged-in wallet's session tokens and port
+    /// entitlements, if none runs yet: at boot, once the monitors it reports
+    /// to are wired, and at each login, where it ends the refresh of the
+    /// wallet logged in before. A connection then finds this hour's
+    /// credentials at hand instead of waiting for the round it would have
+    /// asked for itself, and the issuers are asked at an hour that says
+    /// nothing of when the user connects. Does nothing while no account is
+    /// logged in: the wallet loaded then may not be the one that logs in.
+    pub async fn stock_credentials(&self) {
+        let inner = self.0.lock().await;
+        if let (true, Some(api_url), Some(seed)) = (
+            inner.warren_wallet_activity.is_active(),
+            inner.warren_api_url.as_ref(),
+            inner.warren_identity_seed.as_ref(),
+        ) {
+            inner.warren_token_wallet.of(
+                api_url,
+                seed,
+                inner.warren_standing.as_ref(),
+                &inner.warren_route_kem_trust,
+                &inner.warren_wallet_activity,
+            );
+            let _ = crate::warren_port_entitlements::provider_for(
+                api_url,
+                seed,
+                inner.warren_standing.as_ref(),
+                &inner.warren_wallet_activity,
+            );
+        }
     }
 
     /// Outcome of `trust_new_exit_key` consumed by the
@@ -1490,27 +1524,16 @@ impl ParametersGenerator {
             // under a key one of the daemon's pinned server keys signed.
             let route_kem_trust = &inner.warren_route_kem_trust;
             let activity = &inner.warren_wallet_activity;
-            params.session_tokens = Some(crate::warren_token_provider::source_for(
+            let wallet = inner.warren_token_wallet.of(
                 api_url,
                 seed,
                 inner.warren_standing.as_ref(),
                 route_kem_trust,
                 activity,
-            ));
-            params.route_admission = Some(crate::warren_token_provider::route_admission_for(
-                api_url,
-                seed,
-                inner.warren_standing.as_ref(),
-                route_kem_trust,
-                activity,
-            ));
-            params.credentials = Some(crate::warren_token_provider::credentials_for(
-                api_url,
-                seed,
-                inner.warren_standing.as_ref(),
-                route_kem_trust,
-                activity,
-            ));
+            );
+            params.session_tokens = Some(wallet.session_tokens());
+            params.route_admission = Some(wallet.route_admission(route_kem_trust));
+            params.credentials = Some(wallet.credentials());
             // Port entitlements ride the same wallet and the same coarse
             // refresh. The exit refuses a Map request without one, so a
             // wallet without this provider forwards no port.
@@ -2449,6 +2472,77 @@ fn record_granted_external_port(
         && let Ok(mut map) = sticky.lock()
     {
         map.insert(id, *external_port);
+    }
+}
+
+#[cfg(test)]
+mod session_token_stock_tests {
+    use std::time::Duration;
+
+    use mockito::{Matcher, Mock, ServerGuard};
+
+    use super::*;
+    use crate::warren_wallet_activity::WalletActivity;
+
+    /// A generator for the wallet of `seed` on `api`, whose tunnel nobody
+    /// asked for. The daemon keeps one manager per wallet for its whole life,
+    /// so each test takes a seed of its own.
+    fn generator(api: &ServerGuard, seed: [u8; 32]) -> ParametersGenerator {
+        let settings = mullvad_types::settings::Settings::default();
+        ParametersGenerator::new_with_optional_warren(
+            settings.relay_settings.clone(),
+            settings.tunnel_options.clone(),
+            None,
+            None,
+            Some(Arc::new(RwLock::new(zeroize::Zeroizing::new(seed)))),
+            None,
+            WarrenStatusCache::new(),
+            Some(api.url()),
+            crate::warren_token_provider::RouteKemTrust::default(),
+        )
+    }
+
+    /// The issuer's directory, the first request of every refresh round.
+    async fn directory(api: &mut ServerGuard) -> Mock {
+        api.mock("GET", Matcher::Regex("tokens/keys".to_owned()))
+            .with_status(503)
+            .create_async()
+            .await
+    }
+
+    async fn asked_within(directory: &Mock, bound: Duration) -> bool {
+        tokio::time::timeout(bound, async {
+            while !directory.matched_async().await {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .is_ok()
+    }
+
+    #[tokio::test]
+    async fn a_logged_in_wallets_tokens_are_asked_for_before_any_connection() {
+        let mut api = mockito::Server::new_async().await;
+        let directory = directory(&mut api).await;
+        let generator = generator(&api, [0xA1; 32]);
+
+        generator.stock_credentials().await;
+
+        assert!(asked_within(&directory, Duration::from_secs(10)).await);
+    }
+
+    #[tokio::test]
+    async fn the_wallet_of_a_logged_out_daemon_asks_nothing_even_once_another_logs_in() {
+        let mut api = mockito::Server::new_async().await;
+        let directory = directory(&mut api).await;
+        let generator = generator(&api, [0xA2; 32]);
+        let activity = WalletActivity::new(false);
+        generator.set_warren_wallet_activity(activity.clone()).await;
+
+        generator.stock_credentials().await;
+        activity.set(true);
+
+        assert!(!asked_within(&directory, Duration::from_secs(1)).await);
     }
 }
 

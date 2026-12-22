@@ -109,6 +109,9 @@ reqwest = { workspace = true }
 # "api-override tunnel"). The client transport bridges the iOS packet flow via
 # `IosTun` (`NEPacketTunnelFlow.readPackets/writePackets`), so it no
 # longer depends on a tun-rs iOS backend.
+# The session-token refresh loop and the first tunnel's wait for its tokens,
+# shared with the desktop daemon and Android.
+warren-app-routes = { path = "../warren-app-routes", optional = true }
 # `node-proof`: a node the verified `/v3` directory names with a composite
 # identity proves it on every dial.
 warrenguard-transport = { path = "../../warrenguard/crates/warrenguard-transport", optional = true, features = ["system-vpn", "pq-hpke", "node-proof"] }
@@ -161,7 +164,7 @@ api-mock = ["dep:mockito"]
 # Pull in the Quinn tunnel stack. The iOS `PacketDevice` bridge (`IosTun`)
 # has landed, so the iOS Xcode build phase enables this feature. It stays
 # off the crate default so a no-tunnel host build path remains minimal.
-tunnel = ["dep:warrenguard-transport", "dep:warrenguard-transport-core", "dep:warrenguard-daita", "dep:warrenguard-pump", "dep:warrenguard-multihop", "dep:warrenguard-natpmp-client", "dep:warrenguard-wire", "dep:warrenguard-backoff", "dep:warrenguard-config"]
+tunnel = ["dep:warren-app-routes", "dep:warrenguard-transport", "dep:warrenguard-transport-core", "dep:warrenguard-daita", "dep:warrenguard-pump", "dep:warrenguard-multihop", "dep:warrenguard-natpmp-client", "dep:warrenguard-wire", "dep:warrenguard-backoff", "dep:warrenguard-config"]
 
 [lints]
 workspace = true

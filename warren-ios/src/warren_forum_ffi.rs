@@ -54,9 +54,13 @@ const READ_TIMEOUT: Duration = Duration::from_secs(15);
 
 /// A reqwest client shared by every request of one flow: the preflight and
 /// the upload it precedes ride one connection pool. Timeouts are given per
-/// request, so the upload's body-sized deadline applies to it alone.
+/// request, so the upload's body-sized deadline applies to it alone. Asks for
+/// no compression, which the SDK turns on in every client of this crate: its
+/// answers are a few hundred bytes, read whole with no bound on what they
+/// would open into.
 fn client() -> Option<reqwest::Client> {
     reqwest::Client::builder()
+        .no_gzip()
         .connect_timeout(CONNECT_TIMEOUT)
         .build()
         .ok()

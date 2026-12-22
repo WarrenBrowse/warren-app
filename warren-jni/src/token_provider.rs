@@ -32,23 +32,24 @@
 //!
 //! Tokens still never cross the JNI boundary into Kotlin.
 
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use tokio::sync::watch;
+use tokio::task::AbortHandle;
 use warren_api::{
     BlindingKey, HttpTransport, PersistedTokens, TokenClientError, TokenManager, WarrenApiClient,
 };
 use warren_app_routes::Credentials;
 use warren_app_routes::admission::{RouteKemTrust, remember_route_admission};
 use warren_app_routes::tokens::{
-    ISSUED_ELSEWHERE_WARNING, IssuedElsewhereNotice, Round, announce_minted, announce_refresh,
-    refresh_announcing_mints, refresh_forever,
+    ISSUED_ELSEWHERE_WARNING, IssuedElsewhereNotice, announce_minted, announce_refresh,
+    refresh_announcing_mints,
 };
 use warren_standing::device::{InstallDevice, settle_round, with_install_device};
 use warren_standing::entitlements::RevocationSink;
+use warren_standing::refresh::{CurrentWallet, Round, refresh_forever};
 use warren_standing::token_rotation::with_install_rotation;
 
 /// The most tokens one setup request may carry: the default admission sends
@@ -137,12 +138,12 @@ impl PersistFile {
 /// A wallet's public key, and the device its manager asks as.
 type WalletKey = ([u8; 32], Option<warren_api::DeviceId>);
 
-/// Process-lived registry of one [`TokenManager`] per wallet and device: a
-/// wallet logged in again after its device was revoked asks as a new device,
-/// with a new manager.
+/// Process-lived holder of the [`TokenManager`] of the wallet and device in
+/// use: a wallet logged in again after its device was revoked asks as a new
+/// device, with a new manager.
 pub(crate) struct TokenMint<T> {
     now: NowFn,
-    managers: parking_lot::Mutex<HashMap<WalletKey, WalletTokens<T>>>,
+    current: CurrentWallet<WalletKey, WalletTokens<T>>,
     persist: Option<Arc<PersistFile>>,
     /// The bundle is restored into the first manager built this process; a
     /// second wallet must not re-load tokens the first already vends.
@@ -190,7 +191,7 @@ impl<T: HttpTransport + 'static> TokenMint<T> {
     pub(crate) fn new(now: NowFn, persist: Option<PersistFile>) -> Self {
         Self {
             now,
-            managers: parking_lot::Mutex::new(HashMap::new()),
+            current: CurrentWallet::new(),
             persist: persist.map(Arc::new),
             restored: AtomicBool::new(false),
             ban_sink: None,
@@ -251,54 +252,50 @@ impl<T: HttpTransport + 'static> TokenMint<T> {
         make_client: impl FnOnce() -> WarrenApiClient<T>,
     ) -> WalletTokens<T> {
         let device_id = self.device.as_ref().map(|d| d.identity().device_id);
-        let mut managers = self.managers.lock();
-        managers
-            .entry((wallet_pubkey, device_id))
-            .or_insert_with(|| {
-                let manager = Arc::new(
-                    with_install_device(
-                        with_install_rotation(
-                            TokenManager::new(Arc::new(make_client()), key),
-                            self.rotation_dir.as_deref(),
-                        ),
-                        self.device.as_ref(),
-                    )
-                    .with_mint_horizon(MINT_HORIZON_EPOCHS)
-                    .with_server_pubkey_pins(self.route_kem_trust.server_pins.iter().cloned())
-                    .with_composite_server(self.route_kem_trust.composite_server.clone()),
-                );
-                if let Some(persist) = &self.persist
-                    && !self.restored.swap(true, Ordering::SeqCst)
-                    && let Some(bundle) = persist.load()
-                {
-                    let restored = manager.restore_persisted(&bundle);
-                    log::info!("restored {restored} persisted v7 tokens");
-                }
-                let credentials = watch::Sender::new(Credentials::default());
-                // Restored tokens of the current epoch are as good as a first
-                // round's: the first tunnel of this process does not wait.
-                announce_minted(&credentials, &manager, (self.now)());
-                let wallet = WalletTokens {
-                    manager,
-                    directory_read: Arc::new(AtomicBool::new(false)),
-                    credentials,
-                };
-                spawn_refresh(
-                    wallet.clone(),
-                    self.now.clone(),
-                    self.persist.clone(),
-                    self.route_kem_trust.remembered_at.clone(),
-                    wallet_pubkey,
-                    Sinks {
-                        ban: self.ban_sink.clone(),
-                        revocation: self.revocation_sink.clone(),
-                        device: self.device.clone(),
-                        device_id,
-                    },
-                );
-                wallet
-            })
-            .clone()
+        self.current.get_or_start((wallet_pubkey, device_id), || {
+            let manager = Arc::new(
+                with_install_device(
+                    with_install_rotation(
+                        TokenManager::new(Arc::new(make_client()), key),
+                        self.rotation_dir.as_deref(),
+                    ),
+                    self.device.as_ref(),
+                )
+                .with_mint_horizon(MINT_HORIZON_EPOCHS)
+                .with_server_pubkey_pins(self.route_kem_trust.server_pins.iter().cloned())
+                .with_composite_server(self.route_kem_trust.composite_server.clone()),
+            );
+            if let Some(persist) = &self.persist
+                && !self.restored.swap(true, Ordering::SeqCst)
+                && let Some(bundle) = persist.load()
+            {
+                let restored = manager.restore_persisted(&bundle);
+                log::info!("restored {restored} persisted v7 tokens");
+            }
+            let credentials = watch::Sender::new(Credentials::default());
+            // Restored tokens of the current epoch are as good as a first
+            // round's: the first tunnel of this process does not wait.
+            announce_minted(&credentials, &manager, (self.now)());
+            let wallet = WalletTokens {
+                manager,
+                directory_read: Arc::new(AtomicBool::new(false)),
+                credentials,
+            };
+            let refresh = spawn_refresh(
+                wallet.clone(),
+                self.now.clone(),
+                self.persist.clone(),
+                self.route_kem_trust.remembered_at.clone(),
+                wallet_pubkey,
+                Sinks {
+                    ban: self.ban_sink.clone(),
+                    revocation: self.revocation_sink.clone(),
+                    device: self.device.clone(),
+                    device_id,
+                },
+            );
+            (wallet, refresh)
+        })
     }
 
     /// The stack source for `wallet_pubkey`: its manager's current batch,
@@ -322,12 +319,6 @@ impl<T: HttpTransport + 'static> TokenMint<T> {
     }
 }
 
-/// Background refresh: the first round runs at once (top up as soon as a
-/// wallet is seen), then every 10 minutes, a failed round sooner
-/// ([`refresh_forever`]), exactly like the desktop twin. The manager
-/// only mints epochs it has not attempted yet, so in steady state a round
-/// costs one unsigned directory fetch. Every round is announced on the
-/// wallet's credentials once what it read is in force.
 /// Where a refresh round's verdicts go besides the store.
 struct Sinks {
     ban: Option<BanSink>,
@@ -338,6 +329,12 @@ struct Sinks {
     device_id: Option<warren_api::DeviceId>,
 }
 
+/// Background refresh: the first round runs at once (top up as soon as a
+/// wallet is seen), then every 10 minutes, a failed round sooner
+/// ([`refresh_forever`]), exactly like the desktop twin. The manager
+/// only mints epochs it has not attempted yet, so in steady state a round
+/// costs one unsigned directory fetch. Every round is announced on the
+/// wallet's credentials once what it read is in force.
 fn spawn_refresh<T: HttpTransport + 'static>(
     wallet: WalletTokens<T>,
     now: NowFn,
@@ -345,7 +342,7 @@ fn spawn_refresh<T: HttpTransport + 'static>(
     route_admission_file: Option<PathBuf>,
     wallet_pubkey: [u8; 32],
     sinks: Sinks,
-) {
+) -> AbortHandle {
     let sinks = Arc::new(sinks);
     let WalletTokens {
         manager,
@@ -376,7 +373,7 @@ fn spawn_refresh<T: HttpTransport + 'static>(
                     }
                     return Round::Over;
                 }
-                let succeeded = match refreshed {
+                let round = match refreshed {
                     // Log the current-epoch stock so a successful-but-empty
                     // refresh (the issuer refused this account's epoch) is
                     // distinguishable from a mint that actually stocked tokens.
@@ -400,7 +397,7 @@ fn spawn_refresh<T: HttpTransport + 'static>(
                         if notice.due(&manager, now()) {
                             log::warn!("{ISSUED_ELSEWHERE_WARNING}");
                         }
-                        true
+                        Round::Answered
                     }
                     // Terminal: the account moved to another phrase, and the
                     // record stops every later client of the wallet.
@@ -420,32 +417,35 @@ fn spawn_refresh<T: HttpTransport + 'static>(
                     // retries. Same message as the desktop twin; the error chain
                     // carries no token or seed material.
                     Err(e) => {
+                        // A round cut off part-way may have minted the
+                        // current epoch already.
+                        if let Some(persist) = &persist {
+                            persist.save(&manager);
+                        }
                         if sinks
                             .ban
                             .as_ref()
                             .is_some_and(|sink| sink(&wallet_pubkey, &e))
                         {
                             log::warn!("Warren v7 token refresh refused: the account is banned");
+                            Round::Answered
                         } else {
                             log::warn!(
                                 "Warren v7 token refresh failed (keeping existing tokens): {e}"
                             );
+                            Round::lost_to(&e)
                         }
-                        false
                     }
                 };
                 announce_refresh(&credentials, &manager, now());
-                if succeeded {
-                    Round::Refreshed
-                } else {
-                    Round::Lost
-                }
+                round
             }
         },
         // No offline-to-online edge reaches this process; the persisted bundle
         // is what spares the first tunnel a wait for its first round.
         None,
-    ));
+    ))
+    .abort_handle()
 }
 
 #[cfg(all(target_os = "android", feature = "tunnel"))]
@@ -647,6 +647,8 @@ mod tests {
         /// a bare 403 to the device registration, and the unregistered
         /// device's refusal to every issue request.
         unsubscribed: AtomicBool,
+        /// The issue requests served before the network goes down.
+        cut_after_issues: AtomicUsize,
     }
 
     #[derive(Clone)]
@@ -676,6 +678,7 @@ mod tests {
                 issued_as: parking_lot::Mutex::new(Vec::new()),
                 revoke_device: AtomicBool::new(false),
                 unsubscribed: AtomicBool::new(false),
+                cut_after_issues: AtomicUsize::new(usize::MAX),
             }))
         }
 
@@ -754,7 +757,10 @@ mod tests {
                 "unexpected URL {}",
                 request.url
             );
-            self.0.issue_calls.fetch_add(1, Ordering::SeqCst);
+            let served = self.0.issue_calls.fetch_add(1, Ordering::SeqCst);
+            if served >= self.0.cut_after_issues.load(Ordering::SeqCst) {
+                return Err(TransportError::Connect("fake transport down".to_owned()));
+            }
             if self.0.unsubscribed.load(Ordering::SeqCst) {
                 return Ok(HttpResponse::new(
                     403,
@@ -943,28 +949,33 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn distinct_wallets_hold_batches_of_their_own() {
+    async fn a_wallet_that_follows_another_holds_its_own_batch_and_ends_the_others_refresh() {
         let a = FakeIssuer::new(&[100]);
         let b = FakeIssuer::new(&[100]);
         let (_t, now) = clock(NOW);
         let mint = TokenMint::new(now, None);
         let source_a = source_a(&mint, &a);
+        wait_for(|| !source_a().is_empty()).await;
+        let stack_a = source_a();
+
         let source_b = mint.stack_source([2; 32], BlindingKey::session(&WALLET_B), || {
             client(&b, WALLET_B)
         });
-        let (sa, sb) = (a.0.clone(), b.0.clone());
-        wait_for(move || {
-            sa.issue_calls.load(Ordering::SeqCst) >= 1 && sb.issue_calls.load(Ordering::SeqCst) >= 1
-        })
-        .await;
+        wait_for(|| !source_b().is_empty()).await;
+        let asked_as_a = a.0.requests.load(Ordering::SeqCst);
+        tokio::time::advance(warren_standing::refresh::REFRESH_INTERVAL * 3).await;
+        for _ in 0..50 {
+            tokio::task::yield_now().await;
+        }
 
-        let (stack_a, stack_b) = (source_a(), source_b());
-        assert_eq!(
-            stack_b.len(),
-            QUOTA as usize,
-            "wallet B keeps its own stock"
-        );
+        let stack_b = source_b();
+        assert_eq!(stack_b.len(), QUOTA as usize);
         assert!(stack_a.iter().all(|token| !stack_b.contains(token)));
+        assert_eq!(
+            a.0.requests.load(Ordering::SeqCst),
+            asked_as_a,
+            "nothing is signed for the wallet that left"
+        );
     }
 
     #[tokio::test(start_paused = true)]
@@ -1240,6 +1251,27 @@ mod tests {
         );
     }
 
+    #[tokio::test(start_paused = true)]
+    async fn a_round_cut_off_after_the_current_epoch_still_leaves_its_tokens_to_the_next_process() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("v7-tokens.json");
+        {
+            let issuer = FakeIssuer::new(&[100, 101]);
+            issuer.0.cut_after_issues.store(1, Ordering::SeqCst);
+            let mint = TokenMint::new(now_fixed(), Some(PersistFile::new(path.clone())));
+            let wallet = wallet_a(&mint, &issuer);
+            let followed = wallet.credentials.subscribe();
+            wait_for(|| followed.borrow().rounds >= 1).await;
+        }
+        let offline = FakeIssuer::new(&[100, 101]);
+        offline.0.fail_transport.store(true, Ordering::SeqCst);
+        let mint = TokenMint::new(now_fixed(), Some(PersistFile::new(path)));
+
+        let source = source_a(&mint, &offline);
+
+        assert_eq!(source().len(), QUOTA as usize);
+    }
+
     /// The install's device kept in `dir`, as Android registers it.
     fn install_device(dir: &std::path::Path) -> warren_standing::device::InstallDevice {
         warren_standing::device::InstallDevice::new(
@@ -1330,7 +1362,7 @@ mod tests {
         assert!(source().is_empty());
 
         issuer.0.unsubscribed.store(false, Ordering::SeqCst);
-        tokio::time::advance(warren_app_routes::tokens::FIRST_RETRY).await;
+        tokio::time::advance(warren_standing::refresh::FIRST_RETRY).await;
         wait_for(|| !source().is_empty()).await;
 
         assert_eq!(source().len(), QUOTA as usize);

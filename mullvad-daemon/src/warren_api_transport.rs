@@ -75,6 +75,20 @@ pub(crate) fn route_changes() -> &'static RouteChanges {
     ROUTES.get_or_init(RouteChanges::new)
 }
 
+/// Moves whenever one of `edges` does, until all of them are closed.
+pub(crate) fn any_of<const N: usize>(edges: [watch::Receiver<u64>; N]) -> watch::Receiver<u64> {
+    let any = Arc::new(watch::Sender::new(0_u64));
+    for mut edge in edges {
+        let any = Arc::clone(&any);
+        tokio::spawn(async move {
+            while edge.changed().await.is_ok() {
+                any.send_modify(|count| *count = count.wrapping_add(1));
+            }
+        });
+    }
+    any.subscribe()
+}
+
 /// A value built for the routes of the moment, built again once they moved:
 /// a connection pool kept from before a route change sits on a path that no
 /// longer exists.
@@ -498,6 +512,24 @@ mod tests {
         routes.changed();
 
         assert!(!Arc::ptr_eq(&pool_before, &transport.clients()));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn any_edge_that_moves_moves_the_joined_one() {
+        let (online, online_edge) = watch::channel(0u64);
+        let routes = RouteChanges::new();
+        let mut either = any_of([online_edge, routes.subscribe()]);
+
+        online.send_modify(|n| *n += 1);
+        tokio::time::timeout(Duration::from_secs(1), either.changed())
+            .await
+            .expect("the first edge is heard")
+            .expect("open");
+        routes.changed();
+        tokio::time::timeout(Duration::from_secs(1), either.changed())
+            .await
+            .expect("the second edge is heard")
+            .expect("open");
     }
 
     fn endpoint() -> talpid_types::net::TunnelEndpoint {

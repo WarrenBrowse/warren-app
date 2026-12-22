@@ -43,6 +43,8 @@ struct IssuerState {
     /// `{"error":"banned"}`).
     ban_wallet: AtomicBool,
     fail_transport: AtomicBool,
+    /// When set, a request goes out and is never answered.
+    lose_answers: AtomicBool,
     /// Answers every issue request with the API's clock refusal (401
     /// `{"error":"clock_skew"}`), its `Date` this far ahead of the device:
     /// past the quarter of an hour the SDK may move a stamp forward by.
@@ -86,6 +88,7 @@ impl FakeIssuer {
             refuse_issuance: AtomicBool::new(false),
             ban_wallet: AtomicBool::new(false),
             fail_transport: AtomicBool::new(false),
+            lose_answers: AtomicBool::new(false),
             clock_ahead_secs: Mutex::new(None),
             issue_calls: AtomicUsize::new(0),
             requests: AtomicUsize::new(0),
@@ -162,6 +165,9 @@ impl FakeIssuer {
 impl HttpTransport for FakeIssuer {
     async fn execute(&self, request: HttpRequest) -> Result<HttpResponse, TransportError> {
         self.0.requests.fetch_add(1, Ordering::SeqCst);
+        if self.0.lose_answers.load(Ordering::SeqCst) {
+            std::future::pending::<()>().await;
+        }
         if self.0.fail_transport.load(Ordering::SeqCst) {
             return Err(TransportError::Connect("fake transport down".to_owned()));
         }
@@ -430,7 +436,7 @@ async fn a_lost_round_runs_again_as_soon_as_the_host_comes_back_online() {
     issuer.0.fail_transport.store(true, Ordering::SeqCst);
     let (_t, now) = clock(NOW);
     let (online, edge) = tokio::sync::watch::channel(0u64);
-    let mint = EntitlementMint::new(now).with_online_edge(edge);
+    let mint = EntitlementMint::new(now).with_retry_edge(edge);
     let rule = mint.rule_credential([1; 32], 0, key(), || client(&issuer));
     let source = rule.provider();
     wait_for(|| issuer.requests() >= 1).await;
@@ -447,6 +453,29 @@ async fn a_lost_round_runs_again_as_soon_as_the_host_comes_back_online() {
         source().is_some(),
         "the batch is stocked on the edge, before the retry delay"
     );
+}
+
+/// The tunnel that asks for the first round takes the host's routes while the
+/// round's request is on its way, and the answer never comes.
+#[tokio::test(start_paused = true)]
+async fn a_round_the_tunnel_cut_off_runs_again_at_once() {
+    let issuer = FakeIssuer::new(&[100]);
+    issuer.0.lose_answers.store(true, Ordering::SeqCst);
+    let (_t, now) = clock(NOW);
+    let (moves, routes) = tokio::sync::watch::channel(0u64);
+    let mint = EntitlementMint::new(now).with_route_changes(routes);
+    let rule = mint.rule_credential([1; 32], 0, key(), || client(&issuer));
+    let source = rule.provider();
+    wait_for(|| issuer.requests() >= 1).await;
+
+    issuer.0.lose_answers.store(false, Ordering::SeqCst);
+    moves.send_modify(|n| *n += 1);
+    wait_for(|| issuer.issue_calls() >= 1).await;
+    for _ in 0..50 {
+        tokio::task::yield_now().await;
+    }
+
+    assert!(source().is_some(), "stocked without waiting out a timeout");
 }
 
 #[tokio::test(start_paused = true)]

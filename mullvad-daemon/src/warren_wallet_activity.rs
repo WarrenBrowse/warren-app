@@ -6,9 +6,11 @@
 //! campaign voucher lookup) would carry on for an account nobody is logged in
 //! to. They all wait on this switch instead: the daemon turns it off when an
 //! account logs out or is revoked and on when one logs in, and a task that
-//! finds it off parks until it comes back on. A round already in flight is
-//! left to finish, because an issuance answer dropped halfway would cost the
-//! epoch it paid for.
+//! finds it off parks until it comes back on. A credential round already in
+//! flight is left to finish, and starts over once on the host's own routes
+//! when the logout's disconnect moves them under it
+//! (`warren_standing::refresh::on_current_routes`): the login of another
+//! wallet ends it.
 
 use std::sync::Arc;
 

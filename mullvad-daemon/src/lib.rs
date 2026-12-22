@@ -2417,6 +2417,7 @@ impl Daemon {
                         e.display_chain_with_msg("Unable to save has_updated_default_country")
                     );
                 }
+                self.parameters_generator.stock_credentials().await;
                 if *self.target_state == TargetState::Secured {
                     log::debug!("Initiating tunnel restart because the account number changed");
                     self.reconnect_tunnel();

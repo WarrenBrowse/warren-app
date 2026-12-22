@@ -21,6 +21,15 @@ Line wrap the file at 100 chars.                                              Th
 * **Fixed**: for any bug fixes.
 * **Security**: in case of vulnerabilities.
 
+## [Unreleased]
+### Fixed
+- [Windows, macOS, Linux] Connect in about a second when the Warren service has just started. The
+  first connection could take more than fifteen seconds, or stay blocked until the next attempt.
+- [Linux] Stop reconnecting a tunnel that works, about fifteen seconds after it came up. The service
+  took the computer for offline while the tunnel's routes were being set.
+- [Windows, macOS, Linux, Android] Stop refreshing the credentials of an account once another one is
+  signed in.
+
 ## [1.1.81] - 2026-12-21
 ### Security
 - [macOS] Keep the recovery phrase in the System Keychain, encrypted and handed only to the Warren

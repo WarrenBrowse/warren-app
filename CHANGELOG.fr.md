@@ -12,6 +12,17 @@ notes du tout. Les en-têtes `## [X.Y.Z]` doivent rester identiques à ceux de
 version. Le préfixe de plateforme (`[macOS]`, `[Windows]`, `[linux]`) est lu
 par l'application, gardez-le tel quel.
 
+## [Unreleased]
+### Corrigé
+- [Windows, macOS, Linux] Se connecter en une seconde environ quand le service Warren vient de
+  démarrer. La première connexion pouvait prendre plus de quinze secondes, ou rester bloquée
+  jusqu'à l'essai suivant.
+- [Linux] Ne plus reconnecter un tunnel qui fonctionne, une quinzaine de secondes après son
+  établissement. Le service croyait l'ordinateur hors ligne pendant la mise en place des routes du
+  tunnel.
+- [Windows, macOS, Linux, Android] Ne plus renouveler les accès d'un compte une fois qu'un autre est
+  connecté.
+
 ## [1.1.81] - 2026-12-21
 ### Sécurité
 - [macOS] Garder la phrase de récupération dans le trousseau système, chiffrée et remise au seul

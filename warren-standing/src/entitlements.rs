@@ -41,6 +41,8 @@ use warren_api::{
 use crate::PortRefusal;
 use crate::api_auth::ClosedAccounts;
 use crate::device::InstallDevice;
+use crate::refresh::{CurrentWallet, RefreshSchedule, Round, on_current_routes};
+pub use crate::refresh::{FIRST_RETRY, REFRESH_INTERVAL};
 
 /// Unix-seconds clock seam. The clock is a system boundary: tests drive epochs
 /// deterministically, production wires the system clock.
@@ -176,16 +178,6 @@ impl<T: HttpTransport + 'static> SlotBatch for MintedSlots<T> {
     }
 }
 
-/// How often the batch is topped up, the session-token mint's cadence.
-pub const REFRESH_INTERVAL: Duration = Duration::from_secs(600);
-
-/// The first wait after a lost round, doubled at each further loss up to
-/// [`REFRESH_INTERVAL`]: the session-token mint's schedule. A desktop daemon
-/// mints at start, while its kill switch still blocks the API, so its first
-/// round is lost by design and must not cost a fresh install ten minutes of
-/// refused port forwarding.
-pub const FIRST_RETRY: Duration = Duration::from_secs(15);
-
 /// How long a mobile tunnel's first mapping request waits for the mint before
 /// going out bare ([`await_first_credential`]). Sized off the observed
 /// cold-start cost of the v7 token mint on Android's protected transport
@@ -204,32 +196,41 @@ const PROBE_SLOT: usize = 0;
 /// A wallet's public key, and the device its manager registers as.
 type MintKey = ([u8; 32], Option<DeviceId>);
 
-/// Process-lived registry of one [`PortEntitlementManager`] per wallet and
-/// device: an install logged in again after its revocation registers under a
-/// new identity, and the revoked manager answers nothing for good.
+/// Process-lived holder of the [`PortEntitlementManager`] of the wallet and
+/// device in use: an install logged in again after its revocation registers
+/// under a new identity, and the revoked manager answers nothing for good.
 pub struct EntitlementMint<T> {
     now: NowFn,
-    managers: Mutex<HashMap<MintKey, Arc<MintedSlots<T>>>>,
+    current: CurrentWallet<MintKey, Arc<MintedSlots<T>>>,
     ban_sink: Option<BanSink>,
     device: Option<InstallDevice>,
     revocation_sink: Option<RevocationSink>,
     runtime: Option<tokio::runtime::Handle>,
     activity: Option<tokio::sync::watch::Receiver<bool>>,
-    online_edge: Option<tokio::sync::watch::Receiver<u64>>,
+    network: Network,
     closed: &'static ClosedAccounts,
+}
+
+/// What a refresh round follows of the client's network.
+#[derive(Clone, Default)]
+struct Network {
+    /// Moves when a lost round is worth running again.
+    retry_edge: Option<tokio::sync::watch::Receiver<u64>>,
+    /// Counts the times the tunnel's routes moved.
+    routes: Option<tokio::sync::watch::Receiver<u64>>,
 }
 
 impl<T: HttpTransport + 'static> EntitlementMint<T> {
     pub fn new(now: NowFn) -> Self {
         Self {
             now,
-            managers: Mutex::new(HashMap::new()),
+            current: CurrentWallet::new(),
             ban_sink: None,
             device: None,
             revocation_sink: None,
             runtime: None,
             activity: None,
-            online_edge: None,
+            network: Network::default(),
             closed: crate::api_auth::closed_accounts(),
         }
     }
@@ -243,14 +244,23 @@ impl<T: HttpTransport + 'static> EntitlementMint<T> {
         self
     }
 
-    /// Runs a lost round again as soon as `edge` moves, the client's
-    /// offline-to-online edge, rather than at the end of its retry delay. A
+    /// Runs a lost round again as soon as `edge` moves (the client came
+    /// online, its routes moved) rather than at the end of its retry delay. A
     /// desktop daemon's first round runs before the host has a route, and the
     /// first tunnel's forwarded port is refused until a round goes through.
     /// A round that went through or met a ban still waits its interval.
     #[must_use]
-    pub fn with_online_edge(mut self, edge: tokio::sync::watch::Receiver<u64>) -> Self {
-        self.online_edge = Some(edge);
+    pub fn with_retry_edge(mut self, edge: tokio::sync::watch::Receiver<u64>) -> Self {
+        self.network.retry_edge = Some(edge);
+        self
+    }
+
+    /// Runs a round in flight again when `routes` moves
+    /// ([`on_current_routes`]): the count of the times the client's tunnel
+    /// took the host's routes or gave them back.
+    #[must_use]
+    pub fn with_route_changes(mut self, routes: tokio::sync::watch::Receiver<u64>) -> Self {
+        self.network.routes = Some(routes);
         self
     }
 
@@ -345,47 +355,40 @@ impl<T: HttpTransport + 'static> EntitlementMint<T> {
     ) -> Arc<MintedSlots<T>> {
         let registration = self.device.as_ref().map(InstallDevice::registration);
         let device_id = registration.as_ref().map(|r| r.device_id);
-        let mut managers = self.managers.lock().unwrap_or_else(PoisonError::into_inner);
-        managers
-            .entry((wallet_pubkey, device_id))
-            .or_insert_with(|| {
-                let manager = PortEntitlementManager::new(Arc::new(make_client()), blinding);
-                let manager = Arc::new(match registration {
-                    Some(registration) => manager.with_device(registration),
-                    None => manager,
-                });
-                let shortage = Arc::new(Shortage::default());
-                let refresh = refresh_forever(
-                    manager.clone(),
-                    self.now.clone(),
-                    wallet_pubkey,
-                    Sinks {
-                        ban: self.ban_sink.clone(),
-                        revocation: self.revocation_sink.clone(),
-                        device: self.device.clone(),
-                        device_id,
-                        closed: self.closed,
-                    },
-                    self.activity.clone(),
-                    self.online_edge.clone(),
-                    Arc::clone(&shortage),
-                );
-                match &self.runtime {
-                    Some(runtime) => {
-                        runtime.spawn(refresh);
-                    }
-                    None => {
-                        tokio::spawn(refresh);
-                    }
-                }
-                Arc::new(MintedSlots {
-                    manager,
-                    now: self.now.clone(),
-                    holders: Mutex::new(Holders::default()),
-                    shortage,
-                })
-            })
-            .clone()
+        self.current.get_or_start((wallet_pubkey, device_id), || {
+            let manager = PortEntitlementManager::new(Arc::new(make_client()), blinding);
+            let manager = Arc::new(match registration {
+                Some(registration) => manager.with_device(registration),
+                None => manager,
+            });
+            let shortage = Arc::new(Shortage::default());
+            let refresh = refresh_forever(
+                manager.clone(),
+                self.now.clone(),
+                wallet_pubkey,
+                Sinks {
+                    ban: self.ban_sink.clone(),
+                    revocation: self.revocation_sink.clone(),
+                    device: self.device.clone(),
+                    device_id,
+                    closed: self.closed,
+                },
+                self.activity.clone(),
+                self.network.clone(),
+                Arc::clone(&shortage),
+            );
+            let refresh = match &self.runtime {
+                Some(runtime) => runtime.spawn(refresh),
+                None => tokio::spawn(refresh),
+            };
+            let slots = Arc::new(MintedSlots {
+                manager,
+                now: self.now.clone(),
+                holders: Mutex::new(Holders::default()),
+                shortage,
+            });
+            (slots, refresh.abort_handle())
+        })
     }
 }
 
@@ -413,10 +416,14 @@ async fn refresh_forever<T: HttpTransport + 'static>(
     wallet_pubkey: [u8; 32],
     sinks: Sinks,
     mut activity: Option<tokio::sync::watch::Receiver<bool>>,
-    mut online_edge: Option<tokio::sync::watch::Receiver<u64>>,
+    network: Network,
     shortage: Arc<Shortage>,
 ) {
-    let mut retry = FIRST_RETRY;
+    let Network {
+        mut retry_edge,
+        routes,
+    } = network;
+    let mut schedule = RefreshSchedule::default();
     // Whether the batch served elsewhere is already reported: the state lasts
     // at least the whole epoch, and a tick every ten minutes must not repeat
     // it. Reported again once it has cleared and comes back.
@@ -431,7 +438,11 @@ async fn refresh_forever<T: HttpTransport + 'static>(
             log::info!("Warren port-entitlement refresh resumed");
         }
         let n = now();
-        let outcome = manager.refresh_auto(n).await;
+        // What moved before a round started is no news after it.
+        if let Some(edge) = retry_edge.as_mut() {
+            edge.borrow_and_update();
+        }
+        let outcome = on_current_routes(routes.clone(), || manager.refresh_auto(n)).await;
         if manager.device_revoked() {
             log::info!(
                 "Warren port-entitlement refresh stopped: this device was disconnected from \
@@ -455,7 +466,7 @@ async fn refresh_forever<T: HttpTransport + 'static>(
             return;
         }
         shortage.on_refresh(&outcome);
-        let lost = match outcome {
+        let round = match outcome {
             // Presence only, never the credential: a refresh that answered 200
             // and stocked nothing (the issuer already served this account this
             // epoch, or refused it) is otherwise indistinguishable from one
@@ -468,7 +479,7 @@ async fn refresh_forever<T: HttpTransport + 'static>(
                          older release?); every forward is refused until the epoch ends"
                     );
                 }
-                false
+                Round::Answered
             }
             Ok(()) => {
                 reported_elsewhere = false;
@@ -476,7 +487,7 @@ async fn refresh_forever<T: HttpTransport + 'static>(
                     "Warren port-entitlement refresh ok (slot stocked={})",
                     manager.credential_for_slot(PROBE_SLOT, n).is_some()
                 );
-                false
+                Round::Answered
             }
             // A ban refusal goes to the standing, which blocks the tunnel;
             // anything else is transient, the batch keeps vending what it
@@ -488,7 +499,7 @@ async fn refresh_forever<T: HttpTransport + 'static>(
                      (server minus device: {offset_secs:?} s); keeping existing"
                 );
                 // The next request is stamped from the refusal's clock.
-                true
+                Round::Refused
             }
             Err(e) => {
                 if sinks
@@ -496,41 +507,16 @@ async fn refresh_forever<T: HttpTransport + 'static>(
                     .as_ref()
                     .is_some_and(|sink| sink(&wallet_pubkey, &e))
                 {
+                    // A ban is an answer, never retried early.
                     log::warn!("Warren port-entitlement refresh refused: the account is banned");
-                    false
+                    Round::Answered
                 } else {
                     log::warn!("Warren port-entitlement refresh failed (keeping existing): {e}");
-                    true
+                    Round::lost_to(&e)
                 }
             }
         };
-        // A ban is an answer, never retried early; any other loss is.
-        if lost {
-            let wait = retry;
-            retry = (retry * 2).min(REFRESH_INTERVAL);
-            sleep_or_online(wait, &mut online_edge).await;
-        } else {
-            retry = FIRST_RETRY;
-            tokio::time::sleep(REFRESH_INTERVAL).await;
-        }
-    }
-}
-
-/// Sleeps `wait`, or less if `edge` moves first. A closed edge, whose sender
-/// is gone, only sleeps.
-async fn sleep_or_online(wait: Duration, edge: &mut Option<tokio::sync::watch::Receiver<u64>>) {
-    let moved = async {
-        let moved = match edge.as_mut() {
-            Some(rx) => rx.changed().await.is_ok(),
-            None => false,
-        };
-        if !moved {
-            std::future::pending::<()>().await;
-        }
-    };
-    tokio::select! {
-        () = tokio::time::sleep(wait) => {}
-        () = moved => {}
+        schedule.wait_after(round, &mut retry_edge).await;
     }
 }
 
