@@ -4,6 +4,10 @@
     python3 ci/appstore-release.py marketing-version --bundle-id <id> --default <YYYY.N>
     python3 ci/appstore-release.py submit --bundle-id <id> --build-number <X.Y.Z> \\
         --marketing-version <YYYY.N> --notes-dir <dir> [--timeout-minutes 90]
+    python3 ci/appstore-release.py status --bundle-id <id>
+
+`status` only reads: every version with its state and build, and the review
+submission in progress (the "App Store status" workflow runs it).
 
 `marketing-version` prints the version a release must be archived under:
 App Store Connect closes a version's build train once that version is
@@ -365,6 +369,21 @@ def submit(api, bundle_id: str, build_number: str, marketing: str, notes: dict[s
     print(f"submitted {marketing} ({build_number}) for App Review", flush=True)
 
 
+def status_lines(api, bundle_id: str) -> list[str]:
+    app = app_id(api, bundle_id)
+    lines = []
+    for version in sorted(app_versions(api, app), key=lambda v: version_tuple(v["versionString"]), reverse=True):
+        build = (api.call("GET", f"/v1/appStoreVersions/{version['id']}/build") or {}).get("data")
+        attached = f"build {build['attributes']['version']}" if build else "no build attached"
+        lines.append(f"version {version['versionString']}: {version['state']}, {attached}")
+    submissions = api.call("GET", path("/v1/reviewSubmissions", **{
+        "filter[app]": app, "filter[platform]": "IOS", "filter[state]": ACTIVE_SUBMISSIONS}))["data"]
+    for submission in submissions:
+        attributes = submission["attributes"]
+        lines.append(f"review submission: {attributes['state']}, sent {attributes.get('submittedDate')}")
+    return lines
+
+
 def connect_from_env() -> Connect:
     missing = [name for name in ("APPSTORECONNECT_API_KEY_ID", "APPSTORECONNECT_API_ISSUER_ID",
                                  "APPSTORECONNECT_API_KEY_PATH") if not os.environ.get(name)]
@@ -386,9 +405,14 @@ def main() -> None:
     send.add_argument("--marketing-version", required=True)
     send.add_argument("--notes-dir", required=True)
     send.add_argument("--timeout-minutes", type=int, default=90)
+    read = commands.add_parser("status")
+    read.add_argument("--bundle-id", required=True)
     args = parser.parse_args()
 
     api = connect_from_env()
+    if args.command == "status":
+        print("\n".join(status_lines(api, args.bundle_id)))
+        return
     if args.command == "marketing-version":
         versions = [(v["versionString"], v["state"]) for v in app_versions(api, app_id(api, args.bundle_id))]
         year = datetime.datetime.now(datetime.timezone.utc).year

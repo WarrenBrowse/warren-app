@@ -177,7 +177,10 @@ class FakeConnect:
     def get_appStoreVersions(self, rest, query, body):
         version = self.versions[rest[0]]
         if rest[1:] == ["build"]:
-            return {"data": {"type": "builds", "id": version["build"]} if version["build"] else None}
+            if not version["build"]:
+                return {"data": None}
+            number = self.builds.get(version["build"], {}).get("version")
+            return {"data": {"type": "builds", "id": version["build"], "attributes": {"version": number}}}
         if rest[1:] == ["appStoreVersionLocalizations"]:
             return {"data": [{"id": f"{rest[0]}-{loc}", "attributes": {"locale": loc}} for loc in self.locales]}
         if rest[1:] == ["appStoreReviewDetail"]:
@@ -228,7 +231,7 @@ class FakeConnect:
                 for vid in submission["items"]
             ]}
         wanted = set(query["filter[state]"].split(","))
-        return {"data": [{"id": sid, "attributes": {"state": s["state"]}}
+        return {"data": [{"id": sid, "attributes": {"state": s["state"], "submittedDate": "2026-12-20T10:00:00Z"}}
                          for sid, s in self.submissions.items() if s["state"] in wanted]}
 
     def post_reviewSubmissions(self, rest, query, body):
@@ -402,6 +405,30 @@ class Submit(unittest.TestCase):
         )
         with self.assertRaisesRegex(SystemExit, "2026.4"):
             run_submit(api)
+
+
+class Status(unittest.TestCase):
+    def test_names_each_version_newest_first_with_its_state_and_build(self):
+        api = FakeConnect(
+            versions=[("2026.3", "READY_FOR_DISTRIBUTION", "b1"), ("2026.10", "REJECTED", None)],
+            builds=[{"id": "b1", "version": "1.1.78", "marketing": "2026.3", "states": ["VALID"]}],
+        )
+        self.assertEqual(asr.status_lines(api, BUNDLE), [
+            "version 2026.10: REJECTED, no build attached",
+            "version 2026.3: READY_FOR_DISTRIBUTION, build 1.1.78",
+        ])
+
+    def test_names_the_active_review_submission_and_when_it_was_sent(self):
+        api = FakeConnect(versions=[("2026.3", "IN_REVIEW", None)])
+        api.add_submission("UNRESOLVED_ISSUES", "v0")
+        self.assertIn("review submission: UNRESOLVED_ISSUES, sent 2026-12-20T10:00:00Z",
+                      asr.status_lines(api, BUNDLE))
+
+    def test_changes_nothing(self):
+        api = FakeConnect(versions=[("2026.3", "WAITING_FOR_REVIEW", None)])
+        api.add_submission("WAITING_FOR_REVIEW", "v0")
+        asr.status_lines(api, BUNDLE)
+        self.assertEqual({method for method, _ in api.calls}, {"GET"})
 
 
 class Errors(unittest.TestCase):

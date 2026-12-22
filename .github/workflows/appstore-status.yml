@@ -1,0 +1,37 @@
+---
+name: App Store status
+
+# Reads where App Review stands (every version, its build, the submission in
+# progress) and changes nothing. The App Store Connect key lives only in this
+# repository's secrets, so this is how to ask without opening the console:
+#   gh workflow run appstore-status.yml --repo WarrenBrowse/warren-app
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  status:
+    name: Read App Review
+    if: github.repository == 'WarrenBrowse/warren-app'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+        with:
+          submodules: false
+
+      - name: Read the versions and the review submission
+        env:
+          APPSTORECONNECT_API_KEY_B64: ${{ secrets.APPSTORECONNECT_API_KEY_BASE64 }}
+          APPSTORECONNECT_API_KEY_ID: ${{ secrets.APPSTORECONNECT_API_KEY_ID }}
+          APPSTORECONNECT_API_ISSUER_ID: ${{ secrets.APPSTORECONNECT_API_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          key_dir="$(mktemp -d "$RUNNER_TEMP/warren-asc-key.XXXXXX")"
+          export APPSTORECONNECT_API_KEY_PATH="$key_dir/AuthKey.p8"
+          trap 'rm -f "$APPSTORECONNECT_API_KEY_PATH"' EXIT
+          printf '%s' "$APPSTORECONNECT_API_KEY_B64" | base64 -d > "$APPSTORECONNECT_API_KEY_PATH"
+          python3 ci/appstore-release.py status --bundle-id com.warrenbrowse.vpn.ios
