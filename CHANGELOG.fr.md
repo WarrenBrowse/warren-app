@@ -12,7 +12,7 @@ notes du tout. Les en-têtes `## [X.Y.Z]` doivent rester identiques à ceux de
 version. Le préfixe de plateforme (`[macOS]`, `[Windows]`, `[linux]`) est lu
 par l'application, gardez-le tel quel.
 
-## [Unreleased]
+## [1.1.82] - 2026-12-22
 ### Corrigé
 - [Windows, macOS, Linux] Se connecter en une seconde environ quand le service Warren vient de
   démarrer. La première connexion pouvait prendre plus de quinze secondes, ou rester bloquée

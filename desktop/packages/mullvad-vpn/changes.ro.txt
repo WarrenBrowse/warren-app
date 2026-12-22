@@ -1,5 +1,8 @@
-### Securitate
-- [macOS] Fraza de recuperare este păstrată în keychain-ul sistemului, criptată și dată doar
-  serviciului Warren, în locul unui fișier în clar pe care orice copie sau backup al discului îl
-  lua ca atare. Actualizarea mută singură fraza acolo și șterge fișierul, iar contul rămâne
-  conectat.
+### Reparat
+- [Windows, macOS, Linux] Conectarea durează cam o secundă când serviciul Warren abia a pornit.
+  Prima conectare putea dura peste cincisprezece secunde sau rămânea blocată până la încercarea
+  următoare.
+- [Linux] Un tunel care funcționează nu mai este reconectat la vreo cincisprezece secunde după ce
+  s-a stabilit. Serviciul credea că sistemul este offline cât timp se configurau rutele tunelului.
+- [Windows, macOS, Linux, Android] Datele de acces ale unui cont nu mai sunt reînnoite după ce alt
+  cont s-a conectat.
