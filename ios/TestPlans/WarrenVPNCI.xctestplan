@@ -9,7 +9,7 @@
     }
   ],
   "defaultOptions" : {
-    "defaultTestExecutionTimeAllowance" : 60,
+    "defaultTestExecutionTimeAllowance" : 300,
     "language" : "en",
     "region" : "US",
     "targetForVariableExpansion" : {

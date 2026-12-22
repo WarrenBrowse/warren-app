@@ -143,6 +143,10 @@ jobs:
       # launching its host. The clones did not buy speed either: the test
       # phase took 12 minutes with them and 98 seconds on one simulator
       # (run 36404582454).
+      #
+      # The plan allows a test five minutes: on one simulator the hosted runner
+      # still stalls the first tests past a minute (runs 50465315201 and
+      # 51020657122, a different test each time), and a hung test still fails.
       - name: Run unit tests
         run: |
           set -o pipefail && env NSUnbufferedIO=YES xcodebuild \
