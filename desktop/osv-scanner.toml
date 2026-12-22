@@ -112,3 +112,14 @@ reason = "Dev dependency of @electron/asar, gettext-extractor and rimraf, run at
 id = "GHSA-rfgr-cjwv-66j6"
 ignoreUntil = 2027-03-19
 reason = "Dev dependency only (app-builder-lib pins ~7.7.3, the fix is 7.8.6): parses version ranges from our own pinned manifests at build time; never shipped in the app."
+
+# plist 3.1.0: the advisory covers every version below 5.0.1, but the function
+# it names, parseBinary, first exists in 5.0.0: the published 3.1.0 and 4.0.0
+# tarballs hold no binary parser at all. simple-plist (shipped, reads the
+# Info.plist of applications for split tunneling) asks for ^3.0.5 and hands
+# binary files to bplist-parser; app-builder-lib pins 3.1.0. Remove this entry
+# as soon as the locked plist reaches 5.0.0, where it would hide the defect.
+[[IgnoredVulns]]
+id = "GHSA-rwwr-mcmf-whxp" # CVE-2026-124078
+ignoreUntil = 2027-03-22
+reason = "The vulnerable binary parser does not exist in the locked plist 3.1.0: it was added in 5.0.0."
